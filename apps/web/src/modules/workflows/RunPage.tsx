@@ -4,7 +4,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Ban, Pencil, RotateCcw, XCircle } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Button, ConfirmDialog, EmptyState, FullPageSpinner, pillClass, toast } from '@/ui';
+import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, pillClass, toast } from '@/ui';
 import { useCancelRun, useCatalog, useRetryRun, useRunDetail } from './api';
 import { RunStatusBadge } from './RunsList';
 import { RestrictedRunView } from './RunPrivate';
@@ -17,7 +17,7 @@ import { useRunGraph } from './run/use-run-view';
 import { RunGraph } from './run/RunGraph';
 import { SidePanel } from './run/SidePanel';
 
-export { LEGEND_STATUSES, Legend, RevisionLinks, withSettingsLinks } from './run/run-header';
+export { RevisionLinks, withSettingsLinks } from './run/run-header';
 export { READABLE_ZOOM } from './run/RunGraph';
 export { ReviewBox } from './run/ReviewBox';
 
@@ -68,9 +68,8 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
   const retry = useRetryRun(run.id);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const active = run.status === 'running' || run.status === 'blocked' || run.status === 'pending';
-  const pending = detail.approvals.filter((a) => a.status === 'pending');
   const toReview = Object.values(latest).filter((st) => st.status === 'needs_review');
-  const hasNotes = !!run.error || pending.length > 0 || toReview.length > 0 || !!run.revisionOf || !!run.revisions?.length;
+  const hasNotes = !!run.error || toReview.length > 0 || !!run.revisionOf || !!run.revisions?.length;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -116,16 +115,6 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
               <span className="min-w-0 break-words">{withSettingsLinks(run.error)}</span>
             </p>
           )}
-          {pending.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-sm">
-              <span className="text-small font-medium text-muted">{tr('waitingForADecision2')}</span>
-              {pending.map((a) => (
-                <button key={a.id} type="button" onClick={() => setSelected(a.nodeId)} className={pillClass(selected === a.nodeId)}>
-                  {a.title}
-                </button>
-              ))}
-            </div>
-          )}
           {toReview.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-sm" role="status">
               <span className="text-small font-medium text-muted">{tr('reviewManually')}</span>
@@ -147,7 +136,13 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
           </div>
           <RunGraph nodes={nodes} edges={computed.edges} onNodesChange={onNodesChange} selected={selected} onSelect={setSelected} />
         </section>
-        <aside aria-label={tr('stepDetails')} className="flex max-h-[60%] min-h-0 flex-col border-t border-line bg-panel lg:max-h-none lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l">
+        <aside
+          aria-label={tr('stepDetails')}
+          className={cn(
+            'flex max-h-[60%] min-h-0 flex-col border-t border-line bg-panel lg:max-h-none lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l',
+            selected !== null && waitingForYou.has(selected) && 'max-lg:order-first max-lg:max-h-[75%] max-lg:border-t-0 max-lg:border-b',
+          )}
+        >
           <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
         </aside>
       </div>

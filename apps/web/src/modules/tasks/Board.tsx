@@ -57,6 +57,8 @@ export function columnColor(column: Pick<TaskColumn, 'key' | 'color' | 'isDone'>
 }
 
 const COL_PREFIX = 'col:';
+const PHONE_QUERY = '(max-width: 639px)';
+const LANE_INSET = 16;
 type Items = Record<string, Id[]>;
 
 function toItems(grouped: Record<string, Task[]>): Items {
@@ -72,6 +74,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   const [activeId, setActiveId] = useState<Id | null>(null);
   const items = dragItems ?? baseItems;
   const scroller = useRef<HTMLDivElement>(null);
+  const startedAtTasks = useRef(false);
   const [edges, setEdges] = useState({ start: false, end: false });
   const measure = useCallback(() => {
     const el = scroller.current;
@@ -149,7 +152,18 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
     onMove({ taskId: id, status: to, index });
   };
 
+  useEffect(() => {
+    const el = scroller.current;
+    if (startedAtTasks.current || !el || tasks.length === 0) return;
+    startedAtTasks.current = true;
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia(PHONE_QUERY).matches) return;
+    const first = columns.findIndex((c) => (grouped[c.key]?.length ?? 0) > 0);
+    const lane = first > 0 ? el.children[first] : null;
+    if (lane instanceof HTMLElement) el.scrollLeft = lane.offsetLeft - el.offsetLeft - LANE_INSET;
+  }, [tasks.length, columns, grouped]);
+
   const active = activeId ? byId.get(activeId) : undefined;
+  const compact = selectedId != null;
   const mascotColumn = columns.find((c) => !c.isDone && (items[c.key]?.length ?? 0) === 0)?.key ?? null;
 
   return (
@@ -166,29 +180,34 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
         <div
           ref={scroller}
           onScroll={measure}
-          className="flex h-full snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4 scrollbar-thin sm:snap-none sm:px-6"
+          className={cn('flex h-full snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4 scrollbar-thin sm:snap-none', !compact && 'sm:px-6')}
         >
-          {columns.map((col) => (
-            <BoardColumn
-              key={col.key}
-              column={col}
-              ids={items[col.key] ?? []}
-              visible={grouped[col.key]?.length ?? 0}
-              total={allGrouped[col.key]?.length ?? 0}
-              byId={byId}
-              columns={columns}
-              columnsFor={columnsFor}
-              boardNameFor={boardNameFor}
-              keyPrefix={keyPrefix}
-              activeId={activeId}
-              selectedId={selectedId}
-              quiet={allTasks.length === 0}
-              mascot={col.key === mascotColumn}
-              onOpen={onOpen}
-              onAdd={() => onAdd(col.key)}
-              onMove={(taskId, status) => onMove({ taskId, status, index: allGrouped[status]?.length ?? 0 })}
-            />
-          ))}
+          {columns.map((col) =>
+            compact && allTasks.length > 0 && (baseItems[col.key]?.length ?? 0) === 0 ? (
+              <CollapsedLane key={col.key} column={col} total={allGrouped[col.key]?.length ?? 0} onAdd={() => onAdd(col.key)} />
+            ) : (
+              <BoardColumn
+                key={col.key}
+                column={col}
+                ids={items[col.key] ?? []}
+                visible={grouped[col.key]?.length ?? 0}
+                total={allGrouped[col.key]?.length ?? 0}
+                byId={byId}
+                columns={columns}
+                columnsFor={columnsFor}
+                boardNameFor={boardNameFor}
+                keyPrefix={keyPrefix}
+                activeId={activeId}
+                selectedId={selectedId}
+                quiet={allTasks.length === 0}
+                mascot={col.key === mascotColumn}
+                onOpen={onOpen}
+                onAdd={() => onAdd(col.key)}
+                onMove={(taskId, status) => onMove({ taskId, status, index: allGrouped[status]?.length ?? 0 })}
+                compact={compact}
+              />
+            ),
+          )}
         </div>
         {edges.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-bg to-transparent" aria-hidden />}
         {edges.end && (
@@ -227,6 +246,7 @@ function BoardColumn(props: {
   selectedId?: Id | null | undefined;
   quiet?: boolean;
   mascot?: boolean;
+  compact: boolean;
   onOpen: (task: Task) => void;
   onAdd: () => void;
   onMove: (taskId: Id, status: string) => void;
@@ -238,7 +258,8 @@ function BoardColumn(props: {
     <section
       aria-label={column.name}
       className={cn(
-        'flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-md transition-colors duration-(--motion-normal) motion-reduce:transition-none sm:w-auto sm:max-w-none sm:min-w-52 sm:flex-1 sm:shrink sm:basis-0',
+        'flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-md transition-colors duration-(--motion-normal) motion-reduce:transition-none sm:w-auto sm:max-w-none sm:flex-1 sm:shrink sm:basis-0',
+        props.compact ? 'sm:min-w-32' : 'sm:min-w-52',
         isOver && 'bg-selected',
       )}
     >
@@ -292,6 +313,29 @@ function BoardColumn(props: {
           </button>
         )}
       </div>
+    </section>
+  );
+}
+
+function CollapsedLane({ column, total, onAdd }: { column: TaskColumn; total: number; onAdd: () => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `${COL_PREFIX}${column.key}`, data: { type: 'column' } });
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={column.name}
+      className={cn(
+        'flex max-h-full w-10 shrink-0 snap-start flex-col items-center gap-2 rounded-md py-1 transition-colors duration-(--motion-normal) motion-reduce:transition-none',
+        isOver && 'bg-selected',
+      )}
+    >
+      <Button variant="ghost" size="icon-sm" className="text-subtle hover:text-ink" aria-label={tr('addATaskTo', { name: column.name })} onClick={onAdd}>
+        <Plus className="size-4" />
+      </Button>
+      <span className="size-2 shrink-0 rounded-full border-[1.5px]" style={{ borderColor: columnColor(column) }} aria-hidden />
+      <h2 className="min-h-0 truncate text-sm font-medium text-muted [writing-mode:vertical-rl]">{column.name}</h2>
+      <span className="shrink-0 text-small text-subtle tabular-nums" title={total > 0 ? tr('ofFiltered', { shown: 0, total }) : undefined}>
+        {total > 0 ? `0/${total}` : 0}
+      </span>
     </section>
   );
 }

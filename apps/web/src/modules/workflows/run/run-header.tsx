@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { cn } from '@/ui';
-import { STEP_STATUS_META } from '../meta';
 import { workflowsMessages } from '../messages';
-import type { RunDetail, RunStep } from '../types';
+import type { RunDetail } from '../types';
 
 const { t: tr } = workflowsMessages;
 
@@ -50,27 +48,6 @@ export function RevisionLinks({ run, graph }: { run: RunDetail['run']; graph: Ru
           {tr('revision.from', { step: label(r.nodeId) })}
         </span>
       ))}
-    </div>
-  );
-}
-
-export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'];
-
-export function Legend() {
-  return (
-    <div
-      aria-label={tr('statusLegend')}
-      className="flex shrink-0 gap-x-3 overflow-x-auto border-t border-line px-4 py-1.5 text-xs whitespace-nowrap text-subtle scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
-    >
-      {LEGEND_STATUSES.map((s) => {
-        const m = STEP_STATUS_META[s];
-        return (
-          <span key={s} className="inline-flex items-center gap-1.5">
-            <span className={cn('size-1.5 rounded-full motion-reduce:animate-none', m.dot)} aria-hidden />
-            {m.label}
-          </span>
-        );
-      })}
     </div>
   );
 }

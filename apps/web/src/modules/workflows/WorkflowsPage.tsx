@@ -9,7 +9,7 @@ import { gateSummary } from './gate-decision';
 import { GateHelp } from './GateDecision';
 import { relativeTime } from './meta';
 import { NewWorkflowDialog } from './NewWorkflowDialog';
-import { RunsList } from './RunsList';
+import { RunsList, runShortId } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
 import { WorkflowRow } from './WorkflowRow';
 import type { PendingApproval, WorkflowListItem } from './types';
@@ -41,7 +41,7 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
         <div>
           <div className="text-sm font-medium">{approval.title}</div>
           <div className="text-xs text-muted">
-            {approval.workflowName} · {relativeTime(approval.createdAt)}
+            {approval.workflowName} <span className="font-mono text-subtle">{runShortId(approval.runId)}</span> · {relativeTime(approval.createdAt)}
           </div>
         </div>
         {(progress || waiting) && (

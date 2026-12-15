@@ -356,9 +356,11 @@ export interface LabelPlacement {
   shift: number;
 }
 
+export const RUN_NODE_SIZE = { w: 300, h: 52 } as const;
+
 export function nodeSize(kind: WorkflowNodeKind, withStatus: boolean): { w: number; h: number } {
-  const compact = kind === 'start' || kind === 'end';
-  return compact ? { w: 176, h: 44 } : { w: 240, h: withStatus ? 92 : 62 };
+  if (withStatus) return RUN_NODE_SIZE;
+  return kind === 'start' || kind === 'end' ? { w: 176, h: 44 } : { w: 240, h: 62 };
 }
 
 export function labelSize(text: string): { w: number; h: number } {
@@ -395,7 +397,7 @@ export function labelPosition(source: Point, target: Point, placement: LabelPlac
 
 export function loopBackPath(source: Point, target: Point): { path: string; label: Point } | null {
   if (target.y >= source.y - 10) return null;
-  const side = Math.max(source.x, target.x) + 150;
+  const side = Math.max(source.x, target.x) + 190;
   const down = source.y + 36;
   const up = target.y - 36;
   const path = [`M ${source.x},${source.y}`, `C ${source.x},${down} ${side},${down} ${side},${source.y}`, `L ${side},${target.y}`, `C ${side},${up} ${target.x},${up} ${target.x},${target.y}`].join(

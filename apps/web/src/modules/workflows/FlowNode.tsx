@@ -44,32 +44,72 @@ function IssueLine({ issues }: { issues: NonNullable<FlowNodeData['issues']> }) 
   );
 }
 
-export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<HiveFlowNode>) {
+const SHORT_KIND: Partial<Record<FlowNodeData['kind'], 'kindShort.approval' | 'kindShort.human_task' | 'kindShort.decision'>> = {
+  approval: 'kindShort.approval',
+  human_task: 'kindShort.human_task',
+  decision: 'kindShort.decision',
+};
+
+function kindLine(data: FlowNodeData): string {
+  const short = SHORT_KIND[data.kind];
+  const kind = short ? rt(short) : NODE_KIND_META[data.kind].label;
+  if (data.kind === 'start' || data.kind === 'end') return data.subtitle ?? '';
+  return data.subtitle && data.subtitle !== kind ? `${kind} · ${data.subtitle}` : kind;
+}
+
+function RunNode({ data, selected }: { data: FlowNodeData; selected: boolean }) {
   const meta = NODE_KIND_META[data.kind];
   const Icon = meta.icon;
-  const status = data.status ? stepStatusMeta(data.status, data.deviceHold) : null;
+  const status = stepStatusMeta(data.status ?? 'pending', data.deviceHold);
+  const label = data.label || meta.label;
+  const line = kindLine(data);
+  const agentSlug = typeof data.config['agentSlug'] === 'string' ? data.config['agentSlug'] : null;
+  return (
+    <div
+      className={cn(
+        'group relative flex h-[52px] w-[300px] items-center gap-2.5 rounded-lg border bg-bg px-3 text-left transition-[border-color,box-shadow] duration-(--motion-normal)',
+        selected || data.waitingForYou ? 'border-honey shadow-ring-honey' : 'border-line-strong hover:border-subtle',
+        data.status === 'skipped' && !selected && 'border-dashed opacity-70',
+      )}
+      title={`${label}${line ? `: ${line}` : ''} · ${status.label}`}
+      data-status={data.status}
+      data-waiting-for-you={data.waitingForYou || undefined}
+    >
+      {data.kind === 'agent' && data.status === 'running' && (
+        <span className="pointer-events-none absolute -top-4 -right-4" data-testid="node-bee" aria-hidden>
+          <Avatar kind="agent" name={data.subtitle || label} slug={agentSlug} size="md" mood="working" />
+        </span>
+      )}
+      {data.kind !== 'start' && <Handle type="target" position={Position.Top} className={handleClass} />}
+      <span className={cn('grid size-6.5 shrink-0 place-items-center rounded-sm [&>svg]:size-3.5', meta.chip)}>
+        <Icon />
+      </span>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-sm font-medium text-ink">{label}</span>
+        {line && <span className="mt-0.5 block truncate text-small text-muted">{line}</span>}
+      </span>
+      <StatusWord data={data} />
+      {data.kind !== 'end' && <Handle type="source" position={Position.Bottom} className={handleClass} />}
+    </div>
+  );
+}
+
+export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<HiveFlowNode>) {
+  if (data.status) return <RunNode data={data} selected={!!selected} />;
+  const meta = NODE_KIND_META[data.kind];
+  const Icon = meta.icon;
   const compact = data.kind === 'start' || data.kind === 'end';
   const label = data.label || meta.label;
   const subtitle = data.subtitle || meta.label;
-  const beeAtWork = data.kind === 'agent' && data.status === 'running';
-  const agentSlug = typeof data.config['agentSlug'] === 'string' ? data.config['agentSlug'] : null;
   return (
     <div
       className={cn(
         'group relative rounded-lg border bg-bg px-3 py-2.5 text-left transition-[border-color,box-shadow] duration-(--motion-normal)',
         compact ? 'w-44' : 'w-60',
-        selected || data.waitingForYou ? 'border-honey shadow-ring-honey' : 'border-line-strong hover:border-subtle',
-        data.status === 'skipped' && !selected && 'border-dashed opacity-70',
+        selected ? 'border-honey shadow-ring-honey' : 'border-line-strong hover:border-subtle',
       )}
-      title={data.issues?.length ? data.issues.map((i) => i.message).join('\n') : `${label}: ${subtitle}${status ? ` · ${status.label}` : ''}`}
-      data-status={data.status}
-      data-waiting-for-you={data.waitingForYou || undefined}
+      title={data.issues?.length ? data.issues.map((i) => i.message).join('\n') : `${label}: ${subtitle}`}
     >
-      {beeAtWork && (
-        <span className="pointer-events-none absolute -top-4 -right-4" data-testid="node-bee" aria-hidden>
-          <Avatar kind="agent" name={subtitle} slug={agentSlug} size="md" mood="working" />
-        </span>
-      )}
       {data.kind !== 'start' && <Handle type="target" position={Position.Top} className={handleClass} />}
       <div className="flex items-center gap-2.5">
         <span className={cn('grid size-6.5 shrink-0 place-items-center rounded-sm [&>svg]:size-3.5', meta.chip)}>
@@ -77,15 +117,10 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm leading-tight font-medium text-ink">{label}</div>
-          {(!compact || data.subtitle || status) && (
-            <div className="mt-0.5 flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-xs leading-tight text-muted">{!compact || data.subtitle ? subtitle : ''}</span>
-              {status && <StatusWord data={data} />}
-            </div>
-          )}
+          {(!compact || data.subtitle) && <div className="mt-0.5 truncate text-xs leading-tight text-muted">{subtitle}</div>}
         </div>
       </div>
-      {!status && data.issues && data.issues.length > 0 && <IssueLine issues={data.issues} />}
+      {data.issues && data.issues.length > 0 && <IssueLine issues={data.issues} />}
       {data.gateChanged && (
         <div className="mt-2 border-t border-line pt-1.5" data-testid="node-gate-changed">
           <Badge tone="warning">{tr('draft.gateChanged')}</Badge>
