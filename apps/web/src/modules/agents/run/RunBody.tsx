@@ -26,6 +26,7 @@ interface RunBodyProps {
   status: RunStatus;
   active: boolean;
   worktree: boolean | undefined;
+  changesPane: boolean;
   restrictions: string[];
   view: RunView;
   changeView: (v: RunView) => void;
@@ -41,11 +42,12 @@ interface RunBodyProps {
 }
 
 export function RunBody(props: RunBodyProps) {
-  const { run, status, active, worktree, restrictions, view, changeView, review, rows, activityLoading, transcript, pending, approvalsOnTop, column, scroller, onScroll } = props;
+  const { run, status, active, worktree, changesPane, restrictions, view, changeView, review, rows, activityLoading, transcript, pending, approvalsOnTop, column, scroller, onScroll } = props;
   const { user } = useSession();
   const lastTextKey = transcript.items.findLast((i) => i.kind === 'text')?.key ?? null;
   const showReview = view === 'review' && review !== null;
-  const showChanges = view === 'changes' && worktree === true;
+  const changesTab = worktree === true && !changesPane;
+  const showChanges = view === 'changes' && changesTab;
   const wideView = showReview || showChanges;
   return (
     <div ref={scroller} className="flex-1 overflow-y-auto" onScroll={onScroll}>
@@ -70,9 +72,9 @@ export function RunBody(props: RunBodyProps) {
             { id: 'activity', label: t('view.activity') },
             { id: 'raw', label: t('view.raw') },
             ...(review ? [{ id: 'review' as const, label: t('view.review') }] : []),
-            ...(worktree ? [{ id: 'changes' as const, label: t('view.changes') }] : []),
+            ...(changesTab ? [{ id: 'changes' as const, label: t('view.changes') }] : []),
           ]}
-          value={(view === 'review' && !review) || (view === 'changes' && !worktree) ? 'activity' : view}
+          value={(view === 'review' && !review) || (view === 'changes' && !changesTab) ? 'activity' : view}
           onChange={changeView}
         />
         {showReview && <ResultReviewPanel review={review} />}

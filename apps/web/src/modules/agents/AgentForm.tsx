@@ -1,33 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
-import { Bot, Check, Laptop, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
-import {
-  AGENT_INVOCATION_MODES,
-  DEFAULT_AGENT_GUARDS,
-  DEFAULT_AGENT_NETWORK,
-  DEFAULT_AGENT_INVOCATION_POLICY,
-  orgMembersResponseSchema,
-  type AgentGuardSettings,
-  type AgentInvocationMode,
-  type AgentInvocationPolicy,
-  isGuideAgent,
-} from '@hive/contracts';
-import { api, coreKeys, FormBar, lazyRecord, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
-import { Avatar, Badge, cn, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Bot, Laptop, Plug, Sparkles, Trash2 } from 'lucide-react';
+import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, type AgentGuardSettings, isGuideAgent } from '@hive/contracts';
+import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
+import { ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
 import { ChipsInput } from './components';
+import { InvocationPolicyField, PermissionsField, Picker } from './form-fields';
 import { AvatarPicker } from './AvatarPicker';
 import { FormSection as Section, FormWithIndex } from './FormSections';
 import { NetworkAccessField } from './network';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
 import { ReviewModelField } from './ReviewModelField';
-import { INVOCATION_MODE_LABEL, PERMISSIONS } from './format';
-import type { AgentDetails, AgentFormValues, PickerOption } from './types';
+import type { AgentDetails, AgentFormValues } from './types';
 import { formMessages } from './form.messages';
 
-const { t: tr, rich } = formMessages;
+const { t: tr } = formMessages;
 
 const traitSuggestions = () => tr('traitSuggestions').split(', ');
 
@@ -53,62 +42,6 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     reviewModels: agent?.reviewModels?.length ? agent.reviewModels : null,
     network: agent?.network ?? DEFAULT_AGENT_NETWORK,
   };
-}
-
-const CHOICE_ON = 'border-honey bg-panel shadow-ring-honey';
-const CHOICE_OFF = 'border-line-strong hover:border-muted';
-
-const INVOCATION_HELP: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => tr(`invocation.${m}`));
-
-export function InvocationPolicyField({ value, onChange, ownerId }: { value: AgentInvocationPolicy; onChange: (v: AgentInvocationPolicy) => void; ownerId: string | null }) {
-  const { org } = useSession();
-  const members = useQuery({
-    queryKey: coreKeys.members(org.id),
-    enabled: value.mode === 'allowlist',
-    staleTime: 60_000,
-    queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema),
-  });
-  const selected = new Set(value.allowlist);
-  const toggle = (id: string) => onChange({ ...value, allowlist: selected.has(id) ? value.allowlist.filter((x) => x !== id) : [...value.allowlist, id] });
-  return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1.5 text-sm font-medium">{tr('invocation.legend')}</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {AGENT_INVOCATION_MODES.map((mode) => (
-          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-[border-color,box-shadow]', value.mode === mode ? CHOICE_ON : CHOICE_OFF)}>
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <input type="radio" name="invocation" value={mode} checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} className="accent-[var(--color-accent)]" />
-              {INVOCATION_MODE_LABEL[mode]}
-            </span>
-            <span className="text-xs text-muted">{INVOCATION_HELP[mode]}</span>
-          </label>
-        ))}
-      </div>
-      {value.mode === 'allowlist' && (
-        <div className="rounded-lg border border-border-faint bg-surface p-2">
-          {members.isLoading ? (
-            <Spinner />
-          ) : (
-            <ul className="max-h-56 space-y-0.5 overflow-y-auto scrollbar-thin" aria-label={tr('invocation.people')}>
-              {(members.data?.members ?? [])
-                .filter((m) => m.userId !== ownerId)
-                .map((m) => (
-                  <li key={m.userId}>
-                    <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-hover">
-                      <input type="checkbox" checked={selected.has(m.userId)} onChange={() => toggle(m.userId)} className="accent-[var(--color-accent)]" />
-                      <Avatar name={m.user.name || m.user.email} src={m.user.avatarUrl} size="xs" />
-                      <span className="min-w-0 flex-1 truncate">{m.user.name || m.user.email}</span>
-                    </label>
-                  </li>
-                ))}
-            </ul>
-          )}
-          {value.allowlist.length === 0 && !members.isLoading && <p className="px-2 pt-1 text-xs text-muted">{tr('invocation.nobodyPicked')}</p>}
-        </div>
-      )}
-      <p className="text-xs text-muted">{rich('invocation.commands', { stop: <code>!stop</code>, reset: <code>!reset</code>, off: <code>!off</code>, on: <code>!on</code> })}</p>
-    </fieldset>
-  );
 }
 
 export function GuardsField({ value, onChange }: { value: AgentGuardSettings; onChange: (v: AgentGuardSettings) => void }) {
@@ -155,110 +88,6 @@ export function GuardsField({ value, onChange }: { value: AgentGuardSettings; on
         <Switch label={tr('guards.reinject')} checked={value.reinjectAfterCompact} onChange={(on) => onChange({ ...value, reinjectAfterCompact: on })} />,
       )}
     </div>
-  );
-}
-
-export function Picker({
-  options,
-  value,
-  onChange,
-  icon,
-  emptyText,
-  kindLabel,
-}: {
-  options: PickerOption[];
-  value: string[];
-  onChange: (v: string[]) => void;
-  icon: ReactNode;
-  emptyText: string;
-  kindLabel: string;
-}) {
-  const [query, setQuery] = useState('');
-  const selected = new Set(value);
-  const q = query.trim().toLowerCase();
-  const list = options.filter((o) => !q || o.name.toLowerCase().includes(q) || o.slug.includes(q) || o.description.toLowerCase().includes(q));
-  const unknown = value.filter((slug) => !options.some((o) => o.slug === slug));
-  const toggle = (slug: string) => onChange(selected.has(slug) ? value.filter((s) => s !== slug) : [...value, slug]);
-  if (options.length === 0 && unknown.length === 0) return <p className="text-sm text-muted">{emptyText}</p>;
-  return (
-    <div className="space-y-2">
-      {options.length > 6 && (
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr('picker.search', { kind: kindLabel })}
-            className="pl-9"
-            aria-label={tr('picker.search', { kind: kindLabel })}
-          />
-        </div>
-      )}
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {list.map((o) => {
-          const on = selected.has(o.slug);
-          const disabled = !o.installed && !on;
-          return (
-            <li key={o.slug}>
-              <button
-                type="button"
-                aria-pressed={on}
-                disabled={disabled}
-                onClick={() => toggle(o.slug)}
-                className={cn(
-                  'flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors',
-                  on ? CHOICE_ON : CHOICE_OFF,
-                  disabled && 'cursor-not-allowed opacity-60 hover:border-border-faint',
-                )}
-              >
-                <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded border', on ? 'border-accent bg-accent text-accent-fg' : 'border-border')}>
-                  {on && <Check className="size-3.5" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5 text-sm font-medium">
-                    <span className="text-muted [&>svg]:size-4">{icon}</span>
-                    <span className="truncate">{o.name}</span>
-                  </span>
-                  {o.description && <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{o.description}</span>}
-                  {!o.installed && <Badge className="mt-1">{tr('picker.install')}</Badge>}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        {unknown.map((slug) => (
-          <li key={slug}>
-            <button type="button" onClick={() => toggle(slug)} className="flex w-full items-center gap-3 rounded-lg border border-border-faint bg-surface p-3 text-left text-sm">
-              <span className="grid size-5 place-items-center rounded border border-accent bg-accent text-accent-fg">
-                <Check className="size-3.5" />
-              </span>
-              <span className="flex-1">
-                {slug} <span className="text-xs text-danger">{tr('picker.unavailable')}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function PermissionsField({ value, onChange }: { value: AgentFormValues['permissions']; onChange: (v: AgentFormValues['permissions']) => void }) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1.5 text-sm font-medium">{tr('permissions.legend')}</legend>
-      <div className="grid gap-2 sm:grid-cols-3">
-        {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
-          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-[border-color,box-shadow]', value === mode ? CHOICE_ON : CHOICE_OFF)}>
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <input type="radio" name="permissions" value={mode} checked={value === mode} onChange={() => onChange(mode)} className="accent-[var(--color-accent)]" />
-              {PERMISSIONS[mode].label}
-            </span>
-            <span className="text-xs text-muted">{PERMISSIONS[mode].description}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -455,7 +284,15 @@ export function AgentForm({
         {options.isLoading ? (
           <Spinner />
         ) : (
-          <Picker options={options.data?.skills ?? []} value={v.skills} onChange={(s) => set('skills', s)} icon={<Sparkles />} emptyText={tr('skills.empty')} kindLabel={tr('skills.kind')} />
+          <Picker
+            options={options.data?.skills ?? []}
+            value={v.skills}
+            onChange={(s) => set('skills', s)}
+            icon={<Sparkles />}
+            emptyText={tr('skills.empty')}
+            kindLabel={tr('skills.kind')}
+            addLabel={tr('skills.add')}
+          />
         )}
       </Section>
 
@@ -463,7 +300,15 @@ export function AgentForm({
         {options.isLoading ? (
           <Spinner />
         ) : (
-          <Picker options={options.data?.apps ?? []} value={v.apps} onChange={(a) => set('apps', a)} icon={<Plug />} emptyText={tr('apps.empty')} kindLabel={tr('apps.kind')} />
+          <Picker
+            options={options.data?.apps ?? []}
+            value={v.apps}
+            onChange={(a) => set('apps', a)}
+            icon={<Plug />}
+            emptyText={tr('apps.empty')}
+            kindLabel={tr('apps.kind')}
+            addLabel={tr('apps.add')}
+          />
         )}
       </Section>
     </form>

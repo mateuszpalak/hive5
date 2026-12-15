@@ -96,9 +96,11 @@ export function agentBlocks(
   const match = (a: AgentDetails) => !q || [a.name, a.role, a.description, ...a.traits].some((s) => s.toLowerCase().includes(q));
   const sorted = [...agents].sort((a, b) => ORDER[a.status] - ORDER[b.status] || compareText(a.name, b.name));
   const arranged = arrangeGroups(sorted, groups, (a) => a.id);
-  const idle = (list: AgentDetails[]) => list.filter((a) => a.status !== 'working' && match(a));
-  const working = sorted.filter((a) => a.status === 'working' && match(a));
-  const waiting = (list: AgentDetails[]) => list.filter((a) => a.status === 'blocked' || (opts.pending.get(a.id) ?? 0) > 0).length;
+  const isWaiting = (a: AgentDetails) => a.status === 'blocked' || (opts.pending.get(a.id) ?? 0) > 0;
+  const isBusy = (a: AgentDetails) => a.status === 'working' || isWaiting(a);
+  const idle = (list: AgentDetails[]) => list.filter((a) => !isBusy(a) && match(a));
+  const working = sorted.filter((a) => isBusy(a) && match(a));
+  const waiting = (list: AgentDetails[]) => list.filter(isWaiting).length;
   const blocks = [
     ...(working.length ? [{ id: WORKING_GROUP, kind: 'auto' as const, name: t('sidebar.workingNow'), group: null, members: working }] : []),
     ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, name: group.name, group, members: idle(members) })),
@@ -382,7 +384,7 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
         {...(kind === 'custom' && !renaming ? listeners : {})}
         onContextMenu={rowMenu.onContextMenu}
         className={cn(
-          'group/head flex min-h-control-sm items-center gap-1 rounded-lg pr-1 transition-colors select-none pointer-coarse:min-h-control-md',
+          'group/head flex min-h-control-sm items-center gap-1 rounded-t-lg border-b border-line pr-1 pb-1.5 transition-colors select-none pointer-coarse:min-h-control-md',
           cardDrag && isOver && kind !== 'auto' && 'bg-surface-2 ring-1 ring-accent/60',
           kind === 'custom' && !renaming && 'cursor-grab active:cursor-grabbing',
         )}
@@ -421,7 +423,7 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
         {menu && rowMenu.has && !renaming && <RowMenu items={menu} buttonRef={rowMenu.ref} label={t('group.options', { name })} variant="ghost" className="text-muted" />}
       </div>
       <Collapse open={!collapsed} id={bodyId}>
-        <div className="pt-2">
+        <div className="pt-3">
           <SortableContext items={ids.map((i) => ITEM + i)} strategy={rectSortingStrategy}>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</ul>
             {!collapsed && ids.length === 0 && kind === 'custom' && (

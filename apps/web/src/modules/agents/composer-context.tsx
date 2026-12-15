@@ -101,6 +101,7 @@ export function WhereChips({
   runnerTarget,
   onDevice,
   server = null,
+  labelled = false,
 }: {
   repos: readonly { id: Id; name: string; primary?: boolean }[];
   repoId: Id | undefined;
@@ -109,6 +110,7 @@ export function WhereChips({
   runnerTarget: string | undefined;
   onDevice: (runnerTarget: string | undefined) => void;
   server?: { label: string } | null;
+  labelled?: boolean;
 }) {
   const device = devices.find((d) => `device:${d.id}` === runnerTarget);
   const repo = repos.find((r) => r.id === repoId);
@@ -137,7 +139,7 @@ export function WhereChips({
       />,
     );
   }
-  if (devices.length > 0 || server) {
+  if (devices.length > 0 || server || labelled) {
     const items: MenuItem[] = [
       { label: t('devicePreferred'), hint: t('devicePreferredHint'), onSelect: () => onDevice(undefined) },
       { type: 'separator' },
@@ -152,11 +154,12 @@ export function WhereChips({
           <button
             type="button"
             {...p}
-            className={cn(TRIGGER, account && 'sm:max-w-72')}
+            className={cn(TRIGGER, account && 'sm:max-w-72', labelled && 'max-w-56')}
             title={device && account ? t('deviceAccountTitle', { device: device.name, email: account }) : t('deviceTitle')}
             data-testid="context-device"
           >
             <Laptop aria-hidden />
+            {labelled && <span className="shrink-0 text-subtle">{t('runsOn')}</span>}
             <span className="truncate">{device ? device.name : runnerTarget === 'server' && server ? server.label : t('devicePreferred')}</span>
             {account && (
               <span className="hidden min-w-0 truncate text-subtle sm:inline" data-testid="context-device-account">

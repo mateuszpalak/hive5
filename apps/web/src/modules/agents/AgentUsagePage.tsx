@@ -158,7 +158,7 @@ export function AgentUsagePage() {
         actions={
           visible && (
             <>
-              <Badge tone="tag" className="max-sm:hidden">
+              <Badge tone="tag">
                 <ShieldCheck className="size-3" aria-hidden />
                 {tu('audience')}
               </Badge>

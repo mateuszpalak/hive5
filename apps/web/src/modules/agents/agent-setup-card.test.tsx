@@ -99,7 +99,7 @@ describe('AgentSetupCard', () => {
     renderCard();
     fireEvent.click(screen.getByRole('button', { name: 'Ustaw: Uprawnienia narzędzi' }));
     const dialog = screen.getByRole('dialog', { name: 'Uprawnienia narzędzi · Ula' });
-    fireEvent.click(within(dialog).getByLabelText(/Tylko odczyt/));
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Tylko odczyt/ }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Zapisz' }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/agents/a1', expect.objectContaining({ permissions: 'read_only', name: 'Ula' })));
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith({ agentSetup: { a1: { createdAt: '2026-11-28T10:00:00Z', collapsed: false, done: ['permissions'] } } }));
