@@ -1,26 +1,24 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Button, Choice, Dialog, Field, Input, Select, Spinner, Textarea, toast } from '@/ui';
+import { Button, Choice, Dialog, Field, Input, Spinner, Textarea, toast } from '@/ui';
 import { useCreateWorkflow, useTemplates } from './api';
 import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
 
 export function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { projects, project } = useSession();
+  const { project } = useSession();
   const templates = useTemplates();
   const create = useCreateWorkflow();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [templateId, setTemplateId] = useState('agent-approval');
-  const [projectId, setProjectId] = useState<Id | ''>(project?.id ?? '');
   const submit = async () => {
     if (!name.trim()) return;
     try {
-      const wf = await create.mutateAsync({ name: name.trim(), description, templateId, projectId: projectId || null });
+      const wf = await create.mutateAsync({ name: name.trim(), description, templateId, projectId: project?.id ?? null });
       onClose();
       setName('');
       setDescription('');
@@ -53,21 +51,7 @@ export function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: (
           void submit();
         }}
       >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={tr('name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('eGFeatureDelivery')} data-autofocus />}</Field>
-          <Field label={tr('project')}>
-            {(p) => (
-              <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">{tr('allProjects')}</option>
-                {projects.map((pr) => (
-                  <option key={pr.id} value={pr.id}>
-                    {pr.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </div>
+        <Field label={tr('name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('eGFeatureDelivery')} data-autofocus />}</Field>
         <Field label={tr('description')}>{(p) => <Textarea {...p} rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
         <div className="space-y-2">
           <span className="text-small font-medium text-muted">{tr('template')}</span>
