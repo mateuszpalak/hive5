@@ -10,9 +10,10 @@ on agent cards, the agent page, chat (messages, mentions, DMs), marketplace agen
 2. A catalog agent (matched by its slug when the avatar is empty, or by its catalog emoji, since many lists carry no slug)
    shows `/mascots/<slug>.webp` **if the slug is listed in `MASCOT_ART`** in `src/ui/mascots.ts`.
    Otherwise it shows `default.webp` (the placeholder bee) with the role emoji as a small badge.
-3. 🐝 is the plush bee itself (`default.webp`); any other emoji stays an emoji on a plush tile.
-4. An agent with no avatar at all (D71) gets one of the default bees `default-1.webp` … `default-6.webp`,
-   picked from its slug (`defaultMascotFor`, so always the same one), instead of initials.
+3. 🐝 is the plush bee itself (`default.webp`).
+4. An agent with no avatar at all, or with an emoji that is not a catalog agent's, gets the plain bee
+   `default.webp` without props (D121), instead of initials.
+5. A slug with its own art wins over another catalog agent's emoji (the Guide and Product Discovery both carry 🧭).
 
 **When you add a file, add its slug to `MASCOT_ART`.** There is no runtime existence check, so the app never
 requests files that are not there.
@@ -25,8 +26,8 @@ and up; smaller sizes use the geometric bee.
 
 | File | Status | Agent (catalog) | Role prop |
 | --- | --- | --- | --- |
-| `default.webp` | in place | shared fallback, 🐝 | none |
-| `default-1.webp` … `default-6.webp` | in place (D71) | agents without an avatar | a mint scarf, a blue beanie, a coral bow tie, lavender headphones, a green satchel, a teal bandana |
+| `default.webp` | in place | every agent without its own art, 🐝 (D121) | none |
+| `default-1.webp` … `default-6.webp` | in place | no longer picked for agents (D121); onboarding art | a mint scarf, a blue beanie, a coral bow tie, lavender headphones, a green satchel, a teal bandana |
 | `bug-triager.webp` | in place | Bug Triager 🐞 | a magnifier held over a tiny felt ladybug, a little first-aid cross patch on the bee |
 | `code-reviewer.webp` | in place | Code Reviewer 🔍 | round reading glasses and a big felt magnifying glass, a small checklist card |
 | `implementer.webp` | in place | Implementer 🛠️ | a yellow felt hard hat and a plush wrench / screwdriver |

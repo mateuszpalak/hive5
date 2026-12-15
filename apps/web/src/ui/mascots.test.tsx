@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Avatar, BEE_HUES, beeAvatar, beeHue, chosenBeeHue } from './Avatar';
 import { celebrate } from './celebrate';
 import { EmptyState } from './EmptyState';
-import { DEFAULT_MASCOT, DEFAULT_MASCOT_VARIANTS, defaultMascotFor, resolveAgentAvatar } from './mascots';
+import { DEFAULT_MASCOT, resolveAgentAvatar } from './mascots';
 
 describe('resolveAgentAvatar', () => {
   it('keeps image URLs as they are', () => {
@@ -33,16 +33,9 @@ describe('resolveAgentAvatar', () => {
     expect(resolveAgentAvatar(null, 'my-agent')).toEqual({ image: null, emoji: null, mascot: null });
   });
 
-  it('gives an agent without any avatar one of the default plush bees, always the same one (D71)', async () => {
-    const { existsSync } = await import('node:fs');
-    const { join } = await import('node:path');
-    const dir = join(import.meta.dirname, '../../public/mascots');
-    const first = resolveAgentAvatar(null, 'my-agent', 'my-agent');
-    expect(first.image).toMatch(/^\/mascots\/default-[1-6]\.webp$/);
-    expect(resolveAgentAvatar('  ', 'my-agent', 'my-agent')).toEqual(first);
-    const seen = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'pisarka', 'skryba'].map((s) => defaultMascotFor(s)));
-    expect(seen.size).toBeGreaterThan(3);
-    for (let i = 1; i <= DEFAULT_MASCOT_VARIANTS; i++) expect(existsSync(join(dir, `default-${i}.webp`))).toBe(true);
+  it('gives every agent without its own avatar the plain plush bee, with no props (D121)', () => {
+    expect(resolveAgentAvatar(null, 'my-agent', 'my-agent').image).toBe(DEFAULT_MASCOT);
+    expect(resolveAgentAvatar('  ', 'other-agent', 'other-agent').image).toBe(DEFAULT_MASCOT);
     expect(resolveAgentAvatar('🦊', null, 'x').image).toBeNull();
     expect(resolveAgentAvatar('https://x.test/a.png', null, 'x').image).toBe('https://x.test/a.png');
     expect(resolveAgentAvatar(null, 'team-digest', 'team-digest').image).toBe('/mascots/team-digest.webp');
@@ -75,8 +68,10 @@ describe('Avatar (agent)', () => {
     expect(screen.queryByText('🔍')).toBeNull();
     const guide = render(<Avatar kind="agent" name="Hive5 Guide" slug="hive5-guide" size="xl" />);
     expect(guide.container.querySelector('img')?.getAttribute('src')).toBe('/mascots/hive5-guide.webp');
+    const guideCompass = render(<Avatar kind="agent" name="Hive5 Guide" src="🧭" slug="hive5-guide" size="xl" />);
+    expect(guideCompass.container.querySelector('img')?.getAttribute('src')).toBe('/mascots/hive5-guide.webp');
     const fox = render(<Avatar kind="agent" name="Lis" src="🦊" size="lg" />);
-    expect(fox.container.querySelector('img')?.getAttribute('src')).toBe(defaultMascotFor('Lis'));
+    expect(fox.container.querySelector('img')?.getAttribute('src')).toBe(DEFAULT_MASCOT);
     expect(fox.container.textContent).not.toContain('🦊');
   });
 
