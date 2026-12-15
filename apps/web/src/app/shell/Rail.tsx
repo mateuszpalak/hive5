@@ -6,7 +6,6 @@ import { useWsStatus } from '@/lib/hooks';
 import { cn } from '@/ui';
 import { NavTip } from '../NavTip';
 import { UserMenu } from '../UserMenu';
-import { LogoTile } from '../brand/LogoTile';
 import { shellMessages } from '../messages';
 import { footerNavItems, mainNavItems, useNavItems } from './nav';
 
@@ -73,7 +72,6 @@ export function Rail({ active }: { active: NavItem | null }) {
   return (
     <nav aria-label={shellMessages.t('sidebar.sections')} onKeyDown={onNavKeyDown} className="rail-divider flex h-full w-rail shrink-0 flex-col items-center border-r border-line bg-bg py-3">
       <div className="titlebar-inset w-full" data-tauri-drag-region />
-      <LogoTile className="mb-2.5 size-[30px]" />
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none]">
         {mainNavItems(items).map(entry)}
         <div className="mt-auto flex flex-col items-center gap-1 pt-3">{footerNavItems(items).map(entry)}</div>

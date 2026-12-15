@@ -156,8 +156,7 @@ describe('NewAgentDialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Utwórz i napisz' }));
     expect(await within(dialog).findByText('Podaj nazwę agenta')).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Cytrynowy' }));
-    expect(within(dialog).getByRole('radio', { name: 'Cytrynowy' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(dialog).getByRole('button', { name: 'Wgraj obraz…' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Wszystkie ustawienia' }));
     expect(navigate).toHaveBeenCalledWith({ to: '/agents/new', search: { start: 'blank', full: true } });
     expect(onClose).toHaveBeenCalled();

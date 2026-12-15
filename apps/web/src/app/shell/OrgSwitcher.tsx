@@ -1,37 +1,25 @@
 import { useState } from 'react';
-import { Archive, Check, ChevronDown, ChevronsUpDown, FolderKanban, Plus } from 'lucide-react';
+import { Archive, Check, ChevronDown, FolderKanban, Plus } from 'lucide-react';
 import type { Project } from '@hive/contracts';
 import { cn, Menu } from '@/ui';
 import { CreateProjectDialog } from '../CreateProjectDialog';
 import { ArchiveProjectDialog } from '../ProjectLifecycle';
 import { useSession } from '../session';
-import { orgMenuItems } from '../org-menu';
 import { shellMessages } from '../messages';
 
 const TRIGGER = 'flex min-w-0 items-center rounded-sm hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
 export function OrgProjectSwitcher() {
-  const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
+  const { projects, project, setProject, hasRole } = useSession();
   const [creating, setCreating] = useState(false);
   const [archiving, setArchiving] = useState<Project | null>(null);
   const projectName = project?.name ?? shellMessages.t('sidebar.allProjects');
   return (
     <div className="flex h-8 min-w-0 items-center gap-1">
-      {orgs.length > 1 ? (
-        <Menu
-          items={orgMenuItems(orgs, org, setOrg)}
-          trigger={(p) => (
-            <button {...p} type="button" aria-label={shellMessages.t('sidebar.org', { name: org.name })} className={cn(TRIGGER, 'h-8 flex-1 gap-1.5 px-2 text-left')}>
-              <span className="min-w-0 truncate font-semibold text-ink">{org.name}</span>
-              <ChevronsUpDown className="size-3.5 shrink-0 text-subtle" aria-hidden />
-            </button>
-          )}
-        />
-      ) : (
-        <span data-testid="org-name" data-tauri-drag-region title={shellMessages.t('sidebar.org', { name: org.name })} className="min-w-0 flex-1 truncate px-2 font-semibold text-ink">
-          {org.name}
-        </span>
-      )}
+      <span data-testid="app-brand" data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 px-2">
+        <img src="/favicon.svg" alt="" draggable={false} className="size-5 shrink-0 rounded-[5px]" />
+        <span className="truncate font-semibold text-ink">Hive5</span>
+      </span>
       <Menu
         align="end"
         items={[
