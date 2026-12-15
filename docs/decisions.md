@@ -3520,3 +3520,19 @@ follows in code and product), **links**.
   header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
 - **Links:** PLQ-706, D113, D111.
 
+
+<a id="d116"></a>
+## D116 (2026-12-15) Task and run composers have no project or repository picker; runs use the current project's default
+
+- **Context:** PLQ-729. The chat composer and the agent start bar showed a repository chip next to
+  "Runs on: Preferred device" with "Automatic (by the task and the project)" and the project's
+  repositories. The user always works inside a selected project, so the choice is noise. The owner
+  decided on 2026-12-15.
+- **Decision:** Task and run composers show no project or repository picker. A run started there
+  always works in the current project's default, resolved as "Automatic" was before (by the task and
+  the project). The "Runs on" device chip stays.
+- **Consequences:** `ComposerWhere` and `WhereChips` (agents module) drop the repository chip and no
+  longer send `repoId`; a repository saved per conversation before D116 is ignored. Server
+  validation of `repoId` is unchanged, so other callers keep working. Workflow composers ("New
+  workflow", "Describe workflow") are handled separately (PLQ-731).
+- **Links:** PLQ-729, PLQ-627, D83.
