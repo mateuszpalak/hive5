@@ -181,11 +181,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
             <AgentMenu
               agents={agents}
               agent={agent}
-              extra={
-                phone
-                  ? phoneOptions({ on: planFirst, fixed: planAlways, label: home.t('composer.planFirst'), toggle: () => setPlanPicked((v) => !v) })
-                  : []
-              }
+              extra={phone ? phoneOptions({ on: planFirst, fixed: planAlways, label: home.t('composer.planFirst'), toggle: () => setPlanPicked((v) => !v) }) : []}
               onPick={(id) => {
                 setPickedId(id);
                 local.current?.focus();
