@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ControlButton, Controls, getViewportForBounds, MiniMap, useNodesInitialized, useReactFlow, useViewportStore, type Rect, type Viewport } from '@xyflow/react';
 import { Map as MapIcon, Maximize } from 'lucide-react';
+import type { HiveFlowNode } from './graph-utils';
 import { workflowsMessages } from './messages';
 
 const { t: tr } = workflowsMessages;
@@ -44,15 +45,32 @@ export function useFitGraph(opts: { minimap: boolean; controlButtons: number }) 
   );
 }
 
-export function InitialFit({ fit, onFitted }: { fit: () => Promise<boolean>; onFitted?: () => void }) {
+export const READABLE_ZOOM = 0.9;
+
+type FlowInstance = ReturnType<typeof useReactFlow<HiveFlowNode>>;
+
+export function centerReadable(flow: FlowInstance, focus: string | null = null): void {
+  if (flow.getZoom() >= READABLE_ZOOM) return;
+  const nodes = flow.getNodes();
+  const target = nodes.find((n) => n.id === focus) ?? nodes.find((n) => n.data.kind === 'start') ?? nodes[0];
+  if (!target) return;
+  const w = target.measured?.width ?? 240;
+  const h = target.measured?.height ?? 80;
+  void flow.setCenter(target.position.x + w / 2, target.position.y + h / 2, { zoom: READABLE_ZOOM });
+}
+
+export function InitialFit({ fit, readable = false }: { fit: () => Promise<boolean>; readable?: boolean }) {
+  const flow = useReactFlow<HiveFlowNode>();
   const initialized = useNodesInitialized();
   const width = useViewportStore((s) => s.width);
   const done = useRef(false);
   useEffect(() => {
     if (done.current || !initialized || !width) return;
     done.current = true;
-    void fit().then(() => onFitted?.());
-  }, [initialized, width, fit, onFitted]);
+    void fit().then(() => {
+      if (readable) centerReadable(flow);
+    });
+  }, [initialized, width, fit, readable, flow]);
   return null;
 }
 

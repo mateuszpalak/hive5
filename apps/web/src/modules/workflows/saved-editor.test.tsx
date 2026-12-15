@@ -14,6 +14,7 @@ vi.mock('@/shell', async () => {
   return {
     ...shell,
     useServerCapability: () => true,
+    usePanelCollapsed: () => [false, () => {}],
     useSession: () => env.session,
     PublishButton: () => null,
     useWsEvent: () => {},

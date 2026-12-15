@@ -16,12 +16,12 @@ function SectionBlocks({ blocks }: { blocks: SidebarSection[] }) {
   const list = shown.map(({ id, component: Block }) => <Block key={id} />);
   if (!filtered) return <div className="space-y-4">{list}</div>;
   return (
-    <>
+    <div>
       <SidebarFilters />
       <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="mt-2 space-y-4">
         {list}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -50,6 +50,9 @@ function viewGroups(views: readonly NavView[]): { group: string | undefined; vie
   return groups;
 }
 
+const VIEW_ROW =
+  'flex min-h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch';
+
 function PanelViews({ views }: { views: readonly NavView[] }) {
   const current = useActiveView(views);
   return (
@@ -60,6 +63,21 @@ function PanelViews({ views }: { views: readonly NavView[] }) {
           {list.map((view) => {
             const active = view === current;
             const Icon = view.icon;
+            const body = (
+              <>
+                {Icon && <Icon className="size-3.5 shrink-0 text-subtle" aria-hidden />}
+                <span className="min-w-0 flex-1 truncate">{view.label}</span>
+                {view.note && <span className="shrink-0 text-xs text-subtle">{view.note}</span>}
+                <ViewCount view={view} />
+              </>
+            );
+            if (view.onSelect) {
+              return (
+                <button key={view.id} type="button" onClick={view.onSelect} data-panel-view={view.id} className={cn(VIEW_ROW, 'text-muted hover:bg-selected hover:text-ink')}>
+                  {body}
+                </button>
+              );
+            }
             return (
               <Link
                 key={view.id}
@@ -68,15 +86,9 @@ function PanelViews({ views }: { views: readonly NavView[] }) {
                 activeOptions={{ exact: true }}
                 aria-current={active ? 'page' : undefined}
                 data-panel-view={view.id}
-                className={cn(
-                  'flex min-h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
-                  active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
-                )}
+                className={cn(VIEW_ROW, active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink')}
               >
-                {Icon && <Icon className="size-3.5 shrink-0 text-subtle" aria-hidden />}
-                <span className="min-w-0 flex-1 truncate">{view.label}</span>
-                {view.note && <span className="shrink-0 text-xs text-subtle">{view.note}</span>}
-                <ViewCount view={view} />
+                {body}
               </Link>
             );
           })}
@@ -86,21 +98,30 @@ function PanelViews({ views }: { views: readonly NavView[] }) {
   );
 }
 
+function PanelHeading({ item }: { item: NavItem }) {
+  const Action = item.panelAction;
+  return (
+    <div className="flex h-8 items-center gap-1.5 pr-1 pl-2">
+      <h2 className="min-w-0 flex-1 truncate font-semibold text-ink">{item.label}</h2>
+      {Action && <Action />}
+    </div>
+  );
+}
+
 function PanelBody({ item }: { item: NavItem }) {
   const useViews = item.useViews ?? useNoViews;
   const views = useViews();
   const home = item.to === HOME_PATH;
   const blocks = sectionBlocks(item.to);
+  const before = blocks.filter((b) => b.placement === 'before-views');
+  const after = blocks.filter((b) => b.placement !== 'before-views');
   return (
     <>
-      <div className="shrink-0 px-2 pt-2.5 pb-1">{home ? <OrgProjectSwitcher /> : <h2 className="flex h-8 items-center truncate px-2 font-semibold text-ink">{item.label}</h2>}</div>
-      <nav aria-label={item.label} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-3 scrollbar-thin">
+      <div className="shrink-0 px-2 pt-2.5 pb-1">{home ? <OrgProjectSwitcher /> : <PanelHeading item={item} />}</div>
+      <nav aria-label={item.label} className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 pb-3 scrollbar-thin">
+        {before.length > 0 && <SectionBlocks blocks={before} />}
         {views.length > 0 && <PanelViews views={views} />}
-        {blocks.length > 0 && (
-          <div className={cn(views.length > 0 && 'mt-4')}>
-            <SectionBlocks blocks={blocks} />
-          </div>
-        )}
+        {after.length > 0 && <SectionBlocks blocks={after} />}
       </nav>
       {home && <LimitMeters className="shrink-0 border-t border-line px-4 py-2.5" />}
     </>

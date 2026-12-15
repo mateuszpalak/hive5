@@ -88,13 +88,15 @@ describe('section sub-items', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('entity lists sit in the section panel of Home, Chat, Tasks and Agents, Automations adds its templates; other sections list their views (D80, D113)', () => {
-    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.agents', 'chat.home.channels']);
+  it('entity lists sit in the section panel of Home, Chat, Tasks, Agents, Automations, Workflows and Knowledge; other sections list their views (D80, D113)', () => {
+    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.agents', 'chat.home.channels', 'chat.home.reminders']);
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
     expect(sectionBlocks('/automations').map((b) => b.id)).toEqual(['automations.templates']);
-    for (const item of allNavItems.filter((i) => !['/dashboard', '/chat', '/tasks', '/agents', '/automations'].includes(i.to))) {
+    expect(sectionBlocks('/workflows').map((b) => b.id)).toEqual(['workflows.panel']);
+    expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.tree']);
+    for (const item of allNavItems.filter((i) => !['/dashboard', '/chat', '/tasks', '/agents', '/automations', '/workflows', '/knowledge'].includes(i.to))) {
       expect(sectionBlocks(item.to), item.to).toEqual([]);
       expect(item.useViews, item.to).toBeTypeOf('function');
     }
@@ -115,6 +117,16 @@ describe('section sub-items', () => {
     expect(at('/knowledge/code')).toBe('code');
     expect(at('/knowledge/doc/x')).toBe('docs');
     expect(at('/tasks')).toBeNull();
+  });
+
+  it('never marks an action row (Keyboard shortcuts, First steps) as the current view (PLQ-719)', () => {
+    const views = [
+      { to: '/support', id: 'support' },
+      { to: '/support', id: 'shortcuts', onSelect: () => {} },
+      { to: '/dashboard', id: 'first-steps', onSelect: () => {} },
+    ];
+    expect(activeView(views, '/support', {})?.id).toBe('support');
+    expect(activeView(views, '/dashboard', {})).toBeNull();
   });
 
   it('marks the view a detail route belongs to (NavView.match)', () => {
