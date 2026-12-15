@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Bot, ShieldCheck } from 'lucide-react';
-import { formatNumber } from '@/shell';
+import { formatNumber, useBreadcrumbTail } from '@/shell';
 import { Badge, cn, EmptyState, ListEmpty, PageHeader, Select, Spinner } from '@/ui';
 import { useAgent, useAgentUsage } from './api';
 import { DailyBars } from './UsagePanel';
@@ -134,6 +134,7 @@ export function AgentUsagePage() {
   const agent = data?.agent;
   const visible = agent?.usage30d !== null && agent?.usage30d !== undefined;
   const usage = useAgentUsage(agentId, days, visible);
+  useBreadcrumbTail(agent && { label: agent.name, to: '/agents/$agentId', params: { agentId } }, tr('usage.title'));
 
   if (isLoading)
     return (

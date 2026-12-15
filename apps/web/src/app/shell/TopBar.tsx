@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { Bot, FolderPlus, Menu as MenuIcon, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
@@ -11,7 +12,7 @@ import { openNewAgent } from '../module-provided';
 import { registerTopBarSlot, TopBarButton } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 import { useNoViews } from './nav';
-import { useBreadcrumbTailLabel } from './breadcrumb';
+import { segmentLabel, useBreadcrumbTrail, type BreadcrumbSegment } from './breadcrumb';
 import { useActiveView } from './SectionPanel';
 import { PANEL_TOGGLE_SHORTCUT, SECTION_PANEL_ID } from './layout';
 
@@ -20,31 +21,50 @@ const IS_MAC = detectMac();
 const centerRef = registerTopBarSlot('center');
 const actionsRef = registerTopBarSlot('actions');
 
+const CRUMB_LINK = 'truncate text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
+function Crumb({ segment, last }: { segment: BreadcrumbSegment; last: boolean }) {
+  if (last) {
+    return (
+      <span aria-current="page" className="min-w-0 truncate text-ink">
+        {segmentLabel(segment)}
+      </span>
+    );
+  }
+  if (typeof segment === 'string') return <span className="min-w-0 truncate text-muted">{segment}</span>;
+  return (
+    <Link to={segment.to as never} params={segment.params as never} search={segment.search as never} className={cn('min-w-0', CRUMB_LINK)}>
+      {segment.label}
+    </Link>
+  );
+}
+
 function Breadcrumb({ item }: { item: NavItem }) {
   const useViews = item.useViews ?? useNoViews;
   const active = useActiveView(useViews());
-  const tail = useBreadcrumbTailLabel();
-  const view = tail ? { group: undefined, label: tail } : active;
+  const tail = useBreadcrumbTrail();
+  const segments: readonly BreadcrumbSegment[] = tail ?? (active ? [active.label] : []);
   return (
     <nav aria-label={shellMessages.t('topbar.breadcrumb')} className="flex min-w-0 shrink items-center gap-2 text-sm">
-      <span className={cn('truncate', view ? 'text-muted' : 'text-ink')}>{item.label}</span>
-      {view?.group && (
-        <>
-          <span aria-hidden className="text-subtle">
-            /
-          </span>
-          <span className="truncate text-muted">{view.group}</span>
-        </>
+      {segments.length || tail ? (
+        <Link to={item.to as never} className={cn('shrink-0', CRUMB_LINK)}>
+          {item.label}
+        </Link>
+      ) : (
+        <span className="truncate text-ink">{item.label}</span>
       )}
-      {view && (
-        <>
-          <span aria-hidden className="text-subtle">
+      {segments.map((segment, i) => (
+        <Fragment key={i}>
+          <span aria-hidden className="shrink-0 text-subtle">
             /
           </span>
-          <span aria-current="page" className="truncate text-ink">
-            {view.label}
-          </span>
-        </>
+          <Crumb segment={segment} last={i === segments.length - 1} />
+        </Fragment>
+      ))}
+      {tail?.length === 0 && (
+        <span aria-hidden className="shrink-0 text-subtle">
+          /
+        </span>
       )}
     </nav>
   );

@@ -1,0 +1,92 @@
+import type { ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
+import { ArrowLeft } from 'lucide-react';
+import { cn, FormHeader, FormHeaderActions, type FormHeaderProps } from '@/ui';
+import { TopBarSlot } from '../top-bar-slots';
+import { shellMessages } from '../messages';
+
+export type PageBack = { to: string; params?: Readonly<Record<string, string>>; search?: Readonly<Record<string, unknown>>; label?: string } | { onClick: () => void; label?: string };
+
+export interface PageBarProps {
+  title?: ReactNode;
+  heading?: boolean;
+  status?: ReactNode;
+  actions?: ReactNode;
+  back?: PageBack;
+  className?: string;
+}
+
+const BACK_CLASS =
+  'grid size-control-md shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&>svg]:size-4';
+
+function BackButton({ back }: { back: PageBack }) {
+  const label = back.label ?? shellMessages.t('topbar.back');
+  if ('onClick' in back) {
+    return (
+      <button type="button" aria-label={label} title={label} onClick={back.onClick} className={BACK_CLASS}>
+        <ArrowLeft aria-hidden />
+      </button>
+    );
+  }
+  return (
+    <Link to={back.to as never} params={back.params as never} search={back.search as never} aria-label={label} title={label} className={BACK_CLASS}>
+      <ArrowLeft aria-hidden />
+    </Link>
+  );
+}
+
+export function TopBarStatus({ children }: { children: ReactNode }) {
+  return (
+    <TopBarSlot name="center">
+      <div className="flex min-w-0 items-center gap-2 pl-1">{children}</div>
+    </TopBarSlot>
+  );
+}
+
+export function TopBarActions({ children }: { children: ReactNode }) {
+  return (
+    <TopBarSlot name="actions">
+      <div className="flex items-center gap-2 pr-1">{children}</div>
+    </TopBarSlot>
+  );
+}
+
+export function PageBar({ title, heading = true, status, actions, back, className }: PageBarProps) {
+  return (
+    <>
+      {status && <TopBarStatus>{status}</TopBarStatus>}
+      {actions && <TopBarActions>{actions}</TopBarActions>}
+      <div
+        data-page-header
+        className={cn('flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-1.5', heading && title ? 'md:sr-only' : 'md:hidden', className)}
+      >
+        {back && (
+          <span className="contents md:hidden">
+            <BackButton back={back} />
+          </span>
+        )}
+        {title &&
+          (heading ? (
+            <h1 className="min-w-0 flex-1 basis-32 truncate text-sm font-medium text-ink">{title}</h1>
+          ) : (
+            <p className="min-w-0 flex-1 basis-32 truncate text-sm font-medium text-ink md:hidden">{title}</p>
+          ))}
+        {status && <div className="flex shrink-0 items-center gap-2 md:hidden">{status}</div>}
+        {actions && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2 md:hidden">{actions}</div>}
+      </div>
+    </>
+  );
+}
+
+export function FormBar(props: FormHeaderProps) {
+  const { status, onCancel, cancelLabel, secondary, primary, more } = props;
+  return (
+    <>
+      {status && <TopBarStatus>{status}</TopBarStatus>}
+      <TopBarActions>
+        <FormHeaderActions onCancel={onCancel} cancelLabel={cancelLabel} secondary={secondary} primary={primary} more={more} />
+      </TopBarActions>
+      <FormHeader {...props} topBar />
+    </>
+  );
+}

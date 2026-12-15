@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type ChannelTemplateView, type CreateChannelFromTemplateBody, type Id } from '@hive/contracts';
-import { useFeature, useFeatureState, useSession } from '@/shell';
+import { TopBarActions, useBreadcrumbTail, useFeature, useFeatureState, useMediaQuery, useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, Field, Input, FormHeader, Markdown, Select, Spinner, cn, toast } from '@/ui';
 import { TEMPLATE_TYPE_LABEL } from '../lib';
 import { itemIconGlyph } from '../item-icons';
@@ -323,6 +323,7 @@ function TemplateForm({
 }
 
 const TEMPLATE_FORM_ID = 'channel-template-form';
+const TOP_BAR_QUERY = '(min-width: 48rem)';
 
 export function NewChannelFromTemplateDialog({ open, onClose, initialSlug }: { open: boolean; onClose: () => void; initialSlug?: string }) {
   const navigate = useNavigate();
@@ -359,11 +360,18 @@ export function NewChannelFromTemplateButton({ className, label = tr('newChannel
 export function NewChannelFromTemplatePage() {
   const search = useSearch({ strict: false }) as { template?: string };
   const navigate = useNavigate();
-  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const wide = useMediaQuery(TOP_BAR_QUERY);
+  const [barActions, setBarActions] = useState<HTMLElement | null>(null);
+  const [rowActions, setRowActions] = useState<HTMLElement | null>(null);
+  const actions = wide ? barActions : rowActions;
   const leave = () => void navigate({ to: '/chat' });
+  useBreadcrumbTail(tr('newChannelFromATemplate'));
   return (
     <div className="flex h-full flex-col">
-      <FormHeader title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} onCancel={leave} actionsSlot={setActions} />
+      <TopBarActions>
+        <div ref={setBarActions} className="flex items-center gap-2" />
+      </TopBarActions>
+      <FormHeader topBar title={tr('newChannelFromATemplate')} description={tr('theTemplatePreparesTheChannel')} onCancel={leave} actionsSlot={setRowActions} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
           <NewChannelFromTemplate initialSlug={search.template} actionsTarget={actions} onCancel={leave} />

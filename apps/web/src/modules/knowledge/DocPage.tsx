@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
-import { ApiError, platform, useMediaQuery, useBreadcrumbTail } from '@/shell';
+import { useNavigate, useParams } from '@tanstack/react-router';
+import { Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
+import { ApiError, PageBar, platform, useMediaQuery, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
 import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler, useScopeLabel } from './components';
@@ -30,57 +30,47 @@ function DocBar({ detail, tab, onTab, onDelete }: { detail: DocDetail; tab: Tab;
     toast.success(t('markdownLinkCopied'), { description: t('pasteItIntoAnotherDocument') });
   };
   const scopeSearch = doc.scope.kind === 'project' ? { scope: 'project', projectId: doc.scope.projectId } : { scope: doc.scope.kind };
+  useBreadcrumbTail({ label: scopeLabel(doc.scope), to: '/knowledge', search: scopeSearch }, doc.title);
   return (
-    <div className="flex min-h-topbar shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line py-1.5 pr-2 pl-2 sm:pr-4 sm:pl-3">
-      <Button variant="ghost" size="icon-sm" aria-label={t('back')} title={t('back')} onClick={() => (window.history.length > 1 ? window.history.back() : void navigate({ to: '/knowledge' }))}>
-        <ArrowLeft className="size-4" />
-      </Button>
-      <nav aria-label={td('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-        <Link to="/knowledge" className="shrink-0 text-muted hover:text-ink max-sm:hidden">
-          {t('knowledge')}
-        </Link>
-        <span className="text-subtle max-sm:hidden" aria-hidden>
-          /
-        </span>
-        <Link to="/knowledge" search={scopeSearch as never} className="max-w-40 shrink-0 truncate text-muted hover:text-ink">
-          {scopeLabel(doc.scope)}
-        </Link>
-        <span className="text-subtle" aria-hidden>
-          /
-        </span>
-        <span aria-current="page" className="min-w-0 truncate text-ink" title={doc.title}>
-          {doc.title}
-        </span>
-      </nav>
-      <Tabs
-        variant="segmented"
-        items={[
-          { id: 'content', label: td('document'), icon: <FileText /> },
-          { id: 'history', label: t('history'), icon: <History /> },
-        ]}
-        value={tab}
-        onChange={onTab}
-      />
-      {detail.canEdit && (
-        <Button icon={<Pencil className="size-3.5" />} aria-label={t('edit2')} onClick={() => void navigate({ to: '/knowledge/doc/$docId/edit', params: { docId: doc.id } as never })}>
-          <span className="max-sm:hidden">{t('edit2')}</span>
-        </Button>
-      )}
-      <Menu
-        align="end"
-        trigger={(p) => (
-          <Button {...p} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
-            <MoreHorizontal className="size-4" />
-          </Button>
-        )}
-        items={[
-          { label: t('copyLink'), icon: <Copy />, onSelect: () => void copyLink() },
-          { label: t('copyALinkToConnect'), icon: <Link2 />, onSelect: () => void copyMarkdownLink() },
-          { label: t('versionHistory'), icon: <History />, onSelect: () => onTab('history') },
-          ...(detail.canDelete ? [{ type: 'separator' as const }, { label: t('deleteDocument'), icon: <Trash2 />, danger: true, onSelect: onDelete }] : []),
-        ]}
-      />
-    </div>
+    <PageBar
+      title={doc.title}
+      heading={false}
+      back={{ onClick: () => (window.history.length > 1 ? window.history.back() : void navigate({ to: '/knowledge' })), label: t('back') }}
+      status={
+        <Tabs
+          variant="segmented"
+          items={[
+            { id: 'content', label: td('document'), icon: <FileText /> },
+            { id: 'history', label: t('history'), icon: <History /> },
+          ]}
+          value={tab}
+          onChange={onTab}
+        />
+      }
+      actions={
+        <>
+          {detail.canEdit && (
+            <Button icon={<Pencil className="size-3.5" />} aria-label={t('edit2')} onClick={() => void navigate({ to: '/knowledge/doc/$docId/edit', params: { docId: doc.id } as never })}>
+              <span className="max-sm:hidden">{t('edit2')}</span>
+            </Button>
+          )}
+          <Menu
+            align="end"
+            trigger={(p) => (
+              <Button {...p} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            )}
+            items={[
+              { label: t('copyLink'), icon: <Copy />, onSelect: () => void copyLink() },
+              { label: t('copyALinkToConnect'), icon: <Link2 />, onSelect: () => void copyMarkdownLink() },
+              { label: t('versionHistory'), icon: <History />, onSelect: () => onTab('history') },
+              ...(detail.canDelete ? [{ type: 'separator' as const }, { label: t('deleteDocument'), icon: <Trash2 />, danger: true, onSelect: onDelete }] : []),
+            ]}
+          />
+        </>
+      }
+    />
   );
 }
 
@@ -132,7 +122,6 @@ export function DocPage() {
   const [tab, setTab] = useState<Tab>('content');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const side = useMediaQuery('(min-width: 64rem)');
-  useBreadcrumbTail(detail.data?.doc.title);
 
   if (detail.isLoading) return <FullPageSpinner />;
   if (detail.error || !detail.data) {

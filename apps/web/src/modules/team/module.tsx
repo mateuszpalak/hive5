@@ -19,7 +19,18 @@ function TeamRealtime() {
 export default defineWebModule({
   id: 'team',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/team', component: lazyRouteComponent(() => import('./TeamPage'), 'TeamPage') })],
-  sectionRoutes: [{ path: '/team', nav: '/dashboard' }],
+  sectionRoutes: [
+    {
+      path: '/team',
+      nav: '/dashboard',
+      view: {
+        id: 'team',
+        get label() {
+          return teamMessages.t('page.title');
+        },
+      },
+    },
+  ],
   provides: { HandoffButton, HandoffDialog },
   settingsPanels: [
     {

@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw, SquareTerminal } from 'lucide-react';
 import { localSessionScreenResponseSchema, type DeviceLocalSessions, type LocalSession } from '@hive/contracts';
-import { api, isFeatureOn, useFeatures } from '@/shell';
+import { api, isFeatureOn, useBreadcrumbTail, useFeatures } from '@/shell';
 import { Badge, Button, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
 import { findLocalSession, STATUS_WORD, statusTone } from './herdr-live';
 import type { LiveTexts } from './HerdrLiveView';
@@ -82,6 +82,7 @@ export interface ToolScreen {
 
 export interface ToolSessionPageProps {
   featureId: string;
+  tool: string;
   devices: { data: readonly DeviceLocalSessions[] | undefined; isLoading: boolean };
   serverLive: boolean;
   texts: ToolSessionTexts;
@@ -92,13 +93,14 @@ export interface ToolSessionPageProps {
   liveNote?: string;
 }
 
-export function ToolSessionPage({ featureId, devices, serverLive, texts, title, screen, liveTexts, note, liveNote }: ToolSessionPageProps) {
+export function ToolSessionPage({ featureId, tool, devices, serverLive, texts, title, screen, liveTexts, note, liveNote }: ToolSessionPageProps) {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const features = useFeatures();
+  const found = findLocalSession(devices.data, deviceId, sessionId);
+  useBreadcrumbTail(tool, found?.session ? title(found.session) : texts.session);
   if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
   if (!isFeatureOn(features.features, featureId)) return <ExperimentOff title={texts.off.title} hint={texts.off.hint} openExperimental={texts.off.open} openDevices={texts.off.devices} />;
-  const found = findLocalSession(devices.data, deviceId, sessionId);
   const session = found?.session ?? null;
   const device = found?.device ?? null;
   const live = serverLive && device?.live === true;

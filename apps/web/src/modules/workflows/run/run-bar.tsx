@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
+import { PageBar, useBreadcrumbTail } from '@/shell';
 import { Badge, cn } from '@/ui';
 import { AUTHORITY_TEXT, provenanceView } from '../gate-logic';
 import { LongFlowChip } from '../LongFlowSettings';
@@ -14,37 +13,20 @@ const { t: rt } = runMessages;
 
 export function RunBar({ detail, status, actions }: { detail: RunDetail; status: ReactNode; actions: ReactNode }) {
   const { run } = detail;
-  const crumb = 'truncate text-muted transition-colors hover:text-ink';
+  const runLabel = rt('runNumber', { id: run.id.slice(0, 8) });
+  useBreadcrumbTail(detail.workflow ? { label: run.workflowName, to: '/workflows/$workflowId', params: { workflowId: detail.workflow.id } } : run.workflowName, runLabel);
   return (
-    <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line px-4 py-1.5 sm:px-5">
-      <Link
-        to="/workflows"
-        search={{ tab: 'runs' } as never}
-        aria-label={tr('backToRuns')}
-        title={tr('backToRuns')}
-        className="grid size-control-sm shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-      </Link>
-      <h1 className="flex min-w-0 flex-1 basis-48 items-center gap-2 text-sm font-normal">
-        {detail.workflow ? (
-          <Link to="/workflows/$workflowId" params={{ workflowId: detail.workflow.id }} className={crumb}>
-            {run.workflowName}
-          </Link>
-        ) : (
-          <span className="truncate text-muted">{run.workflowName}</span>
-        )}
-        <span className="shrink-0 font-mono text-xs text-subtle">v{run.workflowVersion}</span>
-        <span className="shrink-0 text-subtle" aria-hidden>
-          /
-        </span>
-        <span className="shrink-0 font-medium text-ink">{rt('runNumber', { id: run.id.slice(0, 8) })}</span>
-      </h1>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {status}
-        {actions}
-      </div>
-    </div>
+    <PageBar
+      title={`${run.workflowName} / ${runLabel}`}
+      back={{ to: '/workflows', search: { tab: 'runs' }, label: tr('backToRuns') }}
+      status={
+        <>
+          <span className="shrink-0 font-mono text-xs text-subtle">v{run.workflowVersion}</span>
+          {status}
+        </>
+      }
+      actions={actions}
+    />
   );
 }
 

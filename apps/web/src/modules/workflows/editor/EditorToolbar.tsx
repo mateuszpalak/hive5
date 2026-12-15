@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Gauge, History, Laptop, ListChecks, MoreHorizontal, Play, Save, Sparkles, Store, TriangleAlert, XCircle } from 'lucide-react';
-import { PublishButton } from '@/shell';
+import { PublishButton, TopBarActions, TopBarStatus, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, cn, Input, Menu, shortcutTooltip } from '@/ui';
 import { graphToWorkflowFile } from '../graph-utils';
 import { LongFlowChip } from '../LongFlowSettings';
@@ -53,57 +53,74 @@ function ProblemsButton({ issues, errors, onClick }: { issues: GraphIssue[]; err
   );
 }
 
-export function EditorToolbar(props: ToolbarProps) {
+function NameAndState(props: ToolbarProps) {
   const { detail, isDraft, name, onName, issues, errors } = props;
   return (
-    <div data-editor-toolbar className="@container flex min-h-11 shrink-0 items-center border-b border-line px-3 py-1.5 sm:px-4">
-      <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-1.5">
+    <>
+      <Input aria-label={tr('workflowName')} controlSize="sm" value={name} onChange={(e) => onName(e.target.value)} className="w-auto max-w-64 min-w-24 flex-1 font-medium" />
+      <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+        <span className={cn('inline-flex h-5 items-center rounded-xs border border-line-strong px-1.5 text-xs whitespace-nowrap text-muted', !isDraft && 'font-mono')}>
+          {isDraft ? tr('draft.unsavedDraft') : `v${detail.workflow.version}`}
+        </span>
+        {detail.workflow.source === 'marketplace' && (
+          <Badge title={tr('anUpdateFromTheMarketplace')} className="hidden xl:inline-flex">
+            <Store className="size-3" /> Marketplace
+          </Badge>
+        )}
+        {!isDraft && detail.workflow.longFlow && (
+          <span className="hidden xl:inline-flex">
+            <LongFlowChip />
+          </span>
+        )}
+        <ProblemsButton issues={issues} errors={errors} onClick={props.onShowIssues} />
+      </span>
+    </>
+  );
+}
+
+function ToolbarActions(props: ToolbarProps) {
+  return (
+    <>
+      {props.showDraftButton && (
+        <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={props.onShowDraft}>
+          {tr('draft.panelTitle')}
+        </Button>
+      )}
+      {!props.isDraft && <SavedWorkflowActions {...props} />}
+      <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!props.dirty} loading={props.saving} onClick={props.onSave} title={shortcutTooltip(tr('save'), 'mod+s')}>
+        {tr('save')}
+      </Button>
+    </>
+  );
+}
+
+export function EditorToolbar(props: ToolbarProps) {
+  useBreadcrumbTail();
+  return (
+    <>
+      <TopBarStatus>
+        <NameAndState {...props} />
+      </TopBarStatus>
+      <TopBarActions>
+        <ToolbarActions {...props} />
+      </TopBarActions>
+      <div data-editor-toolbar className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-1.5 md:hidden">
         <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
           <Link
             to="/workflows"
-            className="grid size-control-sm shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey"
+            className="grid size-control-md shrink-0 place-items-center rounded-sm text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey"
             aria-label={tr('backToTheWorkflowList')}
             title={tr('backToTheWorkflowList')}
           >
             <ArrowLeft className="size-4" />
           </Link>
-          <Link to="/workflows" className="hidden shrink-0 text-sm text-muted transition-colors hover:text-ink @2xl:inline">
-            {tr('nav')}
-          </Link>
-          <span className="hidden shrink-0 text-subtle @2xl:inline" aria-hidden>
-            /
-          </span>
-          <Input aria-label={tr('workflowName')} controlSize="sm" value={name} onChange={(e) => onName(e.target.value)} className="w-auto max-w-64 min-w-24 flex-1 font-medium" />
-          <span className="flex min-w-0 shrink-0 items-center gap-1.5">
-            <span className={cn('inline-flex h-5 items-center rounded-xs border border-line-strong px-1.5 text-xs whitespace-nowrap text-muted', !isDraft && 'font-mono')}>
-              {isDraft ? tr('draft.unsavedDraft') : `v${detail.workflow.version}`}
-            </span>
-            {detail.workflow.source === 'marketplace' && (
-              <Badge title={tr('anUpdateFromTheMarketplace')} className="hidden @4xl:inline-flex">
-                <Store className="size-3" /> Marketplace
-              </Badge>
-            )}
-            {!isDraft && detail.workflow.longFlow && (
-              <span className="hidden @4xl:inline-flex">
-                <LongFlowChip />
-              </span>
-            )}
-            <ProblemsButton issues={issues} errors={errors} onClick={props.onShowIssues} />
-          </span>
+          <NameAndState {...props} />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {props.showDraftButton && (
-            <Button variant="ghost" size="sm" icon={<Sparkles className="size-4" />} onClick={props.onShowDraft}>
-              {tr('draft.panelTitle')}
-            </Button>
-          )}
-          {!isDraft && <SavedWorkflowActions {...props} />}
-          <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!props.dirty} loading={props.saving} onClick={props.onSave} title={shortcutTooltip(tr('save'), 'mod+s')}>
-            {tr('save')}
-          </Button>
+          <ToolbarActions {...props} />
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -111,13 +128,13 @@ function SavedWorkflowActions({ detail, catalog, dirty, errors, decideSupported,
   return (
     <>
       <Button variant="secondary" size="sm" icon={<ListChecks className="size-4" />} onClick={onShowRuns} aria-label={tr('runs')} title={tr('runs')}>
-        <span className="hidden @3xl:inline">{tr('runs')}</span>
+        <span className="hidden lg:inline">{tr('runs')}</span>
       </Button>
       <Menu
         align="end"
         trigger={(p) => (
           <Button {...p} variant="secondary" size="sm" icon={<History className="size-4" />} aria-label={tr('versions')} title={tr('versions')}>
-            <span className="hidden @3xl:inline">{tr('versions')}</span>
+            <span className="hidden lg:inline">{tr('versions')}</span>
           </Button>
         )}
         items={[
@@ -167,7 +184,7 @@ function SavedWorkflowActions({ detail, catalog, dirty, errors, decideSupported,
         title={dirty ? tr('saveTheChangesBeforeRunning') : errors.length ? tr('fixTheErrorsBeforeRunning') : tr('run2')}
         onClick={onLaunch}
       >
-        <span className="hidden @md:inline">{tr('run2')}</span>
+        <span className="hidden sm:inline">{tr('run2')}</span>
       </Button>
     </>
   );

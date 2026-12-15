@@ -38,7 +38,8 @@ export function RunPage() {
     if (agentId && !active && data?.agent?.status === 'done') seen.mutate(agentId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, active]);
-  useBreadcrumbTail(data ? runTitle(data.run) : null);
+  const runAgent = data?.agent;
+  useBreadcrumbTail(...(data ? [...(runAgent ? [{ label: runAgent.name, to: '/agents/$agentId', params: { agentId: runAgent.id } }] : []), runTitle(data.run, 60)] : [null]));
 
   if (query.isLoading)
     return (

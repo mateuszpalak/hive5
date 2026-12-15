@@ -18,6 +18,7 @@ export function HerdrLivePage() {
   const serverLive = useServerCapability('herdr-live') !== false;
   return (
     <ToolSessionPage
+      tool="herdr"
       featureId={PREVIEW_FEATURE_IDS.herdr}
       devices={devices}
       serverLive={serverLive}
