@@ -706,6 +706,29 @@ details[open] > :not(summary) {
 :root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad-rail {
   padding-left: calc(var(--titlebar-pad-left) - var(--spacing-rail));
 }
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider {
+  position: relative;
+  border-right-color: transparent;
+}
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::before,
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  background: var(--color-line);
+}
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::before {
+  top: calc(var(--spacing-topbar) - 1px);
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::after {
+  top: var(--spacing-topbar);
+  bottom: 0;
+  right: -1px;
+  width: 1px;
+}
 
 .notice-island-anchor {
   top: calc(env(safe-area-inset-top) + 3.25rem + 0.625rem);
