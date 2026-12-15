@@ -30,7 +30,7 @@ function renderWidget() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <AskAgentWidget settings={{ askStay: true }} onSave={vi.fn()} />
+      <AskAgentWidget settings={{}} onSave={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -161,10 +161,10 @@ describe('AskAgentWidget "/" shortcut', () => {
 describe('Home composer (PLQ-697)', () => {
   const sentBody = () => post.mock.calls.find((c) => c[0] === '/api/chat/channels/c1/messages')![1] as { planFirst?: boolean };
 
-  it('says the run is on your limit and sends "Plan first" only when picked', async () => {
+  it('sends "Plan first" only when picked and shows no payer label', async () => {
     session.mockReturnValue({ org: { id: 'o1' }, project: null, projects: PROJECTS });
     renderWidget();
-    expect(await screen.findByText('z Twojego limitu')).toBeTruthy();
+    expect(screen.queryByText('z Twojego limitu')).toBeNull();
     await screen.findByPlaceholderText('Poproś Bug Triager o…');
     const plan = screen.getByRole('button', { name: 'Najpierw plan' });
     expect(plan.getAttribute('aria-pressed')).toBe('false');
@@ -180,6 +180,14 @@ describe('Home composer (PLQ-697)', () => {
     renderWidget();
     await send('napraw błąd');
     expect(sentBody().planFirst).toBeUndefined();
+  });
+
+  it('always stays on Home after sending and offers no "Stay on Home" switch (D115)', async () => {
+    session.mockReturnValue({ org: { id: 'o1' }, project: null, projects: PROJECTS });
+    renderWidget();
+    await send('sprawdź logi');
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('shows "Plan first" as always on for an agent that always plans', async () => {

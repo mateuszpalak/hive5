@@ -5,6 +5,7 @@ import type { CatalogItemView } from '@hive/contracts';
 
 const h = vi.hoisted(() => ({
   get: vi.fn(),
+  post: vi.fn(),
   save: vi.fn(),
   items: [] as Partial<CatalogItemView>[],
 }));
@@ -13,11 +14,11 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ org: { id: 'org-1' } }),
   useCatalogItems: () => ({ isLoading: false, data: h.items }),
-  catalogKeys: { item: (...k: string[]) => ['marketplace', ...k] },
-  api: { get: h.get },
+  catalogKeys: { item: (...k: string[]) => ['marketplace', ...k], all: (o: string) => ['marketplace', o] },
+  api: { get: h.get, post: h.post },
   queryClient: new QueryClient(),
 }));
-vi.mock('./api', () => ({ useSaveDoc: () => ({ mutateAsync: h.save }) }));
+vi.mock('./api', () => ({ useSaveDoc: () => ({ mutateAsync: h.save }), kKeys: { org: (o: string) => ['knowledge', o] } }));
 
 const { copiedSlugs, projectRuleFromCatalog } = await import('./marketplace-rules');
 const { MarketplaceRulesDialog } = await import('./MarketplaceRulesDialog');
@@ -27,6 +28,7 @@ afterEach(() => {
   cleanup();
   h.get.mockReset();
   h.save.mockReset();
+  h.post.mockReset();
 });
 
 describe('marketplace rules for a project (PLQ-634)', () => {
@@ -65,7 +67,7 @@ describe('marketplace rules for a project (PLQ-634)', () => {
     ];
     h.get.mockResolvedValue({ item: { slug: 'typescript', name: 'TypeScript', version: '1.0.2', tags: [], content: 'Body' } });
     h.save.mockResolvedValue({ id: 'd1', title: 'TypeScript' });
-    render(<MarketplaceRulesDialog open onClose={() => {}} projectId="p1" projectName="Hive" projectRules={[{ tags: ['marketplace', 'marketplace:go'] } as never]} />);
+    render(<MarketplaceRulesDialog open onClose={() => {}} target={{ kind: 'project', projectId: 'p1', projectName: 'Hive', projectRules: [{ tags: ['marketplace', 'marketplace:go'] } as never] }} />);
     expect(screen.getByText('W tym projekcie')).toBeTruthy();
     expect(screen.getByText('Zasada organizacji')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Dodaj .* do projektu/ })).toHaveLength(1);
@@ -74,5 +76,21 @@ describe('marketplace rules for a project (PLQ-634)', () => {
     await waitFor(() => expect(h.save).toHaveBeenCalledOnce());
     expect(h.get).toHaveBeenCalledWith('/api/marketplace/items/guideline/typescript', expect.anything());
     expect(h.save.mock.calls[0]![0]).toMatchObject({ scope: { kind: 'project', projectId: 'p1' }, type: 'guideline', body: 'Body' });
+  });
+
+  it('installs a marketplace rule for the whole organization (PLQ-733)', async () => {
+    h.items = [
+      { slug: 'typescript', name: 'TypeScript', description: 'TS rules', installed: null },
+      { slug: 'git-pr', name: 'Git/PR', description: 'PR rules', installed: {} as CatalogItemView['installed'] },
+    ];
+    h.post.mockResolvedValue({ installation: {}, steps: [] });
+    render(<MarketplaceRulesDialog open onClose={() => {}} target={{ kind: 'org' }} />);
+    expect(screen.getByText('Zasada organizacji')).toBeTruthy();
+    expect(screen.queryByText('W tym projekcie')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj TypeScript do organizacji' }));
+    await waitFor(() => expect(h.post).toHaveBeenCalledOnce());
+    expect(h.post).toHaveBeenCalledWith('/api/marketplace/installations', { kind: 'guideline', slug: 'typescript' }, expect.anything());
+    expect(h.save).not.toHaveBeenCalled();
+    expect(h.get).not.toHaveBeenCalled();
   });
 });
