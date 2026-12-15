@@ -353,7 +353,7 @@ export function DoneActions({ finishing, onFinish }: { finishing: boolean; onFin
   const facts = useOnboardingFacts();
   const [opening, setOpening] = useState(false);
   const guide = useAgentList().data?.find((a) => a.builtIn) ?? null;
-  const first = facts.data?.agents?.[0] ?? guide;
+  const first = guide ?? facts.data?.agents?.[0] ?? null;
 
   const chat = async () => {
     if (!first) return;

@@ -106,6 +106,23 @@
   animation-duration: 5.4s;
 }
 
+@keyframes mascot-hover {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-7%) rotate(2deg);
+  }
+}
+[data-mood='flying'] .mascot-pose {
+  animation: mascot-hover 2.8s ease-in-out infinite;
+  animation-delay: var(--mascot-phase, 0s);
+}
+[data-mood='flying'] .mascot-wing {
+  animation: mascot-wing-buzz 0.11s ease-in-out infinite alternate;
+}
+
 @keyframes mascot-lean {
   0%,
   100% {

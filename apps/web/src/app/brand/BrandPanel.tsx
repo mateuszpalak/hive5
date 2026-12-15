@@ -1,13 +1,14 @@
+import type { CSSProperties } from 'react';
 import { platform } from '@/platform';
-import { cn, PlushMascot } from '@/ui';
+import { cn } from '@/ui';
+import { AppMark, FlyingBee } from './AppIcon';
 import { BrandPanelBackdrop } from './BrandBackdrop';
-import { LogoTile } from './LogoTile';
 import { brandMessages } from './messages';
 
 const BEES = [
-  { key: 'login.bee.triager', image: '/mascots/bug-triager.webp', big: false },
-  { key: 'login.bee.reviewer', image: '/mascots/code-reviewer.webp', big: true },
-  { key: 'login.bee.qa', image: '/mascots/qa-tester.webp', big: false },
+  { key: 'login.bee.reviewer', image: '/mascots/code-reviewer.webp', big: false, phase: '-0.9s' },
+  { key: 'login.bee.guide', image: '/mascots/hive5-guide.webp', big: true, phase: '0s' },
+  { key: 'login.bee.qa', image: '/mascots/qa-tester.webp', big: false, phase: '-1.7s' },
 ] as const;
 
 export function BrandPanel() {
@@ -15,15 +16,12 @@ export function BrandPanel() {
   return (
     <section aria-hidden className="relative hidden w-[clamp(26rem,44vw,40rem)] shrink-0 flex-col justify-between overflow-hidden border-r border-line bg-panel p-12 lg:flex">
       <BrandPanelBackdrop />
-      <div className="relative flex items-center gap-2.5">
-        <LogoTile className="size-[1.875rem]" />
-        <span className="text-base font-semibold">Hive5</span>
-      </div>
+      <AppMark className="relative" />
       <div className="relative flex items-end justify-center gap-[1.125rem]">
         {BEES.map((bee) => (
           <span key={bee.key} className="flex flex-col items-center gap-2.5">
-            <span data-mood="idle" className={cn('relative grid place-items-center rounded-3xl border border-line-strong bg-bg', bee.big ? 'size-34' : 'size-24')}>
-              <PlushMascot image={bee.image} live className="inset-[12%]" />
+            <span className={cn('relative grid place-items-center rounded-3xl border border-line-strong bg-bg shadow-sm', bee.big ? 'size-34' : 'size-24')}>
+              <FlyingBee image={bee.image} className="size-[76%]" style={{ '--mascot-phase': bee.phase } as CSSProperties} />
             </span>
             <span className="text-small text-muted">{t(bee.key)}</span>
           </span>
