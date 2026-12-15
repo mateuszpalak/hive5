@@ -24,7 +24,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::daemon::Daemon;
 use crate::runner::outbox::{Outbox, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
-use crate::types::*;
+use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, SystemPromptMode};
 
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
 
@@ -322,5 +322,5 @@ async fn sleep_opt(at: Option<Instant>) {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }

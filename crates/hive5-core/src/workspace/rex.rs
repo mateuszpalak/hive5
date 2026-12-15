@@ -265,7 +265,7 @@ pub fn map_sessions(blocks: &Value, windows: &Value, own_blocks: &HashSet<String
             .or_else(|| title.as_deref().and_then(agent_name));
         let Some(agent) = agent else { continue };
         let session_id = text(&b, &["session_id"], 80).or(place.session_id.clone()).or_else(|| window.and_then(|w| w.1.clone()));
-        let workspace = place.session_label.clone().or(session_id).map(|s| crate::util::truncate_chars(&s, 64)).unwrap_or_default();
+        let workspace = place.session_label.or(session_id).map(|s| crate::util::truncate_chars(&s, 64)).unwrap_or_default();
         out.push(LocalSession {
             id: local_id(&part),
             source: ID.into(),
@@ -550,28 +550,25 @@ impl ExternalWorkspace for RexWorkspace {
             }
             let label = export_label(&s.name, &s.id);
             let argv = cmd.argv_with_paths(&s.id);
-            let answer = match &sid {
-                Some(session) => {
-                    let mut args: Vec<&str> = vec!["window", "new", "-s", session, "--focus=false"];
-                    if s.cwd.starts_with('/') {
-                        args.extend(["-c", s.cwd.as_str()]);
-                    }
-                    args.push(&label);
-                    args.push("--");
-                    args.extend(argv.iter().map(String::as_str));
-                    call_json(&program, &args).await
+            let answer = if let Some(session) = &sid {
+                let mut args: Vec<&str> = vec!["window", "new", "-s", session, "--focus=false"];
+                if s.cwd.starts_with('/') {
+                    args.extend(["-c", s.cwd.as_str()]);
                 }
-                None => {
-                    let mut args: Vec<&str> = vec!["new", SESSION_LABEL, "--"];
-                    args.extend(argv.iter().map(String::as_str));
-                    let created = call_json(&program, &args).await?;
-                    let mut ids = Vec::new();
-                    ids_in(&created, "session_id", &mut ids, 0);
-                    sid = ids.into_iter().next().filter(|s| valid_id_part(s.strip_prefix("session:").unwrap_or(s)));
-                    self.session_id.clone_from(&sid);
-                    self.adopted = sid.is_some();
-                    Ok(created)
-                }
+                args.push(&label);
+                args.push("--");
+                args.extend(argv.iter().map(String::as_str));
+                call_json(&program, &args).await
+            } else {
+                let mut args: Vec<&str> = vec!["new", SESSION_LABEL, "--"];
+                args.extend(argv.iter().map(String::as_str));
+                let created = call_json(&program, &args).await?;
+                let mut ids = Vec::new();
+                ids_in(&created, "session_id", &mut ids, 0);
+                sid = ids.into_iter().next().filter(|s| valid_id_part(s.strip_prefix("session:").unwrap_or(s)));
+                self.session_id.clone_from(&sid);
+                self.adopted = sid.is_some();
+                Ok(created)
             };
             match answer {
                 Ok(a) => {

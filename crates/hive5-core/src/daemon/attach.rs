@@ -7,7 +7,7 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::rpc::conn::{AttachMode, AttachmentInfo, ConnHandle};
 use crate::session::{DetachReason, Session};
 use crate::terminal;
-use crate::types::*;
+use crate::types::Lifecycle;
 use crate::util::{now_iso, short_id};
 
 impl Daemon {
@@ -35,17 +35,22 @@ impl Daemon {
                 self.emit(&s, &mut st, "terminal.control", json!({"controller": cid}));
             }
         }
-        let screen = match &terminal {
-            Some(t) => Some(t.attach_snapshot(|| {
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
+        let screen = if let Some(t) = &terminal {
+            Some(t.attach_snapshot(|| {
+                conn.attachments
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
                 s.add_attachment(attachment_id.clone(), conn, mode);
-            })),
-            None => {
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
-                s.add_attachment(attachment_id.clone(), conn, mode);
-                let st = s.lock();
-                st.info.terminal.as_ref().map(|ti| terminal::saved_screen(&s.dir, ti))
-            }
+            }))
+        } else {
+            conn.attachments
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
+            s.add_attachment(attachment_id.clone(), conn, mode);
+            let st = s.lock();
+            st.info.terminal.as_ref().map(|ti| terminal::saved_screen(&s.dir, ti))
         };
         Ok(json!({"attachmentId": attachment_id, "session": s.snapshot(), "screen": screen}))
     }
@@ -55,14 +60,14 @@ impl Daemon {
         for (aid, c, m) in list {
             if c.id == previous_conn && m == AttachMode::Control {
                 s.remove_attachment(&aid);
-                c.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&aid);
+                c.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&aid);
                 c.notify("session.detached", json!({"attachmentId": aid, "sessionId": s.id, "reason": DetachReason::TakenOver}));
             }
         }
     }
 
     pub fn detach(&self, conn: &ConnHandle, attachment_id: &str) -> RpcResult<()> {
-        let info = conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(attachment_id);
+        let info = conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(attachment_id);
         let Some(info) = info else {
             return Err(RpcError::not_found(ErrorReason::AttachmentNotFound, "No such attachment"));
         };
@@ -89,7 +94,7 @@ impl Daemon {
     pub fn connection_closed(&self, conn: &ConnHandle) {
         self.bus.drop_conn(&conn.id);
         self.herdr_live.close_owner(&conn.id);
-        let atts: Vec<(String, AttachmentInfo)> = conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).drain().collect();
+        let atts: Vec<(String, AttachmentInfo)> = conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).drain().collect();
         for (aid, info) in atts {
             if let Ok(s) = self.get(&info.session_id) {
                 s.remove_attachment(&aid);

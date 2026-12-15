@@ -93,7 +93,7 @@ impl Allowlist {
 }
 
 pub fn session_allowlist(include_defaults: bool, allow: &[String]) -> Result<Vec<String>, String> {
-    let mut entries: Vec<String> = if include_defaults { DEFAULT_ALLOWLIST.iter().map(|s| s.to_string()).collect() } else { Vec::new() };
+    let mut entries: Vec<String> = if include_defaults { DEFAULT_ALLOWLIST.iter().map(std::string::ToString::to_string).collect() } else { Vec::new() };
     entries.extend(allow.iter().cloned());
     Ok(Allowlist::parse(&entries)?.entries())
 }

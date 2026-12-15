@@ -170,8 +170,7 @@ async fn remove_worktree(repo: &std::path::Path, wt: &std::path::Path) {
         .arg(wt)
         .output()
         .await
-        .map(|o| o.status.success())
-        .unwrap_or(false);
+        .is_ok_and(|o| o.status.success());
     if !ok {
         let _ = tokio::fs::remove_dir_all(wt).await;
         let _ = tokio::process::Command::new("git").arg("-C").arg(repo).args(["worktree", "prune"]).output().await;

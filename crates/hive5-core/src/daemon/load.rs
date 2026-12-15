@@ -8,7 +8,7 @@ use crate::agent;
 use crate::isolation;
 use crate::session::{self, PrivateState, Session, SessionFile};
 use crate::store;
-use crate::types::*;
+use crate::types::{CoreApproval, CoreSession, Lifecycle, SessionKind, SessionStatus};
 use crate::util::now_iso;
 
 fn status_name(s: SessionStatus) -> &'static str {
@@ -36,7 +36,7 @@ impl Daemon {
                         }
                         match agent::create(self.clone(), s.clone(), false).await {
                             Ok(h) => {
-                                self.agents.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), h);
+                                self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), h);
                                 if let Some(text) = recovery {
                                     recover.push((s.clone(), text));
                                 }
@@ -141,7 +141,7 @@ impl Daemon {
         let in_progress = st.info.agent.as_ref().is_some_and(|a| a.turn_in_progress);
         let mut recovery = None;
         if in_progress {
-            let (turn, csid) = st.info.agent.as_ref().map(|a| (a.turns, a.claude_session_id.clone())).unwrap_or((0, None));
+            let (turn, csid) = st.info.agent.as_ref().map_or((0, None), |a| (a.turns, a.claude_session_id.clone()));
             let msg = "Interrupted by a hive5-core restart";
             if let Some(a) = st.info.agent.as_mut() {
                 a.turn_in_progress = false;

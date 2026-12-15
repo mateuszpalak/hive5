@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::session::Session;
-use crate::types::*;
+use crate::types::{AttachmentInput, SendMode};
 
 pub const PROVIDER_CODEX: &str = "codex";
 

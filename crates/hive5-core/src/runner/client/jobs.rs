@@ -11,7 +11,7 @@ use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
 use crate::error::RpcError;
 use crate::runner::outbox::RunState;
-use crate::types::*;
+use crate::types::{AgentSessionSpec, AttachmentInput, IsolationOptions, Labels, Lifecycle, SessionStartParams};
 
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
 
@@ -84,7 +84,7 @@ impl Runner {
     pub(super) async fn abandon(&mut self, run_id: &str) {
         if let Some(r) = self.runs.runs.remove(run_id) {
             if let Some(sid) = r.session_id {
-                let alive = self.d.get(&sid).map(|s| s.lock().info.lifecycle != Lifecycle::Exited).unwrap_or(false);
+                let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
                     let _ = self.d.kill(&sid, None, r.private).await;
                 }
@@ -194,7 +194,7 @@ impl Runner {
                 ..Default::default()
             },
         );
-        self.starting.insert(run_id.clone(), Vec::new());
+        self.starting.insert(run_id, Vec::new());
         self.dirty = true;
         self.update_active();
         let snapshot = self.result_snapshots && !from_claude && worktree.is_none() && mapped.is_some() && job.workspace.as_deref() != Some("none");

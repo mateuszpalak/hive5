@@ -51,7 +51,7 @@ pub fn decide(mode: PermissionMode, tool: &str, extra_allowed: &[String]) -> Dec
 }
 
 pub fn allowed_tools(extra: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = READ_ONLY_BUILTINS.iter().map(|s| s.to_string()).collect();
+    let mut out: Vec<String> = READ_ONLY_BUILTINS.iter().map(std::string::ToString::to_string).collect();
     for t in extra {
         if !out.contains(t) {
             out.push(t.clone());
@@ -61,9 +61,9 @@ pub fn allowed_tools(extra: &[String]) -> Vec<String> {
 }
 
 pub fn disallowed_tools(mode: PermissionMode, extra: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = INTERACTIVE_BUILTINS.iter().map(|s| s.to_string()).collect();
+    let mut out: Vec<String> = INTERACTIVE_BUILTINS.iter().map(std::string::ToString::to_string).collect();
     if mode == PermissionMode::ReadOnly {
-        out.extend(WRITE_BUILTINS.iter().map(|s| s.to_string()));
+        out.extend(WRITE_BUILTINS.iter().map(std::string::ToString::to_string));
     }
     for t in extra {
         if !out.contains(t) {

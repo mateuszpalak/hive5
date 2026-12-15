@@ -6,7 +6,7 @@ use tokio::time::Instant;
 
 use super::Runner;
 use crate::daemon::ApproveParams;
-use crate::types::*;
+use crate::types::CoreEvent;
 
 const TEXT_COALESCE: Duration = Duration::from_millis(50);
 

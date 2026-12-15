@@ -141,10 +141,8 @@ impl Journal {
             let next_first = self.segments[1].first;
             let remaining = (self.seq + 1).saturating_sub(next_first);
             let too_many = remaining >= self.opts.max_events;
-            let too_old = fs::metadata(&self.segments[0].path)
-                .and_then(|m| m.modified())
-                .map(|t| now.duration_since(t).unwrap_or_default() > self.opts.max_age)
-                .unwrap_or(false);
+            let too_old =
+                fs::metadata(&self.segments[0].path).and_then(|m| m.modified()).is_ok_and(|t| now.duration_since(t).unwrap_or_default() > self.opts.max_age);
             if !(too_many || too_old) {
                 break;
             }
@@ -188,7 +186,7 @@ impl Journal {
         }
         let mut out = Vec::new();
         for (i, seg) in self.segments.iter().enumerate() {
-            let next_first = self.segments.get(i + 1).map(|s| s.first).unwrap_or(u64::MAX);
+            let next_first = self.segments.get(i + 1).map_or(u64::MAX, |s| s.first);
             if next_first <= from_seq + 1 {
                 continue;
             }

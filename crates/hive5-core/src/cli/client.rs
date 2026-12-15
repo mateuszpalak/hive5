@@ -63,7 +63,7 @@ pub(super) async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
                     s["kind"].as_str().unwrap_or(""),
                     s["status"].as_str().unwrap_or(""),
                     s["lifecycle"].as_str().unwrap_or(""),
-                    s["pendingApprovals"].as_array().map(|a| a.len()).unwrap_or(0),
+                    s["pendingApprovals"].as_array().map_or(0, std::vec::Vec::len),
                     s["cwd"].as_str().unwrap_or(""),
                     name
                 );
@@ -99,7 +99,7 @@ pub(super) async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
                 }
             } else {
                 for e in v["events"].as_array().cloned().unwrap_or_default() {
-                    println!("{}", e);
+                    println!("{e}");
                 }
             }
         }),
@@ -152,10 +152,10 @@ pub(super) fn print_agent_event(ev: &Value, streamed: &mut bool) {
                     *streamed = true;
                 }
                 "message" => {
-                    if !*streamed {
-                        println!("{}", e["text"].as_str().unwrap_or(""));
-                    } else {
+                    if *streamed {
                         println!();
+                    } else {
+                        println!("{}", e["text"].as_str().unwrap_or(""));
                     }
                     *streamed = false;
                 }

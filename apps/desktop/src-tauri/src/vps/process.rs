@@ -71,17 +71,16 @@ pub async fn run_capture(bin: &Path, args: &[OsString], stdin: Option<Vec<u8>>, 
     }
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
     let waited = tokio::time::timeout(timeout, async { tokio::join!(read_bounded(stdout, max), read_bounded(stderr, max), child.wait()) }).await;
-    match waited {
-        Ok((out, err, status)) => Ok(Output {
+    if let Ok((out, err, status)) = waited {
+        Ok(Output {
             code: status.map_err(|e| CommandError::io(e.to_string()))?.code(),
             stdout: String::from_utf8_lossy(&out).into_owned(),
             stderr: String::from_utf8_lossy(&err).into_owned(),
-        }),
-        Err(_) => {
-            kill_tree(&mut child).await;
-            let name = bin.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            Err(CommandError::timeout(format!("{name} did not finish within {} s", timeout.as_secs())))
-        }
+        })
+    } else {
+        kill_tree(&mut child).await;
+        let name = bin.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        Err(CommandError::timeout(format!("{name} did not finish within {} s", timeout.as_secs())))
     }
 }
 

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::types::SandboxMode;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct JournalConfig {
     pub max_events: u64,
@@ -18,14 +18,14 @@ impl Default for JournalConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EnvConfig {
     pub allow: Vec<String>,
     pub set: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunAsConfig {
     pub enabled: bool,
@@ -40,7 +40,7 @@ impl Default for RunAsConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IsolationConfig {
     pub run_as: RunAsConfig,
@@ -49,7 +49,7 @@ pub struct IsolationConfig {
     pub cgroup: crate::cgroup::CgroupConfig,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
     pub workspace_roots: Vec<PathBuf>,

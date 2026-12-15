@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::{close_outcome, sleep_opt, Outcome, Runner, StartDone, Ws, KEPT_SWEEP_EVERY, LIVE_OWNER};
 use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
 use crate::runner::RUNNER_PROTOCOL;
-use crate::types::*;
+use crate::types::{CoreEvent, VERSION};
 
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
@@ -17,7 +17,7 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 fn log_server_contract(hello: &Value) {
     match crate::protocol::server_contract(hello) {
         ServerContract::Same { capabilities } => {
-            tracing::info!(revision = SERVER_CONTRACT_REVISION, capabilities = capabilities.len(), "Hive5 server contract matches")
+            tracing::info!(revision = SERVER_CONTRACT_REVISION, capabilities = capabilities.len(), "Hive5 server contract matches");
         }
         ServerContract::Different { server, capabilities } => tracing::warn!(
             server_revision = server,
@@ -143,7 +143,7 @@ impl Runner {
         self.ws_tx = None;
         self.logins.cancel_all();
         self.d.herdr_live.close_owner(LIVE_OWNER);
-        self.live.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
         drop(tx);
         let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
         outcome

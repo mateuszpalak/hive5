@@ -28,7 +28,7 @@ pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> 
     if protocol != Some(PROTOCOL_VERSION as u64) {
         return Err(RpcError::unauthorized(
             ErrorReason::ProtocolMismatch,
-            format!("Unsupported protocol version {}", protocol.map(|p| p.to_string()).unwrap_or_else(|| "?".into())),
+            format!("Unsupported protocol version {}", protocol.map_or_else(|| "?".into(), |p| p.to_string())),
         )
         .with("supported", json!([PROTOCOL_VERSION])));
     }

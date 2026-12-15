@@ -5,7 +5,7 @@ fn env_nonempty(key: &str) -> Option<String> {
 }
 
 fn home_dir() -> PathBuf {
-    env_nonempty("HOME").or_else(|| env_nonempty("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+    env_nonempty("HOME").or_else(|| env_nonempty("USERPROFILE")).map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
 pub fn default_state_dir() -> PathBuf {
@@ -13,13 +13,13 @@ pub fn default_state_dir() -> PathBuf {
         return PathBuf::from(d);
     }
     if cfg!(windows) {
-        let base = env_nonempty("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home_dir().join("AppData").join("Local"));
+        let base = env_nonempty("LOCALAPPDATA").map_or_else(|| home_dir().join("AppData").join("Local"), PathBuf::from);
         return base.join("hive5-core");
     }
     if cfg!(target_os = "macos") {
         return home_dir().join("Library").join("Application Support").join("hive5-core");
     }
-    env_nonempty("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home_dir().join(".local").join("state")).join("hive5-core")
+    env_nonempty("XDG_STATE_HOME").map_or_else(|| home_dir().join(".local").join("state"), PathBuf::from).join("hive5-core")
 }
 
 pub fn default_socket_path() -> PathBuf {

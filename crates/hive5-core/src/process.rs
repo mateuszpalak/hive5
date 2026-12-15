@@ -85,7 +85,7 @@ struct Mutex(std::sync::Mutex<File>);
 impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Mutex {
     type Writer = LockedFile<'a>;
     fn make_writer(&'a self) -> Self::Writer {
-        LockedFile(self.0.lock().unwrap_or_else(|e| e.into_inner()))
+        LockedFile(self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 }
 
@@ -127,7 +127,7 @@ pub fn run_daemon(args: DaemonArgs) -> i32 {
     if !try_lock(&lock) {
         match take_over(&args.paths, &lock) {
             TakeOver::AlreadyRunning(socket) => {
-                println!("{}", socket);
+                println!("{socket}");
                 return exit::OK;
             }
             TakeOver::Acquired => {}
@@ -250,7 +250,7 @@ fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
             // SAFETY: dup2 onto the standard descriptors.
             unsafe {
                 libc::dup2(devnull.as_raw_fd(), 0);
-                let out = log.as_ref().map(|l| l.as_raw_fd()).unwrap_or(devnull.as_raw_fd());
+                let out = log.as_ref().map_or(devnull.as_raw_fd(), std::os::fd::AsRawFd::as_raw_fd);
                 libc::dup2(out, 1);
                 libc::dup2(out, 2);
             }

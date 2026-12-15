@@ -16,7 +16,7 @@ const MAX_MESSAGE_CHARS: usize = 20_000;
 const MAX_TRANSCRIPT_BYTES: usize = 450_000;
 const OWN_ENTRYPOINT: &str = "hive5-core";
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliSession {
     pub id: String,
@@ -37,7 +37,7 @@ pub enum ClaudeRole {
     Assistant,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliMessage {
     pub role: ClaudeRole,
@@ -45,7 +45,7 @@ pub struct ClaudeCliMessage {
     pub at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliTranscript {
     pub session: ClaudeCliSession,

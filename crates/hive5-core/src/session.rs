@@ -24,7 +24,7 @@ pub enum DetachReason {
 
 pub const MAX_QUEUE: usize = 32;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedSend {
     pub text: String,
@@ -55,7 +55,7 @@ pub struct SessionFile {
     pub private: PrivateState,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApprovalAnswer {
     Allow { updated_input: Option<serde_json::Value> },
     Deny { message: String },
@@ -103,7 +103,7 @@ impl Session {
     }
 
     pub fn lock(&self) -> MutexGuard<'_, SessionState> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn snapshot(&self) -> CoreSession {
@@ -125,27 +125,27 @@ impl Session {
     }
 
     pub fn live_attachments(&self) -> Vec<(String, Arc<ConnHandle>, AttachMode)> {
-        let mut a = self.attachments.lock().unwrap_or_else(|e| e.into_inner());
+        let mut a = self.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         a.retain(|x| x.conn.upgrade().is_some_and(|c| !c.is_closed()));
         a.iter().filter_map(|x| x.conn.upgrade().map(|c| (x.id.clone(), c, x.mode))).collect()
     }
 
     pub fn add_attachment(&self, id: String, conn: &Arc<ConnHandle>, mode: AttachMode) {
-        self.attachments.lock().unwrap_or_else(|e| e.into_inner()).push(Attachment { id, conn: Arc::downgrade(conn), mode });
+        self.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(Attachment { id, conn: Arc::downgrade(conn), mode });
     }
 
     pub fn remove_attachment(&self, id: &str) -> Option<(Arc<ConnHandle>, AttachMode)> {
-        let mut a = self.attachments.lock().unwrap_or_else(|e| e.into_inner());
+        let mut a = self.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let idx = a.iter().position(|x| x.id == id)?;
         let x = a.remove(idx);
         x.conn.upgrade().map(|c| (c, x.mode))
     }
 
     pub fn detach_all(&self, reason: DetachReason) {
-        let list: Vec<Attachment> = std::mem::take(&mut *self.attachments.lock().unwrap_or_else(|e| e.into_inner()));
+        let list: Vec<Attachment> = std::mem::take(&mut *self.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
         for a in list {
             if let Some(conn) = a.conn.upgrade() {
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&a.id);
+                conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&a.id);
                 conn.notify("session.detached", serde_json::json!({"attachmentId": a.id, "sessionId": self.id, "reason": reason}));
             }
         }

@@ -101,9 +101,9 @@ impl InstallPlan {
         }
         let (step, secrets) = if self.tailscale_auth_key.is_some() {
             runner_args.push_str(" --tailscale-auth-key-stdin");
-            ("tailscale", format!("printf '%s{nl}%s{nl}' \"$t\" \"$k\"", nl = NEWLINE_ESCAPE))
+            ("tailscale", format!("printf '%s{NEWLINE_ESCAPE}%s{NEWLINE_ESCAPE}' \"$t\" \"$k\""))
         } else {
-            ("runner", format!("printf '%s{nl}' \"$t\"", nl = NEWLINE_ESCAPE))
+            ("runner", format!("printf '%s{NEWLINE_ESCAPE}' \"$t\""))
         };
         format!(
             "set -eu

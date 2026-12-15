@@ -16,7 +16,7 @@ use crate::isolation::{self, Plan};
 use crate::permission;
 use crate::session::{Session, SessionState};
 use crate::store;
-use crate::types::*;
+use crate::types::{AgentEvent, AgentSessionSpec, AttachmentInput, SystemPromptMode, TokenUsage};
 use crate::util::uuid;
 
 const LONG_PROMPT: usize = 64 * 1024;
@@ -182,9 +182,9 @@ impl Actor<Claude> {
             self.finish_turn("cancelled", None, Some("Cancelled".into()));
         } else if pending_steers {
         } else if res.ok {
-            self.finish_turn("succeeded", res.result.clone(), None);
+            self.finish_turn("succeeded", res.result, None);
         } else {
-            self.finish_turn("failed", None, res.error.clone());
+            self.finish_turn("failed", None, res.error);
         }
     }
 
@@ -213,7 +213,7 @@ impl Actor<Claude> {
             self.s.persist_locked(&st);
         }
         if let Err(e) = self.spawn(true) {
-            self.finish_turn("failed", None, Some(e.message.clone()));
+            self.finish_turn("failed", None, Some(e.message));
             return true;
         }
         let line = input::user_message_line(content, &uuid, None);

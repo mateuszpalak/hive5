@@ -801,7 +801,7 @@ impl PaneReporter {
 
 pub fn next_seq() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let mut prev = LAST.load(Ordering::Relaxed);
     loop {
         let next = now.max(prev + 1);
@@ -857,7 +857,7 @@ impl Default for HerdrHub {
 }
 
 /// `herdr.status`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HerdrStatus {
     pub settings: HerdrSettings,
@@ -877,7 +877,7 @@ pub struct HerdrStatus {
 
 impl HerdrHub {
     fn lock(&self) -> std::sync::MutexGuard<'_, HubState> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn settings(&self) -> HerdrSettings {
@@ -1223,7 +1223,7 @@ mod tests {
         )
         .unwrap();
         let env = HerdrEnv { xdg_config_home: Some(cfgdir.path().into()), ..Default::default() };
-        assert_eq!(discover(&env).iter().map(|e| (e.name.clone(), e.socket.clone())).collect::<Vec<_>>(), vec![("hc".to_string(), custom.clone())]);
+        assert_eq!(discover(&env).iter().map(|e| (e.name.clone(), e.socket.clone())).collect::<Vec<_>>(), vec![("hc".to_string(), custom)]);
         assert_eq!(config_socket("socket = '/a b/c.sock'"), Some("/a b/c.sock".into()));
         assert_eq!(config_socket("sockets = \"x\""), None);
 

@@ -9,7 +9,7 @@ use super::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::session::Session;
-use crate::types::*;
+use crate::types::{AgentEvent, SessionKind};
 
 impl Daemon {
     pub(super) fn start_egress(self: &Arc<Self>, s: &Arc<Session>) -> RpcResult<()> {
@@ -52,12 +52,12 @@ impl Daemon {
             st.info.isolation.env_keys = st.private.env.keys().cloned().collect();
             s.persist_locked(&st);
         }
-        self.egress.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), proxy);
+        self.egress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), proxy);
         Ok(())
     }
 
     pub fn sandbox_helpers(&self, id: &str, profile: crate::seccomp::Profile) -> crate::sandbox::Helpers {
-        let (egress_socket, egress_port) = match self.egress.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
+        let (egress_socket, egress_port) = match self.egress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id) {
             Some(p) => (p.socket_path().map(Path::to_path_buf), p.tcp_addr().map(|a| a.port())),
             None => (None, None),
         };
@@ -72,7 +72,7 @@ impl Daemon {
     }
 
     pub(super) fn stop_egress(&self, id: &str) {
-        let proxy = self.egress.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        let proxy = self.egress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
         drop(proxy);
     }
 }
