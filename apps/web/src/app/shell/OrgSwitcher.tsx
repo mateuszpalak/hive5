@@ -28,7 +28,7 @@ export function OrgProjectSwitcher() {
           )}
         />
       ) : (
-        <span data-testid="org-name" title={shellMessages.t('sidebar.org', { name: org.name })} className="min-w-0 flex-1 truncate px-2 font-semibold text-ink">
+        <span data-testid="org-name" data-tauri-drag-region title={shellMessages.t('sidebar.org', { name: org.name })} className="min-w-0 flex-1 truncate px-2 font-semibold text-ink">
           {org.name}
         </span>
       )}

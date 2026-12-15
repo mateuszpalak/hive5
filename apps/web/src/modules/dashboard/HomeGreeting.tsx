@@ -14,7 +14,7 @@ export function dayPart(now: Date): DayPart {
 export function HomeGreeting({ name, actions, now = new Date() }: { name: string; actions?: ReactNode; now?: Date }) {
   const { t } = homeMessages.useT();
   return (
-    <div className="mx-auto flex w-full max-w-3xl items-start gap-3">
+    <div className="mx-auto flex w-full max-w-5xl items-start gap-3">
       <div className="min-w-0 flex-1">
         <p className="text-small text-muted first-letter:uppercase">{formatDateParts(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <h1 className="mt-0.5 truncate text-2xl">{t(`greeting.${dayPart(now)}`, { name })}</h1>
