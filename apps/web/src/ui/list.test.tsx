@@ -92,6 +92,21 @@ describe('<ListEmpty> (D69)', () => {
   });
 });
 
+describe('<ListEmpty title>', () => {
+  it('draws the title at 15 px semibold ink above the muted sentence', () => {
+    render(
+      <ListEmpty title="No tokens yet" icon={<svg />}>
+        Create one for a script.
+      </ListEmpty>,
+    );
+    const title = screen.getByText('No tokens yet');
+    expect(title.className).toContain('text-[15px]');
+    expect(title.className).toContain('font-semibold');
+    expect(title.className).toContain('text-ink');
+    expect(screen.getByText('Create one for a script.').className).toContain('text-muted');
+  });
+});
+
 describe('<Tabs variant="pill">', () => {
   it('uses the same pill as the section tabs', () => {
     render(

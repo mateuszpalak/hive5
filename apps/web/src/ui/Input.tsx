@@ -24,7 +24,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ref,
 ) {
   return (
-    <select ref={ref} className={cn(control, HEIGHT[controlSize], 'pr-8', className)} {...rest}>
+    <select ref={ref} className={cn(control, HEIGHT[controlSize], 'select-chevron pr-7', className)} {...rest}>
       {children}
     </select>
   );
@@ -43,7 +43,7 @@ export function Field({ label, help, error, className, children }: FieldProps) {
   const describedBy = error || help ? `${id}-desc` : undefined;
   return (
     <div className={cn('space-y-1.5', className)}>
-      <label htmlFor={id} className="block text-small font-medium text-muted">
+      <label htmlFor={id} className="block text-small font-medium text-ink">
         {label}
       </label>
       {children({ id, ...(error ? { 'aria-invalid': true } : {}), ...(describedBy ? { 'aria-describedby': describedBy } : {}) })}

@@ -237,7 +237,11 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
 
 function RulesBody({ query, showAgent, empty, compact = false }: { query: ReturnType<typeof usePermissionRules>; showAgent: boolean; empty: string; compact?: boolean }) {
   if (query.isLoading) return <Spinner />;
-  const message = (text: string) => <ListEmpty className={compact ? 'py-6' : undefined}>{text}</ListEmpty>;
+  const message = (text: string) => (
+    <ListEmpty icon={<ShieldCheck />} className={compact ? 'py-6' : undefined}>
+      {text}
+    </ListEmpty>
+  );
   if (query.error) return message(t('perm.loadFailed'));
   const rules = query.data ?? [];
   if (!rules.length) return message(empty);
@@ -292,7 +296,7 @@ export function PermissionRulesPanel() {
   if (!supported)
     return (
       <ListSection title={t('perm.title')}>
-        <ListEmpty>{t('perm.unsupported')}</ListEmpty>
+        <ListEmpty icon={<ShieldCheck />}>{t('perm.unsupported')}</ListEmpty>
       </ListSection>
     );
   return (

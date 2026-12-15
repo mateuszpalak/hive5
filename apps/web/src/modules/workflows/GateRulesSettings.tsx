@@ -31,7 +31,7 @@ export function GateRulesSettings() {
   const { org, projects: projectRules, canEdit } = q.data;
   const selected = projectRules.find((r) => r.projectId === projectId) ?? null;
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <ShieldCheck className="size-4 text-accent" />

@@ -86,7 +86,7 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
       {!paired ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border-strong p-3">
           <p className="min-w-0 flex-1 text-sm text-muted">{binding && !device ? t('this.removedFromAccount') : t('this.pairHint')}</p>
-          <Button variant="primary" icon={<Link2 className="size-4" />} disabled={!info?.connected && !info?.installed} onClick={() => setPairing(true)}>
+          <Button variant="secondary" icon={<Link2 className="size-4" />} disabled={!info?.connected && !info?.installed} onClick={() => setPairing(true)}>
             {t('this.pair')}
           </Button>
         </div>

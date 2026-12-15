@@ -56,8 +56,7 @@ export function RemindersPage() {
         ) : list.isError ? (
           <EmptyState icon={<AlarmClock />} title={tr('page.loadFailed')} description={(list.error as Error).message} />
         ) : !list.data?.reminders.length ? (
-          <ListEmpty className="mt-4" icon={<AlarmClock />}>
-            <span className="block font-medium text-ink">{tr(`empty.${current}`)}</span>
+          <ListEmpty title={tr(`empty.${current}`)} className="mt-4" icon={<AlarmClock />}>
             {tr(`empty.${current}Hint`)}
           </ListEmpty>
         ) : (

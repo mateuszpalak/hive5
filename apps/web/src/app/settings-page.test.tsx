@@ -176,12 +176,13 @@ describe('settings page', () => {
 });
 
 describe('API tokens (D63, D69)', () => {
-  it('shows an empty list with one button; the token is created in a dialog form', async () => {
+  it('shows an empty list and the create action in the page header; the token is created in a dialog form', async () => {
     vi.mocked(api.post).mockResolvedValueOnce({ token: 'hive_secret' });
     nav.search = { tab: 'tokens' };
     renderPage();
-    const empty = await screen.findByText('Brak tokenów.');
+    const empty = await screen.findByText('Nie ma jeszcze tokenów');
     expect(empty.closest('[data-list-empty]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Utwórz token' }).closest('[data-settings-header-actions]')).toBeTruthy();
     expect(screen.queryByPlaceholderText('Nazwa, np. Laptop, Claude Code')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz token' }));
     const dialog = screen.getByRole('dialog', { name: 'Utwórz token API' });

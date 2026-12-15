@@ -25,7 +25,7 @@ function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: 
 export function withSlot(slot: SettingsCardSlot, Core: ComponentType): ComponentType {
   return function SlottedPanel() {
     return (
-      <div className="space-y-8">
+      <div className="space-y-5">
         <SlotCards slot={slot} maxOrder={0} />
         <Core />
         <SlotCards slot={slot} minOrder={0} />
@@ -36,7 +36,7 @@ export function withSlot(slot: SettingsCardSlot, Core: ComponentType): Component
 
 export function NotificationsPanel() {
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <NotificationKindsCard />
       <NotificationSoundCard />
       <SlotCards slot="notifications" maxOrder={1000} />

@@ -194,7 +194,7 @@
     }
   },
   "apps/web/src/modules/dashboard/InboxView.tsx": {
-    "lines": 712
+    "lines": 710
   },
   "apps/web/src/modules/dashboard/messages.ts": {
     "lines": 701

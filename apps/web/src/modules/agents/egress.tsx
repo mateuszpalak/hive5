@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
+import { FolderKanban, Globe, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import {
   egressOrgResponseSchema,
   egressProjectResponseSchema,
@@ -384,21 +384,15 @@ function ProjectsSection({ data }: { data: EgressSettingsResponse }) {
   const [target, setTarget] = useState<OverrideTarget | null>(null);
   const withOverride = new Set(data.projects.map((p) => p.projectId));
   const free = projects.filter((p) => !withOverride.has(p.id));
-  const addButton = (primary: boolean) => (
-    <Button
-      variant={primary ? 'primary' : 'outline'}
-      icon={<Plus className="size-4" />}
-      disabled={free.length === 0}
-      title={free.length === 0 ? t('noProjectsLeft') : undefined}
-      onClick={() => setTarget('new')}
-    >
+  const addButton = (
+    <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} disabled={free.length === 0} title={free.length === 0 ? t('noProjectsLeft') : undefined} onClick={() => setTarget('new')}>
       {t('addOverride')}
     </Button>
   );
   return (
-    <ListSection title={t('projectsTitle')} description={t('projectsHelp')} actions={data.canManage && data.projects.length > 0 && addButton(false)}>
+    <ListSection title={t('projectsTitle')} description={t('projectsHelp')} actions={data.canManage && addButton}>
       {data.projects.length === 0 ? (
-        <ListEmpty action={data.canManage && addButton(true)}>{t('noOverrides')}</ListEmpty>
+        <ListEmpty icon={<FolderKanban />}>{t('noOverrides')}</ListEmpty>
       ) : (
         <ListGroup aria-label={t('projectsTitle')}>
           {data.projects.map((o) => (
@@ -418,7 +412,7 @@ export function AgentNetworkPanel() {
   if (!supported)
     return (
       <ListSection title={t('title')}>
-        <ListEmpty>{t('unsupported')}</ListEmpty>
+        <ListEmpty icon={<Globe />}>{t('unsupported')}</ListEmpty>
       </ListSection>
     );
   if (query.isLoading) return <Spinner />;
@@ -426,11 +420,11 @@ export function AgentNetworkPanel() {
   if (!data)
     return (
       <ListSection title={t('title')}>
-        <ListEmpty>{t('loadFailed')}</ListEmpty>
+        <ListEmpty icon={<Globe />}>{t('loadFailed')}</ListEmpty>
       </ListSection>
     );
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <OrgSection data={data} />
       <DefaultsSection data={data} />
       <ProjectsSection data={data} />

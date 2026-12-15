@@ -24,10 +24,11 @@ export interface PageHeaderProps {
   actions?: ReactNode;
   back?: ReactNode;
   width?: PageWidth;
+  size?: 'md' | 'lg';
   className?: string;
 }
 
-export function PageHeader({ title, description, actions, back, width = 'wide', className }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, back, width = 'wide', size = 'md', className }: PageHeaderProps) {
   return (
     <div data-page-header className={cn('w-full shrink-0', className)}>
       <div className={cn('mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4', PAGE_WIDTH[width])}>
@@ -38,7 +39,7 @@ export function PageHeader({ title, description, actions, back, width = 'wide', 
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg sm:text-xl">{title}</h1>
+            <h1 className={cn('truncate', size === 'lg' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl')}>{title}</h1>
             {description && <p className="mt-0.5 truncate text-sm text-muted">{description}</p>}
           </div>
         </div>

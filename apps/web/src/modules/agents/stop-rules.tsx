@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
 import { stopRuleResponseSchema, stopRulesListingSchema, parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo } from '@hive/contracts';
-import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
+import { api, ProjectOverrideRow, SettingsPageAction, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -204,22 +204,24 @@ export function StopRulesPanel() {
   if (!supported)
     return (
       <ListSection title={t('stop.title')}>
-        <ListEmpty>{t('stop.unsupported')}</ListEmpty>
+        <ListEmpty icon={<OctagonPause />}>{t('stop.unsupported')}</ListEmpty>
       </ListSection>
     );
   const data = query.data;
-  const addButton = (primary: boolean) => (
-    <Button variant={primary ? 'primary' : 'outline'} icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-      {t('stop.add')}
-    </Button>
-  );
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
+      {data?.canManage && (
+        <SettingsPageAction>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+            {t('stop.add')}
+          </Button>
+        </SettingsPageAction>
+      )}
       <ListSection title={t('stop.title')} description={t('stop.description')}>
         {query.isLoading ? (
           <Spinner />
         ) : query.error || !data ? (
-          <ListEmpty>{t('stop.loadFailed')}</ListEmpty>
+          <ListEmpty icon={<OctagonPause />}>{t('stop.loadFailed')}</ListEmpty>
         ) : (
           <ListGroup aria-label={t('stop.builtin')}>
             {data.builtin.map((r) => (
@@ -229,7 +231,7 @@ export function StopRulesPanel() {
         )}
       </ListSection>
       {data && (
-        <ListSection title={t('stop.orgTitle')} description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')} actions={data.canManage && data.custom.length > 0 && addButton(false)}>
+        <ListSection title={t('stop.orgTitle')} description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')}>
           {data.custom.length ? (
             <ListGroup aria-label={t('stop.orgList')}>
               {data.custom.map((r) => (
@@ -237,7 +239,7 @@ export function StopRulesPanel() {
               ))}
             </ListGroup>
           ) : (
-            <ListEmpty action={data.canManage && addButton(true)}>{t('stop.orgEmpty')}</ListEmpty>
+            <ListEmpty icon={<OctagonPause />}>{t('stop.orgEmpty')}</ListEmpty>
           )}
         </ListSection>
       )}

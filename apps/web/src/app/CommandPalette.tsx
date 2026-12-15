@@ -7,10 +7,10 @@ import { freeText, parseChatSearch } from '@hive/contracts';
 import { onOpenCommandPalette, openShortcutsHelp, type PaletteMode } from '@/lib/commands';
 import { GROUP, groupItems, kindLabel, rankPalette, type PaletteItem } from '@/lib/palette';
 import { loadRecents, recordRecent, type RecentEntry, type RecentKind } from '@/lib/recents';
-import { detectMac, shortcutKeys } from '@/lib/shortcuts';
+import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { chipAriaLabel, chipKey, type ChipContext, type ChipSuggestion } from '@/lib/search-chips';
 import { HAS_ICON, IS_ICON, SearchChipPill, useSearchChips } from '@/lib/search-chips-ui';
-import { Avatar, Spinner, cn, toast, usePresence, type PresenceState } from '@/ui';
+import { Avatar, Kbd, Spinner, cn, toast, usePresence, type PresenceState } from '@/ui';
 import { useChatChannels, useChatDirectory } from './module-provided';
 import { useNewMessageItems, usePaletteItems } from './palette-data';
 import { useSession } from './session';
@@ -20,12 +20,8 @@ const IS_MAC = detectMac();
 
 export function ShortcutKeys({ keys, className }: { keys: string; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-0.5', className)}>
-      {shortcutKeys(keys, IS_MAC).map((k, i) => (
-        <kbd key={i} className="min-w-5 rounded-xs border border-line-strong px-1 py-px text-center font-mono text-[10.5px] leading-4 font-medium text-muted">
-          {k}
-        </kbd>
-      ))}
+    <span className={cn('inline-flex items-center', className)}>
+      <Kbd>{formatShortcut(keys, IS_MAC)}</Kbd>
     </span>
   );
 }

@@ -109,7 +109,7 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
       {cleanup.canDecide && (
         <div className="flex shrink-0 flex-wrap gap-2">
           <Button
-            variant="primary"
+            variant="secondary"
             icon={<Trash2 className="size-4" />}
             loading={busy === 'remove'}
             disabled={decide.isPending}
@@ -134,14 +134,14 @@ export function WorktreeCleanupPanel() {
   if (!supported)
     return (
       <ListSection title={t('wt.title')}>
-        <ListEmpty>{t('wt.unsupported')}</ListEmpty>
+        <ListEmpty icon={<FolderGit2 />}>{t('wt.unsupported')}</ListEmpty>
       </ListSection>
     );
   const data = query.data;
   const pending = data?.cleanups.filter((c) => c.status === 'pending') ?? [];
   const history = data?.cleanups.filter((c) => c.status !== 'pending') ?? [];
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <ListSection title={t('wt.settingTitle')} description={t('wt.settingHelp')}>
         <div className="space-y-2">
           {query.isLoading ? (
@@ -167,7 +167,7 @@ export function WorktreeCleanupPanel() {
       {data && (
         <ListSection title={t('wt.listTitle')} description={data.canManage ? t('wt.listAdmin') : t('wt.listMember')}>
           {pending.length + history.length === 0 ? (
-            <ListEmpty>{t('wt.empty')}</ListEmpty>
+            <ListEmpty icon={<FolderGit2 />}>{t('wt.empty')}</ListEmpty>
           ) : (
             <ListGroup aria-label={t('wt.listTitle')}>
               {[...pending, ...history].map((c) => (

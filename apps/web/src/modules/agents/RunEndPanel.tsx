@@ -1,7 +1,6 @@
-import { Check } from 'lucide-react';
 import { RESUME_WINDOWS, runEndOf, type ResumeWindow, type RunEndMode, type UserSettings } from '@hive/contracts';
 import { useServerCapability, useSession } from '@/shell';
-import { Field, ListSection, Select, cn, toast } from '@/ui';
+import { Choice, Field, ListSection, Select, toast } from '@/ui';
 import { continueMessages } from './continue.messages';
 
 const { t } = continueMessages;
@@ -20,29 +19,12 @@ export function RunEndPanel() {
     <ListSection title={t('settings.title')} description={supported ? t('settings.description') : t('settings.unsupported')}>
       <div className="space-y-4">
         <div role="radiogroup" aria-label={t('settings.modeLabel')} className="grid gap-2 sm:grid-cols-2">
-          {modes.map((m) => {
-            const on = current.mode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                disabled={!supported}
-                onClick={() => save({ mode: m.id })}
-                className={cn(
-                  'flex min-h-control-lg flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60',
-                  on ? 'border-accent/60 bg-accent-soft/60 dark:bg-accent/15' : 'border-border bg-surface hover:bg-surface-2',
-                )}
-              >
-                <span className="flex w-full items-center gap-2 text-sm font-semibold">
-                  {m.label}
-                  {on && <Check className="ml-auto size-4 text-accent-hover dark:text-accent" aria-hidden />}
-                </span>
-                <span className="text-xs text-muted">{m.hint}</span>
-              </button>
-            );
-          })}
+          {modes.map((m) => (
+            <Choice key={m.id} checked={current.mode === m.id} unavailable={!supported} onChange={() => save({ mode: m.id })}>
+              <span className="text-sm font-semibold">{m.label}</span>
+              <span className="-mt-1.5 text-small text-muted">{m.hint}</span>
+            </Choice>
+          ))}
         </div>
         <Field label={t('settings.window')} help={t('settings.windowHelp')}>
           {(p) => (

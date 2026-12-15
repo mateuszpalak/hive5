@@ -165,7 +165,7 @@ export function PublishDialog({
       description={tr('versionBecomesImmutableAndVisible', { value: version })}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             {tr('cancel')}
           </Button>
           <Button variant="primary" icon={<Upload className="size-4" />} loading={loading} onClick={onPublish} data-autofocus>

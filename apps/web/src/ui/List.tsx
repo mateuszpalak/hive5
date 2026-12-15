@@ -52,7 +52,7 @@ export function ListSection({ title, description, actions, children, className }
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
           <div className="min-w-0 flex-1 basis-96">
             <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
-            {description && <p className="mt-0.5 text-xs text-pretty text-muted">{description}</p>}
+            {description && <p className="mt-0.5 text-small text-pretty text-muted">{description}</p>}
           </div>
           {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
         </div>
@@ -239,12 +239,17 @@ export function SettingsWell({
   );
 }
 
-export function ListEmpty({ children, action, icon, className }: { children: ReactNode; action?: ReactNode; icon?: ReactNode; className?: string }) {
+export function ListEmpty({ title, children, action, icon, className }: { title?: ReactNode; children?: ReactNode; action?: ReactNode; icon?: ReactNode; className?: string }) {
   return (
     <div data-list-empty className={cn('flex flex-col items-center justify-center gap-3 rounded-xl border border-line px-6 py-10 text-center', className)}>
       {icon && <EmptyStateIcon small>{icon}</EmptyStateIcon>}
-      <p className="max-w-sm text-sm text-pretty text-muted">{children}</p>
-      {action}
+      {(title || children) && (
+        <div className="max-w-sm">
+          {title && <p className="text-[15px] leading-[22px] font-semibold text-balance text-ink">{title}</p>}
+          {children && <p className={cn('text-sm text-pretty text-muted', title && 'mt-1')}>{children}</p>}
+        </div>
+      )}
+      {action && <div className="flex flex-wrap items-center justify-center gap-2">{action}</div>}
     </div>
   );
 }

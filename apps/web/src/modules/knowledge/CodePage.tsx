@@ -126,8 +126,7 @@ function NothingIndexed({ overview }: { overview: CodeIndexOverview }) {
         ? t('turnOnCodeIndexingFor')
         : t('theConnectedRepositoriesAreNot');
   return (
-    <ListEmpty icon={<Code2 />}>
-      <span className="block font-medium text-fg">{t('theCodeIsNotSearched')}</span>
+    <ListEmpty title={t('theCodeIsNotSearched')} icon={<Code2 />}>
       {description}
     </ListEmpty>
   );

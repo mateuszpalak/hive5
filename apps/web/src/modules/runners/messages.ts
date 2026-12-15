@@ -27,7 +27,9 @@ export const runnersMessages = defineMessages(
       'Computers where your agent runs execute (your repositories, your Claude login). A run goes to your preferred device when it is online, else to any of your online devices; a device runs only your runs.',
     'devices.pairCode': 'Pair with a code',
     'devices.manualToken': 'Token manually',
-    'devices.empty': 'No devices. In the Hive5 desktop app use "Pair this device"; on a server without a window run {command} and enter the code here.',
+    'devices.emptyTitle': 'No devices yet',
+    'devices.addMore': 'More ways to add a device',
+    'devices.empty': 'In the Hive5 desktop app use "Pair this device"; on a server without a window run {command} and enter the code here.',
     'devices.thisDevice': 'This device',
     'devices.privateRetention':
       'Direct messages: when the session of a run from a DM or group DM ends (after the time in Settings → Agent work, "When a run ends", or at once with "End"), your device removes its session, transcript and working folder. The answer stays in the conversation.',
@@ -249,7 +251,9 @@ export const runnersMessages = defineMessages(
       'Komputery, na których wykonują się Twoje przebiegi agentów (Twoje repozytoria, Twoje logowanie Claude). Przebieg trafia na preferowane urządzenie, gdy jest online, w przeciwnym razie na dowolne Twoje urządzenie online; urządzenie wykonuje tylko Twoje przebiegi.',
     'devices.pairCode': 'Sparuj kodem',
     'devices.manualToken': 'Token ręcznie',
-    'devices.empty': 'Brak urządzeń. W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom {command} i wpisz kod tutaj.',
+    'devices.emptyTitle': 'Nie ma jeszcze urządzeń',
+    'devices.addMore': 'Inne sposoby dodania urządzenia',
+    'devices.empty': 'W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom {command} i wpisz kod tutaj.',
     'devices.privateRetention':
       'Rozmowy prywatne: gdy kończy się sesja przebiegu z rozmowy prywatnej lub grupowej (po czasie z Ustawienia → Praca agentów, „Po zakończeniu przebiegu”, albo od razu po „Zakończ”), Twoje urządzenie usuwa jego sesję, transkrypt i folder roboczy. Odpowiedź zostaje w rozmowie.',
     'devices.thisDevice': 'To urządzenie',

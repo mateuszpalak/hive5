@@ -53,7 +53,7 @@ export function NotificationSettingsCard() {
           <Spinner className="size-5" />
         </div>
       ) : channels.length === 0 ? (
-        <ListEmpty>{tr('notify.noChannels')}</ListEmpty>
+        <ListEmpty icon={<Hash />}>{tr('notify.noChannels')}</ListEmpty>
       ) : (
         <ListGroup aria-label={tr('notify.cardTitle')} className="max-h-96 overflow-y-auto scrollbar-thin">
           {channels.map((c) => (
