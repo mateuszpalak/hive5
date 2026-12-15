@@ -5,7 +5,7 @@ import { defineWebModule } from '@/shell';
 import { automationsMessages } from './messages';
 import { AutomationsRealtime } from './AutomationsRealtime';
 import { IntegrationsPanel } from './IntegrationsPanel';
-import { TemplatesBlock } from './Templates';
+import { AutomationsPanelBlock, NewAutomationAction } from './panel';
 import { useAutomationsViews, validateAutomationsSearch } from './views';
 
 export default defineWebModule({
@@ -28,9 +28,10 @@ export default defineWebModule({
       icon: Zap,
       order: 40,
       useViews: useAutomationsViews,
+      panelAction: NewAutomationAction,
     },
   ],
-  sidebarSections: [{ id: 'automations.templates', nav: '/automations', order: 10, component: TemplatesBlock }],
+  sidebarSections: [{ id: 'automations.templates', nav: '/automations', order: 10, component: AutomationsPanelBlock }],
   settingsPanels: [
     {
       id: 'automations-integrations',

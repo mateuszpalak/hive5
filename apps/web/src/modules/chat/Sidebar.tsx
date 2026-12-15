@@ -28,12 +28,11 @@ import {
   type SidebarFilter,
   type TreeContainer,
 } from '@/shell';
-import { Button, CountBadge, Menu, cn, type MenuItem } from '@/ui';
+import { Button, Menu, cn, type MenuItem } from '@/ui';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
 import { useChannels, useLookup } from './hooks';
-import { ConversationList, ConversationRow } from './sidebar-rows';
-import { PinnedAgentsSection } from './PinnedAgents';
-import { useReminderSummary } from './reminders/hooks';
+import { ConversationList, ConversationRow, RowBadge } from './sidebar-rows';
+import { PinnedAgentsSection, useAgentTiles } from './PinnedAgents';
 import { openChatDialog } from './store';
 import type { ChannelSummary } from './types';
 import { chatSidebarMessages } from './sidebar.messages';
@@ -46,13 +45,13 @@ export function useActiveChannelId(): string | null {
   return m?.[1] ?? null;
 }
 
-function Label({ text, unread }: { text: string; unread: boolean }) {
+export function Label({ text, unread }: { text: string; unread: boolean }) {
   return <span className={cn(unread && 'font-semibold text-sidebar-ink')}>{text}</span>;
 }
 
-const LIST_LIMIT = 5;
+export const LIST_LIMIT = 5;
 
-const isUnread = (c: ChannelSummary, active: string | null) => c.id !== active && (c.unread > 0 || c.mentions > 0);
+export const isUnread = (c: ChannelSummary, active: string | null) => c.id !== active && (c.unread > 0 || c.mentions > 0);
 const isAgentDm = (c: ChannelSummary, me: string) => dmPeer(c, me)?.kind === 'agent';
 
 function inScope(c: ChannelSummary, filter: SidebarFilter, me: string): boolean {
@@ -119,13 +118,13 @@ export function UnreadSection() {
   const [filter] = useSidebarFilter();
   const [opened, setOpened] = useState<string | null>(null);
   const agentDmMenu = useAgentDmMenu();
-  const standalone = filter === 'unread' || filter === 'mentions';
   const items = useMemo(() => {
-    const list = [...dms, ...channels].filter((c) => inScope(c, filter, user.id) && (isUnread(c, active) || (standalone && c.id === active && c.id === opened)));
+    const list = [...dms, ...channels].filter((c) => inScope(c, filter, user.id) && (isUnread(c, active) || (c.id === active && c.id === opened)));
     const weight = (c: ChannelSummary) => (c.mentions > 0 ? 2 : isDirect(c) ? 1 : 0);
     return list.sort((a, b) => weight(b) - weight(a) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
-  }, [channels, dms, active, filter, standalone, opened, user.id]);
-  if (items.length === 0) return standalone ? <EmptyFilter filter={filter} /> : null;
+  }, [channels, dms, active, filter, opened, user.id]);
+  if (filter !== 'unread' && filter !== 'mentions') return null;
+  if (items.length === 0) return <EmptyFilter filter={filter} />;
   const heading = filter === 'mentions' ? t('mentions') : t('unread');
   return (
     <div>
@@ -137,7 +136,6 @@ export function UnreadSection() {
             channel={c}
             me={user.id}
             title={channelTitle(c, user.id, lookup)}
-            lookup={lookup}
             active={c.id === active}
             unread={isUnread(c, active)}
             menu={agentDmMenu(c)}
@@ -215,16 +213,14 @@ export function unreadChannelsLabel(n: number): string {
   return t('unreadChannels', { count: n });
 }
 
-export function HomeChannelsSection() {
-  return <ChannelsSection withReminders />;
+function ChannelUnread({ channel }: { channel: ChannelSummary }) {
+  return <RowBadge unread={channel.unread} mentions={channel.mentions} />;
 }
 
-export function ChannelsSection({ withReminders = false }: { withReminders?: boolean }) {
+export function ChannelsSection() {
   const { channels: all, isLoading } = useVisibleChannels();
   const navigate = useNavigate();
   const active = useActiveChannelId();
-  const reminders = useReminderSummary().data;
-  const onReminders = useRouterState({ select: (s) => s.location.pathname === '/chat/reminders' });
   const sg = useSidebarGroups('channels');
   const actions = useGroupActions(sg, CATEGORY_COPY);
   const [isExpanded, toggleExpanded] = useSidebarExpandedSet('chat.category');
@@ -237,31 +233,33 @@ export function ChannelsSection({ withReminders = false }: { withReminders?: boo
     ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, group, members, expanded: isExpanded(group.id), toggle: () => toggleExpanded(group.id) })),
     { id: REST_GROUP, kind: 'rest' as const, group: null, members: arranged.rest, expanded: restExpanded, toggle: toggleRest },
   ].map((b) => {
-    const read = b.members.filter((c) => !isUnread(c, active));
-    const cut = b.expanded ? { shown: read, hidden: 0 } : collapseList(read, LIST_LIMIT, (c) => c.id === active);
-    return { ...b, ...cut, unread: b.members.length - read.length, collapsed: sg.isCollapsed(b.id) };
+    const cut = b.expanded ? { shown: b.members, hidden: 0 } : collapseList(b.members, LIST_LIMIT, (c) => c.id === active || isUnread(c, active));
+    return { ...b, ...cut, unread: b.members.filter((c) => isUnread(c, active)).length, collapsed: sg.isCollapsed(b.id) };
   });
   const containers: TreeContainer[] = blocks.map((b) => ({ id: b.id, kind: b.kind, collapsed: b.collapsed, ids: b.collapsed ? [] : b.shown.map((c) => c.id) }));
   const rest = blocks[blocks.length - 1]!;
-  const showReminders = withReminders && ((reminders?.due ?? 0) > 0 || onReminders);
   const open = (id: string) => void navigate({ to: '/chat/$channelId', params: { channelId: id } });
 
-  const row = (c: ChannelSummary, groupId: string, kind: 'custom' | 'rest') => (
-    <SidebarTreeItem
-      key={c.id}
-      id={c.id}
-      groupId={groupId}
-      kind={kind}
-      name={c.name}
-      active={c.id === active}
-      icon={c.kind === 'private' ? <Lock /> : <Hash />}
-      label={<Label text={c.name} unread={false} />}
-      muted={c.id !== active}
-      onOpen={() => open(c.id)}
-      menu={actions.itemMenu(c.id, [{ label: t('open'), icon: <Hash />, onSelect: () => open(c.id) }])}
-      {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, c.id, delta)) } : {})}
-    />
-  );
+  const row = (c: ChannelSummary, groupId: string, kind: 'custom' | 'rest') => {
+    const unread = isUnread(c, active);
+    return (
+      <SidebarTreeItem
+        key={c.id}
+        id={c.id}
+        groupId={groupId}
+        kind={kind}
+        name={c.name}
+        active={c.id === active}
+        icon={c.kind === 'private' ? <Lock /> : <Hash />}
+        label={<Label text={c.name} unread={unread} />}
+        muted={c.id !== active && !unread}
+        {...(unread ? { trailing: <ChannelUnread channel={c} /> } : {})}
+        onOpen={() => open(c.id)}
+        menu={actions.itemMenu(c.id, [{ label: t('open'), icon: <Hash />, onSelect: () => open(c.id) }])}
+        {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, c.id, delta)) } : {})}
+      />
+    );
+  };
 
   return (
     <div>
@@ -316,16 +314,6 @@ export function ChannelsSection({ withReminders = false }: { withReminders?: boo
       </SidebarTree>
       <div className="mt-px space-y-px">
         {(rest.collapsed || rest.hidden === 0 || rest.expanded) && <SidebarItem icon={<Search />} label={t('browseChannels')} muted onClick={() => openChatDialog('browse-channels')} />}
-        {showReminders && (
-          <SidebarItem
-            active={onReminders}
-            icon={<BellRing />}
-            label={<Label text={t('reminders')} unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
-            muted={!reminders?.due && !onReminders}
-            trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} tone="quiet" /> : undefined}
-            onClick={() => void navigate({ to: '/chat/reminders' })}
-          />
-        )}
       </div>
     </div>
   );
@@ -353,17 +341,21 @@ export function DirectMessagesSection() {
   const navigate = useNavigate();
   const active = useActiveChannelId();
   const agentDmMenu = useAgentDmMenu();
+  const { tiles } = useAgentTiles(every);
   const [filter] = useSidebarFilter();
   const [expandedPref, toggle] = useSidebarExpanded('chat.dms');
   const expanded = expandedPref || filter !== 'all';
   const all = useMemo(() => (filter === 'agents' ? every.filter((c) => isAgentDm(c, user.id)) : every), [every, filter, user.id]);
-  const dms = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
-  const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active);
+  const dms = useMemo(() => {
+    const inTiles = new Set(tiles.flatMap((tile) => (tile.dm ? [tile.dm.id] : [])));
+    return all.filter((c) => !inTiles.has(c.id));
+  }, [all, tiles]);
+  const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active || isUnread(c, active));
   return (
     <div>
       <SidebarHeading action={<SidebarAddButton label={t('newMessage')} onClick={() => openChatDialog('new-dm')} />}>{t('messages')}</SidebarHeading>
       {all.length === 0 && (
-        <button type="button" onClick={() => openChatDialog('new-dm')} className="min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm text-sidebar-muted hover:bg-hover hover:text-sidebar-fg">
+        <button type="button" onClick={() => openChatDialog('new-dm')} className="min-h-control-md rounded-sm px-2 py-0.5 text-left text-sm text-muted hover:bg-selected hover:text-ink">
           {filter === 'agents' ? t('writeToAgent') : t('writeToAnyone')}
         </button>
       )}
@@ -374,15 +366,13 @@ export function DirectMessagesSection() {
             channel={c}
             me={user.id}
             title={channelTitle(c, user.id, lookup)}
-            lookup={lookup}
             active={c.id === active}
-            unread={false}
+            unread={isUnread(c, active)}
             menu={agentDmMenu(c)}
             onOpen={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
           />
         ))}
       </ConversationList>
-      {all.length > 0 && dms.length === 0 && <p className="px-2 py-1 text-sm text-sidebar-muted">{t('newAbove')}</p>}
       {filter === 'all' && <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />}
     </div>
   );

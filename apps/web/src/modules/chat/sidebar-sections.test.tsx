@@ -45,6 +45,7 @@ vi.mock('@/shell', async () => {
     moduleMenuItems: () => [],
     usePresence: () => 'offline',
     usePinnedAgents: () => ({ pinned: [], isPinned: () => false, setPinned: vi.fn() }),
+    useAgentList: () => ({ data: [] }),
     pinAgentMenuItem: () => ({ label: 'Przypnij', onSelect: vi.fn() }),
     useSession: () => ({ project: null, user: { id: 'me' } }),
     useSidebarFilter: () => [filter, setFilter],
@@ -52,6 +53,7 @@ vi.mock('@/shell', async () => {
 });
 
 import { ChannelsSection, DirectMessagesSection, UnreadSection } from './Sidebar';
+import { HomeChannelsSection } from './home-blocks';
 
 const ch = (name: string, patch: Partial<ChannelSummary> = {}): Partial<ChannelSummary> => ({
   id: name,
@@ -87,27 +89,44 @@ const agentDm = (name: string, patch: Partial<ChannelSummary> = {}) =>
   } as Partial<ChannelSummary>);
 
 describe('chat sidebar sections', () => {
-  it('pins unread conversations on top and leaves them out of their lists', () => {
+  it('keeps unread conversations in their own lists, bold with a count (PLQ-719)', () => {
     channels = [ch('ogólny'), ch('auto', { unread: 3 }), ch('Bartek', { kind: 'dm', unread: 2 }), ch('Cezary', { kind: 'dm' })];
     render(
       <>
-        <UnreadSection />
         <ChannelsSection />
         <DirectMessagesSection />
       </>,
     );
-    const bartek = screen.getByText('Bartek');
-    expect(bartek.compareDocumentPosition(screen.getByText('ogólny')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('Nieprzeczytane')).toBeTruthy();
+    expect(screen.queryByText('Nieprzeczytane')).toBeNull();
     expect(screen.getAllByText('auto')).toHaveLength(1);
+    expect(screen.getByText('auto').className).toContain('font-semibold');
+    expect(screen.getByRole('treeitem', { name: 'auto' }).textContent).toContain('3');
     expect(screen.getAllByText('Bartek')).toHaveLength(1);
+    expect(screen.getByText('Bartek').closest('button')?.textContent).toContain('2');
     expect(screen.getByText('Cezary')).toBeTruthy();
   });
 
-  it('hides „Nieprzeczytane” when everything is read', () => {
-    channels = [ch('ogólny')];
+  it('Home keeps a channel with unread messages in its Channels block (PLQ-719)', () => {
+    channels = [...Array.from({ length: 8 }, (_, i) => ch(`kanal-${i}`)), ch('zzz-auto', { unread: 3 })];
+    render(<HomeChannelsSection />);
+    const row = screen.getByText('zzz-auto').closest('button');
+    expect(row?.textContent).toContain('3');
+    expect(screen.getByText('zzz-auto').parentElement?.className).toContain('font-medium');
+    expect(screen.queryByText('kanal-7')).toBeNull();
+  });
+
+  it('keeps an unread channel visible past the „+N więcej” cut', () => {
+    channels = [...Array.from({ length: 11 }, (_, i) => ch(`kanal-${String(i).padStart(2, '0')}`)), ch('zzz-nowy', { unread: 1 })];
+    render(<ChannelsSection />);
+    expect(screen.queryByText('kanal-07')).toBeNull();
+    expect(screen.getByText('zzz-nowy')).toBeTruthy();
+  });
+
+  it('has no separate „Nieprzeczytane” block under „Wszystkie”: unread stays in its list (PLQ-719)', () => {
+    channels = [ch('auto', { unread: 3 })];
     render(<UnreadSection />);
     expect(screen.queryByText('Nieprzeczytane')).toBeNull();
+    expect(screen.queryByText('auto')).toBeNull();
   });
 
   it('collapses a long channel list into „+N więcej” and expands it', () => {
@@ -145,16 +164,10 @@ describe('chat sidebar sections', () => {
       channels = [ch('alfa', { unread: 2 }), ch('beta', { unread: 1 }), ch('gamma')];
       groups = [{ id: 'proj', name: 'Projekty', items: ['alfa', 'beta', 'gamma'] }];
       collapsed = ['proj'];
-      render(
-        <>
-          <UnreadSection />
-          <ChannelsSection />
-        </>,
-      );
+      render(<ChannelsSection />);
       const head = screen.getByRole('treeitem', { name: 'Projekty, 2 nieprzeczytane kanały' });
       expect(head.getAttribute('aria-expanded')).toBe('false');
       expect(screen.queryByText('gamma')).toBeNull();
-      expect(screen.getByText('alfa')).toBeTruthy();
     });
 
     it('moves a channel to a category from the row menu (keyboard alternative to dragging)', () => {
@@ -222,12 +235,7 @@ describe('chat sidebar sections', () => {
     it('„DM” shows every direct message, no „+N więcej”', () => {
       filter = 'dm';
       channels = [ch('auto', { unread: 3 }), ...Array.from({ length: 9 }, (_, i) => ch(`osoba-${i}`, { kind: 'dm' }))];
-      render(
-        <>
-          <UnreadSection />
-          <DirectMessagesSection />
-        </>,
-      );
+      render(<DirectMessagesSection />);
       expect(screen.queryByText('auto')).toBeNull();
       expect(screen.getByText('osoba-8')).toBeTruthy();
       expect(screen.queryByText(/więcej/)).toBeNull();

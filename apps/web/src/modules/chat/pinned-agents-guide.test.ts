@@ -35,4 +35,9 @@ describe('agentTiles with the Guide', () => {
   it('is unchanged without a Guide', () => {
     expect(agentTiles(['a2'], agents, [], 'me', null).tiles.map((x) => x.agent.id)).toEqual(['a2']);
   });
+
+  it('lists waiting and working agents first, even without a DM (PLQ-719)', () => {
+    const live = [agent('guide', 'Guide'), { ...agent('w', 'Worker'), status: 'working' }, { ...agent('b', 'Blocked'), status: 'blocked' }, agent('a1', 'Reviewer')] as DirectoryAgent[];
+    expect(agentTiles(['a1'], live, [], 'me', 'guide').tiles.map((x) => x.agent.id)).toEqual(['b', 'w', 'guide', 'a1']);
+  });
 });

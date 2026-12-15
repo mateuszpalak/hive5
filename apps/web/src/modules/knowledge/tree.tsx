@@ -55,9 +55,10 @@ function TreeNode({
         type="button"
         onClick={onClick}
         style={{ paddingLeft: 8 + depth * 14 }}
+        aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-sm transition-colors [&_svg]:size-4',
-          active ? 'bg-selected font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg',
+          'flex min-h-7 w-full items-center gap-2 rounded-sm py-1 pr-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch [&_svg]:size-3.5 [&_svg]:text-subtle',
+          active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
         )}
       >
         {icon && <span className="shrink-0">{icon}</span>}
@@ -69,17 +70,17 @@ function TreeNode({
   );
 }
 
-export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void }) {
+export function DocTree({ counts, filters, onSelect, current = true }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void; current?: boolean }) {
   const { projects } = useSession();
   const tags = useTags();
 
   const typeChildren = (base: DocFilters, pred: (c: TreeCount) => boolean, depth: number) =>
     DOC_TYPES.filter((t) => sum(counts, (c) => pred(c) && c.type === t) > 0).map((t) => (
-      <TreeNode key={t} depth={depth} label={TYPE_SHORT[t]} count={sum(counts, (c) => pred(c) && c.type === t)} active={filters.type === t} onClick={() => onSelect({ ...base, type: t })} />
+      <TreeNode key={t} depth={depth} label={TYPE_SHORT[t]} count={sum(counts, (c) => pred(c) && c.type === t)} active={current && filters.type === t} onClick={() => onSelect({ ...base, type: t })} />
     ));
 
-  const isScope = (s: ScopeKind) => filters.scope === s && !filters.projectId;
-  const all = filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
+  const isScope = (s: ScopeKind) => current && filters.scope === s && !filters.projectId;
+  const all = current && filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
 
   return (
     <nav aria-label={tr('knowledgeTree')} className="space-y-4">
@@ -90,7 +91,7 @@ export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; fi
         </TreeNode>
       </ul>
       <div>
-        <p className="px-2 pb-1 text-xs font-medium text-muted">{tr('projects')}</p>
+        <p className="px-2 pb-1 text-xs font-medium text-subtle">{tr('projects')}</p>
         <ul className="space-y-0.5">
           {projects.length === 0 && <li className="px-2 text-xs text-subtle">{tr('noProjects')}</li>}
           {projects.map((p) => {
@@ -102,7 +103,7 @@ export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; fi
                 icon={selected ? <ChevronRight className="rotate-90" /> : <FolderKanban />}
                 label={p.name}
                 count={sum(counts, pred)}
-                active={selected && !filters.type}
+                active={current && selected && !filters.type}
                 onClick={() => onSelect({ scope: 'project', projectId: p.id })}
               >
                 {selected && typeChildren({ scope: 'project', projectId: p.id }, pred, 1)}
@@ -121,13 +122,13 @@ export function DocTree({ counts, filters, onSelect }: { counts: TreeCount[]; fi
       </ul>
       {!filters.scope && (
         <div>
-          <p className="px-2 pb-1 text-xs font-medium text-muted">{tr('types')}</p>
+          <p className="px-2 pb-1 text-xs font-medium text-subtle">{tr('types')}</p>
           <ul className="space-y-0.5">{typeChildren({}, () => true, 0)}</ul>
         </div>
       )}
       {(tags.data?.length ?? 0) > 0 && (
         <div>
-          <p className="px-2 pb-1 text-xs font-medium text-muted">{tr('tags')}</p>
+          <p className="px-2 pb-1 text-xs font-medium text-subtle">{tr('tags')}</p>
           <div className="flex flex-wrap gap-1 px-1">
             {tags.data!.slice(0, 24).map((t) => (
               <button

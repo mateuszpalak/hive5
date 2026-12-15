@@ -46,7 +46,7 @@ export function EditorCanvas({ nodes, edges, onNodesChange, onEdgesChange, onCon
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--color-line-strong)" />
         <GraphControls fit={() => void fit({ duration: 300 })} minimap={minimapFits ? { shown: minimapPref, onToggle: () => onMinimapPref(!minimapPref) } : undefined} />
         {minimapShown && <GraphMinimap />}
-        <InitialFit fit={fit} />
+        <InitialFit fit={fit} readable />
       </ReactFlow>
     </div>
   );
