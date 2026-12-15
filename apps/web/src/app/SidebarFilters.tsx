@@ -39,7 +39,7 @@ export function SidebarFilters() {
   };
 
   return (
-    <div role="tablist" aria-label={shellMessages.t('sidebar.filterLabel')} className="flex gap-0.5 px-0.5 pt-1">
+    <div role="tablist" aria-label={shellMessages.t('sidebar.filterLabel')} className="flex gap-px overflow-x-auto px-0.5 pt-1 pb-0.5 [scrollbar-width:none]">
       {SIDEBAR_FILTERS.map((f, i) => {
         const selected = f === filter;
         const count = counts[f] ?? 0;
@@ -58,7 +58,7 @@ export function SidebarFilters() {
             onClick={() => setFilter(f)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={cn(
-              'inline-flex h-control-sm shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
+              'inline-flex h-control-sm shrink-0 items-center gap-1 rounded-sm px-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
               selected ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
             )}
           >
