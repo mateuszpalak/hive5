@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { XCircle } from 'lucide-react';
 import { detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/shell';
-import { Button, HoldButton, Textarea } from '@/ui';
+import { Button, HoldButton, Kbd, Textarea } from '@/ui';
 import { workflowsMessages } from '../messages';
 import { runMessages } from './run-messages';
 
@@ -14,12 +14,12 @@ export const GATE_SHORTCUTS = { approve: 'mod+enter', reject: 'r', back: 'escape
 
 function Keys({ keys }: { keys: string }) {
   return (
-    <span className="inline-flex items-center gap-0.5" aria-hidden>
-      {shortcutKeys(keys, IS_MAC).map((k, i) => (
-        <kbd key={i} className="min-w-5 rounded-xs border border-line-strong px-1 py-px text-center font-mono text-2xs leading-4 text-muted">
-          {k === 'Enter' ? '↵' : k}
-        </kbd>
-      ))}
+    <span className="inline-flex items-center" aria-hidden>
+      <Kbd>
+        {shortcutKeys(keys, IS_MAC)
+          .map((k) => (k === 'Enter' ? '↵' : k))
+          .join(IS_MAC ? '' : '+')}
+      </Kbd>
     </span>
   );
 }

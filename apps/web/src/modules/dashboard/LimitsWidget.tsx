@@ -19,6 +19,7 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
     <HomeSection title={t('widget.limits')} actions={<ModuleSlot name="dashboard.limits" props={{}} />}>
       {windows.length === 0 ? (
         <ListEmpty
+          title={t('limits.unknown')}
           className="mt-3 border border-line bg-transparent py-8"
           icon={<Gauge />}
           action={
@@ -27,7 +28,6 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
             </Button>
           }
         >
-          <span className="block font-medium text-fg">{t('limits.unknown')}</span>
           {t('limits.unknownHint')}
         </ListEmpty>
       ) : null}

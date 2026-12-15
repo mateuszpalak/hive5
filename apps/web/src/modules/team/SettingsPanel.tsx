@@ -48,7 +48,7 @@ export function TeamSettingsPanel() {
     </Button>
   );
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <ListSection
         title={t('share.title')}
         description={t('share.description')}

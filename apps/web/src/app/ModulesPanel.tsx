@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { useWsEvent } from '@/lib/hooks';
 import { orgModules } from '@/lib/org-modules';
 import { useServerCapability } from '@/lib/server-contract';
-import { ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
+import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
 import { useSession } from './session';
 import { moduleDescription, moduleName, modulesMessages } from './modules.messages';
 
@@ -34,6 +34,8 @@ export function useOrgModules(): { modules: ModuleState[]; isLoading: boolean; e
   const modules = useMemo(() => query.data?.modules ?? [], [query.data]);
   return { modules, isLoading: supported && query.isLoading, error: query.error };
 }
+
+const EXPERIMENTAL_MODULES: ReadonlySet<string> = new Set(['workspace-tools']);
 
 const names = (ids: readonly string[]) => ids.map(moduleName).join(', ');
 
@@ -75,8 +77,7 @@ export function ModulesPanel() {
   }
   if (error || !modules.length) {
     return (
-      <ListEmpty icon={<Blocks />}>
-        <span className="block font-medium text-fg">{t('loadFailed')}</span>
+      <ListEmpty title={t('loadFailed')} icon={<Blocks />}>
         {error instanceof Error ? error.message : null}
       </ListEmpty>
     );
@@ -87,7 +88,7 @@ export function ModulesPanel() {
   const neededBy = (id: string) => modules.filter((m) => m.enabled && m.requires.includes(id)).map((m) => m.id);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <ListSection title={t('optional')} description={t('description')}>
         <ListGroup aria-label={t('optional')}>
           {optional.map((m) => (
@@ -123,7 +124,16 @@ function ModuleRow({ module: m, neededBy, busy, onToggle }: { module: ModuleStat
   const deps = [m.requires.length > 0 && t('needs', { list: names(m.requires) }), neededBy.length > 0 && t('neededBy', { list: names(neededBy) })].filter(Boolean);
   return (
     <SettingRow
-      title={name}
+      title={
+        EXPERIMENTAL_MODULES.has(m.id) ? (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {name}
+            <Badge tone="tag">{t('experimental')}</Badge>
+          </span>
+        ) : (
+          name
+        )
+      }
       description={
         description || deps.length ? (
           <>

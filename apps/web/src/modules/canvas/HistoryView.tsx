@@ -42,8 +42,7 @@ export function HistoryView({
   if (revisions.isLoading) return <Spinner className="mx-auto my-10 size-5" />;
   if (!current)
     return (
-      <ListEmpty icon={<History />}>
-        <span className="block font-medium text-fg">{t('history.empty')}</span>
+      <ListEmpty title={t('history.empty')} icon={<History />}>
         {t('history.emptyHint')}
       </ListEmpty>
     );

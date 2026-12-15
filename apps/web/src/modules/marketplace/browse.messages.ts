@@ -11,6 +11,11 @@ export const browseMessages = defineMessages(
     install: 'Install',
     updateTo: 'Update to {version}',
     open: 'Open {name}',
+    updatesTab: 'Updates',
+    noUpdates: 'Everything is up to date',
+    noUpdatesHint: 'An installed item shows up here when a newer version is out.',
+    agentEditorHint: 'Create the agent on the Agents page, then publish it to the organization from its page.',
+    newAgentInAgents: 'New agent',
   },
   {
     browse: 'Przeglądaj',
@@ -21,5 +26,10 @@ export const browseMessages = defineMessages(
     install: 'Zainstaluj',
     updateTo: 'Aktualizuj do {version}',
     open: 'Otwórz {name}',
+    updatesTab: 'Aktualizacje',
+    noUpdates: 'Wszystko jest aktualne',
+    noUpdatesHint: 'Zainstalowany element pojawi się tutaj, gdy wyjdzie jego nowsza wersja.',
+    agentEditorHint: 'Utwórz agenta na stronie Agenty, a potem opublikuj go w organizacji z jego strony.',
+    newAgentInAgents: 'Nowy agent',
   },
 );

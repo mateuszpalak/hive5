@@ -15,10 +15,8 @@ export function ComposerHints({ commands, files }: { commands: boolean; files: b
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
         {rows.map(([keys, label]) => (
           <div key={label} className="contents">
-            <dt className="flex items-center gap-0.5">
-              {keys.map((k) => (
-                <Kbd key={k}>{k}</Kbd>
-              ))}
+            <dt className="flex items-center">
+              <Kbd>{keys.join('+')}</Kbd>
             </dt>
             <dd className="text-muted">{label}</dd>
           </div>

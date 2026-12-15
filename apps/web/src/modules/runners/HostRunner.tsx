@@ -143,7 +143,7 @@ function ClaimHost({ info, className, onOther }: { info: HostRunnerInfo; classNa
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="md" variant="primary" loading={act.isPending && act.variables === 'claim'} disabled={act.isPending} onClick={() => act.mutate('claim')}>
+          <Button size="md" variant="secondary" loading={act.isPending && act.variables === 'claim'} disabled={act.isPending} onClick={() => act.mutate('claim')}>
             {t('claim.button')}
           </Button>
           <Button size="md" variant="outline" disabled={act.isPending} onClick={() => setConfirmRemove(true)}>

@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { ArrowLeft, FileQuestion, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, PageHeader, toast } from '@/ui';
 import { useDeleteOrgItem, useNewOrgItemVersion, useOrgItem, usePublishOrgItem, useSaveOrgItem } from './api';
 import { ContentPane, MetaFields, PublishDialog, type EditorMode } from './EditorParts';
-import { channelTemplateCanvas, guidelineTemplate, isEditableKind, KIND_META, skillTemplate, slugify, type EditableKind } from './lib';
+import { channelTemplateCanvas, guidelineTemplate, isCatalogKind, isEditableKind, KIND_META, skillTemplate, slugify, type EditableKind } from './lib';
 import type { OrgItemEditable, OrgItemInput } from './types';
 import { marketplaceMessages } from './messages';
+import { browseMessages } from './browse.messages';
 
 const { t: tr } = marketplaceMessages;
 
@@ -184,9 +185,34 @@ export function toInput(kind: EditableKind, s: EditorState): OrgItemInput {
   };
 }
 
+function NoEditor({ kind }: { kind: string }) {
+  const navigate = useNavigate();
+  const Icon = isCatalogKind(kind) ? KIND_META[kind].icon : FileQuestion;
+  return (
+    <EmptyState
+      className="h-full"
+      icon={<Icon />}
+      title={tr('thisItemKindHasNo')}
+      description={kind === 'agent' ? browseMessages.t('agentEditorHint') : undefined}
+      action={
+        <>
+          {kind === 'agent' && (
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/agents/new' })}>
+              {browseMessages.t('newAgentInAgents')}
+            </Button>
+          )}
+          <Button variant={kind === 'agent' ? 'secondary' : 'neutral'} icon={<ArrowLeft className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
+            {tr('backToTheMarketplace')}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 export function CreateOrgItemPage() {
   const { kind } = useParams({ strict: false }) as { kind: string };
-  if (!isEditableKind(kind)) return <EmptyState className="h-full" title={tr('thisItemKindHasNo')} />;
+  if (!isEditableKind(kind)) return <NoEditor kind={kind} />;
   return <Editor key={`new-${kind}`} kind={kind} />;
 }
 
@@ -195,7 +221,7 @@ export function EditOrgItemPage() {
   const q = useOrgItem(id);
   if (q.isLoading) return <FullPageSpinner />;
   if (q.error || !q.data) return <EmptyState className="h-full" icon={<TriangleAlert />} title={tr('itemNotFound')} description={(q.error as Error | null)?.message} />;
-  if (!isEditableKind(q.data.kind)) return <EmptyState className="h-full" title={tr('thisItemKindHasNo')} />;
+  if (!isEditableKind(q.data.kind)) return <NoEditor kind={q.data.kind} />;
   return <Editor key={`${q.data.id}-${q.data.updatedAt}`} kind={q.data.kind} item={q.data} />;
 }
 
