@@ -38,7 +38,7 @@ function useFlow() {
 }
 
 export function AutomationsPage() {
-  const { project, projects, user, hasRole } = useSession();
+  const { projects, user, hasRole } = useSession();
   const automations = useAutomations();
   const options = useOptions();
   const navigate = useNavigate();
@@ -104,13 +104,7 @@ export function AutomationsPage() {
             { id: 'failing', label: tr('failing', { value: failing ? ` (${failing})` : '' }), icon: <CircleAlert />, to: '/automations', search: { filter: 'failing' } },
           ]}
         />
-        {all.length > 0 && (
-          <SectionToolbar
-            search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }}
-            filters={<ProjectScopeSelect state={scope} />}
-            below={project && scope.scope === 'current' && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
-          />
-        )}
+        {all.length > 0 && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }} filters={<ProjectScopeSelect state={scope} />} />}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="@container mx-auto w-full max-w-6xl px-4 pt-1 pb-6 sm:px-6">

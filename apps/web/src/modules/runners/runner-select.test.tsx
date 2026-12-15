@@ -11,7 +11,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, search }: { children: ReactNode; search: { tab: string } }) => <a href={`/settings?tab=${search.tab}`}>{children}</a>,
 }));
 
-const { RunnerField, RunnerSelect } = await import('./RunnerSelect');
+const { RunnerField, RunnerSelect, RunWhereField } = await import('./RunnerSelect');
 const { registerModuleContributions } = await import('@/lib/provides');
 
 registerModuleContributions([
@@ -115,5 +115,25 @@ describe('RunnerSelect and the transitional server mode (PLQ-575, D60 h2)', () =
     expect(options().map(([v]) => v)).toEqual(['', 'server', 'device:d1', 'device:d2']);
     expect(screen.getByRole('option', { name: 'Serwer Hive5' })).toBeTruthy();
     expect(screen.getByTestId('server-sandbox-warning')).toBeTruthy();
+  });
+});
+
+describe('RunWhereField help (PLQ-723)', () => {
+  it('shows a one-line hint and the full rules one click away, in English and Polish', async () => {
+    setLocalePreference('en');
+    wrap(<RunWhereField value={null} onChange={() => {}} authorId="u1" />);
+    expect(screen.getByText(/Automatic starts run here, sandboxed/)).toBeTruthy();
+    expect(screen.queryByText(/the author is told/)).toBeNull();
+    const more = screen.getByRole('button', { name: 'More' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(screen.getByText(/then they are blocked and the author is told\. Changing the author does not move the device\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Less' }).getAttribute('aria-expanded')).toBe('true');
+    cleanup();
+
+    setLocalePreference('pl');
+    wrap(<RunWhereField value={null} onChange={() => {}} authorId="u1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Więcej' }));
+    expect(screen.getByText(/a autor dostaje powiadomienie\. Zmiana autora nie przenosi urządzenia\./)).toBeTruthy();
   });
 });

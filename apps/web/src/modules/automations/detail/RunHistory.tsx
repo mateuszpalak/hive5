@@ -54,16 +54,31 @@ export function RunHistory({ automationId }: { automationId: string }) {
   );
 }
 
-function RunLine({ run }: { run: AutomationRunRecord }) {
-  if (run.error && !run.runnerHold) return <span className="block truncate text-small text-danger">{run.error}</span>;
-  if (run.status === 'waiting' && run.runnerHold?.state === 'waiting') {
+function RunLine({ run, source }: { run: AutomationRunRecord; source: string }) {
+  if (run.error && !run.runnerHold) {
     return (
-      <span className="block truncate text-small text-muted">
-        {t('runStatus.waiting')} · <WaitCountdown deadline={run.runnerHold.deadline} short />
+      <span className="block truncate text-small text-muted" title={run.error}>
+        {source} · <span className="text-danger">{run.error}</span>
       </span>
     );
   }
-  return <span className="block truncate text-small text-muted">{summary(run)}</span>;
+  if (run.status === 'waiting' && run.runnerHold?.state === 'waiting') {
+    return (
+      <span className="block truncate text-small text-muted">
+        {source} · {t('runStatus.waiting')} · <WaitCountdown deadline={run.runnerHold.deadline} short />
+      </span>
+    );
+  }
+  return <span className="block truncate text-small text-muted">{`${source} · ${summary(run)}`}</span>;
+}
+
+function linkedRun(run: AutomationRunRecord): { to: '/agents/runs/$runId' | '/workflows/runs/$runId'; runId: string } | null {
+  for (const step of run.steps) {
+    const out = step.output ?? {};
+    if (typeof out['agentRunId'] === 'string') return { to: '/agents/runs/$runId', runId: out['agentRunId'] };
+    if (typeof out['workflowRunId'] === 'string') return { to: '/workflows/runs/$runId', runId: out['workflowRunId'] };
+  }
+  return null;
 }
 
 function RunRow({ run }: { run: AutomationRunRecord }) {
@@ -72,37 +87,48 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
   const provenance = runProvenanceText(run.provenance, { actor: run.provenance?.actorId === user.id ? t('you') : undefined });
   const hold = (run.status === 'waiting' || run.status === 'blocked') && run.runnerHold ? run.runnerHold : null;
   const source = `${RUN_TRIGGER_LABEL[run.triggerKind]}${run.triggerEvent ? ` · ${run.triggerEvent}` : ''}`;
+  const target = linkedRun(run);
   return (
     <li data-list-row className="border-b border-line">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-3 rounded-sm px-1 py-1.5 text-left transition-colors outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
-      >
-        <RunDot status={run.status} />
-        <span className="flex w-28 shrink-0 items-center gap-1.5 text-sm sm:w-36">
-          <span className="truncate">{RUN_STATUS[run.status].label}</span>
-          {run.repeatCount > 1 && (
-            <span className="font-mono text-xs text-subtle" title={t('lastAt', { ago: timeAgo(run.lastRepeatAt) })}>
-              ×{run.repeatCount}
-            </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm px-1 py-1.5 text-left transition-colors outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
+        >
+          <RunDot status={run.status} />
+          <span className="flex w-28 shrink-0 items-center gap-1.5 text-sm sm:w-36">
+            <span className="truncate">{RUN_STATUS[run.status].label}</span>
+            {run.repeatCount > 1 && (
+              <span className="font-mono text-xs text-subtle" title={t('lastAt', { ago: timeAgo(run.lastRepeatAt) })}>
+                ×{run.repeatCount}
+              </span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <RunLine run={run} source={source} />
+          </span>
+          {provenance && !provenance.trusted && (
+            <Badge tone="warning" title={provenance.authority} className="max-sm:hidden">
+              {t('withoutOwnerPermissions')}
+            </Badge>
           )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-small text-muted">{source}</span>
-          <RunLine run={run} />
-        </span>
-        {provenance && !provenance.trusted && (
-          <Badge tone="warning" title={provenance.authority} className="max-sm:hidden">
-            {t('withoutOwnerPermissions')}
-          </Badge>
+          <span className="hidden w-24 shrink-0 font-mono text-xs text-subtle sm:block" title={formatDateTime(run.startedAt)}>
+            {timeAgo(run.startedAt)}
+          </span>
+          {open ? <ChevronDown className="size-4 shrink-0 text-subtle" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />}
+        </button>
+        {target && (
+          <Link
+            to={target.to}
+            params={{ runId: target.runId }}
+            className="inline-flex min-h-control-sm shrink-0 items-center px-1 text-xs text-muted underline-offset-2 hover:text-ink hover:underline max-sm:hidden"
+          >
+            {t('openRun')}
+          </Link>
         )}
-        <span className="hidden w-24 shrink-0 font-mono text-xs text-subtle sm:block" title={formatDateTime(run.startedAt)}>
-          {timeAgo(run.startedAt)}
-        </span>
-        {open ? <ChevronDown className="size-4 shrink-0 text-subtle" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />}
-      </button>
+      </div>
       <Collapse open={open}>
         <RunDetails run={run} hold={hold} provenance={provenance} />
       </Collapse>

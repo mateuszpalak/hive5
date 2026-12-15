@@ -157,14 +157,24 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
       title={tr('organizationRules')}
       description={tr('rulesOfTheWholeOrganization')}
       actions={
-        <RuleActions
-          onMarketplace={() => void navigate({ to: '/marketplace', search: { tab: 'guideline' } as never })}
-          onNew={hasRole('admin') ? () => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never }) : undefined}
-        />
+        hasRole('admin') && (
+          <Button variant="secondary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: { scope: 'org', type: 'guideline' } as never })}>
+            {tr('new')}
+          </Button>
+        )
       }
     >
       {rules.length === 0 ? (
-        <ListEmpty className="mt-2">{tr('noOrganizationRulesInstallRules')}</ListEmpty>
+        <ListEmpty
+          className="mt-2"
+          action={
+            <Button variant="ghost" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'guideline' } as never })}>
+              {tr('marketplace')}
+            </Button>
+          }
+        >
+          {tr('noOrganizationRulesInstallRules')}
+        </ListEmpty>
       ) : (
         <ul role="list" aria-label={tr('organizationRules')}>
           {rules.map((r) => (
