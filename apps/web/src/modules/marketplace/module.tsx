@@ -46,7 +46,7 @@ export default defineWebModule({
       component: lazyRouteComponent(() => import('./OrgItemEditor'), 'EditOrgItemPage'),
     }),
   ],
-  navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, placement: 'footer', useViews: useMarketplaceViews }],
+  navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, badgeTone: 'quiet', placement: 'footer', useViews: useMarketplaceViews }],
   provides: { InstallDialog, PublishButton, useCatalogItems: useItems, useCatalogItem: useItem },
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],

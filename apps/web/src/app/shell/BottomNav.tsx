@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { ChevronRight, Ellipsis } from 'lucide-react';
+import { Check, ChevronsUpDown, Ellipsis, FolderKanban } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { useSoftKeyboardOpen } from '@/lib/soft-keyboard';
-import { Avatar, CountBadge, cn, usePresence } from '@/ui';
+import { Avatar, CountBadge, cn, Menu, usePresence, type MenuItem } from '@/ui';
 import { useSession } from '../session';
 import { ORG_ROLE_LABEL } from '../profile/format';
+import { orgMenuItems } from '../org-menu';
 import { shellMessages } from '../messages';
 import { footerNavItems, mainNavItems, moreEntries, splitBottomNav, useNavItems, type MoreEntry } from './nav';
 import { LimitMeters } from './LimitMeters';
@@ -15,8 +16,11 @@ function useActive(to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-function EntryBadge({ useBadge, className }: { useBadge: () => number; className?: string }) {
-  return <CountBadge count={useBadge()} className={className} />;
+function EntryBadge({ useBadge, tone, className }: { useBadge: () => number; tone: NavItem['badgeTone']; className?: string }) {
+  const count = useBadge();
+  if (tone !== 'waiting') return <CountBadge count={count} tone={tone === 'quiet' ? 'quiet' : 'solid'} className={className} />;
+  if (count <= 0) return null;
+  return <span className={cn('rounded-xs bg-waiting px-1.5 py-px font-mono text-xs leading-4 font-medium text-on-waiting tabular-nums', className)}>{count > 99 ? '99+' : count}</span>;
 }
 
 function BottomNavLink({ item }: { item: NavItem }) {
@@ -30,31 +34,58 @@ function BottomNavLink({ item }: { item: NavItem }) {
     >
       <Icon className="size-[21px]" strokeWidth={1.8} aria-hidden />
       <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
-      {item.useBadge && <EntryBadge useBadge={item.useBadge} className="absolute top-1 left-1/2 ml-1.5" />}
+      {item.useBadge && <EntryBadge useBadge={item.useBadge} tone={item.badgeTone} className="absolute top-1 left-1/2 ml-1.5" />}
     </Link>
   );
 }
 
-function ProfileRow({ onNavigate }: { onNavigate: () => void }) {
-  const { user, org } = useSession();
+function SwitchMenu() {
+  const { org, orgs, projects, project, setOrg, setProject } = useSession();
+  const items: MenuItem[] = [
+    ...(orgs.length > 1 ? [...orgMenuItems(orgs, org, setOrg), { type: 'separator' as const }] : []),
+    { label: shellMessages.t('sidebar.allProjects'), icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
+    ...projects.map((p) => ({ label: p.name, icon: p.id === project?.id ? <Check /> : <FolderKanban />, onSelect: () => setProject(p.id) })),
+  ];
   return (
-    <Link
-      to="/people/$userId"
-      params={{ userId: user.id }}
-      onClick={onNavigate}
-      aria-label={shellMessages.t('nav.myProfileOf', { name: user.name })}
-      className="flex min-h-touch items-center gap-3 border-b border-line pb-3.5"
-    >
-      <Avatar name={user.name} src={user.avatarUrl} size="lg" />
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate font-semibold text-ink">{user.name}</span>
-        <span className="block truncate text-xs text-muted">
-          {ORG_ROLE_LABEL[org.role]} · {org.name}
+    <Menu
+      align="end"
+      items={items}
+      trigger={(p) => (
+        <button
+          {...p}
+          type="button"
+          title={shellMessages.t('nav.switchHint')}
+          aria-label={shellMessages.t('nav.switchHint')}
+          className="flex min-h-touch shrink-0 items-center gap-1 rounded-sm px-2 text-xs text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {shellMessages.t('nav.switch')}
+          <ChevronsUpDown className="size-3.5 text-subtle" aria-hidden />
+        </button>
+      )}
+    />
+  );
+}
+
+function ProfileRow({ onNavigate }: { onNavigate: () => void }) {
+  const { user, org, project } = useSession();
+  return (
+    <div className="flex items-center gap-1 border-b border-line pb-3.5">
+      <Link
+        to="/people/$userId"
+        params={{ userId: user.id }}
+        onClick={onNavigate}
+        aria-label={shellMessages.t('nav.myProfileOf', { name: user.name })}
+        title={shellMessages.t('nav.myProfile')}
+        className="flex min-h-touch min-w-0 flex-1 items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <Avatar name={user.name} src={user.avatarUrl} size="lg" />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-semibold text-ink">{user.name}</span>
+          <span className="block truncate text-xs text-muted">{[ORG_ROLE_LABEL[org.role], org.name, project?.name ?? shellMessages.t('sidebar.allProjects')].join(' · ')}</span>
         </span>
-      </span>
-      <span className="text-xs text-muted">{shellMessages.t('nav.myProfile')}</span>
-      <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
-    </Link>
+      </Link>
+      <SwitchMenu />
+    </div>
   );
 }
 
@@ -73,7 +104,7 @@ function MoreLink({ entry, onNavigate }: { entry: MoreEntry; onNavigate: () => v
     >
       <Icon className="size-[21px]" strokeWidth={1.7} aria-hidden />
       <span className="max-w-full truncate">{entry.label}</span>
-      {entry.useBadge && <EntryBadge useBadge={entry.useBadge} className="absolute top-2 right-2" />}
+      {entry.useBadge && <EntryBadge useBadge={entry.useBadge} tone={entry.badgeTone} className="absolute top-2 right-2" />}
     </Link>
   );
 }

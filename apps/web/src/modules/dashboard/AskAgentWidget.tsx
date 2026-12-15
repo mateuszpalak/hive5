@@ -1,16 +1,67 @@
 import { openedDmResponseSchema, openedConversationResponseSchema, sentMessageResponseSchema, agentsResponseSchema } from '@hive/contracts';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { ArrowUp, Check, ChevronDown, ListChecks, MessageSquareText, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, House, ListChecks, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
-import { api, isModalOpen, isTypingEvent, lazyRecord, useSession, useWsEvent } from '@/shell';
-import { Avatar, Button, cn, Kbd, Menu, Spinner, Switch, toast } from '@/ui';
+import { api, isModalOpen, isTypingEvent, lazyRecord, ModuleSlot, useMediaQuery, useSession, useWsEvent } from '@/shell';
+import { Avatar, Button, cn, Kbd, Menu, Spinner, Switch, toast, type MenuItem } from '@/ui';
 import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 import { dashboardMessages } from './messages';
 import { homeMessages } from './home.messages';
 
 const STATUS_TEXT = lazyRecord(['sending', 'sent', 'working', 'done', 'failed'] as const satisfies readonly AskProgress['status'][], (s) => dashboardMessages.t(`ask.${s}`));
+
+const PHONE_QUERY = '(max-width: 639.98px)';
+
+interface PhoneToggle {
+  on: boolean;
+  label: string;
+  toggle: () => void;
+  fixed?: boolean;
+}
+
+function phoneOptions({ plan, stay }: { plan: PhoneToggle; stay: PhoneToggle }): MenuItem[] {
+  const row = (o: PhoneToggle, icon: ReactNode): MenuItem => ({
+    label: o.label,
+    icon,
+    hint: o.on ? <Check className="size-4 text-accent-hover" aria-hidden /> : undefined,
+    disabled: o.fixed ?? false,
+    onSelect: o.toggle,
+  });
+  return [{ type: 'separator' }, row(plan, <ListChecks />), row(stay, <House />)];
+}
+
+function AgentMenu({ agents, agent, extra, onPick }: { agents: AskAgent[]; agent: AskAgent | null | undefined; extra: MenuItem[]; onPick: (id: Id) => void }) {
+  const { t } = dashboardMessages.useT();
+  return (
+    <Menu
+      items={[
+        ...agents.map((a) => ({
+          label: <span className="block max-w-56 truncate">{a.name}</span>,
+          icon: <Avatar kind="agent" name="" src={a.avatar} slug={a.slug} size="xs" />,
+          hint: a.id === agent?.id ? <Check className="size-4 text-accent-hover" aria-label={t('ask.picked')} /> : a.role ? <span className="block max-w-32 truncate">{a.role}</span> : undefined,
+          onSelect: () => onPick(a.id),
+        })),
+        ...extra,
+      ]}
+      trigger={(p) => (
+        <Button
+          {...p}
+          variant="ghost"
+          size="sm"
+          disabled={!agent}
+          aria-label={agent ? t('ask.changeAgent', { name: agent.name }) : t('ask.pickAgent')}
+          className="max-w-60 min-w-0 shrink gap-1.5 border border-line bg-bg pr-1.5 pl-1 text-ink hover:text-ink"
+        >
+          {agent ? <Avatar kind="agent" name="" src={agent.avatar} slug={agent.slug} size="xs" /> : <Spinner className="size-4" />}
+          <span className="min-w-0 truncate">{agent?.name ?? t('ask.agents')}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
+        </Button>
+      )}
+    />
+  );
+}
 
 export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
   const { t, rich } = dashboardMessages.useT();
@@ -37,6 +88,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const busy = runs.some((r) => r.status === 'sending');
   const canSend = !!text.trim() && !!agent && !busy;
   const local = useRef<HTMLTextAreaElement | null>(null);
+  const phone = useMediaQuery(PHONE_QUERY);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -128,31 +180,22 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
             aria-describedby={showHint ? `${ids}-hint` : undefined}
             className="field-sizing-content block max-h-48 min-h-9 w-full resize-none bg-transparent pb-1 text-base text-ink caret-ring outline-none placeholder:text-muted pointer-coarse:text-base"
           />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Menu
-              items={agents.map((a) => ({
-                label: <span className="block max-w-56 truncate">{a.name}</span>,
-                icon: <Avatar kind="agent" name="" src={a.avatar} slug={a.slug} size="xs" />,
-                hint: a.id === agent?.id ? <Check className="size-4 text-accent-hover" aria-label={t('ask.picked')} /> : a.role ? <span className="block max-w-32 truncate">{a.role}</span> : undefined,
-                onSelect: () => {
-                  setPickedId(a.id);
-                  local.current?.focus();
-                },
-              }))}
-              trigger={(p) => (
-                <Button
-                  {...p}
-                  variant="ghost"
-                  size="sm"
-                  disabled={!agent}
-                  aria-label={agent ? t('ask.changeAgent', { name: agent.name }) : t('ask.pickAgent')}
-                  className="max-w-60 min-w-0 shrink gap-1.5 border border-line bg-bg pr-1.5 pl-1 text-ink hover:text-ink"
-                >
-                  {agent ? <Avatar kind="agent" name="" src={agent.avatar} slug={agent.slug} size="xs" /> : <Spinner className="size-4" />}
-                  <span className="min-w-0 truncate">{agent?.name ?? t('ask.agents')}</span>
-                  <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
-                </Button>
-              )}
+          <div className="flex flex-wrap items-center gap-1.5 max-sm:flex-nowrap">
+            <AgentMenu
+              agents={agents}
+              agent={agent}
+              extra={
+                phone
+                  ? phoneOptions({
+                      plan: { on: planFirst, fixed: planAlways, label: home.t('composer.planFirst'), toggle: () => setPlanPicked((v) => !v) },
+                      stay: { on: stay, label: t('ask.stay'), toggle: () => onSave({ askStay: !stay }) },
+                    })
+                  : []
+              }
+              onPick={(id) => {
+                setPickedId(id);
+                local.current?.focus();
+              }}
             />
             <Button
               size="sm"
@@ -162,10 +205,15 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               title={planAlways ? home.t('composer.planAlways') : home.t('composer.planFirstHint')}
               icon={<ListChecks className="size-3.5" aria-hidden />}
               onClick={() => setPlanPicked((v) => !v)}
-              className={cn('border border-line', planFirst && 'border-line-strong bg-selected text-ink disabled:opacity-100')}
+              className={cn('border border-line max-sm:hidden', planFirst && 'border-line-strong bg-selected text-ink disabled:opacity-100')}
             >
               {home.t('composer.planFirst')}
             </Button>
+            {agent && (
+              <span className="contents max-sm:hidden">
+                <ModuleSlot name="dashboard.ask.tools" props={{ agentId: agent.id, projectId: project?.id ?? null }} />
+              </span>
+            )}
             <span className="flex-1" />
             {showHint && (
               <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted xl:inline-flex">
@@ -173,7 +221,7 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               </span>
             )}
             <span className="ml-auto inline-flex items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted">
+              <label className="inline-flex cursor-pointer items-center gap-2 pl-1 text-xs text-muted max-sm:hidden">
                 <Switch checked={stay} onChange={(v) => onSave({ askStay: v })} label={t('ask.stay')} />
                 <span aria-hidden className="whitespace-nowrap">
                   {t('ask.stay')}

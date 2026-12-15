@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { FileText, FlaskConical } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
 import { useChatChannels, useFeature, useFeatureState } from '@/shell';
-import { Button, EmptyState, cn } from '@/ui';
+import { Button, buttonClass, EmptyState, cn } from '@/ui';
 import { useCanvas } from './api';
 import { ChannelCanvas } from './ChannelCanvas';
 import { canvasPanel, useCanvasPanelOpen } from './store';
@@ -70,11 +70,16 @@ export function CanvasPage() {
         title={t('previewFeature')}
         description={orgOff ? t('orgOff') : t('enableHint')}
         action={
-          orgOff ? undefined : (
-            <Link to="/settings" className="text-sm text-link">
-              {t('goToSettings')}
+          <>
+            {!orgOff && (
+              <Link to="/settings" className={buttonClass({ variant: 'neutral' })}>
+                {t('goToSettings')}
+              </Link>
+            )}
+            <Link to="/chat/$channelId" params={{ channelId }} className={buttonClass({ variant: 'secondary' })}>
+              {t('backToChannel')}
             </Link>
-          )
+          </>
         }
       />
     );

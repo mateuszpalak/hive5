@@ -13,7 +13,7 @@ export type HandoffDraft = { prompt: string; agentId: Id | null };
 
 export function useChannelDialogs(channelId: Id) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [membersOpen, setMembersOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState<boolean | 'add'>(false);
   const [leavingDm, setLeavingDm] = useState(false);
   useEffect(() => {
     setDetailsOpen(false);

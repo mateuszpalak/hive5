@@ -43,6 +43,7 @@ export function MemberPicker({
   exclude = [],
   max,
   autoFocus,
+  resultsOnSearch = false,
 }: {
   candidates: MentionCandidate[];
   value: Mention[];
@@ -50,6 +51,7 @@ export function MemberPicker({
   exclude?: Mention[];
   max?: number;
   autoFocus?: boolean;
+  resultsOnSearch?: boolean;
 }) {
   const [q, setQ] = useState('');
   const excluded = useMemo(() => new Set(exclude.map((m) => `${m.kind}:${m.id}`)), [exclude]);
@@ -70,22 +72,24 @@ export function MemberPicker({
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('members.search')} className="pl-9" {...(autoFocus ? { 'data-autofocus': true } : {})} />
       </div>
-      <div role="listbox" aria-multiselectable className="max-h-72 space-y-0.5 overflow-y-auto scrollbar-thin">
-        {list.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted">{tr('members.none')}</p>}
-        {list.map((c) => {
-          const key = `${c.kind}:${c.id}`;
-          const isSel = selected.has(key);
-          return (
-            <Row
-              key={key}
-              c={c}
-              selected={isSel}
-              disabled={!isSel && full}
-              onToggle={() => onChange(isSel ? value.filter((m) => `${m.kind}:${m.id}` !== key) : [...value, { kind: c.kind, id: c.id }])}
-            />
-          );
-        })}
-      </div>
+      {(!resultsOnSearch || q.trim()) && (
+        <div role="listbox" aria-multiselectable className="max-h-72 space-y-0.5 overflow-y-auto scrollbar-thin">
+          {list.length === 0 && <p className="px-2 py-6 text-center text-sm text-muted">{tr('members.none')}</p>}
+          {list.map((c) => {
+            const key = `${c.kind}:${c.id}`;
+            const isSel = selected.has(key);
+            return (
+              <Row
+                key={key}
+                c={c}
+                selected={isSel}
+                disabled={!isSel && full}
+                onToggle={() => onChange(isSel ? value.filter((m) => `${m.kind}:${m.id}` !== key) : [...value, { kind: c.kind, id: c.id }])}
+              />
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

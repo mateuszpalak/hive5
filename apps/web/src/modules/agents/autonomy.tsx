@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Gauge, ListChecks, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react';
+import { ChevronDown, Gauge, ListChecks, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react';
 import {
   autoDecisionsResponseSchema,
   autonomyUpdateResponseSchema,
@@ -19,6 +19,7 @@ import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
 import { FactChip } from './run/FactChip';
 import { guardMessages } from './guard.messages';
+import { COMPOSER_CHIP } from './composer-context';
 
 const { t } = guardMessages;
 
@@ -241,27 +242,46 @@ export function AutonomyCard({ place, title = t('autonomy.title'), description, 
   );
 }
 
-export function AutonomyButton({ place, title, fact }: { place: AutonomyPlaceQuery; title: string; fact?: string }) {
+export function AutonomyButton({ place, title, fact, chip = false, className }: { place: AutonomyPlaceQuery; title: string; fact?: string; chip?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const query = useAutonomy(place);
   if (!useAutonomySupported() || !query.data) return null;
+  const view = query.data;
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex min-h-control-sm max-w-full items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-control-md"
-        aria-haspopup="dialog"
-        title={fact ? t('autonomy.level', { level: query.data.label }) : undefined}
-      >
-        {fact ? (
-          <FactChip label={fact} interactive>
-            {query.data.label}
-          </FactChip>
-        ) : (
-          <AutonomyChip view={query.data} />
-        )}
-      </button>
+      {chip ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cn(COMPOSER_CHIP, className)}
+          aria-haspopup="dialog"
+          title={t('autonomy.level', { level: view.label })}
+          data-testid="composer-autonomy"
+        >
+          {view.effective.level === 'full' ? <ShieldAlert aria-hidden /> : <Gauge aria-hidden />}
+          <span className="truncate">{view.label}</span>
+          <ChevronDown aria-hidden />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cn(
+            'inline-flex min-h-control-sm max-w-full items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-control-md',
+            className,
+          )}
+          aria-haspopup="dialog"
+          title={fact ? t('autonomy.level', { level: view.label }) : undefined}
+        >
+          {fact ? (
+            <FactChip label={fact} interactive>
+              {view.label}
+            </FactChip>
+          ) : (
+            <AutonomyChip view={view} />
+          )}
+        </button>
+      )}
       <Dialog open={open} onClose={() => setOpen(false)} title={title} description={t('autonomy.cardHelp')} size="md">
         <AutonomyPicker place={place} />
       </Dialog>
