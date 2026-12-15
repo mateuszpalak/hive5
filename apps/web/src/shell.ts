@@ -16,7 +16,8 @@ export { usePinnedAgents, pinAgentLabel, pinAgentMenuItem, type PinnedAgentsApi 
 export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup, moveItem, newGroupId, nudgeItem, renameGroup, useSidebarGroups, type SidebarGroupsApi } from './app/sidebar-groups';
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
-export { useBreadcrumbTail } from './app/shell/breadcrumb';
+export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type BreadcrumbSegment } from './app/shell/breadcrumb';
+export { FormBar, PageBar, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';

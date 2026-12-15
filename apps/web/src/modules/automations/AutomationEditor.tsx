@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Braces } from 'lucide-react';
-import { ApiError, RunWhereField, TopBarSlot, useLeaveGuard, useSession } from '@/shell';
+import { ApiError, RunWhereField, TopBarSlot, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
 import { Button, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation } from './api';
 import { VariableChips } from './components';
@@ -175,6 +175,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
   const [draft, setDraft] = useState<Draft>(baseline);
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline]);
   const guard = useLeaveGuard(dirty);
+  useBreadcrumbTail(...(id ? [{ label: baseline.name, to: '/automations/$automationId', params: { automationId: id } }, tr('editAutomation')] : [tr('newAutomation')]));
   const leave = () => void navigate(id ? { to: '/automations/$automationId', params: { automationId: id } } : { to: '/automations' });
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);

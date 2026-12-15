@@ -9,6 +9,7 @@ export function RexSessionPage() {
   const devices = useRexSessions();
   return (
     <ToolSessionPage
+      tool="Rex"
       featureId={PREVIEW_FEATURE_IDS.rex}
       devices={devices}
       serverLive

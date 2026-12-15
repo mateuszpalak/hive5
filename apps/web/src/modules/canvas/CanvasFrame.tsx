@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { FileText, X } from 'lucide-react';
+import { PageBar, useBreadcrumbTail, type BreadcrumbInput } from '@/shell';
 import { Button, cn } from '@/ui';
 import { canvasMessages } from './messages';
 
@@ -14,6 +15,7 @@ export interface CanvasFrameProps {
   strip?: ReactNode;
   aside?: ReactNode;
   narrow?: boolean;
+  trail?: readonly BreadcrumbInput[];
   children: ReactNode;
 }
 
@@ -42,17 +44,12 @@ function PanelFrame({ title, meta, actions, onClose, children }: CanvasFrameProp
   );
 }
 
-function PageFrame({ title, meta, actions, strip, aside, narrow, children }: CanvasFrameProps) {
+function PageFrame({ title, meta, actions, strip, aside, narrow, trail, children }: CanvasFrameProps) {
+  useBreadcrumbTail(...(trail ?? [null]));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {strip && <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5 text-small text-muted sm:px-5">{strip}</div>}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5 sm:px-5">
-        <div className="min-w-0 flex-1 basis-48">
-          <h2 className="truncate text-sm font-medium text-ink">{title}</h2>
-          {meta}
-        </div>
-        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
-      </header>
+      <PageBar title={title} heading={false} status={meta} actions={actions} />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 scrollbar-thin sm:px-8 lg:px-14 lg:py-8">
           <div className={cn('flex min-h-0 w-full flex-1 flex-col', narrow && 'max-w-170')}>{children}</div>

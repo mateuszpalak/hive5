@@ -2,12 +2,11 @@ import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { TopBarSlot } from '@/shell';
 import { ConversationTabs } from '../components/ConversationTabs';
 import type { ConversationList } from '../types';
-import { ChannelIcon } from './ChannelIcon';
 import type { ChannelViewModel } from './channel-view-model';
 import type { ConversationTabsState } from './use-conversation-tabs';
 
 export function ChannelTabs({ vm, tabList, conversationId, tabs }: { vm: ChannelViewModel; tabList: ConversationList | undefined; conversationId: Id | null; tabs: ConversationTabsState }) {
-  const { channel, me, direct, isMember, canWrite, title } = vm;
+  const { channel, me, direct, isMember, canWrite } = vm;
   const people = (channel.members ?? []).filter((m) => m.kind === 'user');
   const canDeleteTabs = direct && isMember && people.length === 1 && people[0]?.id === me;
   const tabsProps = {
@@ -26,7 +25,7 @@ export function ChannelTabs({ vm, tabList, conversationId, tabs }: { vm: Channel
   return (
     <>
       <TopBarSlot name="center">
-        <ConversationTabs variant="bar" peer={{ name: title, avatar: <ChannelIcon channel={channel} me={me} size="xs" /> }} {...tabsProps} />
+        <ConversationTabs variant="bar" {...tabsProps} />
       </TopBarSlot>
       <ConversationTabs className="md:hidden" {...tabsProps} />
     </>

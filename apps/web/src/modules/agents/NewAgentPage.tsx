@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
-import { InstallDialog, lazyRecord, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
-import { Avatar, Badge, Button, cn, EmptyState, FormHeader, PageHeader, Spinner } from '@/ui';
+import { FormBar, InstallDialog, lazyRecord, useBreadcrumbTail, useCatalogItem, useCatalogItems, useLeaveGuard, useSession } from '@/shell';
+import { Avatar, Badge, Button, cn, EmptyState, PageHeader, Spinner } from '@/ui';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
 import { AGENT_FORM_ID, AgentForm, type AgentFormStatus } from './AgentForm';
 import { FormWithIndex } from './FormSections';
@@ -46,6 +46,7 @@ export function NewAgentPage() {
   const formStep = step === 'template' || step === 'blank';
   const [status, setStatus] = useState<AgentFormStatus | null>(null);
   const guard = useLeaveGuard(formStep && !!status?.dirty);
+  useBreadcrumbTail(tr('newAgent'));
   const onSaved = (a: AgentDetails) => {
     guard.allowLeave();
     void navigate({ to: '/agents/$agentId', params: { agentId: a.id } });
@@ -54,7 +55,7 @@ export function NewAgentPage() {
   return (
     <div className="flex h-full flex-col">
       {formStep ? (
-        <FormHeader
+        <FormBar
           title={tr('newAgent')}
           description={STEP_TEXT[step]}
           backLabel={BACK_LABEL[step]}

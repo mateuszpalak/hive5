@@ -49,6 +49,7 @@ export function useMarketplaceViews(): NavView[] {
       group: yours ? t('yours') : t('browse'),
       ...(id === 'all' ? {} : { search: { tab: id } }),
       ...(isCatalogKind(id) ? { match: [`/marketplace/item/${id}`] } : {}),
+      ...(id === 'mine' ? { match: ['/marketplace/create', '/marketplace/edit'] } : {}),
       ...(shown ? { count: shown } : {}),
     };
   });

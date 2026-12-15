@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Ban, Pencil, RotateCcw, XCircle } from 'lucide-react';
-import { useBreadcrumbTail, useSession } from '@/shell';
+import { useSession } from '@/shell';
 import { Button, ConfirmDialog, EmptyState, FullPageSpinner, pillClass, toast } from '@/ui';
 import { useCancelRun, useCatalog, useRetryRun, useRunDetail } from './api';
 import { RunStatusBadge } from './RunsList';
@@ -29,7 +29,6 @@ export function RunPage() {
   const search = useSearch({ strict: false }) as { gate?: string };
   const q = useRunDetail(runId);
   const catalog = useCatalog();
-  useBreadcrumbTail(q.data?.run.workflowName);
   if (q.isLoading) return <FullPageSpinner />;
   if (q.error || !q.data) {
     return (

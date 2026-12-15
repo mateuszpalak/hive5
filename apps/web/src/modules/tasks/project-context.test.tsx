@@ -49,6 +49,7 @@ vi.mock('@/shell', async () => {
   return {
     ...(await vi.importActual<object>('@/lib/i18n')),
     ApiError,
+    useBreadcrumbTail: () => undefined,
     PickProjectState: ({ title }: { title: string }) => (
       <div>
         <p>{title}</p>

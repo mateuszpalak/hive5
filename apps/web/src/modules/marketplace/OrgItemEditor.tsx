@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
-import { useLeaveGuard, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, FormHeader, FullPageSpinner, PageHeader, toast } from '@/ui';
+import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
+import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, PageHeader, toast } from '@/ui';
 import { useDeleteOrgItem, useNewOrgItemVersion, useOrgItem, usePublishOrgItem, useSaveOrgItem } from './api';
 import { ContentPane, MetaFields, PublishDialog, type EditorMode } from './EditorParts';
 import { channelTemplateCanvas, guidelineTemplate, isEditableKind, KIND_META, skillTemplate, slugify, type EditableKind } from './lib';
@@ -272,12 +272,13 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
   );
   const statusChip = item && <Badge tone={item.status === 'draft' ? 'tag' : 'success'}>{item.status === 'draft' ? tr('draft') : tr('published')}</Badge>;
   const editable = !readOnly && canEdit;
+  useBreadcrumbTail({ label: tr('mine'), to: '/marketplace', search: { tab: 'mine' } }, title);
   const shown: EditorErrors = showErrors ? errors : {};
 
   return (
     <div className="flex h-full flex-col">
       {editable ? (
-        <FormHeader
+        <FormBar
           title={title}
           description={subtitle}
           status={statusChip}
