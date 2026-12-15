@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { SteerBox } from './RunWhere';
-import { useBreadcrumbTail, useSession } from '@/shell';
+import { useBreadcrumbTail, useMediaQuery, useSession } from '@/shell';
 import { cn, EmptyState, Spinner } from '@/ui';
 import { useMarkSeen, useRun } from './api';
 import { AgentAvatar, RunStatusBadge } from './components';
@@ -15,8 +15,11 @@ import { RunBanners } from './run/RunBanners';
 import { RunBody } from './run/RunBody';
 import { useLiveRun, useStickToBottom } from './run/use-live-run';
 import { useRunView } from './run/use-run-view';
+import { WorktreePanel } from './review/WorktreePanel';
 
 const { t } = runMessages;
+
+const CHANGES_PANE_QUERY = '(min-width: 1280px)';
 
 export function RunPage() {
   const { runId } = useParams({ strict: false }) as { runId: string };
@@ -27,6 +30,7 @@ export function RunPage() {
   const { participant, activity, rows, events, transcript } = useLiveRun(runId, query);
   const review = useRunPageReview(runId, participant);
   const [view, changeView] = useRunView(runId);
+  const wide = useMediaQuery(CHANGES_PANE_QUERY);
   const data = query.data;
   const pending = useMemo(() => new Map((data?.approvals ?? []).map((a) => [a.id, a])), [data?.approvals]);
   const status = transcript.status && ['succeeded', 'failed', 'cancelled'].includes(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
@@ -55,7 +59,8 @@ export function RunPage() {
   if (run.privateView) return <PrivateRun run={run} agent={agent} status={status} active={active} onBack={onBack} stop={canCancel ? <StopButton runId={run.id} /> : null} />;
   const usage = transcript.usage ?? run.usage;
   const showReview = view === 'review' && review !== null;
-  const showChanges = view === 'changes' && data.worktree === true;
+  const changesPane = wide && data.worktree === true;
+  const showChanges = view === 'changes' && data.worktree === true && !changesPane;
   const wideView = showReview || showChanges;
 
   const column = cn('mx-auto w-full px-4 sm:px-6', wideView ? 'max-w-6xl' : 'max-w-4xl');
@@ -93,28 +98,40 @@ export function RunPage() {
         <RunFacts run={run} noRepository={data.noRepository} />
       </RunHeader>
 
-      <RunBanners run={run} approvals={data.approvals} status={status} column={column} isStarter={run.actingUserId === user.id} canAct={run.actingUserId === user.id || hasRole('admin')} />
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <RunBanners run={run} approvals={data.approvals} status={status} column={column} isStarter={run.actingUserId === user.id} canAct={run.actingUserId === user.id || hasRole('admin')} />
 
-      <RunBody
-        run={run}
-        status={status}
-        active={active}
-        worktree={data.worktree}
-        restrictions={data.restrictions ?? []}
-        view={view}
-        changeView={changeView}
-        review={review}
-        rows={rows}
-        activityLoading={activity.isLoading}
-        transcript={transcript}
-        pending={pending}
-        approvalsOnTop={status === 'blocked' && data.approvals.length > 0}
-        column={column}
-        scroller={scroller}
-        onScroll={onScroll}
-      />
-      {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} className={column} />}
-      <RunContinueBox run={run} status={status} className={column} />
+          <RunBody
+            run={run}
+            status={status}
+            active={active}
+            worktree={data.worktree}
+            changesPane={changesPane}
+            restrictions={data.restrictions ?? []}
+            view={view}
+            changeView={changeView}
+            review={review}
+            rows={rows}
+            activityLoading={activity.isLoading}
+            transcript={transcript}
+            pending={pending}
+            approvalsOnTop={status === 'blocked' && data.approvals.length > 0}
+            column={column}
+            scroller={scroller}
+            onScroll={onScroll}
+          />
+          {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && (
+            <SteerBox runId={run.id} className={column} />
+          )}
+          <RunContinueBox run={run} status={status} className={column} />
+        </div>
+        {changesPane && (
+          <aside aria-label={t('view.changes')} className="w-[460px] shrink-0 overflow-y-auto border-l border-line bg-panel p-4 scrollbar-thin" data-testid="run-changes-pane">
+            <WorktreePanel run={{ ...run, status }} mode="unified" stacked />
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

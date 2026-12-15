@@ -199,7 +199,7 @@ export function AgentNetworkSummary({
   const gap = serverNetworkGap({ restricted: eff.restricted, restrictedBy }, target, runtime);
   return (
     <div className="flex min-w-0 flex-col gap-1 text-xs text-muted" data-testid="agent-network">
-      <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+      <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
         <NetworkChip access={eff.access} restricted={eff.restricted} downgraded={eff.downgraded !== null} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {lineOf(t, eff.access, eff.restricted, eff.entries.length)} {eff.downgraded ? t('line.downgraded', { mode: t(`mode.${eff.requested}`) }) : where}
@@ -221,7 +221,7 @@ export function RunNetworkNote({ network, unattended = false }: { network: Agent
   const forced = network.restricted && (network.forced === true || unattended);
   const access: AgentNetworkMode = forced && network.access === 'full' ? 'allowlist' : network.access;
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs text-muted sm:flex-row sm:items-center sm:gap-2" data-testid="run-network">
+    <div className="flex min-w-0 flex-col items-start gap-1 text-xs text-muted sm:flex-row sm:items-center sm:gap-2" data-testid="run-network">
       <NetworkChip access={access} restricted={network.restricted} downgraded={network.downgraded !== null} />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {lineOf(t, access, network.restricted, network.entries)} {network.downgraded ? t('line.downgraded', { mode: t(`mode.${network.requested}`) }) : ''}

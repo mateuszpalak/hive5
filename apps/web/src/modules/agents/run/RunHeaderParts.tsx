@@ -8,7 +8,7 @@ import { AutonomyButton } from '../autonomy';
 import { ContinuationNote } from '../continue-run';
 import { PAYER_RULE_LABEL, RUN_TRIGGER_LABEL, runTitle } from '../format';
 import { RunShareButton } from '../run-share';
-import { RunWhereBadge } from '../RunWhere';
+import { RunWhereFact } from '../RunWhere';
 import { runMessages } from '../run.messages';
 import { NoRepositoryNote } from './NoRepositoryNote';
 import { FactChip } from './FactChip';
@@ -31,10 +31,9 @@ export function StopButton({ runId }: { runId: string }) {
 }
 
 export function RunActions({ run, status, active, canCancel }: { run: AgentRunDetails; status: RunStatus; active: boolean; canCancel: boolean }) {
-  const { user, hasRole } = useSession();
+  const { user } = useSession();
   return (
     <>
-      {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} />}
       <RunShareButton run={run} />
       {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
         <HandoffButton
@@ -56,7 +55,7 @@ function payerSuffix(rule: NonNullable<AgentRunDetails['payer']>['rule']): strin
 }
 
 export function RunFacts({ run, noRepository }: { run: AgentRunDetails; noRepository?: boolean }) {
-  const { user } = useSession();
+  const { user, hasRole } = useSession();
   return (
     <>
       {run.provenance && <FactChip label={t('fact.startedBy')}>{RUN_TRIGGER_LABEL[run.provenance.kind]}</FactChip>}
@@ -67,7 +66,8 @@ export function RunFacts({ run, noRepository }: { run: AgentRunDetails; noReposi
         </FactChip>
       )}
       {!run.payer && run.executorUserId && <FactChip label={t('fact.runBy')}>{run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther')}</FactChip>}
-      <RunWhereBadge run={run} />
+      <RunWhereFact run={run} />
+      {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} fact={t('fact.autonomy')} />}
       <DecidesAloneChip runId={run.id} />
       <ContinuationNote run={run} />
       <NoRepositoryNote show={noRepository} />

@@ -17,7 +17,7 @@ import {
   useSession,
   type PlanContext,
 } from '@/shell';
-import { Badge, Button, ComposerField, ComposerSendButton, EmptyState, shortcutTooltip, HoldButton, ListSection, Markdown, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, ComposerField, EmptyState, shortcutTooltip, HoldButton, ListSection, Markdown, Spinner, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
@@ -129,7 +129,9 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
         {tr('start.holdButton')}
       </HoldButton>
     ) : (
-      <ComposerSendButton type="submit" canSend={canRun} sending={start.isPending} label={tr('start.run')} title={shortcutTooltip(tr('start.run'), 'mod+enter')} testId="start-run" />
+      <Button type="submit" variant="primary" size="sm" disabled={!canRun} loading={start.isPending} title={shortcutTooltip(tr('start.run'), 'mod+enter')} data-testid="start-run" className="shrink-0">
+        {tr('start.run')}
+      </Button>
     );
   const planAvailable = planServer && !decideOn && planSupport.status === 'supported';
   return (
@@ -188,6 +190,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
                   runnerTarget={runner ?? undefined}
                   onDevice={(target) => setRunner(target ?? null)}
                   server={serverAgents || runner === 'server' ? { label: shellRunnerServer } : null}
+                  labelled
                 />
                 <RunAutonomyChip value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
                 {agent.model && (
@@ -215,7 +218,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
 
 function Fact({ term, children, hint }: { term: string; children: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="flex gap-3 py-1.5">
+    <div className="flex gap-2.5 py-1">
       <dt className="w-24 shrink-0 text-muted">{term}</dt>
       <dd className="min-w-0 flex-1">
         <div className="text-ink">{children}</div>
@@ -225,13 +228,13 @@ function Fact({ term, children, hint }: { term: string; children: ReactNode; hin
   );
 }
 
-function AboutSection({ agent }: { agent: AgentDetails }) {
+function AboutSection({ agent, besideHeader }: { agent: AgentDetails; besideHeader: boolean }) {
   const [showInstructions, setShowInstructions] = useState(false);
   return (
     <ListSection title={tr('details.title')}>
       {(agent.description || agent.persona || agent.traits.length > 0) && (
         <div className="space-y-2 text-sm">
-          {agent.description && <p className="text-pretty text-muted">{agent.description}</p>}
+          {agent.description && <p className={cn('text-pretty text-muted', besideHeader && 'xl:hidden')}>{agent.description}</p>}
           {agent.persona && <p className="text-pretty italic">{agent.persona}</p>}
           {agent.traits.length > 0 && (
             <div className="flex flex-wrap gap-1">
@@ -257,20 +260,14 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
         </Fact>
         {agent.skills.length > 0 && (
           <Fact term={tr('details.skills')}>
-            <span className="flex flex-wrap gap-1">
-              {agent.skills.map((s) => (
-                <Badge key={s}>{s}</Badge>
-              ))}
+            <span className="[overflow-wrap:anywhere]">
+              <span className="font-mono tabular-nums">{agent.skills.length}</span> · {agent.skills.join(', ')}
             </span>
           </Fact>
         )}
         {agent.apps.length > 0 && (
           <Fact term={tr('details.apps')}>
-            <span className="flex flex-wrap gap-1">
-              {agent.apps.map((s) => (
-                <Badge key={s}>{s}</Badge>
-              ))}
-            </span>
+            <span className="[overflow-wrap:anywhere]">{agent.apps.join(', ')}</span>
           </Fact>
         )}
       </dl>
@@ -297,8 +294,8 @@ function AboutSection({ agent }: { agent: AgentDetails }) {
 export function AgentProfileBlock({ agent, canManage, inspector = false }: { agent: AgentDetails; canManage: boolean; inspector?: boolean }) {
   return (
     <div className={inspector ? 'divide-y divide-line *:py-5 *:first:pt-0 *:last:pb-0' : 'space-y-8'}>
-      <AboutSection agent={agent} />
-      <AutonomyCard place={{ agentId: agent.id }} description={tr('autonomy.description')} />
+      <AboutSection agent={agent} besideHeader={inspector} />
+      <AutonomyCard place={{ agentId: agent.id }} description={tr('autonomy.description')} compact={inspector} />
       <AgentPermissionRulesCard agentId={agent.id} />
       <AgentMemoryCard agentId={agent.id} />
       <AgentUsageCard agent={agent} />

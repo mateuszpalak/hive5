@@ -17,6 +17,7 @@ import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
+import { FactChip } from './run/FactChip';
 import { guardMessages } from './guard.messages';
 
 const { t } = guardMessages;
@@ -87,7 +88,7 @@ function heldValue(view: AutonomyView, forEveryone: boolean, userId: Id): Autono
   return view.settings.find((s) => s.scope === e.scope && s.scopeId === e.scopeId && (e.personal ? s.userId === (forEveryone ? null : userId) : s.userId === null)) ?? null;
 }
 
-export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery; className?: string }) {
+export function AutonomyPicker({ place, compact = false, className }: { place: AutonomyPlaceQuery; compact?: boolean; className?: string }) {
   const { user } = useSession();
   const query = useAutonomy(place);
   const set = useSetAutonomy();
@@ -126,37 +127,53 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
         <p className="text-sm text-muted">{t('autonomy.locked')}</p>
       ) : (
         <>
-          <fieldset className="space-y-1.5" disabled={set.isPending}>
-            <legend className="sr-only">{t('autonomy.legend')}</legend>
-            {e.levels.map((level) => {
-              const info = levelInfo(level);
-              const checked = held?.level === level || (level === 'full' && armedFull);
-              return (
-                <label
-                  key={level}
-                  className={cn(
-                    'flex min-h-control-md cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2 text-sm transition-colors',
-                    checked ? 'bg-surface-2' : 'hover:bg-surface-2/60',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={`${group}-level`}
-                    className="mt-0.5 size-4 shrink-0 accent-accent"
-                    checked={checked}
-                    onChange={() => (level === 'full' ? setArmedFull(true) : save(level))}
-                  />
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-x-2">
-                      <span className="font-medium text-fg">{info.label}</span>
-                      <span className="text-muted">{info.title}</span>
+          {compact ? (
+            <CompactLevels
+              levels={e.levels}
+              value={armedFull ? 'full' : (held?.level ?? view.effective.level)}
+              disabled={set.isPending}
+              onChange={(level) => {
+                if (level === held?.level) return;
+                if (level === 'full') setArmedFull(true);
+                else {
+                  setArmedFull(false);
+                  save(level);
+                }
+              }}
+            />
+          ) : (
+            <fieldset className="space-y-1.5" disabled={set.isPending}>
+              <legend className="sr-only">{t('autonomy.legend')}</legend>
+              {e.levels.map((level) => {
+                const info = levelInfo(level);
+                const checked = held?.level === level || (level === 'full' && armedFull);
+                return (
+                  <label
+                    key={level}
+                    className={cn(
+                      'flex min-h-control-md cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2 text-sm transition-colors',
+                      checked ? 'bg-surface-2' : 'hover:bg-surface-2/60',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={`${group}-level`}
+                      className="mt-0.5 size-4 shrink-0 accent-accent"
+                      checked={checked}
+                      onChange={() => (level === 'full' ? setArmedFull(true) : save(level))}
+                    />
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-x-2">
+                        <span className="font-medium text-fg">{info.label}</span>
+                        <span className="text-muted">{info.title}</span>
+                      </span>
+                      <span className="block text-xs text-muted">{info.description}</span>
                     </span>
-                    <span className="block text-xs text-muted">{info.description}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
           {armedFull && held?.level !== 'full' && (
             <div className="space-y-2 rounded-lg border border-border bg-surface-2 p-3 text-sm" role="group" aria-label={t('autonomy.confirmFull')}>
               <p className="flex items-start gap-2">
@@ -186,9 +203,9 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
               </label>
             )}
           </div>
-          <p className="text-xs text-muted">
-            {held ? '' : t('autonomy.noSetting')}
-            {SCOPE_HINT[e.scope]} {e.personal && !everyone ? t('autonomy.personal') : ''} {t('autonomy.blocks')}
+          <p className={cn('text-xs', compact ? 'text-subtle' : 'text-muted')}>
+            {held || compact ? '' : t('autonomy.noSetting')}
+            {SCOPE_HINT[e.scope]} {e.personal && !everyone ? t('autonomy.personal') : ''} {compact ? '' : t('autonomy.blocks')}
           </p>
         </>
       )}
@@ -196,16 +213,35 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   );
 }
 
-export function AutonomyCard({ place, title = t('autonomy.title'), description }: { place: AutonomyPlaceQuery; title?: string; description?: string }) {
+function CompactLevels({ levels, value, disabled, onChange }: { levels: readonly AutonomyLevel[]; value: AutonomyLevel; disabled: boolean; onChange: (level: AutonomyLevel) => void }) {
+  const shown = levels.includes(value) ? value : levels[0];
+  if (!shown) return null;
+  return (
+    <div className={cn('space-y-1.5', disabled && 'pointer-events-none opacity-60')} aria-busy={disabled || undefined}>
+      <Tabs
+        variant="segmented"
+        className="w-full [&>button]:flex-1 [&>button]:justify-center"
+        value={shown}
+        onChange={onChange}
+        items={levels.map((level) => ({ id: level, label: levelInfo(level).label }))}
+      />
+      <p className="text-small text-muted">
+        <span className="text-ink">{levelInfo(shown).title}.</span> {levelInfo(shown).description}
+      </p>
+    </div>
+  );
+}
+
+export function AutonomyCard({ place, title = t('autonomy.title'), description, compact = false }: { place: AutonomyPlaceQuery; title?: string; description?: string; compact?: boolean }) {
   if (!useAutonomySupported()) return null;
   return (
     <ListSection title={title} description={description ?? t('autonomy.cardHelp')}>
-      <AutonomyPicker place={place} />
+      <AutonomyPicker place={place} compact={compact} />
     </ListSection>
   );
 }
 
-export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; title: string }) {
+export function AutonomyButton({ place, title, fact }: { place: AutonomyPlaceQuery; title: string; fact?: string }) {
   const [open, setOpen] = useState(false);
   const query = useAutonomy(place);
   if (!useAutonomySupported() || !query.data) return null;
@@ -216,8 +252,15 @@ export function AutonomyButton({ place, title }: { place: AutonomyPlaceQuery; ti
         onClick={() => setOpen(true)}
         className="inline-flex min-h-control-sm max-w-full items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-control-md"
         aria-haspopup="dialog"
+        title={fact ? t('autonomy.level', { level: query.data.label }) : undefined}
       >
-        <AutonomyChip view={query.data} />
+        {fact ? (
+          <FactChip label={fact} interactive>
+            {query.data.label}
+          </FactChip>
+        ) : (
+          <AutonomyChip view={query.data} />
+        )}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={title} description={t('autonomy.cardHelp')} size="md">
         <AutonomyPicker place={place} />
@@ -332,22 +375,22 @@ export function AutoDecisionsPage() {
       {supported && (
         <SectionToolbar
           filters={
-            <Tabs
-              variant="segmented"
-              value={tab}
-              onChange={setTab}
-              items={[
-                { id: 'today', label: t('decided.today') },
-                { id: 'all', label: t('decided.all') },
-              ]}
-            />
-          }
-          actions={
-            today && (
-              <p className="text-sm text-muted tabular-nums" aria-live="polite">
-                {t('decided.todayCount')} <span className="font-semibold text-fg">{today.count}</span> {timesLabel(today.count)}
-              </p>
-            )
+            <>
+              <Tabs
+                variant="segmented"
+                value={tab}
+                onChange={setTab}
+                items={[
+                  { id: 'today', label: t('decided.today') },
+                  { id: 'all', label: t('decided.all') },
+                ]}
+              />
+              {today && (
+                <p className="ml-1 text-sm whitespace-nowrap text-muted tabular-nums" aria-live="polite">
+                  {t('decided.todayCount')} <span className="font-semibold text-ink">{today.count}</span> {timesLabel(today.count)}
+                </p>
+              )}
+            </>
           }
         />
       )}
