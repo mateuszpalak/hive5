@@ -1,44 +1,12 @@
-import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { FALLBACK_TEXT, MatchBadges, SearchModeNote, SearchModeSelect, indexProgress, parseMode } from './semantic';
-import type { SearchMode } from './types';
+import { render } from '@testing-library/react';
+import { FALLBACK_TEXT, MatchBadges, SearchModeNote, indexProgress } from './semantic';
 
 describe('search modes', () => {
-  it('parses the URL param', () => {
-    expect(parseMode('hybrid')).toBe('hybrid');
-    expect(parseMode('semantic')).toBe('semantic');
-    expect(parseMode('fulltext')).toBe('fulltext');
-    expect(parseMode('vector')).toBeUndefined();
-    expect(parseMode(undefined)).toBeUndefined();
-  });
-
   it('computes index progress', () => {
     expect(indexProgress({ indexed: 0, total: 0 })).toBe(100);
     expect(indexProgress({ indexed: 1, total: 3 })).toBe(33);
     expect(indexProgress({ indexed: 5, total: 4 })).toBe(100);
-  });
-});
-
-function ModeHarness() {
-  const [mode, setMode] = useState<SearchMode | undefined>(undefined);
-  return (
-    <>
-      <SearchModeSelect value={mode} onChange={setMode} />
-      <output data-testid="mode">{mode ?? 'default'}</output>
-    </>
-  );
-}
-
-describe('SearchModeSelect', () => {
-  it('switches between the org default and explicit modes', () => {
-    render(<ModeHarness />);
-    const select = screen.getByLabelText('Tryb wyszukiwania') as HTMLSelectElement;
-    expect(select.value).toBe('');
-    fireEvent.change(select, { target: { value: 'semantic' } });
-    expect(screen.getByTestId('mode').textContent).toBe('semantic');
-    fireEvent.change(select, { target: { value: '' } });
-    expect(screen.getByTestId('mode').textContent).toBe('default');
   });
 });
 

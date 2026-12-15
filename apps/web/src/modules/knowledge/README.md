@@ -17,7 +17,7 @@ Memory, Rules, MCP and Code share `KnowledgeTabPage` (`TabPage.tsx`, design v2, 
 
 - Settings panel **Settings → Connections → Knowledge search** (`SemanticSettingsPanel`): model status, index progress,
   last error; admins switch semantic search for the org and rebuild the index.
-- `semantic.tsx`: mode labels, `SearchModeSelect`, `MatchBadges`, `SearchModeNote` (tested in `semantic-ui.test.tsx`).
+- `semantic.tsx`: mode labels, `MatchBadges`, `SearchModeNote` (tested in `semantic-ui.test.tsx`).
 - `KnowledgeRealtime` (module `Background`) invalidates `['knowledge', …]` queries on
   `knowledge.doc.changed`, `knowledge.memory.changed`, `knowledge.rules.changed`; applies
   `knowledge.embeddings.status` to the semantic status query.
