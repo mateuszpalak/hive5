@@ -3520,3 +3520,17 @@ follows in code and product), **links**.
   header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
 - **Links:** PLQ-706, D113, D111.
 
+
+<a id="d118"></a>
+## D118 (2026-12-15) Knowledge search always runs hybrid; people do not pick a search mode
+
+- **Context:** PLQ-732. The knowledge search UI offered a Hybrid / Keywords / Semantic choice (pills on
+  Docs, a select on Code and in the filter dialog). The owner decided on 2026-12-15 that this is not a
+  choice for the user.
+- **Decision:** The web UI has no search mode control and always asks for `mode=hybrid` (documents,
+  code and the code teaser on Docs). When semantic search is unavailable the server still falls back
+  to keywords and the page says so.
+- **Consequences:** The `mode` parameter of the knowledge HTTP API, the agent knowledge tools and the
+  MCP server stays, because agents and tools still pass it. A `?mode=` in an old link is ignored by
+  the web UI.
+- **Links:** PLQ-732.

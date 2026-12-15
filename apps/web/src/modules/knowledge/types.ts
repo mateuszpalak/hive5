@@ -28,5 +28,4 @@ export interface DocFilters {
   type?: KnowledgeDocType | undefined;
   tag?: string | undefined;
   q?: string | undefined;
-  mode?: SearchMode | undefined;
 }

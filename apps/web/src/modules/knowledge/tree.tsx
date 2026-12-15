@@ -5,7 +5,6 @@ import { useSession } from '@/shell';
 import { cn } from '@/ui';
 import { useTags } from './api';
 import { TYPE_SHORT } from './labels';
-import { parseMode } from './semantic';
 import { DOC_TYPES, type DocFilters, type ScopeKind, type TreeCount } from './types';
 import { knowledgeMessages } from './messages';
 
@@ -20,7 +19,6 @@ export function parseFilters(p: Record<string, string | undefined>): DocFilters 
     type: (DOC_TYPES as readonly string[]).includes(p['type'] ?? '') ? (p['type'] as KnowledgeDocType) : undefined,
     tag: p['tag'],
     q: p['q'],
-    mode: parseMode(p['mode']),
   };
 }
 

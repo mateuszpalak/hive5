@@ -25,7 +25,7 @@ export function KnowledgeTreeBlock() {
   return (
     <section aria-label={t('documents')}>
       <h3 className="px-2 pb-1 text-xs font-medium text-subtle">{t('documents')}</h3>
-      <DocTree counts={tree.data ?? []} filters={filters} current={onDocs} onSelect={(f) => void navigate({ to: '/knowledge', search: clean({ ...f, q: filters.q, mode: filters.mode }) as never })} />
+      <DocTree counts={tree.data ?? []} filters={filters} current={onDocs} onSelect={(f) => void navigate({ to: '/knowledge', search: clean({ ...f, q: filters.q }) as never })} />
     </section>
   );
 }
