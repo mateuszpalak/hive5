@@ -1,14 +1,13 @@
 import { platform } from '@/platform';
-import { BEE_HUES, cn } from '@/ui';
+import { cn, PlushMascot } from '@/ui';
 import { BrandPanelBackdrop } from './BrandBackdrop';
-import { BrandBee } from './BrandBee';
 import { LogoTile } from './LogoTile';
 import { brandMessages } from './messages';
 
 const BEES = [
-  { key: 'login.bee.triager', hue: BEE_HUES[1], big: false },
-  { key: 'login.bee.reviewer', hue: BEE_HUES[0], big: true },
-  { key: 'login.bee.qa', hue: BEE_HUES[2], big: false },
+  { key: 'login.bee.triager', image: '/mascots/bug-triager.webp', big: false },
+  { key: 'login.bee.reviewer', image: '/mascots/code-reviewer.webp', big: true },
+  { key: 'login.bee.qa', image: '/mascots/qa-tester.webp', big: false },
 ] as const;
 
 export function BrandPanel() {
@@ -23,8 +22,8 @@ export function BrandPanel() {
       <div className="relative flex items-end justify-center gap-[1.125rem]">
         {BEES.map((bee) => (
           <span key={bee.key} className="flex flex-col items-center gap-2.5">
-            <span className={cn('grid place-items-center rounded-3xl border border-line-strong bg-bg', bee.big ? 'size-34' : 'size-24')}>
-              <BrandBee hue={bee.hue} className={bee.big ? 'size-23' : 'size-15'} />
+            <span data-mood="idle" className={cn('relative grid place-items-center rounded-3xl border border-line-strong bg-bg', bee.big ? 'size-34' : 'size-24')}>
+              <PlushMascot image={bee.image} live className="inset-[12%]" />
             </span>
             <span className="text-small text-muted">{t(bee.key)}</span>
           </span>

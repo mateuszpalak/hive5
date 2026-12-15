@@ -19,8 +19,8 @@ on agent cards, the agent page, chat (messages, mentions, DMs), marketplace agen
 requests files that are not there.
 
 **The living mascot (D120)**: the art has no wings. `Avatar` draws two felt wings behind it (`.mascot-wing` in
-`src/ui/mascot-mood.css`) that sway at rest and buzz while the agent works. Agents show this plush bee at 40 px
-and up; smaller sizes use the geometric bee.
+`src/ui/mascot-mood.css`) that sway at rest and buzz while the agent works. Agents show this plush bee at every size
+(D122); at 20 px the wings stay still.
 
 ## Files
 
