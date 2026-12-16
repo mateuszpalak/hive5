@@ -223,8 +223,8 @@ where
             }
         });
     }
-    d.connection_closed(&conn);
     conn.close();
+    d.connection_closed(&conn);
     let _ = writer.await;
 }
 
