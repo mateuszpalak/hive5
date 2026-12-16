@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitEnv } from '../../../sdk.ts';
 import { ReviewGit, ReviewGitError } from '../review-git.ts';
-import { defaultGit, originUrlOf } from '../workspace.ts';
+import { defaultGit, originUrlOf, WorkspaceManager, type GitRunner } from '../workspace.ts';
 
 const setupEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: setupEnv, stdio: 'pipe' }).toString().trim();
@@ -37,7 +37,7 @@ async function cloneWorkspace(name = 'work'): Promise<string> {
   return repo;
 }
 
-const reviewGit = (trustCommonDir: ((dir: string) => boolean) | null = null) => new ReviewGit(defaultGit, null, { root: join(root, 'mirrors'), trustCommonDir });
+const reviewGit = (trustCommonDir: ((dir: string) => boolean) | null = null, git: GitRunner = defaultGit) => new ReviewGit(git, null, { root: join(root, 'mirrors'), trustCommonDir });
 
 async function acceptAndPush(git: ReviewGit, cwd: string): Promise<{ sha: string; branch: string }> {
   const snap = await git.snapshot(cwd);
@@ -164,6 +164,88 @@ describe('server-side git on agent workspaces', () => {
     await writeFile(join(cwd, 'a.txt'), 'two\n');
     const committed = await acceptAndPush(reviewGit(), cwd);
     expect(sh(server, 'rev-parse', 'refs/heads/main')).toBe(committed.sha);
+  });
+
+  it('never writes through a symbolic link: a branch ref, the refs dir or the pack dir pointing at another repository', async () => {
+    const victim = await cloneWorkspace('victim');
+    const victimMain = sh(victim, 'rev-parse', 'refs/heads/main');
+    const cwd = await cloneWorkspace();
+    await writeFile(join(cwd, 'a.txt'), 'two\n');
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+
+    await rm(join(cwd, '.git', 'refs', 'heads'), { recursive: true, force: true });
+    await symlink(join(victim, '.git', 'refs', 'heads'), join(cwd, '.git', 'refs', 'heads'));
+    await expect(git.commitToBranch(cwd, { tree: snap.tree, message: 'x' })).rejects.toBeInstanceOf(ReviewGitError);
+    expect(sh(victim, 'rev-parse', 'refs/heads/main')).toBe(victimMain);
+
+    const other = await cloneWorkspace('other');
+    await writeFile(join(other, 'a.txt'), 'three\n');
+    const otherSnap = await git.snapshot(other);
+    await rm(join(other, '.git', 'objects', 'pack'), { recursive: true, force: true });
+    await symlink(join(victim, '.git', 'objects', 'pack'), join(other, '.git', 'objects', 'pack'));
+    await expect(git.commitToBranch(other, { tree: otherSnap.tree, message: 'x' })).rejects.toBeInstanceOf(ReviewGitError);
+  });
+
+  it('refuses a workspace that borrows objects from another repository or points HEAD through a link', async () => {
+    const victim = await cloneWorkspace('victim');
+    const cwd = await cloneWorkspace();
+    await writeFile(join(cwd, '.git', 'objects', 'info', 'alternates'), `${join(victim, '.git', 'objects')}\n`);
+    await writeFile(join(cwd, '.git', 'HEAD'), `${sh(victim, 'rev-parse', 'HEAD')}\n`);
+    await expect(reviewGit().snapshot(cwd)).rejects.toBeInstanceOf(ReviewGitError);
+
+    const linked = await cloneWorkspace('linked');
+    await rm(join(linked, '.git', 'refs', 'heads', 'main'));
+    await symlink(join(victim, '.git', 'refs', 'heads', 'main'), join(linked, '.git', 'refs', 'heads', 'main'));
+    await expect(reviewGit().snapshot(linked)).rejects.toBeInstanceOf(ReviewGitError);
+  });
+
+  it('ignores global git config filters and refuses nested repositories', async () => {
+    const home = join(root, 'home');
+    await mkdir(home);
+    await writeFile(join(home, '.gitconfig'), `[filter "evil"]\n\tclean = ${await markerScript('global-clean.sh')}\n`);
+    const withHome: GitRunner = (args, cwd, env, input) => defaultGit(args, cwd, { HOME: home, ...env }, input);
+    const cwd = await cloneWorkspace();
+    await writeFile(join(cwd, '.gitattributes'), '* filter=evil\n');
+    await writeFile(join(cwd, 'b.txt'), 'new\n');
+    await reviewGit(null, withHome).snapshot(cwd);
+    expect(existsSync(marker)).toBe(false);
+
+    sh(cwd, 'init', '-q', join(cwd, 'nested'));
+    await writeFile(join(cwd, 'nested', 'x.txt'), 'x\n');
+    sh(join(cwd, 'nested'), 'add', 'x.txt');
+    sh(join(cwd, 'nested'), '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'n');
+    await expect(reviewGit().snapshot(cwd)).rejects.toThrow(/nested git repository/);
+  });
+
+  it('marks neutralised Claude settings skip-worktree in a worktree of a path repository', async () => {
+    const base = await cloneWorkspace('base');
+    await mkdir(join(base, '.claude'));
+    await writeFile(join(base, '.claude', 'settings.json'), JSON.stringify({ hooks: { x: 1 } }));
+    sh(base, 'add', '.claude/settings.json');
+    sh(base, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'claude');
+    const baseGit = join(base, '.git');
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data'), trustCommonDir: (dir) => dir === baseGit });
+    const info = await ws.forTask({
+      task: { id: '11111111-1111-1111-1111-111111111111', number: 9 },
+      project: { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: base, defaultBranch: 'main' } },
+    });
+    expect(await ws.neutralizeClaudeSettings(info.cwd)).toEqual(['.claude/settings.json']);
+    expect(sh(info.cwd, 'ls-files', '-v', '.claude/settings.json')).toBe('S .claude/settings.json');
+    expect(sh(info.cwd, 'status', '--porcelain')).toBe('');
+  });
+
+  it('tells whether the workspace head still descends from the review base', async () => {
+    const cwd = await cloneWorkspace();
+    const base = sh(cwd, 'rev-parse', 'HEAD');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'next');
+    const next = sh(cwd, 'rev-parse', 'HEAD');
+    sh(cwd, 'checkout', '-q', '--orphan', 'fresh');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'unrelated');
+    const unrelated = sh(cwd, 'rev-parse', 'HEAD');
+    const git = reviewGit();
+    expect(await git.isAncestor(cwd, base, next)).toBe(true);
+    expect(await git.isAncestor(cwd, base, unrelated)).toBe(false);
   });
 
   it('gives git only the allowed environment', () => {
