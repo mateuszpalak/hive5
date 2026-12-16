@@ -416,7 +416,11 @@ claude -p --verbose
   instead of leaving the folder unprotected (PLQ-762; start it in a project folder or make it a
   real folder). Seatbelt denies the folders in between and the program folder under their own
   spelling inside the writable folder (literal and subpath, so `~/.local` cannot be removed or
-  replaced and `~/.local/bin` cannot be created again) as well as under their resolved targets. Codex running in its own macOS sandbox (`codexOwnSandbox`) is refused when its
+  replaced and `~/.local/bin` cannot be created again) as well as under their resolved targets
+  (a missing folder under a linked `HOME` too); every folder in between is denied for each writable
+  folder that contains it, and a missing program folder is created before a Seatbelt session as
+  well, so its on-disk spelling matches the rules on a case-insensitive volume (the session is
+  refused when that fails). Codex running in its own macOS sandbox (`codexOwnSandbox`) is refused when its
   cwd or a writable path holds a program folder, and the runner skips a program folder in the
   device's write paths with the usual notice. Sessions without a sandbox are not covered: such an
   agent already has the user's full rights. By design a session whose cwd is `HOME` can no longer

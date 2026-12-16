@@ -215,6 +215,19 @@ fn spelling_under_writable(path: &Path, writable: &[PathBuf]) -> Option<PathBuf>
     })
 }
 
+fn create_missing_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> RpcResult<()> {
+    for p in protected.iter().filter(|p| std::fs::symlink_metadata(p).is_err()) {
+        let root = writable_roots.iter().filter(|r| p.starts_with(r) && *p != **r).max_by_key(|r| r.components().count());
+        if !root.is_some_and(|root| create_program_dir(root, p)) {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::SpawnError,
+                format!("Cannot create the program folder {} to keep it read-only (D125): start the session in a project folder", p.display()),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn not_a_real_folder(path: &Path) -> RpcError {
     RpcError::spawn_failed(
         ErrorReason::SpawnError,
@@ -262,13 +275,7 @@ fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Rp
             }
         }
         if missing {
-            let root = writable_roots.iter().filter(|r| p.starts_with(r)).max_by_key(|r| r.components().count());
-            if !root.is_some_and(|root| create_program_dir(root, &p)) {
-                return Err(RpcError::spawn_failed(
-                    ErrorReason::SpawnError,
-                    format!("Cannot create the program folder {} to keep it read-only (D125): start the session in a project folder", p.display()),
-                ));
-            }
+            create_missing_program_dirs(std::slice::from_ref(&p), writable_roots)?;
         }
     }
     let layers: Vec<(Vec<PathBuf>, PathBuf)> =
@@ -698,7 +705,7 @@ pub enum HostProgram {
 
 pub fn protected_program_dirs(home: &Path) -> Vec<PathBuf> {
     let mut dirs = vec![home.join(".local/bin"), home.join(".local/share"), home.join("bin")];
-    let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).filter(|d| !dirs.contains(d)).collect();
+    let resolved: Vec<PathBuf> = dirs.iter().map(|d| crate::seatbelt::canonical(d)).filter(|d| !dirs.contains(d)).collect();
     dirs.extend(resolved);
     dirs
 }
@@ -1202,7 +1209,11 @@ pub fn sandbox_argv_pinned(
     let ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
     let ro = ro.as_slice();
     match &plan.seatbelt {
-        Some(bin) if plan.bwrap.is_none() => Ok((crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv), Vec::new())),
+        Some(bin) if plan.bwrap.is_none() => {
+            let spec = seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env);
+            create_missing_program_dirs(&spec.protected, &spec.writable)?;
+            Ok((crate::seatbelt::argv(bin, &spec, argv), Vec::new()))
+        }
         _ => bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, pins),
     }
 }
@@ -1530,6 +1541,13 @@ pub fn seatbelt_spec(
             push(&mut protected, entry);
             for a in between {
                 push(&mut protected_nodes, a);
+            }
+        }
+    }
+    for p in protected.clone() {
+        for root in canonical_writable.iter().filter(|r| p.starts_with(r) && p != **r) {
+            for a in p.ancestors().skip(1).take_while(|a| *a != root.as_path()) {
+                push(&mut protected_nodes, a.to_path_buf());
             }
         }
     }
@@ -2023,6 +2041,37 @@ mod tests {
         let mac = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
         let spec = seatbelt_spec(&mac, &home, &[], &[], &[], &helpers, &BTreeMap::new());
         assert!(spec.protected.contains(&home.join("bin")), "the link entry itself is denied: {spec:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_program_folder_under_a_linked_home_is_created_and_kept() {
+        let (dir, real_home) = fake_home();
+        let home = dir.path().canonicalize().unwrap().join("linked-home");
+        std::os::unix::fs::symlink(&real_home, &home).unwrap();
+        let protected = protected_program_dirs(&home);
+        assert!(protected.contains(&real_home.join("bin")), "the resolved spelling of a missing folder: {protected:?}");
+        let helpers = crate::sandbox::Helpers { protected, ..Default::default() };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let bwrap = Plan { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        let a = sandbox_argv(&bwrap, &real_home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap();
+        let bin = real_home.join("bin").to_string_lossy().into_owned();
+        assert!(a.windows(3).any(|w| w == ["--ro-bind", bin.as_str(), bin.as_str()]), "{a:?}");
+        assert!(real_home.join("bin").is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn seatbelt_denies_every_folder_in_between_and_creates_missing_program_folders() {
+        let (_dir, home) = fake_home();
+        let helpers = crate::sandbox::Helpers { protected: protected_program_dirs(&home), ..Default::default() };
+        let mac = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), writable: vec![home.join(".local")], ..Default::default() };
+        let spec = seatbelt_spec(&mac, &home, &[], &[], &[], &helpers, &BTreeMap::new());
+        assert!(spec.protected_nodes.contains(&home.join(".local")), "still writable through HOME, so denied: {spec:?}");
+        assert!(!home.join("bin").exists());
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        sandbox_argv(&mac, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap();
+        assert!(home.join("bin").is_dir(), "created before the session so its on-disk spelling matches the deny rule");
     }
 
     #[cfg(unix)]
