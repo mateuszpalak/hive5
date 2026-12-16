@@ -21,17 +21,29 @@ export const WIDGETS: { id: WidgetId; readonly label: string }[] = DASHBOARD_WID
 }));
 
 export function dashboardSettingsOf(settings: Readonly<Record<string, unknown>>): DashboardSettings {
-  const parsed = dashboardSettingsSchema.safeParse(settings['dashboard'] ?? {});
+  const parsed = dashboardSettingsSchema.safeParse(rawDashboardOf(settings));
   return parsed.success ? parsed.data : {};
+}
+
+export function rawDashboardOf(settings: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const raw = settings['dashboard'];
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
+export function dashboardWrite(settings: Readonly<Record<string, unknown>>, patch: Partial<DashboardSettings>): Record<string, unknown> {
+  return { ...rawDashboardOf(settings), ...dashboardSettingsOf(settings), ...patch };
+}
+
+export function unknownWidgets(settings: DashboardSettings): { id: string; visible: boolean }[] {
+  return (settings.widgets ?? []).filter((w) => !WIDGETS.some((known) => known.id === w.id));
 }
 
 export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
   const saved = settings?.widgets ?? [];
-  const known = new Map(WIDGETS.map((w) => [w.id, w.label]));
   const out: ResolvedWidget[] = [];
   for (const w of saved) {
-    const label = known.get(w.id);
-    if (label && !out.some((x) => x.id === w.id)) out.push({ id: w.id, label, visible: w.visible });
+    const known = WIDGETS.find((k) => k.id === w.id);
+    if (known && !out.some((x) => x.id === known.id)) out.push({ id: known.id, label: known.label, visible: w.visible });
   }
   WIDGETS.forEach((w, i) => {
     if (out.some((x) => x.id === w.id)) return;

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { UsageTotals } from '../agents-v3.ts';
 import {
-  DASHBOARD_WIDGETS,
   type ConversationResponse,
   type DashboardActivityItem,
   type DashboardCounters,
@@ -9,7 +8,6 @@ import {
   type DashboardDecision,
   type DashboardSettings,
   type DashboardUsageResponse,
-  type DashboardWidgetId,
   type RemindersWidgetResponse,
 } from '../dashboard.ts';
 import { INBOX_FILTERS, INBOX_ITEM_KINDS, type InboxCountResponse, type InboxItem, type InboxReplyTarget, type InboxResponse } from '../inbox.ts';
@@ -228,16 +226,22 @@ export const openedDmResponseSchema = conforms<{ channel: { id: Id } }>()(z.loos
 export const openedConversationResponseSchema = conforms<{ conversation: { id: Id } }>()(z.looseObject({ conversation: z.looseObject({ id: idSchema }) }));
 export const sentMessageResponseSchema = conforms<{ message: { id: Id } }>()(z.looseObject({ message: z.looseObject({ id: idSchema }) }));
 
-const isDashboardWidget = (w: { id: string; visible: boolean }): w is { id: DashboardWidgetId; visible: boolean } => DASHBOARD_WIDGETS.some((d) => d.id === w.id);
+const dashboardWidgetSchema = z.object({ id: z.string().min(1).max(64), visible: z.boolean() });
+const dashboardFields = {
+  widgets: z.array(dashboardWidgetSchema).max(100),
+  recapSeenAt: z.record(idSchema, isoDateSchema),
+  askAgentId: z.record(idSchema, idSchema),
+};
+export const MAX_DASHBOARD_SETTINGS_CHARS = 64_000;
 
 export const dashboardSettingsSchema = conforms<DashboardSettings>()(
   z.object({
-    widgets: z
-      .array(z.object({ id: z.string().max(64), visible: z.boolean() }))
-      .max(100)
-      .transform((list) => list.filter(isDashboardWidget))
-      .optional(),
-    recapSeenAt: z.record(idSchema, isoDateSchema).optional(),
-    askAgentId: z.record(idSchema, idSchema).optional(),
+    widgets: dashboardFields.widgets.optional().catch(undefined),
+    recapSeenAt: dashboardFields.recapSeenAt.optional().catch(undefined),
+    askAgentId: dashboardFields.askAgentId.optional().catch(undefined),
   }),
 );
+
+export const dashboardSettingsWriteSchema = z
+  .looseObject({ widgets: dashboardFields.widgets.optional(), recapSeenAt: dashboardFields.recapSeenAt.optional(), askAgentId: dashboardFields.askAgentId.optional() })
+  .refine((v) => JSON.stringify(v).length <= MAX_DASHBOARD_SETTINGS_CHARS, 'The dashboard settings are too large');

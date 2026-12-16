@@ -62,13 +62,34 @@ describe('„Dostosuj pulpit” dialog body (PLQ-443, D61)', () => {
     return list.findIndex((w) => w.startsWith(a)) < list.findIndex((w) => w.startsWith(b));
   };
 
-  it('shows the default list when the saved dashboard setting is malformed', () => {
-    session.settings = { dashboard: { widgets: 'not a list', askAgentId: 7 } };
+  it('reads each dashboard setting on its own and keeps what a newer client stored', () => {
+    session.settings = {
+      dashboard: {
+        widgets: [
+          { id: 'limits', visible: false },
+          { id: 'future', visible: true },
+        ],
+        askAgentId: 7,
+        newerKey: { x: 1 },
+      },
+    };
+    render(<DashboardCustomizePanel />);
+    expect(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));
+    const patch = JSON.parse(JSON.stringify(session.updateSettings.mock.calls.at(-1)![0])) as { dashboard: Record<string, unknown> };
+    expect(patch.dashboard['askAgentId']).toBeUndefined();
+    expect(patch.dashboard['newerKey']).toEqual({ x: 1 });
+    expect(savedWidgets()).toContain('limits');
+    expect(savedWidgets()).toContain('future');
+  });
+
+  it('shows the default list when the saved widgets are malformed', () => {
+    session.settings = { dashboard: { widgets: 'not a list', askAgentId: { o1: 'a1' } } };
     render(<DashboardCustomizePanel />);
     expect(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));
     const patch = session.updateSettings.mock.calls.at(-1)![0] as { dashboard: DashboardSettings };
-    expect(patch.dashboard.askAgentId).toBeUndefined();
+    expect(patch.dashboard.askAgentId).toEqual({ o1: 'a1' });
     expect(savedWidgets()).toContain('limits-');
   });
 

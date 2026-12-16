@@ -25,7 +25,7 @@ import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm } from '.
 import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
-import { pushAccepted } from './review-push.ts';
+import { pushAccepted, type PushOutcome } from './review-push.ts';
 import type { AgentRunDetails } from './types.ts';
 import type { WorkspaceInfo } from './workspace.ts';
 
@@ -95,7 +95,8 @@ interface VersionRow {
   createdAt: IsoDate;
 }
 
-const REVIEW_COLS = `r.id, r.org_id, r.agent_id, a.name AS agent_name, r.task_id, r.project_id, r.workspace, r.branch, r.base_sha, r.status, r.accepted_version,
+const REVIEW_COLS = `r.id, r.org_id, r.agent_id, a.name AS agent_name, r.task_id, r.project_id, r.workspace, r.branch, r.base_sha,
+  CASE WHEN r.status = 'merging' THEN 'accepted' ELSE r.status END AS status, r.accepted_version,
   r.accepted_by, r.accepted_at, r.revision_run_id, r.merged_at, r.merged_by, r.merge_sha, r.merge_branch, r.merge_pushed, r.merge_url, r.merge_error, r.created_at, r.updated_at`;
 const VERSION_COLS = `id, review_id, version, run_id, commit_sha, tree_sha, files, additions, deletions, feedback, feedback_by, status, decided_by, decided_at, created_at`;
 const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
@@ -143,6 +144,7 @@ export class ResultReviews {
     this.#startRun = opts.startRun;
     this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
+    ctx.onReady(() => this.#recoverInterruptedMerges().catch((err: unknown) => ctx.log.warn({ err }, 'result review: recovering interrupted merges failed')));
   }
 
   async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
@@ -527,44 +529,59 @@ export class ResultReviews {
     const versionCount = latest.version;
     if (!canMergeResult({ status: row.status, acceptedVersion: row.acceptedVersion, latestVersion: versionCount })) refuse(sm('acceptLatestFirst'));
     const { db } = this.#ctx;
-    const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
-    if (active) refuse(sm('agentWorkingInDirectory'));
     if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryTaskNoLongerExists'));
     const device = parseDeviceWorkspace(row.workspace) !== null;
     const where = parseDeviceWorkspace(row.workspace);
     if (where && !this.#ctx.services.optional('runners')?.supportsFeature(where.deviceId, 'review_parent')) refuse(sm('deviceCoreNeedsUpdateForMerge'));
     const merged = await this.#locks.run(row.workspace, async () => {
-      const current = await this.#reviewRow(db, reviewId);
-      if (current?.status === 'merged') refuse(sm('versionAlreadyOnBranch'));
-      const fresh = await this.#latestVersion(db, reviewId);
-      if (!current || fresh?.id !== latest.id || !canMergeResult({ status: current.status, acceptedVersion: current.acceptedVersion, latestVersion: fresh.version })) {
-        refuse(sm('acceptLatestFirst'));
+      const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
+      if (active) refuse(sm('agentWorkingInDirectory'));
+      const [claimed] = await db<{ id: Id }[]>`
+        UPDATE agent_result_reviews SET status = 'merging', updated_at = now()
+        WHERE id = ${reviewId} AND status = 'accepted' AND accepted_version = ${version}
+          AND (SELECT max(version) FROM agent_result_versions WHERE review_id = ${reviewId}) = ${version}
+        RETURNING id`;
+      if (!claimed) refuse((await this.#reviewRow(db, reviewId))?.status === 'merged' ? sm('versionAlreadyOnBranch') : sm('acceptLatestFirst'));
+      try {
+        return await this.#commitAccepted(row, latest, actor, version, device);
+      } catch (err) {
+        await db`UPDATE agent_result_reviews SET status = 'accepted', updated_at = now() WHERE id = ${reviewId} AND status = 'merging'`;
+        throw err;
       }
-      const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
-        throw reviewGitHttpError(err);
-      });
-      if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
-      const branch = await this.#git.branchOf(row.workspace);
-      if (!row.branch || branch !== row.branch) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
-      if (!device && !(await this.#git.isAncestor(row.workspace, `${row.baseSha}^`, now.head).catch(() => false))) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
-      const unreviewed = () => refuse(sm('resultHasUnreviewedChanges'));
-      const reviewedTree = await this.#git.treeOf(row.workspace, row.baseSha).catch(() => null);
-      const parent = (await this.#trustedParent(row, now.head, device, reviewedTree)) ?? unreviewed();
-      const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
-      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch, parent }).catch((err: unknown) => {
-        throw reviewGitHttpError(err);
-      });
-      if (!commit.parent || (await this.#git.treeOf(row.workspace, commit.parent).catch(() => null)) !== reviewedTree) unreviewed();
-      const outcome = await pushAccepted(this.#ctx, this.#git, row, commit, latest.runId);
-      await db`
-        UPDATE agent_result_reviews SET status = 'merged', merged_at = now(), merged_by = ${actor.id}, merge_sha = ${commit.sha}, merge_branch = ${commit.branch},
-          merge_pushed = ${outcome.pushed}, merge_url = ${outcome.url}, merge_error = ${outcome.pushError}, updated_at = now()
-        WHERE id = ${reviewId} AND status = 'accepted'`;
-      return { ...commit, ...outcome };
     });
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.merged', target: reviewId, data: { version, commit: merged.sha, pushed: merged.pushed } });
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;
+  }
+
+  async #commitAccepted(row: ReviewRow, latest: VersionRow, actor: ReviewActor, version: number, device: boolean): Promise<{ sha: string; branch: string } & PushOutcome> {
+    const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
+      throw reviewGitHttpError(err);
+    });
+    if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
+    const branch = await this.#git.branchOf(row.workspace);
+    if (!row.branch || branch !== row.branch) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
+    if (!device && !(await this.#git.isAncestor(row.workspace, `${row.baseSha}^`, now.head).catch(() => false))) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
+    const unreviewed = () => refuse(sm('resultHasUnreviewedChanges'));
+    const reviewedTree = await this.#git.treeOf(row.workspace, row.baseSha).catch(() => null);
+    const parent = (await this.#trustedParent(row, now.head, device, reviewedTree)) ?? unreviewed();
+    const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${row.id}`;
+    const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch, parent }).catch((err: unknown) => {
+      throw reviewGitHttpError(err);
+    });
+    if (!commit.parent || (await this.#git.treeOf(row.workspace, commit.parent).catch(() => null)) !== reviewedTree) unreviewed();
+    const outcome = await pushAccepted(this.#ctx, this.#git, row, commit, latest.runId);
+    const [recorded] = await this.#ctx.db<{ id: Id }[]>`
+      UPDATE agent_result_reviews SET status = 'merged', merged_at = now(), merged_by = ${actor.id}, merge_sha = ${commit.sha}, merge_branch = ${commit.branch},
+        merge_pushed = ${outcome.pushed}, merge_url = ${outcome.url}, merge_error = ${outcome.pushError}, updated_at = now()
+      WHERE id = ${row.id} AND status = 'merging'
+      RETURNING id`;
+    if (!recorded) refuse(sm('mergeNotRecorded', { commit: commit.sha.slice(0, 12) }));
+    return { ...commit, ...outcome };
+  }
+
+  async #recoverInterruptedMerges(): Promise<void> {
+    await this.#ctx.db`UPDATE agent_result_reviews SET status = 'accepted', updated_at = now() WHERE status = 'merging' AND updated_at < now() - interval '10 minutes'`;
   }
 
   async #trustedParent(row: ReviewRow, head: string, device: boolean, reviewedTree: string | null): Promise<string | null> {

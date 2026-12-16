@@ -5,6 +5,7 @@ export const SERVER_MESSAGES_REVIEWS_PL: ServerTranslation<typeof SERVER_MESSAGE
   reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',
   versionAlreadyOnBranch: 'Ta wersja jest już zapisana na gałęzi',
   couldNotReadChanges: 'Nie udało się odczytać zmian',
+  mergeNotRecorded: 'Wynik zapisano jako {commit}, ale recenzja w międzyczasie się zmieniła; odśwież ją',
   agentRevisingWait: 'Agent poprawia tę wersję; poczekaj na nową wersję',
   versionAlreadyAccepted: 'Wersja v{version} jest już przyjęta',
   reviewChangedRefresh: 'Przegląd zmienił się w międzyczasie; odśwież go',

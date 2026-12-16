@@ -14,7 +14,7 @@ import { dashboardViewMessages } from './views.messages';
 import { useSpaLinks } from './spa-links';
 
 import { CountersWidget } from './CountersWidget';
-import { dashboardSettingsOf, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { dashboardSettingsOf, dashboardWrite, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
@@ -56,7 +56,7 @@ export function DashboardPage() {
   );
 
   const saveDash = (patch: Partial<DashboardSettings>) =>
-    void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) }));
+    void updateSettings({ dashboard: dashboardWrite(settings, patch) }).catch((err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) }));
 
   const render = (id: WidgetId): ReactNode => {
     if (!data) return null;
