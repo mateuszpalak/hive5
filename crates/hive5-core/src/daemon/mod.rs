@@ -72,6 +72,7 @@ impl Daemon {
     pub fn new(opts: DaemonOptions) -> anyhow::Result<Arc<Self>> {
         let paths = opts.paths;
         store::ensure_private_dir(&paths.state)?;
+        crate::review_git::set_scratch_root(paths.review_scratch());
         for d in [paths.sessions(), paths.logs(), paths.scratch(), paths.downloads(), paths.runner_dir()] {
             store::ensure_private_dir(&d)?;
         }

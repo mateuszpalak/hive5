@@ -1629,15 +1629,22 @@ The runner refuses a `cwd` that is not one of its mapped repositories (compared 
 outside `refs/hive/runs|results|decisions/…`, and anything that is not a 40–64 hex sha where a sha
 is expected. Repository configuration is the agent's to write, so no program the repository names
 runs: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false` (and
-`--no-gpg-sign`), `--no-ext-diff --no-textconv`, and the clean / process filters of the repository's
-own configuration are switched off (`GIT_CONFIG_COUNT`): every `filter.*.clean|smudge|process|required`
-that `git config --includes --show-scope` finds outside the system and global scopes, so filters
-reached through `include.path`, `includeIf` or `config.worktree` are off too; filters from the
-person's global config (git-lfs) stay. Every such driver is switched off whatever its name (listed
-with `--null`), and when the listing fails or names more than 4096 drivers the operation is refused
-instead of running with the repository's filters. Worktrees for parallel runs are added and removed
-with the same hardening. Git's stdout and stderr are read at the same time (stderr kept up to
-64 KiB), and `core.safecrlf=false` keeps line-ending warnings out.
+`--no-gpg-sign`), `--no-ext-diff --no-textconv`. Git that reads or writes the working tree (the
+snapshot's `add -A`, the index reset after `commitToBranch`, the checkout of a parallel run's
+worktree) never reads the repository's configuration at all: it runs with a private `GIT_DIR` the
+daemon creates exclusively under `<state>/review-push/` (removed afterwards; only daemon-written
+config, the repository's `info/exclude` copied as data when it is a regular file),
+`GIT_WORK_TREE=<cwd>`, `GIT_OBJECT_DIRECTORY=<common dir>/objects` and an explicit
+`GIT_INDEX_FILE`, plus `core.attributesFile=/dev/null`. So no filter, hook or setting from the
+repository's config, `include.path` / `includeIf` (also `gitdir:**/worktrees/**`), `config.worktree`
+or `info/attributes` runs, whatever its name and however it changes during the operation; the
+person's global and system config (git-lfs) still apply. A parallel run's worktree is added with
+`--no-checkout` and filled with `read-tree -u --reset` in that environment. Plumbing that runs no
+filter (`rev-parse`, `update-ref`, `commit-tree`, tree-to-tree `diff`) runs in the repository; as
+defence in depth the repository's filter drivers are still switched off there (listed with
+`--null`; a failed listing or more than 4096 drivers refuses the operation). Git's stdout and
+stderr are read at the same time (stderr kept up to 64 KiB), and `core.safecrlf=false` keeps
+line-ending warnings out.
 
 `push` never reads a remote from the repository: a planted `origin` / `pushurl`, `url.*.insteadOf`,
 `remote.*.receivepack`, `core.sshCommand` or credential helper there could run a program as the

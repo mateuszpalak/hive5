@@ -289,6 +289,49 @@ async fn read_capped(mut from: impl tokio::io::AsyncRead + Unpin, cap: usize, st
     }
 }
 
+const MAX_EXCLUDE_BYTES: u64 = 1024 * 1024;
+
+static SCRATCH_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_scratch_root(root: PathBuf) {
+    let _ = SCRATCH_ROOT.set(root);
+}
+
+fn scratch_root() -> PathBuf {
+    SCRATCH_ROOT.get().cloned().unwrap_or_else(|| std::env::temp_dir().join(format!("hive5-review-{}", std::process::id())))
+}
+
+fn new_scratch(root: &Path, kind: &str) -> Result<ScratchDir, String> {
+    let prepare = |e: std::io::Error| format!("Cannot prepare git: {e}");
+    crate::store::ensure_owned_private_dir(root).map_err(prepare)?;
+    let scratch = ScratchDir(root.join(format!("{kind}-{}", crate::util::uuid())));
+    exclusive_private_dir(&scratch.0).map_err(prepare)?;
+    Ok(scratch)
+}
+
+fn copy_exclude(from: &Path, to: &Path) {
+    let regular = std::fs::symlink_metadata(from).is_ok_and(|m| m.file_type().is_file() && m.len() <= MAX_EXCLUDE_BYTES);
+    if regular {
+        if let Ok(bytes) = std::fs::read(from) {
+            let _ = std::fs::create_dir_all(to.parent().unwrap_or(to));
+            let _ = std::fs::write(to, bytes);
+        }
+    }
+}
+
+struct Isolated {
+    git: Repo,
+    git_dir: PathBuf,
+    scratch: ScratchDir,
+}
+
+impl Isolated {
+    async fn run(&self, args: &[&str], index: &Path) -> Result<String, String> {
+        let index = index.to_string_lossy().into_owned();
+        self.git.run(args, &[("GIT_INDEX_FILE", index.as_str())]).await
+    }
+}
+
 struct ScratchDir(PathBuf);
 
 impl Drop for ScratchDir {
@@ -376,25 +419,56 @@ impl Repo {
         self.run(&["rev-parse", "--verify", "HEAD^{commit}"], &[]).await.map_err(|_| "The repository has no commits".to_string())
     }
 
+    async fn isolate(&self) -> Result<Isolated, String> {
+        let layout = self.run(&["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-object-format"], &[]).await?;
+        let mut lines = layout.lines();
+        let (Some(git_dir), Some(common), Some(format)) = (lines.next(), lines.next(), lines.next()) else {
+            return Err("Cannot read the repository layout".into());
+        };
+        let (git_dir, common) = (PathBuf::from(git_dir), PathBuf::from(common));
+        let scratch = new_scratch(&scratch_root(), "work")?;
+        let plain = Self { cwd: scratch.0.clone(), env: Vec::new() };
+        let git_dir_arg = format!("--git-dir={}", scratch.0.display());
+        plain.run(&[&git_dir_arg, "init", "-q", "--bare", "--template=", &format!("--object-format={format}")], &[]).await?;
+        plain.run(&[&git_dir_arg, "config", "core.bare", "false"], &[]).await?;
+        copy_exclude(&common.join("info").join("exclude"), &scratch.0.join("info").join("exclude"));
+        let env = vec![
+            ("GIT_DIR".to_string(), scratch.0.to_string_lossy().into_owned()),
+            ("GIT_WORK_TREE".to_string(), self.cwd.to_string_lossy().into_owned()),
+            ("GIT_OBJECT_DIRECTORY".to_string(), common.join("objects").to_string_lossy().into_owned()),
+            ("GIT_CONFIG_COUNT".to_string(), "1".to_string()),
+            ("GIT_CONFIG_KEY_0".to_string(), "core.attributesFile".to_string()),
+            ("GIT_CONFIG_VALUE_0".to_string(), "/dev/null".to_string()),
+        ];
+        Ok(Isolated { git: Self { cwd: self.cwd.clone(), env }, git_dir, scratch })
+    }
+
     pub async fn snapshot(&self) -> Result<(String, String), String> {
         let head = self.head().await?;
-        let index = std::env::temp_dir().join(format!("hive-review-{}.index", crate::util::uuid()));
-        let index_s = index.to_string_lossy().into_owned();
-        let env = [("GIT_INDEX_FILE", index_s.as_str())];
-        let result = async {
-            self.run(&["read-tree", &head], &env).await?;
-            self.run(&["add", "-A", "--", "."], &env).await?;
-            let hidden = self.skip_worktree_paths().await;
-            if !hidden.is_empty() {
-                let mut args = vec!["reset", "-q", head.as_str(), "--"];
-                args.extend(hidden.iter().map(String::as_str));
-                let _ = self.run(&args, &env).await;
-            }
-            self.run(&["write-tree"], &env).await
+        let hidden = self.skip_worktree_paths().await;
+        let iso = self.isolate().await?;
+        let index = iso.scratch.0.join("snapshot.index");
+        iso.run(&["read-tree", &head], &index).await?;
+        iso.run(&["add", "-A", "--", "."], &index).await?;
+        if !hidden.is_empty() {
+            let mut args = vec!["reset", "-q", head.as_str(), "--"];
+            args.extend(hidden.iter().map(String::as_str));
+            let _ = iso.run(&args, &index).await;
         }
-        .await;
-        let _ = tokio::fs::remove_file(&index).await;
-        Ok((head, result?))
+        let tree = iso.run(&["write-tree"], &index).await?;
+        Ok((head, tree))
+    }
+
+    async fn reset_index_to(&self, sha: &str) -> Result<(), String> {
+        let iso = self.isolate().await?;
+        let index = iso.git_dir.join("index");
+        iso.run(&["reset", "-q", sha], &index).await.map(|_| ())
+    }
+
+    pub async fn check_out_detached(&self, sha: &str) -> Result<(), String> {
+        let iso = self.isolate().await?;
+        let index = iso.git_dir.join("index");
+        iso.run(&["read-tree", "-u", "--reset", sha], &index).await.map(|_| ())
     }
 
     async fn skip_worktree_paths(&self) -> Vec<String> {
@@ -586,7 +660,7 @@ pub async fn execute(cwd: &Path, op: ReviewOp, scratch_root: &Path) -> Result<Re
             };
             let sha = repo.run(&["commit-tree", "--no-gpg-sign", &tree, "-p", &base, "-m", &message], &IDENTITY).await?;
             repo.run(&["update-ref", &format!("refs/heads/{branch}"), &sha, &head], &[]).await?;
-            repo.run(&["reset", "-q"], &[]).await?;
+            repo.reset_index_to(&sha).await?;
             out.sha = Some(sha);
             out.branch = Some(branch);
             out.parent = Some(base);
@@ -883,6 +957,53 @@ mod tests {
             snapshot(p).await.unwrap();
             assert!(!marker.exists(), "a filter of the repository ran ({} drivers, first {:.20})", names.len(), names[0]);
         }
+    }
+
+    #[tokio::test]
+    async fn a_filter_with_a_non_utf8_name_does_not_run() {
+        use std::io::Write;
+        let dir = repo();
+        let p = dir.path();
+        let marker = p.join("filter-ran");
+        let mut config = std::fs::OpenOptions::new().append(true).open(p.join(".git").join("config")).unwrap();
+        config.write_all(b"[filter \"e\xffv\"]\n\tclean = touch '").unwrap();
+        config.write_all(marker.as_os_str().as_encoded_bytes()).unwrap();
+        config.write_all(b"'; cat\n\trequired = true\n").unwrap();
+        std::fs::write(p.join(".gitattributes"), b"*.ts filter=e\xffv\n").unwrap();
+        std::fs::write(p.join("src/pay.ts"), "export const a = 9;\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        assert!(!marker.exists(), "the repository's filter did not run");
+        assert!(sh(p, &["ls-tree", "-r", "--name-only", &tree]).contains("src/pay.ts"));
+    }
+
+    #[tokio::test]
+    async fn a_filter_switched_on_and_off_during_snapshots_never_runs() {
+        let dir = repo();
+        let p = dir.path().to_path_buf();
+        let marker = p.join("filter-ran");
+        std::fs::write(p.join(".git").join("info").join("attributes"), "* filter=r\n").unwrap();
+        let config = p.join(".git").join("config");
+        let plain = std::fs::read_to_string(&config).unwrap();
+        let armed = format!("{plain}[filter \"r\"]\n\tclean = touch '{}'; cat\n", marker.display());
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let toggler = {
+            let (config, stop) = (config.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut on = false;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    on = !on;
+                    let _ = std::fs::write(&config, if on { &armed } else { &plain });
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            })
+        };
+        for i in 0..20 {
+            std::fs::write(p.join("README.md"), format!("round {i}\n")).unwrap();
+            let _ = snapshot(&p).await;
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        toggler.join().unwrap();
+        assert!(!marker.exists(), "a filter toggled in the repository configuration never ran");
     }
 
     #[tokio::test]
