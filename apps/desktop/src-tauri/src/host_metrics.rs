@@ -27,13 +27,13 @@ fn state() -> &'static Mutex<State> {
 }
 
 fn snapshot() -> CommandResult<HostMetrics> {
-    let mut st = state().lock().unwrap_or_else(|e| e.into_inner());
+    let mut st = state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if st.sys.is_none() {
         return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
     }
-    let since = st.measured_at.elapsed();
-    if since < MINIMUM_CPU_UPDATE_INTERVAL {
-        std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL - since);
+    let wait = MINIMUM_CPU_UPDATE_INTERVAL.saturating_sub(st.measured_at.elapsed());
+    if !wait.is_zero() {
+        std::thread::sleep(wait);
     }
     if let Some(sys) = st.sys.as_mut() {
         sys.refresh_cpu_usage();
@@ -53,13 +53,15 @@ fn snapshot() -> CommandResult<HostMetrics> {
         return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
     };
     let total = sys.total_memory();
-    Ok(HostMetrics {
+    let metrics = HostMetrics {
         cpu_percent: sys.global_cpu_usage().clamp(0.0, 100.0),
         cpu_count: u32::try_from(sys.cpus().len()).unwrap_or(u32::MAX),
         memory_used: total.saturating_sub(sys.available_memory()),
         memory_total: total,
         battery,
-    })
+    };
+    drop(st);
+    Ok(metrics)
 }
 
 pub async fn read() -> CommandResult<HostMetrics> {

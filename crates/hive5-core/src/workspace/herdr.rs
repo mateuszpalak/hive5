@@ -31,6 +31,7 @@ const TICK: Duration = Duration::from_secs(2);
 const PROBE_EVERY: Duration = Duration::from_secs(30);
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
+const MAX_REPLY_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const HC_GENERATION: u64 = 1;
 
 pub fn hc_space_id() -> String {
@@ -300,7 +301,7 @@ pub(crate) fn error_text(method: &str, e: &Value) -> String {
 
 #[cfg(unix)]
 async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value) -> Result<Value, String> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncWriteExt, BufReader};
     let stream = tokio::net::UnixStream::connect(socket).await.map_err(|e| format!("herdr unavailable ({}): {e}", socket.display()))?;
     let (r, mut w) = stream.into_split();
     let n = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -315,15 +316,15 @@ async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value)
     line.push('\n');
     w.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
     w.flush().await.map_err(|e| e.to_string())?;
-    let mut lines = BufReader::new(r).lines();
+    let mut lines = crate::rpc::framing::LineReader::new(BufReader::new(r), MAX_REPLY_BYTES);
     loop {
-        let Some(l) = lines.next_line().await.map_err(|e| e.to_string())? else {
-            return Err(format!("herdr closed the connection ({method})"));
+        let l = match lines.next_line().await {
+            Ok(Some(l)) => l,
+            Ok(None) => return Err(format!("herdr closed the connection ({method})")),
+            Err(crate::rpc::framing::FrameError::TooLong(_)) => return Err("herdr reply too large".into()),
+            Err(crate::rpc::framing::FrameError::Io(e)) => return Err(e.to_string()),
         };
-        if l.len() > 8 * 1024 * 1024 {
-            return Err("herdr reply too large".into());
-        }
-        let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
+        let Ok(v) = serde_json::from_slice::<Value>(&l) else { continue };
         if v.get("id") != Some(&id) {
             continue;
         }
@@ -641,13 +642,14 @@ impl Reporter {
 
 pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> Vec<u8> {
     use base64::Engine;
+    use std::fmt::Write as _;
     let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s.as_bytes());
     let mut p = format!("\x1b]7501;state={}:app={SOURCE}", hc_state(status));
     if let Some(t) = title.map(sanitize_message).map(|t| truncate_bytes(&t, 192)).filter(|t| !t.is_empty()) {
-        p.push_str(&format!(":title={}", b64(&t)));
+        let _ = write!(p, ":title={}", b64(&t));
     }
     if let Some(m) = message.map(sanitize_message).filter(|m| !m.is_empty()) {
-        p.push_str(&format!(":msg={}", b64(&m)));
+        let _ = write!(p, ":msg={}", b64(&m));
         if status == "blocked" {
             p.push_str(":kind=permission");
         }
@@ -687,7 +689,7 @@ impl OutputGate {
                 self.utf8_left = 0;
             }
             self.state = match (self.state, b) {
-                (EscState::Ground, 0x1b) => EscState::Esc,
+                (EscState::Ground | EscState::Csi, 0x1b) => EscState::Esc,
                 (EscState::Ground, b) => {
                     self.utf8_left = match b {
                         0xc0..=0xdf => 1,
@@ -697,19 +699,12 @@ impl OutputGate {
                     };
                     EscState::Ground
                 }
-                (EscState::Esc, b'[') => EscState::Csi,
+                (EscState::Esc, b'[' | 0x20..=0x2f) => EscState::Csi,
                 (EscState::Esc, b']' | b'P' | b'_' | b'^' | b'X') => EscState::Str,
-                (EscState::Esc, 0x20..=0x2f) => EscState::Csi,
-                (EscState::Esc, _) => EscState::Ground,
-                (EscState::Csi, 0x40..=0x7e) => EscState::Ground,
-                (EscState::Csi, 0x1b) => EscState::Esc,
+                (EscState::Esc, _) | (EscState::Csi, 0x40..=0x7e) | (EscState::Str, 0x07) | (EscState::StrEsc, b'\\') => EscState::Ground,
                 (EscState::Csi, _) => EscState::Csi,
-                (EscState::Str, 0x07) => EscState::Ground,
-                (EscState::Str, 0x1b) => EscState::StrEsc,
-                (EscState::Str, _) => EscState::Str,
-                (EscState::StrEsc, b'\\') => EscState::Ground,
-                (EscState::StrEsc, 0x1b) => EscState::StrEsc,
-                (EscState::StrEsc, _) => EscState::Str,
+                (EscState::Str | EscState::StrEsc, 0x1b) => EscState::StrEsc,
+                (EscState::Str | EscState::StrEsc, _) => EscState::Str,
             };
         }
     }
@@ -801,7 +796,7 @@ impl PaneReporter {
 
 pub fn next_seq() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
     let mut prev = LAST.load(Ordering::Relaxed);
     loop {
         let next = now.max(prev + 1);
@@ -857,7 +852,7 @@ impl Default for HerdrHub {
 }
 
 /// `herdr.status`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HerdrStatus {
     pub settings: HerdrSettings,
@@ -877,7 +872,7 @@ pub struct HerdrStatus {
 
 impl HerdrHub {
     fn lock(&self) -> std::sync::MutexGuard<'_, HubState> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn settings(&self) -> HerdrSettings {
@@ -1223,7 +1218,7 @@ mod tests {
         )
         .unwrap();
         let env = HerdrEnv { xdg_config_home: Some(cfgdir.path().into()), ..Default::default() };
-        assert_eq!(discover(&env).iter().map(|e| (e.name.clone(), e.socket.clone())).collect::<Vec<_>>(), vec![("hc".to_string(), custom.clone())]);
+        assert_eq!(discover(&env).iter().map(|e| (e.name.clone(), e.socket.clone())).collect::<Vec<_>>(), vec![("hc".to_string(), custom)]);
         assert_eq!(config_socket("socket = '/a b/c.sock'"), Some("/a b/c.sock".into()));
         assert_eq!(config_socket("sockets = \"x\""), None);
 
@@ -1332,7 +1327,7 @@ mod tests {
         let snap = import_all(&[(ep("default", Flavor::Legacy), Fake::new(|_, _| Err("herdr unavailable".into())))]).await;
         assert!(!snap.available);
         assert_eq!(snap.error.as_deref(), Some("herdr unavailable"));
-        assert!(import_all::<Fake>(&[]).await == ImportSnapshot::default());
+        assert_eq!(import_all::<Fake>(&[]).await, ImportSnapshot::default());
     }
 
     #[tokio::test]

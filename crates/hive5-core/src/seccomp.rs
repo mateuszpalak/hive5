@@ -10,15 +10,15 @@ pub enum Profile {
 impl Profile {
     pub fn as_str(self) -> &'static str {
         match self {
-            Profile::Strict => "strict",
-            Profile::Nested => "nested",
+            Self::Strict => "strict",
+            Self::Nested => "nested",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s {
-            "strict" => Some(Profile::Strict),
-            "nested" => Some(Profile::Nested),
+            "strict" => Some(Self::Strict),
+            "nested" => Some(Self::Nested),
             _ => None,
         }
     }
@@ -203,6 +203,10 @@ pub fn program(profile: Profile) -> Option<Vec<u8>> {
     assemble(&instructions(profile))
 }
 
+fn low_u32(nr: i64) -> u32 {
+    u32::try_from(nr & 0xffff_ffff).unwrap_or(u32::MAX)
+}
+
 fn instructions(profile: Profile) -> Vec<Ins> {
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     let arch = AUDIT_ARCH;
@@ -214,12 +218,12 @@ fn instructions(profile: Profile) -> Vec<Ins> {
     #[cfg(target_arch = "x86_64")]
     p.push(Ins::Jge(X32_SYSCALL_BIT, deny, None));
     for nr in blocked(profile) {
-        p.push(Ins::Jeq(nr as u32, deny, None));
+        p.push(Ins::Jeq(low_u32(nr), deny, None));
     }
     #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
-        p.push(Ins::Jeq(libc::SYS_socket as u32, Some(Label::Socket), None));
-        p.push(Ins::Jeq(libc::SYS_socketpair as u32, Some(Label::Socket), None));
+        p.push(Ins::Jeq(low_u32(libc::SYS_socket), Some(Label::Socket), None));
+        p.push(Ins::Jeq(low_u32(libc::SYS_socketpair), Some(Label::Socket), None));
     }
     p.push(Ins::Ret(SECCOMP_RET_ALLOW));
 

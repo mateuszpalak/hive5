@@ -6,9 +6,10 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::error::RpcError;
-use crate::rpc::framing::encode_line;
+use crate::rpc::framing::{encode_line, jsonrpc_envelope};
 
 pub const OUTBOUND_CAP: usize = 16 * 1024 * 1024;
+pub const RESPONSE_CAP: usize = 2 * OUTBOUND_CAP;
 
 #[derive(Debug)]
 pub enum Outbound {
@@ -80,16 +81,27 @@ impl ConnHandle {
         self.send_line(encode_line(v))
     }
 
+    fn send_response(&self, v: &Value) -> bool {
+        let line = encode_line(v);
+        let queued = self.queued_bytes();
+        if queued > 0 && queued.saturating_add(line.len()) > RESPONSE_CAP {
+            tracing::warn!(conn = %self.id, queued, "the client does not read its responses; closing the connection");
+            self.close();
+            return false;
+        }
+        self.send_line(line)
+    }
+
     pub fn respond(&self, id: &Value, result: Value) {
-        self.send_json(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
+        self.send_response(&jsonrpc_envelope([("id", id.clone()), ("result", result)]));
     }
 
     pub fn respond_error(&self, id: &Value, err: &RpcError) {
-        self.send_json(&json!({"jsonrpc": "2.0", "id": id, "error": err.to_json()}));
+        self.send_response(&json!({"jsonrpc": "2.0", "id": id, "error": err.to_json()}));
     }
 
     pub fn notification_line(method: &str, params: Value) -> String {
-        encode_line(&json!({"jsonrpc": "2.0", "method": method, "params": params}))
+        encode_line(&jsonrpc_envelope([("method", Value::from(method)), ("params", params)]))
     }
 
     pub fn notify(&self, method: &str, params: Value) -> bool {
@@ -100,5 +112,21 @@ impl ConnHandle {
         if !self.closed.swap(true, Ordering::Relaxed) {
             let _ = self.tx.send(Outbound::Close);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_that_never_reads_its_responses_is_closed() {
+        let (conn, _rx) = ConnHandle::new("c".into(), None);
+        let big = "x".repeat(RESPONSE_CAP / 3);
+        conn.respond(&json!(1), json!(big));
+        conn.respond(&json!(2), json!(big));
+        assert!(!conn.is_closed());
+        conn.respond(&json!(3), json!(big));
+        assert!(conn.is_closed(), "the backlog went over the response cap");
     }
 }

@@ -16,9 +16,13 @@ use crate::journal::JournalOptions;
 use crate::paths::Paths;
 use crate::protocol::{DaemonInfo, IsolationInfo, SandboxKind, SessionsCounts};
 use crate::session::{ApprovalAnswer, DetachReason, PendingApproval, PrivateState, Session, SessionState};
+use crate::signal::StopSignal;
 use crate::store;
 use crate::terminal::{self, Terminal};
-use crate::types::*;
+use crate::types::{
+    labels_match, CoreApproval, CoreRunnerInfo, CoreSession, Labels, Lifecycle, PermissionMode, SessionKind, SessionSendParams, SessionStatus,
+    PROTOCOL_VERSION, VERSION,
+};
 use crate::util::{now_iso, parse_iso, short_id};
 
 mod attach;
@@ -55,6 +59,7 @@ pub struct Daemon {
     shutdown_tx: watch::Sender<bool>,
     closed_tx: watch::Sender<bool>,
     pub runner: Mutex<Option<crate::runner::RunnerHandle>>,
+    pub runner_stopping: Mutex<Vec<crate::runner::StoppedRunner>>,
     pub herdr: crate::herdr::HerdrHub,
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
     pub orca: crate::workspace::ImportHub,
@@ -75,7 +80,7 @@ impl Daemon {
             store::set_mode(&paths.state, 0o711)?;
             for d in [paths.homes(), paths.session_runs()] {
                 std::fs::create_dir_all(&d)?;
-                let _ = nix::unistd::chown(&d, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
+                nix::unistd::chown(&d, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0))).map_err(std::io::Error::from)?;
                 store::set_mode(&d, 0o711)?;
             }
         }
@@ -108,6 +113,7 @@ impl Daemon {
             shutdown_tx,
             closed_tx,
             runner: Mutex::new(None),
+            runner_stopping: Mutex::new(Vec::new()),
             herdr: crate::herdr::HerdrHub::default(),
             herdr_live: Arc::default(),
             orca: crate::workspace::ImportHub::new(crate::workspace::orca::ID),
@@ -144,12 +150,12 @@ impl Daemon {
         }
         roots.push(self.paths.scratch());
         roots.push(self.paths.worktrees());
-        roots.extend(self.extra_roots.read().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+        roots.extend(self.extra_roots.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned());
         roots
     }
 
     pub fn set_extra_roots(&self, roots: Vec<PathBuf>) {
-        *self.extra_roots.write().unwrap_or_else(|e| e.into_inner()) = roots;
+        *self.extra_roots.write().unwrap_or_else(std::sync::PoisonError::into_inner) = roots;
     }
 
     pub fn attachment_allowed(&self, canon: &Path) -> bool {
@@ -159,33 +165,33 @@ impl Daemon {
     }
 
     pub fn get(&self, id: &str) -> RpcResult<Arc<Session>> {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or_else(|| RpcError::session_not_found(id))
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned().ok_or_else(|| RpcError::session_not_found(id))
     }
 
     pub fn all_sessions(&self) -> Vec<Arc<Session>> {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect()
     }
 
     fn agent_handle(&self, id: &str) -> Option<AgentHandle> {
-        self.agents.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+        self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned()
     }
 
     fn terminal(&self, id: &str) -> Option<Arc<Terminal>> {
-        self.terminals.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+        self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned()
     }
 
     fn register(&self, s: &Arc<Session>) {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(s.id.clone(), s.clone());
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), s.clone());
     }
 
     fn unregister(&self, id: &str) {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        self.terminals.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+        self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+        self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     }
 
     pub fn forget_agent(&self, id: &str) {
-        self.agents.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     }
 
     pub fn emit(&self, s: &Session, st: &mut SessionState, kind: &str, data: Value) -> u64 {
@@ -203,11 +209,11 @@ impl Daemon {
         if previous == status && st.info.status_reason == reason {
             return;
         }
+        let data = json!({"status": status, "previous": previous, "reason": reason, "lifecycle": st.info.lifecycle});
         st.info.status = status;
-        st.info.status_reason = reason.clone();
+        st.info.status_reason = reason;
         st.info.updated_at = now_iso();
-        let lifecycle = st.info.lifecycle;
-        self.emit(s, st, "session.status", json!({"status": status, "previous": previous, "reason": reason, "lifecycle": lifecycle}));
+        self.emit(s, st, "session.status", data);
     }
 
     pub fn set_lifecycle(&self, s: &Session, st: &mut SessionState, lifecycle: Lifecycle) {
@@ -356,7 +362,7 @@ impl Daemon {
                 if p.enter == Some(true) {
                     data.push(b'\r');
                 }
-                t.write(&data)?;
+                t.write(&data).await?;
                 Ok((s.snapshot(), None, false))
             }
             SessionKind::Agent => {
@@ -372,22 +378,17 @@ impl Daemon {
         if let Some(h) = self.agent_handle(id) {
             h.interrupt(reason).await;
         } else if let Some(t) = self.terminal(id) {
-            let _ = t.write(b"\x03");
+            t.interrupt();
         }
         Ok(s.snapshot())
     }
 
-    pub async fn kill(&self, id: &str, signal: Option<String>, remove: bool) -> RpcResult<Option<CoreSession>> {
+    pub async fn kill(&self, id: &str, signal: StopSignal, remove: bool) -> RpcResult<Option<CoreSession>> {
         let s = self.get(id)?;
-        let sig = match signal.as_deref() {
-            None | Some("TERM") => "TERM",
-            Some("KILL") => "KILL",
-            Some(other) => return Err(RpcError::invalid_params(format!("Unknown signal {other}"))),
-        };
         if let Some(h) = self.agent_handle(id) {
-            h.kill(sig).await;
+            h.kill(signal).await;
         } else if let Some(t) = self.terminal(id) {
-            t.kill(sig, "killed").await;
+            t.kill(signal, "killed").await;
         }
         {
             let mut st = s.lock();
@@ -395,17 +396,22 @@ impl Daemon {
                 self.cancel_approvals(&s, &mut st, "Session ended");
                 self.set_lifecycle(&s, &mut st, Lifecycle::Exited);
                 st.info.ended_at = Some(now_iso());
-                self.emit(&s, &mut st, "session.exited", json!({"exitCode": null, "signal": sig, "reason": "killed"}));
+                self.emit(&s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal.as_str(), "reason": "killed"}));
                 if matches!(st.info.status, SessionStatus::Working | SessionStatus::Blocked) {
                     self.set_status(&s, &mut st, SessionStatus::Idle, Some("killed".into()));
                 }
                 s.persist_locked(&st);
             }
+            drop(st);
         }
         s.detach_all(DetachReason::Exited);
         self.forget_agent(id);
         if remove {
-            self.remove_session(&s);
+            let dirs = self.unregister_removed(&s);
+            let id = s.id.clone();
+            if let Err(e) = tokio::task::spawn_blocking(move || remove_dirs(&id, &dirs)).await {
+                tracing::warn!(session = %s.id, error = %e, "removing session dirs failed");
+            }
             return Ok(None);
         }
         self.bus.close_session_file(id);
@@ -413,6 +419,11 @@ impl Daemon {
     }
 
     fn remove_session(&self, s: &Arc<Session>) {
+        let dirs = self.unregister_removed(s);
+        remove_dirs(&s.id, &dirs);
+    }
+
+    fn unregister_removed(&self, s: &Arc<Session>) -> [PathBuf; 2] {
         self.stop_egress(&s.id);
         {
             let mut st = s.lock();
@@ -422,13 +433,10 @@ impl Daemon {
         self.caps.cgroup.release(&s.id);
         self.unregister(&s.id);
         self.bus.forget_session(&s.id);
-        if let Err(e) = std::fs::remove_dir_all(&s.dir) {
-            tracing::warn!(session = %s.id, error = %e, "removing session dir failed");
-        }
-        let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&s.id));
+        [s.dir.clone(), self.paths.session_run_dir(&s.id)]
     }
 
-    pub fn approve(&self, p: ApproveParams) -> RpcResult<CoreSession> {
+    pub fn approve(&self, p: &ApproveParams) -> RpcResult<CoreSession> {
         let s = self.get(&p.session_id)?;
         let mut st = s.lock();
         let Some(pending) = st.pending.remove(&p.request_id) else {
@@ -488,28 +496,30 @@ impl Daemon {
             st.pending.insert(approval.request_id.clone(), PendingApproval { approval: approval.clone(), tx });
             st.refresh_pending();
             self.emit(&s, &mut st, "approval.requested", json!({"approval": approval}));
-            self.set_status(&s, &mut st, SessionStatus::Blocked, Some(approval.title.clone()));
+            self.set_status(&s, &mut st, SessionStatus::Blocked, Some(approval.title));
             s.persist_locked(&st);
+            drop(st);
             rx
         };
         rx.await.unwrap_or(ApprovalAnswer::Deny { message: "Turn interrupted".into() })
     }
 
-    pub fn read(&self, p: ReadParams) -> RpcResult<Value> {
+    pub fn read(&self, p: &ReadParams) -> RpcResult<Value> {
         let s = self.get(&p.session_id)?;
         let format = p.format.as_deref().unwrap_or("events");
         match format {
             "screen" => {
                 let t = self.terminal(&s.id);
-                let screen = match t {
-                    Some(t) => t.screen(p.scrollback_lines.unwrap_or(0)),
-                    None => {
-                        let st = s.lock();
-                        let Some(ti) = &st.info.terminal else {
-                            return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Only terminal sessions have a screen"));
-                        };
-                        terminal::saved_screen(&s.dir, ti)
-                    }
+                let screen = if let Some(t) = t {
+                    t.screen(p.scrollback_lines.unwrap_or(0))
+                } else {
+                    let st = s.lock();
+                    let Some(ti) = &st.info.terminal else {
+                        return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Only terminal sessions have a screen"));
+                    };
+                    let screen = terminal::saved_screen(&s.dir, ti);
+                    drop(st);
+                    screen
                 };
                 Ok(json!({"format": "screen", "screen": screen}))
             }
@@ -521,7 +531,7 @@ impl Daemon {
                 let from = p.from_seq.unwrap_or(0);
                 let limit = p.limit.unwrap_or(500).clamp(1, 5000) as usize;
                 let (events, more) = read_session_events(&s.dir, from, limit);
-                let next = events.last().map(|e| e.seq).unwrap_or(from);
+                let next = events.last().map_or(from, |e| e.seq);
                 Ok(json!({"format": "events", "events": events, "nextSeq": next, "more": more}))
             }
             other => Err(RpcError::invalid_params(format!("Unknown format {other}"))),
@@ -540,7 +550,7 @@ impl Daemon {
             state_dir: self.paths.state.display().to_string(),
             socket: self.paths.socket.display().to_string(),
             sessions: SessionsCounts { total: all.len() as u64, working: count(SessionStatus::Working), blocked: count(SessionStatus::Blocked) },
-            runner: (runner.state != "disabled").then_some(runner),
+            runner: (runner.state != crate::types::RunnerState::Disabled).then_some(runner),
             isolation: IsolationInfo {
                 run_as: self.cfg.isolation.run_as.enabled && self.caps.root,
                 sandbox: if self.caps.bwrap.is_some() {
@@ -579,14 +589,14 @@ impl Daemon {
     }
 
     pub fn runner_info(&self) -> CoreRunnerInfo {
-        match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        match self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
             Some(r) => r.info(),
             None => crate::runner::RunnerHandle::info_from_disk(&self.paths),
         }
     }
 
     pub fn report_providers(&self) -> bool {
-        match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        match self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
             Some(r) => {
                 r.report_providers();
                 true
@@ -617,8 +627,8 @@ impl Daemon {
 
     pub fn retention(&self) {
         let now = time::OffsetDateTime::now_utc();
-        let retention = time::Duration::days(self.cfg.session_retention_days as i64);
-        let suspended_max = time::Duration::days(self.cfg.suspended_retention_days as i64);
+        let retention = whole_days(self.cfg.session_retention_days);
+        let suspended_max = whole_days(self.cfg.suspended_retention_days);
         for s in self.all_sessions() {
             let (lifecycle, ended, updated) = {
                 let st = s.lock();
@@ -661,13 +671,11 @@ impl Daemon {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
         }
-        if let Some(r) = self.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            r.stop();
-        }
-        let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
-        futures_util::future::join_all(agents.iter().map(|h| h.suspend())).await;
-        let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
-        futures_util::future::join_all(terminals.iter().map(|t| t.kill("TERM", "daemon_restart"))).await;
+        crate::runner::wait_all_stopped(self).await;
+        let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
+        futures_util::future::join_all(agents.iter().map(super::agent::AgentHandle::suspend)).await;
+        let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
+        futures_util::future::join_all(terminals.iter().map(|t| t.kill(StopSignal::Term, "daemon_restart"))).await;
         for s in self.all_sessions() {
             s.detach_all(DetachReason::Shutdown);
             s.persist();
@@ -683,6 +691,10 @@ fn remember_decided(p: &mut PrivateState, id: &str) {
         let drop = p.decided.len() - 200;
         p.decided.drain(..drop);
     }
+}
+
+fn whole_days(days: u64) -> time::Duration {
+    time::Duration::seconds(i64::try_from(days).unwrap_or(i64::MAX).saturating_mul(86_400))
 }
 
 #[derive(Debug, Clone, serde::Deserialize, schemars::JsonSchema)]
@@ -704,4 +716,11 @@ pub struct ReadParams {
     pub from_seq: Option<u64>,
     pub limit: Option<u64>,
     pub scrollback_lines: Option<usize>,
+}
+
+fn remove_dirs(session: &str, [dir, run_dir]: &[PathBuf; 2]) {
+    if let Err(e) = std::fs::remove_dir_all(dir) {
+        tracing::warn!(session = %session, error = %e, "removing session dir failed");
+    }
+    let _ = std::fs::remove_dir_all(run_dir);
 }

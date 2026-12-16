@@ -20,7 +20,7 @@ fn scope_bus() -> Option<String> {
         return None;
     }
     let env: std::collections::HashMap<String, String> = std::env::vars().collect();
-    let bus = hive5_core::cgroup::user_bus_env(&env, uid, |p| p.exists())?;
+    let bus = hive5_core::cgroup::user_bus_env(&env, uid, std::path::Path::exists)?;
     let address = bus
         .iter()
         .find(|(k, _)| k == "DBUS_SESSION_BUS_ADDRESS")
@@ -35,8 +35,7 @@ fn scope_bus() -> Option<String> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
+        .is_ok_and(|s| s.success());
     ok.then_some(address)
 }
 

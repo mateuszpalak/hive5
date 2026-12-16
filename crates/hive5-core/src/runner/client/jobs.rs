@@ -11,7 +11,7 @@ use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
 use crate::error::RpcError;
 use crate::runner::outbox::RunState;
-use crate::types::*;
+use crate::types::{AgentSessionSpec, AttachmentInput, IsolationOptions, Labels, Lifecycle, SessionStartParams};
 
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
 
@@ -84,9 +84,9 @@ impl Runner {
     pub(super) async fn abandon(&mut self, run_id: &str) {
         if let Some(r) = self.runs.runs.remove(run_id) {
             if let Some(sid) = r.session_id {
-                let alive = self.d.get(&sid).map(|s| s.lock().info.lifecycle != Lifecycle::Exited).unwrap_or(false);
+                let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
-                    let _ = self.d.kill(&sid, None, r.private).await;
+                    let _ = self.d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
                 }
             }
         }
@@ -96,8 +96,8 @@ impl Runner {
         self.update_active();
     }
 
-    fn reject(&self, run_id: &str, code: &str, message: String) {
-        self.send(json!({"t": "run.rejected", "runId": run_id, "code": code, "message": message}));
+    fn reject(&self, run_id: &str, code: &str, message: &str) {
+        self.send(&json!({"t": "run.rejected", "runId": run_id, "code": code, "message": message}));
     }
 
     pub(super) fn start_job(&mut self, job: Job) {
@@ -105,7 +105,7 @@ impl Runner {
         if !self.admit(&job) {
             return;
         }
-        let project_id = job.project.as_ref().map(|p| p.id.clone()).or(job.project_id.clone());
+        let project_id = job.project.as_ref().map(|p| p.id.clone()).or_else(|| job.project_id.clone());
         let project_path: Option<String>;
         let from_claude = job.cwd_source.as_deref() == Some("claude_session");
         let private = self.private_retention && job.private_conversation.is_some() && !from_claude;
@@ -118,7 +118,7 @@ impl Runner {
             match found {
                 Ok(dir) => Some(dir),
                 Err(e) => {
-                    self.reject(&run_id, "invalid_job", e);
+                    self.reject(&run_id, "invalid_job", &e);
                     return;
                 }
             }
@@ -131,7 +131,7 @@ impl Runner {
             match mapped_path(&self.cfg.projects, &self.cfg.repos, project_id.as_deref(), job.repo.as_ref(), origin_url) {
                 Ok(path) => path,
                 Err(message) => {
-                    self.reject(&run_id, "no_project_mapping", message);
+                    self.reject(&run_id, "no_project_mapping", &message);
                     return;
                 }
             }
@@ -139,11 +139,7 @@ impl Runner {
         let cwd = if let Some(dir) = claude_cwd {
             let path = dir.to_string_lossy().into_owned();
             if self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path.as_str())) {
-                self.reject(
-                    &run_id,
-                    "busy",
-                    "Another run is already in progress in the folder of this Claude Code conversation: try again after it ends".into(),
-                );
+                self.reject(&run_id, "busy", "Another run is already in progress in the folder of this Claude Code conversation: try again after it ends");
                 return;
             }
             project_path = Some(path);
@@ -156,7 +152,7 @@ impl Runner {
                     found.dir
                 }
                 Err((code, message)) => {
-                    self.reject(&run_id, code, message);
+                    self.reject(&run_id, code, &message);
                     return;
                 }
             }
@@ -172,7 +168,7 @@ impl Runner {
                 self.reject(
                     &run_id,
                     "busy",
-                    "Another run is already in progress on this project and the directory is not a git repository: try again after it ends".into(),
+                    "Another run is already in progress on this project and the directory is not a git repository: try again after it ends",
                 );
                 return;
             }
@@ -194,7 +190,7 @@ impl Runner {
                 ..Default::default()
             },
         );
-        self.starting.insert(run_id.clone(), Vec::new());
+        self.starting.insert(run_id, Vec::new());
         self.dirty = true;
         self.update_active();
         let snapshot = self.result_snapshots && !from_claude && worktree.is_none() && mapped.is_some() && job.workspace.as_deref() != Some("none");
@@ -220,25 +216,25 @@ impl Runner {
         let run_id = &job.run_id;
         if let Some(existing) = self.runs.runs.get(run_id) {
             if existing.finished {
-                self.reject(run_id, "duplicate", "This run has already been executed on the device".into());
+                self.reject(run_id, "duplicate", "This run has already been executed on the device");
             } else if !self.starting.contains_key(run_id) {
-                self.send(json!({"t": "run.accepted", "runId": run_id}));
+                self.send(&json!({"t": "run.accepted", "runId": run_id}));
             }
             return false;
         }
         if let Some(key) = job.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
             if self.runs.runs.values().any(|r| r.idempotency_key.as_deref() == Some(key)) {
-                self.reject(run_id, "duplicate", "A job with this key has already been accepted".into());
+                self.reject(run_id, "duplicate", "A job with this key has already been accepted");
                 return false;
             }
         }
         if job.provider.as_deref().is_some_and(|p| p != "claude" && p != crate::agent::PROVIDER_CODEX) {
-            self.reject(run_id, "unsupported", format!("Provider {} is not supported by Hive5 Core", job.provider.as_deref().unwrap_or("")));
+            self.reject(run_id, "unsupported", &format!("Provider {} is not supported by Hive5 Core", job.provider.as_deref().unwrap_or("")));
             return false;
         }
-        let active = self.runs.runs.values().filter(|r| !r.finished).count() as u32;
+        let active = u32::try_from(self.runs.runs.values().filter(|r| !r.finished).count()).unwrap_or(u32::MAX);
         if active >= self.cfg.max_runs() {
-            self.reject(run_id, "busy", "The device is already running the maximum number of runs".into());
+            self.reject(run_id, "busy", "The device is already running the maximum number of runs");
             return false;
         }
         true
@@ -293,7 +289,7 @@ impl Runner {
         canon(&cwd) == canon(dir)
     }
 
-    pub(super) async fn on_start_done(&mut self, done: StartDone) {
+    pub(super) fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
         match done.result {
             Ok((sid, sandbox)) => {
@@ -301,12 +297,12 @@ impl Runner {
                     r.session_id = Some(sid);
                 }
                 self.dirty = true;
-                self.send(json!({"t": "run.accepted", "runId": done.run_id, "sandbox": sandbox}));
+                self.send(&json!({"t": "run.accepted", "runId": done.run_id, "sandbox": sandbox}));
                 if let Some((cwd, s)) = &done.snapshot {
-                    self.send(json!({"t": "run.snapshot", "runId": done.run_id, "cwd": cwd, "commit": s.commit, "head": s.head, "branch": s.branch}));
+                    self.send(&json!({"t": "run.snapshot", "runId": done.run_id, "cwd": cwd, "commit": s.commit, "head": s.head, "branch": s.branch}));
                 }
                 for ev in &held {
-                    self.on_event(ev).await;
+                    self.on_event(ev);
                 }
             }
             Err((code, message)) => {
@@ -315,7 +311,7 @@ impl Runner {
                 self.outbox.remove(&done.run_id);
                 self.dirty = true;
                 self.update_active();
-                self.reject(&done.run_id, code, message);
+                self.reject(&done.run_id, code, &message);
             }
         }
     }

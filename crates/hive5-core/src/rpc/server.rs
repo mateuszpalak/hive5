@@ -14,6 +14,9 @@ use crate::rpc::methods;
 use crate::types::MAX_LINE_BYTES;
 use crate::util::short_id;
 
+const MAX_IN_FLIGHT: usize = 256;
+const UNLIMITED_METHODS: &[&str] = &["terminal.input", "session.send", "session.interrupt", "session.kill"];
+
 #[cfg(unix)]
 pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Result<tokio::net::UnixListener> {
     use std::os::unix::fs::PermissionsExt;
@@ -135,33 +138,35 @@ where
         let _ = w.shutdown().await;
     });
     let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
+    let in_flight = Arc::new(tokio::sync::Semaphore::new(MAX_IN_FLIGHT));
     let mut hello = false;
     let mut shutdown = d.closed_signal();
     loop {
         let next = tokio::select! {
             l = lines.next_line() => l,
             _ = shutdown.changed() => {
-                if *shutdown.borrow() { break; } else { continue; }
+                if *shutdown.borrow() { break; }                continue;
             }
         };
+        if conn.is_closed() {
+            break;
+        }
         let line = match next {
             Ok(Some(l)) => l,
-            Ok(None) => break,
+            Ok(None) | Err(FrameError::Io(_)) => break,
             Err(FrameError::TooLong(_)) => {
                 conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::LineTooLong, "The message is too long (max. 8 MiB)"));
                 break;
             }
-            Err(FrameError::Io(_)) => break,
         };
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        let msg: Value = match serde_json::from_slice(&line) {
-            Ok(v) => v,
-            Err(_) => {
-                conn.respond_error(&Value::Null, &RpcError::parse_error());
-                continue;
-            }
+        let msg: Value = if let Ok(v) = serde_json::from_slice(&line) {
+            v
+        } else {
+            conn.respond_error(&Value::Null, &RpcError::parse_error());
+            continue;
         };
         if msg.is_array() {
             conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::BatchUnsupported, "Batches are not supported"));
@@ -169,9 +174,9 @@ where
         }
         let id = msg.get("id").cloned();
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
-        let valid_id = matches!(id, Some(Value::Number(_)) | Some(Value::String(_)));
+        let valid_id = matches!(id, Some(Value::Number(_) | Value::String(_)));
         if msg.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_none() {
-            conn.respond_error(&id.clone().unwrap_or(Value::Null), &RpcError::invalid_request(ErrorReason::InvalidRequest, "Invalid request"));
+            conn.respond_error(&id.unwrap_or(Value::Null), &RpcError::invalid_request(ErrorReason::InvalidRequest, "Invalid request"));
             continue;
         }
         if !valid_id {
@@ -194,13 +199,27 @@ where
             }
             continue;
         }
+        let permit = if UNLIMITED_METHODS.contains(&method.as_str()) {
+            None
+        } else if let Ok(permit) = in_flight.clone().try_acquire_owned() {
+            Some(permit)
+        } else {
+            conn.respond_error(&id, &RpcError::limit(ErrorReason::QueueFull, format!("At most {MAX_IN_FLIGHT} requests run at once on one connection")));
+            continue;
+        };
         let d2 = d.clone();
         let c2 = conn.clone();
         tokio::spawn(async move {
+            let _permit = permit;
             match methods::dispatch(&d2, &c2, &method, params, &id).await {
                 Ok(Some(v)) => c2.respond(&id, v),
                 Ok(None) => {}
-                Err(e) => c2.respond_error(&id, &e),
+                Err(e) => {
+                    if e.code == crate::error::code::INTERNAL {
+                        tracing::error!(method = %method, error = %e.message, "rpc: internal error");
+                    }
+                    c2.respond_error(&id, &e);
+                }
             }
         });
     }

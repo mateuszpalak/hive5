@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use super::adapter::{self, Flow, Polled};
+use super::adapter::{self, Flow, LiveError, Polled};
 use super::herdr_live::{Cmd, LiveAttach, LiveEvent, LiveHub, LiveMode};
 use super::orca::{self, OrcaEnv};
 use super::{CheckError, ImportHub};
@@ -17,26 +17,26 @@ const MAX_READ_FAILURES: u32 = 20;
 const SCREEN_LINES: u32 = 400;
 
 pub trait OrcaTerminal: Send + Sync + 'static {
-    fn screen(&self, handle: &str) -> impl std::future::Future<Output = Result<String, String>> + Send;
-    fn send(&self, handle: &str, text: &str) -> impl std::future::Future<Output = Result<(), String>> + Send;
+    fn screen(&self, handle: &str) -> impl std::future::Future<Output = Result<String, LiveError>> + Send;
+    fn send(&self, handle: &str, text: &str) -> impl std::future::Future<Output = Result<(), LiveError>> + Send;
 }
 
 pub struct Cli(pub PathBuf);
 
 impl OrcaTerminal for Cli {
-    async fn screen(&self, handle: &str) -> Result<String, String> {
+    async fn screen(&self, handle: &str) -> Result<String, LiveError> {
         let r = orca::call(&self.0, &["terminal", "read", "--terminal", handle, "--screen"]).await?;
         if r.pointer("/terminal/status").and_then(Value::as_str) == Some("exited") {
-            return Err(GONE.into());
+            return Err(LiveError::Gone);
         }
         Ok(orca::screen_text(&r, SCREEN_LINES))
     }
 
-    async fn send(&self, handle: &str, text: &str) -> Result<(), String> {
+    async fn send(&self, handle: &str, text: &str) -> Result<(), LiveError> {
         let arg = format!("--text={text}");
         let r = orca::call(&self.0, &["terminal", "send", "--terminal", handle, &arg]).await?;
         if r.pointer("/send/accepted").and_then(Value::as_bool) == Some(false) {
-            return Err("Orca did not accept the keys".into());
+            return Err(LiveError::Other("Orca did not accept the keys".into()));
         }
         Ok(())
     }
@@ -74,12 +74,9 @@ pub async fn attach_to<T: OrcaTerminal>(
     mode: LiveMode,
     owner: &str,
 ) -> Result<(LiveAttach, mpsc::UnboundedReceiver<LiveEvent>), RpcError> {
-    let first = term.screen(&handle).await.map_err(|e| {
-        if e == GONE {
-            RpcError::not_found(ErrorReason::SessionNotFound, e)
-        } else {
-            RpcError::invalid_state(ErrorReason::HerdrUnavailable, e)
-        }
+    let first = term.screen(&handle).await.map_err(|e| match e {
+        LiveError::Gone => RpcError::not_found(ErrorReason::SessionNotFound, GONE),
+        LiveError::Other(e) => RpcError::invalid_state(ErrorReason::HerdrUnavailable, e),
     })?;
     live.attach_polled(session_id, mode, owner, move |cmds, out| run(term, handle, Some(first), cmds, out, POLL_EVERY))
 }
@@ -92,12 +89,8 @@ struct Poll<T> {
 impl<T: OrcaTerminal> Polled for Poll<T> {
     type Screen = String;
 
-    async fn read(&self) -> Result<String, String> {
+    async fn read(&self) -> Result<String, LiveError> {
         self.term.screen(&self.handle).await
-    }
-
-    fn gone(e: &str) -> bool {
-        e == GONE
     }
 
     async fn input(&self, mut b: Vec<u8>, cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
@@ -114,11 +107,10 @@ impl<T: OrcaTerminal> Polled for Poll<T> {
         }
         let text = keys_text(&b);
         if !text.is_empty() {
-            if let Err(e) = self.term.send(&self.handle, &text).await {
-                if e == GONE {
-                    return Flow::Stop(Some(DetachReason::Exited));
-                }
-                tracing::debug!(error = %e, "orca terminal send");
+            match self.term.send(&self.handle, &text).await {
+                Err(LiveError::Gone) => return Flow::Stop(Some(DetachReason::Exited)),
+                Err(LiveError::Other(e)) => tracing::debug!(error = %e, "orca terminal send"),
+                Ok(()) => {}
             }
         }
         if close {
@@ -159,14 +151,14 @@ mod tests {
     }
 
     impl OrcaTerminal for Fake {
-        async fn screen(&self, handle: &str) -> Result<String, String> {
+        async fn screen(&self, handle: &str) -> Result<String, LiveError> {
             assert_eq!(handle, "term_1");
             if *self.gone.lock().unwrap() {
-                return Err(GONE.into());
+                return Err(LiveError::Gone);
             }
             Ok(self.screen.lock().unwrap().clone())
         }
-        async fn send(&self, _handle: &str, text: &str) -> Result<(), String> {
+        async fn send(&self, _handle: &str, text: &str) -> Result<(), LiveError> {
             self.sent.lock().unwrap().push(text.to_string());
             self.screen.lock().unwrap().push_str(text.trim_end_matches('\r'));
             Ok(())

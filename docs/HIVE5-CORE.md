@@ -203,6 +203,12 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 | -32008 | timeout | `timeout` |
 | -32009 | forbidden path | `cwd_forbidden` |
 
+A connection may have at most 256 requests in flight; one more is answered at once with `-32004 queue_full`
+(the connection keeps being read). `terminal.input`, `session.send`, `session.interrupt` and `session.kill`
+do not count towards this limit, so input is never refused here and a stuck session can always be
+interrupted or killed. A client that does not read its responses and lets more than 32 MiB of them queue
+up is disconnected.
+
 - **Backpressure**: each connection has an outbound buffer cap (16 MiB). When a subscription
   would exceed it the daemon drops that subscription and sends
   `events.overflow {subscriptionId, lastSeq}`; the client resubscribes with `fromSeq = lastSeq`
@@ -327,7 +333,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `session.approve {sessionId, requestId, decision, message?, updatedInput?, decidedBy?}` | answer an `approval.requested` (§6.4). Twice → `already_decided` |
 | `session.ack {sessionId}` | done/error → idle |
 | `session.update {sessionId, name?, labels?}` | rename / set or remove (`null`) labels; emits `session.updated` |
-| `terminal.input {sessionId, data? \| dataBase64?, keys?}` | raw input (controller only, or anyone when nobody controls); `keys` like `Enter`, `C-c`, `Up`, `Tab`, `Esc`, `C-d`, `Backspace` |
+| `terminal.input {sessionId, data? \| dataBase64?, keys?}` | raw input (controller only, or anyone when nobody controls); `keys` like `Enter`, `C-c`, `Up`, `Tab`, `Esc`, `C-d`, `Backspace`; input waits until the terminal takes it and is never dropped; when 1024 inputs or more than 8 MiB of input are pending (one larger input alone is accepted) the terminal is marked overrun and that input and every later one answer `-32004 queue_full` until a client takes control with `session.attach {mode: "control"}` (an observer attaching does not clear it), so nothing typed after a refused input is delivered |
 | `terminal.resize {sessionId, cols, rows}` | resize the PTY (controller) |
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |

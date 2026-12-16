@@ -111,9 +111,9 @@ impl Mapper {
             return out;
         }
         match kind {
-            "stream_event" => self.stream(m.get("event"), &mut out),
+            "stream_event" => Self::stream(m.get("event"), &mut out),
             "assistant" => self.assistant(m, &mut out),
-            "user" => self.user(m.get("message"), &mut out),
+            "user" => Self::user(m.get("message"), &mut out),
             "result" => self.result(m, &mut out),
             "rate_limit_event" => {
                 if let Some(info) = m.get("rate_limit_info").and_then(Value::as_object) {
@@ -127,7 +127,7 @@ impl Mapper {
         out
     }
 
-    fn stream(&mut self, event: Option<&Value>, out: &mut Mapped) {
+    fn stream(event: Option<&Value>, out: &mut Mapped) {
         let Some(e) = event.and_then(Value::as_object) else { return };
         if e.get("type").and_then(Value::as_str) != Some("content_block_delta") {
             return;
@@ -170,7 +170,7 @@ impl Mapper {
         }
         let text = texts.join("");
         if let Some(err) = m.get("error").and_then(Value::as_str).filter(|e| *e != "unknown") {
-            let msg = assistant_error(err).map(str::to_string).unwrap_or_else(|| if text.is_empty() { format!("Claude error: {err}") } else { text.clone() });
+            let msg = assistant_error(err).map_or_else(|| if text.is_empty() { format!("Claude error: {err}") } else { text.clone() }, str::to_string);
             self.last_error = Some(msg.clone());
             self.error_emitted = true;
             out.events.extend(rest);
@@ -183,7 +183,7 @@ impl Mapper {
         out.events.extend(rest);
     }
 
-    fn user(&mut self, inner: Option<&Value>, out: &mut Mapped) {
+    fn user(inner: Option<&Value>, out: &mut Mapped) {
         let Some(content) = inner.and_then(|i| i.get("content")).and_then(Value::as_array) else { return };
         for block in content.iter().filter_map(Value::as_object) {
             if block.get("type").and_then(Value::as_str) != Some("tool_result") {
@@ -275,7 +275,7 @@ impl Mapper {
         let next = ProviderLimitWindow {
             id: wid.to_string(),
             label: label.to_string(),
-            used_percent: used.or(if status == Some("rejected") { Some(100.0) } else { current.as_ref().and_then(|c| c.used_percent) }),
+            used_percent: used.or_else(|| if status == Some("rejected") { Some(100.0) } else { current.as_ref().and_then(|c| c.used_percent) }),
             resets_at: resets.or_else(|| current.as_ref().and_then(|c| c.resets_at.clone())),
         };
         if current.as_ref() == Some(&next) {

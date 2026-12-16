@@ -42,12 +42,12 @@ pub fn remote_script(dir: Option<&str>) -> String {
     format!(
         "set -eu
 umask 077
-say() {{ printf '{marker}%s{nl}' \"$1\"; }}
+say() {{ printf '{MARKER}%s{NEWLINE_ESCAPE}' \"$1\"; }}
 if [ \"$(id -u)\" = 0 ]; then S=''
 elif ! command -v docker >/dev/null 2>&1 || docker info >/dev/null 2>&1; then S=''
 else
-  command -v sudo >/dev/null 2>&1 || {{ say error:sudoMissing; exit {nosudo}; }}
-  sudo -n true 2>/dev/null || {{ say error:sudoPasswordRequired; exit {sudo}; }}
+  command -v sudo >/dev/null 2>&1 || {{ say error:sudoMissing; exit {EXIT_SUDO_MISSING}; }}
+  sudo -n true 2>/dev/null || {{ say error:sudoPasswordRequired; exit {EXIT_SUDO_PASSWORD}; }}
   S='sudo -n'
 fi
 d=$(mktemp -d)
@@ -55,10 +55,6 @@ trap 'rm -rf \"$d\"' EXIT
 cat >\"$d/server.sh\"
 $S sh \"$d/server.sh\" --print-setup-token{dir_arg}
 ",
-        marker = MARKER,
-        nl = NEWLINE_ESCAPE,
-        nosudo = EXIT_SUDO_MISSING,
-        sudo = EXIT_SUDO_PASSWORD,
     )
 }
 
@@ -286,7 +282,7 @@ mod tests {
         match (expect.split_once(':'), result) {
             (Some(("sha256", want)), Ok(token)) => {
                 assert!(valid_setup_token(&token));
-                let got: String = sha2::Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+                let got: String = crate::local_server::hex_lower(&sha2::Sha256::digest(token.as_bytes()));
                 assert_eq!(got, want, "the token read over ssh is the server's");
             }
             (Some(("error", want)), Err(CommandError::Vps { code, message })) => {

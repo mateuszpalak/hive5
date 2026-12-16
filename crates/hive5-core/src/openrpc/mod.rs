@@ -21,8 +21,16 @@ fn s(t: &str) -> Value {
     json!({"type": t})
 }
 
+fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    let mut m = Map::new();
+    for (k, v) in fields {
+        m.insert(k.to_string(), v);
+    }
+    Value::Object(m)
+}
+
 fn nullable(v: Value) -> Value {
-    json!({"oneOf": [v, {"type": "null"}]})
+    object([("oneOf", Value::Array(vec![v, s("null")]))])
 }
 
 fn obj(props: &[(&str, Value)], required: &[&str]) -> Value {
@@ -42,19 +50,19 @@ fn enum_of(values: &[&str]) -> Value {
 }
 
 fn param(name: &str, schema: Value, required: bool) -> Value {
-    json!({"name": name, "schema": schema, "required": required})
+    object([("name", Value::from(name)), ("schema", schema), ("required", Value::from(required))])
 }
 
 fn method(name: &str, summary: &str, params: Vec<Value>, result: Value, errors: &[&str]) -> Value {
     let errs: Vec<Value> = errors.iter().map(|e| json!({"$ref": format!("#/components/errors/{e}")})).collect();
-    json!({
-        "name": name,
-        "summary": summary,
-        "paramStructure": "by-name",
-        "params": params,
-        "result": {"name": "result", "schema": result},
-        "errors": errs,
-    })
+    object([
+        ("name", Value::from(name)),
+        ("summary", Value::from(summary)),
+        ("paramStructure", Value::from("by-name")),
+        ("params", Value::Array(params)),
+        ("result", object([("name", Value::from("result")), ("schema", result)])),
+        ("errors", Value::Array(errs)),
+    ])
 }
 
 fn sid() -> Value {

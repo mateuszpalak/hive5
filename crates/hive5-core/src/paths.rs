@@ -10,7 +10,7 @@ pub struct PathEnv {
 impl PathEnv {
     pub fn from_process() -> Self {
         let vars: HashMap<String, String> = std::env::vars().collect();
-        let home = vars.get("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+        let home = vars.get("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
         Self { vars, home }
     }
 
@@ -27,10 +27,10 @@ pub fn default_state_dir(env: &PathEnv) -> PathBuf {
         return env.home.join("Library/Application Support/hive5-core");
     }
     if cfg!(windows) {
-        let base = env.get("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| env.home.join("AppData\\Local"));
+        let base = env.get("LOCALAPPDATA").map_or_else(|| env.home.join("AppData\\Local"), PathBuf::from);
         return base.join("hive5-core");
     }
-    let base = env.get("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| env.home.join(".local/state"));
+    let base = env.get("XDG_STATE_HOME").map_or_else(|| env.home.join(".local/state"), PathBuf::from);
     base.join("hive5-core")
 }
 
@@ -63,8 +63,8 @@ impl Paths {
     }
 
     pub fn resolve_with(env: &PathEnv, state: Option<&Path>, socket: Option<&Path>) -> Self {
-        let state_dir = state.map(Path::to_path_buf).unwrap_or_else(|| default_state_dir(env));
-        let socket = socket.map(Path::to_path_buf).unwrap_or_else(|| default_socket(env, &state_dir, state.is_some()));
+        let state_dir = state.map_or_else(|| default_state_dir(env), Path::to_path_buf);
+        let socket = socket.map_or_else(|| default_socket(env, &state_dir, state.is_some()), Path::to_path_buf);
         Self { state: state_dir, socket }
     }
 

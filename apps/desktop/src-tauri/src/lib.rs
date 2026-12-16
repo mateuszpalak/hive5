@@ -118,7 +118,7 @@ pub fn run() {
         .run(|app, event| {
             #[cfg(desktop)]
             {
-                if let tauri::RunEvent::Exit = event {
+                if matches!(event, tauri::RunEvent::Exit) {
                     tauri::async_runtime::block_on(core::on_app_exit(app));
                 }
             }

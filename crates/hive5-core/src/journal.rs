@@ -31,6 +31,26 @@ struct Segment {
     path: PathBuf,
 }
 
+const SYNC_EVERY: u32 = 100;
+
+pub struct SyncJob {
+    file: Option<File>,
+    seq: u64,
+    seq_path: PathBuf,
+}
+
+impl SyncJob {
+    pub fn run(self, written: &mut u64) -> io::Result<()> {
+        if let Some(f) = &self.file {
+            f.sync_data()?;
+        }
+        let seq = self.seq.max(*written);
+        store::write_atomic(&self.seq_path, format!("{seq}\n").as_bytes(), 0o600)?;
+        *written = seq;
+        Ok(())
+    }
+}
+
 pub struct Journal {
     dir: PathBuf,
     opts: JournalOptions,
@@ -114,10 +134,7 @@ impl Journal {
         while self.cache.len() > self.opts.cache_size {
             self.cache.pop_front();
         }
-        self.unsynced += 1;
-        if self.unsynced >= 100 {
-            self.sync()?;
-        }
+        self.unsynced = self.unsynced.saturating_add(1);
         Ok(event)
     }
 
@@ -141,10 +158,8 @@ impl Journal {
             let next_first = self.segments[1].first;
             let remaining = (self.seq + 1).saturating_sub(next_first);
             let too_many = remaining >= self.opts.max_events;
-            let too_old = fs::metadata(&self.segments[0].path)
-                .and_then(|m| m.modified())
-                .map(|t| now.duration_since(t).unwrap_or_default() > self.opts.max_age)
-                .unwrap_or(false);
+            let too_old =
+                fs::metadata(&self.segments[0].path).and_then(|m| m.modified()).is_ok_and(|t| now.duration_since(t).unwrap_or_default() > self.opts.max_age);
             if !(too_many || too_old) {
                 break;
             }
@@ -163,6 +178,15 @@ impl Journal {
 
     fn write_seq(&self) -> io::Result<()> {
         store::write_atomic(&self.dir.join("seq"), format!("{}\n", self.seq).as_bytes(), 0o600)
+    }
+
+    pub fn sync_due(&self) -> bool {
+        self.unsynced >= SYNC_EVERY
+    }
+
+    pub fn take_sync(&mut self) -> SyncJob {
+        self.unsynced = 0;
+        SyncJob { file: self.writer.as_ref().and_then(|w| w.try_clone().ok()), seq: self.seq, seq_path: self.dir.join("seq") }
     }
 
     pub fn sync(&mut self) -> io::Result<()> {
@@ -188,7 +212,7 @@ impl Journal {
         }
         let mut out = Vec::new();
         for (i, seg) in self.segments.iter().enumerate() {
-            let next_first = self.segments.get(i + 1).map(|s| s.first).unwrap_or(u64::MAX);
+            let next_first = self.segments.get(i + 1).map_or(u64::MAX, |s| s.first);
             if next_first <= from_seq + 1 {
                 continue;
             }

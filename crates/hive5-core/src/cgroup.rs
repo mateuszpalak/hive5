@@ -42,7 +42,7 @@ impl CgroupMode {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CgroupConfig {
     pub mode: CgroupMode,
@@ -59,7 +59,7 @@ pub struct Host {
 
 impl Host {
     pub fn detect() -> Self {
-        let cpus = std::thread::available_parallelism().map(|n| n.get() as u64).unwrap_or(1);
+        let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
         Self { memory_bytes: physical_memory(), cpus }
     }
 }
@@ -68,10 +68,9 @@ impl Host {
 fn physical_memory() -> u64 {
     // SAFETY: sysconf has no preconditions.
     let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
-    if pages > 0 && size > 0 {
-        (pages as u64).saturating_mul(size as u64)
-    } else {
-        0
+    match (u64::try_from(pages), u64::try_from(size)) {
+        (Ok(pages), Ok(size)) if pages > 0 && size > 0 => pages.saturating_mul(size),
+        _ => 0,
     }
 }
 
@@ -118,7 +117,7 @@ pub fn effective_limits(cfg: &CgroupConfig, req: Option<&IsolationLimits>, host:
 }
 
 pub fn memory_max(limits: &CgroupLimits) -> String {
-    limits.memory_bytes.map(|b| b.to_string()).unwrap_or_else(|| "max".into())
+    limits.memory_bytes.map_or_else(|| "max".into(), |b| b.to_string())
 }
 
 pub fn cpu_max(limits: &CgroupLimits) -> String {
@@ -129,7 +128,7 @@ pub fn cpu_max(limits: &CgroupLimits) -> String {
 }
 
 pub fn pids_max(limits: &CgroupLimits) -> String {
-    limits.max_processes.map(|n| n.to_string()).unwrap_or_else(|| "max".into())
+    limits.max_processes.map_or_else(|| "max".into(), |n| n.to_string())
 }
 
 pub fn scope_properties(limits: &CgroupLimits) -> Vec<String> {
@@ -264,7 +263,7 @@ impl Cgroups {
             return;
         }
         match &self.backend {
-            Backend::Unavailable => {}
+            Backend::Unavailable | Backend::SystemdScope { systemctl: None, .. } => {}
             Backend::Delegated { base } => {
                 let dir = session_cgroup(base, session_id);
                 if !dir.exists() {
@@ -287,7 +286,6 @@ impl Cgroups {
                     });
                 }
             }
-            Backend::SystemdScope { systemctl: None, .. } => {}
         }
     }
 
@@ -500,13 +498,13 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     if nix::unistd::geteuid().is_root() {
         return Err("systemd-run --user is not used by a root daemon".into());
     }
-    let path = env.get("PATH").map(String::as_str).unwrap_or("/usr/bin:/bin");
+    let path = env.get("PATH").map_or("/usr/bin:/bin", String::as_str);
     let find = |p: &str| crate::isolation::resolve_program(p, Some(path));
     let systemd_run = find("systemd-run").ok_or("systemd-run is not installed")?;
     let env_bin = find("env").ok_or("env is not installed")?;
     let cat = find("cat").ok_or("cat is not installed")?;
     let uid = nix::unistd::geteuid().as_raw();
-    let bus_env = user_bus_env(env, uid, |p| p.exists())
+    let bus_env = user_bus_env(env, uid, std::path::Path::exists)
         .ok_or_else(|| format!("no user session bus (XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS not set and no /run/user/{uid}/bus)"))?;
     let mut cmd = std::process::Command::new(&systemd_run);
     cmd.args(["--user", "--scope", "--quiet", "--collect", "-p", "TasksMax=64", "--"])
@@ -518,7 +516,7 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     let out = run_with_timeout(cmd, Duration::from_secs(5)).ok_or("systemd-run --user --scope does not work here")?;
     let rel = parse_proc_cgroup(&out).ok_or("systemd-run --user --scope does not report a cgroup")?;
     let parent = Path::new(CGROUP_ROOT).join(rel.trim_start_matches('/'));
-    let parent = parent.parent().unwrap_or(Path::new(CGROUP_ROOT));
+    let parent = parent.parent().unwrap_or_else(|| Path::new(CGROUP_ROOT));
     let controllers = usable(&std::fs::read_to_string(parent.join("cgroup.controllers")).unwrap_or_default());
     if controllers.is_empty() {
         return Err("the user manager does not delegate the cpu, memory or pids controller".into());
@@ -568,7 +566,7 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<String> {
-        CONTROLLERS.iter().map(|c| c.to_string()).collect()
+        CONTROLLERS.iter().map(std::string::ToString::to_string).collect()
     }
 
     const HOST: Host = Host { memory_bytes: 16 * 1024 * MIB, cpus: 8 };

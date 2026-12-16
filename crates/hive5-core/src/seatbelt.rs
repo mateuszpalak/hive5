@@ -247,7 +247,7 @@ mod tests {
     }
 
     fn param<'a>(params: &'a [(String, String)], k: &str) -> &'a str {
-        params.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str()).unwrap_or_else(|| panic!("no param {k}: {params:?}"))
+        params.iter().find(|(key, _)| key == k).map_or_else(|| panic!("no param {k}: {params:?}"), |(_, v)| v.as_str())
     }
 
     #[test]

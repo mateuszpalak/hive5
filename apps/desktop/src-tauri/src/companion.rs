@@ -101,9 +101,14 @@ fn areas<R: Runtime>(app: &AppHandle<R>) -> Vec<Area> {
         .collect()
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "the value is rounded and clamped to the i32 range first")]
+fn physical_px(logical: f64) -> i32 {
+    logical.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
 fn position_window<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, saved: Option<SavedPosition>) {
     let scale = window.scale_factor().unwrap_or(1.0);
-    let side = (settings(app).size.logical_px() * scale).round() as i32;
+    let side = physical_px(settings(app).size.logical_px() * scale);
     if let Some(p) = place(saved, &areas(app), side) {
         let _ = window.set_position(PhysicalPosition::new(p.x, p.y));
     }
@@ -234,7 +239,7 @@ pub fn toggle_guide_chat(app: &AppHandle) -> CommandResult<()> {
     chat.show().map_err(io)?;
     let pet = app.get_webview_window(COMPANION_WINDOW).as_ref().and_then(window_area);
     let scale = chat.scale_factor().unwrap_or(1.0);
-    let wanted = ((GUIDE_CHAT_SIZE.0 * scale).round() as i32, (GUIDE_CHAT_SIZE.1 * scale).round() as i32);
+    let wanted = (physical_px(GUIDE_CHAT_SIZE.0 * scale), physical_px(GUIDE_CHAT_SIZE.1 * scale));
     let size = Some(window_area(&chat).map_or(wanted, |a| (a.width.max(wanted.0), a.height.max(wanted.1))));
     if let Some(p) = pet.zip(size).and_then(|(pet, size)| beside(pet, size, &areas(app))) {
         let _ = chat.set_position(PhysicalPosition::new(p.x, p.y));

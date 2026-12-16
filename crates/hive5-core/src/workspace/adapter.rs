@@ -187,7 +187,7 @@ pub(crate) async fn read_bounded(mut stdout: ChildStdout, tool: &str, max: usize
 
 pub(crate) async fn wait_next(tick: Duration, wake: &mut watch::Receiver<u64>, stop: &mut watch::Receiver<bool>) -> bool {
     tokio::select! {
-        _ = tokio::time::sleep(tick) => true,
+        () = tokio::time::sleep(tick) => true,
         _ = wake.changed() => true,
         _ = stop.changed() => !*stop.borrow(),
     }
@@ -236,12 +236,31 @@ impl Screen for String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveError {
+    Gone,
+    Other(String),
+}
+
+impl LiveError {
+    pub fn into_message(self, gone: &str) -> String {
+        match self {
+            Self::Gone => gone.to_string(),
+            Self::Other(e) => e,
+        }
+    }
+}
+
+impl From<String> for LiveError {
+    fn from(e: String) -> Self {
+        Self::Other(e)
+    }
+}
+
 pub(crate) trait Polled: Send {
     type Screen: Screen;
 
-    fn read(&self) -> impl Future<Output = Result<Self::Screen, String>> + Send;
-
-    fn gone(e: &str) -> bool;
+    fn read(&self) -> impl Future<Output = Result<Self::Screen, LiveError>> + Send;
 
     fn input(&self, bytes: Vec<u8>, cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> impl Future<Output = Flow> + Send;
 }
@@ -287,8 +306,8 @@ pub(crate) async fn poll_loop<P: Polled>(
                         last = Some(now);
                     }
                 }
-                Err(e) if P::gone(&e) => return Some(DetachReason::Exited),
-                Err(_) => {
+                Err(LiveError::Gone) => return Some(DetachReason::Exited),
+                Err(LiveError::Other(_)) => {
                     failures += 1;
                     if failures >= max_failures {
                         return Some(DetachReason::Lost);

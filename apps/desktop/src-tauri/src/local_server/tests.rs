@@ -47,7 +47,7 @@ fn status_from_containers() {
 
     let booting = [pg.clone(), entry("hive-server", "running", "starting", 0)];
     assert_eq!(compute_status(&booting, 3001, false), LocalServerStatus::Starting { url: url.clone(), port: 3001 });
-    assert_eq!(compute_status(&[], 3001, true), LocalServerStatus::Starting { url: url.clone(), port: 3001 });
+    assert_eq!(compute_status(&[], 3001, true), LocalServerStatus::Starting { url, port: 3001 });
 
     assert_eq!(compute_status(&[], 3001, false), LocalServerStatus::Stopped { port: 3001 });
     let stopped = [entry("hive-postgres", "exited", "", 0), entry("hive-server", "exited", "", 137)];
