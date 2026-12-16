@@ -362,20 +362,10 @@ export class ReviewGit {
     await this.#in(mirror, ['push', input.target.url, `${input.sha}:refs/heads/${input.branch}`], { env });
   }
 
-  async push(cwd: string, branch: string): Promise<void> {
+  async pushFromDevice(cwd: string, input: { branch: string; sha: string; githubRepo: string }): Promise<void> {
     const dev = this.#onDevice(cwd);
     if (!dev) throw new ReviewGitError('git-failed', 'A server workspace is pushed with pushTo and the repository URL Hive5 stores');
-    await dev.ask({ op: 'push', branch });
-  }
-
-  async originUrl(cwd: string): Promise<string | null> {
-    const dev = this.#onDevice(cwd);
-    if (dev)
-      return dev.ask({ op: 'origin' }).then(
-        (r) => r.url ?? null,
-        () => null,
-      );
-    return null;
+    await dev.ask({ op: 'push', branch: input.branch, sha: input.sha, githubRepo: input.githubRepo });
   }
 }
 

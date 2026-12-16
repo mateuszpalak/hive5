@@ -590,8 +590,13 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   runner) plus `context.review` and `context.resumeRunId`: `#resumeSession` resumes that run's
   provider session when it ran on the same account. A revision without changes hands the review
   back (`pending`). `merge` needs the accepted latest version, no active run in the worktree and
-  an unchanged tree: it commits the accepted tree on the task branch, resets the index, and pushes
-  the branch when it has an `origin` (`pullRequestUrl` = GitHub's "new pull request" page).
+  an unchanged tree, the review branch checked out and a history that still starts at the review: it commits the accepted tree on the task branch, resets the index, and pushes
+  the branch (`review-push.ts`, `pushAccepted`; `pullRequestUrl` = GitHub's "new pull request" page). A server
+  worktree pushes the review branch from the server-owned review git dir to the URL stored for its repository
+  (never the workspace `origin`; path repositories are not pushed); a device is asked to push the accepted `sha` to the GitHub
+  repository of the run's repository record (or the project's / the GitHub integration's), never to
+  a remote read from the device's repository (PLQ-747); without a GitHub repository the merge says
+  to push the branch by hand.
 - **Reads**: `GET /runs/:runId/review`, `GET /reviews/by-runs?ids=` (chat cards, ≤ 50 runs),
   `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=` (computed on demand with
   `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
