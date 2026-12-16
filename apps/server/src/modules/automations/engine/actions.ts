@@ -1,4 +1,4 @@
-import type { Actor, ChatService, CreateTaskInput, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
+import { isHttpUrl, type Actor, type ChatService, type CreateTaskInput, type Id, type Json, type JsonObject, type Task, type TaskSourceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { actionProvenance } from '../provenance.ts';
 import { getPath, renderDeep, renderTemplate } from '../template.ts';
@@ -157,6 +157,7 @@ const createTask: ActionHandler<'create_task'> = async ({ ctx }, automation, run
   const description = action.description ? renderTemplate(action.description, vars) : '';
   const assignee = action.assignee ? await resolveAssignee(ctx, automation.orgId, action.assignee, vars) : null;
   const external = (vars['payload'] as JsonObject | undefined)?.['external'] as { kind?: string; id?: string; url?: string } | undefined;
+  const externalUrl = typeof external?.url === 'string' && isHttpUrl(external.url) ? external.url : null;
   const sourceKind = (['sentry', 'github', 'linear'].includes(external?.kind ?? '') ? external!.kind : 'hive') as TaskSourceKind;
   const taskKey = action.dedupeKey ? renderTemplate(action.dedupeKey, vars).trim().slice(0, 500) : '';
   const repoId = await repoOf(ctx, automation.orgId, projectId, vars);
@@ -169,9 +170,9 @@ const createTask: ActionHandler<'create_task'> = async ({ ctx }, automation, run
     ...(action.priority ? { priority: action.priority } : {}),
     ...(assignee ? { assignee } : {}),
     ...(action.labels?.length ? { labels: action.labels.map((l) => renderTemplate(l, vars)).filter(Boolean) } : {}),
-    source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(external?.url ? { url: external.url } : {}) },
+    source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(externalUrl ? { url: externalUrl } : {}) },
     context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
-    ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Source' }] } : {}),
+    ...(externalUrl ? { links: [{ kind: 'url', url: externalUrl, title: external?.kind === 'sentry' ? 'Sentry' : external?.kind === 'github' ? 'GitHub' : 'Source' }] } : {}),
     ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: actionProvenance(automation.id, run) } : {}),
   };
   let task: Task;
