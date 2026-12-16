@@ -83,7 +83,9 @@ fn mapped_path(
 
 impl Runner {
     pub(super) fn abandon(&mut self, run_id: &str) {
-        self.registry.forget_failed_start(run_id);
+        if self.registry.forget_failed_start(run_id) && self.runs.runs.contains_key(run_id) {
+            self.cleanup_run(run_id, None, false);
+        }
         if let Some(r) = self.runs.runs.remove(run_id) {
             let stone = Tombstone { run_id: run_id.to_string(), key: r.idempotency_key.clone(), private: r.private, project_path: r.project_path.clone() };
             if self.registry.abandon_start(run_id, r.clone()) {
@@ -251,12 +253,10 @@ impl Runner {
     }
 
     pub(super) fn kill_in_background(&self, sid: String, private: bool, path: Option<&str>) {
-        let Some(guard) = self.registry.begin_kill(&sid) else { return };
-        let d = self.d.clone();
+        let (d, registry) = (self.d.clone(), self.registry.clone());
         let busy = self.registry.hold_path(path);
         tokio::spawn(async move {
-            let _ = d.kill(&sid, crate::signal::StopSignal::Term, private).await;
-            drop(guard);
+            registry.stop_session(&d, &sid, private).await;
             drop(busy);
         });
     }
@@ -419,11 +419,12 @@ async fn finish_orphan_start(d: &Arc<Daemon>, registry: &Arc<RunRegistry>, done:
     }
     if let Ok((sid, _)) = done.result {
         tracing::info!(run = %done.run_id, "runner: a run abandoned while it started finished starting after its runner stopped; stopping its session");
-        if let Some(_guard) = registry.begin_kill(&sid) {
-            let _ = d.kill(&sid, crate::signal::StopSignal::Term, entry.private).await;
-        }
+        registry.stop_session(d, &sid, entry.private).await;
     }
     let state = entry.state.unwrap_or_default();
+    if let Some(scratch) = state.scratch.clone().filter(|_| entry.private) {
+        registry.hand_over_scratch(&done.run_id, scratch);
+    }
     let downloads = d.paths.downloads().join(sanitize_name(&done.run_id));
     clean_run_files(&downloads, state.worktree.zip(state.project_path), None, &done.run_id).await;
     drop(hold);

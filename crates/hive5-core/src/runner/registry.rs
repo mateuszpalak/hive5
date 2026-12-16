@@ -1,6 +1,9 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use tokio::sync::watch;
+
+use crate::daemon::Daemon;
 use crate::runner::outbox::RunState;
 
 const TOMBSTONES: usize = 1024;
@@ -28,7 +31,19 @@ struct Inner {
     stopping: HashMap<u64, String>,
     next_token: u64,
     failed: HashMap<String, (String, String)>,
-    killing: HashSet<String>,
+    killing: HashMap<String, Killing>,
+    orphan_scratch: Vec<(String, String)>,
+}
+
+struct Killing {
+    remove: bool,
+    upgraded: bool,
+    done: watch::Receiver<bool>,
+}
+
+enum KillTicket {
+    Holder(KillGuard),
+    Waiter(watch::Receiver<bool>),
 }
 
 impl Inner {
@@ -105,8 +120,16 @@ impl RunRegistry {
         self.lock().failed.insert(run_id.to_string(), (code.to_string(), message.to_string()));
     }
 
-    pub fn forget_failed_start(&self, run_id: &str) {
-        self.lock().failed.remove(run_id);
+    pub fn forget_failed_start(&self, run_id: &str) -> bool {
+        self.lock().failed.remove(run_id).is_some()
+    }
+
+    pub fn hand_over_scratch(&self, run_id: &str, scratch: String) {
+        self.lock().orphan_scratch.push((run_id.to_string(), scratch));
+    }
+
+    pub fn take_orphan_scratch(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.lock().orphan_scratch)
     }
 
     pub fn take_failed_starts(&self, mut known: impl FnMut(&str) -> bool) -> Vec<(String, String, String)> {
@@ -114,8 +137,38 @@ impl RunRegistry {
         all.into_iter().filter(|(id, _)| known(id)).map(|(id, (code, message))| (id, code, message)).collect()
     }
 
-    pub fn begin_kill(self: &Arc<Self>, session_id: &str) -> Option<KillGuard> {
-        self.lock().killing.insert(session_id.to_string()).then(|| KillGuard { registry: self.clone(), session_id: session_id.to_string() })
+    fn begin_kill(self: &Arc<Self>, session_id: &str, remove: bool) -> KillTicket {
+        let mut g = self.lock();
+        if let Some(k) = g.killing.get_mut(session_id) {
+            if remove && !k.remove {
+                k.remove = true;
+                k.upgraded = true;
+            }
+            return KillTicket::Waiter(k.done.clone());
+        }
+        let (done_tx, done) = watch::channel(false);
+        g.killing.insert(session_id.to_string(), Killing { remove, upgraded: false, done });
+        drop(g);
+        KillTicket::Holder(KillGuard { registry: self.clone(), session_id: session_id.to_string(), done: done_tx })
+    }
+
+    fn take_upgrade(&self, session_id: &str) -> bool {
+        self.lock().killing.get_mut(session_id).is_some_and(|k| std::mem::take(&mut k.upgraded))
+    }
+
+    pub async fn stop_session(self: &Arc<Self>, d: &Daemon, session_id: &str, remove: bool) {
+        match self.begin_kill(session_id, remove) {
+            KillTicket::Holder(guard) => {
+                let _ = d.kill(session_id, crate::signal::StopSignal::Term, remove).await;
+                if self.take_upgrade(session_id) {
+                    let _ = d.kill(session_id, crate::signal::StopSignal::Term, true).await;
+                }
+                drop(guard);
+            }
+            KillTicket::Waiter(mut done) => {
+                let _ = done.wait_for(|finished| *finished).await;
+            }
+        }
     }
 
     pub fn hold_path(self: &Arc<Self>, path: Option<&str>) -> Option<PathGuard> {
@@ -135,14 +188,16 @@ impl Drop for PathGuard {
     }
 }
 
-pub struct KillGuard {
+struct KillGuard {
     registry: Arc<RunRegistry>,
     session_id: String,
+    done: watch::Sender<bool>,
 }
 
 impl Drop for KillGuard {
     fn drop(&mut self) {
         self.registry.lock().killing.remove(&self.session_id);
+        self.done.send_replace(true);
     }
 }
 
@@ -172,10 +227,14 @@ mod tests {
         assert!(r.path_busy("/p"), "the folder stays busy after the start is finished");
         drop(hold);
         assert!(!r.path_busy("/p"));
-        let kill = r.begin_kill("s1");
-        assert!(kill.is_some() && r.begin_kill("s1").is_none(), "one kill per session at a time");
+        let KillTicket::Holder(kill) = r.begin_kill("s1", false) else { panic!("the first kill holds") };
+        let KillTicket::Waiter(mut waiting) = r.begin_kill("s1", true) else { panic!("a second kill waits") };
+        assert!(r.take_upgrade("s1"), "a waiting request that removes upgrades the running kill");
+        assert!(!r.take_upgrade("s1"));
+        assert!(!*waiting.borrow_and_update());
         drop(kill);
-        assert!(r.begin_kill("s1").is_some());
+        assert!(*waiting.borrow_and_update(), "the waiter learns that the kill is done");
+        assert!(matches!(r.begin_kill("s1", false), KillTicket::Holder(_)));
     }
 
     #[test]
