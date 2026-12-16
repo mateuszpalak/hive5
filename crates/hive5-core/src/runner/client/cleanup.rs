@@ -37,11 +37,11 @@ impl Runner {
         }
         let kill = if remove_session { session } else { kill_session };
         let busy = kill.as_ref().and_then(|_| self.registry.hold_path(state.project_path.as_deref()));
-        let guard = kill.as_ref().and_then(|sid| self.registry.begin_kill(sid));
+        let registry = self.registry.clone();
         let run_id = run_id.to_string();
         tokio::spawn(async move {
-            if let (Some(sid), Some(_guard)) = (kill, guard) {
-                let _ = d.kill(&sid, crate::signal::StopSignal::Term, remove_session).await;
+            if let Some(sid) = kill {
+                registry.stop_session(&d, &sid, remove_session).await;
             }
             drop(busy);
             clean_run_files(&downloads, worktree, scratch, &run_id).await;
@@ -95,6 +95,13 @@ impl Runner {
     }
 
     pub(super) fn sweep_kept(&mut self) {
+        for (run_id, dir) in self.registry.take_orphan_scratch() {
+            if let Some(trash) = self.scratch_to_remove(&run_id, Some(&dir)) {
+                tokio::spawn(async move {
+                    let _ = tokio::fs::remove_dir_all(&trash).await;
+                });
+            }
+        }
         self.finish_failed_starts();
         let now = now_ms();
         let due: Vec<String> = self.runs.kept.iter().filter(|(_, k)| k.until_ms <= now).map(|(id, _)| id.clone()).collect();
