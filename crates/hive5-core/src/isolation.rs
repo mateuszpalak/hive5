@@ -293,14 +293,21 @@ pub fn uid_can_reach(_path: &Path, _uid: u32, _gid: u32, _write: bool) -> bool {
     true
 }
 
-pub fn recheck_binds(state: &Path, binds: &[PathBuf], pinned_exact: &[PathBuf], session_user: Option<(u32, u32)>) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
+pub fn recheck_binds(
+    state: &Path,
+    binds: &[PathBuf],
+    pinned_exact: &[PathBuf],
+    session_user: Option<(u32, u32)>,
+    own_home: Option<&Path>,
+) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
     let mut out = Vec::new();
     for bind in binds {
-        if inside_state_at_all(bind, state) || !bind.exists() {
+        if !bind.exists() {
             continue;
         }
         let canon = std::fs::canonicalize(bind).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("{}: {e}", bind.display())))?;
-        if pinned_exact.contains(bind) && canon != *bind {
+        let in_own_home = own_home.is_some_and(|h| bind.starts_with(h));
+        if (pinned_exact.contains(bind) || in_own_home) && canon != *bind {
             return Err(RpcError::spawn_failed(
                 ErrorReason::SpawnError,
                 format!(
@@ -309,7 +316,15 @@ pub fn recheck_binds(state: &Path, binds: &[PathBuf], pinned_exact: &[PathBuf], 
                 ),
             ));
         }
-        refuse_state_path(&canon, state, "config folder").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+        if !in_own_home {
+            refuse_state_path(&canon, state, "config folder").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+        }
+        if !in_own_home && (inside_state_at_all(bind, state) || inside_state_at_all(&canon, state)) {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::SpawnError,
+                format!("The config folder {} lies inside the Hive5 Core state directory and cannot be given to a session", bind.display()),
+            ));
+        }
         if let Some((uid, gid)) = session_user {
             if !uid_can_reach(&canon, uid, gid, false) {
                 return Err(RpcError::spawn_failed(
@@ -1761,15 +1776,46 @@ mod tests {
         for d in [&state, &config, &ws] {
             std::fs::create_dir_all(d).unwrap();
         }
-        assert_eq!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config), None).unwrap().len(), 1);
+        assert_eq!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config), None, None).unwrap().len(), 1);
         std::fs::remove_dir(&config).unwrap();
         std::os::unix::fs::symlink(&state, &config).unwrap();
-        assert!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config), None).is_err(), "a swapped config folder is refused");
-        assert!(recheck_binds(&state, std::slice::from_ref(&config), &[], None).is_err(), "a default config link into the state dir is refused");
+        assert!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config), None, None).is_err(), "a swapped config folder is refused");
+        assert!(recheck_binds(&state, std::slice::from_ref(&config), &[], None, None).is_err(), "a default config link into the state dir is refused");
         let plan = Plan { writable: vec![root.join("ws")], ..Default::default() };
         let shrunk = vec![ws.join("only-this")];
         std::fs::create_dir_all(&shrunk[0]).unwrap();
         assert!(recheck_session_paths(&shrunk, &state, &shrunk[0], &plan).is_err(), "a writable path outside the current roots is refused");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_folders_inside_the_state_dir_are_bound_only_from_the_own_home() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let state = root.join("state");
+        let scratch_cfg = state.join("scratch/a1/cfg");
+        let home = state.join("homes/1234");
+        let home_cfg = home.join(".claude");
+        let elsewhere = root.join("elsewhere");
+        for d in [&scratch_cfg, &home_cfg, &elsewhere] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let e = recheck_binds(&state, std::slice::from_ref(&scratch_cfg), std::slice::from_ref(&scratch_cfg), None, None).unwrap_err();
+        assert!(e.message.contains("inside the Hive5 Core state directory"), "{}", e.message);
+        assert!(recheck_binds(&state, std::slice::from_ref(&scratch_cfg), &[], None, Some(&home)).is_err(), "a default bind under scratch is refused too");
+        std::fs::remove_dir(&scratch_cfg).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &scratch_cfg).unwrap();
+        assert!(
+            recheck_binds(&state, std::slice::from_ref(&scratch_cfg), std::slice::from_ref(&scratch_cfg), None, None).is_err(),
+            "a config folder under scratch swapped for a link is refused"
+        );
+        assert!(recheck_binds(&state, std::slice::from_ref(&scratch_cfg), &[], None, None).is_err());
+        assert_eq!(recheck_binds(&state, std::slice::from_ref(&home_cfg), &[], None, Some(&home)).unwrap(), vec![(home_cfg.clone(), home_cfg.clone())]);
+        assert!(recheck_binds(&state, std::slice::from_ref(&home_cfg), &[], None, None).is_err(), "only the session's own home is daemon-owned");
+        std::fs::remove_dir(&home_cfg).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &home_cfg).unwrap();
+        let e = recheck_binds(&state, std::slice::from_ref(&home_cfg), &[], None, Some(&home)).unwrap_err();
+        assert!(e.message.contains("changed since the session started"), "a link in the own home is refused: {}", e.message);
     }
 
     #[cfg(unix)]

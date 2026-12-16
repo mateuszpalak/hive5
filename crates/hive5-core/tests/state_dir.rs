@@ -151,3 +151,17 @@ async fn a_config_dir_swapped_for_a_link_to_the_state_dir_is_not_respawned() {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), started, "no agent process started with the swapped config folder");
 }
+
+#[tokio::test]
+async fn a_config_dir_inside_the_state_dir_is_refused_at_start() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    let config = d.state.join("scratch").join("a1").join("cfg");
+    std::fs::create_dir_all(&config).unwrap();
+    for agent in [json!({"prompt": "a", "claudeConfigDir": config}), json!({"prompt": "a", "provider": "codex", "codexHome": config})] {
+        let e = rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": agent})).await);
+        assert_eq!(e.reason, ErrorReason::ConfigDirForbidden, "{e:?}");
+        assert!(e.message.contains("inside the Hive5 Core state directory"), "{}", e.message);
+    }
+    assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), 0);
+}
