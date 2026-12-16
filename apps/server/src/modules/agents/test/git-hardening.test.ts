@@ -432,6 +432,28 @@ describe('server-side git on agent workspaces', () => {
     expect(existsSync(store)).toBe(false);
   });
 
+  it('recreates a trusted store that is not a repository without touching a repository around the data directory', async () => {
+    const remote = await cloneWorkspace('remote');
+    const tip = sh(remote, 'rev-parse', 'main');
+    const parent = await cloneWorkspace('parent');
+    const refsBefore = sh(parent, 'for-each-ref');
+    const objectsBefore = sh(parent, 'count-objects', '-v');
+    const dataDir = join(parent, 'data');
+    const project = { id: 'ce111000-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    const store = join(dataDir, 'trusted-git', project.id);
+    await mkdir(store, { recursive: true });
+    const ws = new WorkspaceManager({ dataDir });
+    const info = await ws.forTask({ task: { id: 'ce111001-8888-8888-8888-888888888888', number: 1 }, project });
+    expect(info.startCommit).toBe(tip);
+    expect(
+      execFileSync('git', ['rev-parse', 'refs/hive/trusted/tip'], { env: { ...setupEnv, GIT_DIR: store }, cwd: root })
+        .toString()
+        .trim(),
+    ).toBe(tip);
+    expect(sh(parent, 'for-each-ref')).toBe(refsBefore);
+    expect(sh(parent, 'count-objects', '-v')).toBe(objectsBefore);
+  });
+
   it('copies the trusted tip into the base repository without its remote settings', async () => {
     const remote = await cloneWorkspace('remote');
     const project = { id: 'c0be0000-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
