@@ -231,10 +231,51 @@ pub fn recheck_session_paths(roots: &[PathBuf], state: &Path, cwd: &Path, plan: 
     for writable in &plan.writable {
         confine(roots, &writable.to_string_lossy()).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
     }
+    if let (Some(uid), Some(gid)) = (plan.uid, plan.gid) {
+        let extras = plan.readable.iter().map(|p| (p, false)).chain(plan.writable.iter().map(|p| (p, true)));
+        for (path, write) in extras {
+            if !uid_can_reach(path, uid, gid, write) {
+                return Err(RpcError::spawn_failed(
+                    ErrorReason::SpawnError,
+                    format!("The session user {uid} cannot reach the extra path {} (a parent folder is closed to it)", path.display()),
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
-pub fn recheck_binds(state: &Path, binds: &[PathBuf], pinned_exact: &[PathBuf]) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
+#[cfg(unix)]
+pub fn uid_can_reach(path: &Path, uid: u32, gid: u32, write: bool) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let allows = |meta: &std::fs::Metadata, bit: u32| {
+        let mode = meta.mode();
+        let shift = if meta.uid() == uid {
+            6
+        } else if meta.gid() == gid {
+            3
+        } else {
+            0
+        };
+        (mode >> shift) & bit == bit
+    };
+    let mut ancestors: Vec<&Path> = path.ancestors().skip(1).collect();
+    ancestors.reverse();
+    for dir in ancestors {
+        match std::fs::metadata(dir) {
+            Ok(meta) if allows(&meta, 0o1) => {}
+            _ => return false,
+        }
+    }
+    std::fs::metadata(path).is_ok_and(|meta| allows(&meta, if write { 0o6 } else { 0o4 }) && (!meta.is_dir() || allows(&meta, 0o1)))
+}
+
+#[cfg(not(unix))]
+pub fn uid_can_reach(_path: &Path, _uid: u32, _gid: u32, _write: bool) -> bool {
+    true
+}
+
+pub fn recheck_binds(state: &Path, binds: &[PathBuf], pinned_exact: &[PathBuf], session_user: Option<(u32, u32)>) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
     let mut out = Vec::new();
     for bind in binds {
         if inside_state_at_all(bind, state) || !bind.exists() {
@@ -251,6 +292,14 @@ pub fn recheck_binds(state: &Path, binds: &[PathBuf], pinned_exact: &[PathBuf]) 
             ));
         }
         refuse_state_path(&canon, state, "config folder").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+        if let Some((uid, gid)) = session_user {
+            if !uid_can_reach(&canon, uid, gid, false) {
+                return Err(RpcError::spawn_failed(
+                    ErrorReason::SpawnError,
+                    format!("The session user {uid} cannot reach the config folder {}", bind.display()),
+                ));
+            }
+        }
         out.push((bind.clone(), canon));
     }
     Ok(out)
@@ -278,6 +327,16 @@ impl Pinned {
     #[cfg(not(target_os = "linux"))]
     pub fn open(_targets: &[(PathBuf, PathBuf)]) -> std::io::Result<Self> {
         Ok(Self::default())
+    }
+
+    pub fn retain_used(&mut self, used: &[i32]) {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            self.entries.retain(|(_, fd)| used.contains(&fd.as_raw_fd()));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = used;
     }
 
     pub fn sources(&self) -> Vec<(PathBuf, i32)> {
@@ -788,7 +847,7 @@ pub fn sandbox_argv(
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
 ) -> Vec<String> {
-    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, &[])
+    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, &[]).0
 }
 
 #[expect(clippy::too_many_arguments, reason = "the sandbox argv takes every input of one spawn")]
@@ -801,25 +860,90 @@ pub fn sandbox_argv_pinned(
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
     pinned: &[(PathBuf, i32)],
-) -> Vec<String> {
+) -> (Vec<String>, Vec<i32>) {
     let ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
     let ro = ro.as_slice();
     match &plan.seatbelt {
-        Some(bin) if plan.bwrap.is_none() => crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv),
+        Some(bin) if plan.bwrap.is_none() => (crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv), Vec::new()),
         _ => bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, pinned),
     }
 }
 
 fn bind_args(a: &mut Vec<String>, writable: bool, dest: &Path, pinned: &[(PathBuf, i32)], used: &mut Vec<i32>) {
     let d = dest.to_string_lossy().into_owned();
-    match pinned.iter().find(|(p, _)| p == dest) {
-        Some((_, fd)) if used.contains(fd) => {}
+    match pinned.iter().find(|(p, fd)| p == dest && !used.contains(fd)) {
         Some((_, fd)) => {
             used.push(*fd);
             a.extend([if writable { "--bind-fd" } else { "--ro-bind-fd" }.into(), fd.to_string(), d]);
         }
         None => a.extend([if writable { "--bind" } else { "--ro-bind" }.into(), d.clone(), d]),
     }
+}
+
+fn program_ro_dirs(ro: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers, plan: &Plan) -> Vec<PathBuf> {
+    let mut ro_dirs: Vec<PathBuf> = ro.to_vec();
+    if let Some(prog) = argv.first() {
+        let p = Path::new(prog);
+        if let Some(parent) = p.parent() {
+            ro_dirs.push(parent.to_path_buf());
+        }
+        if let Ok(real) = std::fs::canonicalize(p) {
+            if let Some(parent) = real.parent() {
+                ro_dirs.push(parent.to_path_buf());
+            }
+        }
+    }
+    if let (Some(exe), Some(_), Some(_)) = (&helpers.exe, &helpers.egress_socket, &plan.egress) {
+        if let Some(parent) = exe.parent() {
+            ro_dirs.push(parent.to_path_buf());
+        }
+    }
+    ro_dirs
+}
+
+pub fn pin_targets(
+    plan: &Plan,
+    cwd: &Path,
+    ro: &[PathBuf],
+    binds: &[PathBuf],
+    argv: &[String],
+    helpers: &crate::sandbox::Helpers,
+    checked_binds: &[(PathBuf, PathBuf)],
+) -> Vec<(PathBuf, PathBuf)> {
+    let all_ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
+    let mounted: Vec<PathBuf> = bwrap_user_mounts(plan, cwd, &all_ro, binds, argv, helpers).into_iter().map(|(d, _)| d).collect();
+    let mut targets: Vec<(PathBuf, PathBuf)> = vec![(cwd.to_path_buf(), cwd.to_path_buf())];
+    targets.extend(plan.writable.iter().chain(plan.readable.iter()).map(|p| (p.clone(), p.clone())));
+    targets.extend(checked_binds.iter().cloned());
+    targets.retain(|(dest, _)| mounted.contains(dest));
+    targets
+}
+
+pub fn bwrap_user_mounts(
+    plan: &Plan,
+    cwd: &Path,
+    ro: &[PathBuf],
+    binds: &[PathBuf],
+    argv: &[String],
+    helpers: &crate::sandbox::Helpers,
+) -> Vec<(PathBuf, bool)> {
+    let mut entries: Vec<(PathBuf, bool)> = Vec::new();
+    let mut add = |dest: &Path, writable: bool| {
+        let was_writable = entries.iter().position(|(d, _)| d == dest).is_some_and(|i| entries.remove(i).1);
+        entries.push((dest.to_path_buf(), writable || was_writable));
+    };
+    for r in program_ro_dirs(ro, argv, helpers, plan) {
+        if !r.starts_with("/usr") && r.exists() {
+            add(&r, false);
+        }
+    }
+    for b in binds.iter().chain(plan.writable.iter()) {
+        if b.exists() {
+            add(b, true);
+        }
+    }
+    add(cwd, true);
+    entries
 }
 
 pub fn seatbelt_spec(
@@ -882,7 +1006,7 @@ pub fn seatbelt_spec(
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
-    bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, &[])
+    bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, &[]).0
 }
 
 fn bwrap_argv_pinned(
@@ -893,10 +1017,10 @@ fn bwrap_argv_pinned(
     argv: &[String],
     helpers: &crate::sandbox::Helpers,
     pinned: &[(PathBuf, i32)],
-) -> Vec<String> {
+) -> (Vec<String>, Vec<i32>) {
     use crate::sandbox::SANDBOX_EGRESS_SOCKET;
     let mut used: Vec<i32> = Vec::new();
-    let Some(bwrap) = &plan.bwrap else { return argv.to_vec() };
+    let Some(bwrap) = &plan.bwrap else { return (argv.to_vec(), used) };
     let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
     let mut a: Vec<String> = Vec::new();
     if let (Some(exe), Some(profile)) = (&exe, helpers.seccomp.filter(|_| crate::seccomp::supported())) {
@@ -920,46 +1044,21 @@ fn bwrap_argv_pinned(
         }
     }
     etc_binds(Path::new("/etc"), &mut a);
-    let mut ro_dirs: Vec<PathBuf> = ro.to_vec();
-    if let Some(prog) = argv.first() {
-        let p = Path::new(prog);
-        if let Some(parent) = p.parent() {
-            ro_dirs.push(parent.to_path_buf());
-        }
-        if let Ok(real) = std::fs::canonicalize(p) {
-            if let Some(parent) = real.parent() {
-                ro_dirs.push(parent.to_path_buf());
-            }
-        }
-    }
     let bridge = match (&exe, &helpers.egress_socket) {
-        (Some(exe), Some(sock)) if plan.egress.is_some() => {
-            if let Some(parent) = Path::new(exe).parent() {
-                ro_dirs.push(parent.to_path_buf());
-            }
-            Some((exe.clone(), sock.to_string_lossy().into_owned()))
-        }
+        (Some(exe), Some(sock)) if plan.egress.is_some() => Some((exe.clone(), sock.to_string_lossy().into_owned())),
         _ => None,
     };
-    let mut seen: Vec<PathBuf> = Vec::new();
-    for r in ro_dirs {
-        if !r.starts_with("/usr") && r.exists() && !seen.contains(&r) {
-            bind_args(&mut a, false, &r, pinned, &mut used);
-            seen.push(r);
-        }
-    }
-    let mut all_binds: Vec<&PathBuf> = vec![];
-    all_binds.extend(binds.iter());
-    all_binds.extend(plan.writable.iter());
-    for b in all_binds {
-        if b.exists() {
-            bind_args(&mut a, true, b, pinned, &mut used);
-        }
+    let mut mounts = bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers);
+    let last = mounts.pop();
+    for (dest, writable) in &mounts {
+        bind_args(&mut a, *writable, dest, pinned, &mut used);
     }
     if let Some((_, sock)) = &bridge {
         a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
     }
-    bind_args(&mut a, true, cwd, pinned, &mut used);
+    if let Some((dest, writable)) = last {
+        bind_args(&mut a, writable, &dest, pinned, &mut used);
+    }
     a.extend(["--chdir".into(), cwd.to_string_lossy().into_owned(), "--".into()]);
     if let Some((exe, _)) = bridge {
         a.extend([
@@ -978,7 +1077,7 @@ fn bwrap_argv_pinned(
         a.push("--".into());
     }
     a.extend(argv.iter().cloned());
-    a
+    (a, used)
 }
 
 fn bridge_listen_addrs(o: &crate::egress::McpOrigin) -> Vec<String> {
@@ -1441,11 +1540,132 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "orig", "bwrap binds the original folder: {}", String::from_utf8_lossy(&out.stderr));
     }
 
+    fn fds_after_bind_fd(argv: &[String]) -> Vec<i32> {
+        argv.windows(2).filter(|w| w[0] == "--bind-fd" || w[0] == "--ro-bind-fd").map(|w| w[1].parse().unwrap()).collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_descriptors_named_in_the_argv_are_kept_for_the_child() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let cwd = root.join("cwd");
+        let w = root.join("w");
+        let gone = root.join("gone");
+        let later = root.join("later");
+        for d in [&cwd, &w, &gone, &later] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::remove_dir(&gone).unwrap();
+        let p = Plan {
+            bwrap: Some(PathBuf::from("/usr/bin/bwrap")),
+            writable: vec![w.clone()],
+            readable: vec![PathBuf::from("/usr/share/doc"), w.clone(), gone.clone(), later.clone()],
+            ..Default::default()
+        };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let helpers = crate::sandbox::Helpers::default();
+        let targets = pin_targets(&p, &cwd, &[], &[], &argv, &helpers, &[]);
+        let dests: Vec<&PathBuf> = targets.iter().map(|(d, _)| d).collect();
+        assert!(!dests.contains(&&PathBuf::from("/usr/share/doc")), "a folder under /usr is never pinned: {dests:?}");
+        assert!(!dests.contains(&&gone), "a missing folder is never pinned: {dests:?}");
+        let mut pinned = Pinned::open(&targets).unwrap();
+        std::fs::remove_dir(&later).unwrap();
+        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &helpers, &BTreeMap::new(), &pinned.sources());
+        pinned.retain_used(&used);
+        let mut kept: Vec<i32> = pinned.sources().into_iter().map(|(_, fd)| fd).collect();
+        let mut named = fds_after_bind_fd(&a);
+        kept.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(kept, named, "every kept descriptor follows a bind-fd flag and nothing else is kept: {a:?}");
+        assert_eq!(kept.len(), 2, "cwd and the writable folder: {a:?}");
+        let joined = a.join(" ");
+        assert!(joined.contains(&format!("--bind-fd {} {}", pinned.sources().iter().find(|(d, _)| d == &w).unwrap().1, w.display())), "{joined}");
+        assert!(!joined.contains(&format!("--ro-bind-fd {}", w.display())), "{joined}");
+    }
+
+    #[test]
+    fn a_folder_both_readable_and_writable_is_bound_writable_once() {
+        let cwd = std::env::temp_dir().canonicalize().unwrap();
+        let w = std::env::current_dir().unwrap();
+        let p = Plan { bwrap: Some(PathBuf::from("/usr/bin/bwrap")), writable: vec![w.clone()], readable: vec![w.clone(), cwd.clone()], ..Default::default() };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let count = |a: &[String], dest: &Path| a.iter().filter(|x| Path::new(x.as_str()) == dest).count();
+        let (a, _) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), &[]);
+        let joined = a.join(" ");
+        assert!(joined.contains(&format!("--bind {0} {0}", w.display())), "{joined}");
+        assert!(!joined.contains(&format!("--ro-bind {0} {0}", w.display())), "{joined}");
+        assert!(joined.contains(&format!("--bind {0} {0} --chdir", cwd.display())), "{joined}");
+        assert_eq!(count(&a, &w), 2, "one bind of the writable folder: {joined}");
+        let pinned = vec![(cwd.clone(), 9), (w.clone(), 10)];
+        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), &pinned);
+        let joined = a.join(" ");
+        assert!(joined.contains(&format!("--bind-fd 10 {}", w.display())), "{joined}");
+        assert!(joined.contains(&format!("--bind-fd 9 {} --chdir", cwd.display())), "{joined}");
+        assert!(!joined.contains("--ro-bind-fd"), "{joined}");
+        assert_eq!(used, vec![10, 9]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_sandbox_holds_no_pinned_descriptor_it_does_not_bind() {
+        let caps = Caps::probe();
+        let Some(bwrap) = caps.bwrap.clone().filter(|_| caps.bwrap_bind_fd) else { return };
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let cwd = root.join("cwd");
+        let unused = root.join("unused");
+        std::fs::create_dir_all(&cwd).unwrap();
+        std::fs::create_dir_all(&unused).unwrap();
+        let p = Plan { bwrap: Some(bwrap), ..Default::default() };
+        let argv: Vec<String> = vec!["/bin/sh".into(), "-c".into(), "ls /proc/$$/fd".into()];
+        let mut pinned = Pinned::open(&[(cwd.clone(), cwd.clone()), (unused.clone(), unused.clone())]).unwrap();
+        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), &pinned.sources());
+        pinned.retain_used(&used);
+        assert_eq!(pinned.sources().len(), 1, "the unused pin is dropped before the spawn");
+        let mut cmd = tokio::process::Command::new(&a[0]);
+        cmd.args(&a[1..]).stdin(std::process::Stdio::null());
+        pinned.keep_in_child(&mut cmd);
+        let out = cmd.output().await.unwrap();
+        let listed = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{listed} {}", String::from_utf8_lossy(&out.stderr));
+        let fds: Vec<u32> = listed.split_whitespace().map(|f| f.parse().unwrap()).collect();
+        assert_eq!(fds, vec![0, 1, 2], "only the standard descriptors reach the sandbox: {listed}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_session_user_must_be_able_to_reach_extra_paths() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let closed = root.join("closed");
+        let open = root.join("open");
+        for d in [&closed, &open] {
+            std::fs::create_dir_all(d.join("proj")).unwrap();
+        }
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o711)).unwrap();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o711)).unwrap();
+        std::fs::set_permissions(open.join("proj"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(closed.join("proj"), std::fs::Permissions::from_mode(0o777)).unwrap();
+        let (me, my_gid) = (nix::unistd::getuid().as_raw(), nix::unistd::getgid().as_raw());
+        let (other, other_gid) = (me.wrapping_add(4242), my_gid.wrapping_add(4242));
+        assert!(uid_can_reach(&closed.join("proj"), me, my_gid, true), "the owner reaches its own folder");
+        assert!(!uid_can_reach(&closed.join("proj"), other, other_gid, false), "a closed parent blocks another user");
+        assert!(uid_can_reach(&open.join("proj"), other, other_gid, false), "searchable parents and a readable folder");
+        assert!(!uid_can_reach(&open.join("proj"), other, other_gid, true), "read-only for another user");
+        assert!(!uid_can_reach(&root.join("missing"), me, my_gid, false));
+        let p = Plan { uid: Some(other), gid: Some(other_gid), readable: vec![closed.join("proj")], ..Default::default() };
+        let err = recheck_session_paths(std::slice::from_ref(&root), &root.join("state"), &open.join("proj"), &p).unwrap_err();
+        assert!(err.message.contains("cannot reach"), "{}", err.message);
+    }
+
     #[test]
     fn pinned_folders_are_bound_by_descriptor() {
         let p = Plan { bwrap: Some(PathBuf::from("/usr/bin/bwrap")), writable: vec![PathBuf::from("/data/w")], ..Default::default() };
         let pinned = vec![(PathBuf::from("/data/cwd"), 9), (PathBuf::from("/data/w"), 10)];
-        let a = sandbox_argv_pinned(&p, Path::new("/data/cwd"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new(), &pinned);
+        let (a, _) = sandbox_argv_pinned(&p, Path::new("/data/cwd"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new(), &pinned);
         let joined = a.join(" ");
         assert!(joined.contains("--bind-fd 9 /data/cwd --chdir /data/cwd"), "{joined}");
         assert!(!joined.contains("--bind /data/cwd"), "{joined}");
@@ -1462,11 +1682,11 @@ mod tests {
         for d in [&state, &config, &ws] {
             std::fs::create_dir_all(d).unwrap();
         }
-        assert_eq!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config)).unwrap().len(), 1);
+        assert_eq!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config), None).unwrap().len(), 1);
         std::fs::remove_dir(&config).unwrap();
         std::os::unix::fs::symlink(&state, &config).unwrap();
-        assert!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config)).is_err(), "a swapped config folder is refused");
-        assert!(recheck_binds(&state, std::slice::from_ref(&config), &[]).is_err(), "a default config link into the state dir is refused");
+        assert!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config), None).is_err(), "a swapped config folder is refused");
+        assert!(recheck_binds(&state, std::slice::from_ref(&config), &[], None).is_err(), "a default config link into the state dir is refused");
         let plan = Plan { writable: vec![root.join("ws")], ..Default::default() };
         let shrunk = vec![ws.join("only-this")];
         std::fs::create_dir_all(&shrunk[0]).unwrap();
