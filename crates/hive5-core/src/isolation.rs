@@ -1055,8 +1055,13 @@ fn unlock_dir(dir: &std::os::fd::OwnedFd, owner: u32, depth: u32) -> bool {
         return true;
     }
     let names: Vec<std::ffi::CString> = {
-        let Ok(mut listing) = nix::dir::Dir::openat(Some(dir.as_raw_fd()), ".", OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()) else {
-            return true;
+        let mut listing = match nix::dir::Dir::openat(Some(dir.as_raw_fd()), ".", OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()) {
+            Ok(listing) => listing,
+            Err(nix::errno::Errno::EMFILE | nix::errno::Errno::ENFILE) => {
+                tracing::warn!("out of file descriptors while unlocking a session folder, stopping");
+                return false;
+            }
+            Err(_) => return true,
         };
         listing.iter().flatten().map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect()
     };
@@ -1145,16 +1150,9 @@ fn reopen_locked_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: u
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn reopen_locked_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: u32) -> Option<std::os::fd::OwnedFd> {
-    use nix::fcntl::{AtFlags, OFlag};
-    use nix::sys::stat::Mode;
-    use std::os::fd::AsRawFd;
-    if nix::sys::stat::fstatat(Some(dir.as_raw_fd()), name, AtFlags::AT_SYMLINK_NOFOLLOW).ok()?.st_uid != owner {
-        return None;
-    }
-    nix::sys::stat::fchmodat(Some(dir.as_raw_fd()), name, Mode::from_bits_truncate(0o700), nix::sys::stat::FchmodatFlags::NoFollowSymlink).ok()?;
-    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()).ok().map(owned_fd)
+fn reopen_locked_dir(_dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, _owner: u32) -> Option<std::os::fd::OwnedFd> {
+    tracing::warn!(entry = ?name, "a locked session folder is left for removal to report: it is never changed by name");
+    None
 }
 
 #[cfg(target_os = "macos")]
