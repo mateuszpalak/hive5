@@ -37,7 +37,7 @@ struct Pending {
 impl Sub {
     fn cancel(&self) {
         if let Some(p) = &self.pending {
-            p.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            p.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
@@ -85,6 +85,7 @@ struct DiskProbe {
     sending: std::sync::atomic::AtomicU32,
     published_while_reading: std::sync::atomic::AtomicU64,
     published_while_sending: std::sync::atomic::AtomicU64,
+    replay_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
 }
 
 #[cfg(test)]
@@ -368,7 +369,7 @@ impl Bus {
         cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Sent {
         for e in events {
-            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::SeqCst)) {
+            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
                 return Sent::Cancelled;
             }
             let line = ConnHandle::notification_line("event", json!({"subscriptionId": subscription_id, "event": &**e}));
@@ -376,6 +377,13 @@ impl Bus {
                 return Sent::Full;
             }
             *last = e.seq;
+            #[cfg(test)]
+            if cancel.is_some() {
+                let gate = self.probe.replay_gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                if let Some(gate) = gate {
+                    let _ = gate.recv();
+                }
+            }
         }
         Sent::All
     }
@@ -726,33 +734,36 @@ mod tests {
     fn an_unsubscribe_during_a_disk_replay_stops_it_without_an_overflow_notice() {
         let dir = tempfile::tempdir().unwrap();
         let b = spilled_bus(dir.path(), OUTBOUND_CAP);
+        let (release, gate) = std::sync::mpsc::channel();
+        *b.probe.replay_gate.lock().unwrap() = Some(gate);
         let (conn, mut rx) = ConnHandle::new("c1".into(), None);
         let lines = std::thread::scope(|scope| {
             let sub = scope.spawn(|| b.subscribe_conn(&conn, &json!(5), EventFilter { from_seq: Some(0), ..Default::default() }).unwrap());
             let mut lines = Vec::new();
-            loop {
+            let id = loop {
                 match rx.try_recv() {
                     Ok(Outbound::Line(l)) => {
                         let v: Value = serde_json::from_str(&l).unwrap();
-                        let answer = v["id"] == 5;
-                        let id = v["result"]["subscriptionId"].as_str().map(str::to_string);
+                        let id = (v["id"] == 5).then(|| v["result"]["subscriptionId"].as_str().unwrap().to_string());
                         lines.push(v);
-                        if answer {
-                            assert!(b.unsubscribe(&id.unwrap(), Some("c1")), "the replaying subscription can be cancelled");
-                            break;
+                        if let Some(id) = id {
+                            break id;
                         }
                     }
                     Ok(_) => {}
                     Err(_) => std::thread::yield_now(),
                 }
-            }
+            };
+            assert!(b.unsubscribe(&id, Some("c1")), "the replaying subscription can be cancelled");
+            release.send(()).unwrap();
             sub.join().unwrap();
             lines.extend(drain(&mut rx));
             lines
         });
+        assert_eq!(lines[0]["id"], 5, "the answer comes first");
         assert!(!lines.iter().any(|l| l["method"] == "events.overflow"), "a cancelled subscription gets no overflow notice");
         let events = lines.iter().filter(|l| l["method"] == "event").count();
-        assert!(events < 20_000, "the replay stopped early: {events} events sent");
+        assert!(events <= 1, "at most the one event in flight follows the answer: {events}");
         assert!(b.lock().subs.is_empty());
         b.publish(None, "agent.event", json!({}));
         assert!(drain(&mut rx).is_empty(), "nothing after the unsubscribe");
