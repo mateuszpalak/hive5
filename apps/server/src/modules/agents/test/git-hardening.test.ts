@@ -248,6 +248,29 @@ describe('server-side git on agent workspaces', () => {
     expect(await git.isAncestor(cwd, base, unrelated)).toBe(false);
   });
 
+  it('pushes the accepted result as one commit on the review start, never the agent intermediate commits', async () => {
+    const cwd = await cloneWorkspace();
+    const base = sh(cwd, 'rev-parse', 'HEAD');
+    await writeFile(join(cwd, 'secret.txt'), 'AKIA-SECRET\n');
+    sh(cwd, 'add', 'secret.txt');
+    sh(cwd, '-c', 'commit.gpgsign=false', '-c', 'user.name=Someone Else', 'commit', '-q', '-m', 'add secret');
+    sh(cwd, 'rm', '-q', 'secret.txt');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'remove secret');
+    const secretCommit = sh(cwd, 'rev-parse', 'HEAD~1');
+    await writeFile(join(cwd, 'a.txt'), 'two\n');
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    const committed = await git.commitToBranch(cwd, { tree: snap.tree, message: 'result', parent: base });
+    await git.pushTo(cwd, { branch: committed.branch, sha: committed.sha, target: { url: server } });
+
+    expect(sh(server, 'rev-parse', 'refs/heads/main^')).toBe(base);
+    expect(sh(server, 'rev-list', '--count', 'refs/heads/main')).toBe('2');
+    expect(sh(server, 'rev-list', '--objects', 'refs/heads/main')).not.toContain('secret.txt');
+    expect(() => sh(server, 'cat-file', '-e', secretCommit)).toThrow();
+    expect(sh(cwd, 'rev-parse', 'refs/heads/main')).toBe(committed.sha);
+    expect(sh(cwd, 'status', '--porcelain')).toBe('');
+  });
+
   it('gives git only the allowed environment', () => {
     const serverEnv = {
       PATH: '/usr/bin',

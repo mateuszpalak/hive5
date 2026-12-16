@@ -532,7 +532,7 @@ export class ResultReviews {
       if (!row.branch || branch !== row.branch) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
       if (!device && !(await this.#git.isAncestor(row.workspace, `${row.baseSha}^`, now.head).catch(() => false))) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
-      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch }).catch((err: unknown) => {
+      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch, ...(device ? {} : { parent: `${row.baseSha}^` }) }).catch((err: unknown) => {
         throw reviewGitHttpError(err);
       });
       const outcome = await pushAccepted(this.#ctx, this.#git, row, commit, latest.runId);

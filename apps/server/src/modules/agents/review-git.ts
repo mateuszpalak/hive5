@@ -318,13 +318,14 @@ export class ReviewGit {
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 
-  async commitToBranch(cwd: string, input: { tree: string; message: string; branch?: string | null }): Promise<{ sha: string; branch: string }> {
+  async commitToBranch(cwd: string, input: { tree: string; message: string; branch?: string | null; parent?: string }): Promise<{ sha: string; branch: string }> {
     const dev = this.#onDevice(cwd);
     if (dev) return dev.ask({ op: 'commitToBranch', tree: input.tree, message: input.message });
     const { repo, mirror, head, branch } = await this.#open(cwd);
     if (!branch || !head) throw new ReviewGitError('git-failed', 'The working directory is not on a branch');
     if (input.branch && branch !== input.branch) throw new ReviewGitError('git-failed', `The working directory is no longer on the branch ${input.branch}`);
-    const sha = await this.#in(mirror, ['commit-tree', input.tree, '-p', head, '-m', input.message], { env: IDENTITY });
+    const parent = input.parent ? await this.#in(mirror, ['rev-parse', '--verify', '--end-of-options', `${input.parent}^{commit}`]) : head;
+    const sha = await this.#in(mirror, ['commit-tree', input.tree, '-p', parent, '-m', input.message], { env: IDENTITY });
     try {
       const objects = await this.#in(mirror, ['rev-list', '--objects', sha, '--not', head]);
       const packDir = await packDirForWrite(repo);

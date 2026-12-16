@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
-import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS } from '../../sdk.ts';
-import { indexForWrite, readHead, readRef, WorkspaceGit, type CommonDirTrust } from './workspace-git.ts';
+import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS, lstatIn, readFileIn, removeIn, writeFileIn } from '../../sdk.ts';
+import { indexForWrite, readHead, readRef, readRepoConfig, WorkspaceGit, type CommonDirTrust } from './workspace-git.ts';
 
 const GIT_MAX_STDERR_BYTES = 64 * 1024;
 const BASE_FETCH_ARGS = [
@@ -21,7 +21,7 @@ const BASE_FETCH_ARGS = [
   '-c',
   'http.proxy=',
 ];
-const MAX_CONFIG_READ_BYTES = 256 * 1024;
+const MAX_CLAUDE_SETTINGS_BYTES = 1024 * 1024;
 
 export interface WorkspaceInfo {
   cwd: string;
@@ -262,7 +262,10 @@ export class WorkspaceManager {
           .catch(() => null);
         if (!existing) throw new Error('the task copy is not a plain git repository');
         if (upstream) {
-          const origin = originUrlOf((await readFile(join(existing.gitDir, 'config'), 'utf8').catch(() => '')).slice(0, MAX_CONFIG_READ_BYTES));
+          const config = await readRepoConfig(existing).catch(() => {
+            throw new Error('the task copy has a git config Hive5 cannot read');
+          });
+          const origin = originUrlOf(config ?? '');
           if (origin !== null && origin !== upstream) throw new Error('the task copy belongs to a different repository than the chosen one');
         }
         const current = (await readHead(existing).catch(() => null))?.branch ?? branch;
@@ -335,13 +338,14 @@ export class WorkspaceManager {
     const cwd = resolve(input.cwd);
     const work = async () => {
       if (!existsSync(cwd)) return;
-      await this.#workspaceGit('clone-only').removeMirror(cwd);
+      const realCwd = await realpath(cwd).catch(() => cwd);
       const dotGit = await lstat(join(cwd, '.git')).catch(() => null);
       if (dotGit?.isFile()) {
         if (!repo) throw new Error('The base repository of the worktree is unknown');
         const linked = await this.#workspaceGit({ repo }).resolve(cwd);
         await this.#git(['worktree', 'remove', '--force', cwd], linked.commonDir);
         await this.#git(['worktree', 'prune'], linked.commonDir).catch(() => '');
+        await this.#workspaceGit('clone-only').removeMirror(realCwd);
         return;
       }
       if (!dotGit?.isDirectory()) throw new Error('The worktree directory is not a git repository');
@@ -352,6 +356,7 @@ export class WorkspaceManager {
         });
       }
       await rm(cwd, { recursive: true, force: true });
+      await this.#workspaceGit('clone-only').removeMirror(realCwd);
     };
     return repo ? this.#locks.run(repo, work) : work();
   }
@@ -373,19 +378,28 @@ export class WorkspaceManager {
 
   async neutralizeClaudeSettings(cwd: string): Promise<string[]> {
     const changed: string[] = [];
+    if ((await lstatIn(cwd, ['.claude']))?.isSymbolicLink()) {
+      await removeIn(cwd, ['.claude']);
+      changed.push('.claude');
+    }
     for (const rel of ['.claude/settings.local.json', 'CLAUDE.local.md']) {
-      if (existsSync(join(cwd, rel)) && !(await this.#tracked(cwd, rel))) {
-        await rm(join(cwd, rel), { force: true });
+      if ((await lstatIn(cwd, rel.split('/'))) && !(await this.#tracked(cwd, rel))) {
+        await removeIn(cwd, rel.split('/'));
         changed.push(rel);
       }
     }
     for (const rel of ['.claude/settings.json', '.claude/settings.local.json']) {
-      const file = join(cwd, rel);
-      if (!existsSync(file)) continue;
-      const raw = await readFile(file, 'utf8').catch(() => '');
+      const info = await lstatIn(cwd, rel.split('/'));
+      if (!info) continue;
+      if (!info.isFile()) {
+        await removeIn(cwd, rel.split('/'));
+        changed.push(rel);
+        continue;
+      }
+      const raw = (await readFileIn(cwd, rel.split('/'), MAX_CLAUDE_SETTINGS_BYTES)) ?? '{"oversized": true}';
       const safe = safeClaudeSettings(raw);
       if (safe === null) continue;
-      await writeFile(file, safe);
+      await writeFileIn(cwd, rel.split('/'), safe);
       if (await this.#tracked(cwd, rel)) await this.#indexGit(cwd, ['update-index', '--skip-worktree', '--', rel]).catch(() => '');
       changed.push(rel);
     }
