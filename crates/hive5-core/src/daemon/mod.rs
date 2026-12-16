@@ -145,7 +145,7 @@ impl Daemon {
     }
 
     pub fn host_home(&self) -> Option<PathBuf> {
-        self.daemon_env.get("HOME").filter(|h| !h.is_empty() && h.as_str() != "/").map(PathBuf::from)
+        isolation::host_home_from(self.daemon_env.get("HOME").map(String::as_str))
     }
 
     pub fn untrusted_bin_roots(&self) -> isolation::BinRoots {
@@ -156,7 +156,9 @@ impl Daemon {
             let spec = s.lock().private.agent_spec.clone();
             extra.extend(spec.into_iter().flat_map(|a| [a.claude_config_dir, a.codex_home]).flatten().map(PathBuf::from));
         }
-        isolation::untrusted_bin_roots(home.as_deref(), &self.workspace_roots(), Some(&self.paths.state), &extra)
+        let mut roots = isolation::untrusted_bin_roots(home.as_deref(), &self.workspace_roots(), Some(&self.paths.state), &extra);
+        roots.protected = self.host_home().map(|h| isolation::protected_program_dirs(&h)).unwrap_or_default();
+        roots
     }
 
     pub fn host_program(&self, program: &str) -> Result<PathBuf, isolation::HostProgram> {

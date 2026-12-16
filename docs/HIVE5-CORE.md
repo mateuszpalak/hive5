@@ -409,8 +409,17 @@ claude -p --verbose
   `(deny file-write* …)` for the program folders (subpath) and the folders in between (literal)
   after its allow rules, and the later rule wins. A cwd or writable path that is or lies inside
   a program folder is refused at session start, on load and before every respawn, so the
-  protection cannot be undone. A program folder that does not exist when the session starts is
-  protected by Seatbelt only (bubblewrap cannot mount a missing folder without creating it). Every entry on the way belongs to the
+  protection cannot be undone. Under bubblewrap a missing program folder inside a writable bind
+  is created (`0755`, walked without following links) and then mounted read-only; a program folder
+  that is a link inside a writable bind refuses the bubblewrap session (start it in a project
+  folder or make the program folder a real folder), and Seatbelt denies the link entry itself as
+  well as its target. Codex running in its own macOS sandbox (`codexOwnSandbox`) is refused when its
+  cwd or a writable path holds a program folder, and the runner skips a program folder in the
+  device's write paths with the usual notice. Sessions without a sandbox are not covered: such an
+  agent already has the user's full rights. By design a session whose cwd is `HOME` can no longer
+  write tool data under `~/.local/share` (uv, pipx, pnpm, mise installs). Version-manager shims
+  (`mise`, `asdf`, `rtx`, any path with a `shims` folder) are not trusted for host runs unless
+  configured explicitly, because their configuration lives in session-writable folders. Every entry on the way belongs to the
   daemon's user or root, and no folder on the way is world writable unless it is sticky (and the
   next entry belongs to the user or root); group bits are not checked (an agent without run-as
   already has the user's uid, a run-as agent has no supplementary groups). Relative PATH entries
