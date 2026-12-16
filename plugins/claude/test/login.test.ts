@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -115,6 +115,21 @@ describe('claude provider login flow (fake CLI)', () => {
 });
 
 describe('login start failures', () => {
+  it('reports a login folder that cannot be created without the server path', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'hive-claude-prepare-'));
+    const blocker = join(root, 'blocker');
+    await writeFile(blocker, '');
+    const manager = new ClaudeLoginManager({ bin: () => FAKE, launcher: pipeLauncher(), log, promptTimeoutMs: 5000, exitTimeoutMs: 5000 });
+    try {
+      const err: unknown = await manager.start('u', join(blocker, 'claude')).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(LoginError);
+      expect(err).toMatchObject({ code: 'start_failed', message: 'Could not prepare the Claude login files on the server.' });
+    } finally {
+      await manager.dispose();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('reports a Claude CLI that cannot be started as start_failed without the server path', async () => {
     const root = await mkdtemp(join(tmpdir(), 'hive-claude-spawn-'));
     const missing = join(root, 'no-such-dir', 'claude');

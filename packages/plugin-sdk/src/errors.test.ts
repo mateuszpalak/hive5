@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeErrorText, withoutAbsolutePaths } from './errors.ts';
+import { redactSecrets, safeErrorText, withoutAbsolutePaths } from './errors.ts';
 
 describe('error text for people', () => {
   it('hides absolute paths but keeps URLs', () => {
@@ -7,6 +7,18 @@ describe('error text for people', () => {
     expect(withoutAbsolutePaths('spawn /usr/local/bin/claude ENOENT')).toBe('spawn <path> ENOENT');
     expect(withoutAbsolutePaths('C:\\Users\\me\\codex.exe failed')).toBe('<path> failed');
     expect(withoutAbsolutePaths('see https://a.example/x/y')).toBe('see https://a.example/x/y');
+    expect(withoutAbsolutePaths('spawn C:\\Users\\RUNNER~1\\AppData\\claude.exe ENOENT')).toBe('spawn <path> ENOENT');
+    expect(withoutAbsolutePaths('mkdir /home/łukasz/hive data/x failed')).toBe('mkdir <path> data/x failed');
+    expect(withoutAbsolutePaths("mkdir '/home/łukasz/hive data/x' failed")).toBe("mkdir '<path>' failed");
+    expect(withoutAbsolutePaths('open "C:\\Program Files\\Hive5\\x.json"')).toBe('open "<path>"');
+  });
+
+  it('redacts a very long message quickly', () => {
+    const huge = 'a'.repeat(300_000);
+    const started = performance.now();
+    expect(redactSecrets(huge)).toBe(huge);
+    expect(safeErrorText(new Error(huge), 300)).toHaveLength(300);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('hides tokens and e-mail addresses and bounds the length', () => {
