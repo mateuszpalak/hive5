@@ -107,6 +107,13 @@ describe('tasks responses match the web contracts (PLQ-643 plan row 3.6)', () =>
     expect(taskDetailResponseSchema.parse(detail).activity.length).toBeGreaterThan(0);
   });
 
+  it('rejects task links that are not http or https', async () => {
+    for (const url of ['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd']) {
+      const res = await t.app.inject({ method: 'POST', url: '/api/tasks', headers: t.bearer(token), payload: { projectId, title: 'Bad link', links: [{ kind: 'url', url }] } });
+      expect(res.statusCode, url).toBe(400);
+    }
+  });
+
   it('pickers, agent assignment, workflows and Linear status', async () => {
     expectContract(taskAssigneesResponseSchema, await call('GET', '/api/tasks/assignees'));
     const task = taskResponseSchema.parse(await call('POST', '/api/tasks', { projectId, title: 'Agent task' })).task;

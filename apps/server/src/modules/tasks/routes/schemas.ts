@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpUrlSchema } from '@hive/contracts';
 
 export const uuid = z.string().uuid();
 export const priority = z.enum(['none', 'low', 'medium', 'high', 'urgent']);
@@ -14,7 +15,7 @@ const linkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('message'), channelId: uuid, messageId: uuid }),
   z.object({ kind: z.literal('workflow_run'), runId: uuid }),
   z.object({ kind: z.literal('knowledge'), docId: uuid }),
-  z.object({ kind: z.literal('url'), url: z.string().url().max(2000), title: z.string().max(200).optional() }),
+  z.object({ kind: z.literal('url'), url: httpUrlSchema, title: z.string().max(200).optional() }),
 ]);
 
 export const labels = z.array(z.string().trim().min(1).max(40)).max(20);
