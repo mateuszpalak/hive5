@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { agentManifestSchema } from '@hive/plugin-sdk';
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
+import { badRequest, conflict, HttpError, notFound, resolveItemFile, sm, parseRequest } from '../../sdk.ts';
 import { getRunLongFlow, listDecisions, recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
@@ -120,7 +120,7 @@ export function createAgentsService(
     },
 
     async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: AgentCreateSource) {
-      const input = agentInputSchema.parse(rawInput);
+      const input = parseRequest(agentInputSchema, rawInput);
       if (source?.source === 'custom' && source.sourceSlug && !source.copy) {
         const existing = await repo.findAgentFromTemplate(ctx.db, orgId, source.sourceSlug);
         if (existing) throw conflict(sm('agentFromTemplateExists', { name: existing.name, slug: existing.slug }), { agentId: existing.id, slug: existing.slug });
@@ -149,7 +149,7 @@ export function createAgentsService(
     },
 
     async updateAgent(agentId: Id, rawPatch: AgentPatch, actingUserId: Id | null = null) {
-      const patch = agentPatchSchema.parse(rawPatch);
+      const patch = parseRequest(agentPatchSchema, rawPatch);
       const existing = await liveAgent(ctx.db, agentId, patch.disabled === true ? 'disable' : 'edit');
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
       if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
@@ -192,7 +192,7 @@ export function createAgentsService(
     },
 
     async installFromManifest(input: { orgId: Id; manifest: Record<string, unknown>; dir?: string | null; actingUserId: Id | null }) {
-      const m = agentManifestSchema.parse(input.manifest);
+      const m = parseRequest(agentManifestSchema, input.manifest);
       let instructions = m.agent.instructions ?? '';
       if (!instructions && m.agent.instructionsFile && input.dir) {
         const file = await resolveItemFile(input.dir, m.agent.instructionsFile);

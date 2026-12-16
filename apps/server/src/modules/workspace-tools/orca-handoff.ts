@@ -22,7 +22,7 @@ import {
   errorMessage,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { badRequest, forbidden, notFound, sm, type Queryable } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, type Queryable, parseRequest } from '../../sdk.ts';
 import { BASE } from './routes.ts';
 import type { WorkspaceRuntime } from './runtime.ts';
 
@@ -159,7 +159,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
   app.get(`${BASE}/orca/handoffs`, member, async (req): Promise<OrcaHandoffsResponse> => {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
-    const { taskId } = z.object({ taskId: z.string().uuid() }).parse(req.query);
+    const { taskId } = parseRequest(z.object({ taskId: z.string().uuid() }), req.query);
     if (!(await workspaceOn('orca', org.id, user.id))) return { enabled: false, handoffs: [], devices: [], draft: null };
     const task = await taskOf(taskId, user.id, org.id);
     const rows = await repo.ofTask(task.id);
@@ -181,7 +181,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
 
   app.get(`${BASE}/orca/devices/:id/options`, { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<OrcaHandoffOptions> => {
     const { userId, orgId } = await person(req);
-    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: z.string().uuid() }), req.params);
     const d = await ownDevice(orgId, userId, id);
     try {
       return orcaHandoffOptionsSchema.parse(await devices.orcaHandoff(d.id, { op: 'options' }, OPTIONS_TIMEOUT_MS));
@@ -192,7 +192,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
 
   app.post(`${BASE}/orca/handoffs`, { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<{ handoff: OrcaHandoff }> => {
     const { userId, orgId } = await person(req);
-    const body = createOrcaHandoffBodySchema.parse(req.body);
+    const body = parseRequest(createOrcaHandoffBodySchema, req.body);
     const task = await taskOf(body.taskId, userId, orgId);
     const d = await ownDevice(orgId, userId, body.deviceId);
     const key = await taskKey(task);
@@ -238,7 +238,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
   app.delete(`${BASE}/orca/handoffs/:id`, member, async (req) => {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
-    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: z.string().uuid() }), req.params);
     const row = await repo.get(id);
     if (!row || row.orgId !== org.id) throw notFound(sm('orcaHandoffNotFound'));
     if (row.userId !== user.id) throw forbidden(sm('orcaHandoffNotFound'));

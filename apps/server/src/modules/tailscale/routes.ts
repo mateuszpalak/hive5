@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { tailscaleAuthKeyBodySchema, tailscaleConnectBodySchema, type TailscaleAuthKeyCreated, type TailscaleDevicesResponse, type TailscaleStatus } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { HttpError, sm, type ModuleContext } from '../../sdk.ts';
+import { HttpError, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
 import { scopesAllowAuthKeys, type TailscaleCredential } from './client.ts';
 import { moduleOff, type TailscaleIntegration } from './integration.ts';
 
@@ -24,7 +24,7 @@ export function registerTailscaleRoutes(ctx: ModuleContext, ts: TailscaleIntegra
   rootApp.put(BASE, { ...admin, ...limit(10) }, async (req): Promise<TailscaleStatus> => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = tailscaleConnectBodySchema.parse(req.body ?? {});
+    const body = parseRequest(tailscaleConnectBodySchema, req.body ?? {});
     await ts.assertInstalled(org.id);
     const cred: TailscaleCredential = body.kind === 'oauth' ? { kind: 'oauth', clientId: body.clientId, clientSecret: body.clientSecret } : { kind: 'api_key', apiKey: body.apiKey };
     const probeKey = `${org.id}:probe-${randomUUID()}`;
@@ -63,7 +63,7 @@ export function registerTailscaleRoutes(ctx: ModuleContext, ts: TailscaleIntegra
   rootApp.post(`${BASE}/auth-keys`, { ...admin, ...limit(10) }, async (req, reply): Promise<TailscaleAuthKeyCreated> => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = tailscaleAuthKeyBodySchema.parse(req.body ?? {});
+    const body = parseRequest(tailscaleAuthKeyBodySchema, req.body ?? {});
     const created = await ts.createAuthKey({ orgId: org.id, userId: user.id, ip: req.ip ?? null, tags: body.tags, expiryMinutes: body.expiryMinutes });
     reply.status(201).header('cache-control', 'no-store');
     return created;

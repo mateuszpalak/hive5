@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { A2AService, Agent, ExposedAgentView, Id, RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import { HttpError, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { HttpError, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import { cardToJson } from './card.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
@@ -104,7 +104,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
     },
 
     async setExposure(agentId, actingUserId, rawBody) {
-      const body = exposureBodySchema.parse(rawBody);
+      const body = parseRequest(exposureBodySchema, rawBody);
       const agent = await loadAgent(agentId);
       await ctx.auth.assertOrgRole(actingUserId, agent.orgId, 'admin');
       const exposure = await repo.upsertExposure(ctx.db, {

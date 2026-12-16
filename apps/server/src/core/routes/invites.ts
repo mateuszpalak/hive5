@@ -1,7 +1,7 @@
 import { createOrgInviteBodySchema, type OrgInviteResponse, type OrgInvitesResponse, sm } from '@hive/contracts';
 import type { FastifyInstance } from 'fastify';
 import { writeAudit } from '../audit.ts';
-import { conflict, notFound } from '../errors.ts';
+import { conflict, notFound, parseRequest } from '../errors.ts';
 import { routeParams } from '../route-params.ts';
 import { idParams, type CoreRoutesDeps } from './deps.ts';
 
@@ -19,7 +19,7 @@ export function registerInviteRoutes(app: FastifyInstance, deps: CoreRoutesDeps)
   app.post('/api/orgs/:orgId/invites', { preHandler: auth.requireOrgRole('admin') }, async (req, reply): Promise<OrgInviteResponse> => {
     const org = auth.org(req);
     const actor = auth.user(req);
-    const { email, role } = createOrgInviteBodySchema.parse(req.body);
+    const { email, role } = parseRequest(createOrgInviteBodySchema, req.body);
     const result = await invites.create(org.id, email, role, actor.id);
     if ('error' in result) {
       throw conflict(result.error === 'member' ? sm('alreadyOrgMember') : sm('invitePending'));

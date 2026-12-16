@@ -6,6 +6,9 @@ import { buildHiveTools } from '../src/modules/agents/tools.ts';
 import { chatChoicesDashboard } from '../src/modules/chat/decision-dashboard.ts';
 import type { Chat } from '../src/modules/chat/service.ts';
 import type { ChannelSummary } from '../src/modules/chat/types.ts';
+import { createLogger } from '../src/core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 let t: TestApp;
 let ala: { token: string; id: string };
@@ -49,6 +52,7 @@ const cardFor = (token: string, channelId: string, decisionId: string) => until(
 function agentTools(channelId: string | undefined, signal?: AbortSignal) {
   const tools = buildHiveTools({
     services: t.services as never,
+    log: SILENT_LOG,
     agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
     orgId,
     actingUserId: ala.id,
@@ -271,6 +275,7 @@ describe('/api/chat/decisions (hive ask)', () => {
     const channel = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'karta', members: [{ kind: 'user', id: bob.id }] })).body.channel;
     const tools = buildHiveTools({
       services: t.services as never,
+      log: SILENT_LOG,
       agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
       orgId,
       actingUserId: bob.id,

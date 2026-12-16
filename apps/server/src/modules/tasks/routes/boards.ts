@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Id } from '@hive/contracts';
-import { notFound, routeParams, sm } from '../../../sdk.ts';
+import { notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import type { TaskColumn } from '../types.ts';
 import type { TaskRoutes } from './access.ts';
 import { boardCreateBody, boardParams, boardQuery, boardUpdateBody, defined, projectParams, uuid } from './schemas.ts';
@@ -22,7 +22,7 @@ export function registerBoardRoutes(rt: TaskRoutes): void {
 
   app.get('/projects/:projectId/board', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
-    const q = boardQuery.parse(req.query);
+    const q = parseRequest(boardQuery, req.query);
     const boards = await service.listBoards(project.id);
     const all = q.board === 'all';
     const board = all ? null : q.board ? boards.find((b) => b.id === q.board) : (boards.find((b) => b.isDefault) ?? boards[0]);
@@ -43,14 +43,14 @@ export function registerBoardRoutes(rt: TaskRoutes): void {
 
   app.post('/projects/:projectId/boards', member, async (req, reply) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
-    const body = boardCreateBody.parse(req.body);
+    const body = parseRequest(boardCreateBody, req.body);
     const board = await service.createBoard(project.id, defined(body), userActor(req));
     return reply.status(201).send({ board, boards: await service.listBoards(project.id) });
   });
 
   app.put('/projects/:projectId/boards/order', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
-    const body = z.object({ boardIds: z.array(uuid).min(1).max(50) }).parse(req.body);
+    const body = parseRequest(z.object({ boardIds: z.array(uuid).min(1).max(50) }), req.body);
     return { boards: await service.reorderBoards(project.id, body.boardIds, userActor(req)) };
   });
 
@@ -58,7 +58,7 @@ export function registerBoardRoutes(rt: TaskRoutes): void {
     const params = routeParams(req, boardParams);
     const project = await projectFor(req, params.projectId);
     const current = await boardFor(project.id, params.boardId);
-    const board = await service.updateBoard(current.id, defined(boardUpdateBody.parse(req.body)), userActor(req));
+    const board = await service.updateBoard(current.id, defined(parseRequest(boardUpdateBody, req.body)), userActor(req));
     return { board, boards: await service.listBoards(project.id) };
   });
 
@@ -66,7 +66,7 @@ export function registerBoardRoutes(rt: TaskRoutes): void {
     const params = routeParams(req, boardParams);
     const project = await projectFor(req, params.projectId);
     const current = await boardFor(project.id, params.boardId);
-    const q = z.object({ moveTo: uuid.optional() }).parse(req.query);
+    const q = parseRequest(z.object({ moveTo: uuid.optional() }), req.query);
     const result = await service.deleteBoard(current.id, defined(q), userActor(req));
     return { ...result, boards: await service.listBoards(project.id) };
   });

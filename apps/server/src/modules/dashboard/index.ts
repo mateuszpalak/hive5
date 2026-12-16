@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { DashboardContributor, DashboardData, DashboardService, Id, ProviderLimits } from '@hive/contracts';
 import type { ModuleManifestInput } from '../../sdk.ts';
-import { badRequest, sm } from '../../sdk.ts';
+import { badRequest, sm, parseRequest } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { registerInbox } from './routes/index.ts';
 import { viewerLocale } from './locale.ts';
@@ -31,7 +31,7 @@ export async function register(ctx: DashboardContext): Promise<void> {
   ctx.app.get('/', { preHandler: ctx.auth.requireOrgRole('member') }, async (req): Promise<DashboardData> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const q = z.object({ projectId: z.string().uuid().optional() }).parse(req.query);
+    const q = parseRequest(z.object({ projectId: z.string().uuid().optional() }), req.query);
     if (q.projectId) {
       const p = await ctx.identity.getProject(q.projectId);
       if (!p || p.orgId !== org.id) throw badRequest(sm('unknownProject'));

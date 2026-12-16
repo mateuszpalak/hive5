@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { notFound, routeParams, sm } from '../../../sdk.ts';
+import { notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import type { KnowledgeRoutes } from './access.ts';
 import { createDocSchema, csv, docType, idParams, scopeKind, searchOptions, strip, toKnowledgeScope, updateDocSchema, uuid, versionParams } from './schemas.ts';
 
@@ -7,31 +7,34 @@ export function registerDocRoutes(rt: KnowledgeRoutes): void {
   const { app, auth, k, member, userOnly, me } = rt;
 
   app.get('/docs', member, async (req) => {
-    const q = z
-      .object({
+    const q = parseRequest(
+      z.object({
         scope: scopeKind.optional(),
         projectId: uuid.optional(),
         ownerId: uuid.optional(),
         type: docType.optional(),
         tag: z.string().max(60).optional(),
         limit: z.coerce.number().int().min(1).max(1000).optional(),
-      })
-      .parse(req.query);
+      }),
+      req.query,
+    );
     const docs = await k.listDocs({ orgId: auth.org(req).id, viewer: me(req), ...strip(q) });
     return { docs };
   });
 
   app.get('/search', member, async (req) => {
-    const q = z
-      .object({
-        q: z.string().max(500).default(''),
-        scopes: csv(scopeKind),
-        types: csv(docType),
-        projectId: uuid.optional(),
-        limit: z.coerce.number().int().min(1).max(100).optional(),
-      })
-      .merge(searchOptions)
-      .parse(req.query);
+    const q = parseRequest(
+      z
+        .object({
+          q: z.string().max(500).default(''),
+          scopes: csv(scopeKind),
+          types: csv(docType),
+          projectId: uuid.optional(),
+          limit: z.coerce.number().int().min(1).max(100).optional(),
+        })
+        .merge(searchOptions),
+      req.query,
+    );
     const result = await k.searchDetailed({
       orgId: auth.org(req).id,
       viewer: me(req),
@@ -51,7 +54,7 @@ export function registerDocRoutes(rt: KnowledgeRoutes): void {
   app.get('/tags', member, async (req) => ({ tags: await k.tags(auth.org(req).id, me(req)) }));
 
   app.post('/docs', member, async (req, reply) => {
-    const body = createDocSchema.parse(req.body);
+    const body = parseRequest(createDocSchema, req.body);
     const user = auth.user(req);
     const doc = await k.write({
       scope: toKnowledgeScope(body.scope, auth.org(req).id, user.id),
@@ -70,7 +73,7 @@ export function registerDocRoutes(rt: KnowledgeRoutes): void {
 
   app.patch('/docs/:id', userOnly, async (req) => {
     const id = routeParams(req, idParams).id;
-    const body = updateDocSchema.parse(req.body);
+    const body = parseRequest(updateDocSchema, req.body);
     const user = auth.user(req);
     const existing = await k.readDoc({ docId: id, viewer: me(req) });
     if (!existing) throw notFound(sm('documentDoesNotExist'));

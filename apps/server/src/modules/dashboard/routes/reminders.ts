@@ -1,5 +1,5 @@
 import { inboxConversationId, snoozeReminderBodySchema, type Id, type Reminder, type RemindersWidgetResponse } from '@hive/contracts';
-import { badRequest, notFound, routeParams, sm } from '../../../sdk.ts';
+import { badRequest, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { listReminders } from '../inbox-sources.ts';
 import { remindersService } from '../shims.ts';
 import type { InboxRoutes } from './access.ts';
@@ -19,7 +19,7 @@ export function registerReminderRoutes(rt: InboxRoutes): void {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const { id } = routeParams(req, idParams);
-    const { remindAt } = snoozeReminderBodySchema.parse(req.body);
+    const { remindAt } = parseRequest(snoozeReminderBodySchema, req.body);
     if (Date.parse(remindAt) <= Date.now()) throw badRequest(sm('reminderTimeMustFuture'));
     const current = await ownReminder(org.id, user.id, id);
     const svc = remindersService(ctx);

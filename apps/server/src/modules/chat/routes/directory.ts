@@ -1,5 +1,6 @@
 import { chatSearchParamsSchema } from '@hive/contracts';
 import { stripUndefined, type ChatRoutes } from './context.ts';
+import { parseRequest } from '../../../sdk.ts';
 
 export function registerDirectoryRoutes(rt: ChatRoutes): void {
   const { ctx, chat, member } = rt;
@@ -17,7 +18,7 @@ export function registerDirectoryRoutes(rt: ChatRoutes): void {
   app.get('/search', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { q, channelId, limit, ...filters } = chatSearchParamsSchema.parse(req.query);
+    const { q, channelId, limit, ...filters } = parseRequest(chatSearchParamsSchema, req.query);
     return { results: await chat.search(user.id, org.id, q, { ...(channelId ? { channelId } : {}), ...(limit ? { limit } : {}), filters: stripUndefined(filters) }) };
   });
 }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { runShareBodySchema, type Id, type RunShare, type RunSharesResponse } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, parseRequest } from '../../sdk.ts';
 import { createRunAccess, runChannelId, type RunAccessTarget } from './access.ts';
 import * as repo from './repo.ts';
 
@@ -24,7 +24,7 @@ export function registerRunShareRoutes(ctx: ModuleContext): void {
   const access = createRunAccess(ctx);
 
   async function readableRun(req: FastifyRequest) {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
     if (!run || !(await access.canRead(user.id, run))) throw notFound(sm('runNotFound'));
@@ -81,7 +81,7 @@ export function registerRunShareRoutes(ctx: ModuleContext): void {
     const { run, user } = await readableRun(req);
     if (!canShare(run, user.id)) throw forbidden(sm('runShareOnlyStarter'));
     if ((await runChannel(run))?.direct) throw badRequest(sm('runShareDirect'));
-    const body = runShareBodySchema.parse(req.body);
+    const body = parseRequest(runShareBodySchema, req.body);
 
     let target: { userId: Id | null; channelId: Id | null };
     if ('userId' in body) {
@@ -117,7 +117,7 @@ export function registerRunShareRoutes(ctx: ModuleContext): void {
 
   app.delete('/runs/:runId/shares/:shareId', signedIn, async (req) => {
     const { run, user } = await readableRun(req);
-    const { shareId } = z.object({ runId: uuid, shareId: uuid }).parse(req.params);
+    const { shareId } = parseRequest(z.object({ runId: uuid, shareId: uuid }), req.params);
     if (!canShare(run, user.id)) throw forbidden(sm('runShareOnlyStarter'));
     const [removed] = await db<{ sharedWithUserId: Id | null; channelId: Id | null }[]>`
       DELETE FROM agent_run_shares WHERE id = ${shareId} AND run_id = ${run.id}

@@ -14,6 +14,7 @@ import {
   type WorkflowNodeKind,
 } from '@hive/contracts';
 import { checkExpression } from './expression.ts';
+import { parseRequest } from '../../sdk.ts';
 
 export const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const satisfies readonly WorkflowNodeKind[];
 
@@ -83,7 +84,7 @@ export const graphSchema = z.preprocess(
 );
 
 export function normalizeGraph(raw: unknown): WorkflowGraph {
-  const g = graphSchema.parse(raw);
+  const g = parseRequest(graphSchema, raw);
   return {
     nodes: g.nodes.map((n): WorkflowNode => ({ id: n.id, kind: n.kind, label: n.label, position: n.position, config: n.config })),
     edges: g.edges.map((e): WorkflowEdge => ({

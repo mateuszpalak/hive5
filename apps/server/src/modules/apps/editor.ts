@@ -1,9 +1,8 @@
 import type { AppSummary, Id, Json, JsonObject } from '@hive/contracts';
-import { badRequest, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import type { JsonSecretBox } from './crypto.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { zodIssues, type IntegrationStore } from './store.ts';
-import { errorMessage } from '@hive/contracts';
 
 export function createIntegrationEditor(
   ctx: ModuleContext,
@@ -47,7 +46,8 @@ export function createIntegrationEditor(
         try {
           await marketplace.install({ orgId, kind: 'app', slug, actingUserId: userId });
         } catch (err) {
-          throw badRequest(sm('couldNotInstallApp', { name: plugin.name, error: errorMessage(err) }));
+          if (err instanceof HttpError) throw badRequest(sm('couldNotInstallApp', { name: plugin.name, error: err.message }));
+          throw err;
         }
       }
       if (Object.keys(fieldPatch).length) await marketplace.updateSettings({ orgId, kind: 'app', slug, patch: fieldPatch, actingUserId: userId });

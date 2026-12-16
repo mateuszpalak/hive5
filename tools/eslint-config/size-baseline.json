@@ -76,7 +76,7 @@
   },
   "apps/server/src/modules/automations/routes.ts": {
     "functions": {
-      "registerRoutes": 180
+      "registerRoutes": 170
     }
   },
   "apps/server/src/modules/automations/service.ts": {

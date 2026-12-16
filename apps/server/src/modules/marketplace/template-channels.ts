@@ -18,7 +18,7 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound, resolveItemFile, sm } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, resolveItemFile, sm, parseRequest } from '../../sdk.ts';
 import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './channel-template.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
 
@@ -216,7 +216,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     get: view,
 
     async preview(orgId: Id, user: { name: string }, body: unknown): Promise<RenderedTemplate> {
-      const input = createChannelFromTemplateBodySchema.parse(body);
+      const input = parseRequest(createChannelFromTemplateBodySchema, body);
       const entry = await templateEntry(orgId, input.slug);
       if (!entry) throw notFound(sm('templateNotFound', { slug: input.slug }));
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
@@ -230,7 +230,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     },
 
     async create(orgId: Id, user: { id: Id; name: string; role: OrgRole }, body: unknown): Promise<CreateFromTemplateResult> {
-      const input = createChannelFromTemplateBodySchema.parse(body);
+      const input = parseRequest(createChannelFromTemplateBodySchema, body);
       const chat = ctx.services.optional('chat');
       if (!chat) throw new HttpError(503, 'chat_unavailable', sm('chatModuleNotAvailable'));
       const warnings: string[] = [];

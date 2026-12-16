@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ZodError, z } from 'zod';
 import { apiErrorBodyStrictSchema, type ApiErrorCode, type MeResponse } from '@hive/contracts';
-import { HttpError, ServiceUnavailableError, toApiError } from '../src/core/errors.ts';
+import { DeviceRequestError, HttpError, RequestValidationError, ServiceUnavailableError, parseRequest, toApiError } from '../src/core/errors.ts';
 import { routeParams } from '../src/core/route-params.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
@@ -80,10 +80,16 @@ describe('toApiError', () => {
     });
   });
 
-  it('maps zod, missing services and framework errors to closed codes', () => {
-    const zod = z.object({ a: z.string() }).safeParse({});
-    expect(zod.error).toBeInstanceOf(ZodError);
-    expect(toApiError(zod.error, prod).body.error.code).toBe('validation_failed');
+  it('maps request validation, devices, missing services and framework errors to closed codes', () => {
+    let invalid: unknown;
+    try {
+      parseRequest(z.object({ a: z.string() }), {});
+    } catch (err) {
+      invalid = err;
+    }
+    expect(invalid).toBeInstanceOf(RequestValidationError);
+    expect(toApiError(invalid, prod)).toMatchObject({ status: 400, body: { error: { code: 'validation_failed' } }, unexpected: false });
+    expect(toApiError(new DeviceRequestError('The device is offline'), prod)).toMatchObject({ status: 400, body: { error: { code: 'bad_request', message: 'The device is offline' } } });
     expect(toApiError(new ServiceUnavailableError('chat'), prod)).toMatchObject({ status: 503, body: { error: { code: 'service_unavailable' } } });
     const cases: [number, ApiErrorCode][] = [
       [400, 'validation_failed'],
@@ -99,6 +105,12 @@ describe('toApiError', () => {
       expect(apiErrorBodyStrictSchema.parse(res.body).error.code).toBe(code);
       expect(res.body.error.message).not.toBe('framework message');
     }
+  });
+
+  it('treats a ZodError from internal data as an unexpected 500', () => {
+    const zod = z.object({ a: z.string() }).safeParse({});
+    expect(zod.error).toBeInstanceOf(ZodError);
+    expect(toApiError(zod.error, prod)).toMatchObject({ status: 500, body: { error: { code: 'internal' } }, unexpected: true });
   });
 
   it('hides internal messages in production and flags them for logging', () => {
@@ -117,14 +129,14 @@ describe('routeParams', () => {
     expect(routeParams({ params: { id } }, params)).toEqual({ id });
   });
 
-  it('throws a ZodError that maps to 400 validation_failed', () => {
+  it('throws a RequestValidationError that maps to 400 validation_failed', () => {
     let caught: unknown;
     try {
       routeParams({ params: { id: 'nope' } }, params);
     } catch (err) {
       caught = err;
     }
-    expect(caught).toBeInstanceOf(ZodError);
+    expect(caught).toBeInstanceOf(RequestValidationError);
     expect(toApiError(caught, { exposeInternal: false })).toMatchObject({ status: 400, body: { error: { code: 'validation_failed' } } });
   });
 });

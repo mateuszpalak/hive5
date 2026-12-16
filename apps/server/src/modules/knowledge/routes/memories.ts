@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PENDING_MEMORY_CHOICES } from '@hive/contracts';
-import { forbidden, notFound, routeParams, sm } from '../../../sdk.ts';
+import { forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { MAX_MEMORY } from '../service.ts';
 import type { KnowledgeRoutes } from './access.ts';
 import { idParams, memoryOwnerQuery, searchOptions, strip, tagsSchema, uuid } from './schemas.ts';
@@ -18,10 +18,7 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
   }
 
   app.get('/memories', member, async (req) => {
-    const q = z
-      .object({ q: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), agentId: uuid.optional() })
-      .merge(searchOptions)
-      .parse(req.query);
+    const q = parseRequest(z.object({ q: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), agentId: uuid.optional() }).merge(searchOptions), req.query);
     const org = auth.org(req);
     const owner = q.agentId ? ({ kind: 'agent', id: q.agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
@@ -41,8 +38,8 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
   });
 
   app.post('/memories', member, async (req, reply) => {
-    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY), tags: tagsSchema.default([]) }).parse(req.body);
-    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const body = parseRequest(z.object({ content: z.string().trim().min(1).max(MAX_MEMORY), tags: tagsSchema.default([]) }), req.body);
+    const { agentId } = parseRequest(memoryOwnerQuery, req.query);
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
@@ -53,7 +50,7 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
 
   app.post('/memories/:id/resolve', member, async (req) => {
     const id = routeParams(req, idParams).id;
-    const body = z.object({ choice: z.enum(PENDING_MEMORY_CHOICES) }).parse(req.body);
+    const body = parseRequest(z.object({ choice: z.enum(PENDING_MEMORY_CHOICES) }), req.body);
     const result = await k.resolvePendingMemory({ orgId: auth.org(req).id, userId: auth.user(req).id, memoryId: id, choice: body.choice });
     if (!result) throw notFound(sm('entryDoesNotExist'));
     return { memory: body.choice === 'discard' ? null : result.memory };
@@ -61,8 +58,8 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
 
   app.patch('/memories/:id', member, async (req) => {
     const id = routeParams(req, idParams).id;
-    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional(), visibility: z.literal('team').optional() }).parse(req.body);
-    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const body = parseRequest(z.object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional(), visibility: z.literal('team').optional() }), req.body);
+    const { agentId } = parseRequest(memoryOwnerQuery, req.query);
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
@@ -76,7 +73,7 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
 
   app.delete('/memories/:id', member, async (req) => {
     const id = routeParams(req, idParams).id;
-    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const { agentId } = parseRequest(memoryOwnerQuery, req.query);
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);

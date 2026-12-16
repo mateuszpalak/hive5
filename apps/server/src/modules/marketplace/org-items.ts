@@ -1,13 +1,13 @@
 import semver from 'semver';
 import { z } from 'zod';
 import type { Id, Installation, JsonObject, OrgRole } from '@hive/contracts';
-import { roleAtLeast, toJsonObject, errorMessage } from '@hive/contracts';
+import { roleAtLeast, toJsonObject } from '@hive/contracts';
 import { channelTemplateSpecSchema } from '@hive/contracts';
 import { dependencyRefSchema, semverSchema, slugSchema } from '@hive/plugin-sdk';
 import { safeParseCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, slugify, sm } from '../../sdk.ts';
-import { validateContent } from './catalog.ts';
+import { badRequest, conflict, forbidden, notFound, slugify, sm, parseRequest } from '../../sdk.ts';
+import { ContentInvalidError, validateContent } from './catalog.ts';
 import { automationFileSchema, automationRefs, buildSkillMd, parseFrontmatterDoc, workflowAgentSlugs, workflowAppSlugs, workflowFileSchema } from './formats.ts';
 import { ORG_ITEM_KINDS, type OrgItemKind } from './kinds.ts';
 import { hashFiles } from './hash.ts';
@@ -193,7 +193,8 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
   try {
     await validateContent(parsed.data, async (p) => files[p] ?? null);
   } catch (err) {
-    throw badRequest(errorMessage(err));
+    if (err instanceof ContentInvalidError) throw badRequest(err.message);
+    throw err;
   }
   return { manifest: parsed.data, raw, files, sha256: hashFiles(files) };
 }
@@ -300,7 +301,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     },
 
     async create(orgId: Id, actor: Actor, body: unknown): Promise<OrgItemEditable> {
-      const input = createOrgItemSchema.parse(body);
+      const input = parseRequest(createOrgItemSchema, body);
       const slug = input.slug ?? slugify(input.name);
       if (!slugSchema.safeParse(slug).success) throw badRequest(sm('couldNotMakeSlugNameGive'));
       const index = (await marketplace.catalog()).index;
@@ -334,7 +335,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     },
 
     async update(orgId: Id, actor: Actor, id: Id, body: unknown): Promise<OrgItemEditable> {
-      const patch = updateOrgItemSchema.parse(body);
+      const patch = parseRequest(updateOrgItemSchema, body);
       const row = await getRow(orgId, id);
       assertCanEdit(row, actor);
       if (row.status !== 'draft') throw conflict(sm('publishedVersionCannotChangeCreateNew'));
@@ -349,10 +350,10 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
         ...(patch.content !== undefined ? { content: patch.content } : {}),
         ...(patch.dependencies !== undefined ? { dependencies: patch.dependencies } : {}),
-        ...(patch.agent !== undefined && base.agent ? { agent: agentFields.parse({ ...base.agent, ...patch.agent }) } : {}),
-        ...(patch.agent !== undefined && !base.agent ? { agent: agentFields.parse(patch.agent) } : {}),
+        ...(patch.agent !== undefined && base.agent ? { agent: parseRequest(agentFields, { ...base.agent, ...patch.agent }) } : {}),
+        ...(patch.agent !== undefined && !base.agent ? { agent: parseRequest(agentFields, patch.agent) } : {}),
         ...(patch.guideline ? { appliesTo: patch.guideline.appliesTo } : {}),
-        ...(patch.channelTemplate !== undefined ? { channelTemplate: channelTemplateFields.parse({ ...base.channelTemplate, ...patch.channelTemplate }) } : {}),
+        ...(patch.channelTemplate !== undefined ? { channelTemplate: parseRequest(channelTemplateFields, { ...base.channelTemplate, ...patch.channelTemplate }) } : {}),
         version: row.version,
         author: m.author ?? actor.name,
         changelog: m.changelog ?? [],

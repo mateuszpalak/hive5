@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { CANVAS_MAX_BYTES, CANVAS_MCP_TOOLS, type Actor, type CanvasDocument, type Id, errorMessage } from '@hive/contracts';
+import { CANVAS_MAX_BYTES, CANVAS_MCP_TOOLS, type Actor, type CanvasDocument, type Id } from '@hive/contracts';
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
-import { HttpError } from '../../sdk.ts';
+import { toolErrorText, type Logger } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
 import type { CanvasAgentToolsInput } from './types.ts';
 
@@ -16,7 +16,7 @@ function summary(c: CanvasDocument) {
   return { channelId: c.channelId, title: c.title, revision: c.revision, updatedAt: c.updatedAt, updatedBy: c.updatedBy };
 }
 
-export function buildCanvasTools(service: CanvasServiceImpl, input: CanvasAgentToolsInput): ToolDefinition[] {
+export function buildCanvasTools(service: CanvasServiceImpl, input: CanvasAgentToolsInput, log: Logger): ToolDefinition[] {
   const agent: Actor = { kind: 'agent', id: input.agentId };
 
   const resolve = async (channelId: Id | undefined, mode: 'read' | 'write'): Promise<Id | ToolResult> => {
@@ -30,7 +30,7 @@ export function buildCanvasTools(service: CanvasServiceImpl, input: CanvasAgentT
       }
       return id;
     } catch (err) {
-      return fail(err instanceof HttpError ? err.message : 'No access to the channel.');
+      return fail(toolErrorText(err, log, { tool: 'canvas' }));
     }
   };
 
@@ -38,7 +38,7 @@ export function buildCanvasTools(service: CanvasServiceImpl, input: CanvasAgentT
     try {
       return await fn();
     } catch (err) {
-      return fail(err instanceof HttpError ? err.message : `Channel document error: ${errorMessage(err)}`);
+      return fail(toolErrorText(err, log, { tool: 'canvas' }));
     }
   };
 

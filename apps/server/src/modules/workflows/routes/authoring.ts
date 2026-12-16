@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { resolveRunPayer, workflowDraftRequestSchema, type Id, type WorkflowDraftResponse } from '@hive/contracts';
-import { HttpError, notFound, sm } from '../../../sdk.ts';
+import { HttpError, notFound, sm, parseRequest } from '../../../sdk.ts';
 import { loadWorkflowCatalog } from '../catalog.ts';
 import { generateDraft } from '../draft.ts';
 import { normalizeGraph, validateGraph } from '../graph.ts';
@@ -14,14 +14,14 @@ export function registerAuthoringRoutes(rt: WorkflowRoutes): void {
   app.get('/templates', member, async () => ({ templates: TEMPLATES }));
 
   app.post('/validate', member, async (req) => {
-    const { graph } = z.object({ graph: z.unknown() }).parse(req.body);
+    const { graph } = parseRequest(z.object({ graph: z.unknown() }), req.body);
     return { issues: validateGraph(normalizeGraph(graph)) };
   });
 
   app.post('/draft', { preHandler: member.preHandler, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req): Promise<WorkflowDraftResponse> => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = workflowDraftRequestSchema.parse(req.body);
+    const body = parseRequest(workflowDraftRequestSchema, req.body);
     let project: { id: Id; name: string } | null = null;
     if (body.projectId) {
       const p = await ctx.identity.getProject(body.projectId);

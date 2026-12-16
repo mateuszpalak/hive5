@@ -1,4 +1,5 @@
 import type { ProviderLimitWindow, ProviderLimits } from '@hive/contracts';
+import { ProviderError } from '@hive/plugin-sdk';
 
 export const LIMIT_WINDOWS = [
   { id: 'five_hour', label: 'Session (5 hours)' },
@@ -77,8 +78,11 @@ interface GateEntry {
   generation: number;
 }
 
-export class LimitsUnavailableError extends Error {
+export class LimitsUnavailableError extends ProviderError {
   override name = 'LimitsUnavailableError';
+  constructor(message: string) {
+    super('limits_unavailable', message);
+  }
 }
 
 export class UsageGate {

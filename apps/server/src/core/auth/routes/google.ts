@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { type SessionClient, sm } from '@hive/contracts';
 import { isEmailAllowed } from '../../config.ts';
 import { writeAudit } from '../../audit.ts';
-import { badRequest, HttpError, notFound } from '../../errors.ts';
+import { badRequest, HttpError, notFound, parseRequest } from '../../errors.ts';
 import { authPage } from '../page.ts';
 import { APP_SCHEME, isAllowedNativeRedirect, safeReturnTo } from '../redirects.ts';
 import { PKCE_VALUE_RE, pkceChallenge, randomToken } from '../tokens.ts';
@@ -31,7 +31,7 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
 
   app.get('/auth/google/start', strictLimit, async (req, reply) => {
     if (!google) throw new HttpError(503, 'google_disabled', sm('googleLoginNotConfigured'));
-    const q = startQuerySchema.parse(req.query);
+    const q = parseRequest(startQuerySchema, req.query);
     let redirect: string | null = null;
     if (q.client !== 'web') {
       if (!q.challenge) throw badRequest(sm('pkceChallengeMissing'));
@@ -51,7 +51,7 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
 
   app.get('/auth/google/callback', strictLimit, async (req, reply) => {
     if (!google) throw notFound();
-    const q = callbackQuerySchema.parse(req.query);
+    const q = parseRequest(callbackQuerySchema, req.query);
     const fail = (status: number, message: string, nativeRedirect?: string | null, code = 'login_failed') => {
       if (nativeRedirect) {
         const url = new URL(nativeRedirect);

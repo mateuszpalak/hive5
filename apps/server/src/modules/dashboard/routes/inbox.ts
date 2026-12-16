@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { INBOX_FILTERS, inboxItemMatches, type InboxCountResponse, type InboxResponse } from '@hive/contracts';
-import { badRequest, sm } from '../../../sdk.ts';
+import { badRequest, sm, parseRequest } from '../../../sdk.ts';
 import { buildResponse, countBadge } from '../inbox.ts';
 import type { InboxRoutes } from './access.ts';
 import { listQuery, MAX_STATE_ITEMS, stateBody, uuid } from './schemas.ts';
@@ -10,7 +10,7 @@ export function registerInboxRoutes(rt: InboxRoutes): void {
 
   ctx.app.get('/inbox', member, async (req): Promise<InboxResponse> => {
     const who = await requireInbox(req);
-    const q = listQuery.parse(req.query);
+    const q = parseRequest(listQuery, req.query);
     if (q.filter === 'project' && !q.projectId) throw badRequest(sm('chooseProject'));
     await checkProject(who.orgId, q.projectId);
     const { items, unavailable } = await collect({
@@ -28,7 +28,7 @@ export function registerInboxRoutes(rt: InboxRoutes): void {
 
   ctx.app.get('/inbox/count', member, async (req): Promise<InboxCountResponse> => {
     const who = await requireInbox(req);
-    const q = z.object({ projectId: uuid.optional() }).parse(req.query);
+    const q = parseRequest(z.object({ projectId: uuid.optional() }), req.query);
     await checkProject(who.orgId, q.projectId);
     const { items } = await collect({ ...who, projectId: q.projectId ?? null });
     return countBadge(items, q.projectId ?? null);
@@ -36,7 +36,7 @@ export function registerInboxRoutes(rt: InboxRoutes): void {
 
   ctx.app.post('/inbox/state', member, async (req) => {
     const who = await requireInbox(req);
-    const body = stateBody.parse(req.body);
+    const body = parseRequest(stateBody, req.body);
     if (body.snoozedUntil && Date.parse(body.snoozedUntil) <= Date.now()) throw badRequest(sm('snoozeTimeMustFuture'));
     await repo.patch(who.orgId, who.userId, body.items, {
       ...(body.read !== undefined ? { read: body.read } : {}),
@@ -59,12 +59,13 @@ export function registerInboxRoutes(rt: InboxRoutes): void {
 
   ctx.app.post('/inbox/read-all', member, async (req) => {
     const who = await requireInbox(req);
-    const body = z
-      .object({
+    const body = parseRequest(
+      z.object({
         filter: z.enum(INBOX_FILTERS).default('all'),
         projectId: uuid.nullable().optional(),
-      })
-      .parse(req.body ?? {});
+      }),
+      req.body ?? {},
+    );
     await checkProject(who.orgId, body.projectId ?? undefined);
     const { items } = await collect({
       ...who,

@@ -111,6 +111,7 @@ async function openSession(d: RunBackendDeps, { live, agent, options, io }: Back
   const modulesOff = await modulesOffIn(ctx, agent.orgId);
   const hiveTools = buildHiveTools({
     services: ctx.services,
+    log: ctx.log,
     agent,
     orgId: agent.orgId,
     actingUserId: options.actingUserId,

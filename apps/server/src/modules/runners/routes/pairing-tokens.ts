@@ -15,7 +15,7 @@ import {
   type RunnerPairingTokenInfo,
   type RunnerPairingTokensResponse,
 } from '@hive/contracts';
-import { badRequest, HttpError, hmac, notFound, randomToken, sm, unauthorized } from '../../../sdk.ts';
+import { badRequest, HttpError, hmac, notFound, randomToken, sm, unauthorized, parseRequest } from '../../../sdk.ts';
 import { pairingTokenStatus, PairingTokensRepo, type PairingTokenRow } from '../pairing.ts';
 import { DevicesRepo } from '../repo.ts';
 import type { RunnersRuntime } from '../runtime.ts';
@@ -75,7 +75,7 @@ export function registerPairingTokenRoutes(rt: RunnersRuntime): { pairingTokens:
   ctx.app.post('/pairing-tokens', { ...admin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply): Promise<RunnerPairingTokenCreated> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const body = createRunnerPairingTokenBodySchema.parse(req.body ?? {});
+    const body = parseRequest(createRunnerPairingTokenBodySchema, req.body ?? {});
     const created = await mintPairingToken({ orgId: org.id, userId: user.id, ip: req.ip ?? null, name: body.name ?? null, ttlMinutes: body.ttlMinutes, useAsMyDevice: body.useAsMyDevice });
     reply.status(201);
     return created;
@@ -89,7 +89,7 @@ export function registerPairingTokenRoutes(rt: RunnersRuntime): { pairingTokens:
   ctx.app.delete('/pairing-tokens/:id', admin, async (req, reply) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     if (!(await pairingTokens.revoke(id, org.id))) throw notFound(sm('runnerPairingTokenNotFound'));
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.pairing_token.revoked', target: id, ip: req.ip ?? null });
     return reply.status(204).send();
@@ -104,7 +104,7 @@ function registerRedeemRoute(rt: RunnersRuntime, pairingTokenHash: (token: strin
   ctx.app.post('/pairing-tokens/redeem', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<RegisterDeviceResponse> => {
     const header = req.headers.authorization ?? '';
     const presented = /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '').trim() : '';
-    const body = redeemRunnerPairingTokenBodySchema.parse(req.body ?? {});
+    const body = parseRequest(redeemRunnerPairingTokenBodySchema, req.body ?? {});
     if (!presented.startsWith(RUNNER_PAIRING_TOKEN_PREFIX) || presented.length > 200) throw unauthorized(sm('runnerPairingTokenInvalid'));
     const ip = req.ip ?? null;
     const deviceToken = randomToken(32, DEVICE_TOKEN_PREFIX);
@@ -145,7 +145,7 @@ export function registerInstallCommandRoute(rt: RunnersRuntime, mintPairingToken
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
     const ip = req.ip ?? null;
-    const body = runnerInstallCommandBodySchema.parse(req.body ?? {});
+    const body = parseRequest(runnerInstallCommandBodySchema, req.body ?? {});
     const serverUrl = runnerInstallArgsSchema.shape.serverUrl.safeParse(body.serverUrl ?? ctx.config.baseUrl);
     if (!serverUrl.success) throw badRequest(sm('runnerInstallServerUrlInvalid'));
     const tailscale = body.tailscale ? ctx.services.optional('tailscale') : null;

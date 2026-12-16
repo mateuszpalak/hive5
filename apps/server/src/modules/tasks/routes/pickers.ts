@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AssigneeOption } from '../types.ts';
 import type { TaskRoutes } from './access.ts';
 import { uuid } from './schemas.ts';
+import { parseRequest } from '../../../sdk.ts';
 
 export function registerPickerRoutes(rt: TaskRoutes): void {
   const { ctx, app, auth, member } = rt;
@@ -24,7 +25,7 @@ export function registerPickerRoutes(rt: TaskRoutes): void {
 
   app.get('/workflows', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ projectId: uuid.optional() }).parse(req.query);
+    const q = parseRequest(z.object({ projectId: uuid.optional() }), req.query);
     const workflows = ctx.services.optional('taskWorkflows');
     if (!workflows) return { available: false, listable: false, workflows: [] };
     if ((await ctx.services.optional('modules')?.offIds(org.id))?.includes('workflows')) return { available: false, listable: false, workflows: [] };

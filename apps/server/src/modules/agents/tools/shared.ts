@@ -1,6 +1,6 @@
 import type { ActionProposal, Actor, OrgSetup, ProposedAction, AgentDecision, AgentDecisionInput, AgentRunContext, AgentStatusLine, DecisionMode, Id, OpenQuestion } from '@hive/contracts';
 import type { ToolDefinition, ToolResult } from '@hive/plugin-sdk';
-import type { ServiceRegistry } from '../../../sdk.ts';
+import { toolErrorText, type Logger, type ServiceRegistry } from '../../../sdk.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
 import { FULL_CAPABILITIES, type RunCapabilities } from '../policy.ts';
 import type { RunProjectRef } from '../tool-project.ts';
@@ -8,6 +8,7 @@ import type { AgentDetails } from '../types.ts';
 
 export interface HiveToolsContext {
   services: ServiceRegistry;
+  log: Logger;
   agent: Pick<AgentDetails, 'id' | 'name' | 'orgId' | 'knowledgeScope'>;
   orgId: Id;
   actingUserId: Id;
@@ -61,6 +62,7 @@ export const NO_PERSONAL_MEMORY = 'This run has no access to the personal memory
 
 export const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify(value ?? null)) as never });
 export const fail = (message: string): ToolResult => ({ content: message, isError: true });
+export const failWith = (c: HiveToolsContext, tool: string, err: unknown): ToolResult => fail(toolErrorText(err, c.log, { tool }));
 
 export function unavailable(name: string): ToolResult {
   return fail(`The module "${name}" is not available on this Hive5 server.`);
