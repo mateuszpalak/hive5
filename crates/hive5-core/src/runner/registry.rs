@@ -36,6 +36,7 @@ struct Inner {
 }
 
 struct Killing {
+    token: u64,
     remove: bool,
     upgraded: bool,
     done: watch::Receiver<bool>,
@@ -147,21 +148,32 @@ impl RunRegistry {
             return KillTicket::Waiter(k.done.clone());
         }
         let (done_tx, done) = watch::channel(false);
-        g.killing.insert(session_id.to_string(), Killing { remove, upgraded: false, done });
+        g.next_token += 1;
+        let token = g.next_token;
+        g.killing.insert(session_id.to_string(), Killing { token, remove, upgraded: false, done });
         drop(g);
-        KillTicket::Holder(KillGuard { registry: self.clone(), session_id: session_id.to_string(), done: done_tx })
+        KillTicket::Holder(KillGuard { registry: self.clone(), session_id: session_id.to_string(), token, done: done_tx })
     }
 
-    fn take_upgrade(&self, session_id: &str) -> bool {
-        self.lock().killing.get_mut(session_id).is_some_and(|k| std::mem::take(&mut k.upgraded))
+    fn finish_or_upgrade(&self, session_id: &str, token: u64) -> bool {
+        let mut g = self.lock();
+        let upgraded = g.killing.get_mut(session_id).is_some_and(|k| k.token == token && std::mem::take(&mut k.upgraded));
+        if !upgraded && g.killing.get(session_id).is_some_and(|k| k.token == token) {
+            g.killing.remove(session_id);
+        }
+        upgraded
     }
 
-    pub async fn stop_session(self: &Arc<Self>, d: &Daemon, session_id: &str, remove: bool) {
+    async fn drive_kill<F, Fut>(self: &Arc<Self>, session_id: &str, remove: bool, mut kill: F)
+    where
+        F: FnMut(bool) -> Fut,
+        Fut: std::future::Future<Output = ()>,
+    {
         match self.begin_kill(session_id, remove) {
             KillTicket::Holder(guard) => {
-                let _ = d.kill(session_id, crate::signal::StopSignal::Term, remove).await;
-                if self.take_upgrade(session_id) {
-                    let _ = d.kill(session_id, crate::signal::StopSignal::Term, true).await;
+                kill(remove).await;
+                while self.finish_or_upgrade(session_id, guard.token) {
+                    kill(true).await;
                 }
                 drop(guard);
             }
@@ -169,6 +181,13 @@ impl RunRegistry {
                 let _ = done.wait_for(|finished| *finished).await;
             }
         }
+    }
+
+    pub async fn stop_session(self: &Arc<Self>, d: &Daemon, session_id: &str, remove: bool) {
+        self.drive_kill(session_id, remove, |remove| async move {
+            let _ = d.kill(session_id, crate::signal::StopSignal::Term, remove).await;
+        })
+        .await;
     }
 
     pub fn hold_path(self: &Arc<Self>, path: Option<&str>) -> Option<PathGuard> {
@@ -191,12 +210,17 @@ impl Drop for PathGuard {
 struct KillGuard {
     registry: Arc<RunRegistry>,
     session_id: String,
+    token: u64,
     done: watch::Sender<bool>,
 }
 
 impl Drop for KillGuard {
     fn drop(&mut self) {
-        self.registry.lock().killing.remove(&self.session_id);
+        let mut g = self.registry.lock();
+        if g.killing.get(&self.session_id).is_some_and(|k| k.token == self.token) {
+            g.killing.remove(&self.session_id);
+        }
+        drop(g);
         self.done.send_replace(true);
     }
 }
@@ -229,12 +253,45 @@ mod tests {
         assert!(!r.path_busy("/p"));
         let KillTicket::Holder(kill) = r.begin_kill("s1", false) else { panic!("the first kill holds") };
         let KillTicket::Waiter(mut waiting) = r.begin_kill("s1", true) else { panic!("a second kill waits") };
-        assert!(r.take_upgrade("s1"), "a waiting request that removes upgrades the running kill");
-        assert!(!r.take_upgrade("s1"));
+        assert!(r.finish_or_upgrade("s1", kill.token), "a waiting request that removes upgrades the running kill");
+        assert!(!r.finish_or_upgrade("s1", kill.token), "without a pending upgrade the kill is released");
+        let KillTicket::Holder(next) = r.begin_kill("s1", true) else { panic!("a request after the release runs its own kill") };
         assert!(!*waiting.borrow_and_update());
         drop(kill);
         assert!(*waiting.borrow_and_update(), "the waiter learns that the kill is done");
-        assert!(matches!(r.begin_kill("s1", false), KillTicket::Holder(_)));
+        assert!(matches!(r.begin_kill("s1", false), KillTicket::Waiter(_)), "the old guard leaves the newer kill registered");
+        drop(next);
+    }
+
+    #[tokio::test]
+    async fn a_remove_asked_for_during_or_right_after_a_kill_always_runs() {
+        let r = Arc::new(RunRegistry::default());
+        let kills = Arc::new(Mutex::new(Vec::new()));
+        let during = {
+            let (r2, kills) = (r.clone(), kills.clone());
+            r.drive_kill("s1", false, move |remove| {
+                kills.lock().unwrap().push(remove);
+                let late = (!remove).then(|| r2.begin_kill("s1", true));
+                async move {
+                    assert!(matches!(late, None | Some(KillTicket::Waiter(_))));
+                }
+            })
+        };
+        during.await;
+        assert_eq!(*kills.lock().unwrap(), vec![false, true], "an upgrade during the kill removes the session");
+        kills.lock().unwrap().clear();
+        r.drive_kill("s1", false, |remove| {
+            kills.lock().unwrap().push(remove);
+            async {}
+        })
+        .await;
+        let after = kills.clone();
+        r.drive_kill("s1", true, move |remove| {
+            after.lock().unwrap().push(remove);
+            async {}
+        })
+        .await;
+        assert_eq!(*kills.lock().unwrap(), vec![false, true], "a remove right after the release runs its own kill");
     }
 
     #[test]
