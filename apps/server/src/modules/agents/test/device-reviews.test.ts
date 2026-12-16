@@ -352,6 +352,22 @@ describe('result reviews of device runs (PLQ-572)', () => {
     }
   });
 
+  it('quotes only the exact file a device patch names', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    try {
+      const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'quoted.ts'), 'export const quoted = 1;\n'), { project: plainProjectId });
+      const comment = (path: string) => api('POST', `/api/agents/runs/${runId}/comments`, owner.token, { path, side: 'new', start: 1, end: 1, body: 'x' });
+      expect((await comment('src')).status).toBe(400);
+      expect((await comment('src/quoted.ts')).status).toBe(201);
+    } finally {
+      git(['checkout', '-q', '--', '.'], repo);
+      git(['clean', '-qfd'], repo);
+      await dev.close();
+    }
+  });
+
   it('answers a fixed message when the device fails to read the changes for a comment', async () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();

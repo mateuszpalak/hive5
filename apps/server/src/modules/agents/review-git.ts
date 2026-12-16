@@ -37,6 +37,11 @@ export interface WorktreeSnapshot {
 
 const literalPathspec = (path: string): string => `:(literal)${path}`;
 
+function patchIsOnlyFor(patch: string, path: string): boolean {
+  const headers = patch.split('\n').filter((line) => line.startsWith('diff --git '));
+  return headers.length === 1 && headers[0] === `diff --git a/${path} b/${path}`;
+}
+
 export class ReviewGitError extends Error {
   readonly code: 'not-a-repository' | 'missing-commit' | 'git-failed' | 'device-unavailable';
   constructor(code: ReviewGitError['code'], message: string) {
@@ -319,14 +324,16 @@ export class ReviewGit {
   }
 
   async pathHunks(cwd: string, from: string, to: string, path: string): Promise<DiffHunk[] | null> {
-    if (!(await this.files(cwd, from, to)).some((f) => f.path === path || f.oldPath === path)) return [];
     const dev = this.#onDevice(cwd);
     if (dev) {
       const [one] = (await dev.ask({ op: 'patches', from, to, paths: [{ path }] })).patches;
       if (!one || one.path !== path) throw new ReviewGitError('git-failed', 'The device sent an invalid diff');
-      return one.patch === null ? null : parseHunks(one.patch);
+      if (one.patch === null) return null;
+      return patchIsOnlyFor(one.patch, path) ? parseHunks(one.patch) : [];
     }
     const { mirror } = await this.#open(cwd);
+    const names = await this.#in(mirror, [...SAFE_DIFF, '--name-only', '-z', from, to, '--', literalPathspec(path)]);
+    if (!path || !names.split('\0').includes(path)) return [];
     const patch = await this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', literalPathspec(path)]);
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }

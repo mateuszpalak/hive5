@@ -85,6 +85,20 @@ describe('server-side git on agent workspaces', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it('quotes a changed file past the listed-files cap and nothing for a directory or the root', async () => {
+    const cwd = await cloneWorkspace('many');
+    await mkdir(join(cwd, 'src'));
+    const head = sh(cwd, 'rev-parse', 'HEAD');
+    for (let i = 0; i < 305; i++) await writeFile(join(cwd, 'src', `f${String(i).padStart(3, '0')}.ts`), `export const v${i} = ${i};\n`);
+    await writeFile(join(cwd, 'zz-last.ts'), 'export const last = 1;\n');
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    const to = await git.commit(cwd, { tree: snap.tree, parent: head, message: 'many', ref: 'refs/hive/test/many' });
+    expect((await git.files(cwd, head, to)).some((f) => f.path === 'zz-last.ts')).toBe(false);
+    expect((await git.pathHunks(cwd, head, to, 'zz-last.ts'))?.flatMap((h) => h.lines.map((l) => l.text))).toEqual(['export const last = 1;']);
+    for (const path of ['src', 'src/', '.', '*', 'src/f000']) expect(await git.pathHunks(cwd, head, to, path)).toEqual([]);
+  });
+
   it('passes file names to git as literal paths, never as globs', async () => {
     const cwd = await cloneWorkspace('literal');
     for (const name of ['ab.ts', 'a[b].ts', '[a]*']) await writeFile(join(cwd, name), `${name} old\n`);
