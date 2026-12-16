@@ -172,7 +172,7 @@ impl Runner {
                 }
             }
         };
-        if self.cwd_holds_state(&run_id, &cwd) {
+        if self.cwd_holds_state(&run_id, &cwd, from_claude) {
             return;
         }
         let resumed = if from_claude { None } else { self.take_kept(job.continues_run_id.as_deref(), project_path.as_deref()) };
@@ -234,10 +234,18 @@ impl Runner {
         });
     }
 
-    fn cwd_holds_state(&self, run_id: &str, cwd: &std::path::Path) -> bool {
+    fn cwd_holds_state(&self, run_id: &str, cwd: &std::path::Path, from_transcript: bool) -> bool {
         let canon = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
-        let Err(e) = crate::isolation::refuse_state_holder(&canon, &self.d.paths.state, "working directory") else { return false };
-        self.reject(run_id, "invalid_job", &e.message);
+        let state = &self.d.paths.state;
+        let message = if from_transcript && crate::isolation::inside_state_at_all(&canon, state) {
+            format!("The folder of this Claude Code conversation ({}) lies inside the Hive5 Core state directory", canon.display())
+        } else {
+            match crate::isolation::refuse_state_path(&canon, state, "working directory") {
+                Ok(()) => return false,
+                Err(e) => e.message,
+            }
+        };
+        self.reject(run_id, "invalid_job", &message);
         true
     }
 

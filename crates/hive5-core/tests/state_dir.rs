@@ -25,10 +25,31 @@ async fn refuses_folders_holding_the_state_dir(sandbox: &str) {
             assert!(e.message.contains("holds the Hive5 Core state directory"), "{}", e.message);
         }
     }
+    let homes = d.state.join("homes").join("1234");
+    std::fs::create_dir_all(&homes).unwrap();
+    for kind in ["agent", "terminal"] {
+        for cwd in [d.state.join("sessions"), homes.clone()] {
+            let e = rpc_err(start(&mut c, kind, &cwd).await);
+            assert_eq!(e.reason, ErrorReason::InvalidParams, "{kind} in {}: {e:?}", cwd.display());
+            assert!(e.message.contains("lies inside the Hive5 Core state directory"), "{}", e.message);
+        }
+    }
+    let extra = c
+        .call(
+            "session.start",
+            json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["/bin/sh", "-c", "sleep 5"]}, "isolation": {"readablePaths": [homes]}}),
+        )
+        .await;
+    let e = rpc_err(extra);
+    assert!(e.message.contains("lies inside the Hive5 Core state directory"), "{}", e.message);
     let ok = start(&mut c, "terminal", &d.workspace).await;
     assert!(ok.is_ok() || sandbox != "none", "a normal project folder still works: {ok:?}");
     if sandbox == "none" {
         start(&mut c, "agent", &d.workspace).await.unwrap();
+        for folder in [d.state.join("scratch").join("a1"), d.state.join("worktrees").join("r1")] {
+            std::fs::create_dir_all(&folder).unwrap();
+            start(&mut c, "terminal", &folder).await.unwrap_or_else(|e| panic!("{} still starts: {e:?}", folder.display()));
+        }
     }
 }
 

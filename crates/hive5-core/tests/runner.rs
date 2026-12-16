@@ -1550,3 +1550,57 @@ async fn a_session_in_a_mapped_project_outside_the_workspace_roots_relaunches_af
     assert_eq!(fin["data"]["status"], "succeeded", "{}", d.log());
     assert!(!d.log().contains("isolation of a persisted session is not available any more"), "{}", d.log());
 }
+
+#[tokio::test]
+async fn a_job_whose_folder_lies_inside_the_state_dir_is_rejected() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let inside = d.state.join("homes").join("1234");
+    std::fs::create_dir_all(&inside).unwrap();
+    let _c = configure(&d, &server, json!({"projects": {"p1": inside}})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hi", Some("p1"), "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.rejected" || m["t"] == "run.accepted").await;
+    let last = msgs.last().unwrap();
+    assert_eq!(last["t"], "run.rejected", "{last}");
+    assert_eq!(last["code"], "invalid_job");
+    assert!(last["message"].as_str().unwrap().contains("lies inside the Hive5 Core state directory"), "{last}");
+}
+
+#[tokio::test]
+async fn a_transcript_folder_inside_the_state_dir_is_rejected_even_under_scratch() {
+    let mut d = TestDaemon::start().await;
+    d.crash();
+    let claude_dir = d.dir.path().join("claude");
+    d.extra_env.push(("CLAUDE_CONFIG_DIR".into(), claude_dir.to_string_lossy().into_owned()));
+    d.spawn().await;
+    let project = claude_dir.join("projects").join("-planted");
+    std::fs::create_dir_all(&project).unwrap();
+    let cases = [
+        ("2b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10", d.state.join("scratch").join("private")),
+        ("3b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10", d.state.join("scratch").join("a1")),
+    ];
+    for (id, cwd) in &cases {
+        std::fs::create_dir_all(cwd).unwrap();
+        let line = json!({"type": "user", "cwd": cwd, "timestamp": "2026-11-01T10:00:01.000Z", "message": {"role": "user", "content": "hi"}});
+        std::fs::write(project.join(format!("{id}.jsonl")), format!("{line}\n")).unwrap();
+    }
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "claude_sessions"]})).await;
+    recv(&mut ws).await;
+    for (id, cwd) in &cases {
+        let run = uuid();
+        let mut j = job(&run, "Finish", None, "full", server.port);
+        j["resumeSessionId"] = json!(id);
+        j["cwdSource"] = json!("claude_session");
+        send(&mut ws, json!({"t": "run.start", "job": j})).await;
+        let msgs = recv_until(&mut ws, |m| (m["t"] == "run.rejected" || m["t"] == "run.accepted") && m["runId"] == run.as_str()).await;
+        let last = msgs.last().unwrap();
+        assert_eq!(last["t"], "run.rejected", "{} must not start: {last}", cwd.display());
+        assert_eq!(last["code"], "invalid_job");
+        assert!(last["message"].as_str().unwrap().contains("inside the Hive5 Core state directory"), "{last}");
+    }
+}
