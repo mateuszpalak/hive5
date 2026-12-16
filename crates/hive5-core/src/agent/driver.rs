@@ -641,6 +641,56 @@ impl<D: Driver> Actor<D> {
     }
 }
 
+const LOG_ROTATE_CHECK_BYTES: u64 = 1024 * 1024;
+
+struct CappedLog {
+    path: PathBuf,
+    file: Option<std::fs::File>,
+    since_check: u64,
+}
+
+impl CappedLog {
+    fn open(path: PathBuf) -> Self {
+        let file = store::open_append(&path, 0o600).ok();
+        Self { path, file, since_check: 0 }
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        use std::io::Write;
+        let Some(f) = self.file.as_mut() else { return };
+        let _ = f.write_all(bytes);
+        self.since_check += bytes.len() as u64;
+        if self.since_check > LOG_ROTATE_CHECK_BYTES {
+            self.since_check = 0;
+            self.rotate_if_needed();
+        }
+    }
+
+    fn rotate_if_needed(&mut self) {
+        let Some(f) = self.file.as_ref() else { return };
+        let Ok(own) = f.metadata() else { return };
+        if !self.path_is_own_file(&own) {
+            self.file = store::open_append(&self.path, 0o600).ok();
+            return;
+        }
+        if own.len() > LOG_MAX {
+            let _ = store::rotate_if_larger(&self.path, LOG_MAX);
+            self.file = store::open_append(&self.path, 0o600).ok();
+        }
+    }
+
+    #[cfg(unix)]
+    fn path_is_own_file(&self, own: &std::fs::Metadata) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::symlink_metadata(&self.path).is_ok_and(|m| m.dev() == own.dev() && m.ino() == own.ino())
+    }
+
+    #[cfg(not(unix))]
+    fn path_is_own_file(&self, _own: &std::fs::Metadata) -> bool {
+        true
+    }
+}
+
 fn spawn_stdin_writer(mut stdin: ChildStdin, session: String, name: &'static str) -> mpsc::UnboundedSender<String> {
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     tokio::spawn(async move {
@@ -658,23 +708,13 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
     tokio::spawn(async move {
         let Some(out) = stdout else { return };
         let mut lines = LineReader::new(BufReader::new(out), MAX_STDOUT_LINE);
-        let mut log = store::open_append(&log_path, 0o600).ok();
-        let mut written: u64 = 0;
+        let mut log = CappedLog::open(log_path);
         loop {
             match lines.next_line().await {
                 Ok(Some(l)) => {
                     let text = String::from_utf8_lossy(&l).into_owned();
-                    if let Some(f) = log.as_mut() {
-                        use std::io::Write;
-                        let _ = f.write_all(text.as_bytes()).and_then(|()| f.write_all(b"\n"));
-                        written += text.len() as u64 + 1;
-                        if written > 1024 * 1024 {
-                            written = 0;
-                            if store::rotate_if_larger(&log_path, LOG_MAX).unwrap_or(false) {
-                                log = store::open_append(&log_path, 0o600).ok();
-                            }
-                        }
-                    }
+                    log.write(text.as_bytes());
+                    log.write(b"\n");
                     if tx.send(ProcMsg::Line(gen, text)).await.is_err() {
                         return;
                     }
@@ -689,16 +729,13 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
 fn spawn_stderr_reader(stderr: Option<ChildStderr>, err_path: PathBuf, ring: Arc<Mutex<VecDeque<u8>>>) -> JoinHandle<()> {
     tokio::spawn(async move {
         let Some(mut err) = stderr else { return };
-        let mut f = store::open_append(&err_path, 0o600).ok();
+        let mut log = CappedLog::open(err_path);
         let mut buf = vec![0u8; 8192];
         loop {
             match err.read(&mut buf).await {
                 Ok(0) | Err(_) => return,
                 Ok(n) => {
-                    if let Some(f) = f.as_mut() {
-                        use std::io::Write;
-                        let _ = f.write_all(&buf[..n]);
-                    }
+                    log.write(&buf[..n]);
                     let mut r = ring.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     r.extend(&buf[..n]);
                     while r.len() > STDERR_RING {
@@ -732,4 +769,49 @@ fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHand
         };
         let _ = tx.send(ProcMsg::Exit(gen, code, signal)).await;
     });
+}
+
+#[cfg(test)]
+mod capped_log_tests {
+    use super::*;
+
+    #[test]
+    fn a_flooded_log_is_rotated_and_stays_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stderr.log");
+        let mut log = CappedLog::open(path.clone());
+        let chunk = vec![b'y'; 64 * 1024];
+        let total = LOG_MAX * 3;
+        let mut written = 0;
+        while written < total {
+            log.write(&chunk);
+            written += chunk.len() as u64;
+        }
+        let current = std::fs::metadata(&path).unwrap().len();
+        let old = std::fs::metadata(dir.path().join("stderr.log.1")).unwrap().len();
+        assert!(current <= LOG_MAX + LOG_ROTATE_CHECK_BYTES + chunk.len() as u64, "current log {current}");
+        assert!(old <= LOG_MAX + LOG_ROTATE_CHECK_BYTES + chunk.len() as u64, "rotated log {old}");
+    }
+
+    #[test]
+    fn two_writers_on_one_log_stay_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stderr.log");
+        let mut a = CappedLog::open(path.clone());
+        let mut b = CappedLog::open(path);
+        let chunk = vec![b'y'; 64 * 1024];
+        let mut written = 0;
+        while written < LOG_MAX * 6 {
+            a.write(&chunk);
+            b.write(&chunk);
+            written += 2 * chunk.len() as u64;
+        }
+        let limit = LOG_MAX + 2 * (LOG_ROTATE_CHECK_BYTES + chunk.len() as u64);
+        for log in [&a, &b] {
+            let len = log.file.as_ref().unwrap().metadata().unwrap().len();
+            assert!(len <= limit, "a writer's file grew to {len}");
+        }
+        let on_disk: u64 = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum();
+        assert!(on_disk <= 2 * limit, "files on disk {on_disk}");
+    }
 }
