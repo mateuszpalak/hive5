@@ -552,6 +552,26 @@ describe('polling without a public webhook URL', () => {
     await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
   });
 
+  it('polls and advances the cursor when a trigger param key contains a double underscore', async () => {
+    const a = await createAutomation({
+      name: 'Params with __',
+      trigger: { kind: 'poll', source: 'github', event: 'pull_request.opened', intervalSeconds: 600, params: { label__name: 'bug', nested: { deep__key: 1 } } },
+      actions: [{ kind: 'post_message', channelId, body: 'Underscored #{{pr.number}}' }],
+    });
+    const cursorOf = async () => (await t.db<{ cursor: string | null; leasedUntil: Date | null }[]>`SELECT cursor, leased_until FROM automation_pollers WHERE automation_id = ${a.id}`)[0]!;
+    pulls = [pr(20, '2026-11-27T10:00:00Z')];
+    expect((await api<{ ok: boolean }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true });
+    const baseline = await cursorOf();
+    expect(baseline).toMatchObject({ leasedUntil: null });
+    expect(baseline.cursor).toBeTruthy();
+    pulls = [pr(21, '2026-11-28T10:00:00Z'), pr(20, '2026-11-27T10:00:00Z')];
+    expect((await api<{ ok: boolean; fired: number }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true, fired: 1 });
+    const after = await cursorOf();
+    expect(after.leasedUntil).toBeNull();
+    expect(after.cursor).not.toBe(baseline.cursor);
+    await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
+  });
+
   it('turning polling off keeps the cursor and stops the jobs', async () => {
     const off = await api<{ integration: IntegrationSummary }>('PUT', '/api/automations/integrations/github/polling', owner.token, { enabled: false });
     expect(off.body.integration.delivery).toMatchObject({ mode: 'webhook', polling: { enabled: false } });
