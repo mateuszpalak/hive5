@@ -34,9 +34,45 @@ struct Inner {
 
 pub struct Bus {
     inner: Mutex<Inner>,
-    synced_seq: Mutex<u64>,
+    syncer: Syncer,
     sessions_dir: PathBuf,
     cap: usize,
+}
+
+struct Syncer {
+    pending: Arc<Mutex<Option<SyncJob>>>,
+    written: Arc<Mutex<u64>>,
+    wake: std::sync::mpsc::SyncSender<()>,
+}
+
+impl Syncer {
+    fn start(synced: u64) -> std::io::Result<Self> {
+        let pending: Arc<Mutex<Option<SyncJob>>> = Arc::default();
+        let written = Arc::new(Mutex::new(synced));
+        let (wake, woken) = std::sync::mpsc::sync_channel::<()>(1);
+        let (jobs, done) = (pending.clone(), written.clone());
+        std::thread::Builder::new().name("hive-journal-sync".into()).spawn(move || {
+            while woken.recv().is_ok() {
+                let job = jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                if let Some(job) = job {
+                    run_sync(&done, job);
+                }
+            }
+        })?;
+        Ok(Self { pending, written, wake })
+    }
+
+    fn schedule(&self, job: SyncJob) {
+        *self.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(job);
+        let _ = self.wake.try_send(());
+    }
+}
+
+fn run_sync(written: &Mutex<u64>, job: SyncJob) {
+    let mut written = written.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Err(e) = job.run(&mut written) {
+        tracing::warn!(error = %e, "journal sync failed");
+    }
 }
 
 pub struct SubscribeOutcome {
@@ -51,7 +87,7 @@ impl Bus {
         let synced = journal.head_seq();
         Ok(Self {
             inner: Mutex::new(Inner { journal, subs: HashMap::new(), labels: HashMap::new(), files: HashMap::new() }),
-            synced_seq: Mutex::new(synced),
+            syncer: Syncer::start(synced)?,
             sessions_dir,
             cap: OUTBOUND_CAP,
         })
@@ -160,7 +196,7 @@ impl Bus {
         let job = inner.journal.sync_due().then(|| inner.journal.take_sync());
         drop(g);
         if let Some(job) = job {
-            self.run_sync(job);
+            self.syncer.schedule(job);
         }
         event
     }
@@ -227,14 +263,7 @@ impl Bus {
 
     pub fn sync(&self) {
         let job = self.lock().journal.take_sync();
-        self.run_sync(job);
-    }
-
-    fn run_sync(&self, job: SyncJob) {
-        let mut written = self.synced_seq.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Err(e) = job.run(&mut written) {
-            tracing::warn!(error = %e, "journal sync failed");
-        }
+        run_sync(&self.syncer.written, job);
     }
 
     pub fn maintain(&self) {

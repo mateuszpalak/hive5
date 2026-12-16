@@ -28,7 +28,7 @@ use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
 use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, RunnerState, SystemPromptMode};
 
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
-const ACK_SAVE_EVERY: Duration = Duration::from_secs(2);
+const LAZY_SAVE_EVERY: Duration = Duration::from_secs(2);
 
 pub struct Connection {
     pub url: String,
@@ -157,7 +157,7 @@ struct Runner {
     conn: Connection,
     cfg: RunnerConfig,
     runs: RunsFile,
-    runs_path: PathBuf,
+    saver: watch::Sender<Option<RunsFile>>,
     outbox: Outbox,
     protocol: u32,
     ws_tx: Option<ws_queue::WsTx>,
@@ -165,7 +165,7 @@ struct Runner {
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
-    acks_dirty: bool,
+    lazy_dirty: bool,
     saved_at: Instant,
     local_sessions: bool,
     claude_sessions: bool,
@@ -204,13 +204,14 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         .or_else(|_| d.bus.subscribe_internal(EventFilter { labels: Some(labels), ..Default::default() }));
     let Ok((sub_id, mut bus_rx)) = sub else { return };
     let (start_tx, mut start_rx) = mpsc::unbounded_channel();
+    let (saver, saver_task) = spawn_runs_saver(runs_path);
     let mut r = Runner {
         cfg: RunnerConfig::load(&d.paths),
         d,
         shared,
         conn,
         runs,
-        runs_path,
+        saver,
         outbox,
         protocol: RUNNER_PROTOCOL,
         ws_tx: None,
@@ -218,7 +219,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         starting: HashMap::new(),
         start_tx,
         dirty: false,
-        acks_dirty: false,
+        lazy_dirty: false,
         saved_at: Instant::now(),
         local_sessions: false,
         claude_sessions: false,
@@ -293,6 +294,30 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     r.save();
     r.d.bus.unsubscribe(&sub_id, None);
     r.shared.set_state(RunnerState::Disabled, None);
+    drop(r);
+    if let Err(e) = saver_task.await {
+        tracing::warn!(error = %e, "runner runs.json writer failed");
+    }
+}
+
+fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>>, tokio::task::JoinHandle<()>) {
+    let (tx, mut rx) = watch::channel::<Option<RunsFile>>(None);
+    let task = tokio::spawn(async move {
+        loop {
+            let closed = rx.changed().await.is_err();
+            let snapshot = rx.borrow_and_update().clone();
+            if let Some(snapshot) = snapshot {
+                let path = path.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || snapshot.save(&path)).await {
+                    tracing::warn!(error = %e, "runner runs.json write task failed");
+                }
+            }
+            if closed {
+                break;
+            }
+        }
+    });
+    (tx, task)
 }
 
 enum ConnectError {
@@ -322,16 +347,25 @@ impl Runner {
         }
     }
 
+    async fn replay(&self, run_id: &str, last: u64) {
+        let Some(tx) = self.ws_tx.clone() else { return };
+        for m in self.outbox.entries_after(run_id, last) {
+            if !tx.send_paced(Message::Text(m.to_string().into())).await {
+                return;
+            }
+        }
+    }
+
     fn save(&mut self) {
         self.runs.daemon_id = Some(self.d.daemon_id.clone());
-        self.runs.save(&self.runs_path);
+        self.saver.send_replace(Some(self.runs.clone()));
         self.dirty = false;
-        self.acks_dirty = false;
+        self.lazy_dirty = false;
         self.saved_at = Instant::now();
     }
 
     fn save_if_dirty(&mut self) {
-        if self.dirty || (self.acks_dirty && self.saved_at.elapsed() >= ACK_SAVE_EVERY) {
+        if self.dirty || (self.lazy_dirty && self.saved_at.elapsed() >= LAZY_SAVE_EVERY) {
             self.save();
         }
     }

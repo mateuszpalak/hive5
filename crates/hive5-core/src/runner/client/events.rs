@@ -38,7 +38,7 @@ impl Runner {
     pub(super) fn on_event(&mut self, ev: &Arc<CoreEvent>) {
         if ev.seq > self.runs.cursor {
             self.runs.cursor = ev.seq;
-            self.dirty = true;
+            self.lazy_dirty = true;
         }
         let Some(run_id) = self.run_of(ev) else { return };
         if let Some(held) = self.starting.get_mut(&run_id) {
@@ -48,6 +48,7 @@ impl Runner {
         if let Some(r) = self.runs.runs.get_mut(&run_id) {
             if r.session_id.is_none() {
                 r.session_id.clone_from(&ev.session_id);
+                self.dirty = true;
             }
         }
         match ev.kind.as_str() {
