@@ -168,6 +168,46 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
     await results(runId);
   });
 
+  it('a refusal that fails after a new waiter took the approval over does not refuse it', async () => {
+    let hold: ((err: Error) => void) | null = null;
+    let holdNext = false;
+    const flaky = new Proxy(t.db, {
+      apply: (target, self, args: unknown[]): unknown => {
+        if (!holdNext) return Reflect.apply(target, self, args);
+        holdNext = false;
+        return new Promise((_resolve, reject) => (hold = reject));
+      },
+    });
+    const center = new ApprovalCenter(flaky, t.bus);
+    const runId = await start(bartek.token, askingAgent, [bash('true')]);
+    const pending = await asked(runId);
+    void center
+      .request(
+        { runId, agentId: askingAgent, orgId: pending.orgId, actingUserId: bartek.user.id, kind: 'tool', title: 'Run command: deploy', detail: '', tool: 'Bash', input: { command: 'deploy' } },
+        { refuse: { at: clock.now() + TOOL_APPROVAL_REFUSE_AFTER_MS, comment: 'nobody', agentMessage: 'Nobody was available' } },
+      )
+      .catch(() => null);
+    await waitUntil(() => live().length > 0, { message: 'refusal timer armed' });
+    holdNext = true;
+    clock.advance(TOOL_APPROVAL_REFUSE_AFTER_MS);
+    await waitUntil(() => hold !== null, { message: 'refusal write in flight' });
+    const [approval] = await t.db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE run_id = ${runId} AND title = 'Run command: deploy'`;
+    center.detachRun(runId);
+    const second = center.adopt(approval!, { refuse: null });
+    const armed = clock.pending().length;
+    hold!(new Error('connection reset'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(clock.pending().length).toBe(armed);
+    clock.advance(APPROVAL_REFUSE_RETRY_MS);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const [still] = await t.db<{ status: string }[]>`SELECT status FROM agent_approvals WHERE id = ${approval!.id}`;
+    expect(still).toEqual({ status: 'pending' });
+    expect(await center.decide(approval!.id, { userId: bartek.user.id, decision: 'approve' })).toMatchObject({ status: 'approved' });
+    expect(await second).toMatchObject({ approved: true, status: 'approved' });
+    await decide(bartek.token, pending.id, 'approve');
+    await results(runId);
+  });
+
   it('a person who answers before the 15 minutes wins; the timer then does nothing', async () => {
     const runId = await start(bartek.token, askingAgent, [bash('npm run build')], longFlow({ toolApprovalPolicy: 'refuse_after_15m' }));
     const approval = await asked(runId);

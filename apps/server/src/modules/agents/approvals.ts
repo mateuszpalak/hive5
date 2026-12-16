@@ -143,15 +143,16 @@ export class ApprovalCenter {
   #armRefusal(id: Id, refuse: RefuseWhenUnanswered | null | undefined): void {
     const w = this.#waiters.get(id);
     if (!w || !refuse) return;
-    w.stopTimer = approvalClock.schedule(refuse.at - approvalClock.now(), () => void this.#refuseUnanswered(id, refuse));
+    w.stopTimer = approvalClock.schedule(refuse.at - approvalClock.now(), () => void this.#refuseUnanswered(id, w, refuse));
   }
 
-  async #refuseUnanswered(id: Id, refuse: RefuseWhenUnanswered, attempt = 0): Promise<void> {
+  async #refuseUnanswered(id: Id, w: Waiter, refuse: RefuseWhenUnanswered, attempt = 0): Promise<void> {
+    if (this.#waiters.get(id) !== w) return;
     let row: AgentApproval | null;
     try {
       row = await decideApprovalRow(this.#db, id, { status: 'rejected', decidedBy: null, comment: refuse.comment });
     } catch (err) {
-      this.#retryRefusal(id, refuse, attempt, err);
+      this.#retryRefusal(id, w, refuse, attempt, err);
       return;
     }
     if (!row) return;
@@ -163,15 +164,14 @@ export class ApprovalCenter {
     }
   }
 
-  #retryRefusal(id: Id, refuse: RefuseWhenUnanswered, attempt: number, err: unknown): void {
-    const w = this.#waiters.get(id);
-    if (!w) return;
+  #retryRefusal(id: Id, w: Waiter, refuse: RefuseWhenUnanswered, attempt: number, err: unknown): void {
+    if (this.#waiters.get(id) !== w) return;
     if (attempt >= APPROVAL_REFUSE_MAX_RETRIES) {
       this.#log?.error({ err, approvalId: id, attempts: attempt + 1 }, 'could not refuse an unanswered approval; it stays open for a person');
       return;
     }
     this.#log?.warn({ err, approvalId: id, attempt: attempt + 1 }, 'refusing an unanswered approval failed; retrying');
-    w.stopTimer = approvalClock.schedule(APPROVAL_REFUSE_RETRY_MS, () => void this.#refuseUnanswered(id, refuse, attempt + 1));
+    w.stopTimer = approvalClock.schedule(APPROVAL_REFUSE_RETRY_MS, () => void this.#refuseUnanswered(id, w, refuse, attempt + 1));
   }
 
   async decide(id: Id, input: { userId: Id; decision: 'approve' | 'reject'; comment?: string | null }): Promise<AgentApproval | null> {
