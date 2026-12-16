@@ -20,6 +20,7 @@ pub struct Helpers {
     pub egress_port: Option<u16>,
     pub state_dir: Option<PathBuf>,
     pub keychain: bool,
+    pub file_binds: Vec<PathBuf>,
 }
 
 pub fn sandbox_exec(profile: Profile, argv: &[OsString]) -> u8 {

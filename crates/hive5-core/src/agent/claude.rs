@@ -265,6 +265,9 @@ impl Actor<Claude> {
         let (daemon_binds, binds) = self.binds(&spec, &plan, &env, &dir);
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
         helpers.keychain = true;
+        if spec.claude_config_dir.is_none() {
+            helpers.file_binds = env.get("HOME").map(|h| PathBuf::from(h).join(".claude.json")).into_iter().collect();
+        }
         Ok(Launch { argv, daemon_binds, binds, helpers, plan, env, cwd, dir })
     }
 

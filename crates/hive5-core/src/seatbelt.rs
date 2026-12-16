@@ -15,6 +15,7 @@ pub struct Spec {
     pub deny_read: Vec<PathBuf>,
     pub read_only: Vec<PathBuf>,
     pub writable: Vec<PathBuf>,
+    pub files: Vec<PathBuf>,
     pub network: Network,
     pub mcp_ports: Vec<u16>,
     pub keychain_home: Option<PathBuf>,
@@ -80,6 +81,7 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
         deny_read: vec![PathBuf::from("/Users"), PathBuf::from("/Volumes")],
         read_only: vec![PathBuf::from("/usr/bin")],
         writable: vec![tmp.clone(), tmp.join(".hive5-core-probe.json")],
+        files: vec![tmp.join(".hive5-core-probe.json")],
         network: Network::Direct,
         mcp_ports: vec![],
         keychain_home: None,
@@ -125,7 +127,7 @@ pub fn argv(sandbox_exec: &Path, spec: &Spec, program: &[String]) -> Vec<String>
     a
 }
 
-fn prefix_regex(path: &Path) -> Option<String> {
+fn sibling_regex(path: &Path) -> Option<String> {
     let s = path.to_string_lossy();
     if s.contains('"') {
         return None;
@@ -137,7 +139,7 @@ fn prefix_regex(path: &Path) -> Option<String> {
         }
         out.push(c);
     }
-    out.push('"');
+    out.push_str("(\\.[^/]+)?$\"");
     Some(out)
 }
 
@@ -196,8 +198,8 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         line(&format!("(deny file-read-data file-read-xattr (require-all (require-any {}) {}))", deny.join(" "), except.join(" ")));
     }
     let mut writes: Vec<String> = write.clone();
-    for w in spec.writable.iter().filter(|w| !w.is_dir()) {
-        if let Some(r) = prefix_regex(w) {
+    for w in &spec.files {
+        if let Some(r) = sibling_regex(w) {
             writes.push(format!("(regex {r})"));
         }
     }
@@ -239,7 +241,8 @@ mod tests {
         Spec {
             deny_read: vec!["/Users".into(), "/Volumes".into()],
             read_only: vec!["/Users/me/.local/bin".into()],
-            writable: vec!["/Users/me/src/repo".into(), "/Users/me/.claude.json".into()],
+            writable: vec!["/Users/me/src/repo".into(), "/Users/me/.claude.json".into(), "/Users/me/.codex".into()],
+            files: vec!["/Users/me/.claude.json".into()],
             network: Network::Proxy(Some(52011)),
             mcp_ports: vec![],
             keychain_home: Some("/Users/me".into()),
@@ -257,7 +260,7 @@ mod tests {
         let (p, params) = profile(&s);
         assert!(p.starts_with("(version 1)\n(deny default)\n"), "{p}");
         assert!(!p.contains("(allow default)"), "a path must never become a rule: {p}");
-        assert_eq!(param(&params, "WRITE_2"), "/Users/me/evil\") (allow default) (\"");
+        assert_eq!(param(&params, "WRITE_3"), "/Users/me/evil\") (allow default) (\"");
         assert_eq!(param(&params, "DENY_0"), "/Users");
         assert_eq!(param(&params, "READ_0"), "/Users/me/.local/bin");
         assert_eq!(param(&params, "KEYCHAIN_0"), "/Users/me/Library/Keychains");
@@ -284,7 +287,11 @@ mod tests {
         let (p, _) = profile(&spec());
         let w = p.lines().find(|l| l.starts_with("(allow file-write*")).expect("write rule");
         assert!(w.contains("(subpath (param \"WRITE_0\"))") && w.contains("(subpath (param \"WRITE_1\"))"), "{w}");
-        assert!(w.contains(r#"(regex #"^/Users/me/\.claude\.json")"#), "{w}");
+        assert!(w.contains(r#"(regex #"^/Users/me/\.claude\.json(\.[^/]+)?$")"#), "{w}");
+        assert!(!w.contains(r#"#"^/Users/me/\.codex"#), "a folder entry gets no sibling names: {w}");
+        for r in w.split("(regex #\"").skip(1) {
+            assert!(r.split('"').next().is_some_and(|r| r.starts_with('^') && r.ends_with('$')), "every regex is anchored: {w}");
+        }
         assert!(w.contains("(literal \"/dev/null\")"));
         assert!(!p.contains("(allow file-write*)\n"), "never every path");
         assert!(!p.contains("(allow file-write* (subpath \"/\")"));
@@ -363,8 +370,8 @@ mod tests {
 
     #[test]
     fn regex_escaping() {
-        assert_eq!(prefix_regex(Path::new("/a/b.c+(d)")).unwrap(), r#"#"^/a/b\.c\+\(d\)""#);
-        assert_eq!(prefix_regex(Path::new("/a/\"q")), None);
+        assert_eq!(sibling_regex(Path::new("/a/b.c+(d)")).unwrap(), r#"#"^/a/b\.c\+\(d\)(\.[^/]+)?$""#);
+        assert_eq!(sibling_regex(Path::new("/a/\"q")), None);
     }
 
     #[test]
