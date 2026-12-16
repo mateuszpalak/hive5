@@ -31,9 +31,9 @@ fn snapshot() -> CommandResult<HostMetrics> {
     if st.sys.is_none() {
         return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
     }
-    let since = st.measured_at.elapsed();
-    if since < MINIMUM_CPU_UPDATE_INTERVAL {
-        std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL - since);
+    let wait = MINIMUM_CPU_UPDATE_INTERVAL.saturating_sub(st.measured_at.elapsed());
+    if !wait.is_zero() {
+        std::thread::sleep(wait);
     }
     if let Some(sys) = st.sys.as_mut() {
         sys.refresh_cpu_usage();
