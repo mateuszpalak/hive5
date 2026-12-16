@@ -1968,6 +1968,7 @@ mod tests {
         assert!(untrusted.untrusted.iter().any(|r| r == Path::new("/tmp")), "temp folders count as session-writable");
     }
 
+    #[cfg(unix)]
     fn fake_home() -> (tempfile::TempDir, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
@@ -2998,6 +2999,7 @@ mod tests {
         assert!(e.message.contains("is a link"), "{}", e.message);
     }
 
+    #[cfg(unix)]
     #[test]
     fn seatbelt_spec_mirrors_the_bwrap_binds() {
         use crate::seatbelt::{canonical, Network};

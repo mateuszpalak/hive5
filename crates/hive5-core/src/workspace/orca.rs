@@ -520,6 +520,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_folder_exports_into_the_deepest_worktree_that_contains_it() {
         let wts = worktree_paths(&json!({"worktrees": [
@@ -537,6 +538,7 @@ mod tests {
         assert_eq!(worktree_for(&wts, "/r/old"), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_configured_path_wins_and_is_the_only_candidate() {
         let env = OrcaEnv {

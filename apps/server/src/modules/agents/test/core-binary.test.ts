@@ -69,6 +69,7 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
       HIVE_CATALOG_DIR: join(base, 'catalog'),
       LOG_LEVEL: 'silent',
       HIVE_AGENT_RUNTIME: 'core',
+      HIVE_LEGACY_SERVER_RUNTIME: '1',
       HIVE5_CORE_SOCKET: socket,
       HIVE5_CORE_SANDBOX: process.env['HIVE5_CORE_TEST_SANDBOX'] ?? 'none',
     });

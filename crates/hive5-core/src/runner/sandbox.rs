@@ -237,6 +237,7 @@ mod tests {
         assert_eq!(status(Some(SandboxMode::Bwrap), &c).kind, "none");
     }
 
+    #[cfg(unix)]
     #[test]
     fn extra_paths_are_checked() {
         let tmp = tempfile::tempdir().unwrap();

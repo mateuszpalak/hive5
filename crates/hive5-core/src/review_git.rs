@@ -1177,7 +1177,7 @@ mod tests {
         let marker = p.join("filter-ran");
         let mut config = std::fs::OpenOptions::new().append(true).open(p.join(".git").join("config")).unwrap();
         config.write_all(b"[filter \"e\xffv\"]\n\tclean = touch '").unwrap();
-        config.write_all(marker.as_os_str().as_encoded_bytes()).unwrap();
+        config.write_all(marker.to_string_lossy().replace('\\', "/").as_bytes()).unwrap();
         config.write_all(b"'; cat\n\trequired = true\n").unwrap();
         std::fs::write(p.join(".gitattributes"), b"*.ts filter=e\xffv\n").unwrap();
         std::fs::write(p.join("src/pay.ts"), "export const a = 9;\n").unwrap();

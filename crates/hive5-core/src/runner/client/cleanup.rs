@@ -219,7 +219,7 @@ mod tests {
         git(&repo, &["add", "."]);
         git(&repo, &["commit", "-q", "-m", "init"]);
         let marker = dir.path().join("smudge-ran");
-        plant(&repo, &format!("touch '{}'; cat", marker.display()));
+        plant(&repo, &format!("touch '{}'; cat", marker.display().to_string().replace('\\', "/")));
         let wt = dir.path().join("worktrees").join("run-1");
         add_worktree(&repo, &wt).await.unwrap();
         marker.exists()
