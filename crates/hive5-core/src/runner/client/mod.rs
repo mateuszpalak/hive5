@@ -1,5 +1,6 @@
 mod attachments;
 mod cleanup;
+mod control;
 mod events;
 mod jobs;
 mod live;
@@ -167,6 +168,8 @@ struct Runner {
     ws_tx: Option<ws_queue::WsTx>,
     pending_text: HashMap<String, (String, Instant)>,
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
+    registry: Arc<crate::runner::registry::RunRegistry>,
+    controls: mpsc::UnboundedSender<control::Control>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
     lazy_dirty: bool,
@@ -211,6 +214,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     let (start_tx, mut start_rx) = mpsc::unbounded_channel();
     let mut r = Runner {
         cfg: RunnerConfig::load(&d.paths),
+        controls: control::spawn_control_worker(d.clone()),
+        registry: d.run_registry.clone(),
         d,
         shared,
         conn,
@@ -301,10 +306,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             }
         }
     }
-    r.flush_all_text();
-    r.save();
-    r.d.bus.unsubscribe(&sub_id, None);
-    r.shared.set_state(RunnerState::Disabled, None);
+    r.shut_down(&mut start_rx, &sub_id);
 }
 
 pub(crate) fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>>, tokio::task::JoinHandle<()>) {
@@ -348,6 +350,17 @@ async fn connect(c: &Connection) -> Result<Ws, ConnectError> {
 }
 
 impl Runner {
+    fn shut_down(&mut self, start_rx: &mut mpsc::UnboundedReceiver<StartDone>, sub_id: &str) {
+        start_rx.close();
+        while let Ok(done) = start_rx.try_recv() {
+            self.on_start_done(done);
+        }
+        self.flush_all_text();
+        self.save();
+        self.d.bus.unsubscribe(sub_id, None);
+        self.shared.set_state(RunnerState::Disabled, None);
+    }
+
     fn send(&self, msg: &Value) {
         if let Some(tx) = &self.ws_tx {
             let _ = tx.send(Message::Text(msg.to_string().into()));

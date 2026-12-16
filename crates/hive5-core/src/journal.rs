@@ -117,15 +117,23 @@ impl Journal {
 
     pub fn append(&mut self, session_id: Option<&str>, kind: &str, data: Value) -> io::Result<Arc<CoreEvent>> {
         if self.writer.is_none() || self.current_count >= self.opts.segment_size {
-            self.roll()?;
+            if let Err(e) = self.roll() {
+                tracing::warn!(error = %e, "journal segment could not be opened; the event stays in memory only");
+            }
         }
         self.seq += 1;
         let event = CoreEvent { seq: self.seq, ts: now_iso(), session_id: session_id.map(str::to_string), kind: kind.to_string(), data };
         let mut line = serde_json::to_vec(&event).map_err(io::Error::other)?;
         line.push(b'\n');
         if let Some(w) = self.writer.as_mut() {
+            let before = w.metadata().map(|m| m.len());
             if let Err(e) = w.write_all(&line) {
-                tracing::warn!(error = %e, seq = self.seq, "journal write failed");
+                tracing::warn!(error = %e, seq = self.seq, "journal write failed; the next event starts a new segment");
+                if let Ok(len) = before {
+                    let _ = w.set_len(len);
+                }
+                let _ = w.sync_data();
+                self.writer = None;
             }
         }
         self.current_count += 1;
@@ -197,34 +205,37 @@ impl Journal {
         self.write_seq()
     }
 
-    pub fn replay(&self, from_seq: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, u64> {
+    pub fn check_replay(&self, from_seq: u64) -> Result<(), u64> {
         let oldest = self.oldest_seq();
-        if from_seq + 1 < oldest {
+        if from_seq.saturating_add(1) < oldest {
             return Err(oldest);
         }
+        Ok(())
+    }
+
+    pub fn replay_cached(&self, from_seq: u64, pred: impl FnMut(&&Arc<CoreEvent>) -> bool) -> Option<Vec<Arc<CoreEvent>>> {
         if from_seq >= self.seq {
-            return Ok(Vec::new());
+            return Some(Vec::new());
         }
-        if let Some(front) = self.cache.front() {
-            if from_seq + 1 >= front.seq {
-                return Ok(self.cache.iter().filter(|e| e.seq > from_seq && pred(e)).cloned().collect());
-            }
+        let front = self.cache.front()?;
+        (from_seq.saturating_add(1) >= front.seq).then(|| self.cache.iter().filter(|e| e.seq > from_seq).filter(pred).cloned().collect())
+    }
+
+    pub fn segments_after(&self, from_seq: u64) -> Vec<PathBuf> {
+        self.segments
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.segments.get(i + 1).map_or(u64::MAX, |s| s.first) > from_seq.saturating_add(1))
+            .map(|(_, s)| s.path.clone())
+            .collect()
+    }
+
+    pub fn replay(&self, from_seq: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, u64> {
+        self.check_replay(from_seq)?;
+        if let Some(cached) = self.replay_cached(from_seq, |e| pred(e)) {
+            return Ok(cached);
         }
-        let mut out = Vec::new();
-        for (i, seg) in self.segments.iter().enumerate() {
-            let next_first = self.segments.get(i + 1).map_or(u64::MAX, |s| s.first);
-            if next_first <= from_seq + 1 {
-                continue;
-            }
-            if let Ok((events, _)) = read_segment(&seg.path) {
-                for e in events {
-                    if e.seq > from_seq && pred(&e) {
-                        out.push(Arc::new(e));
-                    }
-                }
-            }
-        }
-        Ok(out)
+        read_events(&self.segments_after(from_seq), from_seq, self.seq, pred).map_err(|SegmentGone| self.oldest_seq())
     }
 }
 
@@ -233,6 +244,21 @@ impl Drop for Journal {
         let _ = self.sync();
     }
 }
+
+pub fn read_events(paths: &[PathBuf], after: u64, upto: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, SegmentGone> {
+    let mut out = Vec::new();
+    for path in paths {
+        match read_segment(path) {
+            Ok((events, _)) => out.extend(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(SegmentGone),
+            Err(e) => tracing::warn!(error = %e, path = %path.display(), "journal segment could not be read"),
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SegmentGone;
 
 fn read_segment(path: &Path) -> io::Result<(Vec<CoreEvent>, u64)> {
     let f = File::open(path)?;
@@ -292,6 +318,28 @@ mod tests {
         let e = j.append(None, "server.stopping", json!({})).unwrap();
         assert_eq!(e.seq, 8);
         assert_eq!(j.replay(6, |_| true).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_failed_write_starts_a_new_segment_and_never_reuses_a_seq() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut j = Journal::open(dir.path(), opts(100, 1000, 1)).unwrap();
+        for _ in 0..3 {
+            j.append(None, "x", json!({})).unwrap();
+        }
+        let current = j.segments.last().unwrap().path.clone();
+        fs::OpenOptions::new().append(true).open(&current).unwrap().write_all(b"{\"seq\":4,\"ts").unwrap();
+        j.writer = Some(File::open(&current).unwrap());
+        assert_eq!(j.append(None, "lost", json!({})).unwrap().seq, 4);
+        assert!(j.writer.is_none(), "the broken writer is dropped");
+        assert_eq!(j.append(None, "x", json!({})).unwrap().seq, 5);
+        assert_eq!(j.append(None, "x", json!({})).unwrap().seq, 6);
+        assert_eq!(j.segments.len(), 2, "the next event opened a new segment");
+        drop(j);
+        let j = Journal::open(dir.path(), opts(100, 1000, 1)).unwrap();
+        assert_eq!(j.head_seq(), 6);
+        let seqs: Vec<u64> = j.replay(0, |_| true).unwrap().iter().map(|e| e.seq).collect();
+        assert_eq!(seqs, vec![1, 2, 3, 5, 6], "events after the torn line survive a restart");
     }
 
     #[test]

@@ -202,20 +202,41 @@ impl Bus {
     }
 
     pub fn subscribe_conn(&self, conn: &Arc<ConnHandle>, request_id: &Value, filter: EventFilter) -> RpcResult<SubscribeOutcome> {
+        let mut replay = Vec::new();
         let mut g = self.lock();
-        let head = g.journal.head_seq();
-        let replay = match filter.from_seq {
-            Some(from) => {
-                let labels = &g.labels;
-                g.journal.replay(from, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id)))).map_err(RpcError::replay_gap)?
+        if let Some(from) = filter.from_seq {
+            let mut after = from;
+            loop {
+                g.journal.check_replay(after).map_err(RpcError::replay_gap)?;
+                let inner = &*g;
+                let matches = |e: &&Arc<CoreEvent>| filter.matches(e, e.session_id.as_ref().and_then(|id| inner.labels.get(id)));
+                if let Some(tail) = inner.journal.replay_cached(after, matches) {
+                    replay.extend(tail);
+                    break;
+                }
+                let (head, paths, labels) = (inner.journal.head_seq(), inner.journal.segments_after(after), inner.labels.clone());
+                drop(g);
+                let read = crate::journal::read_events(&paths, after, head, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id))));
+                g = self.lock();
+                match read {
+                    Ok(events) => replay.extend(events),
+                    Err(crate::journal::SegmentGone) => return Err(RpcError::replay_gap(g.journal.oldest_seq())),
+                }
+                after = head;
             }
-            None => Vec::new(),
-        };
+        }
+        let head = g.journal.head_seq();
         let subscription_id = short_id("sub_");
         conn.respond(request_id, json!({"subscriptionId": subscription_id, "headSeq": head, "replayed": replay.len()}));
         let mut last = filter.from_seq.unwrap_or(head);
         for e in &replay {
-            conn.send_line(ConnHandle::notification_line("event", json!({"subscriptionId": subscription_id, "event": &**e})));
+            let line = ConnHandle::notification_line("event", json!({"subscriptionId": subscription_id, "event": &**e}));
+            if !conn.send_capped(line, self.cap) {
+                drop(g);
+                tracing::warn!(conn = %conn.id, subscription = %subscription_id, "subscription overflow during replay");
+                conn.notify("events.overflow", json!({"subscriptionId": subscription_id, "lastSeq": last}));
+                return Ok(SubscribeOutcome { subscription_id, head_seq: head, replayed: replay.len() });
+            }
             last = e.seq;
         }
         let mut live = filter;
@@ -309,6 +330,49 @@ mod tests {
         assert_eq!(lines[0]["result"]["headSeq"], 3);
         let seqs: Vec<u64> = lines[1..].iter().map(|l| l["params"]["event"]["seq"].as_u64().unwrap()).collect();
         assert_eq!(seqs, vec![1, 3, 4]);
+    }
+
+    #[test]
+    fn a_replay_from_disk_keeps_order_and_overflows_like_the_live_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = JournalOptions { segment_size: 3, cache_size: 2, ..JournalOptions::default() };
+        let b = Bus::open(&dir.path().join("journal"), dir.path().join("sessions"), opts).unwrap();
+        for i in 0..10 {
+            b.publish(None, "x", json!({"i": i, "pad": "p".repeat(200)}));
+        }
+        let (conn, mut rx) = ConnHandle::new("c1".into(), None);
+        let out = b.subscribe_conn(&conn, &json!(1), EventFilter { from_seq: Some(2), ..Default::default() }).unwrap();
+        assert_eq!(out.replayed, 8);
+        b.publish(None, "x", json!({}));
+        let lines = drain(&mut rx);
+        let seqs: Vec<u64> = lines[1..].iter().map(|l| l["params"]["event"]["seq"].as_u64().unwrap()).collect();
+        assert_eq!(seqs, (3..=11).collect::<Vec<u64>>());
+
+        let small = b.with_cap(1000);
+        let (conn, mut rx) = ConnHandle::new("c2".into(), None);
+        small.subscribe_conn(&conn, &json!(2), EventFilter { from_seq: Some(0), ..Default::default() }).unwrap();
+        small.publish(None, "x", json!({}));
+        let lines = drain(&mut rx);
+        let overflow = lines.iter().find(|l| l["method"] == "events.overflow").expect("overflow notice");
+        let sent: Vec<u64> = lines.iter().filter(|l| l["method"] == "event").map(|l| l["params"]["event"]["seq"].as_u64().unwrap()).collect();
+        assert_eq!(overflow["params"]["lastSeq"].as_u64().unwrap(), sent.last().copied().unwrap_or(0));
+        assert!(sent.len() < 11, "the replay stopped at the cap: {sent:?}");
+        assert_eq!(lines.last().unwrap()["method"], "events.overflow", "no live event after the overflow");
+    }
+
+    #[test]
+    fn a_segment_removed_under_a_replay_is_a_replay_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = JournalOptions { segment_size: 3, cache_size: 2, ..JournalOptions::default() };
+        let b = Bus::open(&dir.path().join("journal"), dir.path().join("sessions"), opts).unwrap();
+        for _ in 0..10 {
+            b.publish(None, "x", json!({}));
+        }
+        let middle = dir.path().join("journal").join(format!("{:012}.ndjson", 4));
+        std::fs::remove_file(&middle).unwrap();
+        let (conn, _rx) = ConnHandle::new("c1".into(), None);
+        let err = b.subscribe_conn(&conn, &json!(1), EventFilter { from_seq: Some(0), ..Default::default() }).err().expect("a hole is reported");
+        assert_eq!(err.reason, ErrorReason::ReplayGap);
     }
 
     #[test]

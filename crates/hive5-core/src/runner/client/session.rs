@@ -80,10 +80,11 @@ impl Runner {
         if self.protocol < 2 {
             let ids: Vec<String> = self.runs.runs.keys().cloned().collect();
             for id in ids {
-                self.abandon(&id).await;
+                self.abandon(&id);
             }
         }
         self.send(&mine);
+        self.finish_failed_starts();
         self.shared.set_state(RunnerState::Online, None);
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();
@@ -105,7 +106,7 @@ impl Runner {
                 m = stream.next() => match m {
                     Some(Ok(Message::Text(t))) => {
                         if let Ok(v) = serde_json::from_str::<Value>(&t) {
-                            self.on_server(v).await;
+                            self.on_server(&v);
                         }
                     }
                     Some(Ok(Message::Close(f))) => {

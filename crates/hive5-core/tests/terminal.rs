@@ -168,3 +168,26 @@ async fn only_taking_control_clears_an_input_overrun() {
     c.call("terminal.input", json!({"sessionId": sid, "data": "y"})).await.unwrap();
     c.call("session.kill", json!({"sessionId": sid, "signal": "KILL", "remove": true})).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_control_attach_from_a_closed_connection_leaves_no_controller() {
+    use hive5_core::daemon::{Daemon, DaemonOptions};
+    use hive5_core::rpc::conn::{AttachMode, ConnHandle};
+    let dir = tempfile::Builder::new().prefix("hc").tempdir_in("/tmp").unwrap();
+    let workspace = dir.path().join("ws");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let paths = hive5_core::paths::Paths::resolve(Some(&dir.path().join("st")), Some(&dir.path().join("st/run/hc.sock")));
+    let config: hive5_core::config::Config = serde_json::from_value(json!({"workspaceRoots": [workspace], "isolation": {"sandbox": "none"}})).unwrap();
+    let d = Daemon::new(DaemonOptions { paths, config, self_exe: std::env::current_exe().unwrap(), runner: false }).unwrap();
+    let params = serde_json::from_value(json!({"kind": "terminal", "cwd": workspace, "terminal": {"command": ["/bin/sh", "-c", "sleep 30"]}})).unwrap();
+    let (session, _) = d.start_session(params).await.unwrap();
+    let (conn, _rx) = ConnHandle::new("c-closed".into(), None);
+    conn.close();
+    d.connection_closed(&conn);
+    d.attach(&conn, &session.id, AttachMode::Control, false).unwrap();
+    let s = d.get(&session.id).unwrap().snapshot();
+    assert!(s.terminal.unwrap().controller.is_none(), "a dead connection does not keep control");
+    let (other, _rx2) = ConnHandle::new("c-live".into(), None);
+    d.attach(&other, &session.id, AttachMode::Control, false).expect("another client can take control");
+    d.kill(&session.id, hive5_core::signal::StopSignal::Kill, true).await.unwrap();
+}

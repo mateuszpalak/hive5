@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
+use super::control::Control;
 use super::{Job, Runner};
 use crate::daemon::ApproveParams;
 use crate::error::{ErrorReason, RpcError};
 use crate::runner::RunnerConfig;
-use crate::types::{SendMode, SessionSendParams};
 
 fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::IntegrationSettings> {
     let parse = |v: &Value| serde_json::from_value::<crate::workspace::IntegrationSettings>(v.clone()).ok();
@@ -15,7 +15,7 @@ fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::Inte
 }
 
 impl Runner {
-    pub(super) async fn on_server(&mut self, v: Value) {
+    pub(super) fn on_server(&mut self, v: &Value) {
         let t = v.get("t").and_then(Value::as_str).unwrap_or("");
         let run_id = v.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
         let session_of = |r: &Self| r.runs.runs.get(&run_id).and_then(|x| x.session_id.clone());
@@ -30,18 +30,16 @@ impl Runner {
                 }
             },
             "run.steer" => {
-                if let Some(sid) = session_of(self) {
+                if let Some(session_id) = session_of(self) {
                     let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-                    if let Err(e) = self.d.send(SessionSendParams { session_id: sid, text, mode: Some(SendMode::Steer), attachments: None, enter: None }).await
-                    {
-                        tracing::warn!(error = %e, run = %run_id, "steer failed");
-                    }
+                    let _ = self.controls.send(Control::Steer { run_id: run_id.clone(), session_id, text });
                 }
             }
             "run.release" => self.release_kept(&run_id),
             "run.interrupt" => {
-                if let Some(sid) = session_of(self) {
-                    let _ = self.d.interrupt(&sid, v.get("reason").and_then(Value::as_str).map(str::to_string)).await;
+                if let Some(session_id) = session_of(self) {
+                    let reason = v.get("reason").and_then(Value::as_str).map(str::to_string);
+                    let _ = self.controls.send(Control::Interrupt { session_id, reason });
                 }
             }
             "run.approval.decision" => {
@@ -98,18 +96,18 @@ impl Runner {
                     }
                     self.start_replay(&run_id, last);
                 } else {
-                    self.abandon(&run_id).await;
+                    self.abandon(&run_id);
                 }
             }
-            "device.settings" => self.on_device_settings(&v),
-            "local.read" => self.on_local_read(&v),
-            "claude.list" | "claude.read" => self.on_claude_request(t, &v),
-            "config.max_runs" => self.on_max_runs(&v),
-            "judge.start" => self.on_judge(&v),
-            "provider.login.start" | "provider.login.complete" | "provider.login.cancel" => self.on_provider_login(t, &v),
-            "orca.handoff" => self.on_orca_handoff(&v),
-            "review.git" => self.on_review_git(&v),
-            "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
+            "device.settings" => self.on_device_settings(v),
+            "local.read" => self.on_local_read(v),
+            "claude.list" | "claude.read" => self.on_claude_request(t, v),
+            "config.max_runs" => self.on_max_runs(v),
+            "judge.start" => self.on_judge(v),
+            "provider.login.start" | "provider.login.complete" | "provider.login.cancel" => self.on_provider_login(t, v),
+            "orca.handoff" => self.on_orca_handoff(v),
+            "review.git" => self.on_review_git(v),
+            "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, v),
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
             _ => {}
         }
