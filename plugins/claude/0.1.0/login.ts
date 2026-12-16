@@ -51,6 +51,24 @@ export class LoginError extends ProviderError {
 
 const START_FAILURE_MAX_CHARS = 300;
 
+const PREPARE_FAILED = 'Could not prepare the Claude login files on the server.';
+
+async function prepareLoginFiles(configDir: string): Promise<{ tmp: string; browser: string; page: string }> {
+  let tmp: string | null = null;
+  try {
+    await mkdir(configDir, { recursive: true, mode: 0o700 });
+    tmp = await mkdtemp(join(tmpdir(), 'hive-claude-login-'));
+    const browser = join(tmp, 'browser.sh');
+    const page = join(tmp, 'page');
+    await writeFile(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> ${shellQuote(page)}\n`, { mode: 0o700 });
+    await chmod(browser, 0o700);
+    return { tmp, browser, page };
+  } catch {
+    if (tmp) await rm(tmp, { recursive: true, force: true });
+    throw new LoginError('start_failed', PREPARE_FAILED);
+  }
+}
+
 function startFailed(err: unknown): LoginError {
   return new LoginError('start_failed', `Could not start the Claude login: ${safeErrorText(err, START_FAILURE_MAX_CHARS)}`);
 }
@@ -160,12 +178,7 @@ export class ClaudeLoginManager {
 
   async start(userId: string, configDir: string): Promise<ProviderLoginStart> {
     await this.cancel(userId);
-    await mkdir(configDir, { recursive: true, mode: 0o700 });
-    const tmp = await mkdtemp(join(tmpdir(), 'hive-claude-login-'));
-    const browser = join(tmp, 'browser.sh');
-    const page = join(tmp, 'page');
-    await writeFile(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> ${shellQuote(page)}\n`, { mode: 0o700 });
-    await chmod(browser, 0o700);
+    const { tmp, browser, page } = await prepareLoginFiles(configDir);
 
     const { launcher } = this.#opts;
     const env = claudeEnv(configDir, { BROWSER: browser, TERM: 'xterm-256color', COLUMNS: '500', ...this.#opts.env });
@@ -180,8 +193,8 @@ export class ClaudeLoginManager {
     child.stdin?.on('error', () => {});
     const exited = new Promise<number | null>((resolve) => {
       child.once('exit', (code) => resolve(code));
-      child.once('error', (err) => {
-        pending.spawnError = err;
+      child.on('error', (err) => {
+        pending.spawnError ??= err;
         resolve(-1);
       });
     });

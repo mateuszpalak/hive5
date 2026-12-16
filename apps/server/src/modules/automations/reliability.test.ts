@@ -348,11 +348,15 @@ describe('poll claims', () => {
       const second = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
       const current = await repo.renewClaim(second);
       expect(current).not.toBeNull();
-      await repo.finish(row.id, { ok: true, cursor: 'newer', fired: 0, intervalSeconds: 60 });
+      expect(await repo.claimIdle(row.id)).toBe('leased');
+      expect(await repo.finish(current!, { ok: true, cursor: 'newer', fired: 0, intervalSeconds: 60 })).not.toBeNull();
       expect(await repo.renewClaim(first)).toBeNull();
       expect(await repo.renewClaim(current!)).toBeNull();
-      const [stored] = await t.db<{ cursor: string | null }[]>`SELECT cursor FROM automation_pollers WHERE id = ${row.id}`;
-      expect(stored?.cursor).toBe('newer');
+      expect(await repo.finish(first, { ok: true, cursor: 'older', fired: 0, intervalSeconds: 60 })).toBeNull();
+      expect(await repo.finish(first, { ok: false, error: 'late failure', failures: 3, intervalSeconds: 60 })).toBeNull();
+      const [stored] = await t.db<{ cursor: string | null; failures: number }[]>`SELECT cursor, failures FROM automation_pollers WHERE id = ${row.id}`;
+      expect(stored).toEqual({ cursor: 'newer', failures: 0 });
+      expect(await repo.claimIdle(row.id)).toMatchObject({ id: row.id });
     } finally {
       await t.db`DELETE FROM automation_pollers WHERE id = ${row.id}`;
     }
