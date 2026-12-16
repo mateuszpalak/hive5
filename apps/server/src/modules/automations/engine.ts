@@ -576,19 +576,8 @@ export class AutomationEngine {
 
   async #orgOfChannel(channelId: Id): Promise<Id | null> {
     if (this.#channelOrgCache.has(channelId)) return this.#channelOrgCache.get(channelId) ?? null;
-    let orgId: Id | null = null;
     const chat = this.#ctx.services.optional('chat');
-    if (chat) {
-      orgId = (await chat.getChannel(channelId).catch(() => null))?.orgId ?? null;
-    }
-    if (!orgId) {
-      try {
-        const [row] = await this.#ctx.db<{ orgId: Id }[]>`SELECT org_id FROM chat_channels WHERE id = ${channelId}`;
-        orgId = row?.orgId ?? null;
-      } catch {
-        orgId = null;
-      }
-    }
+    const orgId = chat ? ((await chat.getChannel(channelId).catch(() => null))?.orgId ?? null) : null;
     if (this.#channelOrgCache.size > 5000) this.#channelOrgCache.clear();
     this.#channelOrgCache.set(channelId, orgId);
     return orgId;

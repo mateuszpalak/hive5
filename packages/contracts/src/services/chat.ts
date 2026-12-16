@@ -20,8 +20,14 @@ export interface PostMessageInput {
   conversationId?: Id | null;
 }
 
+export interface ChatPreviewMessage {
+  message: Message;
+  authorName: string | null;
+}
+
 export interface ChatService {
   postMessage(input: PostMessageInput): Promise<Message>;
+  conversationPreview(input: { channelId: Id; threadId: Id | null; limit: number }): Promise<ChatPreviewMessage[]>;
   getThreadTranscript(input: { messageId: Id; includeThread?: boolean }): Promise<Transcript>;
   getChannelUserIds(channelId: Id): Promise<Id[]>;
   ensureDirectChannel(input: { orgId: Id; members: { kind: 'user' | 'agent'; id: Id }[]; createdBy?: Id }): Promise<{ channelId: Id }>;

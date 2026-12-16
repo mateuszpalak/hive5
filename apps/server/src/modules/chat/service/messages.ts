@@ -1,4 +1,4 @@
-import { roleAtLeast, type Id, type JsonObject, type MemberKind, type Mention, type Message, type PostMessageInput, type Reaction, type Transcript } from '@hive/contracts';
+import { roleAtLeast, type Id, type JsonObject, type MemberKind, type Mention, type ChatPreviewMessage, type Message, type PostMessageInput, type Reaction, type Transcript } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../../sdk.ts';
 import { isDirectKind } from '../conversations.ts';
@@ -361,9 +361,41 @@ async function recentContext(d: MessageDeps, channelId: Id, threadId: Id | null,
   return (await listMessages(d, channelId, { limit, conversationId })).messages.filter((m) => !m.deletedAt);
 }
 
+async function conversationPreview(d: MessageDeps, input: { channelId: Id; threadId: Id | null; limit: number }): Promise<ChatPreviewMessage[]> {
+  const limit = Math.min(Math.max(input.limit, 1), 200);
+  const rows = input.threadId
+    ? await d.ctx.db.unsafe<MessageRow[]>(
+        `SELECT ${MESSAGE_COLS} FROM chat_messages m
+           WHERE m.channel_id = $1 AND (m.id = $2 OR m.thread_id = $2) AND (m.deleted_at IS NULL OR m.id = $2)
+           ORDER BY m.created_at DESC LIMIT $3`,
+        [input.channelId, input.threadId, limit],
+      )
+    : await d.ctx.db.unsafe<MessageRow[]>(
+        `SELECT ${MESSAGE_COLS} FROM chat_messages m
+           WHERE m.channel_id = $1 AND m.thread_id IS NULL AND m.deleted_at IS NULL
+           ORDER BY m.created_at DESC LIMIT $2`,
+        [input.channelId, limit],
+      );
+  const messages = rows.map(toMessage).reverse();
+  const names = await authorNames(d, input.channelId, messages);
+  return messages.map((message) => ({ message, authorName: message.author.kind === 'system' ? null : (names.get(`${message.author.kind}:${message.author.id}`) ?? null) }));
+}
+
+async function authorNames(d: MessageDeps, channelId: Id, messages: readonly ChatMessage[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const userIds = [...new Set(messages.flatMap((m) => (m.author.kind === 'user' ? [m.author.id] : [])))];
+  if (userIds.length) {
+    for (const u of await d.ctx.db<{ id: Id; name: string }[]>`SELECT id, name FROM users WHERE id = ANY(${userIds}::uuid[])`) names.set(`user:${u.id}`, u.name);
+  }
+  const channel = messages.some((m) => m.author.kind === 'agent') ? await d.self.getChannel(channelId) : null;
+  if (channel) for (const a of await d.self.listAgents(channel.orgId)) names.set(`agent:${a.id}`, a.name);
+  return names;
+}
+
 export function createMessages(d: MessageDeps) {
   return bindDeps(d, {
     listMessages,
+    conversationPreview,
     getThread,
     resolveHandles,
     filterMentions,

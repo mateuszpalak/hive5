@@ -93,11 +93,10 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
   async function withdrawLesson(agent: AgentDetails, userId: Id, memoryId: Id | null): Promise<void> {
     const knowledge = ctx.services.optional('knowledge');
     if (!memoryId || !knowledge) return;
-    const isOwner = agentOwnerId(agent) === userId;
-    const [m] = await db<{ visibility: string; tags: string[] }[]>`SELECT visibility, tags FROM knowledge_memories WHERE id = ${memoryId}`.catch(() => []);
-    if (!m) return;
-    if (!isOwner && !isPendingSuggestion(m)) return;
-    await knowledge.forget({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, memoryId }).catch((err: unknown) => ctx.log.warn({ err }, 'lesson withdraw failed'));
+    const owner = { kind: 'agent' as const, id: agent.id };
+    const m = await knowledge.getMemory({ orgId: agent.orgId, owner, memoryId });
+    if (!m || (agentOwnerId(agent) !== userId && !isPendingSuggestion(m))) return;
+    await knowledge.forget({ orgId: agent.orgId, owner, memoryId }).catch((err: unknown) => ctx.log.warn({ err }, 'lesson withdraw failed'));
   }
 
   async function emitFeedback(agent: AgentDetails, messageId: Id, userId: Id) {

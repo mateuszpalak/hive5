@@ -12,7 +12,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../../sdk.ts';
-import { badRequest, notFound, sm } from '../../../sdk.ts';
+import { badRequest, notFound, ServiceUnavailableError, sm } from '../../../sdk.ts';
 import { CONTRIBUTOR_TIMEOUT_MS, withTimeout } from '../aggregate.ts';
 import { applyState, collapseItems } from '../inbox.ts';
 import { createInboxRepo, type InboxRepo } from '../inbox-repo.ts';
@@ -55,28 +55,13 @@ export function inboxRoutes(ctx: ModuleContext, dashboardContributors: () => Das
     void ctx.bus.emit('inbox.changed', { userId, ...(conversationId ? { conversationId } : {}) }, { audience: { users: [userId] } }).catch(() => {});
 
   async function channelAccess(orgId: Id, userId: Id, channelId: Id): Promise<{ channel: ConversationResponse['channel']; canWrite: boolean }> {
-    const [c] = await ctx.db<
-      {
-        id: Id;
-        orgId: Id;
-        name: string;
-        kind: string;
-        projectId: Id | null;
-        archivedAt: string | null;
-        member: boolean;
-      }[]
-    >`
-      SELECT c.id, c.org_id, c.name, c.kind, c.project_id, c.archived_at,
-             EXISTS (SELECT 1 FROM chat_channel_members cm WHERE cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = ${userId}) AS member
-      FROM chat_channels c WHERE c.id = ${channelId}`;
-    if (!c || c.orgId !== orgId) throw notFound(sm('conversationNotFound'));
     const chat = ctx.services.optional('chat');
-    const canRead = chat ? await chat.canRead(userId, channelId) : c.kind === 'public' || c.member;
-    if (!canRead) throw notFound(sm('conversationNotFound'));
-    const canWrite = chat ? await chat.canWrite(userId, channelId) : !c.archivedAt && (c.member || c.kind === 'public');
+    if (!chat) throw new ServiceUnavailableError('chat');
+    const c = await chat.getChannel(channelId);
+    if (!c || c.orgId !== orgId || !(await chat.canRead(userId, channelId))) throw notFound(sm('conversationNotFound'));
     return {
       channel: { id: c.id, name: c.name, kind: c.kind, projectId: c.projectId },
-      canWrite,
+      canWrite: await chat.canWrite(userId, channelId),
     };
   }
 
