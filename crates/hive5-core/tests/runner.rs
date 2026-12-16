@@ -179,7 +179,7 @@ async fn v2_run_with_approval_and_ack() {
     assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1), "{seqs:?}");
     assert!(msgs.iter().any(|m| m["t"] == "run.event" && m["event"]["type"] == "tool_result"));
     assert!(msgs.iter().any(|m| m["t"] == "run.event" && m["event"]["type"] == "text_delta"));
-    let outbox = d.state.join("runner/outbox").join(format!("{run}.ndjson"));
+    let outbox = d.state.join("runner/outbox").join(format!("{run}.0.ndjson"));
     assert!(outbox.exists());
     send(&mut ws, json!({"t": "run.ack", "runId": run, "seq": done["seq"]})).await;
     for _ in 0..50 {

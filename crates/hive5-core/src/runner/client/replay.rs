@@ -30,7 +30,9 @@ async fn replay_outbox(outbox: Arc<Outbox>, tx: WsTx, run_id: String, generation
     let mut sent = last;
     let ok = 'replay: loop {
         let (reader, run) = (outbox.clone(), run_id.clone());
-        let Ok(batch) = tokio::task::spawn_blocking(move || reader.entries_after(&run, sent)).await else { break false };
+        let Ok(batch) = tokio::task::spawn_blocking(move || reader.batch_after(&run, sent, crate::runner::outbox::RESEND_BATCH_BYTES)).await else {
+            break false;
+        };
         if batch.is_empty() {
             break true;
         }
