@@ -18,7 +18,11 @@ const MAX_ERROR_CHARS: usize = 300;
 
 const IDENTITY: [(&str, &str); 4] =
     [("GIT_AUTHOR_NAME", "Hive5"), ("GIT_AUTHOR_EMAIL", "hive5@localhost"), ("GIT_COMMITTER_NAME", "Hive5"), ("GIT_COMMITTER_EMAIL", "hive5@localhost")];
-const HARDEN: [&str; 8] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.quotePath=false"];
+const HARDEN: [&str; 10] =
+    ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "-c", "core.quotePath=false", "-c", "core.safecrlf=false"];
+const MAX_FILTER_KEYS: usize = 4096;
+const MAX_STDERR_BYTES: usize = 64 * 1024;
+const FILTER_KEYS: &str = r"^filter\..*\.(clean|smudge|process|required)$";
 const SAFE_DIFF: [&str; 5] = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 
 /// One `review.git` request (`op` names it; field names as on the wire).
@@ -231,22 +235,26 @@ pub fn github_push_url(slug: &str) -> String {
     format!("https://github.com/{slug}.git")
 }
 
-fn filter_overrides(listing: &str) -> Vec<(String, String)> {
-    let keys: Vec<&str> = listing
-        .lines()
-        .filter_map(|l| l.split_once('\t'))
-        .filter(|(scope, _)| !matches!(*scope, "system" | "global"))
-        .map(|(_, key)| key)
-        .filter(|k| !k.is_empty() && !k.contains('=') && k.len() < 300)
-        .take(50)
-        .collect();
+fn filter_overrides(listing: &str) -> Result<Vec<(String, String)>, String> {
+    let fields: Vec<&str> = listing.split('\0').collect();
+    let mut keys: Vec<&str> = Vec::new();
+    for pair in fields.chunks(2) {
+        let [scope, key] = pair else { continue };
+        if key.is_empty() || matches!(*scope, "system" | "global") {
+            continue;
+        }
+        if keys.len() >= MAX_FILTER_KEYS {
+            return Err("The repository configuration names too many filters".into());
+        }
+        keys.push(key);
+    }
     let mut env = vec![("GIT_CONFIG_COUNT".to_string(), keys.len().to_string())];
     for (i, k) in keys.iter().enumerate() {
         env.push((format!("GIT_CONFIG_KEY_{i}"), (*k).to_string()));
         let off = if k.to_ascii_lowercase().ends_with(".required") { "false" } else { "" };
         env.push((format!("GIT_CONFIG_VALUE_{i}"), off.to_string()));
     }
-    env
+    Ok(env)
 }
 
 fn exclusive_private_dir(path: &Path) -> std::io::Result<()> {
@@ -257,6 +265,91 @@ fn exclusive_private_dir(path: &Path) -> std::io::Result<()> {
     }
     #[cfg(not(unix))]
     std::fs::create_dir(path)
+}
+
+struct Exec {
+    out: Option<String>,
+    err: String,
+    code: Option<i32>,
+}
+
+async fn read_capped(mut from: impl tokio::io::AsyncRead + Unpin, cap: usize, stop_when_full: bool) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut kept = Vec::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = from.read(&mut buf).await?;
+        if n == 0 {
+            return Ok((kept, false));
+        }
+        let room = cap.saturating_sub(kept.len());
+        kept.extend_from_slice(&buf[..n.min(room)]);
+        if n > room && stop_when_full {
+            return Ok((kept, true));
+        }
+    }
+}
+
+const MAX_EXCLUDE_BYTES: u64 = 1024 * 1024;
+
+static SCRATCH_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_scratch_root(root: PathBuf) {
+    let _ = SCRATCH_ROOT.set(root);
+}
+
+fn scratch_root() -> PathBuf {
+    SCRATCH_ROOT.get().cloned().unwrap_or_else(|| std::env::temp_dir().join(format!("hive5-review-{}", std::process::id())))
+}
+
+fn new_scratch(root: &Path, kind: &str) -> Result<ScratchDir, String> {
+    let prepare = |e: std::io::Error| format!("Cannot prepare git: {e}");
+    crate::store::ensure_owned_private_dir(root).map_err(prepare)?;
+    let scratch = ScratchDir(root.join(format!("{kind}-{}", crate::util::uuid())));
+    exclusive_private_dir(&scratch.0).map_err(prepare)?;
+    Ok(scratch)
+}
+
+fn read_exclude(from: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(from).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_EXCLUDE_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_EXCLUDE_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MAX_EXCLUDE_BYTES).then_some(bytes)
+}
+
+async fn copy_exclude(from: PathBuf, to: PathBuf) {
+    let copied = tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let bytes = read_exclude(&from)?;
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&to).ok()?.write_all(&bytes).ok()
+    });
+    if tokio::time::timeout(GIT_TIMEOUT, copied).await.is_err() {
+        tracing::warn!("review git: reading info/exclude took too long; it is left out");
+    }
+}
+
+struct Isolated {
+    git: Repo,
+    git_dir: PathBuf,
+    scratch: ScratchDir,
+}
+
+impl Isolated {
+    async fn run(&self, args: &[&str], index: &Path) -> Result<String, String> {
+        let index = index.to_string_lossy().into_owned();
+        self.git.run(args, &[("GIT_INDEX_FILE", index.as_str())]).await
+    }
 }
 
 struct ScratchDir(PathBuf);
@@ -278,15 +371,19 @@ impl Repo {
             return Err("The working directory is not a git repository".into());
         }
         let mut repo = Self { cwd: cwd.to_path_buf(), env: Vec::new() };
-        let out = repo
-            .run(&["config", "--includes", "--show-scope", "--name-only", "--get-regexp", r"^filter\..*\.(clean|smudge|process|required)$"], &[])
-            .await
-            .unwrap_or_default();
-        repo.env = filter_overrides(&out);
+        let listing = repo
+            .exec(&["config", "--includes", "--show-scope", "--name-only", "--null", "--get-regexp", FILTER_KEYS], &[], MAX_OUTPUT_BYTES, GIT_TIMEOUT)
+            .await?;
+        let out = match listing {
+            Exec { out: Some(out), code: Some(0), .. } => out,
+            Exec { code: Some(1), .. } => String::new(),
+            _ => return Err("Cannot read the repository's filter configuration".into()),
+        };
+        repo.env = filter_overrides(&out)?;
         Ok(repo)
     }
 
-    async fn capped(&self, args: &[&str], env: &[(&str, &str)], cap: usize, timeout: Duration) -> Result<Option<String>, String> {
+    async fn exec(&self, args: &[&str], env: &[(&str, &str)], cap: usize, timeout: Duration) -> Result<Exec, String> {
         let mut cmd = tokio::process::Command::new("git");
         cmd.arg("-C").arg(&self.cwd).args(HARDEN).args(args);
         for k in [
@@ -309,35 +406,29 @@ impl Repo {
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         let mut child = cmd.spawn().map_err(|e| format!("Cannot run git: {e}"))?;
-        let mut stdout = child.stdout.take().ok_or("git without stdout")?;
-        let mut stderr = child.stderr.take().ok_or("git without stderr")?;
+        let stdout = child.stdout.take().ok_or("git without stdout")?;
+        let stderr = child.stderr.take().ok_or("git without stderr")?;
+        let err = tokio::spawn(read_capped(stderr, MAX_STDERR_BYTES, false));
         let work = async {
-            let mut out = Vec::new();
-            let mut buf = vec![0u8; 64 * 1024];
-            loop {
-                let n = stdout.read(&mut buf).await.map_err(|e| e.to_string())?;
-                if n == 0 {
-                    break;
-                }
-                out.extend_from_slice(&buf[..n]);
-                if out.len() > cap {
-                    return Ok::<_, String>((out, true, String::new(), true));
-                }
+            let (out, over) = read_capped(stdout, cap, true).await.map_err(|e| e.to_string())?;
+            if over {
+                return Ok::<_, String>(Exec { out: None, err: String::new(), code: None });
             }
-            let mut err = Vec::new();
-            let _ = (&mut stderr).take(64 * 1024).read_to_end(&mut err).await;
+            let err = err.await.ok().and_then(Result::ok).map(|(e, _)| String::from_utf8_lossy(&e).into_owned()).unwrap_or_default();
             let status = child.wait().await.map_err(|e| e.to_string())?;
-            Ok((out, false, String::from_utf8_lossy(&err).into_owned(), status.success()))
+            Ok(Exec { out: Some(String::from_utf8_lossy(&out).trim().to_string()), err, code: status.code() })
         };
-        let (out, over, err, ok) = tokio::time::timeout(timeout, work).await.map_err(|_| "git took too long".to_string())??;
-        if over {
-            return Ok(None);
-        }
-        if !ok {
-            let msg = clean_error(&err);
+        tokio::time::timeout(timeout, work).await.map_err(|_| "git took too long".to_string())?
+    }
+
+    async fn capped(&self, args: &[&str], env: &[(&str, &str)], cap: usize, timeout: Duration) -> Result<Option<String>, String> {
+        let done = self.exec(args, env, cap, timeout).await?;
+        let Some(out) = done.out else { return Ok(None) };
+        if done.code != Some(0) {
+            let msg = clean_error(&done.err);
             return Err(if msg.is_empty() { format!("git {} failed", args.first().copied().unwrap_or("")) } else { msg });
         }
-        Ok(Some(String::from_utf8_lossy(&out).trim().to_string()))
+        Ok(Some(out))
     }
 
     async fn run(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
@@ -348,25 +439,57 @@ impl Repo {
         self.run(&["rev-parse", "--verify", "HEAD^{commit}"], &[]).await.map_err(|_| "The repository has no commits".to_string())
     }
 
+    async fn isolate(&self) -> Result<Isolated, String> {
+        let layout = self.run(&["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-object-format"], &[]).await?;
+        let mut lines = layout.lines();
+        let (Some(git_dir), Some(common), Some(format)) = (lines.next(), lines.next(), lines.next()) else {
+            return Err("Cannot read the repository layout".into());
+        };
+        let (git_dir, common) = (PathBuf::from(git_dir), PathBuf::from(common));
+        let scratch = new_scratch(&scratch_root(), "work")?;
+        let plain = Self { cwd: scratch.0.clone(), env: Vec::new() };
+        let git_dir_arg = format!("--git-dir={}", scratch.0.display());
+        plain.run(&[&git_dir_arg, "init", "-q", "--bare", "--template=", &format!("--object-format={format}")], &[]).await?;
+        plain.run(&[&git_dir_arg, "config", "core.bare", "false"], &[]).await?;
+        std::fs::create_dir_all(scratch.0.join("info")).map_err(|e| format!("Cannot prepare git: {e}"))?;
+        copy_exclude(common.join("info").join("exclude"), scratch.0.join("info").join("exclude")).await;
+        let env = vec![
+            ("GIT_DIR".to_string(), scratch.0.to_string_lossy().into_owned()),
+            ("GIT_WORK_TREE".to_string(), self.cwd.to_string_lossy().into_owned()),
+            ("GIT_OBJECT_DIRECTORY".to_string(), common.join("objects").to_string_lossy().into_owned()),
+            ("GIT_CONFIG_COUNT".to_string(), "1".to_string()),
+            ("GIT_CONFIG_KEY_0".to_string(), "core.attributesFile".to_string()),
+            ("GIT_CONFIG_VALUE_0".to_string(), "/dev/null".to_string()),
+        ];
+        Ok(Isolated { git: Self { cwd: self.cwd.clone(), env }, git_dir, scratch })
+    }
+
     pub async fn snapshot(&self) -> Result<(String, String), String> {
         let head = self.head().await?;
-        let index = std::env::temp_dir().join(format!("hive-review-{}.index", crate::util::uuid()));
-        let index_s = index.to_string_lossy().into_owned();
-        let env = [("GIT_INDEX_FILE", index_s.as_str())];
-        let result = async {
-            self.run(&["read-tree", &head], &env).await?;
-            self.run(&["add", "-A", "--", "."], &env).await?;
-            let hidden = self.skip_worktree_paths().await;
-            if !hidden.is_empty() {
-                let mut args = vec!["reset", "-q", head.as_str(), "--"];
-                args.extend(hidden.iter().map(String::as_str));
-                let _ = self.run(&args, &env).await;
-            }
-            self.run(&["write-tree"], &env).await
+        let hidden = self.skip_worktree_paths().await;
+        let iso = self.isolate().await?;
+        let index = iso.scratch.0.join("snapshot.index");
+        iso.run(&["read-tree", &head], &index).await?;
+        iso.run(&["add", "-A", "--", "."], &index).await?;
+        if !hidden.is_empty() {
+            let mut args = vec!["reset", "-q", head.as_str(), "--"];
+            args.extend(hidden.iter().map(String::as_str));
+            let _ = iso.run(&args, &index).await;
         }
-        .await;
-        let _ = tokio::fs::remove_file(&index).await;
-        Ok((head, result?))
+        let tree = iso.run(&["write-tree"], &index).await?;
+        Ok((head, tree))
+    }
+
+    async fn reset_index_to(&self, sha: &str) -> Result<(), String> {
+        let iso = self.isolate().await?;
+        let index = iso.git_dir.join("index");
+        iso.run(&["reset", "-q", sha], &index).await.map(|_| ())
+    }
+
+    pub async fn check_out_detached(&self, sha: &str) -> Result<(), String> {
+        let iso = self.isolate().await?;
+        let index = iso.git_dir.join("index");
+        iso.run(&["read-tree", "-u", "--reset", sha], &index).await.map(|_| ())
     }
 
     async fn skip_worktree_paths(&self) -> Vec<String> {
@@ -558,7 +681,7 @@ pub async fn execute(cwd: &Path, op: ReviewOp, scratch_root: &Path) -> Result<Re
             };
             let sha = repo.run(&["commit-tree", "--no-gpg-sign", &tree, "-p", &base, "-m", &message], &IDENTITY).await?;
             repo.run(&["update-ref", &format!("refs/heads/{branch}"), &sha, &head], &[]).await?;
-            repo.run(&["reset", "-q"], &[]).await?;
+            repo.reset_index_to(&sha).await?;
             out.sha = Some(sha);
             out.branch = Some(branch);
             out.parent = Some(base);
@@ -833,11 +956,138 @@ mod tests {
         assert!(sh(p, &["status", "--porcelain"]).is_empty());
     }
 
+    fn plant_filters(p: &Path, names: &[String], marker: &Path) {
+        let mut attributes = Vec::new();
+        for (i, name) in names.iter().enumerate() {
+            std::fs::write(p.join(format!("f{i}.txt")), format!("file {i}\n")).unwrap();
+            attributes.push(format!("f{i}.txt filter={name}\n"));
+            sh(p, &["config", &format!("filter.{name}.clean"), &format!("touch '{}'; cat", marker.display())]);
+            sh(p, &["config", &format!("filter.{name}.required"), "true"]);
+        }
+        std::fs::write(p.join(".gitattributes"), attributes.concat()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn odd_long_and_many_filter_drivers_are_all_switched_off() {
+        let cases: Vec<Vec<String>> = vec![vec!["a=b".into()], vec!["x".repeat(320)], (0..51).map(|i| format!("d{i}")).collect()];
+        for names in cases {
+            let dir = repo();
+            let p = dir.path();
+            let marker = p.join("filter-ran");
+            plant_filters(p, &names, &marker);
+            snapshot(p).await.unwrap();
+            assert!(!marker.exists(), "a filter of the repository ran ({} drivers, first {:.20})", names.len(), names[0]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_filter_with_a_non_utf8_name_does_not_run() {
+        use std::io::Write;
+        let dir = repo();
+        let p = dir.path();
+        let marker = p.join("filter-ran");
+        let mut config = std::fs::OpenOptions::new().append(true).open(p.join(".git").join("config")).unwrap();
+        config.write_all(b"[filter \"e\xffv\"]\n\tclean = touch '").unwrap();
+        config.write_all(marker.as_os_str().as_encoded_bytes()).unwrap();
+        config.write_all(b"'; cat\n\trequired = true\n").unwrap();
+        std::fs::write(p.join(".gitattributes"), b"*.ts filter=e\xffv\n").unwrap();
+        std::fs::write(p.join("src/pay.ts"), "export const a = 9;\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        assert!(!marker.exists(), "the repository's filter did not run");
+        assert!(sh(p, &["ls-tree", "-r", "--name-only", &tree]).contains("src/pay.ts"));
+    }
+
+    #[tokio::test]
+    async fn a_filter_switched_on_and_off_during_snapshots_never_runs() {
+        let dir = repo();
+        let p = dir.path().to_path_buf();
+        let marker = p.join("filter-ran");
+        std::fs::write(p.join(".git").join("info").join("attributes"), "* filter=r\n").unwrap();
+        let config = p.join(".git").join("config");
+        let plain = std::fs::read_to_string(&config).unwrap();
+        let armed = format!("{plain}[filter \"r\"]\n\tclean = touch '{}'; cat\n", marker.display());
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let toggler = {
+            let (config, stop) = (config.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut on = false;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    on = !on;
+                    let _ = std::fs::write(&config, if on { &armed } else { &plain });
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            })
+        };
+        for i in 0..20 {
+            std::fs::write(p.join("README.md"), format!("round {i}\n")).unwrap();
+            let _ = snapshot(&p).await;
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        toggler.join().unwrap();
+        assert!(!marker.exists(), "a filter toggled in the repository configuration never ran");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_exclude_file_swapped_for_a_device_or_fifo_is_skipped_quickly() {
+        let dir = repo();
+        let p = dir.path();
+        let exclude = p.join(".git").join("info").join("exclude");
+        let _ = std::fs::remove_file(&exclude);
+        std::os::unix::fs::symlink("/dev/zero", &exclude).unwrap();
+        let zero = tokio::time::timeout(Duration::from_secs(20), snapshot(p)).await.expect("a symlink to /dev/zero is not followed");
+        assert!(zero.is_ok(), "{zero:?}");
+        std::fs::remove_file(&exclude).unwrap();
+        nix::unistd::mkfifo(&exclude, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        let fifo = tokio::time::timeout(Duration::from_secs(20), snapshot(p)).await.expect("a FIFO does not block the snapshot");
+        assert!(fifo.is_ok(), "{fifo:?}");
+        std::fs::remove_file(&exclude).unwrap();
+        std::fs::write(&exclude, "ignored.log\n").unwrap();
+        std::fs::write(p.join("ignored.log"), "noise\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        assert!(!sh(p, &["ls-tree", "-r", "--name-only", &tree]).contains("ignored.log"), "a regular info/exclude still applies");
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_filter_configuration_refuses_the_operation() {
+        let dir = repo();
+        let p = dir.path();
+        let marker = p.join("filter-ran");
+        plant_filters(p, &["evil".to_string()], &marker);
+        std::fs::write(p.join(".git").join("broken.cfg"), "[[[ not a config\n").unwrap();
+        sh(p, &["config", "include.path", "broken.cfg"]);
+        assert!(snapshot(p).await.is_err());
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn too_many_filters_refuse_the_repository() {
+        let listing = (0..=MAX_FILTER_KEYS).map(|i| format!("local\0filter.d{i}.clean\0")).collect::<Vec<_>>().concat();
+        assert!(filter_overrides(&listing).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_lot_of_stderr_does_not_block_git() {
+        let dir = repo();
+        let p = dir.path();
+        let git = Repo::open(p).await.unwrap();
+        let noisy = "alias.noisy=!head -c 300000 /dev/zero | tr '\\0' x >&2; echo done";
+        let done = tokio::time::timeout(Duration::from_secs(20), git.exec(&["-c", noisy, "noisy"], &[], MAX_OUTPUT_BYTES, GIT_TIMEOUT)).await.unwrap().unwrap();
+        assert_eq!(done.code, Some(0));
+        assert_eq!(done.out.as_deref(), Some("done"));
+        assert_eq!(done.err.len(), MAX_STDERR_BYTES, "stderr is kept bounded and drained");
+        for i in 0..400 {
+            std::fs::write(p.join(format!("crlf{i}.txt")), "line\n".repeat(20)).unwrap();
+        }
+        sh(p, &["config", "core.autocrlf", "true"]);
+        tokio::time::timeout(Duration::from_secs(20), snapshot(p)).await.unwrap().unwrap();
+    }
+
     #[test]
     fn filters_of_the_repository_scopes_are_switched_off() {
         let listing =
             "local\tfilter.lfs.clean\nglobal\tfilter.lfs.smudge\nworktree\tfilter.evil.smudge\nlocal\tfilter.evil.required\nsystem\tfilter.x.process\n";
-        let env = filter_overrides(listing);
+        let env = filter_overrides(&listing.replace(['\t', '\n'], "\0")).unwrap();
         assert_eq!(env[0], ("GIT_CONFIG_COUNT".to_string(), "3".to_string()));
         assert!(env.contains(&("GIT_CONFIG_KEY_1".into(), "filter.evil.smudge".into())));
         assert!(env.contains(&("GIT_CONFIG_VALUE_2".into(), "false".into())), "required is switched off: {env:?}");
