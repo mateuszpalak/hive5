@@ -292,6 +292,39 @@ impl Daemon {
         Ok(self.exchange_dir(s))
     }
 
+    pub fn seatbelt_private_tmp(
+        &self,
+        s: &Session,
+        plan: &isolation::Plan,
+        env: &mut std::collections::BTreeMap<String, String>,
+        helpers: &mut crate::sandbox::Helpers,
+    ) -> RpcResult<()> {
+        if plan.seatbelt.is_none() || plan.bwrap.is_some() {
+            return Ok(());
+        }
+        let short = if plan.uid.is_none() { crate::permission::short_private_tmp(self, &s.id) } else { None };
+        let dir = if let Some(dir) = short {
+            dir
+        } else {
+            let dir = self.paths.session_run_dir(&s.id).join("tmp");
+            #[cfg(unix)]
+            {
+                let mode = if plan.uid.is_some() { 0o770 } else { 0o700 };
+                isolation::open_private_chain(&self.paths.state, &[("srun", 0o711), (s.id.as_str(), 0o750), ("tmp", mode)], plan.uid)
+                    .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session temp folder: {e}")))?;
+            }
+            dir
+        };
+        let value = dir.to_string_lossy().into_owned();
+        for key in ["TMPDIR", "TMP", "TEMP"] {
+            env.insert(key.into(), value.clone());
+        }
+        env.insert("TMPPREFIX".into(), format!("{value}/zsh"));
+        env.insert("CLANG_MODULE_CACHE_PATH".into(), format!("{value}/clang-module-cache"));
+        helpers.private_tmp = Some(dir);
+        Ok(())
+    }
+
     pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {
         let group = s.lock().private.plan.uid;
         let turn = turn.map(|t| t.to_string());
@@ -447,7 +480,8 @@ impl Daemon {
         if remove {
             let dirs = self.unregister_removed(&s);
             let id = s.id.clone();
-            if let Err(e) = tokio::task::spawn_blocking(move || remove_dirs(&id, &dirs)).await {
+            let owner = session_owner(&s);
+            if let Err(e) = tokio::task::spawn_blocking(move || remove_dirs(&id, &dirs, owner)).await {
                 tracing::warn!(session = %s.id, error = %e, "removing session dirs failed");
             }
             return Ok(None);
@@ -458,10 +492,10 @@ impl Daemon {
 
     fn remove_session(&self, s: &Arc<Session>) {
         let dirs = self.unregister_removed(s);
-        remove_dirs(&s.id, &dirs);
+        remove_dirs(&s.id, &dirs, session_owner(s));
     }
 
-    fn unregister_removed(&self, s: &Arc<Session>) -> [PathBuf; 2] {
+    fn unregister_removed(&self, s: &Arc<Session>) -> Vec<PathBuf> {
         self.stop_egress(&s.id);
         {
             let mut st = s.lock();
@@ -471,7 +505,9 @@ impl Daemon {
         self.caps.cgroup.release(&s.id);
         self.unregister(&s.id);
         self.bus.forget_session(&s.id);
-        [s.dir.clone(), self.paths.session_run_dir(&s.id)]
+        let mut dirs = vec![s.dir.clone(), self.paths.session_run_dir(&s.id)];
+        dirs.extend(crate::permission::short_tmp_dirs(self, &s.id));
+        dirs
     }
 
     pub fn approve(&self, p: &ApproveParams) -> RpcResult<CoreSession> {
@@ -756,9 +792,22 @@ pub struct ReadParams {
     pub scrollback_lines: Option<usize>,
 }
 
-fn remove_dirs(session: &str, [dir, run_dir]: &[PathBuf; 2]) {
+fn session_owner(s: &Session) -> u32 {
+    let uid = s.lock().private.plan.uid;
+    #[cfg(unix)]
+    return uid.unwrap_or_else(|| nix::unistd::geteuid().as_raw());
+    #[cfg(not(unix))]
+    uid.unwrap_or(0)
+}
+
+fn remove_dirs(session: &str, dirs: &[PathBuf], owner: u32) {
+    let Some((dir, rest)) = dirs.split_first() else { return };
     if let Err(e) = std::fs::remove_dir_all(dir) {
         tracing::warn!(session = %session, error = %e, "removing session dir failed");
     }
-    let _ = std::fs::remove_dir_all(run_dir);
+    for extra in rest.iter().filter(|d| std::fs::symlink_metadata(d).is_ok()) {
+        if let Err(e) = isolation::remove_tree_forcefully(extra, owner) {
+            tracing::warn!(session = %session, path = %extra.display(), error = %e, "removing a session folder failed");
+        }
+    }
 }

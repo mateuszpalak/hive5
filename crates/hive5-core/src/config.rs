@@ -48,6 +48,13 @@ pub struct IsolationConfig {
     pub sandbox: Option<SandboxMode>,
     pub required: bool,
     pub cgroup: crate::cgroup::CgroupConfig,
+    pub egress_ports: Option<Vec<u16>>,
+}
+
+impl IsolationConfig {
+    pub fn egress_ports(&self) -> Vec<u16> {
+        self.egress_ports.clone().unwrap_or_else(|| crate::egress::DEFAULT_EGRESS_PORTS.to_vec())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
