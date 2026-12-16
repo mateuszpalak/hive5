@@ -309,10 +309,11 @@ Lifecycle changes are also reported through `session.status` (with unchanged `st
   dedupe by seq (at-least-once delivery around reconnects).
 - A replay older than the in-memory cache goes live first (PLQ-756): under the bus lock at head
   `H` the subscription is registered in a replaying state that buffers matching live events, the
-  lock is released, the segments up to `H` are read from disk (on the blocking pool, never under
-  the lock), and under the lock again the replay is followed by the buffered events (all after
-  `H`) before the subscription switches to live, so no event is lost or repeated and the lock is
-  held only for the buffered events. A connection's buffer is capped like its outbound queue;
+  lock is released, the segments up to `H` are read from disk (on the blocking pool), the answer
+  and the replay are sent to the connection, still without the lock while the subscription keeps
+  buffering, and only then, under the lock, the buffered events (all after `H`) are sent and the
+  subscription switches to live. No event is lost or repeated, and the lock is held only for the
+  buffered events, never for the disk read or the replay itself. A connection's buffer is capped like its outbound queue;
   past the cap the subscription ends with `events.overflow {lastSeq}` after the replay. The
   response (`headSeq` = `H`, `replayed`) still comes before any event. An internal subscriber (the
   runner) gets the replay one segment at a time instead of after the whole range is collected
