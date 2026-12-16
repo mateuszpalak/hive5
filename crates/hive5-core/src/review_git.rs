@@ -309,13 +309,33 @@ fn new_scratch(root: &Path, kind: &str) -> Result<ScratchDir, String> {
     Ok(scratch)
 }
 
-fn copy_exclude(from: &Path, to: &Path) {
-    let regular = std::fs::symlink_metadata(from).is_ok_and(|m| m.file_type().is_file() && m.len() <= MAX_EXCLUDE_BYTES);
-    if regular {
-        if let Ok(bytes) = std::fs::read(from) {
-            let _ = std::fs::create_dir_all(to.parent().unwrap_or(to));
-            let _ = std::fs::write(to, bytes);
-        }
+fn read_exclude(from: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(from).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_EXCLUDE_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_EXCLUDE_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MAX_EXCLUDE_BYTES).then_some(bytes)
+}
+
+async fn copy_exclude(from: PathBuf, to: PathBuf) {
+    let copied = tokio::task::spawn_blocking(move || {
+        let bytes = read_exclude(&from)?;
+        std::fs::create_dir_all(to.parent()?).ok()?;
+        std::fs::write(&to, bytes).ok()
+    });
+    if tokio::time::timeout(GIT_TIMEOUT, copied).await.is_err() {
+        tracing::warn!("review git: reading info/exclude took too long; it is left out");
     }
 }
 
@@ -431,7 +451,7 @@ impl Repo {
         let git_dir_arg = format!("--git-dir={}", scratch.0.display());
         plain.run(&[&git_dir_arg, "init", "-q", "--bare", "--template=", &format!("--object-format={format}")], &[]).await?;
         plain.run(&[&git_dir_arg, "config", "core.bare", "false"], &[]).await?;
-        copy_exclude(&common.join("info").join("exclude"), &scratch.0.join("info").join("exclude"));
+        copy_exclude(common.join("info").join("exclude"), scratch.0.join("info").join("exclude")).await;
         let env = vec![
             ("GIT_DIR".to_string(), scratch.0.to_string_lossy().into_owned()),
             ("GIT_WORK_TREE".to_string(), self.cwd.to_string_lossy().into_owned()),
@@ -1004,6 +1024,26 @@ mod tests {
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
         toggler.join().unwrap();
         assert!(!marker.exists(), "a filter toggled in the repository configuration never ran");
+    }
+
+    #[tokio::test]
+    async fn an_exclude_file_swapped_for_a_device_or_fifo_is_skipped_quickly() {
+        let dir = repo();
+        let p = dir.path();
+        let exclude = p.join(".git").join("info").join("exclude");
+        let _ = std::fs::remove_file(&exclude);
+        std::os::unix::fs::symlink("/dev/zero", &exclude).unwrap();
+        let zero = tokio::time::timeout(Duration::from_secs(20), snapshot(p)).await.expect("a symlink to /dev/zero is not followed");
+        assert!(zero.is_ok(), "{zero:?}");
+        std::fs::remove_file(&exclude).unwrap();
+        nix::unistd::mkfifo(&exclude, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        let fifo = tokio::time::timeout(Duration::from_secs(20), snapshot(p)).await.expect("a FIFO does not block the snapshot");
+        assert!(fifo.is_ok(), "{fifo:?}");
+        std::fs::remove_file(&exclude).unwrap();
+        std::fs::write(&exclude, "ignored.log\n").unwrap();
+        std::fs::write(p.join("ignored.log"), "noise\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        assert!(!sh(p, &["ls-tree", "-r", "--name-only", &tree]).contains("ignored.log"), "a regular info/exclude still applies");
     }
 
     #[tokio::test]
