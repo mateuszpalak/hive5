@@ -143,3 +143,28 @@ async fn tampered_session_state_is_not_trusted_after_restart() {
     let inv = d.fake_invocations();
     assert!(inv.iter().all(|i| i["uid"].as_u64() == Some(uid)), "{inv:?}");
 }
+
+#[tokio::test]
+async fn run_as_sessions_cannot_start_in_a_folder_that_holds_the_state_dir() {
+    if !is_root() {
+        eprintln!("skipped: needs root (scripts/core-root-test.sh)");
+        return;
+    }
+    let d = TestDaemon::start_with(json!({
+        "workspaceRoots": ["/tmp"],
+        "isolation": {"runAs": {"enabled": true, "uidRange": [42000, 42010], "sharedGid": 0}, "sandbox": "none"},
+    }))
+    .await;
+    let mut c = d.client().await;
+    let owner = std::fs::metadata(d.dir.path()).unwrap().uid();
+    let e = rpc_err(
+        c.call(
+            "session.start",
+            json!({"kind": "agent", "cwd": d.dir.path(), "isolation": {"runAsKey": "user:u1"}, "agent": {"prompt": "hi", "permissionMode": "full"}}),
+        )
+        .await,
+    );
+    assert_eq!(e.reason, ErrorReason::InvalidParams, "{e:?}");
+    assert_eq!(std::fs::metadata(d.dir.path()).unwrap().uid(), owner, "the folder holding the state dir is not handed over");
+    assert_eq!(std::fs::metadata(&d.state).unwrap().uid(), 0, "the state dir stays the daemon's");
+}

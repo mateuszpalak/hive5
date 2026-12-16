@@ -652,6 +652,12 @@ as above.
 
 `cwd` is canonicalized (symlinks resolved) and must be inside one of `workspaceRoots`
 (`-32009 cwd_forbidden` otherwise). Attachment paths and `writablePaths` follow the same rule.
+A `cwd` that is the daemon's state directory or contains it (for example `$HOME` itself, or
+`~/.local/state`, or a workspace holding a custom `HIVE5_CORE_STATE_DIR`) is refused with
+`-32602 invalid_params` ("… holds the Hive5 Core state directory …"), for agent and terminal
+sessions alike, runner jobs included (their start answers `run.rejected`): a sandbox would bind
+the state dir writable and a run-as session would get it handed over (PLQ-751). Extra
+`readablePaths` / `writablePaths` get the same check.
 
 ### 9.2 Environment (never inherit server secrets)
 

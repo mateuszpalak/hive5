@@ -151,6 +151,16 @@ pub fn exposes_state(extra: &Path, state: &Path) -> bool {
     state.starts_with(extra)
 }
 
+pub fn refuse_state_holder(path: &Path, state: &Path, what: &str) -> RpcResult<()> {
+    if exposes_state(path, state) {
+        return Err(RpcError::invalid_params(format!(
+            "The {what} {} holds the Hive5 Core state directory (device token, other sessions) and cannot be given to a session",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
     if !caps.root || plan.uid.is_some() {
         return Ok(());
