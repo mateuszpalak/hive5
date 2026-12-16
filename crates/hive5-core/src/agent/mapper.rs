@@ -1,5 +1,6 @@
 use serde_json::{Map, Value};
 
+use super::codex_events::clip_strings;
 use crate::types::{AgentEvent, ProviderLimitWindow, ProviderLimits, TokenUsage};
 use crate::util::{iso_from_epoch_secs, now_iso};
 
@@ -44,6 +45,10 @@ fn num(v: Option<&Value>) -> f64 {
 }
 
 pub fn tool_result_output(content: Option<&Value>) -> Value {
+    clip_strings(raw_tool_result_output(content))
+}
+
+fn raw_tool_result_output(content: Option<&Value>) -> Value {
     match content {
         Some(Value::String(s)) => Value::String(s.clone()),
         Some(Value::Array(blocks)) => {
@@ -161,7 +166,7 @@ impl Mapper {
                         rest.push(AgentEvent::ToolUse {
                             id: id.to_string(),
                             name: block.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
-                            input: block.get("input").cloned().unwrap_or_else(|| Value::Object(Map::new())),
+                            input: clip_strings(block.get("input").cloned().unwrap_or_else(|| Value::Object(Map::new()))),
                         });
                     }
                 }
@@ -293,6 +298,26 @@ impl Mapper {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn long_tool_input_and_output_are_clipped_like_codex() {
+        let mut m = Mapper::default();
+        let long = "a".repeat(25_000);
+        let r = m.map(
+            &json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"/w/x","content":long,"n":3}}]}}),
+        );
+        let AgentEvent::ToolUse { input, .. } = &r.events[0] else { panic!("{:?}", r.events) };
+        let content = input["content"].as_str().unwrap();
+        assert!(content.ends_with("\n… (truncated)") && content.chars().count() < 20_100, "{}", content.len());
+        assert_eq!((input["file_path"].as_str(), input["n"].as_u64()), (Some("/w/x"), Some(3)), "short fields stay as they are");
+        let r = m.map(&json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":long}]}}));
+        let AgentEvent::ToolResult { output, .. } = &r.events[0] else { panic!("{:?}", r.events) };
+        assert_eq!(output.as_str().unwrap(), crate::agent::codex_events::clip(&long));
+        let r = m.map(&json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":[{"type":"text","text":long}]}]}}));
+        let AgentEvent::ToolResult { output, .. } = &r.events[0] else { panic!("{:?}", r.events) };
+        assert!(output.as_str().unwrap().ends_with("… (truncated)"));
+        assert_eq!(tool_result_output(Some(&json!("short"))), json!("short"));
+    }
 
     #[test]
     fn maps_init_text_tools_and_result() {
