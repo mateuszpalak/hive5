@@ -563,12 +563,29 @@ impl<D: Driver> Actor<D> {
         }
     }
 
+    fn explicit_config_dirs(&self) -> Vec<PathBuf> {
+        let spec = self.s.lock().private.agent_spec.clone();
+        spec.into_iter().flat_map(|s| [s.claude_config_dir, s.codex_home]).flatten().map(PathBuf::from).collect()
+    }
+
+    fn pin_paths(&self, plan: &Plan, cwd: &std::path::Path, binds: &[(PathBuf, PathBuf)]) -> RpcResult<isolation::Pinned> {
+        if plan.bwrap.is_none() || !self.d.caps.bwrap_bind_fd {
+            return Ok(isolation::Pinned::default());
+        }
+        let mut targets: Vec<(PathBuf, PathBuf)> = vec![(cwd.to_path_buf(), cwd.to_path_buf())];
+        targets.extend(plan.writable.iter().chain(plan.readable.iter()).map(|p| (p.clone(), p.clone())));
+        targets.extend(binds.iter().cloned());
+        isolation::Pinned::open(&targets).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open the session folders: {e}")))
+    }
+
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let Launch { argv, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
         isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
+        let checked_binds = isolation::recheck_binds(&self.d.paths.state, &binds, &self.explicit_config_dirs())?;
         let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain([attachments.path]).collect();
-        let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
+        let pinned = self.pin_paths(&plan, &cwd, &checked_binds)?;
+        let argv = isolation::sandbox_argv_pinned(&plan, &cwd, &ro, &binds, &argv, &helpers, &env, &pinned.sources());
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
         let mut cmd = Command::new(&argv[0]);
@@ -587,6 +604,7 @@ impl<D: Driver> Actor<D> {
             crate::cgroup::join_pre_exec(&mut cmd, cg.procs.as_deref());
             isolation::apply_pre_exec(&mut cmd, &plan);
         }
+        pinned.keep_in_child(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 D::not_found()
