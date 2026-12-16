@@ -33,6 +33,7 @@ impl Daemon {
                 }
                 let cid = conn.id.clone();
                 self.emit(&s, &mut st, "terminal.control", json!({"controller": cid}));
+                drop(st);
             }
         }
         let screen = if let Some(t) = &terminal {
@@ -89,6 +90,7 @@ impl Daemon {
             }
             self.emit(s, &mut st, "terminal.control", json!({"controller": null}));
         }
+        drop(st);
     }
 
     pub fn connection_closed(&self, conn: &ConnHandle) {
@@ -118,14 +120,15 @@ impl Daemon {
                 return Err(RpcError::invalid_state(ErrorReason::NotController, "Another client controls the terminal"));
             }
         }
+        drop(st);
         Ok(())
     }
 
-    pub fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: Vec<u8>) -> RpcResult<()> {
+    pub fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: &[u8]) -> RpcResult<()> {
         let s = self.get(id)?;
         self.check_controller(&s, conn_id)?;
         let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
-        t.write(&data)
+        t.write(data)
     }
 
     pub fn terminal_resize(&self, conn_id: Option<&str>, id: &str, cols: u16, rows: u16) -> RpcResult<()> {
@@ -143,6 +146,7 @@ impl Daemon {
         }
         st.info.updated_at = now_iso();
         s.persist_locked(&st);
+        drop(st);
         Ok(())
     }
 }

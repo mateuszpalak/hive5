@@ -86,7 +86,7 @@ impl Runner {
                 self.abandon(&id).await;
             }
         }
-        self.send(mine);
+        self.send(&mine);
         self.shared.set_state("online", None);
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();
@@ -121,10 +121,10 @@ impl Runner {
                     Some(Err(e)) => break Outcome::Reconnect(Some(format!("Connection lost: {e}"))),
                     None => break Outcome::Reconnect(None),
                 },
-                Some(ev) = bus_rx.recv() => self.on_event(&ev).await,
-                Some(done) = start_rx.recv() => self.on_start_done(done).await,
+                Some(ev) = bus_rx.recv() => self.on_event(&ev),
+                Some(done) = start_rx.recv() => self.on_start_done(done),
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
-                _ = ping.tick() => self.send(json!({"t": "ping"})),
+                _ = ping.tick() => self.send(&json!({"t": "ping"})),
                 _ = sweep.tick() => self.sweep_kept(),
                 _ = providers.tick(), if self.provider_status => self.report_providers(),
                 _ = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
@@ -151,7 +151,7 @@ impl Runner {
 
     fn apply_hello(&mut self, hello: &Value) {
         log_server_contract(hello);
-        let server_proto = hello.get("protocol").and_then(Value::as_u64).unwrap_or(1) as u32;
+        let server_proto = hello.get("protocol").and_then(Value::as_u64).map_or(1, |p| u32::try_from(p).unwrap_or(u32::MAX));
         self.protocol = server_proto.clamp(1, RUNNER_PROTOCOL);
         let protocol = self.protocol;
         let server_has = |name: &str| protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == name));
@@ -230,7 +230,7 @@ impl Runner {
             return;
         }
         let snap = self.d.herdr.snapshot();
-        self.send(json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
+        self.send(&json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
     }
 
     fn send_orca_sessions(&self) {
@@ -239,7 +239,7 @@ impl Runner {
         }
         let snap = self.d.orca.snapshot();
         let version = self.d.orca.version();
-        self.send(json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
+        self.send(&json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 
     fn send_rex_sessions(&self) {
@@ -248,6 +248,6 @@ impl Runner {
         }
         let snap = self.d.rex.snapshot();
         let version = self.d.rex.version();
-        self.send(json!({"t": "local.sessions", "source": crate::workspace::rex::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
+        self.send(&json!({"t": "local.sessions", "source": crate::workspace::rex::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 }

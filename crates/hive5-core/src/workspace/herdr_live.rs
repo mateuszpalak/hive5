@@ -279,7 +279,9 @@ impl LiveHub {
     fn with_entry<T>(&self, owner: &str, id: &str, f: impl FnOnce(&mut Entry) -> Result<T, RpcError>) -> Result<T, RpcError> {
         let mut map = self.lock();
         let e = map.get_mut(id).filter(|e| e.owner == owner).ok_or_else(unknown_attachment)?;
-        f(e)
+        let out = f(e);
+        drop(map);
+        out
     }
 
     pub fn input(&self, owner: &str, id: &str, data: Vec<u8>) -> Result<(), RpcError> {
@@ -318,6 +320,7 @@ impl LiveHub {
         if let Some(e) = map.remove(id) {
             let _ = e.tx.send(Cmd::Close);
         }
+        drop(map);
         Ok(())
     }
 
@@ -329,6 +332,7 @@ impl LiveHub {
                 let _ = e.tx.send(Cmd::Close);
             }
         }
+        drop(map);
     }
 
     pub fn close_all(&self) -> usize {
@@ -338,6 +342,7 @@ impl LiveHub {
             let _ = e.out.send(LiveEvent::Ended(DetachReason::Removed));
             let _ = e.tx.send(Cmd::Close);
         }
+        drop(map);
         n
     }
 
@@ -747,6 +752,7 @@ mod tests {
         assert!(seen.contains(&(kind::CREDIT, 2u32.to_le_bytes().to_vec())));
         assert!(seen.contains(&(kind::CREDIT, 3u32.to_le_bytes().to_vec())));
         assert!(seen.contains(&(kind::DATA, b"ls\r".to_vec())));
+        drop(seen);
     }
 
     #[tokio::test]
@@ -785,6 +791,7 @@ mod tests {
         let tail: Vec<u8> = seen.iter().rev().take(2).map(|(k, _)| *k).collect();
         assert_eq!(tail, vec![kind::CLOSE, kind::RESIZE], "RESIZE back to the old size, then CLOSE");
         assert!(seen.contains(&(kind::RESIZE, [200u16.to_le_bytes(), 50u16.to_le_bytes()].concat())));
+        drop(seen);
     }
 
     #[tokio::test]
@@ -831,6 +838,7 @@ mod tests {
                         let mut s = me.screen.lock().unwrap();
                         s.0 += 1;
                         s.1.push_str(&t);
+                        drop(s);
                         Ok(json!({}))
                     }
                     other => Err(format!("unexpected {other}")),

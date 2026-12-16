@@ -418,6 +418,7 @@ async fn v1_server_fallback() {
 
 #[tokio::test]
 async fn unauthorized_close_and_cli_runner() {
+    use std::os::unix::fs::PermissionsExt;
     let d = TestDaemon::start().await;
     let server = Server::new().await;
     let mut c = configure(&d, &server, json!({})).await;
@@ -427,7 +428,6 @@ async fn unauthorized_close_and_cli_runner() {
     let st = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(st["runner"]["state"], "unauthorized");
     assert!(st["runner"]["lastError"].as_str().unwrap().contains("token"));
-    use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(d.state.join("runner.token")).unwrap().permissions().mode() & 0o777, 0o600);
     let r = c.call("runner.disable", json!({"forget": true})).await.unwrap();
     assert_eq!(r["runner"]["server"], Value::Null);

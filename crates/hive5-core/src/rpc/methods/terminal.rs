@@ -27,7 +27,7 @@ fn input(d: &Daemon, conn: &ConnHandle, params: Value) -> RpcResult<Value> {
     }
     let p: P = parse(params)?;
     let bytes = input_bytes(p.data, p.data_base64, p.keys)?;
-    d.terminal_input(Some(&conn.id), &p.session_id, bytes)?;
+    d.terminal_input(Some(&conn.id), &p.session_id, &bytes)?;
     Ok(json!({"ok": true}))
 }
 

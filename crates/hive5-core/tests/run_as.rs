@@ -49,7 +49,7 @@ async fn run_as_session_reaches_its_files_and_approvals() {
         .await
         .unwrap();
     let sid = r["session"]["id"].as_str().unwrap().to_string();
-    let uid = r["session"]["isolation"]["uid"].as_u64().expect("dropped uid") as u32;
+    let uid = u32::try_from(r["session"]["isolation"]["uid"].as_u64().expect("dropped uid")).expect("uid fits in u32");
     assert!((42000..=42010).contains(&uid));
 
     let req = wait_event(&mut c, T, |e| is(e, "approval.requested", &sid)).await;

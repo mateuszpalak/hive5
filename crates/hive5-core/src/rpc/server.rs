@@ -146,12 +146,11 @@ where
         };
         let line = match next {
             Ok(Some(l)) => l,
-            Ok(None) => break,
+            Ok(None) | Err(FrameError::Io(_)) => break,
             Err(FrameError::TooLong(_)) => {
                 conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::LineTooLong, "The message is too long (max. 8 MiB)"));
                 break;
             }
-            Err(FrameError::Io(_)) => break,
         };
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;

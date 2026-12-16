@@ -206,11 +206,11 @@ impl Daemon {
         if previous == status && st.info.status_reason == reason {
             return;
         }
+        let data = json!({"status": status, "previous": previous, "reason": reason, "lifecycle": st.info.lifecycle});
         st.info.status = status;
-        st.info.status_reason = reason.clone();
+        st.info.status_reason = reason;
         st.info.updated_at = now_iso();
-        let lifecycle = st.info.lifecycle;
-        self.emit(s, st, "session.status", json!({"status": status, "previous": previous, "reason": reason, "lifecycle": lifecycle}));
+        self.emit(s, st, "session.status", data);
     }
 
     pub fn set_lifecycle(&self, s: &Session, st: &mut SessionState, lifecycle: Lifecycle) {
@@ -404,6 +404,7 @@ impl Daemon {
                 }
                 s.persist_locked(&st);
             }
+            drop(st);
         }
         s.detach_all(DetachReason::Exited);
         self.forget_agent(id);
@@ -431,7 +432,7 @@ impl Daemon {
         let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&s.id));
     }
 
-    pub fn approve(&self, p: ApproveParams) -> RpcResult<CoreSession> {
+    pub fn approve(&self, p: &ApproveParams) -> RpcResult<CoreSession> {
         let s = self.get(&p.session_id)?;
         let mut st = s.lock();
         let Some(pending) = st.pending.remove(&p.request_id) else {
@@ -493,12 +494,13 @@ impl Daemon {
             self.emit(&s, &mut st, "approval.requested", json!({"approval": approval}));
             self.set_status(&s, &mut st, SessionStatus::Blocked, Some(approval.title));
             s.persist_locked(&st);
+            drop(st);
             rx
         };
         rx.await.unwrap_or(ApprovalAnswer::Deny { message: "Turn interrupted".into() })
     }
 
-    pub fn read(&self, p: ReadParams) -> RpcResult<Value> {
+    pub fn read(&self, p: &ReadParams) -> RpcResult<Value> {
         let s = self.get(&p.session_id)?;
         let format = p.format.as_deref().unwrap_or("events");
         match format {
@@ -511,7 +513,9 @@ impl Daemon {
                     let Some(ti) = &st.info.terminal else {
                         return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "Only terminal sessions have a screen"));
                     };
-                    terminal::saved_screen(&s.dir, ti)
+                    let screen = terminal::saved_screen(&s.dir, ti);
+                    drop(st);
+                    screen
                 };
                 Ok(json!({"format": "screen", "screen": screen}))
             }
@@ -619,8 +623,8 @@ impl Daemon {
 
     pub fn retention(&self) {
         let now = time::OffsetDateTime::now_utc();
-        let retention = time::Duration::days(self.cfg.session_retention_days as i64);
-        let suspended_max = time::Duration::days(self.cfg.suspended_retention_days as i64);
+        let retention = whole_days(self.cfg.session_retention_days);
+        let suspended_max = whole_days(self.cfg.suspended_retention_days);
         for s in self.all_sessions() {
             let (lifecycle, ended, updated) = {
                 let st = s.lock();
@@ -663,7 +667,8 @@ impl Daemon {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
         }
-        if let Some(r) = self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+        let runner = self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        if let Some(r) = runner {
             r.stop();
         }
         let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
@@ -685,6 +690,10 @@ fn remember_decided(p: &mut PrivateState, id: &str) {
         let drop = p.decided.len() - 200;
         p.decided.drain(..drop);
     }
+}
+
+fn whole_days(days: u64) -> time::Duration {
+    time::Duration::seconds(i64::try_from(days).unwrap_or(i64::MAX).saturating_mul(86_400))
 }
 
 #[derive(Debug, Clone, serde::Deserialize, schemars::JsonSchema)]

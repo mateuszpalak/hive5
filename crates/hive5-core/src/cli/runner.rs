@@ -42,10 +42,10 @@ fn pairing_token(token_file: Option<PathBuf>) -> Result<Option<String>, String> 
     Ok(raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
 }
 
-pub(super) fn pair(loc: &Loc, server: String, name: Option<String>, token_file: Option<PathBuf>, mappings: Mappings) -> i32 {
+pub(super) fn pair(loc: &Loc, server: &str, name: Option<String>, token_file: Option<PathBuf>, mappings: Mappings) -> i32 {
     let paths = loc.paths();
     let name = name.unwrap_or_else(hostname);
-    if let Err(e) = hive5_core::runner::ws_url(&server) {
+    if let Err(e) = hive5_core::runner::ws_url(server) {
         eprintln!("hive5-core pair: {e}");
         return exit::USAGE;
     }
@@ -60,8 +60,8 @@ pub(super) fn pair(loc: &Loc, server: String, name: Option<String>, token_file: 
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let res = match &token {
-            Some(t) => hive5_core::runner::pairing::redeem(&paths, &server, &name, t).await,
-            None => hive5_core::runner::pairing::pair(&paths, &server, &name).await,
+            Some(t) => hive5_core::runner::pairing::redeem(&paths, server, &name, t).await,
+            None => hive5_core::runner::pairing::pair(&paths, server, &name).await,
         };
         match res {
             Ok(id) => {

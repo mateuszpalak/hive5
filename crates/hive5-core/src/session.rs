@@ -33,7 +33,7 @@ pub struct QueuedSend {
     pub attachments: Vec<AttachmentInput>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PrivateState {
     pub agent_spec: Option<AgentSessionSpec>,
@@ -138,6 +138,7 @@ impl Session {
         let mut a = self.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let idx = a.iter().position(|x| x.id == id)?;
         let x = a.remove(idx);
+        drop(a);
         x.conn.upgrade().map(|c| (c, x.mode))
     }
 

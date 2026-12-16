@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
 use serde_json::{json, Value};
 
 use super::codex_events::{file_changes, tool_call, CodexMapper};
@@ -89,7 +90,7 @@ pub(super) struct CodexTurn {
     steers: Vec<Vec<Value>>,
 }
 
-pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
+pub fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
     let thread_id = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
     let drv = Codex { next_id: 1, pending: HashMap::new(), ready: false, resuming: false, thread_id, mapper: CodexMapper::default() };
     let (mut actor, handle) = Actor::new(d, s, drv);
@@ -211,7 +212,6 @@ impl Actor<Codex> {
                 Some("image") => {
                     let data = b.pointer("/source/data").and_then(Value::as_str).unwrap_or("");
                     let mime = b.pointer("/source/media_type").and_then(Value::as_str).unwrap_or("image/png");
-                    use base64::Engine;
                     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else { continue };
                     let dir = cwd.join(".hive/attachments").join(turn.to_string());
                     std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
@@ -253,7 +253,7 @@ impl Actor<Codex> {
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
         let id = msg.get("id").cloned();
         match (method, id) {
-            (Some(method), Some(id)) if !id.is_null() => self.on_server_request(&method, id, msg.get("params").cloned().unwrap_or(Value::Null)),
+            (Some(method), Some(id)) if !id.is_null() => self.on_server_request(&method, id, msg.get("params").unwrap_or(&Value::Null)),
             (Some(method), _) => self.on_notification(&method, msg.get("params").unwrap_or(&Value::Null)),
             (None, Some(id)) => {
                 let Some(kind) = id.as_u64().and_then(|i| self.drv.pending.remove(&i)) else { return };
@@ -287,6 +287,7 @@ impl Actor<Codex> {
                     }
                     self.d.emit(&self.s, &mut st, "agent.claude_session", json!({"claudeSessionId": id}));
                     self.s.persist_locked(&st);
+                    drop(st);
                 }
                 self.send_turn_start().await;
             }
@@ -383,11 +384,11 @@ impl Actor<Codex> {
             let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
             let (status, error) = if interrupted && end.status != "succeeded" { ("cancelled", Some("Cancelled".to_string())) } else { (end.status, end.error) };
             let result = if status == "succeeded" { self.drv.mapper.result.clone() } else { None };
-            self.finish_turn(status, result, error);
+            self.finish_turn(status, result.as_deref(), error);
         }
     }
 
-    fn on_server_request(&mut self, method: &str, id: Value, p: Value) {
+    fn on_server_request(&self, method: &str, id: Value, p: &Value) {
         let item = p.get("itemId").and_then(Value::as_str).and_then(|i| self.drv.mapper.items.get(i)).cloned().unwrap_or(Value::Null);
         let decline_cmd = json!({"decision": "decline"});
         let ask: Option<(String, Value, Value, Value, Option<String>)> = match method {
@@ -431,16 +432,16 @@ impl Actor<Codex> {
                         None,
                     ))
                 } else {
-                    self.answer(id, decline);
+                    self.answer(&id, &decline);
                     return;
                 }
             }
             "item/permissions/requestApproval" => {
-                self.answer(id, json!({"permissions": {}, "scope": "turn"}));
+                self.answer(&id, &json!({"permissions": {}, "scope": "turn"}));
                 return;
             }
             "execCommandApproval" | "applyPatchApproval" => {
-                self.answer(id, json!({"decision": "denied"}));
+                self.answer(&id, &json!({"decision": "denied"}));
                 return;
             }
             _ => None,
@@ -466,7 +467,7 @@ impl Actor<Codex> {
         });
     }
 
-    fn answer(&self, id: Value, result: Value) {
+    fn answer(&self, id: &Value, result: &Value) {
         let _ = self.proc_tx.send(ProcMsg::Write(self.gen, json!({"id": id, "result": result})));
     }
 }

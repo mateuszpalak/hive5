@@ -641,13 +641,14 @@ impl Reporter {
 
 pub fn osc_report(status: &str, title: Option<&str>, message: Option<&str>) -> Vec<u8> {
     use base64::Engine;
+    use std::fmt::Write as _;
     let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s.as_bytes());
     let mut p = format!("\x1b]7501;state={}:app={SOURCE}", hc_state(status));
     if let Some(t) = title.map(sanitize_message).map(|t| truncate_bytes(&t, 192)).filter(|t| !t.is_empty()) {
-        p.push_str(&format!(":title={}", b64(&t)));
+        let _ = write!(p, ":title={}", b64(&t));
     }
     if let Some(m) = message.map(sanitize_message).filter(|m| !m.is_empty()) {
-        p.push_str(&format!(":msg={}", b64(&m)));
+        let _ = write!(p, ":msg={}", b64(&m));
         if status == "blocked" {
             p.push_str(":kind=permission");
         }
@@ -687,7 +688,7 @@ impl OutputGate {
                 self.utf8_left = 0;
             }
             self.state = match (self.state, b) {
-                (EscState::Ground, 0x1b) => EscState::Esc,
+                (EscState::Ground | EscState::Csi, 0x1b) => EscState::Esc,
                 (EscState::Ground, b) => {
                     self.utf8_left = match b {
                         0xc0..=0xdf => 1,
@@ -697,19 +698,12 @@ impl OutputGate {
                     };
                     EscState::Ground
                 }
-                (EscState::Esc, b'[') => EscState::Csi,
+                (EscState::Esc, b'[' | 0x20..=0x2f) => EscState::Csi,
                 (EscState::Esc, b']' | b'P' | b'_' | b'^' | b'X') => EscState::Str,
-                (EscState::Esc, 0x20..=0x2f) => EscState::Csi,
-                (EscState::Esc, _) => EscState::Ground,
-                (EscState::Csi, 0x40..=0x7e) => EscState::Ground,
-                (EscState::Csi, 0x1b) => EscState::Esc,
+                (EscState::Esc, _) | (EscState::Csi, 0x40..=0x7e) | (EscState::Str, 0x07) | (EscState::StrEsc, b'\\') => EscState::Ground,
                 (EscState::Csi, _) => EscState::Csi,
-                (EscState::Str, 0x07) => EscState::Ground,
-                (EscState::Str, 0x1b) => EscState::StrEsc,
-                (EscState::Str, _) => EscState::Str,
-                (EscState::StrEsc, b'\\') => EscState::Ground,
-                (EscState::StrEsc, 0x1b) => EscState::StrEsc,
-                (EscState::StrEsc, _) => EscState::Str,
+                (EscState::Str | EscState::StrEsc, 0x1b) => EscState::StrEsc,
+                (EscState::Str | EscState::StrEsc, _) => EscState::Str,
             };
         }
     }
@@ -801,7 +795,7 @@ impl PaneReporter {
 
 pub fn next_seq() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
     let mut prev = LAST.load(Ordering::Relaxed);
     loop {
         let next = now.max(prev + 1);

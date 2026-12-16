@@ -24,7 +24,7 @@ impl Runner {
             }
             self.dirty = true;
         }
-        self.send(msg);
+        self.send(&msg);
         seq
     }
 
@@ -35,7 +35,7 @@ impl Runner {
         self.runs.runs.get(&run_id).filter(|r| !r.finished).map(|_| run_id)
     }
 
-    pub(super) async fn on_event(&mut self, ev: &Arc<CoreEvent>) {
+    pub(super) fn on_event(&mut self, ev: &Arc<CoreEvent>) {
         if ev.seq > self.runs.cursor {
             self.runs.cursor = ev.seq;
             self.dirty = true;
@@ -47,7 +47,7 @@ impl Runner {
         }
         if let Some(r) = self.runs.runs.get_mut(&run_id) {
             if r.session_id.is_none() {
-                r.session_id = ev.session_id.clone();
+                r.session_id.clone_from(&ev.session_id);
             }
         }
         match ev.kind.as_str() {
@@ -69,15 +69,15 @@ impl Runner {
                 if self.protocol >= 2 {
                     let mut msg = json!({
                         "t": "run.approval.request", "runId": run_id, "requestId": request_id,
-                        "tool": a.get("tool").cloned().unwrap_or(json!("")), "input": a.get("input").cloned().unwrap_or(json!({})),
-                        "title": a.get("title").cloned().unwrap_or(json!("Approval request")),
+                        "tool": a.get("tool").cloned().unwrap_or_else(|| json!("")), "input": a.get("input").cloned().unwrap_or(json!({})),
+                        "title": a.get("title").cloned().unwrap_or_else(|| json!("Approval request")),
                     });
                     if let Some(detail) = a.get("detail").and_then(Value::as_str) {
                         msg["detail"] = json!(crate::util::truncate_chars(detail, 20_000));
                     }
                     self.emit_run(&run_id, msg);
                 } else if let Some(sid) = ev.session_id.clone() {
-                    let _ = self.d.approve(ApproveParams {
+                    let _ = self.d.approve(&ApproveParams {
                         session_id: sid,
                         request_id,
                         decision: "deny".into(),

@@ -70,12 +70,12 @@ fn gone() -> RpcError {
     RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited")
 }
 
-pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
+pub fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
     let provider = s.lock().private.agent_spec.as_ref().and_then(|a| a.provider.clone());
     if provider.as_deref() == Some(PROVIDER_CODEX) {
-        return codex::create(d, s, spawn_now).await;
+        return codex::create(d, s, spawn_now);
     }
-    claude::create(d, s, spawn_now).await
+    claude::create(d, s, spawn_now)
 }
 
 pub fn kill_stale_process(pid: u32) {
@@ -100,7 +100,9 @@ fn signal_group(pid: u32, sig: &str) {
             "INT" => Signal::SIGINT,
             _ => Signal::SIGTERM,
         };
-        let _ = killpg(nix::unistd::Pid::from_raw(pid as i32), s);
+        if let Ok(raw) = i32::try_from(pid) {
+            let _ = killpg(nix::unistd::Pid::from_raw(raw), s);
+        }
     }
     #[cfg(not(unix))]
     let _ = (pid, sig);

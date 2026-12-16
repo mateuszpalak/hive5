@@ -212,8 +212,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         if let Some((state, err)) = parked.clone() {
             r.shared.set_state(state, err);
             tokio::select! {
-                Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
-                Some(done) = start_rx.recv() => r.on_start_done(done).await,
+                Some(ev) = bus_rx.recv() => r.on_event(&ev),
+                Some(done) = start_rx.recv() => r.on_start_done(done),
                 _ = sweep.tick() => r.sweep_kept(),
                 _ = stop.changed() => {}
             }
@@ -245,8 +245,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
                 loop {
                     tokio::select! {
                         _ = tokio::time::sleep_until(until) => break,
-                        Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
-                        Some(done) = start_rx.recv() => r.on_start_done(done).await,
+                        Some(ev) = bus_rx.recv() => r.on_event(&ev),
+                        Some(done) = start_rx.recv() => r.on_start_done(done),
                         _ = stop.changed() => break,
                     }
                 }
@@ -281,7 +281,7 @@ async fn connect(c: &Connection) -> Result<Ws, ConnectError> {
 }
 
 impl Runner {
-    fn send(&self, msg: Value) {
+    fn send(&self, msg: &Value) {
         if let Some(tx) = &self.ws_tx {
             let _ = tx.send(Message::Text(msg.to_string().into()));
         }
@@ -300,7 +300,7 @@ impl Runner {
     }
 
     fn update_active(&self) {
-        self.shared.set_active(self.runs.runs.values().filter(|r| !r.finished).count() as u32);
+        self.shared.set_active(u32::try_from(self.runs.runs.values().filter(|r| !r.finished).count()).unwrap_or(u32::MAX));
     }
 }
 
@@ -322,5 +322,5 @@ async fn sleep_opt(at: Option<Instant>) {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }

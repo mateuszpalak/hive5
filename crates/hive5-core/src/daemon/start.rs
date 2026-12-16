@@ -237,7 +237,7 @@ impl Daemon {
     async fn launch_agent(self: &Arc<Self>, session: &Arc<Session>, p: &SessionStartParams, plan: &Plan, notices: &[String]) -> RpcResult<(CoreSession, bool)> {
         let prompt = p.agent.as_ref().and_then(|a| a.prompt.clone()).filter(|t| !t.is_empty());
         let attachments = p.agent.as_ref().and_then(|a| a.attachments.clone()).unwrap_or_default();
-        match agent::create(self.clone(), session.clone(), true).await {
+        match agent::create(self.clone(), session.clone(), true) {
             Ok(handle) => {
                 self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(session.id.clone(), handle.clone());
                 self.register(session);
@@ -295,7 +295,7 @@ impl Daemon {
     }
 
     fn launch_terminal(self: &Arc<Self>, session: &Arc<Session>) -> RpcResult<(CoreSession, bool)> {
-        match terminal::spawn(self.clone(), session.clone()) {
+        match terminal::spawn(self.clone(), session) {
             Ok(t) => {
                 self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(session.id.clone(), t);
                 self.register(session);

@@ -55,8 +55,7 @@ impl Client {
                         return Ok(v);
                     }
                 }
-                Ok(None) => return Err(ClientError::Closed),
-                Err(_) => return Err(ClientError::Closed),
+                Ok(None) | Err(_) => return Err(ClientError::Closed),
             }
         }
     }

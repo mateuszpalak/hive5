@@ -34,11 +34,11 @@ impl Daemon {
                         if let Err(e) = self.start_egress(&s) {
                             tracing::warn!(session = %s.id, error = %e, "egress proxy could not be restarted");
                         }
-                        match agent::create(self.clone(), s.clone(), false).await {
+                        match agent::create(self.clone(), s.clone(), false) {
                             Ok(h) => {
                                 self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), h);
                                 if let Some(text) = recovery {
-                                    recover.push((s.clone(), text));
+                                    recover.push((s, text));
                                 }
                             }
                             Err(e) => tracing::warn!(session = %s.id, error = %e, "agent runtime could not be restored"),
@@ -115,6 +115,7 @@ impl Daemon {
             self.set_status(s, &mut st, SessionStatus::Error, Some("daemon_restart".into()));
             s.persist_locked(&st);
         }
+        drop(st);
     }
 
     fn suspend_restored_agent(&self, s: &Arc<Session>) -> Option<Option<String>> {
@@ -163,6 +164,7 @@ impl Daemon {
             self.set_status(s, &mut st, SessionStatus::Idle, None);
         }
         s.persist_locked(&st);
+        drop(st);
         Some(recovery)
     }
 }
@@ -192,7 +194,7 @@ fn reconstruct_from_events(dir: &Path) -> Option<SessionFile> {
         }
         if let Some(i) = info.as_mut() {
             i.last_seq = e.seq;
-            i.updated_at = e.ts.clone();
+            i.updated_at.clone_from(&e.ts);
         }
     }
     let mut info = info?;

@@ -166,6 +166,7 @@ impl CloneHub {
         }
         let (tx, rx) = watch::channel(false);
         running.insert(clone_id.to_string(), Running { repo_id: repo_id.to_string(), dir: dir.to_path_buf(), cancel: tx });
+        drop(running);
         Ok(rx)
     }
 
@@ -272,7 +273,7 @@ pub fn partial_path(dir: &Path) -> PathBuf {
 }
 
 pub fn parse_progress(line: &str) -> Option<(ClonePhase, Option<u8>)> {
-    let line = line.trim().strip_prefix("remote:").map_or(line.trim(), str::trim);
+    let line = line.trim().strip_prefix("remote:").map_or_else(|| line.trim(), str::trim);
     let (label, rest) = line.split_once(':')?;
     let phase = match label.trim() {
         "Enumerating objects" | "Counting objects" => ClonePhase::Counting,

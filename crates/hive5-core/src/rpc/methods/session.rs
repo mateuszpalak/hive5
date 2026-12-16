@@ -38,7 +38,7 @@ pub(super) async fn handle(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str
         "session.kill" => kill(d, params).await,
         "session.read" => {
             let p: ReadParams = parse(params)?;
-            d.read(p)
+            d.read(&p)
         }
         "session.attach" => attach(d, conn, params),
         "session.detach" => detach(d, conn, params),
@@ -133,7 +133,7 @@ fn approve(d: &Daemon, params: Value) -> RpcResult<Value> {
     if p.decision != "allow" && p.decision != "deny" {
         return Err(RpcError::invalid_params("decision must be allow or deny"));
     }
-    Ok(json!({"session": d.approve(p)?}))
+    Ok(json!({"session": d.approve(&p)?}))
 }
 
 fn update(d: &Daemon, params: Value) -> RpcResult<Value> {

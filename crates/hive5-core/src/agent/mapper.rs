@@ -127,7 +127,7 @@ impl Mapper {
         out
     }
 
-    fn stream(&mut self, event: Option<&Value>, out: &mut Mapped) {
+    fn stream(&self, event: Option<&Value>, out: &mut Mapped) {
         let Some(e) = event.and_then(Value::as_object) else { return };
         if e.get("type").and_then(Value::as_str) != Some("content_block_delta") {
             return;
@@ -183,7 +183,7 @@ impl Mapper {
         out.events.extend(rest);
     }
 
-    fn user(&mut self, inner: Option<&Value>, out: &mut Mapped) {
+    fn user(&self, inner: Option<&Value>, out: &mut Mapped) {
         let Some(content) = inner.and_then(|i| i.get("content")).and_then(Value::as_array) else { return };
         for block in content.iter().filter_map(Value::as_object) {
             if block.get("type").and_then(Value::as_str) != Some("tool_result") {
@@ -275,7 +275,7 @@ impl Mapper {
         let next = ProviderLimitWindow {
             id: wid.to_string(),
             label: label.to_string(),
-            used_percent: used.or(if status == Some("rejected") { Some(100.0) } else { current.as_ref().and_then(|c| c.used_percent) }),
+            used_percent: used.or_else(|| if status == Some("rejected") { Some(100.0) } else { current.as_ref().and_then(|c| c.used_percent) }),
             resets_at: resets.or_else(|| current.as_ref().and_then(|c| c.resets_at.clone())),
         };
         if current.as_ref() == Some(&next) {

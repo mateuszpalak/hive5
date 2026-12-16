@@ -901,7 +901,7 @@ mod tests {
     }
 
     fn socks_domain(name: &str, port: u16) -> Vec<u8> {
-        let mut v = vec![0x05, 0x01, 0x00, 0x03, name.len() as u8];
+        let mut v = vec![0x05, 0x01, 0x00, 0x03, u8::try_from(name.len()).expect("socks domain fits in one length byte")];
         v.extend_from_slice(name.as_bytes());
         v.extend_from_slice(&port.to_be_bytes());
         v

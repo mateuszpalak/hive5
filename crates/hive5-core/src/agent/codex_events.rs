@@ -1,7 +1,7 @@
 use serde_json::{json, Map, Value};
 
 use crate::types::{AgentEvent, ProviderLimitWindow, ProviderLimits, TokenUsage};
-use crate::util::{iso_from_epoch_secs, now_iso, truncate_chars};
+use crate::util::{iso_from_epoch_secs, now_iso, saturating_f64_to_u64, truncate_chars};
 
 const MAX_OUTPUT: usize = 20_000;
 
@@ -119,7 +119,7 @@ pub fn normalize_rate_limits(snapshot: &Value, prev: Option<&ProviderLimits>) ->
         let Some(used) = w.get("usedPercent").and_then(Value::as_f64) else { continue };
         let minutes = w.get("windowDurationMins").and_then(Value::as_f64).unwrap_or(if key == "primary" { 300.0 } else { 10080.0 });
         let (id, label) = WINDOWS.iter().find(|(m, _, _)| (*m - minutes).abs() < 0.5).map_or_else(
-            || (format!("window_{}", minutes as u64), format!("Window {} h", (minutes / 60.0).round() as u64)),
+            || (format!("window_{}", saturating_f64_to_u64(minutes)), format!("Window {} h", saturating_f64_to_u64((minutes / 60.0).round()))),
             |(_, id, label)| ((*id).to_string(), (*label).to_string()),
         );
         let resets_at = w.get("resetsAt").and_then(Value::as_f64).and_then(iso_from_epoch_secs);

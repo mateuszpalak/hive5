@@ -14,7 +14,7 @@ pub fn iso_from_epoch_secs(secs: f64) -> Option<String> {
     if !secs.is_finite() || secs <= 0.0 {
         return None;
     }
-    let nanos = (secs * 1e9) as i128;
+    let nanos = saturating_f64_to_i128(secs * 1e9);
     OffsetDateTime::from_unix_timestamp_nanos(nanos).ok().map(iso)
 }
 
@@ -23,7 +23,16 @@ pub fn parse_iso(s: &str) -> Option<OffsetDateTime> {
 }
 
 pub fn now_unix_ms() -> i64 {
-    (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
+    i64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "a float to integer `as` cast saturates at the bounds and maps NaN to 0, which is the wanted conversion")]
+pub const fn saturating_f64_to_i128(x: f64) -> i128 {
+    x as i128
+}
+
+pub fn saturating_f64_to_u64(x: f64) -> u64 {
+    u64::try_from(saturating_f64_to_i128(x).max(0)).unwrap_or(u64::MAX)
 }
 
 pub fn short_id(prefix: &str) -> String {
