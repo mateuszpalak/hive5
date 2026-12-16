@@ -45,7 +45,8 @@ export function backoffSeconds(intervalSeconds: number, failures: number): numbe
   return Math.min(intervalSeconds * 2 ** Math.min(failures, MAX_BACKOFF_DOUBLINGS), Math.max(MAX_BACKOFF_SECONDS, intervalSeconds));
 }
 
-export type PollLease = Pick<PollerRow, 'id' | 'leasedUntil' | 'source' | 'poller' | 'params'>;
+export type LeasedPollerRow = PollerRow & { paramsHash: string };
+export type PollLease = Pick<LeasedPollerRow, 'id' | 'leasedUntil' | 'source' | 'poller' | 'paramsHash'>;
 
 export interface PollerRow {
   id: Id;
@@ -123,29 +124,29 @@ export class PollersRepo {
     await this.#db`DELETE FROM automation_pollers WHERE automation_id = ${automationId}`;
   }
 
-  async claimDue(limit: number, leaseSeconds = POLL_LEASE_SECONDS): Promise<PollerRow[]> {
-    return this.#db<PollerRow[]>`
+  async claimDue(limit: number, leaseSeconds = POLL_LEASE_SECONDS): Promise<LeasedPollerRow[]> {
+    return this.#db<LeasedPollerRow[]>`
       UPDATE automation_pollers SET leased_until = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds}))
       WHERE id IN (
         SELECT id FROM automation_pollers WHERE enabled AND next_poll_at <= now() AND (leased_until IS NULL OR leased_until < now())
         ORDER BY next_poll_at LIMIT ${limit} FOR UPDATE SKIP LOCKED)
-      RETURNING *`;
+      RETURNING *, md5(params::text) AS params_hash`;
   }
 
-  async claimIdle(id: Id, leaseSeconds = POLL_LEASE_SECONDS): Promise<PollerRow | 'leased' | null> {
-    const [row] = await this.#db<PollerRow[]>`
+  async claimIdle(id: Id, leaseSeconds = POLL_LEASE_SECONDS): Promise<LeasedPollerRow | 'leased' | null> {
+    const [row] = await this.#db<LeasedPollerRow[]>`
       UPDATE automation_pollers SET leased_until = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds}))
-      WHERE id = ${id} AND (leased_until IS NULL OR leased_until < now()) RETURNING *`;
+      WHERE id = ${id} AND (leased_until IS NULL OR leased_until < now()) RETURNING *, md5(params::text) AS params_hash`;
     if (row) return row;
     const [exists] = await this.#db<{ id: Id }[]>`SELECT id FROM automation_pollers WHERE id = ${id}`;
     return exists ? 'leased' : null;
   }
 
-  async renewClaim(lease: PollLease, leaseSeconds = POLL_LEASE_SECONDS): Promise<PollerRow | null> {
+  async renewClaim(lease: PollLease, leaseSeconds = POLL_LEASE_SECONDS): Promise<LeasedPollerRow | null> {
     if (!lease.leasedUntil) return null;
-    const [row] = await this.#db<PollerRow[]>`
+    const [row] = await this.#db<LeasedPollerRow[]>`
       UPDATE automation_pollers SET leased_until = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds}))
-      WHERE ${this.#sameLeaseAndConfig(lease)} RETURNING *`;
+      WHERE ${this.#sameLeaseAndConfig(lease)} RETURNING *, md5(params::text) AS params_hash`;
     if (row) return row;
     await this.release(lease);
     return null;
@@ -153,7 +154,7 @@ export class PollersRepo {
 
   #sameLeaseAndConfig(lease: PollLease) {
     return this.#db`id = ${lease.id} AND leased_until = ${lease.leasedUntil}::timestamptz AND enabled
-      AND source = ${lease.source} AND poller = ${lease.poller} AND params = ${this.#db.json(lease.params as never)}`;
+      AND source = ${lease.source} AND poller = ${lease.poller} AND md5(params::text) = ${lease.paramsHash}`;
   }
 
   async release(lease: PollLease): Promise<void> {
@@ -362,7 +363,7 @@ export class PollManager {
     });
   }
 
-  async #pollRow(row: PollerRow): Promise<PollOutcome> {
+  async #pollRow(row: LeasedPollerRow): Promise<PollOutcome> {
     if (this.#running.has(row.id)) return { ok: false, fired: 0, skipped: 0, error: ALREADY_RUNNING, state: null };
     this.#running.add(row.id);
     try {
@@ -376,7 +377,7 @@ export class PollManager {
     }
   }
 
-  async #poll(claimed: PollerRow): Promise<PollOutcome> {
+  async #poll(claimed: LeasedPollerRow): Promise<PollOutcome> {
     let row = claimed;
     const fail = async (error: string): Promise<PollOutcome> => {
       const updated = await this.#repo.finish(row, { ok: false, error });
