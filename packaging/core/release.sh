@@ -3,13 +3,13 @@
 print_help() {
   cat <<'HELP'
 Builds static Linux binaries of hive5-core (x86_64 and aarch64, musl) for headless runners and
-(optionally) publishes them to the R2 bucket behind https://hive5.run/download/* (PLQ-506).
+(optionally) publishes them as a GitHub release that https://hive5.run/download/* redirects to (PLQ-506).
 apps/landing/public/runner.sh (https://hive5.run/runner.sh) installs them on a VPS, and
 Settings -> Devices -> "Add VPS" gives a command that runs it. Release steps: docs/RUNNER-VPS.md
 ("Releasing hive5-core").
 
   packaging/core/release.sh                 # build + check only, into $HIVE5_DIST/core/<release>/
-  packaging/core/release.sh --upload        # build + check, then upload to R2 and move core/LATEST
+  packaging/core/release.sh --upload        # build + check, then publish on GitHub and move core/LATEST
   packaging/core/release.sh --upload-only   # upload the newest release already in $HIVE5_DIST/core
 
 Steps:
@@ -26,19 +26,21 @@ Steps:
   3. Writes $HIVE5_DIST/core/<release>/hive5-core-<triple> and SHA256SUMS, where <release> is
      `<crate version>-g<commit>` (a clean checkout is required for --upload).
   4. With --upload: only a commit that is on origin/main (reviewed and merged) is published.
-     `npx wrangler r2 object put` of both binaries and SHA256SUMS into
-     $HIVE5_R2_BUCKET/core/<release>/, then core/LATEST (one line: <release>) last, so a client
-     never sees a release whose files are not there yet. A release already published with
+     Both binaries and SHA256SUMS go into the GitHub release `core-v<release>` (never marked
+     Latest: that is the desktop app's), then LATEST (one line: <release>) into the pointer
+     release `core-latest` last, so a client never sees a release whose files are not there
+     yet. https://hive5.run/download/core/<release>/<file> redirects to the asset and
+     /download/core/LATEST serves the pointer (apps/landing/src/downloads.ts). A release already published with
      other checksums is refused (released files are cached as immutable).
 
 Environment:
   HIVE5_DIST        output dir (default: hive-dist next to the main checkout, e.g. ~/plq/hive-dist)
-  HIVE5_R2_BUCKET   R2 bucket (default hive5-downloads, the DOWNLOADS binding in apps/landing/wrangler.toml)
+  HIVE5_GITHUB_REPO GitHub repository of the releases (default mateuszpalak/hive5)
   DOCKER            docker command (default docker; on a host where your user is not in the
                     docker group wrap the whole release in `sg docker -c '...'`)
   HIVE5_CORE_ARCHS  architectures to build (default "x86_64 aarch64")
 
-Uploading needs a logged-in Wrangler (`npx wrangler login`) or CLOUDFLARE_API_TOKEN.
+Publishing needs a logged-in GitHub CLI (`gh auth login`) or GH_TOKEN with contents: write.
 HELP
 }
 set -euo pipefail
@@ -47,9 +49,10 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 main_checkout=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
 dist=${HIVE5_DIST:-$(dirname "$main_checkout")/hive-dist}/core
-bucket=${HIVE5_R2_BUCKET:-hive5-downloads}
 docker=${DOCKER:-docker}
 archs=${HIVE5_CORE_ARCHS:-x86_64 aarch64}
+# shellcheck source=packaging/github-release.sh
+source "$repo/packaging/github-release.sh"
 
 upload=0
 build=1
@@ -182,13 +185,9 @@ if remote=$(curl -fsSL "$public/SHA256SUMS" 2>/dev/null); then
   echo "[core] core/$release is already published with the same checksums; uploading again"
 fi
 
-put() {
-  echo "[core] r2 put $bucket/$2"
-  (cd "$repo/apps/landing" && npx wrangler r2 object put "$bucket/$2" --remote --file "$1" --content-type "$3" --cache-control "$4")
-}
-for f in "$out"/hive5-core-*; do
-  put "$f" "core/$release/$(basename "$f")" application/octet-stream 'public, max-age=31536000, immutable'
-done
-put "$out/SHA256SUMS" "core/$release/SHA256SUMS" 'text/plain; charset=utf-8' 'public, max-age=31536000, immutable'
-put "$dist/LATEST" core/LATEST 'text/plain; charset=utf-8' 'public, max-age=60'
+gh_require
+gh_release_ensure "core-v$release" "$commit" "hive5-core $release" "Static Linux binaries of hive5-core for headless runners. Install with https://hive5.run/runner.sh (docs/RUNNER-VPS.md)." release
+gh_release_upload "core-v$release" "$out"/hive5-core-* "$out/SHA256SUMS"
+gh_release_ensure core-latest "$commit" "hive5-core: latest release pointer" "Holds LATEST, the name of the newest hive5-core release, served at https://hive5.run/download/core/LATEST." pointer
+gh_release_upload core-latest "$dist/LATEST"
 echo "[core] published https://hive5.run/download/core/$release (core/LATEST updated)"

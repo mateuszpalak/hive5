@@ -972,3 +972,9 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/`: `isolation.rs` (`protected_program_dirs`, `BinRoots`, `protection_layers`, `refuse_protected_path`, bwrap and Seatbelt specs), `seatbelt.rs` (deny rules), `daemon/start.rs`, `daemon/load.rs`, `daemon/egress.rs` (`Helpers.protected`), `agent/driver.rs`
 - `apps/desktop/src-tauri/src/core/`: `paths.rs` (`program_dirs`, `in_session_writable_dir`), `tests.rs`
 
+
+## D126: Release downloads are hosted on GitHub Releases
+
+- `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
+- `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
+- `docs/RUNNER-VPS.md`

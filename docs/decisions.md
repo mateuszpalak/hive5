@@ -3742,3 +3742,21 @@ follows in code and product), **links**.
   pnpm, mise installs).
 - **Links:** PLQ-761, PLQ-760, D5.
 
+<a id="d126"></a>
+## D126 (2026-12-16) Release downloads are hosted on GitHub Releases
+
+- **Context:** the repository `mateuszpalak/hive5` is public now. The hive5-core runner binaries
+  (PLQ-506) and the Arch package (PLQ-501) were stored in the R2 bucket `hive5-downloads` and
+  served by the landing Worker. The owner decided on 2026-12-16 (chat) to host them on GitHub
+  instead.
+- **Decision:** release files are assets of GitHub Releases of `mateuszpalak/hive5`: `core-v<release>`
+  for hive5-core and `arch-<package name>` for the Arch package; the pointer releases `core-latest`
+  and `arch-latest` hold `LATEST`. The public URLs `https://hive5.run/download/*` stay: the Worker
+  answers a file with a redirect to its asset and serves `LATEST` from the pointer release. None of
+  these releases is marked Latest, which stays the desktop app's (`latest.json`, D23).
+- **Consequences:** `packaging/core/release.sh` and `packaging/arch/release.sh` publish with `gh`
+  (a token with `contents: write`) instead of Wrangler; the Worker has no R2 binding. Installers
+  keep verifying the checksums they download, so the redirect to GitHub adds no trust. Files
+  published to R2 before this change are reachable through `hive5.run` only after they are
+  uploaded to their GitHub release (`--upload-only`); the bucket can be deleted afterwards.
+- **Links:** D23.

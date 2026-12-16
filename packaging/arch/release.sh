@@ -2,11 +2,11 @@
 
 print_help() {
   cat <<'HELP'
-Builds a clean Arch Linux release of the Hive5 desktop app and (optionally) publishes it to the
-R2 bucket behind https://hive5.run/download/* (PLQ-501).
+Builds a clean Arch Linux release of the Hive5 desktop app and (optionally) publishes it as a
+GitHub release that https://hive5.run/download/* redirects to (PLQ-501).
 
   packaging/arch/release.sh                 # build + test only, into $HIVE5_DIST
-  packaging/arch/release.sh --upload        # build + test, then upload to R2 and move arch/LATEST
+  packaging/arch/release.sh --upload        # build + test, then publish on GitHub and move arch/LATEST
   packaging/arch/release.sh --upload-only   # upload the newest package already in $HIVE5_DIST
 
 Steps:
@@ -19,20 +19,20 @@ Steps:
      compressed in hive-desktop, so `strings` alone cannot see it), show no /home/, no user name,
      no host name and no ts.net. VITE_HIVE_DEFAULT_SERVER_URL is unset for the build: a public
      package must not pre-fill anyone's server address.
-  4. With --upload: `npx wrangler r2 object put` of <pkg> and <pkg>.sha256 into
-     $HIVE5_R2_BUCKET/arch/, then arch/LATEST (one line: the package file name). LATEST goes
-     last, so a client never sees a name whose file is not there yet. A package name that is
+  4. With --upload: <pkg> and <pkg>.sha256 go into the GitHub release `arch-<pkg without
+     .pkg.tar.zst>` (never marked Latest), then LATEST (one line: the package file name) into
+     the pointer release `arch-latest`. LATEST goes last, so a client never sees a name whose file is not there yet. A package name that is
      already published with different content is refused (released files are cached as
      immutable): bump pkgrel or the app version instead. --upload-only runs the check of step 3
      on the package it uploads too.
 
 Environment:
   HIVE5_DIST        output dir (default: hive-dist next to the main checkout, e.g. ~/plq/hive-dist)
-  HIVE5_R2_BUCKET   R2 bucket (default hive5-downloads, the DOWNLOADS binding in apps/landing/wrangler.toml)
+  HIVE5_GITHUB_REPO GitHub repository of the releases (default mateuszpalak/hive5)
   DOCKER            docker command (see packaging/arch/build.sh; use `sg docker -c '...'` if needed)
   HIVE5_SKIP_DEB=1  reuse the newest .deb in the bundle dir instead of rebuilding (debugging only)
 
-Uploading needs a logged-in Wrangler (`npx wrangler login`) or CLOUDFLARE_API_TOKEN.
+Publishing needs a logged-in GitHub CLI (`gh auth login`) or GH_TOKEN with contents: write.
 HELP
 }
 set -euo pipefail
@@ -41,7 +41,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 main_checkout=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
 dist=${HIVE5_DIST:-$(dirname "$main_checkout")/hive-dist}
-bucket=${HIVE5_R2_BUCKET:-hive5-downloads}
+# shellcheck source=packaging/github-release.sh
+source "$repo/packaging/github-release.sh"
 
 upload=0
 build=1
@@ -158,11 +159,10 @@ if curl -fsI "$public/$pkgname" >/dev/null 2>&1; then
 fi
 printf '%s\n' "$pkgname" >"$dist/LATEST"
 
-put() {
-  echo "[release] r2 put $bucket/$2"
-  (cd "$repo/apps/landing" && npx wrangler r2 object put "$bucket/$2" --remote --file "$1" --content-type "$3" --cache-control "$4")
-}
-put "$dist/$pkgname" "arch/$pkgname" application/zstd 'public, max-age=31536000, immutable'
-put "$dist/$pkgname.sha256" "arch/$pkgname.sha256" 'text/plain; charset=utf-8' 'public, max-age=31536000, immutable'
-put "$dist/LATEST" arch/LATEST 'text/plain; charset=utf-8' 'public, max-age=60'
+gh_require
+tag=arch-${pkgname%.pkg.tar.zst}
+gh_release_ensure "$tag" main "Hive5 for Arch Linux: $pkgname" "Arch Linux package of the Hive5 desktop app. Install with https://hive5.run/install.sh." release
+gh_release_upload "$tag" "$dist/$pkgname" "$dist/$pkgname.sha256"
+gh_release_ensure arch-latest main "Hive5 for Arch Linux: latest package pointer" "Holds LATEST, the newest package file name, served at https://hive5.run/download/arch/LATEST." pointer
+gh_release_upload arch-latest "$dist/LATEST"
 echo "[release] published https://hive5.run/download/arch/$pkgname (arch/LATEST updated)"
