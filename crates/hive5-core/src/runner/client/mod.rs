@@ -3,8 +3,10 @@ mod cleanup;
 mod events;
 mod jobs;
 mod live;
+mod replay;
 mod server;
 mod session;
+mod ws_queue;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -24,9 +26,10 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::daemon::Daemon;
 use crate::runner::outbox::{Outbox, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
-use crate::types::*;
+use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, RunnerState, SystemPromptMode};
 
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
+const LAZY_SAVE_EVERY: Duration = Duration::from_secs(2);
 
 pub struct Connection {
     pub url: String,
@@ -53,11 +56,19 @@ struct JobRepo {
     primary: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JobMcp {
     url: String,
     token: String,
+}
+
+const REDACTED: &str = "<redacted>";
+
+impl std::fmt::Debug for JobMcp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JobMcp").field("url", &self.url).field("token", &REDACTED).finish()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -69,7 +80,7 @@ struct JobAttachment {
     sha256: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Job {
     run_id: String,
@@ -103,6 +114,27 @@ struct Job {
     allowed_tools: Option<Vec<String>>,
 }
 
+impl std::fmt::Debug for Job {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Job")
+            .field("run_id", &self.run_id)
+            .field("agent_id", &self.agent_id)
+            .field("org_id", &self.org_id)
+            .field("acting_user_id", &self.acting_user_id)
+            .field("prompt", &REDACTED)
+            .field("system_prompt", &self.system_prompt.as_ref().map(|_| REDACTED))
+            .field("recovery_prompt", &self.recovery_prompt.as_ref().map(|_| REDACTED))
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .field("permission_mode", &self.permission_mode)
+            .field("project_id", &self.project_id)
+            .field("resume_session_id", &self.resume_session_id)
+            .field("mcp", &self.mcp)
+            .field("idempotency_key", &self.idempotency_key)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JobPrivateConversation {
@@ -110,7 +142,7 @@ struct JobPrivateConversation {
 }
 
 enum Outcome {
-    Stop(&'static str, Option<String>),
+    Stop(RunnerState, Option<String>),
     Reconnect(Option<String>),
 }
 
@@ -126,14 +158,19 @@ struct Runner {
     conn: Connection,
     cfg: RunnerConfig,
     runs: RunsFile,
-    runs_path: PathBuf,
-    outbox: Outbox,
+    saver: watch::Sender<Option<RunsFile>>,
+    outbox: Arc<Outbox>,
+    replays: HashMap<String, replay::Replay>,
+    replay_generation: u64,
+    replay_tx: Option<mpsc::UnboundedSender<replay::ReplayDone>>,
     protocol: u32,
-    ws_tx: Option<mpsc::UnboundedSender<Message>>,
+    ws_tx: Option<ws_queue::WsTx>,
     pending_text: HashMap<String, (String, Instant)>,
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
+    lazy_dirty: bool,
+    saved_at: Instant,
     local_sessions: bool,
     claude_sessions: bool,
     local_live: bool,
@@ -152,16 +189,17 @@ struct Runner {
 
 const LIVE_OWNER: &str = "runner";
 
-pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection) {
+pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection, saver: watch::Sender<Option<RunsFile>>) {
     let runs_path = d.paths.runner_dir().join("runs.json");
     let outbox = match Outbox::open(&d.paths.runner_dir().join("outbox")) {
         Ok(o) => o,
         Err(e) => {
-            shared.set_state("offline", Some(format!("Cannot open the runner queue: {e}")));
+            shared.set_state(RunnerState::Offline, Some(format!("Cannot open the runner queue: {e}")));
             return;
         }
     };
-    let runs = RunsFile::load(&runs_path);
+    let mut runs = RunsFile::load(&runs_path);
+    let caught_up = runs.catch_up_with(&outbox);
     let mut labels = Labels::new();
     labels.insert("hive.source".into(), "runner".into());
     let from = if runs.cursor > 0 && runs.cursor <= d.bus.head_seq() { Some(runs.cursor) } else { None };
@@ -177,14 +215,19 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         shared,
         conn,
         runs,
-        runs_path,
-        outbox,
+        saver,
+        outbox: Arc::new(outbox),
+        replays: HashMap::new(),
+        replay_generation: 0,
+        replay_tx: None,
         protocol: RUNNER_PROTOCOL,
         ws_tx: None,
         pending_text: HashMap::new(),
         starting: HashMap::new(),
         start_tx,
-        dirty: false,
+        dirty: caught_up,
+        lazy_dirty: false,
+        saved_at: Instant::now(),
         local_sessions: false,
         claude_sessions: false,
         local_live: false,
@@ -203,50 +246,54 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     r.update_active();
     r.sweep_kept();
     let mut backoff = Duration::from_secs(1);
-    let mut parked: Option<(&'static str, Option<String>)> = None;
+    let mut parked: Option<(RunnerState, Option<String>)> = None;
     let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
     loop {
-        if *stop.borrow() {
+        if stopping(&stop) {
             break;
         }
         if let Some((state, err)) = parked.clone() {
             r.shared.set_state(state, err);
             tokio::select! {
-                Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
-                Some(done) = start_rx.recv() => r.on_start_done(done).await,
+                Some(ev) = bus_rx.recv() => r.on_event(&ev),
+                Some(done) = start_rx.recv() => r.on_start_done(done),
                 _ = sweep.tick() => r.sweep_kept(),
                 _ = stop.changed() => {}
             }
             r.save_if_dirty();
             continue;
         }
-        r.shared.set_state("connecting", None);
+        r.shared.set_state(RunnerState::Connecting, None);
         r.cfg = RunnerConfig::load(&r.d.paths);
-        let outcome = match connect(&r.conn).await {
+        let connected = tokio::select! {
+            c = connect(&r.conn) => c,
+            _ = stop.changed() => Err(ConnectError::Other("Stopping".into())),
+        };
+        let outcome = match connected {
             Ok(ws) => {
                 backoff = Duration::from_secs(1);
                 r.session(ws, &mut bus_rx, &mut start_rx, &mut stop).await
             }
-            Err(ConnectError::Unauthorized) => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
+            Err(ConnectError::Unauthorized) => Outcome::Stop(RunnerState::Unauthorized, Some("The server rejected the device token".into())),
             Err(ConnectError::Other(e)) => Outcome::Reconnect(Some(e)),
         };
         r.ws_tx = None;
         match outcome {
             Outcome::Stop(state, err) => parked = Some((state, err)),
             Outcome::Reconnect(err) => {
-                if *stop.borrow() {
+                if stopping(&stop) {
                     break;
                 }
-                r.shared.set_state("offline", err);
+                r.shared.set_state(RunnerState::Offline, err);
                 let jitter = rand::thread_rng().gen_range(0.8..1.2);
                 let wait = backoff.mul_f64(jitter);
                 backoff = (backoff * 2).min(Duration::from_secs(30));
                 let until = Instant::now() + wait;
                 loop {
                     tokio::select! {
-                        _ = tokio::time::sleep_until(until) => break,
-                        Some(ev) = bus_rx.recv() => r.on_event(&ev).await,
-                        Some(done) = start_rx.recv() => r.on_start_done(done).await,
+                        () = tokio::time::sleep_until(until) => break,
+                        Some(ev) = bus_rx.recv() => r.on_event(&ev),
+                        Some(done) = start_rx.recv() => r.on_start_done(done),
                         _ = stop.changed() => break,
                     }
                 }
@@ -257,7 +304,27 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     r.flush_all_text();
     r.save();
     r.d.bus.unsubscribe(&sub_id, None);
-    r.shared.set_state("disabled", None);
+    r.shared.set_state(RunnerState::Disabled, None);
+}
+
+pub(crate) fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>>, tokio::task::JoinHandle<()>) {
+    let (tx, mut rx) = watch::channel::<Option<RunsFile>>(None);
+    let task = tokio::spawn(async move {
+        while rx.changed().await.is_ok() {
+            let snapshot = rx.borrow_and_update().clone();
+            if let Some(snapshot) = snapshot {
+                let path = path.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || snapshot.save(&path)).await {
+                    tracing::warn!(error = %e, "runner runs.json write task failed");
+                }
+            }
+        }
+    });
+    (tx, task)
+}
+
+pub(super) fn stopping(stop: &watch::Receiver<bool>) -> bool {
+    *stop.borrow() || stop.has_changed().is_err()
 }
 
 enum ConnectError {
@@ -281,7 +348,7 @@ async fn connect(c: &Connection) -> Result<Ws, ConnectError> {
 }
 
 impl Runner {
-    fn send(&self, msg: Value) {
+    fn send(&self, msg: &Value) {
         if let Some(tx) = &self.ws_tx {
             let _ = tx.send(Message::Text(msg.to_string().into()));
         }
@@ -289,26 +356,28 @@ impl Runner {
 
     fn save(&mut self) {
         self.runs.daemon_id = Some(self.d.daemon_id.clone());
-        self.runs.save(&self.runs_path);
+        self.saver.send_replace(Some(self.runs.clone()));
         self.dirty = false;
+        self.lazy_dirty = false;
+        self.saved_at = Instant::now();
     }
 
     fn save_if_dirty(&mut self) {
-        if self.dirty {
+        if self.dirty || (self.lazy_dirty && self.saved_at.elapsed() >= LAZY_SAVE_EVERY) {
             self.save();
         }
     }
 
     fn update_active(&self) {
-        self.shared.set_active(self.runs.runs.values().filter(|r| !r.finished).count() as u32);
+        self.shared.set_active(u32::try_from(self.runs.runs.values().filter(|r| !r.finished).count()).unwrap_or(u32::MAX));
     }
 }
 
 fn close_outcome(code: u16, reason: &str) -> Outcome {
     match code {
-        4401 => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
-        4403 => Outcome::Stop("revoked", Some("The device was disconnected from Hive5".into())),
-        4409 => Outcome::Stop("offline", Some("Another instance uses this device token".into())),
+        4401 => Outcome::Stop(RunnerState::Unauthorized, Some("The server rejected the device token".into())),
+        4403 => Outcome::Stop(RunnerState::Revoked, Some("The device was disconnected from Hive5".into())),
+        4409 => Outcome::Stop(RunnerState::Offline, Some("Another instance uses this device token".into())),
         c if c == u16::from(CloseCode::Away) => Outcome::Reconnect(Some("The server is restarting".into())),
         _ => Outcome::Reconnect(if reason.is_empty() { None } else { Some(reason.to_string()) }),
     }
@@ -322,5 +391,5 @@ async fn sleep_opt(at: Option<Instant>) {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }

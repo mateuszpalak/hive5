@@ -107,7 +107,7 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; sizes are tokens:
 `w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
 
-- **Rail** 52 px on `bg` (`shell/Rail.tsx`): the honey logo tile (`brand/LogoTile`), one 36 px
+- **Rail** 52 px on `bg` (`shell/Rail.tsx`): one 36 px
   icon button per section from the module registry (`navItems`; a module that is off drops out),
   then at the bottom Marketplace, Help and Settings (`placement: 'footer'`, by `order`) and the
   account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out; it opens beside
@@ -519,22 +519,28 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 ## Sign-in and first run (D113)
 
 The two screens before a session (`app/LoginPage.tsx`, `app/FirstRunPage.tsx`, `app/first-run`) are
-brand moments. The logo is the honey hexagon tile (`app/brand/LogoTile`).
+brand moments. The logo is the app icon with "Hive5" (`app/brand/AppIcon.tsx`, the same mark as the
+section panel, D122, D123); the bees there fly (`FlyingBee`, mood `flying`: a slow hover with
+buzzing wings, still under `prefers-reduced-motion`).
 
-- **Sign-in** is two planes on wide screens: a brand panel on `panel` (logo, three plush agent bees on
-  `bg` tiles, "People decide. Agents do the work.") and the form column (360 px) on `bg`. On phones
-  and narrow windows only the form column shows, with the logo above the title. The title is
+- **Sign-in** is two planes on wide screens: a brand panel on `panel` (logo, three flying plush bees with the Guide
+  in the middle on `bg` tiles, "People decide. Agents do the work.") and the form column (360 px) on `bg`. On phones
+  and narrow windows only the form column shows, with the logo and a flying Guide bee above the
+  title. The title is
   `text-2xl`. In the desktop app a line under the title names the server in mono with a status dot
   and "change". Google comes first (secondary, full width), then "or with e-mail" and the password form,
   whose submit is the neutral (ink) button; the first admin account form replaces both on a server
   without accounts. Errors are danger text under the form, never a toast.
-- **First run** (desktop app, before a server is chosen): the logo tile, "Welcome to Hive5" in
+- **First run** (desktop app, before a server is chosen): the app icon, "Welcome to Hive5" in
   `text-3xl` (`text-2xl` on phones) and one muted line, then the three paths as radio cards (`Choice`,
   arrow keys move; "Run on this computer" is unavailable outside the desktop app) with a mono line
   each, and the picked path's form in one `panel` card below (address and Connect; Docker status and
   Start; the VPS steps). "Connect to a server" is picked at the start. A path's busy state locks the
   cards. Connecting shows a working dot and "Connecting to Hive5…"; a failure is danger text under the
   address.
+- **Signed in** (desktop app, the browser tab the Google sign-in returns to,
+  `apps/desktop/src-tauri/src/auth_done.html`): one centred card with the app icon and a green check,
+  "Signed in to Hive5" and one muted line; light and dark follow the system.
 
 ## First-run onboarding (D76)
 

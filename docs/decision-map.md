@@ -953,3 +953,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `AvatarPicker.tsx`, `avatar.messages.ts`, `avatar-picker.test.tsx`, `new-agent-dialog.test.tsx`
 - `apps/web/src/app/shell/`: `OrgSwitcher.tsx` (app icon and Hive5), `Rail.tsx` (no logo tile), `frame.test.tsx`
 - `apps/web/src/app/`: `brand/BrandPanel.tsx`, `whats-new/WhatsNew.tsx`, `Shell.tsx`
+
+## D123: The Guide after onboarding, the app icon on the sign-in pages, the bell next to Search
+
+- `apps/web/src/app/onboarding/`: `OnboardingSteps.tsx` (`DoneActions` prefers the Guide), `OnboardingHeader.tsx`
+- `apps/web/src/app/brand/`: `AppIcon.tsx`, `BrandPanel.tsx`, `messages.ts`; `apps/web/src/app/`: `LoginPage.tsx`, `FirstRunPage.tsx`
+- `apps/web/src/ui/`: `mascot-mood.css` (`flying`)
+- `apps/desktop/src-tauri/src/`: `auth_done.html`, `auth_listener.rs`
+- `apps/web/src/modules/chat/`: `channel/ChannelHeader.tsx`, `header-menu.tsx`, `menus.test.tsx`, `README.md`

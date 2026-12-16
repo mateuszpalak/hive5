@@ -84,7 +84,8 @@ pub async fn claude_login() -> CommandResult<()> {
 }
 
 pub fn claude_login_cancel() -> bool {
-    match CLAUDE_LOGIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+    let running = CLAUDE_LOGIN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    match running {
         Some((_, tx)) => tx.send(()).is_ok(),
         None => false,
     }

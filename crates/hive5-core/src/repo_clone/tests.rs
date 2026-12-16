@@ -115,13 +115,13 @@ async fn clones_into_a_partial_folder_then_moves_it_into_place() {
     let spec = CloneSpec { url: url.clone(), branch: Some("dev".into()), dir: dir.clone() };
     let mut phases = Vec::new();
     let path = clone_repo(&spec, "file", idle(), |p, _| phases.push(p)).await.unwrap();
+    assert!(!phases.is_empty());
     assert_eq!(path, std::fs::canonicalize(&dir).unwrap());
     assert_eq!(std::fs::read_to_string(dir.join("README.md")).unwrap(), "hello\n");
     assert!(!partial_path(&dir).exists());
     assert_eq!(origin_of(&dir).await.as_deref(), Some(url.as_str()));
     let hooks = std::fs::read_dir(dir.join(".git/hooks"))
-        .map(|r| r.filter_map(Result::ok).filter(|e| !e.file_name().to_string_lossy().ends_with(".sample")).count())
-        .unwrap_or(0);
+        .map_or(0, |r| r.filter_map(Result::ok).filter(|e| !e.file_name().to_string_lossy().ends_with(".sample")).count());
     assert_eq!(hooks, 0);
 
     let again = clone_repo(&spec, "file", idle(), |_, _| {}).await.unwrap_err();
@@ -164,6 +164,7 @@ async fn cancel_stops_git_and_removes_the_partial_folder() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let hold = tokio::spawn(async move {
+        #[expect(clippy::collection_is_never_read, reason = "the vector keeps the accepted sockets open until the task is aborted")]
         let mut open = Vec::new();
         while let Ok((s, _)) = listener.accept().await {
             open.push(s);

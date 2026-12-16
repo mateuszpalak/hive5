@@ -8,13 +8,13 @@ pub type BoxRead = Pin<Box<dyn AsyncRead + Send>>;
 pub type BoxWrite = Pin<Box<dyn AsyncWrite + Send>>;
 
 pub fn pipe_name(endpoint: &Path) -> String {
+    use sha2::{Digest, Sha256};
     let raw = endpoint.to_string_lossy();
     if raw.starts_with(r"\\.\pipe\") {
         return raw.into_owned();
     }
-    use sha2::{Digest, Sha256};
     let digest = Sha256::digest(raw.to_lowercase().as_bytes());
-    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let hex = crate::util::hex_lower(&digest[..8]);
     format!(r"\\.\pipe\hive5-core-{hex}")
 }
 

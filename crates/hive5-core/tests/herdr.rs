@@ -344,7 +344,7 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
 fn hc_frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut out = channel.to_le_bytes().to_vec();
     out.push(kind);
-    out.extend((payload.len() as u32).to_le_bytes());
+    out.extend(u32::try_from(payload.len()).expect("frame payload fits in u32").to_le_bytes());
     out.extend_from_slice(payload);
     out
 }

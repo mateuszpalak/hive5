@@ -25,10 +25,10 @@ pub(super) fn handle(d: &Arc<Daemon>, conn: &ConnHandle, method: &str, params: V
 
 pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> {
     let protocol = params.get("protocol").and_then(Value::as_u64);
-    if protocol != Some(PROTOCOL_VERSION as u64) {
+    if protocol != Some(u64::from(PROTOCOL_VERSION)) {
         return Err(RpcError::unauthorized(
             ErrorReason::ProtocolMismatch,
-            format!("Unsupported protocol version {}", protocol.map(|p| p.to_string()).unwrap_or_else(|| "?".into())),
+            format!("Unsupported protocol version {}", protocol.map_or_else(|| "?".into(), |p| p.to_string())),
         )
         .with("supported", json!([PROTOCOL_VERSION])));
     }

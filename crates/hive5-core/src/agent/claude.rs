@@ -10,13 +10,14 @@ use super::input;
 use super::mapper::{CliResult, Mapper};
 use super::policy;
 use super::AgentHandle;
+use super::TurnStatus;
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
 use crate::permission;
 use crate::session::{Session, SessionState};
 use crate::store;
-use crate::types::*;
+use crate::types::{AgentEvent, AgentSessionSpec, AttachmentInput, SystemPromptMode, TokenUsage};
 use crate::util::uuid;
 
 const LONG_PROMPT: usize = 64 * 1024;
@@ -43,7 +44,7 @@ pub(super) struct ClaudeTurn {
     fresh_retry: bool,
 }
 
-pub(super) async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
+pub(super) fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
     let uid = s.lock().private.plan.uid;
     let (sock_path, task) = permission::serve_session(d.clone(), &s, uid)
         .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot create the approval socket: {e}")))?;
@@ -89,8 +90,8 @@ impl Driver for Claude {
 
     async fn send_turn(a: &mut Actor<Self>, _spawned: bool) {
         let Some(t) = a.turn.as_ref() else { return };
-        let line = input::user_message_line(t.state.content.clone(), &t.state.initial_uuid, a.drv.mapper.claude_session_id.as_deref());
-        a.write_line(&line).await;
+        let line = input::user_message_line(&t.state.content, &t.state.initial_uuid, a.drv.mapper.claude_session_id.as_deref());
+        a.write_line(&line);
     }
 
     async fn steer(a: &mut Actor<Self>, text: String, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<()> {
@@ -98,11 +99,11 @@ impl Driver for Claude {
         let d = a.d.clone();
         let content = input::user_content(&text, &attachments, &cwd, turn, &|p| d.attachment_allowed(p))?;
         let id = uuid();
-        let line = input::user_message_line(content, &id, a.drv.mapper.claude_session_id.as_deref());
+        let line = input::user_message_line(&content, &id, a.drv.mapper.claude_session_id.as_deref());
         if let Some(t) = a.turn.as_mut() {
             t.state.unacked.insert(id);
         }
-        a.write_line(&line).await;
+        a.write_line(&line);
         Ok(())
     }
 
@@ -112,7 +113,7 @@ impl Driver for Claude {
 
     async fn interrupt_process(a: &mut Actor<Self>) {
         let line = input::interrupt_line(&uuid());
-        a.write_line(&line).await;
+        a.write_line(&line);
     }
 
     async fn on_line(a: &mut Actor<Self>, line: &str) {
@@ -120,7 +121,7 @@ impl Driver for Claude {
     }
 
     async fn recover_exit(a: &mut Actor<Self>) -> bool {
-        a.start_fresh_after_missing_resume().await
+        a.start_fresh_after_missing_resume()
     }
 
     fn turn_usage(a: &mut Actor<Self>, t: &Turn<ClaudeTurn>) -> Option<TokenUsage> {
@@ -179,16 +180,16 @@ impl Actor<Claude> {
         t.state.last = Some(res.clone());
         self.drv.mapper.reset_turn();
         if interrupted {
-            self.finish_turn("cancelled", None, Some("Cancelled".into()));
+            self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
         } else if pending_steers {
         } else if res.ok {
-            self.finish_turn("succeeded", res.result.clone(), None);
+            self.finish_turn(TurnStatus::Succeeded, res.result.as_deref(), None);
         } else {
-            self.finish_turn("failed", None, res.error.clone());
+            self.finish_turn(TurnStatus::Failed, None, res.error);
         }
     }
 
-    async fn start_fresh_after_missing_resume(&mut self) -> bool {
+    fn start_fresh_after_missing_resume(&mut self) -> bool {
         let resumed = std::mem::replace(&mut self.drv.resumed, false);
         let Some(t) = self.turn.as_ref() else { return false };
         if !resumed || t.state.fresh_retry || t.interrupt_at.is_some() || t.state.last.is_some() {
@@ -211,13 +212,14 @@ impl Actor<Claude> {
             let notice = AgentEvent::Thinking { text: "The earlier Claude conversation is not available on this device; continuing in a new session.".into() };
             self.d.emit(&self.s, &mut st, "agent.event", json!({"turn": number, "event": notice}));
             self.s.persist_locked(&st);
+            drop(st);
         }
         if let Err(e) = self.spawn(true) {
-            self.finish_turn("failed", None, Some(e.message.clone()));
+            self.finish_turn(TurnStatus::Failed, None, Some(e.message));
             return true;
         }
-        let line = input::user_message_line(content, &uuid, None);
-        self.write_line(&line).await;
+        let line = input::user_message_line(&content, &uuid, None);
+        self.write_line(&line);
         true
     }
 
@@ -232,7 +234,7 @@ impl Actor<Claude> {
                 st.private.plan.clone(),
                 PathBuf::from(&st.info.cwd),
                 a.model,
-                a.claude_session_id.or(self.drv.mapper.claude_session_id.clone()),
+                a.claude_session_id.or_else(|| self.drv.mapper.claude_session_id.clone()),
                 a.permission_mode,
             )
         };

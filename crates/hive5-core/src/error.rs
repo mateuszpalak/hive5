@@ -72,7 +72,7 @@ pub enum ErrorReason {
 }
 
 impl ErrorReason {
-    pub const ALL: &'static [ErrorReason] = &[
+    pub const ALL: &'static [Self] = &[
         Self::ParseError,
         Self::InvalidRequest,
         Self::LineTooLong,
@@ -173,7 +173,7 @@ impl std::fmt::Display for ErrorReason {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RpcError {
     pub code: i64,
     pub reason: ErrorReason,

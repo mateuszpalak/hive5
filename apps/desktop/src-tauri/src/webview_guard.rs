@@ -120,16 +120,16 @@ pub(crate) fn dev_url<R: Runtime>(app: &AppHandle<R>) -> Option<Url> {
 fn open_in_system<R: Runtime>(app: &AppHandle<R>, url: &Url) {
     use tauri_plugin_opener::OpenerExt;
     if let Err(err) = app.opener().open_url(url.as_str(), None::<&str>) {
-        log::warn!("could not open {url} externally: {err}");
+        log::warn!("could not open a {}://{} address externally: {err}", url.scheme(), url.host_str().unwrap_or(""));
     }
 }
 
 pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> CommandResult<()> {
+    use tauri_plugin_opener::OpenerExt;
     let url = Url::parse(raw.trim()).map_err(|_| CommandError::invalid("This is not a valid URL"))?;
     if !external_open_allowed(&url, configured_server(app).as_ref()) {
         return Err(CommandError::not_allowed(format!("{}:… addresses cannot be opened from the app (allowed: https, mailto)", url.scheme())));
     }
-    use tauri_plugin_opener::OpenerExt;
     app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| CommandError::io(e.to_string()))
 }
 

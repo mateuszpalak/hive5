@@ -16,7 +16,7 @@ const MAX_MESSAGE_CHARS: usize = 20_000;
 const MAX_TRANSCRIPT_BYTES: usize = 450_000;
 const OWN_ENTRYPOINT: &str = "hive5-core";
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliSession {
     pub id: String,
@@ -37,7 +37,7 @@ pub enum ClaudeRole {
     Assistant,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliMessage {
     pub role: ClaudeRole,
@@ -45,7 +45,7 @@ pub struct ClaudeCliMessage {
     pub at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliTranscript {
     pub session: ClaudeCliSession,
@@ -163,9 +163,9 @@ impl Scan {
     fn line(&mut self, v: &Value, keep: bool) {
         let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
         match kind {
-            "custom-title" => self.custom_title = v.get("customTitle").and_then(Value::as_str).and_then(short_title).or(self.custom_title.take()),
-            "ai-title" => self.ai_title = v.get("aiTitle").and_then(Value::as_str).and_then(short_title).or(self.ai_title.take()),
-            "summary" => self.summary = v.get("summary").and_then(Value::as_str).and_then(short_title).or(self.summary.take()),
+            "custom-title" => self.custom_title = v.get("customTitle").and_then(Value::as_str).and_then(short_title).or_else(|| self.custom_title.take()),
+            "ai-title" => self.ai_title = v.get("aiTitle").and_then(Value::as_str).and_then(short_title).or_else(|| self.ai_title.take()),
+            "summary" => self.summary = v.get("summary").and_then(Value::as_str).and_then(short_title).or_else(|| self.summary.take()),
             "user" | "assistant" => {
                 if v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
                     return;

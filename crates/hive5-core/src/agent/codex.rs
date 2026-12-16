@@ -3,16 +3,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
 use serde_json::{json, Value};
 
 use super::codex_events::{file_changes, tool_call, CodexMapper};
 use super::driver::{Actor, Driver, Launch, ProcMsg, Turn};
-use super::{input, AgentHandle};
+use super::{input, AgentHandle, TurnStatus};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::session::{ApprovalAnswer, Session, SessionState};
-use crate::types::*;
+use crate::signal::ProcSignal;
+use crate::types::{AttachmentInput, PermissionMode, SessionKind, TokenUsage, VERSION};
 
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
@@ -89,7 +91,7 @@ pub(super) struct CodexTurn {
     steers: Vec<Vec<Value>>,
 }
 
-pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
+pub fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
     let thread_id = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
     let drv = Codex { next_id: 1, pending: HashMap::new(), ready: false, resuming: false, thread_id, mapper: CodexMapper::default() };
     let (mut actor, handle) = Actor::new(d, s, drv);
@@ -152,7 +154,7 @@ impl Driver for Codex {
 
     async fn send_turn(a: &mut Actor<Self>, spawned: bool) {
         if !spawned && a.drv.ready {
-            a.send_turn_start().await;
+            a.send_turn_start();
         }
     }
 
@@ -160,7 +162,7 @@ impl Driver for Codex {
         let input = a.user_input(&text, &attachments, turn)?;
         match (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
             (Some(thread), Some(turn_id)) if a.drv.ready => {
-                a.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other).await;
+                a.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other);
             }
             _ => {
                 if let Some(t) = a.turn.as_mut() {
@@ -173,12 +175,12 @@ impl Driver for Codex {
 
     async fn interrupt_process(a: &mut Actor<Self>) {
         if let (Some(thread), Some(turn)) = (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
-            a.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await;
+            a.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other);
         }
     }
 
     async fn on_line(a: &mut Actor<Self>, line: &str) {
-        a.codex_line(line).await;
+        a.codex_line(line);
     }
 
     fn on_process_gone(a: &mut Actor<Self>) {
@@ -211,7 +213,6 @@ impl Actor<Codex> {
                 Some("image") => {
                     let data = b.pointer("/source/data").and_then(Value::as_str).unwrap_or("");
                     let mime = b.pointer("/source/media_type").and_then(Value::as_str).unwrap_or("image/png");
-                    use base64::Engine;
                     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else { continue };
                     let dir = cwd.join(".hive/attachments").join(turn.to_string());
                     std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
@@ -226,7 +227,7 @@ impl Actor<Codex> {
         Ok(out)
     }
 
-    async fn send_turn_start(&mut self) {
+    fn send_turn_start(&mut self) {
         let Some(input) = self.turn.as_mut().and_then(|t| t.state.input.take()) else { return };
         let (cwd, mode, model) = {
             let st = self.s.lock();
@@ -238,39 +239,41 @@ impl Actor<Codex> {
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
-        self.request("turn/start", params, Pending::TurnStart).await;
+        self.request("turn/start", params, Pending::TurnStart);
     }
 
-    async fn request(&mut self, method: &str, params: Value, kind: Pending) {
+    fn request(&mut self, method: &str, params: Value, kind: Pending) {
         let id = self.drv.next_id;
         self.drv.next_id += 1;
         self.drv.pending.insert(id, kind);
-        self.write_json(&json!({"id": id, "method": method, "params": params})).await;
+        let msg: serde_json::Map<String, Value> =
+            [("id".to_string(), json!(id)), ("method".to_string(), Value::from(method)), ("params".to_string(), params)].into_iter().collect();
+        self.write_json(&Value::Object(msg));
     }
 
-    async fn codex_line(&mut self, line: &str) {
+    fn codex_line(&mut self, line: &str) {
         let Ok(msg) = serde_json::from_str::<Value>(line) else { return };
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
         let id = msg.get("id").cloned();
         match (method, id) {
-            (Some(method), Some(id)) if !id.is_null() => self.on_server_request(&method, id, msg.get("params").cloned().unwrap_or(Value::Null)),
+            (Some(method), Some(id)) if !id.is_null() => self.on_server_request(&method, id, msg.get("params").unwrap_or(&Value::Null)),
             (Some(method), _) => self.on_notification(&method, msg.get("params").unwrap_or(&Value::Null)),
             (None, Some(id)) => {
                 let Some(kind) = id.as_u64().and_then(|i| self.drv.pending.remove(&i)) else { return };
                 match msg.get("error") {
-                    Some(err) => self.on_error_response(kind, err).await,
-                    None => self.on_response(kind, msg.get("result").cloned().unwrap_or(Value::Null)).await,
+                    Some(err) => self.on_error_response(kind, err),
+                    None => self.on_response(kind, msg.get("result").unwrap_or(&Value::Null)),
                 }
             }
             _ => {}
         }
     }
 
-    async fn on_response(&mut self, kind: Pending, result: Value) {
+    fn on_response(&mut self, kind: Pending, result: &Value) {
         match kind {
             Pending::Initialize => {
-                self.write_json(&json!({"method": "initialized"})).await;
-                self.start_thread().await;
+                self.write_json(&json!({"method": "initialized"}));
+                self.start_thread();
             }
             Pending::Thread => {
                 let id = result.pointer("/thread/id").and_then(Value::as_str).map(str::to_string);
@@ -287,8 +290,9 @@ impl Actor<Codex> {
                     }
                     self.d.emit(&self.s, &mut st, "agent.claude_session", json!({"claudeSessionId": id}));
                     self.s.persist_locked(&st);
+                    drop(st);
                 }
-                self.send_turn_start().await;
+                self.send_turn_start();
             }
             Pending::TurnStart => {
                 if self.drv.mapper.turn_id.is_none() {
@@ -297,10 +301,10 @@ impl Actor<Codex> {
                 let steers = self.turn.as_mut().map(|t| std::mem::take(&mut t.state.steers)).unwrap_or_default();
                 if let (Some(thread), Some(turn)) = (self.drv.thread_id.clone(), self.drv.mapper.turn_id.clone()) {
                     for input in steers {
-                        self.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn}), Pending::Other).await;
+                        self.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn}), Pending::Other);
                     }
                     if self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some()) {
-                        self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await;
+                        self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other);
                     }
                 }
             }
@@ -308,7 +312,7 @@ impl Actor<Codex> {
         }
     }
 
-    async fn start_thread(&mut self) {
+    fn start_thread(&mut self) {
         let (spec, cwd, mode, model) = {
             let st = self.s.lock();
             let a = st.info.agent.clone();
@@ -333,41 +337,38 @@ impl Actor<Codex> {
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
-        match self.drv.thread_id.clone() {
-            Some(t) => {
-                params["threadId"] = json!(t);
-                params["excludeTurns"] = json!(true);
-                self.drv.resuming = true;
-                self.request("thread/resume", params, Pending::Thread).await;
-            }
-            None => {
-                self.drv.resuming = false;
-                self.request("thread/start", params, Pending::Thread).await;
-            }
+        if let Some(t) = self.drv.thread_id.clone() {
+            params["threadId"] = json!(t);
+            params["excludeTurns"] = json!(true);
+            self.drv.resuming = true;
+            self.request("thread/resume", params, Pending::Thread);
+        } else {
+            self.drv.resuming = false;
+            self.request("thread/start", params, Pending::Thread);
         }
     }
 
-    async fn on_error_response(&mut self, kind: Pending, err: &Value) {
+    fn on_error_response(&mut self, kind: Pending, err: &Value) {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
         if kind == Pending::Thread && self.drv.resuming {
             tracing::info!(session = %self.s.id, %message, "codex thread/resume failed, starting a new thread");
             self.drv.thread_id = None;
-            self.start_thread().await;
+            self.start_thread();
             return;
         }
         match kind {
             Pending::Initialize | Pending::Thread => self.fail_startup(format!("Codex did not start a thread: {message}")),
-            Pending::TurnStart => self.finish_turn("failed", None, Some(format!("Codex did not start the turn: {message}"))),
+            Pending::TurnStart => self.finish_turn(TurnStatus::Failed, None, Some(format!("Codex did not start the turn: {message}"))),
             Pending::Other => tracing::debug!(session = %self.s.id, %message, "codex request failed"),
         }
     }
 
     fn fail_startup(&mut self, message: String) {
         if self.turn.is_some() {
-            self.finish_turn("failed", None, Some(message));
+            self.finish_turn(TurnStatus::Failed, None, Some(message));
         }
         self.drv.ready = false;
-        self.stop_process("TERM");
+        self.stop_process(ProcSignal::Term);
     }
 
     fn on_notification(&mut self, method: &str, params: &Value) {
@@ -375,7 +376,7 @@ impl Actor<Codex> {
             return;
         }
         let mapped = self.drv.mapper.map(method, params);
-        let n = self.turn.as_ref().map(|t| t.number).unwrap_or(0);
+        let n = self.turn.as_ref().map_or(0, |t| t.number);
         if !mapped.events.is_empty() {
             let mut st = self.s.lock();
             for ev in &mapped.events {
@@ -384,13 +385,17 @@ impl Actor<Codex> {
         }
         if let Some(end) = mapped.end {
             let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
-            let (status, error) = if interrupted && end.status != "succeeded" { ("cancelled", Some("Cancelled".to_string())) } else { (end.status, end.error) };
-            let result = if status == "succeeded" { self.drv.mapper.result.clone() } else { None };
-            self.finish_turn(status, result, error);
+            let (status, error) = if interrupted && end.status != TurnStatus::Succeeded {
+                (TurnStatus::Cancelled, Some("Cancelled".to_string()))
+            } else {
+                (end.status, end.error)
+            };
+            let result = if status == TurnStatus::Succeeded { self.drv.mapper.result.clone() } else { None };
+            self.finish_turn(status, result.as_deref(), error);
         }
     }
 
-    fn on_server_request(&mut self, method: &str, id: Value, p: Value) {
+    fn on_server_request(&self, method: &str, id: Value, p: &Value) {
         let item = p.get("itemId").and_then(Value::as_str).and_then(|i| self.drv.mapper.items.get(i)).cloned().unwrap_or(Value::Null);
         let decline_cmd = json!({"decision": "decline"});
         let ask: Option<(String, Value, Value, Value, Option<String>)> = match method {
@@ -401,7 +406,7 @@ impl Actor<Codex> {
                 if let Some(r) = p.get("reason").and_then(Value::as_str).filter(|r| !r.is_empty()) {
                     input["reason"] = json!(r);
                 }
-                Some(("Bash".into(), input, json!({"decision": "accept"}), decline_cmd.clone(), p.get("itemId").and_then(Value::as_str).map(str::to_string)))
+                Some(("Bash".into(), input, json!({"decision": "accept"}), decline_cmd, p.get("itemId").and_then(Value::as_str).map(str::to_string)))
             }
             "item/fileChange/requestApproval" => {
                 let mut with_type = item.clone();
@@ -417,34 +422,33 @@ impl Actor<Codex> {
                 if let Some(r) = p.get("reason").and_then(Value::as_str).filter(|r| !r.is_empty()) {
                     input["reason"] = json!(r);
                 }
-                Some((tool, input, json!({"decision": "accept"}), decline_cmd.clone(), p.get("itemId").and_then(Value::as_str).map(str::to_string)))
+                Some((tool, input, json!({"decision": "accept"}), decline_cmd, p.get("itemId").and_then(Value::as_str).map(str::to_string)))
             }
             "mcpServer/elicitation/request" => {
                 let meta = p.get("_meta").or_else(|| p.get("meta")).cloned().unwrap_or(Value::Null);
                 let decline = json!({"action": "decline", "content": null, "_meta": null});
-                match (meta.get("codex_approval_kind").and_then(Value::as_str), meta.get("tool_name").and_then(Value::as_str)) {
-                    (Some("mcp_tool_call"), Some(name)) => {
-                        let server = p.get("serverName").and_then(Value::as_str).unwrap_or("mcp");
-                        Some((
-                            format!("mcp__{server}__{name}"),
-                            meta.get("tool_params").cloned().unwrap_or_else(|| json!({})),
-                            json!({"action": "accept", "content": {}, "_meta": null}),
-                            decline,
-                            None,
-                        ))
-                    }
-                    _ => {
-                        self.answer(id, decline);
-                        return;
-                    }
+                if let (Some("mcp_tool_call"), Some(name)) =
+                    (meta.get("codex_approval_kind").and_then(Value::as_str), meta.get("tool_name").and_then(Value::as_str))
+                {
+                    let server = p.get("serverName").and_then(Value::as_str).unwrap_or("mcp");
+                    Some((
+                        format!("mcp__{server}__{name}"),
+                        meta.get("tool_params").cloned().unwrap_or_else(|| json!({})),
+                        json!({"action": "accept", "content": {}, "_meta": null}),
+                        decline,
+                        None,
+                    ))
+                } else {
+                    self.answer(&id, &decline);
+                    return;
                 }
             }
             "item/permissions/requestApproval" => {
-                self.answer(id, json!({"permissions": {}, "scope": "turn"}));
+                self.answer(&id, &json!({"permissions": {}, "scope": "turn"}));
                 return;
             }
             "execCommandApproval" | "applyPatchApproval" => {
-                self.answer(id, json!({"decision": "denied"}));
+                self.answer(&id, &json!({"decision": "denied"}));
                 return;
             }
             _ => None,
@@ -470,7 +474,7 @@ impl Actor<Codex> {
         });
     }
 
-    fn answer(&self, id: Value, result: Value) {
+    fn answer(&self, id: &Value, result: &Value) {
         let _ = self.proc_tx.send(ProcMsg::Write(self.gen, json!({"id": id, "result": result})));
     }
 }

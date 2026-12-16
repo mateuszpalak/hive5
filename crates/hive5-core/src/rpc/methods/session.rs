@@ -38,7 +38,7 @@ pub(super) async fn handle(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str
         "session.kill" => kill(d, params).await,
         "session.read" => {
             let p: ReadParams = parse(params)?;
-            d.read(p)
+            d.read(&p)
         }
         "session.attach" => attach(d, conn, params),
         "session.detach" => detach(d, conn, params),
@@ -97,7 +97,8 @@ async fn kill(d: &Arc<Daemon>, params: Value) -> RpcResult<Value> {
         remove: Option<bool>,
     }
     let p: P = parse(params)?;
-    Ok(json!({"session": d.kill(&p.session_id, p.signal, p.remove.unwrap_or(false)).await?}))
+    let signal = crate::signal::StopSignal::parse(p.signal.as_deref())?;
+    Ok(json!({"session": d.kill(&p.session_id, signal, p.remove.unwrap_or(false)).await?}))
 }
 
 fn attach(d: &Daemon, conn: &Arc<ConnHandle>, params: Value) -> RpcResult<Value> {
@@ -133,7 +134,7 @@ fn approve(d: &Daemon, params: Value) -> RpcResult<Value> {
     if p.decision != "allow" && p.decision != "deny" {
         return Err(RpcError::invalid_params("decision must be allow or deny"));
     }
-    Ok(json!({"session": d.approve(p)?}))
+    Ok(json!({"session": d.approve(&p)?}))
 }
 
 fn update(d: &Daemon, params: Value) -> RpcResult<Value> {

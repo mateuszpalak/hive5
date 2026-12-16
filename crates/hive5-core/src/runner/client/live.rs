@@ -10,7 +10,7 @@ impl Runner {
         if !self.local_live || attach_id.is_empty() || attach_id.len() > 100 {
             return;
         }
-        let local = self.live.lock().unwrap_or_else(|e| e.into_inner()).get(&attach_id).cloned();
+        let local = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&attach_id).cloned();
         let hub = self.d.herdr_live.clone();
         match t {
             "local.attach" => {
@@ -59,7 +59,7 @@ impl Runner {
                         Ok(x) => x,
                         Err(e) => return send(json!({"t": "local.attach.result", "attachId": attach_id, "error": e.message, "reason": e.reason})),
                     };
-                    map.lock().unwrap_or_else(|e| e.into_inner()).insert(attach_id.clone(), info.attachment_id.clone());
+                    map.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(attach_id.clone(), info.attachment_id.clone());
                     send(
                         json!({"t": "local.attach.result", "attachId": attach_id, "flavor": info.flavor, "cols": info.cols, "rows": info.rows, "resizable": info.resizable}),
                     );
@@ -93,7 +93,7 @@ impl Runner {
                             LiveEvent::Ended(r) => break Some(r),
                         }
                     };
-                    map.lock().unwrap_or_else(|e| e.into_inner()).remove(&attach_id);
+                    map.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&attach_id);
                     if let Some(r) = reason {
                         send(json!({"t": "local.detached", "attachId": attach_id, "reason": r}));
                     }
@@ -101,13 +101,13 @@ impl Runner {
             }
             "local.input" => {
                 let gone = json!({"t": "local.detached", "attachId": attach_id, "reason": "removed"});
-                let Some(local) = local else { return self.send(gone) };
+                let Some(local) = local else { return self.send(&gone) };
                 let data = v.get("data").and_then(Value::as_str).unwrap_or("");
                 if let Err(e) = hub.input(LIVE_OWNER, &local, data.as_bytes().to_vec()) {
                     if e.reason == crate::error::ErrorReason::AttachmentNotFound {
-                        return self.send(gone);
+                        return self.send(&gone);
                     }
-                    self.send(json!({"t": "local.input.rejected", "attachId": attach_id, "error": e.message, "reason": e.reason}));
+                    self.send(&json!({"t": "local.input.rejected", "attachId": attach_id, "error": e.message, "reason": e.reason}));
                 }
             }
             "local.resize" => {
@@ -119,7 +119,7 @@ impl Runner {
             }
             _ => {
                 if let Some(local) = local {
-                    self.live.lock().unwrap_or_else(|e| e.into_inner()).remove(&attach_id);
+                    self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&attach_id);
                     let _ = hub.detach(LIVE_OWNER, &local);
                 }
             }

@@ -58,7 +58,15 @@ pub fn valid_setup_token(token: &str) -> bool {
 pub fn random_hex(bytes: usize) -> CommandResult<String> {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).map_err(|e| CommandError::io(format!("no random numbers from the OS: {e}")))?;
-    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hex_lower(&buf))
+}
+
+pub fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
 }
 
 pub fn new_env_text(port: u16) -> CommandResult<String> {

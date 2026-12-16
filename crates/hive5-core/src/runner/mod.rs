@@ -14,18 +14,19 @@ use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::paths::Paths;
 use crate::store;
-use crate::types::CoreRunnerInfo;
+use crate::types::{CoreRunnerInfo, RunnerState};
 use crate::util::now_iso;
 
 pub const RUNNER_PROTOCOL: u32 = 2;
 pub const DEFAULT_MAX_RUNS: u32 = 2;
 pub const MAX_RUNS_LIMIT: u32 = 64;
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub fn clamp_max_runs(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(MAX_RUNS_LIMIT).clamp(1, MAX_RUNS_LIMIT)
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunnerConfig {
     pub server: Option<String>,
@@ -87,10 +88,10 @@ pub struct RunnerShared {
 }
 
 impl RunnerShared {
-    pub fn set_state(&self, state: &str, error: Option<String>) {
-        let mut i = self.info.lock().unwrap_or_else(|e| e.into_inner());
-        i.state = state.into();
-        if state == "online" {
+    pub fn set_state(&self, state: RunnerState, error: Option<String>) {
+        let mut i = self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        i.state = state;
+        if state == RunnerState::Online {
             i.connected_at = Some(now_iso());
             i.last_error = None;
         } else {
@@ -102,30 +103,38 @@ impl RunnerShared {
     }
 
     pub fn set_active(&self, n: u32) {
-        self.info.lock().unwrap_or_else(|e| e.into_inner()).active_runs = n;
+        self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).active_runs = n;
     }
 
     pub fn set_max_runs(&self, n: u32) {
-        self.info.lock().unwrap_or_else(|e| e.into_inner()).max_concurrent_runs = n;
+        self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).max_concurrent_runs = n;
     }
 
     pub fn set_device(&self, id: &str) {
-        self.info.lock().unwrap_or_else(|e| e.into_inner()).device_id = Some(id.to_string());
+        self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).device_id = Some(id.to_string());
     }
 }
 
 pub struct RunnerHandle {
     shared: Arc<RunnerShared>,
     stop: watch::Sender<bool>,
+    stopped: StoppedRunner,
+}
+
+pub struct StoppedRunner {
+    task: tokio::task::JoinHandle<()>,
+    saver: tokio::task::JoinHandle<()>,
+    previous: tokio::task::JoinHandle<()>,
 }
 
 impl RunnerHandle {
     pub fn info(&self) -> CoreRunnerInfo {
-        self.shared.info.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
-    pub fn stop(&self) {
+    pub fn stop(self) -> StoppedRunner {
         let _ = self.stop.send(true);
+        self.stopped
     }
 
     pub fn report_providers(&self) {
@@ -150,17 +159,50 @@ fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
     cfg.projects.values().chain(cfg.repos.values()).map(PathBuf::from).collect()
 }
 
+fn stop_runner(d: &Daemon) -> Option<StoppedRunner> {
+    let old = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    old.map(RunnerHandle::stop)
+}
+
+fn park_stopping(d: &Daemon) {
+    if let Some(stopped) = stop_runner(d) {
+        d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(stopped);
+    }
+}
+
+fn take_parked(d: &Daemon) -> Vec<StoppedRunner> {
+    std::mem::take(&mut *d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+pub async fn wait_stopped(stopped: StoppedRunner) {
+    let StoppedRunner { mut task, saver, previous } = stopped;
+    if tokio::time::timeout(STOP_WAIT, &mut task).await.is_err() {
+        tracing::warn!("the previous runner did not stop in time");
+        task.abort();
+        let _ = task.await;
+    }
+    for (what, handle) in [("writer", saver), ("previous runner", previous)] {
+        if let Err(e) = handle.await {
+            tracing::warn!(error = %e, "runner {what} failed");
+        }
+    }
+}
+
+pub async fn wait_all_stopped(d: &Daemon) {
+    let current = stop_runner(d);
+    for stopped in current.into_iter().chain(take_parked(d)) {
+        wait_stopped(stopped).await;
+    }
+}
+
 pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
     let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
     let url = ws_url(&server)?;
-    if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        old.stop();
-    }
     let info = CoreRunnerInfo {
-        state: "connecting".into(),
+        state: RunnerState::Connecting,
         server: Some(server.clone()),
         device_id: cfg.device_id.clone(),
         projects: cfg.projects.clone(),
@@ -170,9 +212,23 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     };
     let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });
     let (stop_tx, stop_rx) = watch::channel(false);
-    let handle = RunnerHandle { shared: shared.clone(), stop: stop_tx };
-    *d.runner.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
-    tokio::spawn(client::run(d.clone(), shared, stop_rx, client::Connection { url, server, token }));
+    let (saver_tx, saver) = client::spawn_runs_saver(d.paths.runner_dir().join("runs.json"));
+    let mut slot = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let older: Vec<StoppedRunner> = slot.take().map(RunnerHandle::stop).into_iter().chain(take_parked(d)).collect();
+    let (stopped_tx, stopped_rx) = tokio::sync::oneshot::channel::<()>();
+    let previous = tokio::spawn(async move {
+        for stopped in older {
+            wait_stopped(stopped).await;
+        }
+        drop(stopped_tx);
+    });
+    let (d2, shared2) = (d.clone(), shared.clone());
+    let task = tokio::spawn(async move {
+        let _ = stopped_rx.await;
+        client::run(d2, shared2, stop_rx, client::Connection { url, server, token }, saver_tx).await;
+    });
+    *slot = Some(RunnerHandle { shared, stop: stop_tx, stopped: StoppedRunner { task, saver, previous } });
+    drop(slot);
     Ok(info)
 }
 
@@ -186,7 +242,7 @@ pub fn start_if_enabled(d: &Arc<Daemon>) {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigureParams {
     pub server: String,
@@ -198,6 +254,21 @@ pub struct ConfigureParams {
     pub max_concurrent_runs: Option<u32>,
     pub device_id: Option<String>,
     pub name: Option<String>,
+}
+
+impl std::fmt::Debug for ConfigureParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigureParams")
+            .field("server", &self.server)
+            .field("device_token", &"<redacted>")
+            .field("projects", &self.projects)
+            .field("repos", &self.repos)
+            .field("enable", &self.enable)
+            .field("max_concurrent_runs", &self.max_concurrent_runs)
+            .field("device_id", &self.device_id)
+            .field("name", &self.name)
+            .finish()
+    }
 }
 
 fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<()> {
@@ -222,7 +293,7 @@ fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Optio
     Ok(())
 }
 
-pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
+pub fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
     ws_url(&p.server)?;
     if p.device_token.trim().is_empty() || p.device_token.len() > 200 {
         return Err(RpcError::invalid_params("Invalid device token"));
@@ -248,17 +319,13 @@ pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRun
     if enable {
         start(d)
     } else {
-        if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            old.stop();
-        }
+        park_stopping(d);
         Ok(d.runner_info())
     }
 }
 
-pub async fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
-    if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        old.stop();
-    }
+pub fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
+    park_stopping(d);
     let mut cfg = RunnerConfig::load(&d.paths);
     cfg.enabled = false;
     if forget {

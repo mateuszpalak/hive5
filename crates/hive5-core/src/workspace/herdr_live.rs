@@ -53,7 +53,7 @@ impl LiveRequest {
 }
 
 /// Result of `herdr.attach` (and of the runner's `local.attach`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveAttach {
     pub attachment_id: String,
@@ -134,7 +134,7 @@ fn unknown_attachment() -> RpcError {
 
 impl LiveHub {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+        self.entries.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn count(&self) -> usize {
@@ -279,7 +279,9 @@ impl LiveHub {
     fn with_entry<T>(&self, owner: &str, id: &str, f: impl FnOnce(&mut Entry) -> Result<T, RpcError>) -> Result<T, RpcError> {
         let mut map = self.lock();
         let e = map.get_mut(id).filter(|e| e.owner == owner).ok_or_else(unknown_attachment)?;
-        f(e)
+        let out = f(e);
+        drop(map);
+        out
     }
 
     pub fn input(&self, owner: &str, id: &str, data: Vec<u8>) -> Result<(), RpcError> {
@@ -312,12 +314,13 @@ impl LiveHub {
 
     pub fn detach(&self, owner: &str, id: &str) -> Result<(), RpcError> {
         let mut map = self.lock();
-        if !map.get(id).is_some_and(|e| e.owner == owner) {
+        if map.get(id).is_none_or(|e| e.owner != owner) {
             return Err(unknown_attachment());
         }
         if let Some(e) = map.remove(id) {
             let _ = e.tx.send(Cmd::Close);
         }
+        drop(map);
         Ok(())
     }
 
@@ -329,6 +332,7 @@ impl LiveHub {
                 let _ = e.tx.send(Cmd::Close);
             }
         }
+        drop(map);
     }
 
     pub fn close_all(&self) -> usize {
@@ -338,6 +342,7 @@ impl LiveHub {
             let _ = e.out.send(LiveEvent::Ended(DetachReason::Removed));
             let _ = e.tx.send(Cmd::Close);
         }
+        drop(map);
         n
     }
 
@@ -377,7 +382,7 @@ pub fn paint(text: &str) -> Vec<u8> {
 // `crates/herdr-core/src/wire.rs` (https://github.com/herdrdev/herdr-core, Apache-2.0; see
 // NOTICE).
 pub(crate) mod hc {
-    use super::*;
+    use super::{json, kind, mpsc, Cmd, DetachReason, HerdrApi, LiveEvent, LiveMode, Value, HC_HISTORY, MAX_FRAME};
     use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
     pub fn encode(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -517,16 +522,13 @@ pub(crate) mod hc {
         let (ftx, mut frx) = mpsc::channel::<Option<(u32, u8, Vec<u8>)>>(64);
         let read_task = tokio::spawn(async move {
             loop {
-                match read_frame(&mut reader).await {
-                    Ok(Some(f)) => {
-                        if ftx.send(Some(f)).await.is_err() {
-                            return;
-                        }
-                    }
-                    _ => {
-                        let _ = ftx.send(None).await;
+                if let Ok(Some(f)) = read_frame(&mut reader).await {
+                    if ftx.send(Some(f)).await.is_err() {
                         return;
                     }
+                } else {
+                    let _ = ftx.send(None).await;
+                    return;
                 }
             }
         });
@@ -589,8 +591,8 @@ pub(crate) mod hc {
 }
 
 pub(crate) mod legacy {
-    use super::super::adapter::{poll_loop, Flow, Polled, Screen};
-    use super::*;
+    use super::super::adapter::{poll_loop, Flow, LiveError, Polled, Screen};
+    use super::{json, mpsc, Cmd, DetachReason, Duration, HerdrApi, LiveEvent, Value, MAX_READ_FAILURES};
 
     pub async fn read_visible<A: HerdrApi>(api: &A, pane: &str) -> Result<(u64, String), String> {
         let r = api.call("pane.read", json!({"pane_id": pane, "source": "visible", "format": "ansi", "strip_ansi": false})).await?;
@@ -599,8 +601,12 @@ pub(crate) mod legacy {
         Ok((read.get("revision").and_then(Value::as_u64).unwrap_or(0), text))
     }
 
-    fn gone(e: &str) -> bool {
-        e.contains("not_found") || e.contains("pane_not_found")
+    fn classify(e: String) -> LiveError {
+        if e.contains("not_found") {
+            LiveError::Gone
+        } else {
+            LiveError::Other(e)
+        }
     }
 
     impl Screen for (u64, String) {
@@ -621,21 +627,16 @@ pub(crate) mod legacy {
     impl<A: HerdrApi> Polled for Pane<A> {
         type Screen = (u64, String);
 
-        async fn read(&self) -> Result<(u64, String), String> {
-            read_visible(&self.api, &self.pane).await
-        }
-
-        fn gone(e: &str) -> bool {
-            gone(e)
+        async fn read(&self) -> Result<(u64, String), LiveError> {
+            read_visible(&self.api, &self.pane).await.map_err(classify)
         }
 
         async fn input(&self, b: Vec<u8>, _cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
             let text = String::from_utf8_lossy(&b).into_owned();
-            if let Err(e) = self.api.call("pane.send_text", json!({"pane_id": self.pane, "text": text})).await {
-                if gone(&e) {
-                    return Flow::Stop(Some(DetachReason::Exited));
-                }
-                tracing::debug!(error = %e, "herdr pane.send_text");
+            match self.api.call("pane.send_text", json!({"pane_id": self.pane, "text": text})).await.map_err(classify) {
+                Err(LiveError::Gone) => return Flow::Stop(Some(DetachReason::Exited)),
+                Err(LiveError::Other(e)) => tracing::debug!(error = %e, "herdr pane.send_text"),
+                Ok(_) => {}
             }
             Flow::Go
         }
@@ -750,6 +751,7 @@ mod tests {
         assert!(seen.contains(&(kind::CREDIT, 2u32.to_le_bytes().to_vec())));
         assert!(seen.contains(&(kind::CREDIT, 3u32.to_le_bytes().to_vec())));
         assert!(seen.contains(&(kind::DATA, b"ls\r".to_vec())));
+        drop(seen);
     }
 
     #[tokio::test]
@@ -788,6 +790,7 @@ mod tests {
         let tail: Vec<u8> = seen.iter().rev().take(2).map(|(k, _)| *k).collect();
         assert_eq!(tail, vec![kind::CLOSE, kind::RESIZE], "RESIZE back to the old size, then CLOSE");
         assert!(seen.contains(&(kind::RESIZE, [200u16.to_le_bytes(), 50u16.to_le_bytes()].concat())));
+        drop(seen);
     }
 
     #[tokio::test]
@@ -834,6 +837,7 @@ mod tests {
                         let mut s = me.screen.lock().unwrap();
                         s.0 += 1;
                         s.1.push_str(&t);
+                        drop(s);
                         Ok(json!({}))
                     }
                     other => Err(format!("unexpected {other}")),
