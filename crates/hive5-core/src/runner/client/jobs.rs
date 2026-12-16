@@ -5,12 +5,13 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::attachments::{download, download_client};
-use super::cleanup::add_worktree;
+use super::cleanup::{add_worktree, clean_run_files};
 use super::{Job, JobRepo, Runner, StartDone};
 use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
 use crate::error::RpcError;
 use crate::runner::outbox::RunState;
+use crate::runner::registry::{RunRegistry, Tombstone};
 use crate::types::{AgentSessionSpec, AttachmentInput, IsolationOptions, Labels, Lifecycle, SessionStartParams};
 
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
@@ -81,13 +82,24 @@ fn mapped_path(
 }
 
 impl Runner {
-    pub(super) async fn abandon(&mut self, run_id: &str) {
+    pub(super) fn abandon(&mut self, run_id: &str) {
+        if self.registry.forget_failed_start(run_id) && self.runs.runs.contains_key(run_id) {
+            self.cleanup_run(run_id, None, false);
+        }
         if let Some(r) = self.runs.runs.remove(run_id) {
-            if let Some(sid) = r.session_id {
+            let stone = Tombstone { run_id: run_id.to_string(), key: r.idempotency_key.clone(), private: r.private, project_path: r.project_path.clone() };
+            if self.registry.abandon_start(run_id, r.clone()) {
+                self.registry.tombstone(stone);
+            } else if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
-                    let _ = self.d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
+                    self.kill_in_background(sid, r.private, r.project_path.as_deref());
                 }
+            } else {
+                for sid in self.sessions_of_run(run_id) {
+                    self.kill_in_background(sid, r.private, r.project_path.as_deref());
+                }
+                self.registry.tombstone(stone);
             }
         }
         self.pending_text.remove(run_id);
@@ -138,7 +150,7 @@ impl Runner {
         };
         let cwd = if let Some(dir) = claude_cwd {
             let path = dir.to_string_lossy().into_owned();
-            if self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path.as_str())) {
+            if self.path_busy(&path) {
                 self.reject(&run_id, "busy", "Another run is already in progress in the folder of this Claude Code conversation: try again after it ends");
                 return;
             }
@@ -158,9 +170,7 @@ impl Runner {
             }
         };
         let resumed = if from_claude { None } else { self.take_kept(job.continues_run_id.as_deref(), project_path.as_deref()) };
-        let shared = !from_claude
-            && resumed.is_none()
-            && project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
+        let shared = !from_claude && resumed.is_none() && project_path.as_ref().is_some_and(|pp| self.path_busy(pp));
         let worktree = if let Some(wt) = resumed.clone() {
             Some(wt)
         } else if shared {
@@ -198,22 +208,81 @@ impl Runner {
         let tx = self.start_tx.clone();
         let server = self.conn.server.clone();
         let token = self.conn.token.clone();
+        let registry = self.registry.clone();
+        registry.begin_start(&job.run_id, private, project_path.clone());
         tokio::spawn(async move {
             let cwd = match run_cwd(cwd, worktree.as_ref(), resumed.is_some()).await {
                 Ok(cwd) => cwd,
                 Err(e) => {
-                    let _ = tx.send(StartDone { run_id: job.run_id.clone(), result: Err(("internal", e)), snapshot: None });
+                    let done = StartDone { run_id: job.run_id.clone(), result: Err(("internal", e)), snapshot: None };
+                    if let Err(unsent) = tx.send(done) {
+                        finish_orphan_start(&d, &registry, unsent.0).await;
+                    }
                     return;
                 }
             };
             let snap = if snapshot { snapshot_before(&cwd, &job.run_id).await } else { None };
             let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
-            let _ = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap });
+            if let Err(unsent) = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap }) {
+                finish_orphan_start(&d, &registry, unsent.0).await;
+            }
         });
+    }
+
+    fn path_busy(&self, path: &str) -> bool {
+        self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path)) || self.registry.path_busy(path)
+    }
+
+    fn was_abandoned(&self, job: &Job) -> bool {
+        (self.starting.contains_key(&job.run_id) && !self.runs.runs.contains_key(&job.run_id))
+            || self.registry.is_tombstoned(&job.run_id, job.idempotency_key.as_deref())
+    }
+
+    pub(super) fn sessions_of_run(&self, run_id: &str) -> Vec<String> {
+        self.d
+            .all_sessions()
+            .into_iter()
+            .filter(|s| {
+                let st = s.lock();
+                st.info.lifecycle != Lifecycle::Exited
+                    && st.info.labels.get("hive.source").map(String::as_str) == Some("runner")
+                    && st.info.labels.get("hive.runId").map(String::as_str) == Some(run_id)
+            })
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    pub(super) fn kill_in_background(&self, sid: String, private: bool, path: Option<&str>) {
+        let (d, registry) = (self.d.clone(), self.registry.clone());
+        let busy = self.registry.hold_path(path);
+        tokio::spawn(async move {
+            registry.stop_session(&d, &sid, private).await;
+            drop(busy);
+        });
+    }
+
+    pub(super) fn finish_failed_starts(&mut self) {
+        if self.ws_tx.is_none() {
+            return;
+        }
+        let runs = &self.runs.runs;
+        for (run_id, code, message) in self.registry.take_failed_starts(|id| runs.contains_key(id)) {
+            tracing::info!(run = %run_id, "runner: a run whose start failed under a previous runner is finished");
+            self.cleanup_run(&run_id, None, false);
+            self.runs.runs.remove(&run_id);
+            self.outbox.remove(&run_id);
+            self.dirty = true;
+            self.update_active();
+            self.reject(&run_id, &code, &message);
+        }
     }
 
     fn admit(&self, job: &Job) -> bool {
         let run_id = &job.run_id;
+        if self.was_abandoned(job) {
+            self.reject(run_id, "duplicate", "This run was abandoned while it was starting");
+            return false;
+        }
         if let Some(existing) = self.runs.runs.get(run_id) {
             if existing.finished {
                 self.reject(run_id, "duplicate", "This run has already been executed on the device");
@@ -291,7 +360,23 @@ impl Runner {
 
     pub(super) fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
+        let (entry, hold) = self.registry.finish_start(&done.run_id);
+        let was_abandoned = entry.abandoned;
+        if let Some(r) = entry.state.filter(|_| was_abandoned) {
+            self.runs.runs.insert(done.run_id.clone(), r);
+        }
         match done.result {
+            Ok((sid, _)) if was_abandoned => {
+                tracing::info!(run = %done.run_id, "runner: the run was abandoned while it started; stopping its session");
+                if let Some(r) = self.runs.runs.get_mut(&done.run_id) {
+                    r.session_id = Some(sid.clone());
+                }
+                self.cleanup_run(&done.run_id, Some(sid), false);
+                self.runs.runs.remove(&done.run_id);
+                self.outbox.remove(&done.run_id);
+                self.dirty = true;
+                self.update_active();
+            }
             Ok((sid, sandbox)) => {
                 if let Some(r) = self.runs.runs.get_mut(&done.run_id) {
                     r.session_id = Some(sid);
@@ -305,16 +390,44 @@ impl Runner {
                     self.on_event(ev);
                 }
             }
+            Err((code, message)) if !was_abandoned && self.ws_tx.is_none() => {
+                tracing::info!(run = %done.run_id, "runner: a start failed while the runner was offline; it is finished after the next hello");
+                self.registry.record_failed_start(&done.run_id, code, &message);
+            }
             Err((code, message)) => {
                 self.cleanup_run(&done.run_id, None, false);
                 self.runs.runs.remove(&done.run_id);
                 self.outbox.remove(&done.run_id);
                 self.dirty = true;
                 self.update_active();
-                self.reject(&done.run_id, code, &message);
+                if !was_abandoned {
+                    self.reject(&done.run_id, code, &message);
+                }
             }
         }
+        drop(hold);
     }
+}
+
+async fn finish_orphan_start(d: &Arc<Daemon>, registry: &Arc<RunRegistry>, done: StartDone) {
+    let (entry, hold) = registry.finish_start(&done.run_id);
+    if !entry.abandoned {
+        if let Err((code, message)) = done.result {
+            registry.record_failed_start(&done.run_id, code, &message);
+        }
+        return;
+    }
+    if let Ok((sid, _)) = done.result {
+        tracing::info!(run = %done.run_id, "runner: a run abandoned while it started finished starting after its runner stopped; stopping its session");
+        registry.stop_session(d, &sid, entry.private).await;
+    }
+    let state = entry.state.unwrap_or_default();
+    if let Some(scratch) = state.scratch.clone().filter(|_| entry.private) {
+        registry.hand_over_scratch(&done.run_id, scratch);
+    }
+    let downloads = d.paths.downloads().join(sanitize_name(&done.run_id));
+    clean_run_files(&downloads, state.worktree.zip(state.project_path), None, &done.run_id).await;
+    drop(hold);
 }
 
 struct JobDir {

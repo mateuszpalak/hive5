@@ -1496,7 +1496,10 @@ counts as private) and only for a device with the feature. Such a run:
   `sessions/<id>/` with transcript and logs, `srun/<id>/`) and its private scratch folder is moved
   to `runner/trash/` and removed, unless an active run or another kept run of the conversation
   still uses that folder (the last one removes it). A same-session continuation that takes the
-  worktree over removes the old session at once (it has its own);
+  worktree over removes the old session at once (it has its own). A run abandoned while it was
+  starting whose runner stopped before the start finished hands its scratch folder to the next
+  runner, which removes it within 5 s by the same rule; that hand-over lives only in memory, so a
+  daemon restart in between leaves the folder (known gap);
 - without a window (none asked, or a server without `resume_window`) loses all of it right after
   `run.done`; an abandoned run (`run.resume {abandon}`) loses its session too.
 
