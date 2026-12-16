@@ -1,8 +1,9 @@
+import { errorMessage } from '@hive/contracts';
 import { defineAppPlugin, type AppContext } from '@hive/plugin-sdk';
 import { LinearClient, LinearError } from './client.ts';
 import { stateForStatus, toTaskFields } from './mapping.ts';
 import { linearSettingsFields, linearSettingsSchema, parseTeams, type LinearSettings } from './settings.ts';
-import type { ActionCheck, AppPoller } from './extensions.ts';
+import type { ActionCheck, AppPoller } from '@hive/plugin-sdk';
 import { issueDedupeKey, linearPollers } from './polling.ts';
 import { clientFor, linearActionChecks, linearActions, linearTools } from './tools.ts';
 import type { LinearAppPlugin, LinearState, LinearTaskSync } from './types.ts';
@@ -66,7 +67,7 @@ export default defineAppPlugin<LinearSettings>((host) => {
         }
         return { ok: true, message: `Connected to ${viewer.organization.name} as ${viewer.name} (${viewer.email})` };
       } catch (err) {
-        return { ok: false, message: err instanceof LinearError ? err.message : `Connection error: ${(err as Error).message}` };
+        return { ok: false, message: err instanceof LinearError ? err.message : `Connection error: ${errorMessage(err)}` };
       }
     },
 

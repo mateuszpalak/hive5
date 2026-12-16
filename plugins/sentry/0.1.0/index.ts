@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { defineAppPlugin, defineTool, type ActionDefinition, type AppContext, type AppPlugin, type SettingsField, type ToolDefinition, type WebhookRequest } from '@hive/plugin-sdk';
-import { shortRef, type ActionCheck, type AppPoller, type ReliableAppPlugin } from './extensions.ts';
-import { breadcrumbs, formatExceptions, requestInfo, sentryEventSchema, stacktraceText } from './stacktrace.ts';
+import { defineAction, defineAppPlugin, defineTool, type ActionDefinition, type AppContext, type SettingsField, type ToolDefinition, type WebhookRequest } from '@hive/plugin-sdk';
+import type { ActionCheck, AppPoller, ReliableAppPlugin } from '@hive/plugin-sdk';
+import { shortRef } from './extensions.ts';
+import { breadcrumbs, formatExceptions, requestInfo, sentryEventSchema, stacktraceText, type FormattedException } from './stacktrace.ts';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
@@ -153,8 +154,15 @@ function projectFor(settings: SentrySettings, sentryProject: string | null): str
 }
 
 
-function action<I extends z.ZodType>(def: ActionDefinition<SentrySettings, I>): ActionDefinition<SentrySettings> {
-  return def as unknown as ActionDefinition<SentrySettings>;
+const action = <I extends z.ZodType>(def: ActionDefinition<SentrySettings, I>): ActionDefinition<SentrySettings> => defineAction(def);
+
+function exceptionsJson(exceptions: readonly FormattedException[]): Json[] {
+  return exceptions.map((e) => ({
+    type: e.type,
+    value: e.value,
+    totalFrames: e.totalFrames,
+    frames: e.frames.map((f) => ({ location: f.location, function: f.function, inApp: f.inApp, ...(f.code !== undefined ? { code: f.code } : {}) })),
+  }));
 }
 
 export function issuePayload(settings: SentrySettings, input: { action: string; issue: SentryIssue; actor?: string | null; via: 'webhook' | 'poll' }): JsonObject {
@@ -269,7 +277,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
             user: event.user ? { id: event.user.id ?? null, email: event.user.email ?? null } : null,
             request: requestInfo(event),
             stacktrace: stacktraceText(exceptions),
-            exceptions: exceptions as unknown as Json,
+            exceptions: exceptionsJson(exceptions),
             breadcrumbs: breadcrumbs(event),
           },
         };
@@ -280,7 +288,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
   return {
     slug: 'sentry',
     name: 'Sentry',
-    settingsSchema: settingsSchema as unknown as z.ZodType<SentrySettings>,
+    settingsSchema,
     settingsFields,
 
     async testConnection(ctx) {

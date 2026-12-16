@@ -185,12 +185,12 @@ export class ClaudeSession implements ProviderSession {
     this.#options = options;
     this.#deps = deps;
     this.#id = options.resumeSessionId ?? null;
-    const spec = parseGuardSpec((options as { guards?: unknown }).guards);
+    const spec = parseGuardSpec(options.guards);
     this.#guards = spec ? new GuardController(spec, (e) => this.#pending.push(e)) : null;
   }
 
   #drainGuards(): AgentRunEvent[] {
-    return this.#pending.splice(0, this.#pending.length) as unknown as AgentRunEvent[];
+    return this.#pending.splice(0, this.#pending.length);
   }
 
   get id(): string | null {

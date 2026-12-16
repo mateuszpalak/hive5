@@ -117,7 +117,7 @@ export interface Access {
   canManage: boolean;
 }
 
-export const isUniqueViolation = (err: unknown) => (err as { code?: string } | null)?.code === '23505';
+export { isUniqueViolation } from '../../../sdk.ts';
 
 export const TAB_READ_JOIN = `LEFT JOIN chat_conversations cv ON cv.id = m.conversation_id
     LEFT JOIN chat_conversation_members ccm ON ccm.conversation_id = m.conversation_id AND ccm.user_id = $1::uuid`;
