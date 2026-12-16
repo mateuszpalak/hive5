@@ -1,0 +1,43 @@
+#![cfg(unix)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use common::*;
+use hive5_core::error::ErrorReason;
+use serde_json::{json, Value};
+
+async fn start(c: &mut hive5_core::client::Client, kind: &str, cwd: &std::path::Path) -> Result<Value, hive5_core::client::ClientError> {
+    let body = match kind {
+        "agent" => json!({"kind": "agent", "cwd": cwd, "agent": {"prompt": "hi", "permissionMode": "full"}}),
+        _ => json!({"kind": "terminal", "cwd": cwd, "terminal": {"command": ["/bin/sh", "-c", "sleep 5"]}}),
+    };
+    c.call("session.start", body).await
+}
+
+async fn refuses_folders_holding_the_state_dir(sandbox: &str) {
+    let d = TestDaemon::start_with(json!({"workspaceRoots": ["/tmp"], "isolation": {"sandbox": sandbox}})).await;
+    let mut c = d.client().await;
+    for kind in ["agent", "terminal"] {
+        for cwd in [d.dir.path(), d.state.as_path()] {
+            let e = rpc_err(start(&mut c, kind, cwd).await);
+            assert_eq!(e.reason, ErrorReason::InvalidParams, "{kind} in {}: {e:?}", cwd.display());
+            assert!(e.message.contains("holds the Hive5 Core state directory"), "{}", e.message);
+        }
+    }
+    let ok = start(&mut c, "terminal", &d.workspace).await;
+    assert!(ok.is_ok() || sandbox != "none", "a normal project folder still works: {ok:?}");
+    if sandbox == "none" {
+        start(&mut c, "agent", &d.workspace).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn sessions_cannot_start_in_a_folder_that_holds_the_state_dir() {
+    refuses_folders_holding_the_state_dir("none").await;
+}
+
+#[tokio::test]
+async fn sandboxed_sessions_cannot_start_in_a_folder_that_holds_the_state_dir() {
+    refuses_folders_holding_the_state_dir("auto").await;
+}
