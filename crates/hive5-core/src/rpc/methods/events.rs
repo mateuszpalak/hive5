@@ -11,11 +11,14 @@ use crate::types::EventFilter;
 
 pub(super) const METHODS: &[&str] = &["events.subscribe", "events.unsubscribe"];
 
-pub(super) fn handle(d: &Daemon, conn: &Arc<ConnHandle>, method: &str, params: Value, id: &Value) -> RpcResult<Option<Value>> {
+pub(super) async fn handle(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, params: Value, id: &Value) -> RpcResult<Option<Value>> {
     match method {
         "events.subscribe" => {
             let f: EventFilter = parse(params)?;
-            d.bus.subscribe_conn(conn, id, f)?;
+            let (d, conn, id) = (d.clone(), conn.clone(), id.clone());
+            tokio::task::spawn_blocking(move || d.bus.subscribe_conn(&conn, &id, f))
+                .await
+                .map_err(|e| RpcError::internal(format!("events.subscribe failed: {e}")))??;
             Ok(None)
         }
         "events.unsubscribe" => unsubscribe(d, conn, params).map(Some),

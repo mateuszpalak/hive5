@@ -206,11 +206,15 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     let mut labels = Labels::new();
     labels.insert("hive.source".into(), "runner".into());
     let from = if runs.cursor > 0 && runs.cursor <= d.bus.head_seq() { Some(runs.cursor) } else { None };
-    let sub = d
-        .bus
-        .subscribe_internal(EventFilter { from_seq: from, labels: Some(labels.clone()), ..Default::default() })
-        .or_else(|_| d.bus.subscribe_internal(EventFilter { labels: Some(labels), ..Default::default() }));
-    let Ok((sub_id, mut bus_rx)) = sub else { return };
+    let bus_owner = d.clone();
+    let sub = tokio::task::spawn_blocking(move || {
+        bus_owner
+            .bus
+            .subscribe_internal(EventFilter { from_seq: from, labels: Some(labels.clone()), ..Default::default() })
+            .or_else(|_| bus_owner.bus.subscribe_internal(EventFilter { labels: Some(labels), ..Default::default() }))
+    })
+    .await;
+    let Ok(Ok((sub_id, mut bus_rx))) = sub else { return };
     let (start_tx, mut start_rx) = mpsc::unbounded_channel();
     let mut r = Runner {
         cfg: RunnerConfig::load(&d.paths),
