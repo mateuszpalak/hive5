@@ -677,7 +677,17 @@ privacy, D11). A runner job whose folder comes from a Claude Code transcript
 never reaches a session. The `cwd` and the extra paths are checked again before every agent
 process start (a respawn after an idle suspend or a restart included): if one no longer resolves
 to the same canonical folder (say it was swapped for a symlink) or fails a check above, the turn
-fails and no process starts (PLQ-753). Terminals start their process once, at `session.start`.
+fails and no process starts (PLQ-753). Writable paths are also confined again against the current
+`workspaceRoots`, and the config folders the agent gets bound (`claudeConfigDir` / `codexHome`,
+stored canonical at start also without a dropped uid, or the default `~/.claude`, `~/.claude.json`,
+`~/.config/claude`, `~/.codex`) must not resolve to the state directory, and an explicit one must
+still resolve to the stored folder. Under a bubblewrap that has `--bind-fd` (probed with `bwrap --help`;
+0.11.1 has it) the daemon opens every bound folder right after these checks with an `O_PATH`,
+`O_NOFOLLOW` walk from `/`, checks the opened handle, and binds the handle (`--bind-fd` /
+`--ro-bind-fd`, which bubblewrap closes after mounting), so a folder swapped between the check
+and the mount is never what the sandbox gets; an older bubblewrap binds by path. Daemon-owned
+binds inside the state directory (exchange dir, approval socket) keep their path binds. Seatbelt
+checks the resolved path in the kernel. Terminals start their process once, at `session.start`.
 
 ### 9.2 Environment (never inherit server secrets)
 

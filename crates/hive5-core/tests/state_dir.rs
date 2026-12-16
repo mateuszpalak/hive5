@@ -123,3 +123,31 @@ async fn a_cwd_swapped_for_a_link_outside_is_not_respawned() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn a_config_dir_swapped_for_a_link_to_the_state_dir_is_not_respawned() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let config = d.workspace.join("claude-config");
+    std::fs::create_dir_all(&config).unwrap();
+    let r = c
+        .call(
+            "session.start",
+            json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "a", "permissionMode": "full", "idleTimeoutSec": 1, "claudeConfigDir": config}}),
+        )
+        .await
+        .unwrap();
+    let sid = r["session"]["id"].as_str().unwrap().to_string();
+    wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    wait_event(&mut c, T, |e| is(e, "session.status", &sid) && e["data"]["lifecycle"] == "suspended").await;
+    let started = d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count();
+    std::fs::remove_dir(&config).unwrap();
+    std::os::unix::fs::symlink(&d.state, &config).unwrap();
+    if c.call("session.send", json!({"sessionId": sid, "text": "b"})).await.is_ok() {
+        let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+        assert_eq!(fin["data"]["status"], "failed", "{fin}");
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), started, "no agent process started with the swapped config folder");
+}

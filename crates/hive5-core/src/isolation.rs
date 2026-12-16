@@ -228,7 +228,124 @@ pub fn recheck_session_paths(roots: &[PathBuf], state: &Path, cwd: &Path, plan: 
         }
         refuse_state_path(extra, state, "extra path").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
     }
+    for writable in &plan.writable {
+        confine(roots, &writable.to_string_lossy()).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+    }
     Ok(())
+}
+
+pub fn recheck_binds(state: &Path, binds: &[PathBuf], pinned_exact: &[PathBuf]) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
+    let mut out = Vec::new();
+    for bind in binds {
+        if inside_state_at_all(bind, state) || !bind.exists() {
+            continue;
+        }
+        let canon = std::fs::canonicalize(bind).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("{}: {e}", bind.display())))?;
+        if pinned_exact.contains(bind) && canon != *bind {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::SpawnError,
+                format!(
+                    "The config folder {} changed since the session started (it no longer resolves to the same folder): start a new session",
+                    bind.display()
+                ),
+            ));
+        }
+        refuse_state_path(&canon, state, "config folder").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+        out.push((bind.clone(), canon));
+    }
+    Ok(out)
+}
+
+#[derive(Default)]
+pub struct Pinned {
+    #[cfg(target_os = "linux")]
+    entries: Vec<(PathBuf, std::os::fd::OwnedFd)>,
+}
+
+impl Pinned {
+    #[cfg(target_os = "linux")]
+    pub fn open(targets: &[(PathBuf, PathBuf)]) -> std::io::Result<Self> {
+        let mut entries: Vec<(PathBuf, std::os::fd::OwnedFd)> = Vec::new();
+        for (dest, target) in targets {
+            if entries.iter().any(|(d, _)| d == dest) {
+                continue;
+            }
+            entries.push((dest.clone(), pin_path(target)?));
+        }
+        Ok(Self { entries })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn open(_targets: &[(PathBuf, PathBuf)]) -> std::io::Result<Self> {
+        Ok(Self::default())
+    }
+
+    pub fn sources(&self) -> Vec<(PathBuf, i32)> {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            self.entries.iter().map(|(d, fd)| (d.clone(), fd.as_raw_fd())).collect()
+        }
+        #[cfg(not(target_os = "linux"))]
+        Vec::new()
+    }
+
+    pub fn keep_in_child(&self, cmd: &mut tokio::process::Command) {
+        #[cfg(target_os = "linux")]
+        if !self.entries.is_empty() {
+            keep_fds_in_child(cmd, self.sources().into_iter().map(|(_, fd)| fd).collect());
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = cmd;
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn pin_path(path: &Path) -> std::io::Result<std::os::fd::OwnedFd> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let mut names = Vec::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::RootDir => {}
+            std::path::Component::Normal(name) => names.push(name),
+            _ => return Err(std::io::Error::other(format!("{} is not a canonical path", path.display()))),
+        }
+    }
+    let mut fd = owned_fd(nix::fcntl::open("/", OFlag::O_PATH | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()).map_err(std::io::Error::from)?);
+    let count = names.len();
+    for (i, name) in names.into_iter().enumerate() {
+        let mut flags = OFlag::O_PATH | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+        if i + 1 < count {
+            flags |= OFlag::O_DIRECTORY;
+        }
+        fd = owned_fd(nix::fcntl::openat(Some(fd.as_raw_fd()), name, flags, Mode::empty()).map_err(std::io::Error::from)?);
+    }
+    let st = nix::sys::stat::fstat(fd.as_raw_fd()).map_err(std::io::Error::from)?;
+    if nix::sys::stat::SFlag::from_bits_truncate(st.st_mode & nix::sys::stat::SFlag::S_IFMT.bits()) == nix::sys::stat::SFlag::S_IFLNK {
+        return Err(std::io::Error::other(format!("{} is a symbolic link", path.display())));
+    }
+    let target = std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()))?;
+    if target != path {
+        return Err(std::io::Error::other(format!("{} moved while it was opened", path.display())));
+    }
+    Ok(fd)
+}
+
+#[cfg(target_os = "linux")]
+pub fn keep_fds_in_child(cmd: &mut tokio::process::Command, fds: Vec<std::os::fd::RawFd>) {
+    // SAFETY: fcntl is async-signal-safe; it only clears FD_CLOEXEC on descriptors this child inherited.
+    unsafe {
+        cmd.pre_exec(move || {
+            for fd in &fds {
+                if libc::fcntl(*fd, libc::F_SETFD, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
 }
 
 pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
@@ -262,6 +379,7 @@ pub struct Caps {
     pub seccomp: bool,
     pub seatbelt: Option<PathBuf>,
     pub sandbox_reason: Option<String>,
+    pub bwrap_bind_fd: bool,
 }
 
 impl Caps {
@@ -279,7 +397,17 @@ impl Caps {
         } else {
             Some("this operating system has no Hive5 sandbox".into())
         };
-        Self { root, bwrap: bwrap.ok(), bwrap_as: Default::default(), cgroup: Default::default(), seccomp: false, seatbelt: seatbelt.ok(), sandbox_reason }
+        let bwrap_bind_fd = bwrap.as_ref().is_ok_and(|b| bwrap_has_bind_fd(b));
+        Self {
+            root,
+            bwrap: bwrap.ok(),
+            bwrap_as: Default::default(),
+            cgroup: Default::default(),
+            seccomp: false,
+            seatbelt: seatbelt.ok(),
+            sandbox_reason,
+            bwrap_bind_fd,
+        }
     }
 
     pub fn bwrap_for(&self, uid: Option<u32>) -> Option<PathBuf> {
@@ -333,6 +461,15 @@ pub fn resolve_program(prog: &str, path_var: Option<&str>) -> Option<PathBuf> {
         return is_executable(&p).then_some(p);
     }
     which_in(path_var?, prog)
+}
+
+fn bwrap_has_bind_fd(bin: &Path) -> bool {
+    std::process::Command::new(bin)
+        .arg("--help")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("--bind-fd"))
 }
 
 fn probe_bwrap() -> Result<PathBuf, String> {
@@ -651,11 +788,37 @@ pub fn sandbox_argv(
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
 ) -> Vec<String> {
+    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, &[])
+}
+
+#[expect(clippy::too_many_arguments, reason = "the sandbox argv takes every input of one spawn")]
+pub fn sandbox_argv_pinned(
+    plan: &Plan,
+    cwd: &Path,
+    ro: &[PathBuf],
+    binds: &[PathBuf],
+    argv: &[String],
+    helpers: &crate::sandbox::Helpers,
+    env: &BTreeMap<String, String>,
+    pinned: &[(PathBuf, i32)],
+) -> Vec<String> {
     let ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
     let ro = ro.as_slice();
     match &plan.seatbelt {
         Some(bin) if plan.bwrap.is_none() => crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv),
-        _ => bwrap_argv(plan, cwd, ro, binds, argv, helpers),
+        _ => bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, pinned),
+    }
+}
+
+fn bind_args(a: &mut Vec<String>, writable: bool, dest: &Path, pinned: &[(PathBuf, i32)], used: &mut Vec<i32>) {
+    let d = dest.to_string_lossy().into_owned();
+    match pinned.iter().find(|(p, _)| p == dest) {
+        Some((_, fd)) if used.contains(fd) => {}
+        Some((_, fd)) => {
+            used.push(*fd);
+            a.extend([if writable { "--bind-fd" } else { "--ro-bind-fd" }.into(), fd.to_string(), d]);
+        }
+        None => a.extend([if writable { "--bind" } else { "--ro-bind" }.into(), d.clone(), d]),
     }
 }
 
@@ -719,7 +882,20 @@ pub fn seatbelt_spec(
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
+    bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, &[])
+}
+
+fn bwrap_argv_pinned(
+    plan: &Plan,
+    cwd: &Path,
+    ro: &[PathBuf],
+    binds: &[PathBuf],
+    argv: &[String],
+    helpers: &crate::sandbox::Helpers,
+    pinned: &[(PathBuf, i32)],
+) -> Vec<String> {
     use crate::sandbox::SANDBOX_EGRESS_SOCKET;
+    let mut used: Vec<i32> = Vec::new();
     let Some(bwrap) = &plan.bwrap else { return argv.to_vec() };
     let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
     let mut a: Vec<String> = Vec::new();
@@ -768,8 +944,7 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
     let mut seen: Vec<PathBuf> = Vec::new();
     for r in ro_dirs {
         if !r.starts_with("/usr") && r.exists() && !seen.contains(&r) {
-            let s = r.to_string_lossy().into_owned();
-            a.extend(["--ro-bind".into(), s.clone(), s]);
+            bind_args(&mut a, false, &r, pinned, &mut used);
             seen.push(r);
         }
     }
@@ -778,15 +953,14 @@ pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], ar
     all_binds.extend(plan.writable.iter());
     for b in all_binds {
         if b.exists() {
-            let s = b.to_string_lossy().into_owned();
-            a.extend(["--bind".into(), s.clone(), s]);
+            bind_args(&mut a, true, b, pinned, &mut used);
         }
     }
     if let Some((_, sock)) = &bridge {
         a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
     }
-    let c = cwd.to_string_lossy().into_owned();
-    a.extend(["--bind".into(), c.clone(), c.clone(), "--chdir".into(), c, "--".into()]);
+    bind_args(&mut a, true, cwd, pinned, &mut used);
+    a.extend(["--chdir".into(), cwd.to_string_lossy().into_owned(), "--".into()]);
     if let Some((exe, _)) = bridge {
         a.extend([
             exe,
@@ -1222,6 +1396,81 @@ mod tests {
         assert!(exposes_state(&home.path().join(".local"), &configured));
         assert!(exposes_state(elsewhere.path(), &configured), "the resolved location holds it too");
         assert!(!exposes_state(&home.path().join("project"), &configured));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_pinned_folder_stays_the_original_after_a_swap_and_links_are_refused() {
+        use std::os::unix::fs::MetadataExt;
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let dir = root.join("proj");
+        let other = root.join("other");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(dir.join("orig"), "x").unwrap();
+        let ino = std::fs::metadata(&dir).unwrap().ino();
+        let pinned = Pinned::open(&[(dir.clone(), dir.clone())]).unwrap();
+        std::fs::rename(&dir, root.join("proj.old")).unwrap();
+        std::os::unix::fs::symlink(&other, &dir).unwrap();
+        let (_, fd) = pinned.sources()[0].clone();
+        assert_eq!(std::fs::metadata(format!("/proc/self/fd/{fd}")).unwrap().ino(), ino, "the pinned handle is the original folder");
+        assert!(Pinned::open(&[(dir.clone(), dir.clone())]).is_err(), "a link at open time is refused");
+        assert!(pin_path(&root.join("proj/../other")).is_err(), "only canonical paths are pinned");
+        let caps = Caps::probe();
+        let Some(bwrap) = caps.bwrap.filter(|_| caps.bwrap_bind_fd) else { return };
+        let mut cmd = tokio::process::Command::new(bwrap);
+        cmd.args([
+            "--die-with-parent",
+            "--unshare-all",
+            "--ro-bind",
+            "/",
+            "/",
+            "--dev",
+            "/dev",
+            "--proc",
+            "/proc",
+            "--bind-fd",
+            &fd.to_string(),
+            "/mnt",
+            "ls",
+            "/mnt",
+        ]);
+        pinned.keep_in_child(&mut cmd);
+        let out = cmd.output().await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "orig", "bwrap binds the original folder: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    #[test]
+    fn pinned_folders_are_bound_by_descriptor() {
+        let p = Plan { bwrap: Some(PathBuf::from("/usr/bin/bwrap")), writable: vec![PathBuf::from("/data/w")], ..Default::default() };
+        let pinned = vec![(PathBuf::from("/data/cwd"), 9), (PathBuf::from("/data/w"), 10)];
+        let a = sandbox_argv_pinned(&p, Path::new("/data/cwd"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new(), &pinned);
+        let joined = a.join(" ");
+        assert!(joined.contains("--bind-fd 9 /data/cwd --chdir /data/cwd"), "{joined}");
+        assert!(!joined.contains("--bind /data/cwd"), "{joined}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_folders_and_writable_paths_are_checked_before_a_spawn() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let state = root.join("state");
+        let config = root.join("claude-config");
+        let ws = root.join("ws");
+        for d in [&state, &config, &ws] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        assert_eq!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config)).unwrap().len(), 1);
+        std::fs::remove_dir(&config).unwrap();
+        std::os::unix::fs::symlink(&state, &config).unwrap();
+        assert!(recheck_binds(&state, std::slice::from_ref(&config), std::slice::from_ref(&config)).is_err(), "a swapped config folder is refused");
+        assert!(recheck_binds(&state, std::slice::from_ref(&config), &[]).is_err(), "a default config link into the state dir is refused");
+        let plan = Plan { writable: vec![root.join("ws")], ..Default::default() };
+        let shrunk = vec![ws.join("only-this")];
+        std::fs::create_dir_all(&shrunk[0]).unwrap();
+        assert!(recheck_session_paths(&shrunk, &state, &shrunk[0], &plan).is_err(), "a writable path outside the current roots is refused");
     }
 
     #[cfg(unix)]
