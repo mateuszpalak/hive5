@@ -76,6 +76,7 @@ impl Daemon {
             keychain: false,
             file_binds: Vec::new(),
             private_tmp: None,
+            permission_socket: None,
         }
     }
 

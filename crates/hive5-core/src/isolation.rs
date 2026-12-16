@@ -998,18 +998,66 @@ fn bwrap_user_mounts(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf],
     entries
 }
 
-fn is_socket(path: &Path) -> bool {
+pub fn seatbelt_config_binds(checked: Vec<(PathBuf, PathBuf)>, explicit: &[PathBuf]) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
+    let mut out = Vec::new();
+    for (dest, canon) in checked {
+        let link = std::fs::symlink_metadata(&dest).is_ok_and(|m| m.file_type().is_symlink());
+        let in_place = match (dest.parent(), dest.file_name()) {
+            (Some(parent), Some(name)) => crate::seatbelt::canonical(parent).join(name) == canon,
+            _ => false,
+        };
+        if !link && in_place {
+            out.push((dest, canon));
+        } else if explicit.contains(&dest) {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::SpawnError,
+                format!(
+                    "The config folder {} is a link (or lies behind one), which Seatbelt would follow: point the configuration at the real folder",
+                    dest.display()
+                ),
+            ));
+        } else {
+            tracing::warn!(path = %dest.display(), "a default config entry that is a link is not made writable under Seatbelt");
+        }
+    }
+    Ok(out)
+}
+
+pub fn remove_tree_forcefully(root: &Path) -> std::io::Result<()> {
+    unlock_tree(root);
+    std::fs::remove_dir_all(root)
+}
+
+fn unlock_tree(path: &Path) {
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return };
+    clear_flags(path);
+    if !meta.is_dir() {
+        return;
+    }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::FileTypeExt;
-        std::fs::metadata(path).is_ok_and(|m| m.file_type().is_socket())
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(meta.permissions().mode() | 0o700)) {
+            tracing::warn!(path = %path.display(), error = %e, "cannot reopen a session folder for removal");
+        }
     }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        false
+    for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+        unlock_tree(&entry.path());
     }
 }
+
+#[cfg(target_os = "macos")]
+fn clear_flags(path: &Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };
+    // SAFETY: c_path is NUL-terminated and lchflags does not keep the pointer.
+    if unsafe { libc::lchflags(c_path.as_ptr(), 0) } != 0 {
+        tracing::warn!(path = %path.display(), error = %std::io::Error::last_os_error(), "cannot clear the file flags of a session file");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn clear_flags(_path: &Path) {}
 
 pub fn seatbelt_spec(
     plan: &Plan,
@@ -1049,18 +1097,17 @@ pub fn seatbelt_spec(
     let mut writable = Vec::new();
     let mut files = Vec::new();
     let mut sockets = Vec::new();
+    for sock in helpers.permission_socket.iter().chain(helpers.egress_socket.iter()) {
+        push(&mut sockets, canonical(sock));
+    }
     for w in binds.iter().chain(plan.writable.iter()).chain(std::iter::once(&cwd.to_path_buf())) {
-        if is_socket(w) {
-            push(&mut sockets, canonical(w));
+        if helpers.permission_socket.as_ref() == Some(w) || helpers.egress_socket.as_ref() == Some(w) {
             continue;
         }
         push(&mut writable, canonical(w));
         if w.is_file() || (!w.exists() && helpers.file_binds.contains(w)) {
             push(&mut files, canonical(w));
         }
-    }
-    if let Some(sock) = &helpers.egress_socket {
-        push(&mut sockets, canonical(sock));
     }
     let mut socket_dirs = Vec::new();
     if let Some(tmp) = &helpers.private_tmp {
@@ -2137,18 +2184,57 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_bound_socket_is_connectable_only_as_itself() {
+    fn only_the_daemon_named_sockets_are_connectable() {
         let dir = tempfile::tempdir().unwrap();
         let root = crate::seatbelt::canonical(dir.path());
         let sock = root.join("permission.sock");
         let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let agent_socket = root.join("agent.sock");
+        let _other = std::os::unix::net::UnixListener::bind(&agent_socket).unwrap();
+        let config = root.join("config-claude");
+        std::os::unix::fs::symlink(&agent_socket, &config).unwrap();
         let hooks = root.join("hooks");
         std::fs::create_dir_all(&hooks).unwrap();
         let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
-        let spec = seatbelt_spec(&plan, &root, &[], &[hooks.clone(), sock.clone()], &[], &Default::default(), &BTreeMap::new());
-        assert_eq!(spec.sockets, vec![sock.clone()]);
+        let helpers = crate::sandbox::Helpers { permission_socket: Some(sock.clone()), ..Default::default() };
+        let spec = seatbelt_spec(&plan, &root, &[], &[hooks.clone(), sock.clone(), config], &[], &helpers, &BTreeMap::new());
+        assert_eq!(spec.sockets, vec![sock.clone()], "a socket reached through a bind the agent controls is never connectable");
         assert!(!spec.writable.contains(&sock) && spec.writable.contains(&hooks));
         assert!(spec.socket_dirs.is_empty(), "no socket folder without a private temp folder");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_locked_down_session_folder_is_still_removed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("t/abc");
+        let locked = tmp.join("locked/deeper");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::write(locked.join("f"), "x").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        std::fs::set_permissions(tmp.join("locked"), std::fs::Permissions::from_mode(0o500)).unwrap();
+        remove_tree_forcefully(&tmp).unwrap();
+        assert!(!tmp.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_binds_that_are_links_are_not_given_to_seatbelt() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = crate::seatbelt::canonical(dir.path());
+        let ssh = home.join(".ssh");
+        let real = home.join(".claude");
+        std::fs::create_dir_all(&ssh).unwrap();
+        std::fs::create_dir_all(&real).unwrap();
+        let linked = home.join(".config-claude");
+        std::os::unix::fs::symlink(&ssh, &linked).unwrap();
+        let missing = home.join(".claude.json");
+        let checked = vec![(real.clone(), real.clone()), (linked.clone(), ssh), (missing.clone(), missing.clone())];
+        let kept = seatbelt_config_binds(checked.clone(), &[]).unwrap();
+        assert_eq!(kept, vec![(real.clone(), real), (missing.clone(), missing)], "a default entry that is a link is dropped");
+        let e = seatbelt_config_binds(checked, std::slice::from_ref(&linked)).unwrap_err();
+        assert!(e.message.contains("is a link"), "{}", e.message);
     }
 
     #[test]
