@@ -272,8 +272,10 @@ impl Logins {
         }
         self.cancel_all();
         let program = d.cfg.claude_program();
-        let bin = isolation::resolve_program(&program, d.daemon_env.get("PATH").map(String::as_str))
-            .ok_or_else(|| LoginError::new(Code::Unavailable, "Claude Code CLI (claude) not found on this device: install it first"))?;
+        let bin = d.host_program(&program).map_err(|e| match e {
+            isolation::HostProgram::NotFound => LoginError::new(Code::Unavailable, "Claude Code CLI (claude) not found on this device: install it first"),
+            isolation::HostProgram::Refused(m) => LoginError::new(Code::Unavailable, m),
+        })?;
         let dir = d.paths.state.join("login").join(uuid());
         let pending = spawn(d, &bin, &dir, login_id).inspect_err(|_| {
             let _ = std::fs::remove_dir_all(&dir);

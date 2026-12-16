@@ -46,10 +46,10 @@ impl Runner {
                                 json!({"t": "local.attach.result", "attachId": attach_id, "error": "This server does not relay Rex sessions", "reason": "invalid_params"}),
                             );
                         }
-                        let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref());
+                        let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref()).untrusted(d.untrusted_bin_roots());
                         crate::workspace::rex::attach_live(&d.rex, &d.herdr_live, &env, &session_id, req, LIVE_OWNER).await
                     } else if orca {
-                        let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
+                        let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref()).untrusted(d.untrusted_bin_roots());
                         crate::workspace::orca_live::attach(&d.herdr_live, &d.orca, &env, &session_id, req.mode, LIVE_OWNER).await
                     } else {
                         let env = crate::herdr::HerdrEnv::from_process();

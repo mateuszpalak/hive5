@@ -176,6 +176,9 @@ fn check_path(raw: &str, write: bool, env: &Env) -> Result<PathBuf, &'static str
     if write && !inside_roots(env.roots, &canon) {
         return Err("outside the directories Hive5 Core may give write access to");
     }
+    if write && env.home.is_some_and(|h| crate::isolation::protected_program_dirs(h).iter().any(|p| canon.starts_with(p))) {
+        return Err("lies in a program folder that sessions keep read-only (D125)");
+    }
     Ok(canon)
 }
 
@@ -269,6 +272,20 @@ mod tests {
         ] {
             assert!(skipped.contains(why), "{why} in {skipped}");
         }
+    }
+
+    #[test]
+    fn program_folders_are_never_offered_for_writing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = std::fs::canonicalize(tmp.path()).unwrap();
+        let bin = home.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let c = caps(true, true);
+        let roots = vec![home.clone()];
+        let state = home.join("state");
+        let env = Env { configured: Some(SandboxMode::Bwrap), caps: &c, home: Some(&home), roots: &roots, state: &state, codex: false };
+        assert_eq!(check_path("~/.local/bin", true, &env), Err("lies in a program folder that sessions keep read-only (D125)"));
+        assert_eq!(check_path("~/.local/bin", false, &env), Ok(bin), "reading stays allowed");
     }
 
     #[test]

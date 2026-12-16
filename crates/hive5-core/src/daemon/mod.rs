@@ -144,6 +144,28 @@ impl Daemon {
         *self.shutdown_tx.borrow()
     }
 
+    pub fn host_home(&self) -> Option<PathBuf> {
+        isolation::host_home_from(self.daemon_env.get("HOME").map(String::as_str))
+    }
+
+    pub fn untrusted_bin_roots(&self) -> isolation::BinRoots {
+        let home = self.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+        let mut extra: Vec<PathBuf> = self.daemon_env.get("TMPDIR").filter(|t| !t.is_empty()).map(PathBuf::from).into_iter().collect();
+        extra.extend(self.cfg.isolation.run_as.config_roots.iter().cloned());
+        extra.extend(crate::permission::short_dirs(self));
+        for s in self.all_sessions() {
+            let spec = s.lock().private.agent_spec.clone();
+            extra.extend(spec.into_iter().flat_map(|a| [a.claude_config_dir, a.codex_home]).flatten().map(PathBuf::from));
+        }
+        let mut roots = isolation::untrusted_bin_roots(home.as_deref(), &self.workspace_roots(), Some(&self.paths.state), &extra);
+        roots.protected = self.host_home().map(|h| isolation::protected_program_dirs(&h)).unwrap_or_default();
+        roots
+    }
+
+    pub fn host_program(&self, program: &str) -> Result<PathBuf, isolation::HostProgram> {
+        isolation::resolve_host_program(program, self.daemon_env.get("PATH").map(String::as_str), &self.untrusted_bin_roots())
+    }
+
     pub fn workspace_roots(&self) -> Vec<PathBuf> {
         let mut roots = self.cfg.workspace_roots.clone();
         if roots.is_empty() {

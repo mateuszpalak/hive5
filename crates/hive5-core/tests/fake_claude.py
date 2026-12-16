@@ -127,7 +127,9 @@ TURNS = load_turns()
 
 _settings = arg("--settings")
 HOOKS = {}
-if _settings:
+if _settings and _settings.lstrip().startswith("{"):
+    HOOKS = json.loads(_settings).get("hooks", {})
+elif _settings:
     with open(_settings) as f:
         HOOKS = json.load(f).get("hooks", {})
 

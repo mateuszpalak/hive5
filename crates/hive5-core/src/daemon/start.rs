@@ -43,12 +43,14 @@ impl Daemon {
         let roots = self.workspace_roots();
         let cwd = isolation::confine(&roots, &p.cwd)?;
         isolation::refuse_state_path(&cwd, &self.paths.state, "working directory")?;
+        isolation::refuse_protected_path(&cwd, self.host_home().as_deref(), "working directory")?;
         if let Some(env) = &p.env {
             isolation::validate_request_env(env)?;
         }
         let id = format!("s_{}", uuid::Uuid::new_v4());
         let dir = self.paths.session_dir(&id);
         let plan = self.start_plan(&p, kind, &roots)?;
+        isolation::refuse_unprotected_codex(&plan, &cwd, self.host_home().as_deref())?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
         let ts = now_iso();
@@ -132,6 +134,9 @@ impl Daemon {
         isolation::require_dropped_uid(&self.caps, &plan, kind)?;
         for extra in plan.readable.iter().chain(plan.writable.iter()) {
             isolation::refuse_state_path(extra, &self.paths.state, "extra path")?;
+        }
+        for writable in &plan.writable {
+            isolation::refuse_protected_path(writable, self.host_home().as_deref(), "writable path")?;
         }
         isolation::check_mcp_origins(&plan, p.agent.as_ref().and_then(|a| a.mcp_servers.as_ref()))?;
         Ok(plan)

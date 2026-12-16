@@ -391,6 +391,48 @@ claude -p --verbose
 
 - The executable is `config.claudePath` or `claude` on the session's PATH; missing →
   `-32005 claude_not_found` (message: "Claude Code CLI (claude) not found: install it").
+- Host-run CLIs found on PATH (`claude` and `codex` for sessions, logins, status checks and the
+  judge; `rex` and `orca` unless their path is configured) are run only when every hop of the
+  path, links followed one at a time (`~/.local/bin/claude` → `~/.local/share/claude/versions/<v>`),
+  stays outside the folders agent sessions can write: `~/.claude`, `~/.claude.json`,
+  `~/.config/claude`, `~/.codex`, `/tmp`, `/var/tmp`, `TMPDIR`, the workspace roots (a daemon
+  without `workspaceRoots` treats the whole `HOME` as one), `runAs.configRoots`, every session's
+  explicit `claudeConfigDir` / `codexHome` and the state dir. The user's program folders
+  `~/.local/bin`, `~/.local/share` and `~/bin` are exempt from a workspace root around them,
+  because every sandbox keeps them read-only (D125, below), so the native installer's
+  `~/.local/bin/claude` → `~/.local/share/claude/versions/<v>` is accepted with the default
+  configuration; a link out of them is still followed and checked.
+- **Program folders stay read-only (D125).** When `~/.local/bin`, `~/.local/share` or `~/bin`
+  lies inside a writable bind (for example a cwd of `HOME`), bubblewrap binds the folders between
+  the writable bind and the program folder onto themselves (a mount point cannot be renamed away)
+  and then mounts the program folder read-only, after the cwd and writable binds; Seatbelt adds
+  `(deny file-write* …)` for the program folders (subpath) and the folders in between (literal)
+  after its allow rules, and the later rule wins. A cwd or writable path that is or lies inside
+  a program folder is refused at session start, on load and before every respawn, so the
+  protection cannot be undone. Under bubblewrap a missing program folder inside a writable bind
+  is created (`0755`, walked without following links) and then mounted read-only; a program folder
+  that is a link inside a writable bind refuses the bubblewrap session (start it in a project
+  folder or make the program folder a real folder), and Seatbelt denies the link entry itself as
+  well as its target. Codex running in its own macOS sandbox (`codexOwnSandbox`) is refused when its
+  cwd or a writable path holds a program folder, and the runner skips a program folder in the
+  device's write paths with the usual notice. Sessions without a sandbox are not covered: such an
+  agent already has the user's full rights. By design a session whose cwd is `HOME` can no longer
+  write tool data under `~/.local/share` (uv, pipx, pnpm, mise installs). Version-manager shims
+  (`mise`, `asdf`, `rtx`, any path with a `shims` folder) are not trusted for host runs unless
+  configured explicitly, because their configuration lives in session-writable folders. Every entry on the way belongs to the
+  daemon's user or root, and no folder on the way is world writable unless it is sticky (and the
+  next entry belongs to the user or root); group bits are not checked (an agent without run-as
+  already has the user's uid, a run-as agent has no supplementary groups). Relative PATH entries
+  are skipped, a refused copy is skipped for the next one on PATH, and the path that passed (the
+  link, not its target) is what runs, so launchers that dispatch on `argv[0]` keep working
+  (PLQ-761). The refusal names the setting to use instead: an explicitly configured path
+  (`claudePath`, `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's
+  choice and is used as given; that is also the only way to use the old `~/.claude/local` install.
+- The judge runs the host `claude` with `--setting-sources project` in its own empty folder and
+  `--settings '{"disableAllHooks":true}'`, so the agent-writable `~/.claude/settings.json` (hooks,
+  `apiKeyHelper`, `statusLine`) is never loaded on the host. `claude auth status` and
+  `claude auth login` take no settings flags; `auth status` was checked to report an
+  `apiKeyHelper` without running it (claude 2.1.346).
 - Long system prompts (> 64 KiB) are passed through a file (`--append-system-prompt-file` /
   `--system-prompt-file`, mode 0600 in the session dir).
 - Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only

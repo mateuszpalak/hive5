@@ -16,6 +16,8 @@ pub struct Spec {
     pub read_only: Vec<PathBuf>,
     pub writable: Vec<PathBuf>,
     pub files: Vec<PathBuf>,
+    pub protected: Vec<PathBuf>,
+    pub protected_nodes: Vec<PathBuf>,
     pub sockets: Vec<PathBuf>,
     pub socket_dirs: Vec<PathBuf>,
     pub network: Network,
@@ -84,6 +86,8 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
         read_only: vec![PathBuf::from("/usr/bin")],
         writable: vec![tmp.clone(), tmp.join(".hive5-core-probe.json")],
         files: vec![tmp.join(".hive5-core-probe.json")],
+        protected: vec![tmp.join(".hive5-core-probe-keep")],
+        protected_nodes: vec![tmp.join(".hive5-core-probe-node")],
         sockets: vec![tmp.join(".hive5-core-probe.sock")],
         socket_dirs: vec![tmp.join(".hive5-core-probe")],
         network: Network::Direct,
@@ -160,6 +164,8 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
     let write: Vec<String> = spec.writable.iter().enumerate().map(|(i, p)| filter("subpath", "WRITE", i, p)).collect();
     let socket_dirs: Vec<String> = spec.socket_dirs.iter().enumerate().map(|(i, p)| filter("subpath", "SOCKDIR", i, p)).collect();
     let sockets: Vec<String> = spec.sockets.iter().enumerate().map(|(i, p)| filter("literal", "SOCK", i, p)).collect();
+    let protected: Vec<String> = spec.protected.iter().enumerate().map(|(i, p)| filter("subpath", "KEEP", i, p)).collect();
+    let protected_nodes: Vec<String> = spec.protected_nodes.iter().enumerate().map(|(i, p)| filter("literal", "KEEPNODE", i, p)).collect();
     let keychain = spec
         .keychain_home
         .as_ref()
@@ -220,6 +226,11 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         line(&format!("(allow file-read* file-write* {k})"));
         line("(allow file-read* (literal (param \"SECURITY_PLIST\")))");
     }
+    if !protected.is_empty() || !protected_nodes.is_empty() {
+        line("; the user's program folders stay read-only even inside a writable folder (D125); later rules win");
+        let all: Vec<String> = protected.iter().chain(protected_nodes.iter()).cloned().collect();
+        line(&format!("(deny file-write* {})", all.join(" ")));
+    }
 
     line("; network: unix sockets only the session's own ones (never the user's tmux, ssh-agent or docker sockets)");
     if !sockets.is_empty() {
@@ -258,12 +269,32 @@ mod tests {
             read_only: vec!["/Users/me/.local/bin".into()],
             writable: vec!["/Users/me/src/repo".into(), "/Users/me/.claude.json".into(), "/Users/me/.codex".into()],
             files: vec!["/Users/me/.claude.json".into()],
+            protected: vec![],
+            protected_nodes: vec![],
             sockets: vec!["/private/var/folders/ab/T/hive5-core-501/abc.sock".into()],
             socket_dirs: vec!["/state/srun/s_1/tmp".into()],
             network: Network::Proxy(Some(52011)),
             mcp_ports: vec![],
             keychain_home: Some("/Users/me".into()),
         }
+    }
+
+    #[test]
+    fn program_folders_are_denied_after_the_write_allows() {
+        let s = Spec {
+            writable: vec!["/Users/me".into()],
+            protected: vec!["/Users/me/.local/bin".into(), "/Users/me/bin".into()],
+            protected_nodes: vec!["/Users/me/.local".into()],
+            ..spec()
+        };
+        let (p, params) = profile(&s);
+        let allow = p.find("(allow file-write*").unwrap();
+        let deny = p.find("(deny file-write* (subpath (param \"KEEP_0\")) (subpath (param \"KEEP_1\")) (literal (param \"KEEPNODE_0\")))").expect(&p);
+        assert!(deny > allow, "the deny comes after the allow, so it wins: {p}");
+        assert!(deny > p.find("SECURITY_PLIST").unwrap_or(0));
+        assert_eq!(param(&params, "KEEP_0"), "/Users/me/.local/bin");
+        assert_eq!(param(&params, "KEEPNODE_0"), "/Users/me/.local");
+        assert!(!profile(&spec()).0.contains("(deny file-write*"), "no rule without protected folders");
     }
 
     fn param<'a>(params: &'a [(String, String)], k: &str) -> &'a str {
