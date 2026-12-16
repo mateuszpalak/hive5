@@ -19,12 +19,11 @@ pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
     session_socket_path(d, s, "permission.sock", "sock")
 }
 
-pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str) -> PathBuf {
-    let p = d.exchange_dir(s).join(file);
-    if p.as_os_str().len() <= MAX_SOCKET_PATH {
-        return p;
-    }
-    let short = format!("{}.{short_ext}", s.id.trim_start_matches("s_").chars().filter(|c| *c != '-').take(12).collect::<String>());
+pub fn short_name(session_id: &str) -> String {
+    session_id.trim_start_matches("s_").chars().filter(|c| *c != '-').take(12).collect()
+}
+
+pub fn short_dirs(d: &Daemon) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = vec![d.paths.short_sockets()];
     if let Some(parent) = d.paths.socket.parent() {
         dirs.push(parent.join("p"));
@@ -34,7 +33,36 @@ pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str)
     }
     #[cfg(unix)]
     dirs.push(PathBuf::from(format!("/tmp/hive5-core-{}", nix::unistd::geteuid().as_raw())));
-    dirs.into_iter()
+    dirs
+}
+
+pub const MAX_TMP_SOCKET_NAME: usize = 40;
+
+pub fn short_tmp_dirs(d: &Daemon, session_id: &str) -> Vec<PathBuf> {
+    short_dirs(d).into_iter().map(|dir| dir.join("t").join(short_name(session_id))).collect()
+}
+
+pub fn holds_sockets(dir: &Path) -> bool {
+    dir.as_os_str().len() + 1 + MAX_TMP_SOCKET_NAME <= MAX_SOCKET_PATH
+}
+
+pub fn short_private_tmp(d: &Daemon, session_id: &str) -> Option<PathBuf> {
+    short_tmp_dirs(d, session_id).into_iter().filter(|t| holds_sockets(t)).find(|t| {
+        let parent = t.parent().map(Path::to_path_buf).unwrap_or_default();
+        parent.parent().is_some_and(|root| crate::store::ensure_owned_private_dir(root).is_ok())
+            && crate::store::ensure_owned_private_dir(&parent).is_ok()
+            && crate::store::ensure_owned_private_dir(t).is_ok()
+    })
+}
+
+pub fn session_socket_path(d: &Daemon, s: &Session, file: &str, short_ext: &str) -> PathBuf {
+    let p = d.exchange_dir(s).join(file);
+    if p.as_os_str().len() <= MAX_SOCKET_PATH {
+        return p;
+    }
+    let short = format!("{}.{short_ext}", short_name(&s.id));
+    short_dirs(d)
+        .into_iter()
         .filter(|dir| dir.join(&short).as_os_str().len() <= MAX_SOCKET_PATH)
         .find(|dir| crate::store::ensure_owned_private_dir(dir).is_ok())
         .map(|dir| dir.join(&short))
@@ -232,6 +260,17 @@ pub async fn run_mcp_stdio(socket: PathBuf) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_private_temp_folder_leaves_room_for_socket_names() {
+        let id = "s_0f3c2a9e-1b2c-4d5e-8f90-123456789abc";
+        let long = Path::new("/Users/someone/Library/Application Support/hive5-core/srun").join(id).join("tmp");
+        assert!(!holds_sockets(&long), "{} bytes", long.as_os_str().len());
+        let short = Path::new("/tmp/hive5-core-501/t").join(short_name(id));
+        assert!(holds_sockets(&short));
+        assert_eq!(short_name(id), "0f3c2a9e1b2c");
+        assert!(short.join("x".repeat(MAX_TMP_SOCKET_NAME)).as_os_str().len() <= MAX_SOCKET_PATH);
+    }
 
     #[tokio::test]
     async fn mcp_handshake_and_unreachable_daemon_denies() {

@@ -174,7 +174,7 @@ pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>
 }
 
 pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
-    let (argv, env, cwd, cols, rows, scrollback, plan) = {
+    let (argv, mut env, cwd, cols, rows, scrollback, plan) = {
         let st = s.lock();
         let ti = st.info.terminal.clone().ok_or_else(|| RpcError::internal("missing terminal data"))?;
         let sb = st.private.terminal_spec.as_ref().and_then(|t| t.scrollback).unwrap_or(DEFAULT_SCROLLBACK).min(100_000);
@@ -184,7 +184,8 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
         .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Program {} not found", argv[0])))?;
     let mut full = argv;
     full[0] = program.to_string_lossy().into_owned();
-    let helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
+    let mut helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
+    d.seatbelt_private_tmp(s, &plan, &mut env, &mut helpers)?;
     let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], &[], &full, &helpers, &env);
     let cg = d.caps.cgroup.prepare(plan.cgroup.as_ref(), &s.id, full, &env)?;
     let full = cg.argv;

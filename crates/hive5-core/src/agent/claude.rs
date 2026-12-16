@@ -269,6 +269,7 @@ impl Actor<Claude> {
         let binds = config_binds(&spec, &env);
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
         helpers.keychain = true;
+        helpers.permission_socket = Some(self.drv.permission_socket.clone());
         if spec.claude_config_dir.is_none() {
             helpers.file_binds = env.get("HOME").map(|h| PathBuf::from(h).join(".claude.json")).into_iter().collect();
         }
