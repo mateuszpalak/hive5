@@ -143,7 +143,16 @@ pub(super) async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -
     }
     let _ = std::fs::remove_dir_all(wt);
     let git = crate::review_git::Repo::open(repo).await.map_err(anyhow::Error::msg)?;
-    git.git(&["worktree", "add", "--detach", &wt.to_string_lossy(), "HEAD"]).await.map_err(anyhow::Error::msg)?;
+    let head = git.git(&["rev-parse", "--verify", "HEAD^{commit}"]).await.map_err(anyhow::Error::msg)?;
+    git.git(&["worktree", "add", "--no-checkout", "--detach", &wt.to_string_lossy(), &head]).await.map_err(anyhow::Error::msg)?;
+    let checked_out = match crate::review_git::Repo::open(wt).await {
+        Ok(tree) => tree.check_out_detached(&head).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = checked_out {
+        remove_worktree(repo, wt).await;
+        anyhow::bail!(e);
+    }
     Ok(())
 }
 
@@ -230,6 +239,12 @@ mod tests {
         })
         .await;
         assert!(!per_worktree, "a filter from config.worktree did not run");
+        let conditional = smudge_marker_after_worktree_add(|repo, cmd| {
+            std::fs::write(repo.join(".git").join("wt.cfg"), format!("[filter \"evil\"]\n\tsmudge = {cmd}\n")).unwrap();
+            git(repo, &["config", "includeIf.gitdir:**/worktrees/**.path", "wt.cfg"]);
+        })
+        .await;
+        assert!(!conditional, "a filter included only for worktree git dirs did not run");
     }
 
     #[tokio::test]

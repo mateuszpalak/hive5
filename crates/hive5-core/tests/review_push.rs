@@ -77,3 +77,33 @@ async fn a_review_push_goes_only_to_the_server_given_github_repository() {
     assert!(e.message.contains("not a GitHub repository"), "{}", e.message);
     assert!(!marker.exists());
 }
+
+#[tokio::test]
+async fn a_snapshot_runs_the_persons_global_filters_but_never_the_repositorys() {
+    let mut d = TestDaemon::start().await;
+    let good = d.path("global-filter-ran");
+    let evil = d.path("repo-filter-ran");
+    let global = d.path("person.gitconfig");
+    std::fs::write(&global, format!("[filter \"lfs\"]\n\tclean = touch '{}'; cat\n", good.display())).unwrap();
+    d.crash();
+    d.extra_env.push(("GIT_CONFIG_GLOBAL".into(), global.to_string_lossy().into_owned()));
+    d.spawn().await;
+
+    let repo = d.workspace.join("assets");
+    std::fs::create_dir_all(&repo).unwrap();
+    sh(&repo, &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join(".gitattributes"), "*.bin filter=lfs\n*.txt filter=evil\n").unwrap();
+    std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-q", "-m", "init"]);
+    sh(&repo, &["config", "filter.evil.clean", &format!("touch '{}'; cat", evil.display())]);
+    sh(&repo, &["config", "filter.lfs.clean", &format!("touch '{}'; cat", evil.display())]);
+    std::fs::write(repo.join("big.bin"), "binary\n").unwrap();
+    std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+
+    let mut c = d.client().await;
+    let r = c.call("review.git", json!({"cwd": repo.to_string_lossy(), "op": "snapshot"})).await.unwrap();
+    assert!(r["tree"].as_str().is_some_and(|t| t.len() == 40), "{r}");
+    assert!(good.exists(), "the person's global filter (git-lfs) still runs");
+    assert!(!evil.exists(), "no filter of the repository's own configuration runs");
+}
