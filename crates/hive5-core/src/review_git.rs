@@ -199,6 +199,10 @@ fn check_path(p: &str) -> Result<(), String> {
     }
 }
 
+fn literal_pathspec(path: &str) -> String {
+    format!(":(literal){path}")
+}
+
 const ECHOED_CONTENT: [&str; 2] = ["bad shallow line", "invalid shallow line"];
 
 fn without_echoed_content(s: &str) -> String {
@@ -504,8 +508,9 @@ impl Repo {
         iso.run(&["read-tree", &head], &index).await?;
         iso.run(&["add", "-A", "--", "."], &index).await?;
         if !hidden.is_empty() {
+            let literal: Vec<String> = hidden.iter().map(|p| literal_pathspec(p)).collect();
             let mut args = vec!["reset", "-q", head.as_str(), "--"];
-            args.extend(hidden.iter().map(String::as_str));
+            args.extend(literal.iter().map(String::as_str));
             let _ = iso.run(&args, &index).await;
         }
         let tree = iso.run(&["write-tree"], &index).await?;
@@ -591,10 +596,12 @@ impl Repo {
         for p in paths {
             let mut args: Vec<&str> = SAFE_DIFF.to_vec();
             args.extend(["-U3", from, to, "--"]);
-            if let Some(o) = &p.old_path {
+            let old = p.old_path.as_deref().map(literal_pathspec);
+            let new = literal_pathspec(&p.path);
+            if let Some(o) = &old {
                 args.push(o);
             }
-            args.push(&p.path);
+            args.push(&new);
             let raw = self.capped(&args, &[], MAX_FILE_PATCH_BYTES, GIT_TIMEOUT).await.unwrap_or(Some(String::new()));
             let patch = raw.filter(|s| s.len() <= MAX_FILE_PATCH_BYTES).filter(|s| serde_json::to_string(s).map_or(0, |j| j.len()) <= 2 * MAX_FILE_PATCH_BYTES);
             let size = patch.as_ref().map_or(0, |s| serde_json::to_string(s).map_or(0, |j| j.len())) + p.path.len() + 32;
@@ -929,6 +936,37 @@ mod tests {
         assert!(page.len() < paths.len(), "a page stops before {MAX_PAGE_BYTES} bytes");
         let carried: usize = page.iter().map(|x| x.patch.as_ref().map_or(0, String::len)).sum();
         assert!(carried <= MAX_PAGE_BYTES);
+    }
+
+    #[tokio::test]
+    async fn review_paths_are_literal_not_globs() {
+        let dir = repo();
+        let p = dir.path();
+        let base = sh(p, &["rev-parse", "HEAD"]);
+        std::fs::write(p.join("ab.ts"), "glob twin\n").unwrap();
+        std::fs::write(p.join("a[b].ts"), "literal\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        let v1 = execute(p, ReviewOp::Commit { tree, parent: base.clone(), message: "v1".into(), r#ref: "refs/hive/results/r1/v1".into() })
+            .await
+            .unwrap()
+            .sha
+            .unwrap();
+        let paths = vec![PatchPath { path: "a[b].ts".into(), old_path: None }];
+        let patches = execute(p, ReviewOp::Patches { from: base.clone(), to: v1, paths }).await.unwrap().patches.unwrap();
+        let patch = patches[0].patch.clone().unwrap();
+        assert!(patch.contains("a[b].ts") && !patch.contains("ab.ts"), "{patch}");
+
+        let hidden = dir.path().join("[a]x.ts");
+        std::fs::write(&hidden, "hidden\n").unwrap();
+        sh(p, &["add", "[a]x.ts"]);
+        sh(p, &["commit", "-q", "-m", "hidden file"]);
+        sh(p, &["update-index", "--skip-worktree", "[a]x.ts"]);
+        std::fs::write(&hidden, "local change\n").unwrap();
+        std::fs::write(p.join("ax.ts"), "new twin\n").unwrap();
+        let (head, tree) = snapshot(p).await.unwrap();
+        let files = sh(p, &["ls-tree", "-r", "--name-only", &tree]);
+        assert!(files.lines().any(|f| f == "ax.ts"), "a file matching the hidden path as a glob is not reset: {files}");
+        assert_eq!(sh(p, &["show", &format!("{tree}:[a]x.ts")]), sh(p, &["show", &format!("{head}:[a]x.ts")]), "the hidden file keeps HEAD's version");
     }
 
     #[cfg(unix)]
