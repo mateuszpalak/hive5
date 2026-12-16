@@ -1,14 +1,18 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::store;
 
+const COMPACT_EVERY: u32 = 64;
+
 pub struct Outbox {
     dir: PathBuf,
+    acks: Mutex<HashMap<String, u32>>,
 }
 
 fn safe_id(run_id: &str) -> bool {
@@ -18,7 +22,7 @@ fn safe_id(run_id: &str) -> bool {
 impl Outbox {
     pub fn open(dir: &Path) -> std::io::Result<Self> {
         store::ensure_private_dir(dir)?;
-        Ok(Self { dir: dir.to_path_buf() })
+        Ok(Self { dir: dir.to_path_buf(), acks: Mutex::default() })
     }
 
     fn file(&self, run_id: &str) -> Option<PathBuf> {
@@ -44,6 +48,19 @@ impl Outbox {
     }
 
     pub fn ack(&self, run_id: &str, seq: u64) -> std::io::Result<()> {
+        {
+            let mut acks = self.acks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let n = acks.entry(run_id.to_string()).or_insert(0);
+            *n += 1;
+            if *n < COMPACT_EVERY {
+                return Ok(());
+            }
+            acks.remove(run_id);
+        }
+        self.compact(run_id, seq)
+    }
+
+    pub fn compact(&self, run_id: &str, seq: u64) -> std::io::Result<()> {
         let Some(p) = self.file(run_id) else { return Ok(()) };
         if !p.exists() {
             return Ok(());
@@ -58,6 +75,7 @@ impl Outbox {
     }
 
     pub fn remove(&self, run_id: &str) {
+        self.acks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run_id);
         if let Some(p) = self.file(run_id) {
             let _ = std::fs::remove_file(p);
         }
@@ -137,6 +155,9 @@ mod tests {
         }
         assert_eq!(o.entries_after("r1", 3).len(), 2);
         o.ack("r1", 4).unwrap();
+        assert_eq!(o.entries("r1").len(), 5, "a single ack does not rewrite the file");
+        assert_eq!(o.entries_after("r1", 4).len(), 1);
+        o.compact("r1", 4).unwrap();
         let left = o.entries("r1");
         assert_eq!(left.len(), 1);
         assert_eq!(left[0]["seq"], 5);
@@ -144,6 +165,24 @@ mod tests {
         assert!(o.entries("r1").is_empty());
         assert!(o.append("../evil", &json!({})).is_ok());
         assert!(!dir.path().parent().unwrap().join("evil.ndjson").exists());
+    }
+
+    #[test]
+    fn acks_compact_the_file_every_few_acks() {
+        let dir = tempfile::tempdir().unwrap();
+        let o = Outbox::open(dir.path()).unwrap();
+        let total = u64::from(COMPACT_EVERY) + 1;
+        for seq in 1..=total {
+            o.append("r1", &json!({"seq": seq})).unwrap();
+        }
+        for seq in 1..u64::from(COMPACT_EVERY) {
+            o.ack("r1", seq).unwrap();
+        }
+        assert_eq!(o.entries("r1").len(), usize::try_from(total).unwrap());
+        o.ack("r1", u64::from(COMPACT_EVERY)).unwrap();
+        let left = o.entries("r1");
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0]["seq"], total);
     }
 
     #[test]

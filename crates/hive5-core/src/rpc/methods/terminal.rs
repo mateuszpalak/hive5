@@ -8,15 +8,15 @@ use crate::rpc::conn::ConnHandle;
 
 pub(super) const METHODS: &[&str] = &["terminal.input", "terminal.resize"];
 
-pub(super) fn handle(d: &Daemon, conn: &ConnHandle, method: &str, params: Value) -> RpcResult<Value> {
+pub(super) async fn handle(d: &Daemon, conn: &ConnHandle, method: &str, params: Value) -> RpcResult<Value> {
     match method {
-        "terminal.input" => input(d, conn, params),
+        "terminal.input" => input(d, conn, params).await,
         "terminal.resize" => resize(d, conn, params),
         other => Err(RpcError::method_not_found(other)),
     }
 }
 
-fn input(d: &Daemon, conn: &ConnHandle, params: Value) -> RpcResult<Value> {
+async fn input(d: &Daemon, conn: &ConnHandle, params: Value) -> RpcResult<Value> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct P {
@@ -27,7 +27,7 @@ fn input(d: &Daemon, conn: &ConnHandle, params: Value) -> RpcResult<Value> {
     }
     let p: P = parse(params)?;
     let bytes = input_bytes(p.data, p.data_base64, p.keys)?;
-    d.terminal_input(Some(&conn.id), &p.session_id, &bytes)?;
+    d.terminal_input(Some(&conn.id), &p.session_id, &bytes).await?;
     Ok(json!({"ok": true}))
 }
 

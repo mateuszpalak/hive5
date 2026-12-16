@@ -31,6 +31,26 @@ struct Segment {
     path: PathBuf,
 }
 
+const SYNC_EVERY: u32 = 100;
+
+pub struct SyncJob {
+    file: Option<File>,
+    seq: u64,
+    seq_path: PathBuf,
+}
+
+impl SyncJob {
+    pub fn run(self, written: &mut u64) -> io::Result<()> {
+        if let Some(f) = &self.file {
+            f.sync_data()?;
+        }
+        let seq = self.seq.max(*written);
+        store::write_atomic(&self.seq_path, format!("{seq}\n").as_bytes(), 0o600)?;
+        *written = seq;
+        Ok(())
+    }
+}
+
 pub struct Journal {
     dir: PathBuf,
     opts: JournalOptions,
@@ -114,10 +134,7 @@ impl Journal {
         while self.cache.len() > self.opts.cache_size {
             self.cache.pop_front();
         }
-        self.unsynced += 1;
-        if self.unsynced >= 100 {
-            self.sync()?;
-        }
+        self.unsynced = self.unsynced.saturating_add(1);
         Ok(event)
     }
 
@@ -161,6 +178,15 @@ impl Journal {
 
     fn write_seq(&self) -> io::Result<()> {
         store::write_atomic(&self.dir.join("seq"), format!("{}\n", self.seq).as_bytes(), 0o600)
+    }
+
+    pub fn sync_due(&self) -> bool {
+        self.unsynced >= SYNC_EVERY
+    }
+
+    pub fn take_sync(&mut self) -> SyncJob {
+        self.unsynced = 0;
+        SyncJob { file: self.writer.as_ref().and_then(|w| w.try_clone().ok()), seq: self.seq, seq_path: self.dir.join("seq") }
     }
 
     pub fn sync(&mut self) -> io::Result<()> {

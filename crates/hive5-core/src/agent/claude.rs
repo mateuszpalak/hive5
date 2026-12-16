@@ -91,7 +91,7 @@ impl Driver for Claude {
     async fn send_turn(a: &mut Actor<Self>, _spawned: bool) {
         let Some(t) = a.turn.as_ref() else { return };
         let line = input::user_message_line(&t.state.content, &t.state.initial_uuid, a.drv.mapper.claude_session_id.as_deref());
-        a.write_line(&line).await;
+        a.write_line(&line);
     }
 
     async fn steer(a: &mut Actor<Self>, text: String, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<()> {
@@ -103,7 +103,7 @@ impl Driver for Claude {
         if let Some(t) = a.turn.as_mut() {
             t.state.unacked.insert(id);
         }
-        a.write_line(&line).await;
+        a.write_line(&line);
         Ok(())
     }
 
@@ -113,7 +113,7 @@ impl Driver for Claude {
 
     async fn interrupt_process(a: &mut Actor<Self>) {
         let line = input::interrupt_line(&uuid());
-        a.write_line(&line).await;
+        a.write_line(&line);
     }
 
     async fn on_line(a: &mut Actor<Self>, line: &str) {
@@ -121,7 +121,7 @@ impl Driver for Claude {
     }
 
     async fn recover_exit(a: &mut Actor<Self>) -> bool {
-        a.start_fresh_after_missing_resume().await
+        a.start_fresh_after_missing_resume()
     }
 
     fn turn_usage(a: &mut Actor<Self>, t: &Turn<ClaudeTurn>) -> Option<TokenUsage> {
@@ -189,7 +189,7 @@ impl Actor<Claude> {
         }
     }
 
-    async fn start_fresh_after_missing_resume(&mut self) -> bool {
+    fn start_fresh_after_missing_resume(&mut self) -> bool {
         let resumed = std::mem::replace(&mut self.drv.resumed, false);
         let Some(t) = self.turn.as_ref() else { return false };
         if !resumed || t.state.fresh_retry || t.interrupt_at.is_some() || t.state.last.is_some() {
@@ -219,7 +219,7 @@ impl Actor<Claude> {
             return true;
         }
         let line = input::user_message_line(&content, &uuid, None);
-        self.write_line(&line).await;
+        self.write_line(&line);
         true
     }
 

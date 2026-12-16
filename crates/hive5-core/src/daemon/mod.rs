@@ -360,7 +360,7 @@ impl Daemon {
                 if p.enter == Some(true) {
                     data.push(b'\r');
                 }
-                t.write(&data)?;
+                t.write(&data).await?;
                 Ok((s.snapshot(), None, false))
             }
             SessionKind::Agent => {
@@ -376,7 +376,7 @@ impl Daemon {
         if let Some(h) = self.agent_handle(id) {
             h.interrupt(reason).await;
         } else if let Some(t) = self.terminal(id) {
-            let _ = t.write(b"\x03");
+            t.interrupt();
         }
         Ok(s.snapshot())
     }
@@ -405,7 +405,11 @@ impl Daemon {
         s.detach_all(DetachReason::Exited);
         self.forget_agent(id);
         if remove {
-            self.remove_session(&s);
+            let dirs = self.unregister_removed(&s);
+            let id = s.id.clone();
+            if let Err(e) = tokio::task::spawn_blocking(move || remove_dirs(&id, &dirs)).await {
+                tracing::warn!(session = %s.id, error = %e, "removing session dirs failed");
+            }
             return Ok(None);
         }
         self.bus.close_session_file(id);
@@ -413,6 +417,11 @@ impl Daemon {
     }
 
     fn remove_session(&self, s: &Arc<Session>) {
+        let dirs = self.unregister_removed(s);
+        remove_dirs(&s.id, &dirs);
+    }
+
+    fn unregister_removed(&self, s: &Arc<Session>) -> [PathBuf; 2] {
         self.stop_egress(&s.id);
         {
             let mut st = s.lock();
@@ -422,10 +431,7 @@ impl Daemon {
         self.caps.cgroup.release(&s.id);
         self.unregister(&s.id);
         self.bus.forget_session(&s.id);
-        if let Err(e) = std::fs::remove_dir_all(&s.dir) {
-            tracing::warn!(session = %s.id, error = %e, "removing session dir failed");
-        }
-        let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&s.id));
+        [s.dir.clone(), self.paths.session_run_dir(&s.id)]
     }
 
     pub fn approve(&self, p: &ApproveParams) -> RpcResult<CoreSession> {
@@ -711,4 +717,11 @@ pub struct ReadParams {
     pub from_seq: Option<u64>,
     pub limit: Option<u64>,
     pub scrollback_lines: Option<usize>,
+}
+
+fn remove_dirs(session: &str, [dir, run_dir]: &[PathBuf; 2]) {
+    if let Err(e) = std::fs::remove_dir_all(dir) {
+        tracing::warn!(session = %session, error = %e, "removing session dir failed");
+    }
+    let _ = std::fs::remove_dir_all(run_dir);
 }
