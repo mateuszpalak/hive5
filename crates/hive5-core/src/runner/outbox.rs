@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufWriter, Read, Seek, Write};
+use std::io::{BufRead, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -8,24 +8,42 @@ use serde_json::{json, Value};
 
 use crate::store;
 
-const COMPACT_EVERY: u32 = 64;
 pub const MAX_RUN_OUTBOX_BYTES: u64 = 64 << 20;
+pub const RESEND_BATCH_BYTES: usize = 4 << 20;
+const SEGMENT_BYTES: u64 = 4 << 20;
 const TAIL_BYTES: u64 = 64 << 10;
-const KEPT_EVENT_TYPES: &[&str] = &["status", "done", "error", "approval_request", "approval_auto", "guard"];
+const KEPT_EVENT_TYPES: &[&str] = &["status", "done", "error", "approval_request", "approval_auto", "guard", "usage", "rate_limit", "user_message"];
 const TRUNCATED_NOTICE: &str =
     "Hive5 Core dropped events of this run here: its resend queue for the server reached its size limit while the server was unreachable. The run continues and its result is kept.";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Segment {
+    n: u64,
+    last: Option<u64>,
+    bytes: u64,
+}
+
 #[derive(Default)]
 struct RunOutbox {
+    loaded: bool,
+    segments: Vec<Segment>,
+    next: u64,
+    acked: u64,
     truncated: bool,
     last_appended: Option<u64>,
 }
 
+impl RunOutbox {
+    fn unacked_bytes(&self) -> u64 {
+        self.segments.iter().filter(|s| s.last.is_none_or(|l| l > self.acked)).map(|s| s.bytes).sum()
+    }
+}
+
 pub struct Outbox {
     dir: PathBuf,
-    acks: Mutex<HashMap<String, u32>>,
     runs: Mutex<HashMap<String, RunOutbox>>,
     max_bytes: u64,
+    segment_bytes: u64,
 }
 
 fn safe_id(run_id: &str) -> bool {
@@ -46,152 +64,236 @@ fn line_seq(line: &[u8]) -> Option<u64> {
     serde_json::from_slice::<SeqOnly>(line).ok().and_then(|s| s.seq)
 }
 
+fn for_each_line(path: &Path, mut f: impl FnMut(&[u8]) -> bool) -> std::io::Result<()> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let mut reader = std::io::BufReader::new(file);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 || !line.ends_with(b"\n") || !f(&line) {
+            return Ok(());
+        }
+    }
+}
+
+fn last_seq_of(path: &Path) -> Option<u64> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let start = len.saturating_sub(TAIL_BYTES);
+    file.seek(std::io::SeekFrom::Start(start)).ok()?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail).ok()?;
+    let found = tail.split(|b| *b == b'\n').skip(usize::from(start > 0)).filter(|l| !l.is_empty()).filter_map(line_seq).max();
+    found.or_else(|| {
+        let mut max = None;
+        let _ = for_each_line(path, |l| {
+            max = max.max(line_seq(l));
+            true
+        });
+        max
+    })
+}
+
+fn ends_in_a_gap(paths: impl Iterator<Item = PathBuf>) -> bool {
+    for path in paths {
+        let mut lines: Vec<Vec<u8>> = Vec::new();
+        let _ = for_each_line(&path, |l| {
+            lines.push(l.to_vec());
+            true
+        });
+        for line in lines.iter().rev() {
+            let Ok(entry) = serde_json::from_slice::<Value>(line) else { continue };
+            if entry.get("event").and_then(|e| e.get("text")).and_then(Value::as_str) == Some(TRUNCATED_NOTICE) {
+                return true;
+            }
+            if droppable(&entry) {
+                return false;
+            }
+        }
+    }
+    false
+}
+
 impl Outbox {
     pub fn open(dir: &Path) -> std::io::Result<Self> {
         store::ensure_private_dir(dir)?;
-        Ok(Self { dir: dir.to_path_buf(), acks: Mutex::default(), runs: Mutex::default(), max_bytes: MAX_RUN_OUTBOX_BYTES })
+        Ok(Self { dir: dir.to_path_buf(), runs: Mutex::default(), max_bytes: MAX_RUN_OUTBOX_BYTES, segment_bytes: SEGMENT_BYTES })
     }
 
     #[cfg(test)]
-    fn with_max_bytes(mut self, max_bytes: u64) -> Self {
+    fn with_limits(mut self, max_bytes: u64, segment_bytes: u64) -> Self {
         self.max_bytes = max_bytes;
+        self.segment_bytes = segment_bytes;
         self
     }
 
-    fn file(&self, run_id: &str) -> Option<PathBuf> {
-        safe_id(run_id).then(|| self.dir.join(format!("{run_id}.ndjson")))
+    fn segment_path(&self, run_id: &str, n: u64) -> PathBuf {
+        self.dir.join(format!("{run_id}.{n}.ndjson"))
+    }
+
+    fn run_files(&self, run_id: &str) -> Vec<(PathBuf, Option<u64>)> {
+        let prefix = format!("{run_id}.");
+        let Ok(entries) = std::fs::read_dir(&self.dir) else { return vec![] };
+        entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let rest = name.strip_prefix(&prefix)?.to_string();
+                Some((e.path(), rest.strip_suffix(".ndjson").and_then(|n| n.parse::<u64>().ok())))
+            })
+            .collect()
+    }
+
+    fn load(&self, run_id: &str, run: &mut RunOutbox) {
+        if run.loaded {
+            return;
+        }
+        run.loaded = true;
+        let legacy = self.dir.join(format!("{run_id}.ndjson"));
+        if legacy.exists() && !self.segment_path(run_id, 0).exists() {
+            if let Err(e) = std::fs::rename(&legacy, self.segment_path(run_id, 0)) {
+                tracing::warn!(error = %e, run = run_id, "runner outbox could not be migrated to segments");
+            }
+        }
+        let mut segments: Vec<Segment> = self
+            .run_files(run_id)
+            .into_iter()
+            .filter_map(|(path, n)| {
+                let n = n?;
+                let bytes = std::fs::metadata(&path).ok()?.len();
+                Some(Segment { n, last: last_seq_of(&path), bytes })
+            })
+            .collect();
+        segments.sort_by_key(|s| s.n);
+        run.next = segments.last().map_or(0, |s| s.n + 1);
+        run.truncated = ends_in_a_gap(segments.iter().rev().map(|s| self.segment_path(run_id, s.n)));
+        run.segments = segments;
+    }
+
+    fn with_run<T>(&self, run_id: &str, f: impl FnOnce(&mut RunOutbox) -> T) -> T {
+        let mut runs = self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let run = runs.entry(run_id.to_string()).or_default();
+        self.load(run_id, run);
+        let out = f(run);
+        drop(runs);
+        out
     }
 
     pub fn append(&self, run_id: &str, msg: &Value) -> std::io::Result<()> {
-        let Some(p) = self.file(run_id) else { return Ok(()) };
-        let mut f = store::open_append(&p, 0o600)?;
-        let full = f.metadata()?.len() >= self.max_bytes;
-        let Some(entry) = self.admit(run_id, msg, full) else { return Ok(()) };
-        let mut line = serde_json::to_vec(&entry)?;
-        line.push(b'\n');
-        f.write_all(&line)?;
-        if let Some(seq) = entry.get("seq").and_then(Value::as_u64) {
-            self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(run_id.to_string()).or_default().last_appended = Some(seq);
+        if !safe_id(run_id) {
+            return Ok(());
         }
-        Ok(())
-    }
-
-    fn admit<'m>(&self, run_id: &str, msg: &'m Value, full: bool) -> Option<std::borrow::Cow<'m, Value>> {
-        let mut runs = self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let run = runs.entry(run_id.to_string()).or_default();
-        if !(full && droppable(msg)) {
-            if !full {
-                run.truncated = false;
+        self.with_run(run_id, |run| {
+            let full = run.unacked_bytes() >= self.max_bytes;
+            let notice;
+            let entry = if full && droppable(msg) {
+                if run.truncated {
+                    return Ok(());
+                }
+                run.truncated = true;
+                tracing::warn!(run = run_id, "runner resend queue is full, run events are dropped until the server acknowledges");
+                notice = json!({"t": "run.event", "runId": run_id, "seq": msg.get("seq"), "event": {"type": "thinking", "text": TRUNCATED_NOTICE}});
+                &notice
+            } else {
+                if !full {
+                    run.truncated = false;
+                }
+                msg
+            };
+            let mut line = serde_json::to_vec(entry)?;
+            line.push(b'\n');
+            if run.segments.last().is_none_or(|s| s.bytes >= self.segment_bytes) {
+                run.segments.push(Segment { n: run.next, last: None, bytes: 0 });
+                run.next += 1;
             }
-            return Some(std::borrow::Cow::Borrowed(msg));
-        }
-        if run.truncated {
-            return None;
-        }
-        run.truncated = true;
-        drop(runs);
-        tracing::warn!(run = run_id, "runner resend queue is full, run events are dropped until the server acknowledges");
-        Some(std::borrow::Cow::Owned(
-            json!({"t": "run.event", "runId": run_id, "seq": msg.get("seq"), "event": {"type": "thinking", "text": TRUNCATED_NOTICE}}),
-        ))
+            let Some(segment) = run.segments.last_mut() else { return Ok(()) };
+            store::open_append(&self.segment_path(run_id, segment.n), 0o600)?.write_all(&line)?;
+            segment.bytes += line.len() as u64;
+            if let Some(seq) = entry.get("seq").and_then(Value::as_u64) {
+                segment.last = Some(seq);
+                run.last_appended = Some(seq);
+            }
+            Ok(())
+        })
     }
 
     pub fn last_appended(&self, run_id: &str) -> Option<u64> {
         self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(run_id).and_then(|r| r.last_appended)
     }
 
-    fn for_each_line(&self, run_id: &str, mut f: impl FnMut(&[u8]) -> std::io::Result<()>) -> std::io::Result<()> {
-        let Some(p) = self.file(run_id) else { return Ok(()) };
-        let file = match std::fs::File::open(p) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(e),
-        };
-        let mut reader = std::io::BufReader::new(file);
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            if reader.read_until(b'\n', &mut line)? == 0 {
-                return Ok(());
-            }
-            if line.ends_with(b"\n") {
-                f(&line)?;
-            }
-        }
-    }
-
-    pub fn entries(&self, run_id: &str) -> Vec<Value> {
-        let mut out = Vec::new();
-        let _ = self.for_each_line(run_id, |l| {
-            out.extend(serde_json::from_slice::<Value>(l).ok());
-            Ok(())
-        });
-        out
-    }
-
     pub fn last_seq(&self, run_id: &str) -> Option<u64> {
-        let p = self.file(run_id)?;
-        let mut file = std::fs::File::open(p).ok()?;
-        let len = file.metadata().ok()?.len();
-        let start = len.saturating_sub(TAIL_BYTES);
-        file.seek(std::io::SeekFrom::Start(start)).ok()?;
-        let mut tail = Vec::new();
-        file.read_to_end(&mut tail).ok()?;
-        let complete = tail.split(|b| *b == b'\n').skip(usize::from(start > 0)).filter(|l| !l.is_empty());
-        if let Some(seq) = complete.filter_map(line_seq).max() {
-            return Some(seq);
+        if !safe_id(run_id) {
+            return None;
         }
-        let mut max = None;
-        let _ = self.for_each_line(run_id, |l| {
-            max = max.max(line_seq(l));
-            Ok(())
-        });
-        max
+        self.with_run(run_id, |run| run.segments.iter().filter_map(|s| s.last).max())
     }
 
-    pub fn entries_after(&self, run_id: &str, seq: u64) -> Vec<Value> {
-        let mut out = Vec::new();
-        let _ = self.for_each_line(run_id, |l| {
-            if line_seq(l).is_some_and(|s| s > seq) {
-                out.extend(serde_json::from_slice::<Value>(l).ok());
+    pub fn batch_after(&self, run_id: &str, seq: u64, max_bytes: usize) -> Vec<Value> {
+        if !safe_id(run_id) {
+            return vec![];
+        }
+        let segments: Vec<u64> = self.with_run(run_id, |run| run.segments.iter().filter(|s| s.last.is_none_or(|l| l > seq)).map(|s| s.n).collect());
+        let (mut out, mut bytes) = (Vec::new(), 0usize);
+        for n in segments {
+            let _ = for_each_line(&self.segment_path(run_id, n), |l| {
+                if line_seq(l).is_some_and(|s| s > seq) {
+                    if let Ok(v) = serde_json::from_slice::<Value>(l) {
+                        out.push(v);
+                        bytes += l.len();
+                    }
+                }
+                bytes < max_bytes
+            });
+            if bytes >= max_bytes {
+                break;
             }
-            Ok(())
-        });
+        }
         out
+    }
+
+    #[cfg(test)]
+    pub fn entries_after(&self, run_id: &str, seq: u64) -> Vec<Value> {
+        self.batch_after(run_id, seq, usize::MAX)
+    }
+
+    #[cfg(test)]
+    pub fn entries(&self, run_id: &str) -> Vec<Value> {
+        self.entries_after(run_id, 0)
     }
 
     pub fn ack(&self, run_id: &str, seq: u64) -> std::io::Result<()> {
-        {
-            let mut acks = self.acks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let n = acks.entry(run_id.to_string()).or_insert(0);
-            *n += 1;
-            if *n < COMPACT_EVERY {
-                return Ok(());
-            }
-            acks.remove(run_id);
-        }
-        self.compact(run_id, seq)
-    }
-
-    pub fn compact(&self, run_id: &str, seq: u64) -> std::io::Result<()> {
-        let Some(p) = self.file(run_id) else { return Ok(()) };
-        if !p.exists() {
+        if !safe_id(run_id) {
             return Ok(());
         }
-        let tmp = p.with_extension("ndjson.compact");
-        let _ = std::fs::remove_file(&tmp);
-        let mut out = BufWriter::new(store::open_append(&tmp, 0o600)?);
-        self.for_each_line(run_id, |l| if line_seq(l).is_some_and(|s| s > seq) { out.write_all(l) } else { Ok(()) })?;
-        out.into_inner().map_err(std::io::IntoInnerError::into_error)?.sync_all()?;
-        std::fs::rename(&tmp, &p)
+        let done: Vec<u64> = self.with_run(run_id, |run| {
+            run.acked = run.acked.max(seq);
+            let (gone, kept): (Vec<Segment>, Vec<Segment>) = run.segments.iter().partition(|s| s.last.is_some_and(|l| l <= run.acked));
+            run.segments = kept;
+            gone.into_iter().map(|s| s.n).collect()
+        });
+        for n in done {
+            match std::fs::remove_file(self.segment_path(run_id, n)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
 
     pub fn remove(&self, run_id: &str) {
-        self.acks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run_id);
-        self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run_id);
-        if let Some(p) = self.file(run_id) {
-            let _ = std::fs::remove_file(p);
+        if !safe_id(run_id) {
+            return;
         }
+        self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run_id);
+        for (path, _) in self.run_files(run_id) {
+            let _ = std::fs::remove_file(path);
+        }
+        let _ = std::fs::remove_file(self.dir.join(format!("{run_id}.ndjson")));
     }
 }
 
@@ -281,36 +383,120 @@ mod tests {
         json!({"t": "run.event", "runId": "r1", "seq": seq, "event": {"type": kind, "text": "x".repeat(100)}})
     }
 
+    fn line_len(seq: u64, kind: &str) -> u64 {
+        serde_json::to_vec(&event(seq, kind)).unwrap().len() as u64 + 1
+    }
+
+    fn files(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
     #[test]
-    fn a_full_queue_keeps_terminal_entries_and_marks_the_gap_once() {
+    fn a_full_queue_keeps_terminal_and_accounting_entries_and_marks_the_gap_once() {
         let dir = tempfile::tempdir().unwrap();
-        let o = Outbox::open(dir.path()).unwrap().with_max_bytes(2_000);
-        let mut seq = 0;
-        while o.entries("r1").iter().map(|e| e.to_string().len() + 1).sum::<usize>() < 2_000 {
-            seq += 1;
+        let o = Outbox::open(dir.path()).unwrap().with_limits(20 * line_len(1, "text_delta"), 1_000);
+        for seq in 1..=20 {
             o.append("r1", &event(seq, "text_delta")).unwrap();
         }
-        let before = o.entries("r1").len();
-        for _ in 0..50 {
-            seq += 1;
+        for seq in 21..=70 {
             o.append("r1", &event(seq, "text_delta")).unwrap();
         }
-        o.append("r1", &json!({"t": "run.event", "runId": "r1", "seq": seq + 1, "event": {"type": "approval_request", "requestId": "a", "title": "Bash"}}))
-            .unwrap();
-        o.append("r1", &json!({"t": "run.done", "runId": "r1", "seq": seq + 2, "status": "succeeded"})).unwrap();
+        let mut seq = 70;
+        for kind in ["usage", "rate_limit", "user_message", "approval_request", "status", "error", "guard"] {
+            seq += 1;
+            o.append("r1", &event(seq, kind)).unwrap();
+        }
+        o.append("r1", &json!({"t": "run.done", "runId": "r1", "seq": seq + 1, "status": "succeeded"})).unwrap();
         let all = o.entries("r1");
-        assert_eq!(all.len(), before + 3, "one notice, the approval and the end");
-        let notice = &all[before];
-        assert_eq!(notice["event"]["type"], "thinking");
-        assert_eq!(notice["seq"], before as u64 + 1, "the notice takes the first dropped seq");
-        assert!(notice["event"]["text"].as_str().unwrap().contains("dropped events"));
-        assert_eq!(all[before + 1]["event"]["type"], "approval_request");
-        assert_eq!(all[before + 2]["t"], "run.done");
-        assert_eq!(o.last_appended("r1"), Some(seq + 2));
-        assert_eq!(o.last_seq("r1"), Some(seq + 2));
-        o.compact("r1", seq + 1).unwrap();
-        o.append("r1", &event(seq + 3, "text_delta")).unwrap();
-        assert_eq!(o.entries("r1").len(), 2, "after the server caught up, events are kept again");
+        assert_eq!(all.len(), 20 + 1 + 7 + 1, "the events up to the cap, one notice, the kept events and the end");
+        assert_eq!(all[20]["event"]["type"], "thinking");
+        assert_eq!(all[20]["seq"], 21, "the notice takes the first dropped seq");
+        assert!(all[20]["event"]["text"].as_str().unwrap().contains("dropped events"));
+        let kinds: Vec<&str> = all[21..28].iter().map(|e| e["event"]["type"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["usage", "rate_limit", "user_message", "approval_request", "status", "error", "guard"]);
+        assert_eq!(all[28]["t"], "run.done");
+        assert_eq!((o.last_appended("r1"), o.last_seq("r1")), (Some(seq + 1), Some(seq + 1)));
+        let restarted = Outbox::open(dir.path()).unwrap().with_limits(20 * line_len(1, "text_delta"), 1_000);
+        restarted.append("r1", &event(seq + 2, "text_delta")).unwrap();
+        assert_eq!(restarted.entries("r1").len(), all.len(), "the episode goes on after a restart without a second notice");
+        restarted.ack("r1", seq + 1).unwrap();
+        restarted.append("r1", &event(seq + 3, "text_delta")).unwrap();
+        restarted.append("r1", &event(seq + 4, "text_delta")).unwrap();
+        assert_eq!(restarted.entries_after("r1", seq + 1).len(), 2, "after the acks, events are queued again");
+    }
+
+    #[test]
+    fn acknowledged_bytes_do_not_count_toward_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = line_len(1, "text_delta");
+        let o = Outbox::open(dir.path()).unwrap().with_limits(10 * line, 4 * line);
+        for seq in 1..=200 {
+            o.append("r1", &event(seq, "text_delta")).unwrap();
+            if seq % 4 == 0 {
+                o.ack("r1", seq).unwrap();
+            }
+        }
+        let all = o.entries("r1");
+        assert!(all.iter().all(|e| e["event"]["type"] == "text_delta"), "no gap while the server keeps acknowledging");
+        assert!(all.len() <= 8, "fully acknowledged segments are deleted: {}", all.len());
+        assert!(files(dir.path()).len() <= 2, "{:?}", files(dir.path()));
+    }
+
+    #[test]
+    fn resend_batches_are_bounded_and_exactly_once_across_segments_and_acks() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = line_len(1, "text_delta");
+        let o = Outbox::open(dir.path()).unwrap().with_limits(1 << 30, 7 * line);
+        for seq in 1..=100 {
+            o.append("r1", &event(seq, "text_delta")).unwrap();
+        }
+        o.ack("r1", 30).unwrap();
+        assert!(!dir.path().join("r1.3.ndjson").exists(), "a fully acknowledged segment is deleted");
+        let mut sent = 30;
+        let mut seen = Vec::new();
+        loop {
+            let batch = o.batch_after("r1", sent, usize::try_from(5 * line).unwrap());
+            if batch.is_empty() {
+                break;
+            }
+            assert!(batch.len() <= 5, "{}", batch.len());
+            if sent == 40 {
+                for seq in 101..=103 {
+                    o.append("r1", &event(seq, "text_delta")).unwrap();
+                }
+                o.ack("r1", 40).unwrap();
+            }
+            for e in batch {
+                let seq = e["seq"].as_u64().unwrap();
+                seen.push(seq);
+                sent = seq;
+            }
+        }
+        assert_eq!(seen, (31..=103).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn remove_leaves_nothing_and_an_old_single_file_is_migrated() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut old = String::new();
+        for seq in 1..=3 {
+            old.push_str(&event(seq, "text_delta").to_string());
+            old.push('\n');
+        }
+        std::fs::write(dir.path().join("r1.ndjson"), old).unwrap();
+        std::fs::write(dir.path().join("r1.ndjson.compact"), "stray").unwrap();
+        std::fs::write(dir.path().join("r10.0.ndjson"), "").unwrap();
+        let o = Outbox::open(dir.path()).unwrap();
+        assert_eq!(o.last_seq("r1"), Some(3), "the old file is read as segment 0");
+        assert!(dir.path().join("r1.0.ndjson").exists() && !dir.path().join("r1.ndjson").exists());
+        o.append("r1", &event(4, "text_delta")).unwrap();
+        assert_eq!(o.entries_after("r1", 1).iter().map(|e| e["seq"].as_u64().unwrap()).collect::<Vec<_>>(), vec![2, 3, 4]);
+        o.remove("r1");
+        assert_eq!(files(dir.path()), vec!["r10.0.ndjson".to_string()], "only another run's file is left");
+        assert!(o.append("../evil", &json!({})).is_ok());
+        assert!(!dir.path().parent().unwrap().join("evil.0.ndjson").exists());
     }
 
     #[test]
@@ -320,51 +506,12 @@ mod tests {
         for seq in 1..=2_000 {
             o.append("r1", &event(seq, "text_delta")).unwrap();
         }
-        assert_eq!(o.last_seq("r1"), Some(2_000));
-        let after = o.entries_after("r1", 1_990);
-        assert_eq!(after.iter().map(|e| e["seq"].as_u64().unwrap()).collect::<Vec<_>>(), (1_991..=2_000).collect::<Vec<_>>());
         o.append("r1", &json!({"t": "run.event", "runId": "r1", "seq": 2_001, "event": {"type": "message", "text": "y".repeat(100_000)}})).unwrap();
-        assert_eq!(o.last_seq("r1"), Some(2_001), "a last line longer than the tail falls back to a full read");
-        assert_eq!(Outbox::open(dir.path()).unwrap().last_appended("r1"), None, "only appends of this process count");
-    }
-
-    #[test]
-    fn append_ack_resend() {
-        let dir = tempfile::tempdir().unwrap();
-        let o = Outbox::open(dir.path()).unwrap();
-        for seq in 1..=5 {
-            o.append("r1", &json!({"t":"run.event","runId":"r1","seq":seq})).unwrap();
-        }
-        assert_eq!(o.entries_after("r1", 3).len(), 2);
-        o.ack("r1", 4).unwrap();
-        assert_eq!(o.entries("r1").len(), 5, "a single ack does not rewrite the file");
-        assert_eq!(o.entries_after("r1", 4).len(), 1);
-        o.compact("r1", 4).unwrap();
-        let left = o.entries("r1");
-        assert_eq!(left.len(), 1);
-        assert_eq!(left[0]["seq"], 5);
-        o.remove("r1");
-        assert!(o.entries("r1").is_empty());
-        assert!(o.append("../evil", &json!({})).is_ok());
-        assert!(!dir.path().parent().unwrap().join("evil.ndjson").exists());
-    }
-
-    #[test]
-    fn acks_compact_the_file_every_few_acks() {
-        let dir = tempfile::tempdir().unwrap();
-        let o = Outbox::open(dir.path()).unwrap();
-        let total = u64::from(COMPACT_EVERY) + 1;
-        for seq in 1..=total {
-            o.append("r1", &json!({"seq": seq})).unwrap();
-        }
-        for seq in 1..u64::from(COMPACT_EVERY) {
-            o.ack("r1", seq).unwrap();
-        }
-        assert_eq!(o.entries("r1").len(), usize::try_from(total).unwrap());
-        o.ack("r1", u64::from(COMPACT_EVERY)).unwrap();
-        let left = o.entries("r1");
-        assert_eq!(left.len(), 1);
-        assert_eq!(left[0]["seq"], total);
+        let fresh = Outbox::open(dir.path()).unwrap();
+        assert_eq!(fresh.last_seq("r1"), Some(2_001), "a last line longer than the tail falls back to a full read");
+        assert_eq!(fresh.last_appended("r1"), None, "only appends of this process count");
+        let after = fresh.entries_after("r1", 1_995);
+        assert_eq!(after.iter().map(|e| e["seq"].as_u64().unwrap()).collect::<Vec<_>>(), (1_996..=2_001).collect::<Vec<_>>());
     }
 
     #[test]
