@@ -233,6 +233,12 @@ describe('live worktree changes', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('validation_failed');
     }
+    for (const path of ['*', 'src', '.', 'src/', './src/pay.ts']) {
+      const res = await api<{ error: { message: string } }>('POST', `/api/agents/runs/${run}/comments`, owner.token, { path, side: 'new', start: 1, end: 1, body: 'x' });
+      expect(res.status).toBe(400);
+    }
+    const glob = await api<{ error: { message: string } }>('POST', `/api/agents/runs/${run}/comments`, owner.token, { path: 'src', side: 'new', start: 1, end: 1, body: 'x' });
+    expect(glob.body.error.message).toBe('These lines are not in the changes; refresh the view and select them again');
     expect((await api('POST', `/api/agents/runs/${run}/comments`, owner.token, { path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(201);
   });
 

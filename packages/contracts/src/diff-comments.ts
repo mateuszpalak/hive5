@@ -52,7 +52,7 @@ export const MAX_QUOTE_CHARS = 6_000;
 const lineNo = z.number().int().min(1).max(10_000_000);
 export function isRepoRelativePath(path: string): boolean {
   if (path.startsWith('/') || path.startsWith(':') || path.includes('\0')) return false;
-  return !path.split(/[\\/]/).some((segment) => segment === '..');
+  return !path.split(/[\\/]/).some((segment) => segment === '' || segment === '.' || segment === '..');
 }
 
 const anchorFields = {
