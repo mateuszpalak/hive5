@@ -667,9 +667,14 @@ Core state directory …"), for the `cwd`, the extra paths, restored sessions an
 (a runner `cwdSource: claude_session` folder comes from a Claude Code transcript, so it is
 untrusted): `<state>/sessions` (other sessions' files and run tokens), `<state>/homes/<uid>`
 (another agent's home), `<state>/srun/<id>`, `<state>/runner` … (PLQ-752). The only exceptions are
-the folders the daemon gives sessions on purpose: subfolders of `<state>/scratch` and
-`<state>/worktrees` (never those two folders themselves). In short, a path that is, holds or lies
-inside the state directory never reaches a session.
+the exact folders the daemon gives sessions on purpose, and anything below them:
+`<state>/worktrees/<run>`, `<state>/scratch/<agent>` (any name but `private`) and
+`<state>/scratch/private/<channel>/<agent>`. `<state>/scratch`, `<state>/worktrees`,
+`<state>/scratch/private` and `<state>/scratch/private/<channel>` themselves are refused (DM
+privacy, D11). A runner job whose folder comes from a Claude Code transcript
+(`cwdSource: claude_session`) gets no exception at all: any folder inside the state directory is
+`run.rejected {invalid_job}`. In short, a path that is, holds or lies inside the state directory
+never reaches a session.
 
 ### 9.2 Environment (never inherit server secrets)
 

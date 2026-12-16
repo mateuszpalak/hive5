@@ -165,8 +165,6 @@ pub fn exposes_state(extra: &Path, state: &Path) -> bool {
     state_spellings(state).iter().any(|spelling| spelling.starts_with(extra))
 }
 
-const STATE_SESSION_ROOTS: [&str; 2] = ["scratch", "worktrees"];
-
 fn state_full_spellings(state: &Path) -> Vec<PathBuf> {
     let mut out = vec![state.to_path_buf()];
     out.extend(std::fs::canonicalize(state));
@@ -176,17 +174,24 @@ fn state_full_spellings(state: &Path) -> Vec<PathBuf> {
     out
 }
 
+fn session_folder_in_state(rel: &Path) -> bool {
+    let parts: Vec<&std::ffi::OsStr> = rel.iter().collect();
+    match parts.as_slice() {
+        [top, _, ..] if *top == "worktrees" => true,
+        [top, private, _, _, ..] if *top == "scratch" && *private == "private" => true,
+        [top, agent, ..] if *top == "scratch" && *agent != "private" => true,
+        _ => false,
+    }
+}
+
+pub fn inside_state_at_all(path: &Path, state: &Path) -> bool {
+    state_full_spellings(state).iter().any(|s| path.starts_with(s))
+}
+
 pub fn inside_state(path: &Path, state: &Path) -> bool {
     let spellings = state_full_spellings(state);
-    if !spellings.iter().any(|s| path.starts_with(s)) {
-        return false;
-    }
-    !spellings.iter().any(|s| {
-        STATE_SESSION_ROOTS.iter().any(|r| {
-            let root = s.join(r);
-            path.starts_with(&root) && path != root
-        })
-    })
+    let inside: Vec<&Path> = spellings.iter().filter_map(|s| path.strip_prefix(s).ok()).collect();
+    !inside.is_empty() && !inside.iter().any(|rel| session_folder_in_state(rel))
 }
 
 pub fn refuse_state_path(path: &Path, state: &Path, what: &str) -> RpcResult<()> {
@@ -1205,10 +1210,10 @@ mod tests {
         for sub in ["sessions/s1", "homes/1234", "srun/s1", "runner", "scratch/a1", "worktrees/r1"] {
             std::fs::create_dir_all(s.join(sub)).unwrap();
         }
-        for refused in ["sessions", "sessions/s1", "homes/1234", "srun/s1", "runner", "scratch", "worktrees"] {
+        for refused in ["sessions", "sessions/s1", "homes/1234", "srun/s1", "runner", "scratch", "worktrees", "scratch/private", "scratch/private/c1"] {
             assert!(refuse_state_path(&s.join(refused), s, "working directory").is_err(), "{refused} is refused");
         }
-        for allowed in ["scratch/a1", "worktrees/r1"] {
+        for allowed in ["scratch/a1", "scratch/a1/deeper", "worktrees/r1", "scratch/private/c1/a1", "scratch/private/c1/a1/x"] {
             assert!(refuse_state_path(&s.join(allowed), s, "working directory").is_ok(), "{allowed} is a session folder");
         }
         assert!(refuse_state_path(&s.parent().unwrap().join("next-to-state"), s, "working directory").is_ok(), "a sibling is fine");
