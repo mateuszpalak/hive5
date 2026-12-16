@@ -261,8 +261,8 @@ pub async fn run_install_with(
                 Ok(s) => End::Exited(s.code()),
                 Err(e) => End::WaitFailed(e.to_string()),
             },
-            _ = cancel.notified() => break End::Cancelled,
-            _ = &mut deadline => break End::TimedOut,
+            () = cancel.notified() => break End::Cancelled,
+            () = &mut deadline => break End::TimedOut,
         }
     };
     match end {

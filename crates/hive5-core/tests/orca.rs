@@ -64,7 +64,7 @@ async fn orca_not_running_or_not_installed_only_means_no_sessions() {
     let out = pass(&mut w, IMPORT, Vec::new).await;
     let snap = out.snapshot.unwrap();
     assert!(!snap.available);
-    assert!(snap.sessions.is_empty());
+    assert_eq!(snap.sessions, [] as [hive5_core::workspace::LocalSession; 0]);
     assert_eq!(snap.error.as_deref(), Some("Orca is not running (start the Orca app)"));
     assert_eq!(w.version(), None);
     assert_eq!(w.read(CLAUDE, None).await.unwrap_err(), "Orca is not running (start the Orca app)");

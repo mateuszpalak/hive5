@@ -244,7 +244,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
                 let until = Instant::now() + wait;
                 loop {
                     tokio::select! {
-                        _ = tokio::time::sleep_until(until) => break,
+                        () = tokio::time::sleep_until(until) => break,
                         Some(ev) = bus_rx.recv() => r.on_event(&ev),
                         Some(done) = start_rx.recv() => r.on_start_done(done),
                         _ = stop.changed() => break,

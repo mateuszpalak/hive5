@@ -111,9 +111,9 @@ impl Mapper {
             return out;
         }
         match kind {
-            "stream_event" => self.stream(m.get("event"), &mut out),
+            "stream_event" => Self::stream(m.get("event"), &mut out),
             "assistant" => self.assistant(m, &mut out),
-            "user" => self.user(m.get("message"), &mut out),
+            "user" => Self::user(m.get("message"), &mut out),
             "result" => self.result(m, &mut out),
             "rate_limit_event" => {
                 if let Some(info) = m.get("rate_limit_info").and_then(Value::as_object) {
@@ -127,7 +127,7 @@ impl Mapper {
         out
     }
 
-    fn stream(&self, event: Option<&Value>, out: &mut Mapped) {
+    fn stream(event: Option<&Value>, out: &mut Mapped) {
         let Some(e) = event.and_then(Value::as_object) else { return };
         if e.get("type").and_then(Value::as_str) != Some("content_block_delta") {
             return;
@@ -183,7 +183,7 @@ impl Mapper {
         out.events.extend(rest);
     }
 
-    fn user(&self, inner: Option<&Value>, out: &mut Mapped) {
+    fn user(inner: Option<&Value>, out: &mut Mapped) {
         let Some(content) = inner.and_then(|i| i.get("content")).and_then(Value::as_array) else { return };
         for block in content.iter().filter_map(Value::as_object) {
             if block.get("type").and_then(Value::as_str) != Some("tool_result") {

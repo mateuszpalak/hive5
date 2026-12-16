@@ -35,6 +35,14 @@ pub fn saturating_f64_to_u64(x: f64) -> u64 {
     u64::try_from(saturating_f64_to_i128(x).max(0)).unwrap_or(u64::MAX)
 }
 
+pub fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
 pub fn short_id(prefix: &str) -> String {
     let u = uuid::Uuid::new_v4().simple().to_string();
     format!("{prefix}{}", &u[..12])

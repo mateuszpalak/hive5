@@ -14,7 +14,7 @@ pub fn pipe_name(endpoint: &Path) -> String {
         return raw.into_owned();
     }
     let digest = Sha256::digest(raw.to_lowercase().as_bytes());
-    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let hex = crate::util::hex_lower(&digest[..8]);
     format!(r"\\.\pipe\hive5-core-{hex}")
 }
 

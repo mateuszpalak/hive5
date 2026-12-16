@@ -153,7 +153,7 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
             let v = match r {
                 Ok(st) => match st.signal() {
                     Some(sig) => (None, Some(sig.to_string())),
-                    None => (Some(st.exit_code() as i64), None),
+                    None => (Some(i64::from(st.exit_code())), None),
                 },
                 Err(_) => (None, None),
             };
@@ -192,7 +192,7 @@ async fn pump(
                 }
                 None => reader_done = true,
             },
-            _ = flush_sleep => { t.flush(); flush_at = None; }
+            () = flush_sleep => { t.flush(); flush_at = None; }
             r = async { match exit_rx.as_mut() { Some(rx) => rx.await, None => std::future::pending().await } }, if exit_rx.is_some() => {
                 exit_rx = None;
                 exit_status = Some(r.unwrap_or((None, None)));
@@ -329,7 +329,9 @@ impl Terminal {
             return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"));
         }
         let mut w = self.writer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {e}")))
+        w.write_all(data)
+            .and_then(|()| w.flush())
+            .map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {e}")))
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> RpcResult<()> {

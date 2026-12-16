@@ -340,7 +340,7 @@ mod tests {
         let r = m.map("turn/completed", &json!({"turn": {"id": "t1", "status": "completed"}}));
         assert_eq!(r.end, Some(TurnEnd { status: "succeeded", error: None }));
         assert!(
-            matches!(&r.events[0], AgentEvent::Usage { usage } if usage.input_tokens == 60.0 && usage.output_tokens == 10.0 && usage.cache_read_tokens == Some(40.0))
+            matches!(&r.events[0], AgentEvent::Usage { usage } if usage.input_tokens.total_cmp(&60.0).is_eq() && usage.output_tokens.total_cmp(&10.0).is_eq() && usage.cache_read_tokens.is_some_and(|c| c.total_cmp(&40.0).is_eq()))
         );
         assert_eq!(m.result.as_deref(), Some("Gotowe"));
     }

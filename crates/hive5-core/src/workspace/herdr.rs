@@ -1326,7 +1326,7 @@ mod tests {
         let snap = import_all(&[(ep("default", Flavor::Legacy), Fake::new(|_, _| Err("herdr unavailable".into())))]).await;
         assert!(!snap.available);
         assert_eq!(snap.error.as_deref(), Some("herdr unavailable"));
-        assert!(import_all::<Fake>(&[]).await == ImportSnapshot::default());
+        assert_eq!(import_all::<Fake>(&[]).await, ImportSnapshot::default());
     }
 
     #[tokio::test]

@@ -1,5 +1,7 @@
 mod docker;
 mod env_file;
+#[cfg(test)]
+pub(crate) use env_file::hex_lower;
 mod status;
 #[cfg(test)]
 mod tests;

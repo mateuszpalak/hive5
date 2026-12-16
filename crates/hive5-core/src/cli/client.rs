@@ -34,7 +34,7 @@ pub(super) fn print_json(v: &Value) {
 }
 
 pub(super) async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
-    if let Cmd::Connect = cmd {
+    if matches!(cmd, Cmd::Connect) {
         return bridge(&paths).await;
     }
     let mut c = match connect(&paths).await {

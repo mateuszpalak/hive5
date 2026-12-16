@@ -187,7 +187,7 @@ pub(crate) async fn read_bounded(mut stdout: ChildStdout, tool: &str, max: usize
 
 pub(crate) async fn wait_next(tick: Duration, wake: &mut watch::Receiver<u64>, stop: &mut watch::Receiver<bool>) -> bool {
     tokio::select! {
-        _ = tokio::time::sleep(tick) => true,
+        () = tokio::time::sleep(tick) => true,
         _ = wake.changed() => true,
         _ = stop.changed() => !*stop.borrow(),
     }
