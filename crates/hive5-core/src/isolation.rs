@@ -263,11 +263,29 @@ pub fn uid_can_reach(path: &Path, uid: u32, gid: u32, write: bool) -> bool {
     ancestors.reverse();
     for dir in ancestors {
         match std::fs::metadata(dir) {
-            Ok(meta) if allows(&meta, 0o1) => {}
+            Ok(meta) if allows(&meta, 0o1) && !has_access_acl(dir) => {}
             _ => return false,
         }
     }
-    std::fs::metadata(path).is_ok_and(|meta| allows(&meta, if write { 0o6 } else { 0o4 }) && (!meta.is_dir() || allows(&meta, 0o1)))
+    !has_access_acl(path) && std::fs::metadata(path).is_ok_and(|meta| allows(&meta, if write { 0o6 } else { 0o4 }) && (!meta.is_dir() || allows(&meta, 0o1)))
+}
+
+#[cfg(target_os = "linux")]
+pub fn has_access_acl(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return true };
+    // SAFETY: both strings are NUL-terminated and a zero-sized query writes nothing to the null buffer.
+    let size = unsafe { libc::getxattr(c_path.as_ptr(), c"system.posix_acl_access".as_ptr(), std::ptr::null_mut(), 0) };
+    if size >= 0 {
+        return true;
+    }
+    let err = std::io::Error::last_os_error().raw_os_error();
+    !matches!(err, Some(libc::ENODATA | libc::ENOTSUP))
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+pub fn has_access_acl(_path: &Path) -> bool {
+    false
 }
 
 #[cfg(not(unix))]
@@ -847,7 +865,22 @@ pub fn sandbox_argv(
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
 ) -> Vec<String> {
-    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, &[]).0
+    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, None).unwrap_or_default().0
+}
+
+#[derive(Debug, Default)]
+pub struct MountPins {
+    pub mounts: Vec<(PathBuf, bool)>,
+    pub required: Vec<PathBuf>,
+    pub fds: Vec<(PathBuf, i32)>,
+}
+
+impl MountPins {
+    pub fn new(mounts: Vec<(PathBuf, bool)>, candidates: &[(PathBuf, PathBuf)]) -> (Self, Vec<(PathBuf, PathBuf)>) {
+        let targets: Vec<(PathBuf, PathBuf)> = candidates.iter().filter(|(dest, _)| mounts.iter().any(|(d, _)| d == dest)).cloned().collect();
+        let required = candidates.iter().map(|(dest, _)| dest.clone()).collect();
+        (Self { mounts, required, fds: Vec::new() }, targets)
+    }
 }
 
 #[expect(clippy::too_many_arguments, reason = "the sandbox argv takes every input of one spawn")]
@@ -859,25 +892,33 @@ pub fn sandbox_argv_pinned(
     argv: &[String],
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
-    pinned: &[(PathBuf, i32)],
-) -> (Vec<String>, Vec<i32>) {
+    pins: Option<&MountPins>,
+) -> RpcResult<(Vec<String>, Vec<i32>)> {
     let ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
     let ro = ro.as_slice();
     match &plan.seatbelt {
-        Some(bin) if plan.bwrap.is_none() => (crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv), Vec::new()),
-        _ => bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, pinned),
+        Some(bin) if plan.bwrap.is_none() => Ok((crate::seatbelt::argv(bin, &seatbelt_spec(plan, cwd, ro, binds, argv, helpers, env), argv), Vec::new())),
+        _ => bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, pins),
     }
 }
 
-fn bind_args(a: &mut Vec<String>, writable: bool, dest: &Path, pinned: &[(PathBuf, i32)], used: &mut Vec<i32>) {
+fn bind_args(a: &mut Vec<String>, writable: bool, dest: &Path, pins: Option<&MountPins>, used: &mut Vec<i32>) -> RpcResult<()> {
     let d = dest.to_string_lossy().into_owned();
-    match pinned.iter().find(|(p, fd)| p == dest && !used.contains(fd)) {
+    let fd = pins.and_then(|p| p.fds.iter().find(|(p, fd)| p == dest && !used.contains(fd)));
+    match fd {
         Some((_, fd)) => {
             used.push(*fd);
             a.extend([if writable { "--bind-fd" } else { "--ro-bind-fd" }.into(), fd.to_string(), d]);
         }
+        None if pins.is_some_and(|p| p.required.iter().any(|r| r == dest)) => {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::SpawnError,
+                format!("The session folder {d} was not opened before the spawn: start the turn again"),
+            ));
+        }
         None => a.extend([if writable { "--bind" } else { "--ro-bind" }.into(), d.clone(), d]),
     }
+    Ok(())
 }
 
 fn program_ro_dirs(ro: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers, plan: &Plan) -> Vec<PathBuf> {
@@ -901,32 +942,19 @@ fn program_ro_dirs(ro: &[PathBuf], argv: &[String], helpers: &crate::sandbox::He
     ro_dirs
 }
 
-pub fn pin_targets(
-    plan: &Plan,
-    cwd: &Path,
-    ro: &[PathBuf],
-    binds: &[PathBuf],
-    argv: &[String],
-    helpers: &crate::sandbox::Helpers,
-    checked_binds: &[(PathBuf, PathBuf)],
-) -> Vec<(PathBuf, PathBuf)> {
-    let all_ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
-    let mounted: Vec<PathBuf> = bwrap_user_mounts(plan, cwd, &all_ro, binds, argv, helpers).into_iter().map(|(d, _)| d).collect();
+pub fn pin_candidates(plan: &Plan, cwd: &Path, checked_binds: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, PathBuf)> {
     let mut targets: Vec<(PathBuf, PathBuf)> = vec![(cwd.to_path_buf(), cwd.to_path_buf())];
     targets.extend(plan.writable.iter().chain(plan.readable.iter()).map(|p| (p.clone(), p.clone())));
     targets.extend(checked_binds.iter().cloned());
-    targets.retain(|(dest, _)| mounted.contains(dest));
     targets
 }
 
-pub fn bwrap_user_mounts(
-    plan: &Plan,
-    cwd: &Path,
-    ro: &[PathBuf],
-    binds: &[PathBuf],
-    argv: &[String],
-    helpers: &crate::sandbox::Helpers,
-) -> Vec<(PathBuf, bool)> {
+pub fn session_mounts(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<(PathBuf, bool)> {
+    let all_ro: Vec<PathBuf> = ro.iter().chain(plan.readable.iter()).cloned().collect();
+    bwrap_user_mounts(plan, cwd, &all_ro, binds, argv, helpers)
+}
+
+fn bwrap_user_mounts(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<(PathBuf, bool)> {
     let mut entries: Vec<(PathBuf, bool)> = Vec::new();
     let mut add = |dest: &Path, writable: bool| {
         let was_writable = entries.iter().position(|(d, _)| d == dest).is_some_and(|i| entries.remove(i).1);
@@ -1006,7 +1034,7 @@ pub fn seatbelt_spec(
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
-    bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, &[]).0
+    bwrap_argv_pinned(plan, cwd, ro, binds, argv, helpers, None).unwrap_or_default().0
 }
 
 fn bwrap_argv_pinned(
@@ -1016,11 +1044,11 @@ fn bwrap_argv_pinned(
     binds: &[PathBuf],
     argv: &[String],
     helpers: &crate::sandbox::Helpers,
-    pinned: &[(PathBuf, i32)],
-) -> (Vec<String>, Vec<i32>) {
+    pins: Option<&MountPins>,
+) -> RpcResult<(Vec<String>, Vec<i32>)> {
     use crate::sandbox::SANDBOX_EGRESS_SOCKET;
     let mut used: Vec<i32> = Vec::new();
-    let Some(bwrap) = &plan.bwrap else { return (argv.to_vec(), used) };
+    let Some(bwrap) = &plan.bwrap else { return Ok((argv.to_vec(), used)) };
     let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
     let mut a: Vec<String> = Vec::new();
     if let (Some(exe), Some(profile)) = (&exe, helpers.seccomp.filter(|_| crate::seccomp::supported())) {
@@ -1048,16 +1076,16 @@ fn bwrap_argv_pinned(
         (Some(exe), Some(sock)) if plan.egress.is_some() => Some((exe.clone(), sock.to_string_lossy().into_owned())),
         _ => None,
     };
-    let mut mounts = bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers);
+    let mut mounts = pins.map_or_else(|| bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers), |p| p.mounts.clone());
     let last = mounts.pop();
     for (dest, writable) in &mounts {
-        bind_args(&mut a, *writable, dest, pinned, &mut used);
+        bind_args(&mut a, *writable, dest, pins, &mut used)?;
     }
     if let Some((_, sock)) = &bridge {
         a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
     }
     if let Some((dest, writable)) = last {
-        bind_args(&mut a, writable, &dest, pinned, &mut used);
+        bind_args(&mut a, writable, &dest, pins, &mut used)?;
     }
     a.extend(["--chdir".into(), cwd.to_string_lossy().into_owned(), "--".into()]);
     if let Some((exe, _)) = bridge {
@@ -1077,7 +1105,7 @@ fn bwrap_argv_pinned(
         a.push("--".into());
     }
     a.extend(argv.iter().cloned());
-    (a, used)
+    Ok((a, used))
 }
 
 fn bridge_listen_addrs(o: &crate::egress::McpOrigin) -> Vec<String> {
@@ -1565,20 +1593,24 @@ mod tests {
         };
         let argv: Vec<String> = vec!["/usr/bin/env".into()];
         let helpers = crate::sandbox::Helpers::default();
-        let targets = pin_targets(&p, &cwd, &[], &[], &argv, &helpers, &[]);
+        let mounts = session_mounts(&p, &cwd, &[], &[], &argv, &helpers);
+        let (mut pins, targets) = MountPins::new(mounts, &pin_candidates(&p, &cwd, &[]));
         let dests: Vec<&PathBuf> = targets.iter().map(|(d, _)| d).collect();
         assert!(!dests.contains(&&PathBuf::from("/usr/share/doc")), "a folder under /usr is never pinned: {dests:?}");
         assert!(!dests.contains(&&gone), "a missing folder is never pinned: {dests:?}");
         let mut pinned = Pinned::open(&targets).unwrap();
+        pins.fds = pinned.sources();
         std::fs::remove_dir(&later).unwrap();
-        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &helpers, &BTreeMap::new(), &pinned.sources());
+        std::os::unix::fs::symlink(&root, &gone).unwrap();
+        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &helpers, &BTreeMap::new(), Some(&pins)).unwrap();
         pinned.retain_used(&used);
+        assert!(!a.iter().any(|x| Path::new(x) == gone), "a folder that appears after the mount list is never bound: {a:?}");
         let mut kept: Vec<i32> = pinned.sources().into_iter().map(|(_, fd)| fd).collect();
         let mut named = fds_after_bind_fd(&a);
         kept.sort_unstable();
         named.sort_unstable();
         assert_eq!(kept, named, "every kept descriptor follows a bind-fd flag and nothing else is kept: {a:?}");
-        assert_eq!(kept.len(), 2, "cwd and the writable folder: {a:?}");
+        assert_eq!(kept.len(), 3, "cwd, the writable folder and the pinned readable folder: {a:?}");
         let joined = a.join(" ");
         assert!(joined.contains(&format!("--bind-fd {} {}", pinned.sources().iter().find(|(d, _)| d == &w).unwrap().1, w.display())), "{joined}");
         assert!(!joined.contains(&format!("--ro-bind-fd {}", w.display())), "{joined}");
@@ -1591,14 +1623,16 @@ mod tests {
         let p = Plan { bwrap: Some(PathBuf::from("/usr/bin/bwrap")), writable: vec![w.clone()], readable: vec![w.clone(), cwd.clone()], ..Default::default() };
         let argv: Vec<String> = vec!["/usr/bin/env".into()];
         let count = |a: &[String], dest: &Path| a.iter().filter(|x| Path::new(x.as_str()) == dest).count();
-        let (a, _) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), &[]);
+        let (a, _) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), None).unwrap();
         let joined = a.join(" ");
         assert!(joined.contains(&format!("--bind {0} {0}", w.display())), "{joined}");
         assert!(!joined.contains(&format!("--ro-bind {0} {0}", w.display())), "{joined}");
         assert!(joined.contains(&format!("--bind {0} {0} --chdir", cwd.display())), "{joined}");
         assert_eq!(count(&a, &w), 2, "one bind of the writable folder: {joined}");
-        let pinned = vec![(cwd.clone(), 9), (w.clone(), 10)];
-        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), &pinned);
+        let mounts = session_mounts(&p, &cwd, &[], &[], &argv, &Default::default());
+        let (mut pins, _) = MountPins::new(mounts, &pin_candidates(&p, &cwd, &[]));
+        pins.fds = vec![(cwd.clone(), 9), (w.clone(), 10)];
+        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), Some(&pins)).unwrap();
         let joined = a.join(" ");
         assert!(joined.contains(&format!("--bind-fd 10 {}", w.display())), "{joined}");
         assert!(joined.contains(&format!("--bind-fd 9 {} --chdir", cwd.display())), "{joined}");
@@ -1620,7 +1654,8 @@ mod tests {
         let p = Plan { bwrap: Some(bwrap), ..Default::default() };
         let argv: Vec<String> = vec!["/bin/sh".into(), "-c".into(), "ls /proc/$$/fd".into()];
         let mut pinned = Pinned::open(&[(cwd.clone(), cwd.clone()), (unused.clone(), unused.clone())]).unwrap();
-        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), &pinned.sources());
+        let pins = MountPins { mounts: session_mounts(&p, &cwd, &[], &[], &argv, &Default::default()), required: vec![cwd.clone()], fds: pinned.sources() };
+        let (a, used) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), Some(&pins)).unwrap();
         pinned.retain_used(&used);
         assert_eq!(pinned.sources().len(), 1, "the unused pin is dropped before the spawn");
         let mut cmd = tokio::process::Command::new(&a[0]);
@@ -1661,14 +1696,58 @@ mod tests {
         assert!(err.message.contains("cannot reach"), "{}", err.message);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_with_an_access_acl_is_not_trusted_for_a_session_user() {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let dir = root.join("acl");
+        std::fs::create_dir_all(dir.join("proj")).unwrap();
+        for d in [&root, &dir, &dir.join("proj")] {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let (me, my_gid) = (nix::unistd::getuid().as_raw(), nix::unistd::getgid().as_raw());
+        let (other, other_gid) = (me.wrapping_add(4242), my_gid.wrapping_add(4242));
+        assert!(uid_can_reach(&dir.join("proj"), other, other_gid, false));
+        let entry = |tag: u16, perm: u16, id: u32| [tag.to_le_bytes().as_slice(), perm.to_le_bytes().as_slice(), id.to_le_bytes().as_slice()].concat();
+        let acl: Vec<u8> = [
+            2u32.to_le_bytes().to_vec(),
+            entry(0x01, 7, u32::MAX),
+            entry(0x02, 0, other),
+            entry(0x04, 5, u32::MAX),
+            entry(0x10, 5, u32::MAX),
+            entry(0x20, 5, u32::MAX),
+        ]
+        .concat();
+        let c_path = std::ffi::CString::new(dir.as_os_str().as_bytes()).unwrap();
+        // SAFETY: the path and name are NUL-terminated and the value buffer outlives the call.
+        let set = unsafe { libc::setxattr(c_path.as_ptr(), c"system.posix_acl_access".as_ptr(), acl.as_ptr().cast(), acl.len(), 0) };
+        if set != 0 {
+            return;
+        }
+        assert!(has_access_acl(&dir));
+        assert!(!has_access_acl(&root));
+        assert!(!uid_can_reach(&dir.join("proj"), other, other_gid, false), "a parent with an access ACL is refused");
+        assert!(!uid_can_reach(&dir, other, other_gid, false), "a folder with an access ACL is refused");
+    }
+
     #[test]
     fn pinned_folders_are_bound_by_descriptor() {
         let p = Plan { bwrap: Some(PathBuf::from("/usr/bin/bwrap")), writable: vec![PathBuf::from("/data/w")], ..Default::default() };
-        let pinned = vec![(PathBuf::from("/data/cwd"), 9), (PathBuf::from("/data/w"), 10)];
-        let (a, _) = sandbox_argv_pinned(&p, Path::new("/data/cwd"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new(), &pinned);
+        let (cwd, w) = (PathBuf::from("/data/cwd"), PathBuf::from("/data/w"));
+        let mut pins =
+            MountPins { mounts: vec![(w.clone(), true), (cwd.clone(), true)], required: vec![cwd.clone(), w.clone()], fds: vec![(cwd.clone(), 9), (w, 10)] };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let (a, _) = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), Some(&pins)).unwrap();
         let joined = a.join(" ");
         assert!(joined.contains("--bind-fd 9 /data/cwd --chdir /data/cwd"), "{joined}");
-        assert!(!joined.contains("--bind /data/cwd"), "{joined}");
+        assert!(joined.contains("--bind-fd 10 /data/w"), "{joined}");
+        assert!(!joined.contains("--bind /data/"), "{joined}");
+        pins.fds.retain(|(d, _)| d == &cwd);
+        let err = sandbox_argv_pinned(&p, &cwd, &[], &[], &argv, &Default::default(), &BTreeMap::new(), Some(&pins)).unwrap_err();
+        assert!(err.message.contains("/data/w"), "a pin candidate without a pin fails the spawn: {}", err.message);
     }
 
     #[cfg(unix)]
