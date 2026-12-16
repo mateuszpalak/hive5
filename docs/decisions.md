@@ -2187,6 +2187,7 @@ follows in code and product), **links**.
   "Conversation appearance in the details dialog" line of D70's design rules (`docs/DESIGN.md`,
   "Chat appearance").
 - **Links:** D11, D14, D61, D70.
+- Superseded in part by D123 (Members stays in the header on phones; "Hand off…" is in the "…").
 
 <a id="d76"></a>
 ## D76 (2026-12-05) First-run onboarding; every user ends it with a project
@@ -3669,3 +3670,26 @@ follows in code and product), **links**.
 - **Consequences:** `ui/Avatar.tsx` loses the geometric agent face; `BeeMark` stays exported for
   non-avatar uses; `app/brand/BrandBee.tsx` is deleted.
 - **Links:** PLQ-741, D113, D120, D121.
+
+## D123 (2026-12-15) The Guide after onboarding, the app icon on the sign-in pages, the bell next to Search
+
+- **Context:** PLQ-742, owner request, 2026-12-15 (chat). The onboarding Done step offered "Talk to
+  Bug Triager" when agents were installed; the sign-in page still used the honey logo tile and still
+  bees; the desktop "Signed in to Hive5" tab was bare text; PLQ-720 had moved the conversation's
+  notification levels into the header's "…".
+- **Decision:** supersedes the PLQ-720 "one bell" change and D75's phone rule for Members in part.
+  1. The onboarding Done step's chat button opens the Guide (the first default agent); another agent
+     only when there is no Guide.
+  2. The sign-in page, the first run and the onboarding header use the app icon (as the section panel,
+     D122). The brand panel's bees fly (hover and buzzing wings), the Guide in the middle; on phones
+     and narrow windows a flying Guide bee sits next to the logo. Nothing moves under
+     `prefers-reduced-motion`.
+  3. The desktop sign-in return tab is a centred card with the app icon, a check, "Signed in to
+     Hive5" and one line, in light and dark.
+  4. The conversation header shows Members (channels, group DMs, also on phones) and the notification
+     bell next to Search; the bell opens the levels. "Hand off…" in a DM with an agent is in the "…"
+     at every width.
+- **Consequences:** `app/brand/LogoTile.tsx` is replaced by `app/brand/AppIcon.tsx` (`AppIcon`,
+  `AppMark`, `FlyingBee`); `ui/mascot-mood.css` gets the `flying` mood; `headerMenuItems` no longer
+  takes members or notifications.
+- **Links:** PLQ-742, PLQ-720, D75, D76, D113, D122.
