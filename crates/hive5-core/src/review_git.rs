@@ -330,9 +330,9 @@ fn read_exclude(from: &Path) -> Option<Vec<u8>> {
 
 async fn copy_exclude(from: PathBuf, to: PathBuf) {
     let copied = tokio::task::spawn_blocking(move || {
+        use std::io::Write;
         let bytes = read_exclude(&from)?;
-        std::fs::create_dir_all(to.parent()?).ok()?;
-        std::fs::write(&to, bytes).ok()
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&to).ok()?.write_all(&bytes).ok()
     });
     if tokio::time::timeout(GIT_TIMEOUT, copied).await.is_err() {
         tracing::warn!("review git: reading info/exclude took too long; it is left out");
@@ -451,6 +451,7 @@ impl Repo {
         let git_dir_arg = format!("--git-dir={}", scratch.0.display());
         plain.run(&[&git_dir_arg, "init", "-q", "--bare", "--template=", &format!("--object-format={format}")], &[]).await?;
         plain.run(&[&git_dir_arg, "config", "core.bare", "false"], &[]).await?;
+        std::fs::create_dir_all(scratch.0.join("info")).map_err(|e| format!("Cannot prepare git: {e}"))?;
         copy_exclude(common.join("info").join("exclude"), scratch.0.join("info").join("exclude")).await;
         let env = vec![
             ("GIT_DIR".to_string(), scratch.0.to_string_lossy().into_owned()),
@@ -1026,6 +1027,7 @@ mod tests {
         assert!(!marker.exists(), "a filter toggled in the repository configuration never ran");
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn an_exclude_file_swapped_for_a_device_or_fifo_is_skipped_quickly() {
         let dir = repo();
