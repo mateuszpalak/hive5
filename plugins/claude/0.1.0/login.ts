@@ -64,7 +64,7 @@ async function prepareLoginFiles(configDir: string): Promise<{ tmp: string; brow
     await chmod(browser, 0o700);
     return { tmp, browser, page };
   } catch {
-    if (tmp) await rm(tmp, { recursive: true, force: true });
+    if (tmp) await rm(tmp, { recursive: true, force: true }).catch(() => {});
     throw new LoginError('start_failed', PREPARE_FAILED);
   }
 }
@@ -186,7 +186,7 @@ export class ClaudeLoginManager {
     try {
       child = launcher.spawn({ bin: this.#opts.bin(), args: LOGIN_ARGS, env, cwd: configDir });
     } catch (err) {
-      await rm(tmp, { recursive: true, force: true });
+      await rm(tmp, { recursive: true, force: true }).catch(() => {});
       if (err instanceof ProviderError) throw err;
       throw startFailed(err);
     }

@@ -337,25 +337,46 @@ const pr = (n: number, created: string, sha = `sha${n}`) => ({
 });
 
 describe('poll claims', () => {
-  it('a delayed tick does not poll a row another tick re-claimed after its lease ran out', async () => {
+  const repoAndRow = async (source: string) => {
     const repo = new PollersRepo(t.db);
-    const row = await repo.upsertIntegration({ orgId, source: 'stale-claim', poller: 'items', enabled: true, intervalSeconds: 60 });
+    const row = await repo.upsertIntegration({ orgId, source, poller: 'items', enabled: true, intervalSeconds: 60 });
+    await t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE id = ${row.id}`;
+    return { repo, row };
+  };
+  const stored = async (id: Id) =>
+    (await t.db<{ cursor: string | null; failures: number; leasedUntil: Date | null }[]>`SELECT cursor, failures, leased_until FROM automation_pollers WHERE id = ${id}`)[0]!;
+
+  it('a delayed tick does not poll or write back a row another tick re-claimed after its lease ran out', async () => {
+    const { repo, row } = await repoAndRow('stale-claim');
     try {
-      await t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE id = ${row.id}`;
       const first = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
       expect(first).toBeDefined();
-      await t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE id = ${row.id}`;
+      expect(await repo.claimIdle(row.id)).toBe('leased');
+      await t.db`UPDATE automation_pollers SET leased_until = now() - interval '1 second' WHERE id = ${row.id}`;
       const second = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
       const current = await repo.renewClaim(second);
       expect(current).not.toBeNull();
-      expect(await repo.claimIdle(row.id)).toBe('leased');
-      expect(await repo.finish(current!, { ok: true, cursor: 'newer', fired: 0, intervalSeconds: 60 })).not.toBeNull();
       expect(await repo.renewClaim(first)).toBeNull();
-      expect(await repo.renewClaim(current!)).toBeNull();
-      expect(await repo.finish(first, { ok: true, cursor: 'older', fired: 0, intervalSeconds: 60 })).toBeNull();
-      expect(await repo.finish(first, { ok: false, error: 'late failure', failures: 3, intervalSeconds: 60 })).toBeNull();
-      const [stored] = await t.db<{ cursor: string | null; failures: number }[]>`SELECT cursor, failures FROM automation_pollers WHERE id = ${row.id}`;
-      expect(stored).toEqual({ cursor: 'newer', failures: 0 });
+      expect(await repo.finish(current!, { ok: true, cursor: 'newer', fired: 0 })).not.toBeNull();
+      expect(await repo.finish(first, { ok: true, cursor: 'older', fired: 0 })).toBeNull();
+      expect(await repo.finish(first, { ok: false, error: 'late failure' })).toBeNull();
+      expect(await stored(row.id)).toMatchObject({ cursor: 'newer', failures: 0, leasedUntil: null });
+    } finally {
+      await t.db`DELETE FROM automation_pollers WHERE id = ${row.id}`;
+    }
+  });
+
+  it('saving the settings during a poll keeps the poll results, and Poll now works right after', async () => {
+    const { repo, row } = await repoAndRow('save-during-poll');
+    try {
+      const claimed = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
+      await repo.upsertIntegration({ orgId, source: 'save-during-poll', poller: 'items', enabled: true, intervalSeconds: 120 });
+      const renewed = await repo.renewClaim(claimed);
+      expect(renewed).not.toBeNull();
+      await repo.upsertIntegration({ orgId, source: 'save-during-poll', poller: 'items', enabled: false, intervalSeconds: 120 });
+      await repo.upsertIntegration({ orgId, source: 'save-during-poll', poller: 'items', enabled: true, intervalSeconds: 120 });
+      const finished = await repo.finish(renewed!, { ok: true, cursor: 'after-save', fired: 1 });
+      expect(finished).toMatchObject({ cursor: 'after-save', intervalSeconds: 120, leasedUntil: null });
       expect(await repo.claimIdle(row.id)).toMatchObject({ id: row.id });
     } finally {
       await t.db`DELETE FROM automation_pollers WHERE id = ${row.id}`;

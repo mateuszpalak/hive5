@@ -24,8 +24,8 @@ export class ProviderError extends Error {
   }
 }
 
-const QUOTED_PATH_RE = /(['"])(?:\/(?!\/)|[A-Za-z]:\\)[^'"\n]*\1/g;
-const ABSOLUTE_PATH_RE = /(^|[\s(=:,])(?:\/(?!\/)|[A-Za-z]:\\)[^\s'"]*/g;
+const QUOTED_PATH_RE = /(['"])(?:\/(?![/\s])|[A-Za-z]:\\)[^'"\n]+\1/g;
+const ABSOLUTE_PATH_RE = /(^|[\s'"(=:,])(?:\/(?![/\s])|[A-Za-z]:\\)[^\s'"]+/g;
 const EMAIL_RE = /[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,253}/g;
 const SAFE_TEXT_INPUT_FACTOR = 4;
 
