@@ -60,6 +60,7 @@ function render(lang: Lang = 'en'): string {
     .replace('{{hero:css}}', () => part('hero-video.css'))
     .replace('{{hero:js}}', () => part('hero-video.js'))
     .replace('{{hero:media}}', () => part('hero-video.html'))
+    .replace(/\{\{downloads\}\}/g, () => part('downloads.html'))
     .replace(/\{\{icon:([a-z]+)\}\}/g, (_, k: string) => {
       const i = icons[k];
       if (!i) throw new Error(`unknown icon ${k}`);

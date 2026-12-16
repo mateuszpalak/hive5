@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadKey, releaseAsset, serveDownload, type Fetcher } from './downloads.ts';
+import { APP_MANIFEST, downloadKey, releaseAsset, serveDownload, type Fetcher } from './downloads.ts';
 import worker from './worker.ts';
 
 const GH = 'https://github.com/mateuszpalak/hive5/releases/download';
@@ -128,6 +128,44 @@ describe('serveDownload', () => {
     const res = await serveDownload(req('/download/arch/LATEST', 'POST'), fakeGithub().fetcher);
     expect(res.status).toBe(405);
     expect(res.headers.get('allow')).toBe('GET, HEAD');
+  });
+});
+
+describe('desktop app downloads', () => {
+  const manifest = (version: unknown) => fakeGithub({ [APP_MANIFEST]: JSON.stringify({ version, platforms: {} }) });
+
+  it.each([
+    ['macos', 'Hive5_0.2.0_aarch64.dmg'],
+    ['macos-intel', 'Hive5_0.2.0_x64.dmg'],
+    ['windows', 'Hive5_0.2.0_x64-setup.exe'],
+    ['linux-deb', 'Hive5_0.2.0_amd64.deb'],
+    ['linux-rpm', 'Hive5-0.2.0-1.x86_64.rpm'],
+    ['linux-appimage', 'Hive5_0.2.0_amd64.AppImage'],
+  ])('app/%s: 302 to %s of the version latest.json names, short cache', async (name, file) => {
+    const { fetcher, calls } = manifest('0.2.0');
+    const res = await serveDownload(req(`/download/app/${name}`), fetcher);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(`${GH}/v0.2.0/${file}`);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(calls[0]?.init?.cf).toEqual({ cacheTtl: 60, cacheEverything: true });
+  });
+
+  it('a leading v in latest.json is accepted, HEAD works', async () => {
+    const res = await serveDownload(req('/download/app/macos', 'HEAD'), manifest('v0.1.0').fetcher);
+    expect(res.headers.get('location')).toBe(`${GH}/v0.1.0/Hive5_0.1.0_aarch64.dmg`);
+  });
+
+  it('no published release: 404; upstream error, bad JSON or a malformed version: 502', async () => {
+    expect((await serveDownload(req('/download/app/macos'), fakeGithub().fetcher)).status).toBe(404);
+    expect((await serveDownload(req('/download/app/macos'), fakeGithub({}, 500).fetcher)).status).toBe(502);
+    expect((await serveDownload(req('/download/app/macos'), fakeGithub({ [APP_MANIFEST]: 'not json' }).fetcher)).status).toBe(502);
+    for (const version of ['../x', '0.1', 1, null, '0.1.0/../../x']) expect((await serveDownload(req('/download/app/windows'), manifest(version).fetcher)).status).toBe(502);
+  });
+
+  it('unknown app names: 404 without an upstream call', async () => {
+    const { fetcher, calls } = fakeGithub();
+    for (const path of ['/download/app/linux', '/download/app/toString', '/download/app/macos/x', '/download/app/__proto__']) expect((await serveDownload(req(path), fetcher)).status).toBe(404);
+    expect(calls).toEqual([]);
   });
 });
 
