@@ -42,7 +42,7 @@ impl Daemon {
         }
         let roots = self.workspace_roots();
         let cwd = isolation::confine(&roots, &p.cwd)?;
-        isolation::refuse_state_holder(&cwd, &self.paths.state, "working directory")?;
+        isolation::refuse_state_path(&cwd, &self.paths.state, "working directory")?;
         if let Some(env) = &p.env {
             isolation::validate_request_env(env)?;
         }
@@ -119,7 +119,7 @@ impl Daemon {
         }
         isolation::require_dropped_uid(&self.caps, &plan, kind)?;
         for extra in plan.readable.iter().chain(plan.writable.iter()) {
-            isolation::refuse_state_holder(extra, &self.paths.state, "extra path")?;
+            isolation::refuse_state_path(extra, &self.paths.state, "extra path")?;
         }
         isolation::check_mcp_origins(&plan, p.agent.as_ref().and_then(|a| a.mcp_servers.as_ref()))?;
         Ok(plan)

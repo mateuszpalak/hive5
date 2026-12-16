@@ -662,6 +662,14 @@ not hide it. A runner job in such a folder gets `run.rejected {invalid_job}` bef
 or snapshot is made (a snapshot of a run that then fails to start is deleted again), and a
 persisted session whose `cwd` or extra paths fail the check is restored without its agent spec,
 so it never relaunches. Extra `readablePaths` / `writablePaths` get the same check.
+A path that **lies inside** the state directory is refused the same way ("… lies inside the Hive5
+Core state directory …"), for the `cwd`, the extra paths, restored sessions and runner jobs alike
+(a runner `cwdSource: claude_session` folder comes from a Claude Code transcript, so it is
+untrusted): `<state>/sessions` (other sessions' files and run tokens), `<state>/homes/<uid>`
+(another agent's home), `<state>/srun/<id>`, `<state>/runner` … (PLQ-752). The only exceptions are
+the folders the daemon gives sessions on purpose: subfolders of `<state>/scratch` and
+`<state>/worktrees` (never those two folders themselves). In short, a path that is, holds or lies
+inside the state directory never reaches a session.
 
 ### 9.2 Environment (never inherit server secrets)
 
@@ -1567,7 +1575,9 @@ replace the daemon's generic "Sandbox unavailable" line):
   keys, browser data) and other users' files are hidden from it. If it needs a folder, add it in
   Settings → Devices → Sandbox.` (Codex under Seatbelt gets the daemon's Codex notice instead, §9.10);
 - skipped extra paths with the reason (`does not exist on this device`, `outside the directories
-  Hive5 Core may give write access to`, `holds the Hive5 Core state directory` …);
+  Hive5 Core may give write access to`, `holds the Hive5 Core state directory`, `lies inside the
+  Hive5 Core state directory` …: a path that is, holds or lies inside the state directory is
+  never added, §9.1);
 - unavailable: `Sandbox unavailable: <reason>. The agent runs without a sandbox …` (Linux: how to
   install bubblewrap; macOS: the Seatbelt probe's reason, §9.10);
 - Windows: `No sandbox on Windows … Hive5 recommends running agents in WSL2`;
