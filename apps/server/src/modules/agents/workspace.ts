@@ -22,6 +22,7 @@ const BASE_FETCH_ARGS = [
   'http.proxy=',
 ];
 const REMOTE_LOOKUP_ARGS = ['-c', 'credential.helper=', '-c', 'core.sshCommand=ssh', '-c', 'core.gitProxy=', '-c', 'remote.origin.uploadpack=git-upload-pack'];
+const LOCAL_FETCH_ONLY_ARGS = ['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always'];
 interface TrustedTip {
   sha: string;
   verifyIn: string;
@@ -355,7 +356,9 @@ export class WorkspaceManager {
       await rm(join(this.root, rel), { recursive: true, force: true });
     }
     for (const id of new Set([...input.repoIds, input.projectId])) {
-      if (SAFE_ID.test(id)) await rm(join(this.reposRoot, id), { recursive: true, force: true });
+      if (!SAFE_ID.test(id)) continue;
+      await rm(join(this.reposRoot, id), { recursive: true, force: true });
+      await rm(join(this.#trustedRoot, id), { recursive: true, force: true });
     }
     for (const repo of new Set(input.pathRepos)) {
       if (isAbsolute(repo) && existsSync(repo)) await this.#git(['worktree', 'prune'], repo).catch(() => '');
@@ -468,7 +471,15 @@ export class WorkspaceManager {
     const auth = src.url.startsWith('https://github.com/') ? githubAuthEnv(github.token) : {};
     const ref = defaultBranch ? `refs/heads/${defaultBranch}` : 'HEAD';
     const store = join(this.#trustedRoot, basename(repo));
-    const sha = await this.#git(['init', '-q', '--bare', store], '/')
+    const sha = await this.#git([...REMOTE_LOOKUP_ARGS, 'ls-remote', '--', src.url, ref], '/', auth)
+      .then((listing) => {
+        const listed = listing
+          .split('\n')
+          .map((line) => line.split('\t'))
+          .find(([, name]) => name === ref)?.[0];
+        if (!listed || !COMMIT_SHA_RE.test(listed)) throw new Error('the repository URL did not list the default branch');
+        return this.#trustedStore(store, listed.length === 64 ? 'sha256' : 'sha1');
+      })
       .then(() => this.#git([...REMOTE_LOOKUP_ARGS, 'fetch', '-q', '--no-tags', '--', src.url, `+${ref}:${TRUSTED_TIP_REF}`], store, auth))
       .then(() => this.#git(['rev-parse', '--verify', `${TRUSTED_TIP_REF}^{commit}`], store))
       .catch((err: unknown) => {
@@ -476,7 +487,7 @@ export class WorkspaceManager {
         return null;
       });
     if (!sha || !COMMIT_SHA_RE.test(sha)) return null;
-    const pinned = await this.#git(['fetch', '-q', '--no-tags', '--', store, `+${TRUSTED_TIP_REF}:${TRUSTED_TIP_REF}`], repo).then(
+    const pinned = await this.#git([...REMOTE_LOOKUP_ARGS, ...LOCAL_FETCH_ONLY_ARGS, 'fetch', '-q', '--no-tags', '--', store, `+${TRUSTED_TIP_REF}:${TRUSTED_TIP_REF}`], repo).then(
       () => true,
       (err: unknown) => {
         this.#log?.warn({ err, repo }, 'could not fetch the default branch tip');
@@ -484,6 +495,14 @@ export class WorkspaceManager {
       },
     );
     return pinned ? { sha, verifyIn: store } : null;
+  }
+
+  async #trustedStore(store: string, format: 'sha1' | 'sha256'): Promise<void> {
+    const current = existsSync(store) ? await this.#git(['rev-parse', '--show-object-format'], store).catch(() => null) : null;
+    if (current === format) return;
+    await rm(store, { recursive: true, force: true });
+    await mkdir(dirname(store), { recursive: true });
+    await this.#git(['init', '-q', '--bare', `--object-format=${format}`, store], '/');
   }
 
   async #forkPointOf(repo: string, tip: TrustedTip, branch: string): Promise<string | null> {
