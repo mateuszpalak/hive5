@@ -3731,6 +3731,14 @@ follows in code and product), **links**.
   rules, plus the folders in between. A cwd or writable path that is or lies inside a program
   folder is refused at session start and before every respawn. The host-binary check (daemon and
   desktop) exempts these folders from a workspace root around them; links out of them are still
-  followed and checked.
+  followed and checked, and version-manager shims (mise, asdf, rtx) are not trusted unless
+  configured. Under bubblewrap a missing program folder inside a writable bind is created (0755)
+  and then mounted read-only; a program folder that is a link inside a writable bind refuses the
+  bubblewrap session (Seatbelt denies the link entry too). Codex running in its own macOS
+  sandbox is refused when its cwd or a writable path holds a program folder, and the runner never
+  offers a program folder for writing. Sessions without a sandbox are not a target: such an agent
+  already has the user's full rights, so planting a program there gains nothing. By design a
+  session whose cwd is `HOME` can no longer write tool data under `~/.local/share` (uv, pipx,
+  pnpm, mise installs).
 - **Links:** PLQ-761, PLQ-760, D5.
 

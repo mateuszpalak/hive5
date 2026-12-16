@@ -89,6 +89,7 @@ impl Daemon {
                 let cwd = isolation::confine(&roots, &info.cwd)?;
                 isolation::refuse_state_path(&cwd, &self.paths.state, "working directory")?;
                 isolation::refuse_protected_path(&cwd, self.host_home().as_deref(), "working directory")?;
+                isolation::refuse_unprotected_codex(&plan, &cwd, self.host_home().as_deref())?;
                 for writable in &plan.writable {
                     isolation::refuse_protected_path(writable, self.host_home().as_deref(), "writable path")?;
                 }

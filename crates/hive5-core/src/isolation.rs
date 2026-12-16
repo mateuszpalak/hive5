@@ -208,8 +208,57 @@ pub fn protection_layers(protected: &[PathBuf], writable_roots: &[PathBuf]) -> V
     out
 }
 
-fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Vec<String> {
+fn symlinked_program_dir(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Option<PathBuf> {
+    protected
+        .iter()
+        .find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) && writable_roots.iter().any(|r| p.starts_with(r) && *p != r))
+        .cloned()
+}
+
+#[cfg(unix)]
+fn create_program_dir(root: &Path, dir: &Path) -> bool {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let Ok(rel) = dir.strip_prefix(root) else { return false };
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let Ok(raw) = nix::fcntl::open(root, flags, Mode::empty()) else { return false };
+    let mut fd = owned_fd(raw);
+    for part in rel {
+        match nix::sys::stat::mkdirat(Some(fd.as_raw_fd()), part, Mode::from_bits_truncate(0o755)) {
+            Ok(()) | Err(nix::errno::Errno::EEXIST) => {}
+            Err(_) => return false,
+        }
+        let Ok(next) = nix::fcntl::openat(Some(fd.as_raw_fd()), part, flags, Mode::empty()) else { return false };
+        fd = owned_fd(next);
+    }
+    true
+}
+
+#[cfg(not(unix))]
+fn create_program_dir(_root: &Path, _dir: &Path) -> bool {
+    false
+}
+
+fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> RpcResult<Vec<String>> {
+    if let Some(link) = symlinked_program_dir(protected, writable_roots) {
+        return Err(RpcError::spawn_failed(
+            ErrorReason::SpawnError,
+            format!(
+                "{} is a link, and bubblewrap cannot keep a linked program folder read-only inside the session's writable folders (D125): start the session in a project folder or make it a real folder",
+                link.display()
+            ),
+        ));
+    }
     let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    for (_, p) in protection_layers(protected, writable_roots) {
+        let root = writable_roots.iter().filter(|r| p.starts_with(r)).max_by_key(|r| r.components().count());
+        if let Some(root) = root.filter(|_| std::fs::symlink_metadata(&p).is_err()) {
+            if !create_program_dir(root, &p) {
+                tracing::warn!(path = %p.display(), "cannot create a program folder to keep it read-only");
+            }
+        }
+    }
     let layers: Vec<(Vec<PathBuf>, PathBuf)> =
         protection_layers(protected, writable_roots).into_iter().filter(|(between, p)| is_dir(p) && between.iter().all(|a| is_dir(a))).collect();
     let mut nodes: Vec<PathBuf> = Vec::new();
@@ -228,7 +277,32 @@ fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Ve
         let p = p.to_string_lossy().into_owned();
         args.extend(["--ro-bind".into(), p.clone(), p]);
     }
-    args
+    Ok(args)
+}
+
+pub fn refuse_unprotected_codex(plan: &Plan, cwd: &Path, home: Option<&Path>) -> RpcResult<()> {
+    let Some(home) = home.filter(|_| plan.codex_own_sandbox) else { return Ok(()) };
+    let kept = protected_program_dirs(home);
+    for path in std::iter::once(cwd).chain(plan.writable.iter().map(PathBuf::as_path)) {
+        if let Some(p) = kept.iter().find(|p| p.starts_with(path)) {
+            return Err(RpcError::invalid_params(format!(
+                "Codex runs in its own macOS sandbox here, which would leave {} writable; the folder {} holds it, so start Codex in a project folder (D125)",
+                p.display(),
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn host_home_from(home: Option<&str>) -> Option<PathBuf> {
+    home.filter(|h| !h.is_empty() && *h != "/").map(PathBuf::from)
+}
+
+const SHIM_LAUNCHERS: &[&str] = &["mise", "asdf", "rtx"];
+
+pub fn is_shim_launcher(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| SHIM_LAUNCHERS.contains(&n)) || path.iter().any(|c| c == "shims")
 }
 
 pub fn refuse_protected_path(path: &Path, home: Option<&Path>, what: &str) -> RpcResult<()> {
@@ -710,7 +784,15 @@ pub fn trusted_host_binary(path: &Path, roots: &BinRoots) -> Result<PathBuf, Str
         return Err(refused_folder(path));
     }
     #[cfg(unix)]
-    walk_checked(path, roots, &[nix::unistd::geteuid().as_raw(), 0])?;
+    {
+        let last = walk_checked(path, roots, &[nix::unistd::geteuid().as_raw(), 0])?;
+        if is_shim_launcher(path) || is_shim_launcher(&last) {
+            return Err(format!(
+                "{} is a version-manager shim, whose configuration agent sessions can change; set its path explicitly in the configuration (claudePath, codexPath, rexPath, orcaPath) to use it",
+                path.display()
+            ));
+        }
+    }
     #[cfg(not(unix))]
     {
         let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1075,8 +1157,8 @@ pub fn sandbox_argv(
     argv: &[String],
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
-) -> Vec<String> {
-    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, None).unwrap_or_default().0
+) -> RpcResult<Vec<String>> {
+    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, None).map(|(a, _)| a)
 }
 
 #[derive(Debug, Default)]
@@ -1255,6 +1337,16 @@ pub fn seatbelt_spec(
             push(&mut protected_nodes, a);
         }
     }
+    for link in helpers.protected.iter().filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())) {
+        let (Some(parent), Some(name)) = (link.parent(), link.file_name()) else { continue };
+        let entry = canonical(parent).join(name);
+        if let Some((between, _)) = protection_layers(std::slice::from_ref(&entry), &canonical_writable).into_iter().next() {
+            push(&mut protected_nodes, entry);
+            for a in between {
+                push(&mut protected_nodes, a);
+            }
+        }
+    }
     Spec {
         deny_read: deny,
         read_only,
@@ -1324,7 +1416,7 @@ fn bwrap_argv_pinned(
         bind_args(&mut a, writable, &dest, pins, &mut used)?;
     }
     let writable_roots: Vec<PathBuf> = mounts.into_iter().filter(|(_, w)| *w).map(|(d, _)| d).collect();
-    a.extend(protect_program_dirs(&helpers.protected, &writable_roots));
+    a.extend(protect_program_dirs(&helpers.protected, &writable_roots)?);
     a.extend(["--chdir".into(), cwd.to_string_lossy().into_owned(), "--".into()]);
     if let Some((exe, _)) = bridge {
         a.extend([
@@ -1703,6 +1795,61 @@ mod tests {
     }
 
     #[test]
+    fn host_home_is_none_for_root_or_empty() {
+        assert_eq!(host_home_from(Some("/")), None);
+        assert_eq!(host_home_from(Some("")), None);
+        assert_eq!(host_home_from(None), None);
+        assert_eq!(host_home_from(Some("/home/u")), Some(PathBuf::from("/home/u")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn version_manager_shims_are_not_trusted() {
+        let (_dir, home) = fake_home();
+        let roots = untrusted_bin_roots(Some(&home), std::slice::from_ref(&home), None, &[]);
+        let shims = home.join(".local/share/mise/shims");
+        std::fs::create_dir_all(&shims).unwrap();
+        std::os::unix::fs::symlink(home.join(".local/share/claude/versions/2.1.0"), shims.join("claude")).unwrap();
+        assert!(trusted_host_binary(&shims.join("claude"), &roots).unwrap_err().contains("version-manager shim"));
+        std::fs::copy(home.join(".local/share/claude/versions/2.1.0"), home.join(".local/bin/mise")).unwrap();
+        std::os::unix::fs::symlink("mise", home.join(".local/bin/node")).unwrap();
+        assert!(trusted_host_binary(&home.join(".local/bin/node"), &roots).is_err(), "a link to the mise launcher");
+        assert!(is_shim_launcher(Path::new("/opt/asdf")) && is_shim_launcher(Path::new("/x/shims/node")) && !is_shim_launcher(Path::new("/usr/bin/node")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_program_folder_is_refused_under_bwrap_and_denied_under_seatbelt() {
+        let (_dir, home) = fake_home();
+        let dotfiles = home.join("dotfiles/bin");
+        std::fs::create_dir_all(&dotfiles).unwrap();
+        std::fs::remove_dir(home.join("bin")).ok();
+        std::os::unix::fs::symlink(&dotfiles, home.join("bin")).unwrap();
+        let protected = protected_program_dirs(&home);
+        let plan = Plan { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { protected, ..Default::default() };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let e = sandbox_argv(&plan, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap_err();
+        assert!(e.message.contains("is a link") && e.message.contains("D125"), "{}", e.message);
+        assert!(sandbox_argv(&plan, &home.join("proj"), &[], &[], &argv, &helpers, &BTreeMap::new()).is_ok(), "a project cwd does not contain the link");
+        let mac = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let spec = seatbelt_spec(&mac, &home, &[], &[], &[], &helpers, &BTreeMap::new());
+        assert!(spec.protected_nodes.contains(&home.join("bin")), "the link entry itself is denied: {spec:?}");
+    }
+
+    #[test]
+    fn codex_in_its_own_sandbox_never_runs_in_a_folder_holding_program_folders() {
+        let home = PathBuf::from("/home/u");
+        let plan = Plan { codex_own_sandbox: true, ..Default::default() };
+        let e = refuse_unprotected_codex(&plan, &home, Some(&home)).unwrap_err();
+        assert!(e.message.contains("D125"), "{}", e.message);
+        assert!(refuse_unprotected_codex(&plan, &home.join("proj"), Some(&home)).is_ok());
+        let writable = Plan { codex_own_sandbox: true, writable: vec![home.join(".local")], ..Default::default() };
+        assert!(refuse_unprotected_codex(&writable, &home.join("proj"), Some(&home)).is_err());
+        assert!(refuse_unprotected_codex(&Plan::default(), &home, Some(&home)).is_ok(), "our own sandboxes keep the folders read-only");
+    }
+
+    #[test]
     fn bwrap_keeps_program_folders_read_only_inside_a_writable_home() {
         let home = PathBuf::from("/home/u");
         let layers = protection_layers(&protected_program_dirs(&home), std::slice::from_ref(&home));
@@ -1720,9 +1867,10 @@ mod tests {
         let caps = Caps::probe();
         let Some(bwrap) = caps.bwrap.clone() else { return };
         let (_dir, home) = fake_home();
+        assert!(!home.join("bin").exists());
         let plan = Plan { bwrap: Some(bwrap), ..Default::default() };
         let helpers = crate::sandbox::Helpers { protected: protected_program_dirs(&home), ..Default::default() };
-        let script = "touch proj/ok && (touch .local/bin/planted 2>/dev/null && echo planted-bin); (mv .local .moved 2>/dev/null && echo moved-local); (rm .local/bin/claude 2>/dev/null && echo removed); echo done";
+        let script = "touch proj/ok && (touch .local/bin/planted 2>/dev/null && echo planted-bin); (mv .local .moved 2>/dev/null && echo moved-local); (rm .local/bin/claude 2>/dev/null && echo removed); (touch bin/planted 2>/dev/null && echo planted-home-bin); echo done";
         let argv: Vec<String> = vec!["/bin/sh".into(), "-c".into(), script.into()];
         let a = bwrap_argv(&plan, &home, &[], &[], &argv, &helpers);
         let out = tokio::process::Command::new(&a[0]).args(&a[1..]).output().await.unwrap();
@@ -1730,6 +1878,7 @@ mod tests {
         assert_eq!(text.trim(), "done", "{text} {}", String::from_utf8_lossy(&out.stderr));
         assert!(home.join("proj/ok").exists(), "the rest of HOME stays writable");
         assert!(!home.join(".local/bin/planted").exists() && home.join(".local/bin/claude").exists() && home.join(".local").is_dir());
+        assert!(home.join("bin").is_dir() && !home.join("bin/planted").exists(), "a missing ~/bin is created and kept read-only");
     }
 
     #[cfg(unix)]
@@ -1870,7 +2019,7 @@ mod tests {
         let d = data.to_string_lossy().into_owned();
         let p = plan(&caps, &cfg, Some(&o(vec![&d])), &[], true, |_| Ok(1)).unwrap();
         assert_eq!(p.readable, vec![data.clone()]);
-        let argv = sandbox_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new());
+        let argv = sandbox_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new()).unwrap();
         assert!(argv.windows(3).any(|w| w == ["--ro-bind", d.as_str(), d.as_str()]), "{argv:?}");
         for bad in ["relative", "/", "/nonexistent/hive5"] {
             assert!(plan(&caps, &cfg, Some(&o(vec![bad])), &[], true, |_| Ok(1)).is_err(), "{bad}");
@@ -2502,12 +2651,12 @@ mod tests {
         assert_eq!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &helpers, &env).mcp_ports, vec![8787, 3000]);
         assert!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env).mcp_ports.is_empty(), "no proxy: nothing");
 
-        let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env);
+        let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env).unwrap();
         assert_eq!(a[..2], ["/usr/bin/sandbox-exec".to_string(), "-p".to_string()]);
         assert!(a.contains(&format!("-DWRITE_0={}", h.join("Library/Application Support/hive5-core/sessions/s_1").display())));
         assert_eq!(a[a.len() - 2..], ["--".to_string(), "/usr/bin/env".to_string()]);
         let none = Plan::default();
-        assert_eq!(sandbox_argv(&none, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env), vec!["/usr/bin/env".to_string()]);
+        assert_eq!(sandbox_argv(&none, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env).unwrap(), vec!["/usr/bin/env".to_string()]);
     }
 
     #[cfg(unix)]

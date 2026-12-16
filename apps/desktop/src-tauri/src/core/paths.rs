@@ -99,7 +99,7 @@ pub fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
 }
 
 #[cfg(unix)]
-fn check_hop(path: &Path, untrusted: &[PathBuf], owners: &[u32], hops: u32) -> Result<(), String> {
+fn check_hop(path: &Path, untrusted: &[PathBuf], owners: &[u32], hops: u32) -> Result<PathBuf, String> {
     use std::os::unix::fs::MetadataExt;
     if hops > 40 || !path.is_absolute() {
         return Err(format!("{} cannot be resolved safely", path.display()));
@@ -137,7 +137,11 @@ fn check_hop(path: &Path, untrusted: &[PathBuf], owners: &[u32], hops: u32) -> R
         }
         seen = entry;
     }
-    Ok(())
+    Ok(seen)
+}
+
+fn is_shim_launcher(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| ["mise", "asdf", "rtx"].contains(&n)) || path.iter().any(|c| c == "shims")
 }
 
 pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
@@ -148,7 +152,10 @@ pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, Str
     {
         use std::os::unix::fs::MetadataExt;
         let owners = [std::fs::metadata(home_dir()).map_or(0, |m| m.uid()), 0];
-        check_hop(path, untrusted, &owners, 0)?;
+        let last = check_hop(path, untrusted, &owners, 0)?;
+        if is_shim_launcher(path) || is_shim_launcher(&last) {
+            return Err(format!("{} is a version-manager shim, whose configuration agent sessions can change; set HIVE_CLAUDE_BIN to use it", path.display()));
+        }
     }
     #[cfg(not(unix))]
     {

@@ -50,6 +50,7 @@ impl Daemon {
         let id = format!("s_{}", uuid::Uuid::new_v4());
         let dir = self.paths.session_dir(&id);
         let plan = self.start_plan(&p, kind, &roots)?;
+        isolation::refuse_unprotected_codex(&plan, &cwd, self.host_home().as_deref())?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
         let ts = now_iso();

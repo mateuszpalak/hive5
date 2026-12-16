@@ -249,6 +249,10 @@ fn host_binaries_must_be_closed_and_outside_session_folders() {
     let world = brew.join("world");
     write(&world, 0o777);
     assert!(trusted_binary(&world, &untrusted).is_err(), "a world-writable file");
+    let shims = dir.join("share").join("mise").join("shims");
+    std::fs::create_dir_all(&shims).unwrap();
+    std::os::unix::fs::symlink(&real, shims.join("claude")).unwrap();
+    assert!(trusted_binary(&shims.join("claude"), &untrusted).unwrap_err().contains("shim"), "a version-manager shim");
     mode(&open, 0o755);
     let _ = std::fs::remove_dir_all(&dir);
 }
