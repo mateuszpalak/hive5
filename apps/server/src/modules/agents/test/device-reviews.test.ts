@@ -109,6 +109,7 @@ class Device {
   readonly messages: RunnerServerMessage[] = [];
   readonly asked: DeviceReviewRequest[] = [];
   evil = false;
+  failOp: string | null = null;
   ws!: WebSocket;
   async connect(token: string, features: string[] = ['seq', 'resume', 'approvals', 'steer', 'repo_paths', 'result_snapshots', 'review_parent']): Promise<void> {
     this.ws = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${token}` } });
@@ -127,6 +128,7 @@ class Device {
   async #review(msg: Extract<RunnerServerMessage, { t: 'review.git' }>): Promise<void> {
     const { t: _t, requestId, ...req } = msg;
     this.asked.push(req as DeviceReviewRequest);
+    if (this.failOp === req.op) return this.send({ t: 'review.git.result', requestId, error: 'fatal: /home/someone/secret-repo/.git: permission denied' });
     if (this.evil) return this.send({ t: 'review.git.result', requestId, result: { files: [{ path: '', change: 'exploded' }], head: 'HEAD', tree: '../../etc', sha: 'x', patches: 'no' } });
     try {
       this.send({ t: 'review.git.result', requestId, result: await answer(req as DeviceReviewRequest) });
@@ -346,6 +348,25 @@ describe('result reviews of device runs (PLQ-572)', () => {
       git(['reset', '-q', '--hard', initial], repo);
       git(['clean', '-qfd'], repo);
       git(['branch', '-q', '-D', branch], repo);
+      await dev.close();
+    }
+  });
+
+  it('answers a fixed message when the device fails to read the changes for a comment', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    try {
+      const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'quoted.ts'), 'export const quoted = 1;\n'), { project: plainProjectId });
+      dev.failOp = 'patches';
+      const res = await api<{ error: { message: string } }>('POST', `/api/agents/runs/${runId}/comments`, owner.token, { path: 'src/quoted.ts', side: 'new', start: 1, end: 1, body: 'x' });
+      expect(res.status).toBe(410);
+      expect(res.body.error.message).toBe('Could not read the changes');
+      expect(dev.asked.some((r) => r.op === 'patches')).toBe(true);
+    } finally {
+      dev.failOp = null;
+      git(['checkout', '-q', '--', '.'], repo);
+      git(['clean', '-qfd'], repo);
       await dev.close();
     }
   });

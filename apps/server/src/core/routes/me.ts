@@ -8,6 +8,7 @@ import {
   lastSeenReleaseOf,
   releaseVersionSchema,
   onboardingFlowSchema,
+  dashboardSettingsWriteSchema,
   type ApiTokenInfo,
   sm,
 } from '@hive/contracts';
@@ -39,6 +40,7 @@ export function registerMeRoutes(app: FastifyInstance, deps: CoreRoutesDeps): vo
       }
     }
     if (patch['onboardingFlow'] != null) parseRequest(onboardingFlowSchema, patch['onboardingFlow']);
+    if (patch['dashboard'] != null) patch['dashboard'] = parseRequest(dashboardSettingsWriteSchema, patch['dashboard']);
     const settings = await identity.updateSettings(user.id, patch);
     await bus.emit('user.settings.changed', { userId: user.id, settings }, { audience: { users: [user.id] } });
     return { settings };
