@@ -85,6 +85,9 @@ impl Runner {
                 let last = v.get("lastSeq").and_then(Value::as_u64).unwrap_or(0);
                 if action == "resume" {
                     if let Some(r) = self.runs.runs.get_mut(&run_id) {
+                        if r.resume_from(last) {
+                            self.dirty = true;
+                        }
                         if last > r.acked {
                             r.acked = last;
                             if let Err(e) = self.outbox.ack(&run_id, last) {
@@ -93,7 +96,7 @@ impl Runner {
                             self.lazy_dirty = true;
                         }
                     }
-                    self.replay(&run_id, last).await;
+                    self.start_replay(&run_id, last);
                 } else {
                     self.abandon(&run_id).await;
                 }

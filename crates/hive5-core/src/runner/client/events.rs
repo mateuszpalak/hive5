@@ -23,6 +23,9 @@ impl Runner {
                 tracing::warn!(error = %e, run = run_id, "outbox append failed");
             }
             self.dirty = true;
+            if self.is_replaying(run_id) {
+                return seq;
+            }
         }
         self.send(&msg);
         seq

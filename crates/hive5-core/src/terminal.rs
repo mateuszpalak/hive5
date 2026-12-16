@@ -30,6 +30,7 @@ const QUIET_AFTER: Duration = Duration::from_secs(2);
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(5);
 const OUTPUT_QUEUE: usize = 64;
 const INPUT_QUEUE: usize = 64;
+const INPUT_WAIT: Duration = Duration::from_secs(2);
 const CTRL_C: &[u8] = b"\x03";
 
 #[derive(Default)]
@@ -101,7 +102,10 @@ impl InputQueue {
         if self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some() {
             return Err(self.failure());
         }
-        self.tx.send(data.to_vec()).await.map_err(|_| self.failure())
+        match tokio::time::timeout(INPUT_WAIT, self.tx.send(data.to_vec())).await {
+            Ok(sent) => sent.map_err(|_| self.failure()),
+            Err(_) => Err(RpcError::limit(ErrorReason::QueueFull, "The terminal does not read its input")),
+        }
     }
 
     fn interrupt(&self) {

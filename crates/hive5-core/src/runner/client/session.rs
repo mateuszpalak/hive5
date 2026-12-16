@@ -71,6 +71,8 @@ impl Runner {
         };
         self.apply_hello(&hello);
         self.ws_tx = Some(tx.clone());
+        let (replay_tx, mut replay_rx) = mpsc::unbounded_channel();
+        self.replay_tx = Some(replay_tx);
         let mine = self.runner_hello();
         if self.protocol < 2 {
             let ids: Vec<String> = self.runs.runs.keys().cloned().collect();
@@ -115,6 +117,7 @@ impl Runner {
                 },
                 Some(ev) = bus_rx.recv() => self.on_event(&ev),
                 Some(done) = start_rx.recv() => self.on_start_done(done),
+                Some(done) = replay_rx.recv() => self.on_replay_done(done),
                 () = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(&json!({"t": "ping"})),
                 _ = sweep.tick() => self.sweep_kept(),
@@ -134,6 +137,7 @@ impl Runner {
             self.save_if_dirty();
         };
         self.ws_tx = None;
+        self.stop_replays();
         self.logins.cancel_all();
         self.d.herdr_live.close_owner(LIVE_OWNER);
         self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
