@@ -262,10 +262,13 @@ impl Actor<Claude> {
 
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(args);
-        let binds = self.binds(&spec, &plan, &env, &dir);
+        let (daemon_binds, binds) = self.binds(&spec, &plan, &env, &dir);
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
         helpers.keychain = true;
-        Ok(Launch { argv, binds, helpers, plan, env, cwd, dir })
+        if spec.claude_config_dir.is_none() {
+            helpers.file_binds = env.get("HOME").map(|h| PathBuf::from(h).join(".claude.json")).into_iter().collect();
+        }
+        Ok(Launch { argv, daemon_binds, binds, helpers, plan, env, cwd, dir })
     }
 
     fn write_mcp_config(&self, spec: &AgentSessionSpec, plan: &Plan, dir: &Path) -> RpcResult<PathBuf> {
@@ -300,16 +303,17 @@ impl Actor<Claude> {
         Ok(())
     }
 
-    fn binds(&self, spec: &AgentSessionSpec, plan: &Plan, env: &std::collections::BTreeMap<String, String>, dir: &Path) -> Vec<PathBuf> {
+    fn binds(&self, spec: &AgentSessionSpec, plan: &Plan, env: &std::collections::BTreeMap<String, String>, dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
         let socket = &self.drv.permission_socket;
-        let mut binds = vec![dir.to_path_buf()];
+        let mut daemon_binds = vec![dir.to_path_buf()];
         if let Some(sock_dir) = socket.parent().filter(|p| !dir.starts_with(p) && *p != dir) {
             if plan.seatbelt.is_some() {
-                binds.push(socket.clone());
+                daemon_binds.push(socket.clone());
             } else {
-                binds.push(sock_dir.to_path_buf());
+                daemon_binds.push(sock_dir.to_path_buf());
             }
         }
+        let mut binds = Vec::new();
         if let Some(c) = &spec.claude_config_dir {
             binds.push(PathBuf::from(c));
         } else if let Some(home) = env.get("HOME") {
@@ -317,7 +321,7 @@ impl Actor<Claude> {
                 binds.push(PathBuf::from(home).join(p));
             }
         }
-        binds
+        (daemon_binds, binds)
     }
 }
 

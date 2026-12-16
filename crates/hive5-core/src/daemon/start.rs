@@ -112,6 +112,18 @@ impl Daemon {
         result
     }
 
+    fn canonical_config_dir(&self, dir: &str) -> RpcResult<Option<String>> {
+        let Ok(canon) = std::fs::canonicalize(dir) else { return Ok(None) };
+        isolation::refuse_state_path(&canon, &self.paths.state, "config folder")?;
+        if isolation::inside_state_at_all(&canon, &self.paths.state) || isolation::inside_state_at_all(Path::new(dir), &self.paths.state) {
+            return Err(RpcError::invalid_params_reason(
+                ErrorReason::ConfigDirForbidden,
+                format!("The config folder {dir} lies inside the Hive5 Core state directory and cannot be given to a session"),
+            ));
+        }
+        Ok(Some(canon.to_string_lossy().into_owned()))
+    }
+
     fn start_plan(&self, p: &SessionStartParams, kind: SessionKind, roots: &[PathBuf]) -> RpcResult<Plan> {
         let mut plan = isolation::plan(&self.caps, &self.cfg, p.isolation.as_ref(), roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))?;
         if p.agent.as_ref().and_then(|a| a.provider.as_deref()) == Some(agent::PROVIDER_CODEX) {
@@ -151,6 +163,8 @@ impl Daemon {
             if plan.uid.is_some() {
                 let canon = isolation::confine_config_dir(&self.cfg, roots, &self.paths.state, &home)?;
                 spec.codex_home = Some(canon.to_string_lossy().into_owned());
+            } else if let Some(canon) = self.canonical_config_dir(&home)? {
+                spec.codex_home = Some(canon);
             }
             fixed.push(("CODEX_HOME", spec.codex_home.clone().unwrap_or(home)));
         }
@@ -173,6 +187,8 @@ impl Daemon {
             if plan.uid.is_some() {
                 let canon = isolation::confine_config_dir(&self.cfg, roots, &self.paths.state, &dir)?;
                 spec.claude_config_dir = Some(canon.to_string_lossy().into_owned());
+            } else if let Some(canon) = self.canonical_config_dir(&dir)? {
+                spec.claude_config_dir = Some(canon);
             }
             fixed.push(("CLAUDE_CONFIG_DIR", spec.claude_config_dir.clone().unwrap_or(dir)));
         }
