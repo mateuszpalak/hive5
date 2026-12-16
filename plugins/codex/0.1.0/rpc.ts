@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { redactSecrets } from '@hive/plugin-sdk';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [k: string]: JsonValue };
 type Rec = Record<string, unknown>;
@@ -214,11 +215,6 @@ export class AppServerPeer {
   }
 }
 
-export function redact(value: string): string {
-  return value
-    .replace(/(?:sk-|sess-|eyJ)[A-Za-z0-9._-]{12,}/g, '[hidden]')
-    .replace(/Bearer\s+\S+/gi, 'Bearer [hidden]')
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[e-mail]');
-}
+export const redact = redactSecrets;
 
 export { asRec };

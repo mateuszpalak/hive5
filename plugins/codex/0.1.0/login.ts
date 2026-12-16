@@ -1,5 +1,6 @@
+import { mkdir } from 'node:fs/promises';
 import type { ProviderLoginStart } from '@hive/contracts';
-import { ProviderError, type PluginLogger, type ProviderErrorCode, type ProviderUserContext } from '@hive/plugin-sdk';
+import { ProviderError, safeErrorText, type PluginLogger, type ProviderErrorCode, type ProviderUserContext } from '@hive/plugin-sdk';
 import { openPeer } from './account.ts';
 import { asRec, redact, type AppServerPeer } from './rpc.ts';
 
@@ -13,7 +14,7 @@ export class LoginError extends ProviderError {
 const START_FAILURE_MAX_CHARS = 300;
 
 function startFailed(err: unknown): LoginError {
-  return new LoginError('start_failed', `Could not start the Codex login: ${redact(err instanceof Error ? err.message : String(err)).slice(0, START_FAILURE_MAX_CHARS)}`);
+  return new LoginError('start_failed', `Could not start the Codex login: ${safeErrorText(err, START_FAILURE_MAX_CHARS)}`);
 }
 
 interface PendingLogin {
@@ -51,6 +52,9 @@ export class CodexLoginManager {
     const outcome = new Promise<{ success: boolean; error: string | null }>((r) => (settle = r));
     let loginId: string | null = null;
     const early: { loginId: string | null; success: boolean; error: string | null }[] = [];
+    await mkdir(ctx.configDir, { recursive: true, mode: 0o700 }).catch(() => {
+      throw new LoginError('start_failed', 'Could not prepare the Codex login folder on the server.');
+    });
     const peer = await openPeer(this.#bin(), ctx, {
       onNotification: (n) => {
         if (n.method !== 'account/login/completed') return;

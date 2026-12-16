@@ -4,7 +4,7 @@ import type { ChatService, CreateTaskInput, Id, Message, PostMessageInput, Start
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { CATCH_UP_GRACE_MS, missedTicks, ticksToRun } from './catchup.ts';
 import { automationsInternals } from './index.ts';
-import { backoffSeconds, clampInterval, publicSettings, scrubSecrets } from './polling.ts';
+import { backoffSeconds, clampInterval, PollersRepo, publicSettings, scrubSecrets } from './polling.ts';
 import { renderDeep } from './template.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary, ScheduleTrigger } from './types.ts';
 
@@ -334,6 +334,29 @@ const pr = (n: number, created: string, sha = `sha${n}`) => ({
   created_at: created,
   updated_at: created,
   closed_at: null,
+});
+
+describe('poll claims', () => {
+  it('a delayed tick does not poll a row another tick re-claimed after its lease ran out', async () => {
+    const repo = new PollersRepo(t.db);
+    const row = await repo.upsertIntegration({ orgId, source: 'stale-claim', poller: 'items', enabled: true, intervalSeconds: 60 });
+    try {
+      await t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE id = ${row.id}`;
+      const first = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
+      expect(first).toBeDefined();
+      await t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE id = ${row.id}`;
+      const second = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
+      const current = await repo.renewClaim(second);
+      expect(current).not.toBeNull();
+      await repo.finish(row.id, { ok: true, cursor: 'newer', fired: 0, intervalSeconds: 60 });
+      expect(await repo.renewClaim(first)).toBeNull();
+      expect(await repo.renewClaim(current!)).toBeNull();
+      const [stored] = await t.db<{ cursor: string | null }[]>`SELECT cursor FROM automation_pollers WHERE id = ${row.id}`;
+      expect(stored?.cursor).toBe('newer');
+    } finally {
+      await t.db`DELETE FROM automation_pollers WHERE id = ${row.id}`;
+    }
+  });
 });
 
 describe('polling without a public webhook URL', () => {

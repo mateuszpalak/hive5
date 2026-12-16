@@ -9,6 +9,8 @@ import { renderDeep, renderTemplate } from './template.ts';
 import type { AutomationDef, PollerStatus, PollTrigger } from './types.ts';
 
 const POLL_TIMEOUT_MS = 10 * 60_000;
+export const POLL_LEASE_SECONDS = POLL_TIMEOUT_MS / 1000 + 60;
+const POLLS_PER_TICK = 20;
 
 export type AppPollerDef = AppPoller;
 
@@ -115,18 +117,25 @@ export class PollersRepo {
     await this.#db`DELETE FROM automation_pollers WHERE automation_id = ${automationId}`;
   }
 
-  async claimDue(limit: number, leaseSeconds = 300): Promise<PollerRow[]> {
+  async claimDue(limit: number, leaseSeconds = POLL_LEASE_SECONDS): Promise<PollerRow[]> {
     return this.#db<PollerRow[]>`
-      UPDATE automation_pollers SET next_poll_at = now() + make_interval(secs => ${leaseSeconds})
+      UPDATE automation_pollers SET next_poll_at = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds}))
       WHERE id IN (
         SELECT id FROM automation_pollers WHERE enabled AND next_poll_at <= now()
         ORDER BY next_poll_at LIMIT ${limit} FOR UPDATE SKIP LOCKED)
       RETURNING *`;
   }
 
-  async claim(id: Id, leaseSeconds = 300): Promise<PollerRow | null> {
+  async claim(id: Id, leaseSeconds = POLL_LEASE_SECONDS): Promise<PollerRow | null> {
     const [row] = await this.#db<PollerRow[]>`
-      UPDATE automation_pollers SET next_poll_at = now() + make_interval(secs => ${leaseSeconds}) WHERE id = ${id} RETURNING *`;
+      UPDATE automation_pollers SET next_poll_at = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds})) WHERE id = ${id} RETURNING *`;
+    return row ?? null;
+  }
+
+  async renewClaim(claimed: Pick<PollerRow, 'id' | 'nextPollAt'>, leaseSeconds = POLL_LEASE_SECONDS): Promise<PollerRow | null> {
+    const [row] = await this.#db<PollerRow[]>`
+      UPDATE automation_pollers SET next_poll_at = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds}))
+      WHERE id = ${claimed.id} AND next_poll_at = ${claimed.nextPollAt}::timestamptz RETURNING *`;
     return row ?? null;
   }
 
@@ -292,8 +301,11 @@ export class PollManager {
   async tick(): Promise<PollOutcome[]> {
     const out: PollOutcome[] = [];
     try {
-      const due = await this.#repo.claimDue(20);
-      for (const row of due) out.push(await this.#pollRow(row));
+      const due = await this.#repo.claimDue(POLLS_PER_TICK);
+      for (const claimed of due) {
+        const row = await this.#repo.renewClaim(claimed);
+        if (row) out.push(await this.#pollRow(row));
+      }
       if (Date.now() - this.#lastPrune > 3600_000) {
         this.#lastPrune = Date.now();
         await this.#seen.prune();
