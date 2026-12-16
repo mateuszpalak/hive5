@@ -532,6 +532,9 @@ async fn attachments_are_delivered() {
     subscribe(&mut c, json!({"types": ["agent.turn.started", "agent.turn.finished"]})).await;
     let file = d.path("notes.txt");
     std::fs::write(&file, "content").unwrap();
+    let outside_dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path(".hive/attachments")).unwrap();
+    std::os::unix::fs::symlink(outside_dir.path(), d.path(".hive/attachments/1")).unwrap();
     let png = base64::engine::general_purpose::STANDARD.encode([0x89u8, b'P', b'N', b'G']);
     let sid = start_agent(
         &mut c,
@@ -544,8 +547,10 @@ async fn attachments_are_delivered() {
     .await;
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     let result = fin["data"]["result"].as_str().unwrap();
-    assert!(result.contains("Attachments:") && result.contains(".hive/attachments/1/notes.txt"), "{result}");
-    assert_eq!(std::fs::read_to_string(d.path(".hive/attachments/1/notes.txt")).unwrap(), "content");
+    let saved = d.state.join("srun").join(&sid).join("attachments").join("1").join("notes.txt");
+    assert!(result.contains("Attachments:") && result.contains(&saved.display().to_string()), "{result}");
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), "content");
+    assert_eq!(std::fs::read_dir(outside_dir.path()).unwrap().count(), 0, "nothing goes through a link planted in the workspace");
     let outside = tempfile::NamedTempFile::new().unwrap();
     let e = rpc_err(
         c.call("session.send", json!({"sessionId": sid, "text": "x", "attachments": [{"name": "x", "mimeType": "text/plain", "path": outside.path()}]})).await,

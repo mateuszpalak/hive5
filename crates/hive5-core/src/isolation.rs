@@ -932,9 +932,96 @@ impl UidAllocator {
     }
 }
 
+#[cfg(unix)]
+fn owned_fd(raw: std::os::fd::RawFd) -> std::os::fd::OwnedFd {
+    // SAFETY: `raw` was just returned by open/openat and is owned by nothing else.
+    unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(raw) }
+}
+
+#[cfg(unix)]
+fn check_owned_dir(fd: &std::os::fd::OwnedFd, name: &str) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let st = nix::sys::stat::fstat(fd.as_raw_fd()).map_err(std::io::Error::from)?;
+    let is_dir = nix::sys::stat::SFlag::from_bits_truncate(st.st_mode & nix::sys::stat::SFlag::S_IFMT.bits()) == nix::sys::stat::SFlag::S_IFDIR;
+    if !is_dir || st.st_uid != nix::unistd::geteuid().as_raw() {
+        return Err(std::io::Error::other(format!("{name} is not a daemon directory")));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+pub fn open_private_chain(root: &Path, chain: &[(&str, u32)], group: Option<u32>) -> std::io::Result<std::os::fd::OwnedFd> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let dir_flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let root_flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC;
+    let mut fd = owned_fd(nix::fcntl::open(root, root_flags, Mode::empty()).map_err(std::io::Error::from)?);
+    check_owned_dir(&fd, &root.display().to_string())?;
+    for (name, mode) in chain {
+        match nix::sys::stat::mkdirat(Some(fd.as_raw_fd()), *name, Mode::from_bits_truncate(*mode)) {
+            Ok(()) | Err(nix::errno::Errno::EEXIST) => {}
+            Err(e) => return Err(e.into()),
+        }
+        let next = owned_fd(nix::fcntl::openat(Some(fd.as_raw_fd()), *name, dir_flags, Mode::empty()).map_err(std::io::Error::from)?);
+        check_owned_dir(&next, name)?;
+        if let Some(gid) = group.filter(|_| *mode != 0o711) {
+            nix::unistd::fchown(next.as_raw_fd(), None, Some(nix::unistd::Gid::from_raw(gid))).map_err(std::io::Error::from)?;
+        }
+        nix::sys::stat::fchmod(next.as_raw_fd(), Mode::from_bits_truncate(*mode)).map_err(std::io::Error::from)?;
+        fd = next;
+    }
+    Ok(fd)
+}
+
+#[cfg(unix)]
+pub fn create_file_at(dir: &std::os::fd::OwnedFd, name: &str, bytes: &[u8], mode: u32, group: Option<u32>) -> std::io::Result<()> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    let flags = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let fd = owned_fd(nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::from_bits_truncate(mode)).map_err(std::io::Error::from)?);
+    if let Some(gid) = group {
+        nix::unistd::fchown(fd.as_raw_fd(), None, Some(nix::unistd::Gid::from_raw(gid))).map_err(std::io::Error::from)?;
+    }
+    nix::sys::stat::fchmod(fd.as_raw_fd(), Mode::from_bits_truncate(mode)).map_err(std::io::Error::from)?;
+    std::fs::File::from(fd).write_all(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_private_chain_refuses_a_swapped_in_link_and_writes_only_new_files() {
+        let state = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let chain = [("srun", 0o711), ("s1", 0o750), ("attachments", 0o750)];
+        let dir = open_private_chain(state.path(), &chain, None).unwrap();
+        std::os::unix::fs::symlink(outside.path(), state.path().join("srun/s1/attachments/7")).unwrap();
+        let swapped = [("srun", 0o711), ("s1", 0o750), ("attachments", 0o750), ("7", 0o750)];
+        assert!(open_private_chain(state.path(), &swapped, None).is_err(), "a link in the chain is refused");
+        std::os::unix::fs::symlink(outside.path().join("victim"), state.path().join("srun/s1/attachments/taken")).unwrap();
+        let e = create_file_at(&dir, "taken", b"x", 0o640, None).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        create_file_at(&dir, "fresh", b"payload", 0o640, None).unwrap();
+        assert_eq!(std::fs::read(state.path().join("srun/s1/attachments/fresh")).unwrap(), b"payload");
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0, "nothing was created outside");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_state_dir_reached_through_a_link_still_works() {
+        let real = tempfile::tempdir().unwrap();
+        let holder = tempfile::tempdir().unwrap();
+        let linked = holder.path().join("state");
+        std::os::unix::fs::symlink(real.path(), &linked).unwrap();
+        let dir = open_private_chain(&linked, &[("srun", 0o711), ("s1", 0o750)], None).unwrap();
+        create_file_at(&dir, "a.txt", b"ok", 0o640, None).unwrap();
+        assert_eq!(std::fs::read(real.path().join("srun/s1/a.txt")).unwrap(), b"ok");
+    }
 
     #[test]
     fn env_is_allowlisted() {

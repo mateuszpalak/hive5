@@ -405,9 +405,12 @@ claude -p --verbose
 - User turn: `{"type":"user","message":{"role":"user","content":[{"type":"text","text":…}, …]},"parent_tool_use_id":null,"session_id":<claudeSessionId|"">}`.
 - **Attachments**: images that pass `isInlineImage` (png/jpeg/gif/webp ≤ 5 MiB) become
   `{"type":"image","source":{"type":"base64","media_type":…,"data":…}}` blocks; other files are
-  copied into `<cwd>/.hive/attachments/<turn>/<sanitized name>` and listed at the end of the text
-  ("Attachments: …paths…"). `path` must be inside the workspace roots or the daemon's download
-  dir; `dataBase64` ≤ 25 MiB.
+  copied into `<state>/srun/<id>/attachments/<turn>/<sanitized name>` and listed at the end of the
+  text ("Attachments: …paths…"). That folder belongs to the daemon (0750, the session uid's group
+  for a run-as session), the sandbox sees it read-only, and every file is created new without
+  following links, so a link the agent plants can never redirect the write (never the workspace,
+  PLQ-750); it goes with the session's `srun/<id>/`. `path` must be inside the workspace roots or the
+  daemon's download dir; `dataBase64` ≤ 25 MiB.
 - **Steer**: while a turn runs, the user message is written immediately; Claude Code picks it up
   at its next step. **Queue**: kept in the daemon (`agent.queued`), written after
   `agent.turn.finished`. Max 32 queued → `-32004 queue_full`.
@@ -514,7 +517,8 @@ daemons: the in-process provider plugin `plugins/codex`).
   `approve`, other MCP servers `prompt`. `turn/start` repeats the policy as `sandboxPolicy`.
 - **Turns**: a turn = `turn/start {input}`; steer = `turn/steer {expectedTurnId}`; interrupt =
   `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
-  Inline images are saved under `<cwd>/.hive/attachments/<turn>/` and passed as `localImage`.
+  Inline images are saved as `image-<n>.<ext>` in the same daemon attachment folder
+  (`<state>/srun/<id>/attachments/<turn>/`) and passed as `localImage`.
 - **Events** (same `AgentEvent`s as Claude; mapper `agent/codex_events.rs`, mirrored by
   `plugins/codex/0.1.0/events.ts`): `item/agentMessage/delta` → `text_delta`; completed
   `agentMessage` → `message` (the last one is the result); `reasoning` → `thinking`;
@@ -570,6 +574,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   sessions/<id>/claude.ndjson         # raw stdout (rotated at 20 MiB, 2 files)
   sessions/<id>/stderr.log  screen.txt  [mcp.json  prompt.txt  permission.sock: sessions without run-as]
   srun/<id>/mcp.json prompt.txt permission.sock   # run-as sessions: exchange dir (root:<uid group> 0750, files 0640)
+  srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.ndjson        # unacked runner messages (§10.4)
   downloads/<runId>/…                 # runner attachment downloads

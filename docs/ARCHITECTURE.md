@@ -269,8 +269,10 @@ Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key ha
 `AppPlugin.pollers` (polling instead of webhooks). Cross-module hooks:
 
 - chat → agents: trigger attachments as `RunAgentOptions.attachments` (+ `context.inlinedAttachmentIds`
-  for text the chat already inlined); agents → `files.prepareRunInput` (images as image blocks on
-  Hive5 Core, files in `.hive/attachments/<runId>/`) or `files.toRunAttachments` (device jobs).
+  for text the chat already inlined); agents → `files.prepareRunInput` (server runs: images as image
+  blocks, files in the server workspace's `.hive/attachments/<runId>/`) or `files.toRunAttachments`
+  (device jobs: Hive5 Core keeps them in its own `<state>/srun/<session>/attachments/<turn>/`, never in
+  the device workspace, PLQ-750).
 - a2a → chat (bus listener on `chat.message.created`, `@slug`), → workflows (agent node
   `remoteAgent`/`remoteAgentId`), → agents (`a2a.agentTools(orgId)` added to every run's tool set;
   declared server-side because tool definitions come from the plugin SDK).

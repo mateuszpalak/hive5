@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::driver::{Actor, Driver, Launch, Turn};
 use super::input;
@@ -17,7 +17,7 @@ use crate::isolation::{self, Plan};
 use crate::permission;
 use crate::session::{Session, SessionState};
 use crate::store;
-use crate::types::{AgentEvent, AgentSessionSpec, AttachmentInput, SystemPromptMode, TokenUsage};
+use crate::types::{AgentEvent, AgentSessionSpec, SystemPromptMode, TokenUsage};
 use crate::util::uuid;
 
 const LONG_PROMPT: usize = 64 * 1024;
@@ -70,6 +70,7 @@ impl Driver for Claude {
     const TITLE: &'static str = "Claude";
     const INTERRUPT_SIGINT_AFTER: Option<Duration> = Some(Duration::from_secs(5));
     const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(15);
+    const SAVES_IMAGES: bool = false;
 
     fn launch(a: &mut Actor<Self>) -> RpcResult<Launch> {
         a.launch_claude()
@@ -79,10 +80,7 @@ impl Driver for Claude {
         RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it")
     }
 
-    fn begin_turn(a: &mut Actor<Self>, text: &str, attachments: &[AttachmentInput], number: u32) -> RpcResult<ClaudeTurn> {
-        let cwd = PathBuf::from(&a.s.lock().info.cwd);
-        let d = a.d.clone();
-        let content = input::user_content(text, attachments, &cwd, number, &|p| d.attachment_allowed(p))?;
+    fn begin_turn(a: &mut Actor<Self>, content: Vec<Value>, _number: u32) -> RpcResult<ClaudeTurn> {
         a.drv.mapper.reset_turn();
         let id = uuid();
         Ok(ClaudeTurn { initial_uuid: id.clone(), unacked: HashSet::from([id]), usage: None, last: None, content, fresh_retry: false })
@@ -94,10 +92,7 @@ impl Driver for Claude {
         a.write_line(&line);
     }
 
-    async fn steer(a: &mut Actor<Self>, text: String, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<()> {
-        let cwd = PathBuf::from(a.s.lock().info.cwd.clone());
-        let d = a.d.clone();
-        let content = input::user_content(&text, &attachments, &cwd, turn, &|p| d.attachment_allowed(p))?;
+    async fn steer(a: &mut Actor<Self>, content: Vec<Value>) -> RpcResult<()> {
         let id = uuid();
         let line = input::user_message_line(&content, &id, a.drv.mapper.claude_session_id.as_deref());
         if let Some(t) = a.turn.as_mut() {
