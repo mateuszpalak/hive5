@@ -450,7 +450,7 @@ The Rust mapper mirrors `plugins/claude/0.1.0/sdk-events.ts`:
 
 Process exit while a turn runs → `agent.turn.finished {failed, error: "The Claude process exited
 unexpectedly (code N)" + last stderr lines}`, status `error`, lifecycle `suspended`.
-stderr is captured (last 64 KiB ring) into `stderr.log`.
+stderr is kept in memory (last 64 KiB ring) and written to `stderr.log`, rotated at 20 MiB like the stdout log (2 files), so a flooding agent cannot fill the disk.
 
 ### 6.4 Ask-first approvals
 
@@ -587,7 +587,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   sessions/<id>/events.ndjson         # this session's persisted events (transcript source)
   sessions/<id>/screen.txt            # terminal screen (sessions/<id>/ is never handed to a session)
   srun/<id>/mcp.json prompt.txt settings.json guards.json permission.sock egress.sock  # exchange dir of every session (PLQ-754; run-as: root:<uid group> 0750, files 0640)
-  srun/<id>/claude.ndjson stderr.log  # raw stdout (rotated at 20 MiB, 2 files) and stderr, written by the daemon
+  srun/<id>/claude.ndjson stderr.log  # raw stdout and stderr, each rotated at 20 MiB (2 files), written by the daemon
   srun/<id>/hooks/state.json          # guard hook state: the only folder of the exchange dir the session may write
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
