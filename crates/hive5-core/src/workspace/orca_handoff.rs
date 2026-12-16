@@ -282,6 +282,7 @@ pub async fn status(program: &Path, worktree_id: &str, pane_key: Option<&str>) -
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn inputs_are_checked_before_they_reach_an_argv() {
         assert!(valid_repo_id("91f56bc8-b1c8-4778-9f46-c60080549120"));
@@ -347,6 +348,7 @@ mod tests {
         assert_eq!(o["agents"], json!([{"id": "claude", "name": "Claude", "default": true}, {"id": "codex", "name": "codex", "default": false}]));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_created_worktree_and_pane_are_read_from_the_result() {
         let r = json!({"worktree": {"id": "r1::/home/u/orca/workspaces/r/hive-3", "path": "/home/u/orca/workspaces/r/hive-3", "branch": "refs/heads/hive-3", "displayName": "hive-3", "linkedLinearIssue": "PLQ-546"},

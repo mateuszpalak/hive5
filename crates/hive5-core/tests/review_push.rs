@@ -87,6 +87,7 @@ async fn a_snapshot_runs_the_persons_global_filters_but_never_the_repositorys() 
     std::fs::write(&global, format!("[filter \"lfs\"]\n\tclean = touch '{}'; cat\n", good.display())).unwrap();
     d.crash();
     d.extra_env.push(("GIT_CONFIG_GLOBAL".into(), global.to_string_lossy().into_owned()));
+    d.extra_env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
     d.spawn().await;
 
     let repo = d.workspace.join("assets");

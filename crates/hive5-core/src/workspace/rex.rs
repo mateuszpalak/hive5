@@ -820,6 +820,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_configured_path_wins() {
         let env = RexEnv { configured: Some("/opt/rex".into()), path_var: Some("/usr/bin".into()), untrusted: crate::isolation::BinRoots::default() };

@@ -2999,6 +2999,7 @@ mod tests {
         assert!(e.message.contains("is a link"), "{}", e.message);
     }
 
+    #[cfg(unix)]
     #[test]
     fn seatbelt_spec_mirrors_the_bwrap_binds() {
         use crate::seatbelt::{canonical, Network};

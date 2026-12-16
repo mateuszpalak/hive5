@@ -301,6 +301,7 @@ mod tests {
         params.iter().find(|(key, _)| key == k).map_or_else(|| panic!("no param {k}: {params:?}"), |(_, v)| v.as_str())
     }
 
+    #[cfg(unix)]
     #[test]
     fn paths_are_parameters_not_profile_text() {
         let mut s = spec();

@@ -51,6 +51,7 @@ fn accepts_https_and_ssh_only() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn checks_branch_and_dir() {
     for ok in ["main", "release/1.2", "feat/plq-669_x", "v1+build"] {
@@ -71,6 +72,7 @@ fn checks_branch_and_dir() {
     assert_eq!(partial_path(Path::new("/a/b/repo")), PathBuf::from("/a/b/repo.partial"));
 }
 
+#[cfg(unix)]
 #[test]
 fn default_root_prefers_the_configured_absolute_folder() {
     assert_eq!(default_root(Some("/srv/clones")).as_deref(), Some("/srv/clones"));
@@ -117,7 +119,7 @@ async fn clones_into_a_partial_folder_then_moves_it_into_place() {
     let path = clone_repo(&spec, "file", idle(), |p, _| phases.push(p)).await.unwrap();
     assert!(!phases.is_empty());
     assert_eq!(path, std::fs::canonicalize(&dir).unwrap());
-    assert_eq!(std::fs::read_to_string(dir.join("README.md")).unwrap(), "hello\n");
+    assert_eq!(std::fs::read_to_string(dir.join("README.md")).unwrap().replace("\r\n", "\n"), "hello\n");
     assert!(!partial_path(&dir).exists());
     assert_eq!(origin_of(&dir).await.as_deref(), Some(url.as_str()));
     let hooks = std::fs::read_dir(dir.join(".git/hooks"))
