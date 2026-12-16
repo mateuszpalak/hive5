@@ -37,12 +37,12 @@ pub(super) async fn download(client: &reqwest::Client, server: &str, token: &str
     let (url, with_token) = attachment_url(server, &a.url)?;
     let req = client.get(url);
     let req = if with_token { req.bearer_auth(token) } else { req };
-    let mut resp = req.send().await?.error_for_status()?;
+    let mut resp = req.send().await.and_then(reqwest::Response::error_for_status).map_err(reqwest::Error::without_url)?;
     if resp.status().is_redirection() {
         anyhow::bail!("the server redirected the attachment download");
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
+    while let Some(chunk) = resp.chunk().await.map_err(reqwest::Error::without_url)? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > MAX_DOWNLOAD {
             anyhow::bail!("the file is too large (max. 25 MiB)");

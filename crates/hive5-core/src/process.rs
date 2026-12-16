@@ -113,7 +113,7 @@ pub fn run_daemon(args: DaemonArgs) -> i32 {
     let cfg = match load_config(&args) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("hive5-core: {e}");
+            eprintln!("hive5-core: {e:#}");
             return exit::USAGE;
         }
     };

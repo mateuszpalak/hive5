@@ -198,7 +198,12 @@ where
             match methods::dispatch(&d2, &c2, &method, params, &id).await {
                 Ok(Some(v)) => c2.respond(&id, v),
                 Ok(None) => {}
-                Err(e) => c2.respond_error(&id, &e),
+                Err(e) => {
+                    if e.code == crate::error::code::INTERNAL {
+                        tracing::error!(method = %method, error = %e.message, "rpc: internal error");
+                    }
+                    c2.respond_error(&id, &e);
+                }
             }
         });
     }

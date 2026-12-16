@@ -24,7 +24,7 @@ pub(super) fn fail(e: ClientError) -> i32 {
     eprintln!("hive5-core: {e}");
     match e {
         ClientError::Rpc(r) if r.code == hive5_core::error::code::UNAUTHORIZED => exit::UNAUTHORIZED,
-        ClientError::Unreachable(..) | ClientError::Closed => exit::UNREACHABLE,
+        ClientError::Unreachable { .. } | ClientError::Closed => exit::UNREACHABLE,
         _ => exit::RUNTIME,
     }
 }

@@ -53,11 +53,19 @@ struct JobRepo {
     primary: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct JobMcp {
     url: String,
     token: String,
+}
+
+const REDACTED: &str = "<redacted>";
+
+impl std::fmt::Debug for JobMcp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JobMcp").field("url", &self.url).field("token", &REDACTED).finish()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -69,7 +77,7 @@ struct JobAttachment {
     sha256: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Job {
     run_id: String,
@@ -101,6 +109,27 @@ struct Job {
     continues_run_id: Option<String>,
     private_conversation: Option<JobPrivateConversation>,
     allowed_tools: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for Job {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Job")
+            .field("run_id", &self.run_id)
+            .field("agent_id", &self.agent_id)
+            .field("org_id", &self.org_id)
+            .field("acting_user_id", &self.acting_user_id)
+            .field("prompt", &REDACTED)
+            .field("system_prompt", &self.system_prompt.as_ref().map(|_| REDACTED))
+            .field("recovery_prompt", &self.recovery_prompt.as_ref().map(|_| REDACTED))
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .field("permission_mode", &self.permission_mode)
+            .field("project_id", &self.project_id)
+            .field("resume_session_id", &self.resume_session_id)
+            .field("mcp", &self.mcp)
+            .field("idempotency_key", &self.idempotency_key)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -10,8 +10,12 @@ use crate::types::{MAX_LINE_BYTES, PROTOCOL_VERSION, VERSION};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
-    #[error("Hive5 Core does not respond to {0}: {1}")]
-    Unreachable(String, String),
+    #[error("Hive5 Core does not respond to {socket}: {source}")]
+    Unreachable {
+        socket: String,
+        #[source]
+        source: std::io::Error,
+    },
     #[error("{0}")]
     Rpc(RpcError),
     #[error("the connection to Hive5 Core was lost")]
@@ -33,7 +37,7 @@ pub struct Client {
 
 impl Client {
     pub async fn connect(socket: &Path, client_name: &str) -> Result<Self, ClientError> {
-        let (r, w) = crate::transport::connect(socket).await.map_err(|e| ClientError::Unreachable(socket.display().to_string(), e.to_string()))?;
+        let (r, w) = crate::transport::connect(socket).await.map_err(|source| ClientError::Unreachable { socket: socket.display().to_string(), source })?;
         let mut c =
             Self { reader: LineReader::new(BufReader::new(r), MAX_LINE_BYTES), writer: w, next_id: 1, notifications: VecDeque::new(), hello: Value::Null };
         let hello = c.call("server.hello", json!({"client": {"name": client_name, "version": VERSION}, "protocol": PROTOCOL_VERSION})).await?;
