@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { defineAppPlugin, defineTool, type ActionDefinition, type AppContext, type AppPlugin, type SettingsField, type ToolDefinition, type WebhookRequest } from '@hive/plugin-sdk';
+import { defineAction, defineAppPlugin, defineTool, type ActionDefinition, type AppContext, type SettingsField, type ToolDefinition, type WebhookRequest } from '@hive/plugin-sdk';
 import { GitHubClient, GitHubError, type Json } from './client.ts';
 import { anyAnswer, ghCommentSchema, ghCreatedSchema, ghFileSchema, ghPullSchema, ghRepoSchema, ghReviewSchema, ghUserSchema, type GhPull, type GhUser } from './schemas.ts';
-import { hasMarker, withMarker, type ActionCheck, type AppPoller, type ReliableAppPlugin } from './extensions.ts';
+import type { ActionCheck, AppPoller, ReliableAppPlugin } from '@hive/plugin-sdk';
+import { hasMarker, withMarker } from './extensions.ts';
 
 type JsonObject = { [key: string]: Json };
 
@@ -170,7 +171,7 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
         try {
           pulls = await gh.list(`/repos/${repo}/pulls`, ghPullSchema, { state: previous ? 'all' : 'open', sort: 'updated', direction: 'desc', per_page: previous ? 50 : 100 });
         } catch (err) {
-          if (err instanceof GitHubError && err.status === 404) throw new Error(`No access to the repository ${repo}`);
+          if (err instanceof GitHubError && err.status === 404) throw new Error(`No access to the repository ${repo}`, { cause: err });
           throw err;
         }
         for (const pull of pulls) {
@@ -201,9 +202,7 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
   },
 };
 
-function action<I extends z.ZodType>(def: ActionDefinition<GitHubSettings, I>): ActionDefinition<GitHubSettings> {
-  return def as unknown as ActionDefinition<GitHubSettings>;
-}
+const action = <I extends z.ZodType>(def: ActionDefinition<GitHubSettings, I>): ActionDefinition<GitHubSettings> => defineAction(def);
 
 export function pullRequestPayload(
   settings: GitHubSettings,
@@ -275,8 +274,8 @@ export function pollRepos(settings: GitHubSettings, params: Record<string, unkno
   return [...new Set(repos.map((r) => r.trim()).filter((r) => REPO_RE.test(r)))];
 }
 
-export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
-  const tools = (ctx: AppContext<GitHubSettings>): ToolDefinition[] => [
+function githubTools(ctx: AppContext<GitHubSettings>): ToolDefinition[] {
+  return [
     defineTool({
       name: 'github_get_pr',
       description: 'Fetches the details of a GitHub pull request (title, description, author, branches, statistics).',
@@ -375,11 +374,14 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
       },
     }),
   ];
+}
 
+export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
+  const tools = githubTools;
   return {
     slug: 'github',
     name: 'GitHub',
-    settingsSchema: settingsSchema as unknown as z.ZodType<GitHubSettings>,
+    settingsSchema,
     settingsFields,
 
     async testConnection(ctx) {
