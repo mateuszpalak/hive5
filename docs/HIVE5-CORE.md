@@ -410,10 +410,13 @@ claude -p --verbose
   after its allow rules, and the later rule wins. A cwd or writable path that is or lies inside
   a program folder is refused at session start, on load and before every respawn, so the
   protection cannot be undone. Under bubblewrap a missing program folder inside a writable bind
-  is created (`0755`, walked without following links) and then mounted read-only; a program folder
-  that is a link inside a writable bind refuses the bubblewrap session (start it in a project
-  folder or make the program folder a real folder), and Seatbelt denies the link entry itself as
-  well as its target. Codex running in its own macOS sandbox (`codexOwnSandbox`) is refused when its
+  is created (`0755`, walked without following links) and then mounted read-only; when the program
+  folder or any folder between the writable bind and it (for example `~/.local`) is not a real
+  folder (a link or a file), or the folder cannot be created, the bubblewrap session is refused
+  instead of leaving the folder unprotected (PLQ-762; start it in a project folder or make it a
+  real folder). Seatbelt denies the folders in between and the program folder under their own
+  spelling inside the writable folder (literal and subpath, so `~/.local` cannot be removed or
+  replaced and `~/.local/bin` cannot be created again) as well as under their resolved targets. Codex running in its own macOS sandbox (`codexOwnSandbox`) is refused when its
   cwd or a writable path holds a program folder, and the runner skips a program folder in the
   device's write paths with the usual notice. Sessions without a sandbox are not covered: such an
   agent already has the user's full rights. By design a session whose cwd is `HOME` can no longer

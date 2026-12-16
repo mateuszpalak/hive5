@@ -208,11 +208,21 @@ pub fn protection_layers(protected: &[PathBuf], writable_roots: &[PathBuf]) -> V
     out
 }
 
-fn symlinked_program_dir(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Option<PathBuf> {
-    protected
-        .iter()
-        .find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) && writable_roots.iter().any(|r| p.starts_with(r) && *p != r))
-        .cloned()
+fn spelling_under_writable(path: &Path, writable: &[PathBuf]) -> Option<PathBuf> {
+    path.ancestors().skip(1).find_map(|a| {
+        let real = std::fs::canonicalize(a).ok()?;
+        writable.iter().find(|w| **w == real).map(|w| w.join(path.strip_prefix(a).unwrap_or(path)))
+    })
+}
+
+fn not_a_real_folder(path: &Path) -> RpcError {
+    RpcError::spawn_failed(
+        ErrorReason::SpawnError,
+        format!(
+            "{} is not a real folder (a link or a file), so bubblewrap cannot keep the program folders read-only inside the session's writable folders (D125): start the session in a project folder or make it a real folder",
+            path.display()
+        ),
+    )
 }
 
 #[cfg(unix)]
@@ -241,21 +251,23 @@ fn create_program_dir(_root: &Path, _dir: &Path) -> bool {
 }
 
 fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> RpcResult<Vec<String>> {
-    if let Some(link) = symlinked_program_dir(protected, writable_roots) {
-        return Err(RpcError::spawn_failed(
-            ErrorReason::SpawnError,
-            format!(
-                "{} is a link, and bubblewrap cannot keep a linked program folder read-only inside the session's writable folders (D125): start the session in a project folder or make it a real folder",
-                link.display()
-            ),
-        ));
-    }
     let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
-    for (_, p) in protection_layers(protected, writable_roots) {
-        let root = writable_roots.iter().filter(|r| p.starts_with(r)).max_by_key(|r| r.components().count());
-        if let Some(root) = root.filter(|_| std::fs::symlink_metadata(&p).is_err()) {
-            if !create_program_dir(root, &p) {
-                tracing::warn!(path = %p.display(), "cannot create a program folder to keep it read-only");
+    for (between, p) in protection_layers(protected, writable_roots) {
+        let mut missing = false;
+        for node in between.iter().chain(std::iter::once(&p)) {
+            match std::fs::symlink_metadata(node) {
+                Ok(m) if m.is_dir() => {}
+                Ok(_) => return Err(not_a_real_folder(node)),
+                Err(_) => missing = true,
+            }
+        }
+        if missing {
+            let root = writable_roots.iter().filter(|r| p.starts_with(r)).max_by_key(|r| r.components().count());
+            if !root.is_some_and(|root| create_program_dir(root, &p)) {
+                return Err(RpcError::spawn_failed(
+                    ErrorReason::SpawnError,
+                    format!("Cannot create the program folder {} to keep it read-only (D125): start the session in a project folder", p.display()),
+                ));
             }
         }
     }
@@ -1513,11 +1525,9 @@ pub fn seatbelt_spec(
             push(&mut protected_nodes, a);
         }
     }
-    for link in helpers.protected.iter().filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())) {
-        let (Some(parent), Some(name)) = (link.parent(), link.file_name()) else { continue };
-        let entry = canonical(parent).join(name);
-        if let Some((between, _)) = protection_layers(std::slice::from_ref(&entry), &canonical_writable).into_iter().next() {
-            push(&mut protected_nodes, entry);
+    for spelled in helpers.protected.iter().filter_map(|p| spelling_under_writable(p, &canonical_writable)) {
+        if let Some((between, entry)) = protection_layers(std::slice::from_ref(&spelled), &canonical_writable).into_iter().next() {
+            push(&mut protected, entry);
             for a in between {
                 push(&mut protected_nodes, a);
             }
@@ -2008,11 +2018,40 @@ mod tests {
         let helpers = crate::sandbox::Helpers { protected, ..Default::default() };
         let argv: Vec<String> = vec!["/usr/bin/env".into()];
         let e = sandbox_argv(&plan, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap_err();
-        assert!(e.message.contains("is a link") && e.message.contains("D125"), "{}", e.message);
+        assert!(e.message.contains("not a real folder") && e.message.contains("D125"), "{}", e.message);
         assert!(sandbox_argv(&plan, &home.join("proj"), &[], &[], &argv, &helpers, &BTreeMap::new()).is_ok(), "a project cwd does not contain the link");
         let mac = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
         let spec = seatbelt_spec(&mac, &home, &[], &[], &[], &helpers, &BTreeMap::new());
-        assert!(spec.protected_nodes.contains(&home.join("bin")), "the link entry itself is denied: {spec:?}");
+        assert!(spec.protected.contains(&home.join("bin")), "the link entry itself is denied: {spec:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_or_replaced_folder_above_a_program_folder_is_never_dropped() {
+        let (_dir, home) = fake_home();
+        let elsewhere = home.parent().unwrap().join("elsewhere-local");
+        std::fs::rename(home.join(".local"), &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, home.join(".local")).unwrap();
+        let helpers = crate::sandbox::Helpers { protected: protected_program_dirs(&home), ..Default::default() };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let bwrap = Plan { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        let e = sandbox_argv(&bwrap, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap_err();
+        assert!(e.message.contains(&home.join(".local").display().to_string()) && e.message.contains("D125"), "{}", e.message);
+        let mac = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let spec = seatbelt_spec(&mac, &home, &[], &[], &[], &helpers, &BTreeMap::new());
+        assert!(spec.protected_nodes.contains(&home.join(".local")), "the link ~/.local itself cannot be removed or replaced: {spec:?}");
+        assert!(spec.protected.contains(&home.join(".local/bin")), "nor can ~/.local/bin be created again: {spec:?}");
+        let (profile, params) = crate::seatbelt::profile(&spec);
+        let deny = profile.lines().find(|l| l.starts_with("(deny file-write*")).unwrap();
+        let key = params.iter().find(|(_, v)| Path::new(v) == home.join(".local")).map(|(k, _)| k.clone()).unwrap();
+        assert!(deny.contains(&format!("(literal (param \"{key}\"))")), "{deny}");
+        std::fs::remove_file(home.join(".local")).unwrap();
+        std::fs::write(home.join(".local"), "a file").unwrap();
+        let e = sandbox_argv(&bwrap, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap_err();
+        assert!(e.message.contains("not a real folder"), "{}", e.message);
+        std::fs::remove_file(home.join(".local")).unwrap();
+        assert!(sandbox_argv(&bwrap, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).is_ok(), "a missing ~/.local is created");
+        assert!(home.join(".local/bin").is_dir() && home.join(".local/share").is_dir());
     }
 
     #[test]
