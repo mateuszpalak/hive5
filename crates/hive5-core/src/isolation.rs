@@ -1267,6 +1267,175 @@ fn bwrap_user_mounts(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf],
     entries
 }
 
+pub fn seatbelt_config_binds(checked: Vec<(PathBuf, PathBuf)>, explicit: &[PathBuf]) -> RpcResult<Vec<(PathBuf, PathBuf)>> {
+    let mut out = Vec::new();
+    for (dest, canon) in checked {
+        let link = std::fs::symlink_metadata(&dest).is_ok_and(|m| m.file_type().is_symlink());
+        let in_place = match (dest.parent(), dest.file_name()) {
+            (Some(parent), Some(name)) => crate::seatbelt::canonical(parent).join(name) == canon,
+            _ => false,
+        };
+        if !link && in_place {
+            out.push((dest, canon));
+        } else if explicit.contains(&dest) {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::SpawnError,
+                format!(
+                    "The config folder {} is a link (or lies behind one), which Seatbelt would follow: point the configuration at the real folder",
+                    dest.display()
+                ),
+            ));
+        } else {
+            tracing::warn!(path = %dest.display(), "a default config entry that is a link is not made writable under Seatbelt");
+        }
+    }
+    Ok(out)
+}
+
+const MAX_UNLOCK_DEPTH: u32 = 64;
+
+pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use nix::fcntl::OFlag;
+        let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+        if let Ok(raw) = nix::fcntl::open(root, flags, nix::sys::stat::Mode::empty()) {
+            let _ = unlock_dir(&owned_fd(raw), owner, 0);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = owner;
+    std::fs::remove_dir_all(root)
+}
+
+#[cfg(unix)]
+fn unlock_dir(dir: &std::os::fd::OwnedFd, owner: u32, depth: u32) -> bool {
+    use nix::fcntl::{AtFlags, OFlag};
+    use nix::sys::stat::{fchmod, fstat, fstatat, Mode, SFlag};
+    use std::os::fd::AsRawFd;
+    let Ok(st) = fstat(dir.as_raw_fd()) else { return true };
+    if st.st_uid == owner {
+        clear_flags(dir);
+        if let Err(e) = fchmod(dir.as_raw_fd(), Mode::from_bits_truncate(0o700)) {
+            tracing::warn!(error = %e, "cannot reopen a session folder for removal");
+        }
+    }
+    if depth >= MAX_UNLOCK_DEPTH {
+        return true;
+    }
+    let names: Vec<std::ffi::CString> = {
+        let mut listing = match nix::dir::Dir::openat(Some(dir.as_raw_fd()), ".", OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()) {
+            Ok(listing) => listing,
+            Err(nix::errno::Errno::EMFILE | nix::errno::Errno::ENFILE) => {
+                tracing::warn!("out of file descriptors while unlocking a session folder, stopping");
+                return false;
+            }
+            Err(_) => return true,
+        };
+        listing.iter().flatten().map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect()
+    };
+    for name in names {
+        let Ok(st) = fstatat(Some(dir.as_raw_fd()), name.as_c_str(), AtFlags::AT_SYMLINK_NOFOLLOW) else { continue };
+        let kind = SFlag::from_bits_truncate(st.st_mode) & SFlag::S_IFMT;
+        if kind == SFlag::S_IFDIR {
+            match open_child_dir(dir, name.as_c_str(), (st.st_uid == owner).then_some(owner)) {
+                Err(()) => return false,
+                Ok(Some(child)) => {
+                    if !unlock_dir(&child, owner, depth + 1) {
+                        return false;
+                    }
+                }
+                Ok(None) => {}
+            }
+        } else {
+            #[cfg(target_os = "macos")]
+            unlock_file(dir, name.as_c_str(), &st, owner);
+        }
+    }
+    true
+}
+
+#[cfg(any(target_os = "macos", all(unix, test)))]
+fn same_session_file(named: &nix::sys::stat::FileStat, opened: &nix::sys::stat::FileStat, owner: u32) -> bool {
+    use nix::sys::stat::SFlag;
+    let regular = |st: &nix::sys::stat::FileStat| SFlag::from_bits_truncate(st.st_mode) & SFlag::S_IFMT == SFlag::S_IFREG;
+    regular(named)
+        && regular(opened)
+        && named.st_uid == owner
+        && opened.st_uid == owner
+        && named.st_nlink == 1
+        && opened.st_nlink == 1
+        && named.st_dev == opened.st_dev
+        && named.st_ino == opened.st_ino
+}
+
+#[cfg(target_os = "macos")]
+fn unlock_file(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, named: &nix::sys::stat::FileStat, owner: u32) {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::{fstat, Mode, SFlag};
+    use std::os::fd::AsRawFd;
+    if SFlag::from_bits_truncate(named.st_mode) & SFlag::S_IFMT != SFlag::S_IFREG || named.st_uid != owner || named.st_nlink != 1 {
+        return;
+    }
+    let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    let Ok(raw) = nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()) else { return };
+    let file = owned_fd(raw);
+    if fstat(file.as_raw_fd()).is_ok_and(|opened| same_session_file(named, &opened, owner)) {
+        clear_flags(&file);
+    }
+}
+
+#[cfg(unix)]
+fn open_child_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: Option<u32>) -> Result<Option<std::os::fd::OwnedFd>, ()> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    match nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()) {
+        Ok(raw) => Ok(Some(owned_fd(raw))),
+        Err(nix::errno::Errno::EMFILE | nix::errno::Errno::ENFILE) => {
+            tracing::warn!("out of file descriptors while unlocking a session folder, stopping");
+            Err(())
+        }
+        Err(nix::errno::Errno::EACCES) => Ok(owner.and_then(|o| reopen_locked_dir(dir, name, o))),
+        Err(_) => Ok(None),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn reopen_locked_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: u32) -> Option<std::os::fd::OwnedFd> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let flags = OFlag::O_PATH | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let handle = owned_fd(nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()).ok()?);
+    if nix::sys::stat::fstat(handle.as_raw_fd()).ok()?.st_uid != owner {
+        return None;
+    }
+    let by_handle = format!("/proc/self/fd/{}", handle.as_raw_fd());
+    nix::sys::stat::fchmodat(None, by_handle.as_str(), Mode::from_bits_truncate(0o700), nix::sys::stat::FchmodatFlags::FollowSymlink).ok()?;
+    let reopened = nix::fcntl::open(by_handle.as_str(), OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()).ok()?;
+    Some(owned_fd(reopened))
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn reopen_locked_dir(_dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, _owner: u32) -> Option<std::os::fd::OwnedFd> {
+    tracing::warn!(entry = ?name, "a locked session folder is left for removal to report: it is never changed by name");
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn clear_flags(fd: &std::os::fd::OwnedFd) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: fchflags only reads the descriptor number, which stays open for the call.
+    if unsafe { libc::fchflags(fd.as_raw_fd(), 0) } != 0 {
+        tracing::warn!(error = %std::io::Error::last_os_error(), "cannot clear the file flags of a session entry");
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn clear_flags(_fd: &std::os::fd::OwnedFd) {}
+
 pub fn seatbelt_spec(
     plan: &Plan,
     cwd: &Path,
@@ -1304,16 +1473,23 @@ pub fn seatbelt_spec(
     }
     let mut writable = Vec::new();
     let mut files = Vec::new();
+    let mut sockets = Vec::new();
+    for sock in helpers.permission_socket.iter().chain(helpers.egress_socket.iter()) {
+        push(&mut sockets, canonical(sock));
+    }
     for w in binds.iter().chain(plan.writable.iter()).chain(std::iter::once(&cwd.to_path_buf())) {
+        if helpers.permission_socket.as_ref() == Some(w) || helpers.egress_socket.as_ref() == Some(w) {
+            continue;
+        }
         push(&mut writable, canonical(w));
         if w.is_file() || (!w.exists() && helpers.file_binds.contains(w)) {
             push(&mut files, canonical(w));
         }
     }
-    push(&mut writable, canonical(Path::new("/tmp")));
-    if let Some(t) = env.get("TMPDIR").filter(|t| !t.is_empty()).map(|t| canonical(Path::new(t))) {
-        let per_user = t.starts_with("/private/var/folders") && t.file_name().is_some_and(|n| n == "T");
-        push(&mut writable, if per_user { t.parent().map(Path::to_path_buf).unwrap_or(t) } else { t });
+    let mut socket_dirs = Vec::new();
+    if let Some(tmp) = &helpers.private_tmp {
+        push(&mut writable, canonical(tmp));
+        push(&mut socket_dirs, canonical(tmp));
     }
     let network = if plan.egress.is_some() {
         Network::Proxy(helpers.egress_port)
@@ -1352,6 +1528,8 @@ pub fn seatbelt_spec(
         read_only,
         writable,
         files,
+        sockets,
+        socket_dirs,
         protected,
         protected_nodes,
         network,
@@ -2604,6 +2782,134 @@ mod tests {
         assert!(b.bwrap.is_some() && !b.codex_own_sandbox);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn only_the_daemon_named_sockets_are_connectable() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = crate::seatbelt::canonical(dir.path());
+        let sock = root.join("permission.sock");
+        let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let agent_socket = root.join("agent.sock");
+        let _other = std::os::unix::net::UnixListener::bind(&agent_socket).unwrap();
+        let config = root.join("config-claude");
+        std::os::unix::fs::symlink(&agent_socket, &config).unwrap();
+        let hooks = root.join("hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { permission_socket: Some(sock.clone()), ..Default::default() };
+        let spec = seatbelt_spec(&plan, &root, &[], &[hooks.clone(), sock.clone(), config], &[], &helpers, &BTreeMap::new());
+        assert_eq!(spec.sockets, vec![sock.clone()], "a socket reached through a bind the agent controls is never connectable");
+        assert!(!spec.writable.contains(&sock) && spec.writable.contains(&hooks));
+        assert!(spec.socket_dirs.is_empty(), "no socket folder without a private temp folder");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_opened_file_must_be_the_one_that_was_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let me = nix::unistd::geteuid().as_raw();
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let st = |p: &Path| nix::sys::stat::lstat(p).unwrap();
+        assert!(same_session_file(&st(&a), &st(&a), me));
+        assert!(!same_session_file(&st(&a), &st(&b), me), "another inode was opened");
+        assert!(!same_session_file(&st(&a), &st(&a), me.wrapping_add(1)), "another owner");
+        std::fs::hard_link(&a, dir.path().join("a2")).unwrap();
+        assert!(!same_session_file(&st(&a), &st(&a), me), "a hard link to the file");
+        std::fs::create_dir(dir.path().join("d")).unwrap();
+        assert!(!same_session_file(&st(&dir.path().join("d")), &st(&dir.path().join("d")), me), "not a regular file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_deep_tree_with_a_fifo_is_walked_without_leaking_descriptors() {
+        let held = |root: &Path| {
+            std::fs::read_dir("/proc/self/fd")
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| std::fs::read_link(e.path()).ok())
+                .filter(|t| t.starts_with(root))
+                .count()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("t");
+        let mut deep = root.clone();
+        for i in 0..(MAX_UNLOCK_DEPTH + 20) {
+            deep.push(format!("d{i}"));
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        nix::unistd::mkfifo(&root.join("d0/fifo"), nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        remove_tree_forcefully(&root, nix::unistd::geteuid().as_raw()).unwrap();
+        assert!(!root.exists());
+        assert_eq!(held(&root), 0, "no descriptor into the tree is left open");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_immutable_session_file_is_unlocked_and_removed() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("t");
+        std::fs::create_dir_all(&root).unwrap();
+        let f = root.join("locked");
+        std::fs::write(&f, "x").unwrap();
+        let c = std::ffi::CString::new(f.as_os_str().as_bytes()).unwrap();
+        // SAFETY: c is NUL-terminated and chflags does not keep the pointer.
+        assert_eq!(unsafe { libc::chflags(c.as_ptr(), libc::UF_IMMUTABLE as _) }, 0);
+        remove_tree_forcefully(&root, nix::unistd::geteuid().as_raw()).unwrap();
+        assert!(!root.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_locked_down_session_folder_is_still_removed() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let me = nix::unistd::geteuid().as_raw();
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("t/abc");
+        let locked = tmp.join("locked/deeper");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::write(locked.join("f"), "x").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        std::fs::set_permissions(tmp.join("locked"), std::fs::Permissions::from_mode(0o500)).unwrap();
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::os::unix::fs::symlink(&outside, tmp.join("swapped")).unwrap();
+        let precious = dir.path().join("precious");
+        std::fs::write(&precious, "keep").unwrap();
+        std::fs::set_permissions(&precious, std::fs::Permissions::from_mode(0o444)).unwrap();
+        std::fs::hard_link(&precious, tmp.join("hard")).unwrap();
+        remove_tree_forcefully(&tmp, me).unwrap();
+        assert!(!tmp.exists());
+        assert_eq!(std::fs::metadata(&outside).unwrap().mode() & 0o777, 0o555, "a link in place of a folder is never followed");
+        assert_eq!(std::fs::metadata(&precious).unwrap().mode() & 0o777, 0o444, "a hard-linked outside file keeps its mode");
+        assert_eq!(std::fs::read_to_string(&precious).unwrap(), "keep");
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_binds_that_are_links_are_not_given_to_seatbelt() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = crate::seatbelt::canonical(dir.path());
+        let ssh = home.join(".ssh");
+        let real = home.join(".claude");
+        std::fs::create_dir_all(&ssh).unwrap();
+        std::fs::create_dir_all(&real).unwrap();
+        let linked = home.join(".config-claude");
+        std::os::unix::fs::symlink(&ssh, &linked).unwrap();
+        let missing = home.join(".claude.json");
+        let checked = vec![(real.clone(), real.clone()), (linked.clone(), ssh), (missing.clone(), missing.clone())];
+        let kept = seatbelt_config_binds(checked.clone(), &[]).unwrap();
+        assert_eq!(kept, vec![(real.clone(), real), (missing.clone(), missing)], "a default entry that is a link is dropped");
+        let e = seatbelt_config_binds(checked, std::slice::from_ref(&linked)).unwrap_err();
+        assert!(e.message.contains("is a link"), "{}", e.message);
+    }
+
     #[test]
     fn seatbelt_spec_mirrors_the_bwrap_binds() {
         use crate::seatbelt::{canonical, Network};
@@ -2618,11 +2924,13 @@ mod tests {
             .map(|(k, v)| (k.to_string(), v))
             .collect();
         let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), network: true, egress: Some(vec!["example.com".into()]), ..Default::default() };
+        let private_tmp = state.join("srun/s_1/tmp");
         let helpers = crate::sandbox::Helpers {
             exe: Some("/Applications/Hive5.app/Contents/MacOS/hive5-core".into()),
             egress_port: Some(52011),
             state_dir: Some(state.clone()),
             keychain: true,
+            private_tmp: Some(private_tmp.clone()),
             ..Default::default()
         };
         let session_dir = state.join("sessions/s_1");
@@ -2632,9 +2940,13 @@ mod tests {
         for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state] {
             assert!(spec.deny_read.contains(&d), "{d:?} must be unreadable: {spec:?}");
         }
-        for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), canonical(tmp.path()), canonical(Path::new("/tmp"))] {
+        for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), private_tmp.clone()] {
             assert!(spec.writable.contains(&w), "{w:?} must be writable: {spec:?}");
         }
+        for not in [canonical(tmp.path()), canonical(Path::new("/tmp"))] {
+            assert!(!spec.writable.contains(&not), "{not:?} is the user's shared temp folder: {spec:?}");
+        }
+        assert_eq!(spec.socket_dirs, vec![private_tmp]);
         assert!(spec.read_only.contains(&h.join(".local/bin")));
         assert!(spec.read_only.contains(&PathBuf::from("/Applications/Hive5.app/Contents/MacOS")));
         assert!(!spec.writable.contains(&h) && !spec.read_only.contains(&h), "never the whole home");

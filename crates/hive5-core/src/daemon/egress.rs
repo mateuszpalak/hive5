@@ -42,7 +42,7 @@ impl Daemon {
             drop(st);
         });
         let tcp = !(sandboxed && cfg!(target_os = "linux"));
-        let policy = crate::egress::ProxyPolicy::new(allow).with_mcp_origins(mcp_origins);
+        let policy = crate::egress::ProxyPolicy::new(allow).with_mcp_origins(mcp_origins).with_ports(self.cfg.isolation.egress_ports());
         let proxy =
             crate::egress::EgressProxy::start(policy, tcp, socket.as_deref().map(|p| (p, uid)), &s.id, on_block).map_err(|e| unavailable(e.to_string()))?;
         let env = match proxy.tcp_addr() {
@@ -76,6 +76,8 @@ impl Daemon {
             keychain: false,
             file_binds: Vec::new(),
             protected: self.host_home().map(|h| isolation::protected_program_dirs(&h)).unwrap_or_default(),
+            private_tmp: None,
+            permission_socket: None,
         }
     }
 
