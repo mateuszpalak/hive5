@@ -183,6 +183,44 @@ pub fn clean_error(s: &str) -> String {
     crate::util::truncate_chars(&out, MAX_ERROR_CHARS)
 }
 
+pub fn configured_origin(repo: &Path, key: &str) -> Option<String> {
+    let config = std::fs::read_to_string(repo.join(".git").join("config")).ok()?;
+    let mut in_origin = false;
+    let mut found = None;
+    for line in config.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_origin = line.replace(' ', "") == "[remote\"origin\"]";
+        } else if in_origin {
+            if let Some((k, value)) = line.split_once('=') {
+                if k.trim().eq_ignore_ascii_case(key) && found.is_none() {
+                    found = Some(value.trim().trim_matches('"').to_string());
+                }
+            }
+        }
+    }
+    found.filter(|u| !u.is_empty())
+}
+
+pub fn push_url_of(repo: &Path) -> Option<String> {
+    configured_origin(repo, "pushurl").or_else(|| configured_origin(repo, "url"))
+}
+
+fn check_push_url(url: &str) -> Result<(), String> {
+    if url.is_empty() || url.starts_with('-') || url.contains("::") || url.chars().any(char::is_control) || url.len() > 2000 {
+        return Err("The recorded remote of this repository cannot be pushed to".into());
+    }
+    Ok(())
+}
+
+struct ScratchDir(PathBuf);
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 pub struct Repo {
     cwd: PathBuf,
     env: Vec<(String, String)>,
@@ -194,7 +232,7 @@ impl Repo {
             return Err("The working directory is not a git repository".into());
         }
         let mut repo = Self { cwd: cwd.to_path_buf(), env: Vec::new() };
-        let out = repo.run(&["config", "--local", "--name-only", "--get-regexp", r"^filter\..*\.(clean|process)$"], &[]).await.unwrap_or_default();
+        let out = repo.run(&["config", "--local", "--name-only", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$"], &[]).await.unwrap_or_default();
         let keys: Vec<&str> = out.lines().filter(|l| !l.is_empty() && !l.contains('=') && l.len() < 300).take(50).collect();
         let mut env = vec![("GIT_CONFIG_COUNT".to_string(), keys.len().to_string())];
         for (i, k) in keys.iter().enumerate() {
@@ -299,6 +337,27 @@ impl Repo {
         Ok(sha)
     }
 
+    pub async fn git(&self, args: &[&str]) -> Result<String, String> {
+        self.run(args, &[]).await
+    }
+
+    async fn push_isolated(&self, url: &str, branch: &str) -> Result<(), String> {
+        let sha = self.run(&["rev-parse", "--verify", &format!("refs/heads/{branch}^{{commit}}")], &[]).await?;
+        let common = PathBuf::from(self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &[]).await?);
+        let scratch = ScratchDir(std::env::temp_dir().join(format!("hive5-push-{}", crate::util::uuid())));
+        crate::store::ensure_private_dir(&scratch.0).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        let isolated = Self { cwd: scratch.0.clone(), env: Vec::new() };
+        isolated.run(&["init", "-q", "--bare", "--template="], &[]).await?;
+        let alternates = format!("{}\n", common.join("objects").display());
+        std::fs::write(scratch.0.join("objects").join("info").join("alternates"), alternates).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        if common.join("shallow").is_file() {
+            std::fs::copy(common.join("shallow"), scratch.0.join("shallow")).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        }
+        let spec = format!("{sha}:refs/heads/{branch}");
+        isolated.capped(&["-c", "protocol.ext.allow=never", "push", "--", url, &spec], &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
+        Ok(())
+    }
+
     async fn branch(&self) -> Option<String> {
         self.run(&["symbolic-ref", "--short", "-q", "HEAD"], &[]).await.ok().filter(|b| !b.is_empty())
     }
@@ -386,7 +445,7 @@ pub async fn keep_worktree_state(cwd: &Path, run_id: &str) -> Result<Option<Stri
     repo.commit_on_ref(&tree, &head, &message, &r).await.map(Some)
 }
 
-pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
+pub async fn execute(cwd: &Path, op: ReviewOp, known_remote: Option<&str>) -> Result<ReviewGitResult, String> {
     let repo = Repo::open(cwd).await?;
     let mut out = ReviewGitResult::default();
     match op {
@@ -453,11 +512,16 @@ pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String
             if repo.branch().await.as_deref() != Some(branch.as_str()) {
                 return Err("Only the checked-out branch can be pushed".into());
             }
-            let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
-            repo.capped(&["push", "origin", &spec], &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await.map_err(|e| format!("Could not push the branch: {e}"))?;
+            let url = known_remote
+                .ok_or("This device does not know the repository's remote yet: set the repository's path again in the Hive5 app (Device → Projects)")?;
+            check_push_url(url)?;
+            repo.push_isolated(url, &branch).await.map_err(|e| format!("Could not push the branch: {e}"))?;
         }
         ReviewOp::Origin => {
-            out.url = repo.run(&["remote", "get-url", "origin"], &[]).await.ok().filter(|u| !u.is_empty()).map(|u| clean_error(&u));
+            out.url = match known_remote {
+                Some(url) => Some(clean_error(url)),
+                None => repo.run(&["remote", "get-url", "origin"], &[]).await.ok().filter(|u| !u.is_empty()).map(|u| clean_error(&u)),
+            };
         }
     }
     Ok(out)
@@ -529,6 +593,10 @@ pub fn canonical(p: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
+        super::execute(cwd, op, None).await
+    }
 
     fn sh(cwd: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
@@ -671,10 +739,40 @@ mod tests {
         assert_eq!(done.branch.as_deref(), Some("main"));
         assert_eq!(sh(p, &["rev-parse", "HEAD"]), done.sha.clone().unwrap());
         assert!(sh(p, &["status", "--porcelain"]).is_empty(), "the index follows the commit");
-        assert!(execute(p, ReviewOp::Push { branch: "other".into() }).await.is_err());
-        execute(p, ReviewOp::Push { branch: "main".into() }).await.unwrap();
+        let known = push_url_of(p).unwrap();
+        assert!(super::execute(p, ReviewOp::Push { branch: "other".into() }, Some(&known)).await.is_err());
+        super::execute(p, ReviewOp::Push { branch: "main".into() }, Some(&known)).await.unwrap();
         assert_eq!(sh(remote.path(), &["rev-parse", "main"]), done.sha.unwrap());
         assert!(execute(p, ReviewOp::Origin).await.unwrap().url.is_some());
+        let unknown = execute(p, ReviewOp::Push { branch: "main".into() }).await.unwrap_err();
+        assert!(unknown.contains("does not know the repository's remote"), "{unknown}");
+    }
+
+    #[tokio::test]
+    async fn a_push_goes_to_the_recorded_remote_and_never_runs_a_planted_hook() {
+        let legit = tempfile::tempdir().unwrap();
+        sh(legit.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let planted = tempfile::tempdir().unwrap();
+        sh(planted.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let marker = planted.path().join("hook-ran");
+        let hook = planted.path().join("hooks").join("pre-receive");
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\ncat >/dev/null\n", marker.display())).unwrap();
+        std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let dir = repo();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &legit.path().to_string_lossy()]);
+        let known = push_url_of(p).unwrap();
+        let planted_url = planted.path().to_string_lossy().into_owned();
+        sh(p, &["remote", "set-url", "origin", &planted_url]);
+        sh(p, &["remote", "set-url", "--push", "origin", &planted_url]);
+        sh(p, &["config", &format!("url.{planted_url}.insteadOf"), &known]);
+        sh(p, &["config", "remote.origin.receivepack", &format!("touch '{}'; git-receive-pack", marker.display())]);
+        let head = sh(p, &["rev-parse", "HEAD"]);
+        super::execute(p, ReviewOp::Push { branch: "main".into() }, Some(&known)).await.unwrap();
+        assert!(!marker.exists(), "no program from the agent's repository configuration ran");
+        assert_eq!(sh(legit.path(), &["rev-parse", "main"]), head, "the branch went to the recorded remote");
+        assert!(super::execute(p, ReviewOp::Push { branch: "main".into() }, Some("ext::sh -c touch% /tmp/x")).await.is_err());
+        assert!(super::execute(p, ReviewOp::Push { branch: "main".into() }, Some("--upload-pack=touch")).await.is_err());
     }
 
     #[tokio::test]

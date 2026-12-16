@@ -127,18 +127,8 @@ pub(super) async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -
         std::fs::create_dir_all(parent)?;
     }
     let _ = std::fs::remove_dir_all(wt);
-    let out = tokio::process::Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["worktree", "add", "--detach"])
-        .arg(wt)
-        .arg("HEAD")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .await?;
-    if !out.status.success() {
-        anyhow::bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-    }
+    let git = crate::review_git::Repo::open(repo).await.map_err(anyhow::Error::msg)?;
+    git.git(&["worktree", "add", "--detach", &wt.to_string_lossy(), "HEAD"]).await.map_err(anyhow::Error::msg)?;
     Ok(())
 }
 
@@ -163,17 +153,16 @@ async fn finish_worktree(repo: &std::path::Path, wt: &std::path::Path, run_id: &
 }
 
 async fn remove_worktree(repo: &std::path::Path, wt: &std::path::Path) {
-    let ok = tokio::process::Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["worktree", "remove", "--force"])
-        .arg(wt)
-        .output()
-        .await
-        .is_ok_and(|o| o.status.success());
-    if !ok {
+    let git = crate::review_git::Repo::open(repo).await;
+    let removed = match &git {
+        Ok(g) => g.git(&["worktree", "remove", "--force", &wt.to_string_lossy()]).await.is_ok(),
+        Err(_) => false,
+    };
+    if !removed {
         let _ = tokio::fs::remove_dir_all(wt).await;
-        let _ = tokio::process::Command::new("git").arg("-C").arg(repo).args(["worktree", "prune"]).output().await;
+        if let Ok(g) = &git {
+            let _ = g.git(&["worktree", "prune"]).await;
+        }
     }
 }
 

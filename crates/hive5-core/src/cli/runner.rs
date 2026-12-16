@@ -19,10 +19,12 @@ impl Mappings {
         for p in self.projects {
             let (id, path) = p.split_once('=').ok_or("--project expects id=/path")?;
             cfg.projects.insert(id.to_string(), path.to_string());
+            cfg.record_remote(path);
         }
         for p in self.repos {
             let (id, path) = p.split_once('=').ok_or("--repo expects id=/path")?;
             cfg.repos.insert(id.to_string(), path.to_string());
+            cfg.record_remote(path);
         }
         Ok(())
     }
