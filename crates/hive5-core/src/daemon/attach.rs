@@ -54,6 +54,13 @@ impl Daemon {
             let st = s.lock();
             st.info.terminal.as_ref().map(|ti| terminal::saved_screen(&s.dir, ti))
         };
+        if conn.is_closed() {
+            conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&attachment_id);
+            s.remove_attachment(&attachment_id);
+            if mode == AttachMode::Control {
+                self.release_control(&s, &conn.id);
+            }
+        }
         Ok(json!({"attachmentId": attachment_id, "session": s.snapshot(), "screen": screen}))
     }
 
