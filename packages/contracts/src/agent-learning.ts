@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './primitives.ts';
 import type { UserSettings } from './user-settings.ts';
 
-export type AgentReplyStyle = 'simple' | 'technical';
-export const AGENT_REPLY_STYLES = ['simple', 'technical'] as const satisfies readonly AgentReplyStyle[];
+export type AgentReplyStyle = (typeof AGENT_REPLY_STYLES)[number];
+export const AGENT_REPLY_STYLES = ['simple', 'technical'] as const;
 
 export const AGENT_REPLY_STYLE_LABELS: Record<AgentReplyStyle, string> = {
   simple: 'Prosto',
@@ -27,8 +27,8 @@ export function agentReplyStyleOf(settings: Pick<UserSettings, 'agentReplyStyle'
 
 export type AgentFeedbackRating = 'up' | 'down';
 
-export type AgentFeedbackReason = 'too_long' | 'wrong' | 'off_topic' | 'tone' | 'too_shallow';
-export const AGENT_FEEDBACK_REASONS = ['too_long', 'wrong', 'off_topic', 'tone', 'too_shallow'] as const satisfies readonly AgentFeedbackReason[];
+export type AgentFeedbackReason = (typeof AGENT_FEEDBACK_REASONS)[number];
+export const AGENT_FEEDBACK_REASONS = ['too_long', 'wrong', 'off_topic', 'tone', 'too_shallow'] as const;
 
 export const AGENT_FEEDBACK_REASON_LABELS: Record<AgentFeedbackReason, string> = {
   too_long: 'Too long',

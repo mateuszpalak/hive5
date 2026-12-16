@@ -38,8 +38,8 @@ export interface Agent {
   network?: AgentNetworkSetting;
 }
 
-export type AgentInvocationMode = 'owner' | 'allowlist' | 'channel_members' | 'nobody';
-export const AGENT_INVOCATION_MODES = ['owner', 'allowlist', 'channel_members', 'nobody'] as const satisfies readonly AgentInvocationMode[];
+export type AgentInvocationMode = (typeof AGENT_INVOCATION_MODES)[number];
+export const AGENT_INVOCATION_MODES = ['owner', 'allowlist', 'channel_members', 'nobody'] as const;
 
 export interface AgentInvocationPolicy {
   mode: AgentInvocationMode;

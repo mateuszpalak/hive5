@@ -27,9 +27,9 @@ export interface KnowledgeSearchHit {
   matchedBy?: SearchRetriever[];
 }
 
-export type SearchMode = 'fulltext' | 'semantic' | 'hybrid';
+export type SearchMode = (typeof SEARCH_MODES)[number];
 export type SearchRetriever = 'fulltext' | 'semantic';
-export const SEARCH_MODES = ['fulltext', 'semantic', 'hybrid'] as const satisfies readonly SearchMode[];
+export const SEARCH_MODES = ['fulltext', 'semantic', 'hybrid'] as const;
 
 export interface MemoryItem {
   id: Id;
@@ -46,5 +46,5 @@ export interface MemoryItem {
 
 export type MemoryVisibility = 'owner' | 'team' | 'pending';
 
-export type PendingMemoryChoice = 'team' | 'personal' | 'discard';
-export const PENDING_MEMORY_CHOICES = ['team', 'personal', 'discard'] as const satisfies readonly PendingMemoryChoice[];
+export type PendingMemoryChoice = (typeof PENDING_MEMORY_CHOICES)[number];
+export const PENDING_MEMORY_CHOICES = ['team', 'personal', 'discard'] as const;
