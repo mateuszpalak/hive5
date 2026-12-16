@@ -1,5 +1,6 @@
-import type { AgentRunEvent, JsonObject, KnowledgeDocType, WorkflowNode } from '@hive/contracts';
+import type { AgentRunEvent, Json, JsonObject, KnowledgeDocType, WorkflowNode } from '@hive/contracts';
 import { s } from './util.ts';
+import { isJsonObject } from '@hive/contracts';
 
 const DOC_TYPES = new Set<KnowledgeDocType>(['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact']);
 
@@ -27,16 +28,16 @@ export function extractJsonBlock(text: string): JsonObject | null {
   const blocks = [...text.matchAll(/```(?:json|JSON)?\s*\n([\s\S]*?)```/g)];
   for (let i = blocks.length - 1; i >= 0; i--) {
     try {
-      const v = JSON.parse(blocks[i]![1]!.trim()) as unknown;
-      if (v && typeof v === 'object' && !Array.isArray(v)) return v as JsonObject;
+      const v: Json = JSON.parse(blocks[i]![1]!.trim());
+      if (isJsonObject(v)) return v;
     } catch {}
   }
   const trimmed = text.trim();
   const brace = trimmed.lastIndexOf('\n{');
   if (trimmed.endsWith('}') && brace >= 0) {
     try {
-      const v = JSON.parse(trimmed.slice(brace + 1)) as unknown;
-      if (v && typeof v === 'object' && !Array.isArray(v)) return v as JsonObject;
+      const v: Json = JSON.parse(trimmed.slice(brace + 1));
+      if (isJsonObject(v)) return v;
     } catch {
       return null;
     }

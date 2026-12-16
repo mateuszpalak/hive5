@@ -1,16 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { itemPathSchema, type Id, type Installation, type Json, type JsonObject } from '@hive/contracts';
+import { itemPathSchema, type Id, type Installation, type Json, type JsonObject, isRecord } from '@hive/contracts';
 import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
 import type { AutomationsCore } from './service.ts';
 import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from './types.ts';
 
-const isPlainObject = (v: unknown): boolean => typeof v === 'object' && v !== null && !Array.isArray(v);
-
 const catalogAutomationFileSchema = z.object({
-  trigger: z.custom<AutomationTriggerDef>(isPlainObject, 'trigger must be an object'),
+  trigger: z.custom<AutomationTriggerDef>(isRecord, 'trigger must be an object'),
   actions: z.array(z.looseObject({ id: z.string().optional(), kind: z.string() })),
   settings: z
     .array(

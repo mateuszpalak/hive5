@@ -7,7 +7,7 @@ import { BUILTIN_ACTIONS } from './builtin-actions.ts';
 import type { ExecContext, Executor } from './context.ts';
 import { artifactSpec } from './output.ts';
 import { num, s, sleep } from './util.ts';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, isJsonObject } from '@hive/contracts';
 
 async function runAppAction(ec: ExecContext, action: string, params: JsonObject): Promise<JsonObject> {
   const marketplace = ec.ctx.services.optional('marketplace');
@@ -56,7 +56,7 @@ export async function checkActionEffect(ctx: ModuleContext, run: RunRow, action:
 }
 
 export function actionParams(input: JsonObject): JsonObject {
-  return (input['params'] && typeof input['params'] === 'object' && !Array.isArray(input['params']) ? input['params'] : {}) as JsonObject;
+  return isJsonObject(input['params']) ? input['params'] : {};
 }
 
 async function withArtifact(ec: ExecContext, output: JsonObject): Promise<JsonObject> {

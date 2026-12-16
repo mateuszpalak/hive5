@@ -1,4 +1,4 @@
-import type { HiveEventMap, Id, JsonObject, WorkflowGraph, WorkflowRun, WsServerMessage } from '@hive/contracts';
+import type { HiveEventMap, Id, WorkflowGraph, WorkflowRun, WsServerMessage } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { createKeyedLock, HttpError, notFound, sm } from '../../../sdk.ts';
 import type { GraphIndex } from '../graph.ts';
@@ -6,6 +6,7 @@ import { CiStatusCache } from '../gates.ts';
 import { restrictRunView } from '../participants.ts';
 import * as store from '../store.ts';
 import type { RunRow, StepRow, WorkflowRunView } from '../types.ts';
+import { isJsonObject } from '@hive/contracts';
 
 export const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
 export const OPEN_STEP = new Set<string>(['running', 'blocked', 'needs_review']);
@@ -146,7 +147,7 @@ export class EngineCore {
       task: context['task'] ?? null,
       run: { id: run.id, status: run.status, startedAt: run.startedAt, taskId: run.taskId, projectId: run.projectId, orgId: run.orgId },
       workflow: { id: run.workflowId, name: workflowName, version: run.workflowVersion },
-      inputs: { ...context, ...(context['inputs'] && typeof context['inputs'] === 'object' && !Array.isArray(context['inputs']) ? (context['inputs'] as JsonObject) : {}) },
+      inputs: { ...context, ...(isJsonObject(context['inputs']) ? context['inputs'] : {}) },
       steps,
       nodes: steps,
       artifacts,
