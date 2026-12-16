@@ -85,6 +85,26 @@ describe('server-side git on agent workspaces', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it('passes file names to git as literal paths, never as globs', async () => {
+    const cwd = await cloneWorkspace('literal');
+    for (const name of ['ab.ts', 'a[b].ts', '[a]*']) await writeFile(join(cwd, name), `${name} old\n`);
+    sh(cwd, 'add', '-A');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'files');
+    sh(cwd, 'update-index', '--skip-worktree', '[a]*');
+    const head = sh(cwd, 'rev-parse', 'HEAD');
+    for (const name of ['ab.ts', 'a[b].ts', '[a]*', 'a.txt']) await writeFile(join(cwd, name), `${name} new\n`);
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    const to = await git.commit(cwd, { tree: snap.tree, parent: head, message: 'snapshot', ref: 'refs/hive/test/literal' });
+    expect((await git.files(cwd, head, to)).map((f) => f.path).sort()).toEqual(['a.txt', 'a[b].ts', 'ab.ts']);
+    const lines = (hunks: { lines: { text: string }[] }[] | null) => (hunks ?? []).flatMap((h) => h.lines.map((l) => l.text));
+    expect(lines(await git.pathHunks(cwd, head, to, 'a[b].ts'))).toEqual(['a[b].ts old', 'a[b].ts new']);
+    expect(await git.pathHunks(cwd, head, to, '*')).toEqual([]);
+    const diff = await git.diff(cwd, head, to);
+    expect(lines(diff.files.find((f) => f.path === 'a[b].ts')!.hunks)).toEqual(['a[b].ts old', 'a[b].ts new']);
+    expect(lines(diff.files.find((f) => f.path === 'ab.ts')!.hunks)).toEqual(['ab.ts old', 'ab.ts new']);
+  });
+
   it('never reads the workspace config: a config over 16 MB with a clean filter does not stop or trigger the snapshot', async () => {
     const cwd = await cloneWorkspace();
     const config = await readFile(join(cwd, '.git', 'config'), 'utf8');
