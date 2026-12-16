@@ -119,17 +119,19 @@ impl Driver for Codex {
         isolation::require_dropped_uid(&a.d.caps, &plan, SessionKind::Agent)?;
         let program = a.d.cfg.codex_program();
         let resolved = isolation::resolve_program(&program, a.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(Self::not_found)?;
-        let dir = a.d.exchange_dir(&a.s);
+        let dir =
+            a.d.ready_exchange_dir(&a.s)
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session exchange directory: {e}")))?;
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(app_server_args(spec.codex_home.is_some()));
-        let mut binds = vec![dir.clone()];
+        let mut binds = Vec::new();
         if let Some(h) = &spec.codex_home {
             binds.push(PathBuf::from(h));
         } else if let Some(home) = env.get("HOME") {
             binds.push(PathBuf::from(home).join(".codex"));
         }
         let helpers = a.d.sandbox_helpers(&a.s.id, PROFILE);
-        Ok(Launch { argv, binds, helpers, plan, env, cwd, dir })
+        Ok(Launch { argv, read_only: vec![dir.clone()], binds, helpers, plan, env, cwd, dir })
     }
 
     fn not_found() -> RpcError {

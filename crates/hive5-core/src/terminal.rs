@@ -184,7 +184,7 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     let mut full = argv;
     full[0] = program.to_string_lossy().into_owned();
     let helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
-    let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full, &helpers, &env);
+    let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], &[], &full, &helpers, &env);
     let cg = d.caps.cgroup.prepare(plan.cgroup.as_ref(), &s.id, full, &env)?;
     let full = cg.argv;
     let pty = portable_pty::native_pty_system();

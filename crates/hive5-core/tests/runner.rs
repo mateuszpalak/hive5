@@ -162,7 +162,7 @@ async fn v2_run_with_approval_and_ack() {
     assert_eq!(s["labels"]["hive.source"], "runner");
     assert_eq!(s["labels"]["hive.userId"], "u1");
     let sid = s["id"].as_str().unwrap().to_string();
-    let mcp: Value = serde_json::from_slice(&std::fs::read(d.state.join("sessions").join(&sid).join("mcp.json")).unwrap()).unwrap();
+    let mcp: Value = serde_json::from_slice(&std::fs::read(d.state.join("srun").join(&sid).join("mcp.json")).unwrap()).unwrap();
     assert_eq!(mcp["mcpServers"]["hive"]["headers"]["Authorization"], "Bearer hive_run_abc");
     assert_eq!(mcp["mcpServers"]["hive5_core"]["args"][0], "mcp-permission");
 
