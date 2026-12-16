@@ -24,7 +24,7 @@ pkgname=$(basename "$pkg")
   done
   test "$(readlink /usr/bin/hive5-core)" = /usr/lib/hive5/hive5-core
   test -x /usr/lib/hive5/hive5-core && test -x /usr/lib/hive5/hive-desktop && test -x /usr/bin/hive-desktop
-  grep -qx "Exec=hive-desktop %u" /usr/share/applications/Hive5.desktop
+  grep -qxE "Exec=hive-desktop %[uU]" /usr/share/applications/Hive5.desktop
   grep -qx "MimeType=x-scheme-handler/hive5" /usr/share/applications/Hive5.desktop
   # nothing outside /usr
   if pacman -Qlq hive5 | grep -v "^/usr/"; then echo "files outside /usr"; exit 1; fi

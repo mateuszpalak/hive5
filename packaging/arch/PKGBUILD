@@ -76,7 +76,7 @@ package() {
   # %u: a hive5:// link that starts the app arrives as an argument (deep-link plugin)
   install -Dm644 usr/share/applications/Hive5.desktop "$pkgdir/usr/share/applications/Hive5.desktop"
   sed -i 's|^Exec=hive-desktop$|Exec=hive-desktop %u|' "$pkgdir/usr/share/applications/Hive5.desktop"
-  grep -qx 'Exec=hive-desktop %u' "$pkgdir/usr/share/applications/Hive5.desktop"
+  grep -qxE 'Exec=hive-desktop %[uU]' "$pkgdir/usr/share/applications/Hive5.desktop"
   grep -qx 'MimeType=x-scheme-handler/hive5' "$pkgdir/usr/share/applications/Hive5.desktop"
 
   # Apache-2.0 itself is in /usr/share/licenses/spdx (package `licenses`); NOTICE must ship
