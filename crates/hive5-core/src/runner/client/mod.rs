@@ -249,7 +249,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     let mut parked: Option<(RunnerState, Option<String>)> = None;
     let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
     loop {
-        if *stop.borrow() {
+        if stopping(&stop) {
             break;
         }
         if let Some((state, err)) = parked.clone() {
@@ -281,7 +281,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         match outcome {
             Outcome::Stop(state, err) => parked = Some((state, err)),
             Outcome::Reconnect(err) => {
-                if *stop.borrow() {
+                if stopping(&stop) {
                     break;
                 }
                 r.shared.set_state(RunnerState::Offline, err);
@@ -321,6 +321,10 @@ pub(crate) fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>
         }
     });
     (tx, task)
+}
+
+pub(super) fn stopping(stop: &watch::Receiver<bool>) -> bool {
+    *stop.borrow() || stop.has_changed().is_err()
 }
 
 enum ConnectError {

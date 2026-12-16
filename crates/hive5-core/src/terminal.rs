@@ -31,6 +31,7 @@ const SNAPSHOT_EVERY: Duration = Duration::from_secs(5);
 const OUTPUT_QUEUE: usize = 64;
 const INPUT_QUEUE: usize = 64;
 const INPUT_OVERRUN_LIMIT: usize = 1024;
+const INPUT_OVERRUN_BYTES: usize = 8 * 1024 * 1024;
 const CTRL_C: &[u8] = b"\x03";
 
 #[derive(Default)]
@@ -70,21 +71,24 @@ struct InputQueue {
     interrupts: Arc<AtomicU32>,
     failed: Arc<Mutex<Option<String>>>,
     pending: Arc<AtomicUsize>,
+    pending_bytes: Arc<AtomicUsize>,
     overrun: Mutex<bool>,
     limit: usize,
+    byte_limit: usize,
 }
 
 impl InputQueue {
     fn spawn(writer: Box<dyn Write + Send>) -> RpcResult<Self> {
-        Self::spawn_with_limit(writer, INPUT_OVERRUN_LIMIT)
+        Self::spawn_with_limit(writer, INPUT_OVERRUN_LIMIT, INPUT_OVERRUN_BYTES)
     }
 
-    fn spawn_with_limit(mut writer: Box<dyn Write + Send>, limit: usize) -> RpcResult<Self> {
+    fn spawn_with_limit(mut writer: Box<dyn Write + Send>, limit: usize, byte_limit: usize) -> RpcResult<Self> {
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INPUT_QUEUE);
         let interrupts = Arc::new(AtomicU32::new(0));
         let failed = Arc::new(Mutex::new(None));
         let pending = Arc::new(AtomicUsize::new(0));
-        let (urgent_count, error, taken) = (interrupts.clone(), failed.clone(), pending.clone());
+        let pending_bytes = Arc::new(AtomicUsize::new(0));
+        let (urgent_count, error, taken, taken_bytes) = (interrupts.clone(), failed.clone(), pending.clone(), pending_bytes.clone());
         std::thread::Builder::new()
             .name("hive-pty-write".into())
             .spawn(move || {
@@ -93,6 +97,7 @@ impl InputQueue {
                     let written = writer.write_all(&urgent).and_then(|()| writer.write_all(&data)).and_then(|()| writer.flush());
                     if !data.is_empty() {
                         taken.fetch_sub(1, Ordering::SeqCst);
+                        taken_bytes.fetch_sub(data.len(), Ordering::SeqCst);
                     }
                     if let Err(e) = written {
                         *error.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e.to_string());
@@ -101,7 +106,7 @@ impl InputQueue {
                 }
             })
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        Ok(Self { tx, interrupts, failed, pending, overrun: Mutex::new(false), limit })
+        Ok(Self { tx, interrupts, failed, pending, pending_bytes, overrun: Mutex::new(false), limit, byte_limit })
     }
 
     fn failure(&self) -> RpcError {
@@ -120,26 +125,29 @@ impl InputQueue {
         if data.is_empty() {
             return Ok(());
         }
-        if !self.admit() {
+        if !self.admit(data.len()) {
             return Err(Self::overrun_error());
         }
         if self.tx.send(data.to_vec()).await.is_err() {
             self.pending.fetch_sub(1, Ordering::SeqCst);
+            self.pending_bytes.fetch_sub(data.len(), Ordering::SeqCst);
             return Err(self.failure());
         }
         Ok(())
     }
 
-    fn admit(&self) -> bool {
+    fn admit(&self, len: usize) -> bool {
         let mut overrun = self.overrun.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if *overrun {
             return false;
         }
-        if self.pending.fetch_add(1, Ordering::SeqCst) >= self.limit {
-            self.pending.fetch_sub(1, Ordering::SeqCst);
+        let bytes = self.pending_bytes.load(Ordering::SeqCst);
+        if self.pending.load(Ordering::SeqCst) >= self.limit || (bytes > 0 && bytes.saturating_add(len) > self.byte_limit) {
             *overrun = true;
             return false;
         }
+        self.pending.fetch_add(1, Ordering::SeqCst);
+        self.pending_bytes.fetch_add(len, Ordering::SeqCst);
         drop(overrun);
         true
     }
@@ -585,11 +593,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pending_input_bytes_are_bounded_too() {
+        let (open, gate) = std::sync::mpsc::channel();
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let q = Arc::new(InputQueue::spawn_with_limit(Box::new(GatedPty { gate: Some(gate), out: out.clone() }), 1000, 10).unwrap());
+        q.write(&[b'a'; 30]).await.expect("one input larger than the byte limit still goes through alone");
+        q.write(b"b").await.expect_err("more bytes while the large input is pending overrun");
+        q.write(b"c").await.expect_err("and nothing after it gets in");
+        open.send(()).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        q.reset_overrun();
+        q.write(b"d").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut want = vec![b'a'; 30];
+        want.push(b'd');
+        assert_eq!(*out.lock().unwrap(), want);
+    }
+
+    #[tokio::test]
     async fn input_past_the_overrun_limit_is_refused_until_attach_and_never_has_holes() {
         let limit = 100;
         let (open, gate) = std::sync::mpsc::channel();
         let out = Arc::new(Mutex::new(Vec::new()));
-        let q = Arc::new(InputQueue::spawn_with_limit(Box::new(GatedPty { gate: Some(gate), out: out.clone() }), limit).unwrap());
+        let q = Arc::new(InputQueue::spawn_with_limit(Box::new(GatedPty { gate: Some(gate), out: out.clone() }), limit, usize::MAX).unwrap());
         let mut tasks = Vec::new();
         for i in 0..limit + 20 {
             let q = q.clone();
