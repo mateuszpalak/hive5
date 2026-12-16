@@ -1023,7 +1023,7 @@ pub fn seatbelt_config_binds(checked: Vec<(PathBuf, PathBuf)>, explicit: &[PathB
     Ok(out)
 }
 
-const MAX_UNLOCK_DEPTH: u32 = 256;
+const MAX_UNLOCK_DEPTH: u32 = 64;
 
 pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -1031,7 +1031,7 @@ pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
         use nix::fcntl::OFlag;
         let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
         if let Ok(raw) = nix::fcntl::open(root, flags, nix::sys::stat::Mode::empty()) {
-            unlock_dir(&owned_fd(raw), owner, 0);
+            let _ = unlock_dir(&owned_fd(raw), owner, 0);
         }
     }
     #[cfg(not(unix))]
@@ -1040,11 +1040,11 @@ pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
 }
 
 #[cfg(unix)]
-fn unlock_dir(dir: &std::os::fd::OwnedFd, owner: u32, depth: u32) {
+fn unlock_dir(dir: &std::os::fd::OwnedFd, owner: u32, depth: u32) -> bool {
     use nix::fcntl::{AtFlags, OFlag};
     use nix::sys::stat::{fchmod, fstat, fstatat, Mode, SFlag};
     use std::os::fd::AsRawFd;
-    let Ok(st) = fstat(dir.as_raw_fd()) else { return };
+    let Ok(st) = fstat(dir.as_raw_fd()) else { return true };
     if st.st_uid == owner {
         clear_flags(dir);
         if let Err(e) = fchmod(dir.as_raw_fd(), Mode::from_bits_truncate(0o700)) {
@@ -1052,39 +1052,79 @@ fn unlock_dir(dir: &std::os::fd::OwnedFd, owner: u32, depth: u32) {
         }
     }
     if depth >= MAX_UNLOCK_DEPTH {
-        return;
+        return true;
     }
-    let Ok(mut listing) = nix::dir::Dir::openat(Some(dir.as_raw_fd()), ".", OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()) else {
-        return;
+    let names: Vec<std::ffi::CString> = {
+        let Ok(mut listing) = nix::dir::Dir::openat(Some(dir.as_raw_fd()), ".", OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()) else {
+            return true;
+        };
+        listing.iter().flatten().map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect()
     };
-    let names: Vec<std::ffi::CString> =
-        listing.iter().flatten().map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect();
     for name in names {
         let Ok(st) = fstatat(Some(dir.as_raw_fd()), name.as_c_str(), AtFlags::AT_SYMLINK_NOFOLLOW) else { continue };
         let kind = SFlag::from_bits_truncate(st.st_mode) & SFlag::S_IFMT;
         if kind == SFlag::S_IFDIR {
-            if let Some(child) = open_child_dir(dir, name.as_c_str(), (st.st_uid == owner).then_some(owner)) {
-                unlock_dir(&child, owner, depth + 1);
+            match open_child_dir(dir, name.as_c_str(), (st.st_uid == owner).then_some(owner)) {
+                Err(()) => return false,
+                Ok(Some(child)) => {
+                    if !unlock_dir(&child, owner, depth + 1) {
+                        return false;
+                    }
+                }
+                Ok(None) => {}
             }
-        } else if kind == SFlag::S_IFREG && st.st_uid == owner && st.st_nlink == 1 {
-            let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
-            if let Ok(raw) = nix::fcntl::openat(Some(dir.as_raw_fd()), name.as_c_str(), flags, Mode::empty()) {
-                clear_flags(&owned_fd(raw));
-            }
+        } else {
+            #[cfg(target_os = "macos")]
+            unlock_file(dir, name.as_c_str(), &st, owner);
         }
+    }
+    true
+}
+
+#[cfg(any(target_os = "macos", all(unix, test)))]
+fn same_session_file(named: &nix::sys::stat::FileStat, opened: &nix::sys::stat::FileStat, owner: u32) -> bool {
+    use nix::sys::stat::SFlag;
+    let regular = |st: &nix::sys::stat::FileStat| SFlag::from_bits_truncate(st.st_mode) & SFlag::S_IFMT == SFlag::S_IFREG;
+    regular(named)
+        && regular(opened)
+        && named.st_uid == owner
+        && opened.st_uid == owner
+        && named.st_nlink == 1
+        && opened.st_nlink == 1
+        && named.st_dev == opened.st_dev
+        && named.st_ino == opened.st_ino
+}
+
+#[cfg(target_os = "macos")]
+fn unlock_file(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, named: &nix::sys::stat::FileStat, owner: u32) {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::{fstat, Mode, SFlag};
+    use std::os::fd::AsRawFd;
+    if SFlag::from_bits_truncate(named.st_mode) & SFlag::S_IFMT != SFlag::S_IFREG || named.st_uid != owner || named.st_nlink != 1 {
+        return;
+    }
+    let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    let Ok(raw) = nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()) else { return };
+    let file = owned_fd(raw);
+    if fstat(file.as_raw_fd()).is_ok_and(|opened| same_session_file(named, &opened, owner)) {
+        clear_flags(&file);
     }
 }
 
 #[cfg(unix)]
-fn open_child_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: Option<u32>) -> Option<std::os::fd::OwnedFd> {
+fn open_child_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: Option<u32>) -> Result<Option<std::os::fd::OwnedFd>, ()> {
     use nix::fcntl::OFlag;
     use nix::sys::stat::Mode;
     use std::os::fd::AsRawFd;
     let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
     match nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()) {
-        Ok(raw) => Some(owned_fd(raw)),
-        Err(nix::errno::Errno::EACCES) => owner.and_then(|o| reopen_locked_dir(dir, name, o)),
-        Err(_) => None,
+        Ok(raw) => Ok(Some(owned_fd(raw))),
+        Err(nix::errno::Errno::EMFILE | nix::errno::Errno::ENFILE) => {
+            tracing::warn!("out of file descriptors while unlocking a session folder, stopping");
+            Err(())
+        }
+        Err(nix::errno::Errno::EACCES) => Ok(owner.and_then(|o| reopen_locked_dir(dir, name, o))),
+        Err(_) => Ok(None),
     }
 }
 
@@ -2271,6 +2311,66 @@ mod tests {
         assert_eq!(spec.sockets, vec![sock.clone()], "a socket reached through a bind the agent controls is never connectable");
         assert!(!spec.writable.contains(&sock) && spec.writable.contains(&hooks));
         assert!(spec.socket_dirs.is_empty(), "no socket folder without a private temp folder");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_opened_file_must_be_the_one_that_was_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let me = nix::unistd::geteuid().as_raw();
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let st = |p: &Path| nix::sys::stat::lstat(p).unwrap();
+        assert!(same_session_file(&st(&a), &st(&a), me));
+        assert!(!same_session_file(&st(&a), &st(&b), me), "another inode was opened");
+        assert!(!same_session_file(&st(&a), &st(&a), me.wrapping_add(1)), "another owner");
+        std::fs::hard_link(&a, dir.path().join("a2")).unwrap();
+        assert!(!same_session_file(&st(&a), &st(&a), me), "a hard link to the file");
+        std::fs::create_dir(dir.path().join("d")).unwrap();
+        assert!(!same_session_file(&st(&dir.path().join("d")), &st(&dir.path().join("d")), me), "not a regular file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_deep_tree_with_a_fifo_is_walked_without_leaking_descriptors() {
+        let held = |root: &Path| {
+            std::fs::read_dir("/proc/self/fd")
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| std::fs::read_link(e.path()).ok())
+                .filter(|t| t.starts_with(root))
+                .count()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("t");
+        let mut deep = root.clone();
+        for i in 0..(MAX_UNLOCK_DEPTH + 20) {
+            deep.push(format!("d{i}"));
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        nix::unistd::mkfifo(&root.join("d0/fifo"), nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        remove_tree_forcefully(&root, nix::unistd::geteuid().as_raw()).unwrap();
+        assert!(!root.exists());
+        assert_eq!(held(&root), 0, "no descriptor into the tree is left open");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_immutable_session_file_is_unlocked_and_removed() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("t");
+        std::fs::create_dir_all(&root).unwrap();
+        let f = root.join("locked");
+        std::fs::write(&f, "x").unwrap();
+        let c = std::ffi::CString::new(f.as_os_str().as_bytes()).unwrap();
+        // SAFETY: c is NUL-terminated and chflags does not keep the pointer.
+        assert_eq!(unsafe { libc::chflags(c.as_ptr(), libc::UF_IMMUTABLE as _) }, 0);
+        remove_tree_forcefully(&root, nix::unistd::geteuid().as_raw()).unwrap();
+        assert!(!root.exists());
     }
 
     #[cfg(unix)]
