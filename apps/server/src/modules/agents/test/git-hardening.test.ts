@@ -99,7 +99,7 @@ describe('server-side git on agent workspaces', () => {
     expect((await git.files(cwd, head, to)).map((f) => f.path).sort()).toEqual(['a.txt', 'a[b].ts', 'ab.ts']);
     const lines = (hunks: { lines: { text: string }[] }[] | null) => (hunks ?? []).flatMap((h) => h.lines.map((l) => l.text));
     expect(lines(await git.pathHunks(cwd, head, to, 'a[b].ts'))).toEqual(['a[b].ts old', 'a[b].ts new']);
-    expect(await git.pathHunks(cwd, head, to, '*')).toEqual([]);
+    for (const path of ['*', '.', 'a', './ab.ts', '']) expect(await git.pathHunks(cwd, head, to, path)).toEqual([]);
     const diff = await git.diff(cwd, head, to);
     expect(lines(diff.files.find((f) => f.path === 'a[b].ts')!.hunks)).toEqual(['a[b].ts old', 'a[b].ts new']);
     expect(lines(diff.files.find((f) => f.path === 'ab.ts')!.hunks)).toEqual(['ab.ts old', 'ab.ts new']);

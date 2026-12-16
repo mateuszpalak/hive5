@@ -319,6 +319,7 @@ export class ReviewGit {
   }
 
   async pathHunks(cwd: string, from: string, to: string, path: string): Promise<DiffHunk[] | null> {
+    if (!(await this.files(cwd, from, to)).some((f) => f.path === path || f.oldPath === path)) return [];
     const dev = this.#onDevice(cwd);
     if (dev) {
       const [one] = (await dev.ask({ op: 'patches', from, to, paths: [{ path }] })).patches;
