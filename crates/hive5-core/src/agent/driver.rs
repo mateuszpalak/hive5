@@ -75,9 +75,11 @@ pub(super) trait Driver: Sized + Send + 'static {
     fn launch(a: &mut Actor<Self>) -> RpcResult<Launch>;
     fn not_found() -> RpcError;
     fn after_spawn(_a: &mut Actor<Self>) {}
-    fn begin_turn(a: &mut Actor<Self>, text: &str, attachments: &[AttachmentInput], number: u32) -> RpcResult<Self::TurnState>;
+    const SAVES_IMAGES: bool;
+
+    fn begin_turn(a: &mut Actor<Self>, content: Vec<Value>, number: u32) -> RpcResult<Self::TurnState>;
     async fn send_turn(a: &mut Actor<Self>, spawned: bool);
-    async fn steer(a: &mut Actor<Self>, text: String, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<()>;
+    async fn steer(a: &mut Actor<Self>, content: Vec<Value>) -> RpcResult<()>;
     fn mark_interrupt(_a: &mut Actor<Self>) {}
     async fn interrupt_process(a: &mut Actor<Self>);
     async fn on_line(a: &mut Actor<Self>, line: &str);
@@ -298,7 +300,8 @@ impl<D: Driver> Actor<D> {
         };
         match mode {
             SendMode::Steer => {
-                D::steer(self, text, attachments, turn).await?;
+                let content = self.content_of(&text, attachments, turn).await?;
+                D::steer(self, content).await?;
                 Ok((Some(turn), false))
             }
             SendMode::Queue => {
@@ -332,10 +335,23 @@ impl<D: Driver> Actor<D> {
         Ok(())
     }
 
+    async fn content_of(&self, text: &str, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<Vec<Value>> {
+        let dir = if attachments.is_empty() {
+            None
+        } else {
+            Some(self.d.prepare_attachment_dir(&self.s, Some(turn)).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?)
+        };
+        let (d, text) = (self.d.clone(), text.to_string());
+        tokio::task::spawn_blocking(move || super::input::user_content(&text, &attachments, dir.as_ref(), D::SAVES_IMAGES, &|p| d.attachment_allowed(p)))
+            .await
+            .map_err(|e| RpcError::internal(e.to_string()))?
+    }
+
     async fn start_turn(&mut self, text: String, mode: &str, attachments: Vec<AttachmentInput>) -> RpcResult<u32> {
         self.idle_at = None;
         let number = self.s.lock().info.agent.as_ref().map_or(1, |a| a.turns + 1);
-        let state = D::begin_turn(self, &text, &attachments, number)?;
+        let content = self.content_of(&text, attachments, number).await?;
+        let state = D::begin_turn(self, content, number)?;
         {
             let mut st = self.s.lock();
             if let Some(a) = st.info.agent.as_mut() {
@@ -549,7 +565,8 @@ impl<D: Driver> Actor<D> {
 
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let Launch { argv, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
-        let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().collect();
+        let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
+        let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain([attachments.path]).collect();
         let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;

@@ -68,27 +68,70 @@ fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> Rpc
     Ok(bytes)
 }
 
-pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, turn: u32, allowed: &dyn Fn(&Path) -> bool) -> RpcResult<Vec<Value>> {
+pub struct AttachmentDir {
+    pub path: PathBuf,
+    pub group: Option<u32>,
+}
+
+const MAX_NAME_TRIES: u32 = 1000;
+
+fn create_private_file(path: &Path, bytes: &[u8], group: Option<u32>) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o640).custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
+    if let Some(gid) = group {
+        nix::unistd::fchown(std::os::fd::AsRawFd::as_raw_fd(&file), None, Some(nix::unistd::Gid::from_raw(gid))).map_err(std::io::Error::from)?;
+    }
+    #[cfg(not(unix))]
+    let _ = group;
+    file.write_all(bytes)
+}
+
+fn save_attachment(dir: &AttachmentDir, name: &str, bytes: &[u8]) -> RpcResult<PathBuf> {
+    let failed = |e: std::io::Error| RpcError::internal(format!("Cannot save the attachment: {e}"));
+    for n in 1..=MAX_NAME_TRIES {
+        let candidate = if n == 1 { name.to_string() } else { format!("{n}-{name}") };
+        let target = dir.path.join(&candidate);
+        match create_private_file(&target, bytes, dir.group) {
+            Ok(()) => return Ok(target),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(failed(e)),
+        }
+    }
+    Err(RpcError::internal("Cannot save the attachment: no free name"))
+}
+
+pub fn user_content(
+    text: &str,
+    attachments: &[AttachmentInput],
+    dir: Option<&AttachmentDir>,
+    save_images: bool,
+    allowed: &dyn Fn(&Path) -> bool,
+) -> RpcResult<Vec<Value>> {
     let mut images = Vec::new();
     let mut files: Vec<PathBuf> = Vec::new();
     for a in attachments {
         let bytes = attachment_bytes(a, allowed)?;
+        let dir = dir.ok_or_else(|| RpcError::internal("Cannot save the attachment: no folder"))?;
         if is_inline_image(&a.mime_type, bytes.len()) {
-            images.push(json!({"type": "image", "source": {"type": "base64", "media_type": a.mime_type.to_ascii_lowercase(), "data": base64::engine::general_purpose::STANDARD.encode(&bytes)}}));
+            let mime = a.mime_type.to_ascii_lowercase();
+            let mut block =
+                json!({"type": "image", "source": {"type": "base64", "media_type": mime, "data": base64::engine::general_purpose::STANDARD.encode(&bytes)}});
+            if save_images {
+                let ext = mime.rsplit('/').next().unwrap_or("png").to_string();
+                block["path"] = json!(save_attachment(dir, &format!("image-{}.{ext}", images.len()), &bytes)?);
+            }
+            images.push(block);
             continue;
         }
-        let dir = cwd.join(".hive").join("attachments").join(turn.to_string());
-        std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
-        let mut name = sanitize_name(&a.name);
-        let mut target = dir.join(&name);
-        let mut n = 1;
-        while target.exists() {
-            n += 1;
-            name = format!("{n}-{}", sanitize_name(&a.name));
-            target = dir.join(&name);
-        }
-        std::fs::write(&target, &bytes).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
-        files.push(target);
+        files.push(save_attachment(dir, &sanitize_name(&a.name), &bytes)?);
     }
     let mut full = text.to_string();
     if !files.is_empty() {
@@ -148,11 +191,13 @@ mod tests {
                 data_base64: Some(base64::engine::general_purpose::STANDARD.encode("hello")),
             },
         ];
-        let blocks = user_content("Look", &atts, ws.path(), 3, &|_| false).unwrap();
+        let dir = AttachmentDir { path: ws.path().to_path_buf(), group: None };
+        let blocks = user_content("Look", &atts, Some(&dir), false, &|_| false).unwrap();
         assert_eq!(blocks.len(), 2);
         let text = blocks[0]["text"].as_str().unwrap();
         assert!(text.starts_with("Look\n\nAttachments:\n- "));
-        let saved = ws.path().join(".hive").join("attachments").join("3").join("notes.txt");
+        assert!(blocks[1].get("path").is_none(), "Claude gets the image inline only");
+        let saved = ws.path().join("notes.txt");
         assert!(text.contains(&format!("- {}\n", saved.display())), "{text}");
         assert_eq!(blocks[1]["source"]["media_type"], "image/png");
         assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello");
@@ -164,8 +209,10 @@ mod tests {
         let f = ws.path().join("x.txt");
         std::fs::write(&f, "x").unwrap();
         let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(f.to_string_lossy().into()), data_base64: None }];
-        assert_eq!(user_content("t", &a, ws.path(), 1, &|_| false).unwrap_err().reason, ErrorReason::CwdForbidden);
-        assert!(user_content("t", &a, ws.path(), 1, &|_| true).is_ok());
+        let dir = AttachmentDir { path: ws.path().join("out"), group: None };
+        std::fs::create_dir_all(&dir.path).unwrap();
+        assert_eq!(user_content("t", &a, Some(&dir), false, &|_| false).unwrap_err().reason, ErrorReason::CwdForbidden);
+        assert!(user_content("t", &a, Some(&dir), false, &|_| true).is_ok());
     }
 
     #[cfg(unix)]
@@ -178,8 +225,36 @@ mod tests {
         std::os::unix::fs::symlink("/dev/zero", &zero).unwrap();
         for p in [&fifo, &zero] {
             let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(p.to_string_lossy().into()), data_base64: None }];
-            assert!(user_content("t", &a, ws.path(), 1, &|_| true).is_err(), "{} is refused", p.display());
+            let dir = AttachmentDir { path: ws.path().to_path_buf(), group: None };
+            assert!(user_content("t", &a, Some(&dir), false, &|_| true).is_err(), "{} is refused", p.display());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn planted_links_in_the_attachment_folder_are_never_written_through() {
+        let ws = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let victim = outside.path().join(".bashrc");
+        std::fs::write(&victim, "original\n").unwrap();
+        let dir = AttachmentDir { path: ws.path().join("turn"), group: None };
+        std::fs::create_dir_all(&dir.path).unwrap();
+        std::os::unix::fs::symlink(&victim, dir.path.join("notes.txt")).unwrap();
+        std::os::unix::fs::symlink(&victim, dir.path.join("image-0.png")).unwrap();
+        let png = base64::engine::general_purpose::STANDARD.encode([0x89u8, b'P', b'N', b'G']);
+        let atts = vec![
+            AttachmentInput {
+                name: "notes.txt".into(),
+                mime_type: "text/plain".into(),
+                path: None,
+                data_base64: Some(base64::engine::general_purpose::STANDARD.encode("payload")),
+            },
+            AttachmentInput { name: "a.png".into(), mime_type: "image/png".into(), path: None, data_base64: Some(png) },
+        ];
+        let blocks = user_content("t", &atts, Some(&dir), true, &|_| false).unwrap();
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "original\n", "nothing is written through a planted link");
+        assert_eq!(std::fs::read_to_string(dir.path.join("2-notes.txt")).unwrap(), "payload");
+        assert_eq!(blocks[1]["path"], json!(dir.path.join("2-image-0.png")), "the image gets a fresh file next to the link");
     }
 
     #[test]
