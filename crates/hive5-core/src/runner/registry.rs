@@ -13,14 +13,30 @@ pub struct StartEntry {
     pub state: Option<RunState>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tombstone {
+    pub run_id: String,
+    pub key: Option<String>,
+    pub private: bool,
+    pub project_path: Option<String>,
+}
+
 #[derive(Default)]
 struct Inner {
     starts: HashMap<String, StartEntry>,
-    tombstones: VecDeque<(String, Option<String>)>,
+    tombstones: VecDeque<Tombstone>,
     stopping: HashMap<u64, String>,
     next_token: u64,
     failed: HashMap<String, (String, String)>,
     killing: HashSet<String>,
+}
+
+impl Inner {
+    fn hold(&mut self, path: String) -> u64 {
+        self.next_token += 1;
+        self.stopping.insert(self.next_token, path);
+        self.next_token
+    }
 }
 
 #[derive(Default)]
@@ -52,24 +68,32 @@ impl RunRegistry {
             .is_some()
     }
 
-    pub fn finish_start(&self, run_id: &str) -> Option<StartEntry> {
-        self.lock().starts.remove(run_id)
+    pub fn finish_start(self: &Arc<Self>, run_id: &str) -> (StartEntry, Option<PathGuard>) {
+        let mut g = self.lock();
+        let entry = g.starts.remove(run_id).unwrap_or_default();
+        let token = entry.project_path.clone().filter(|_| entry.abandoned).map(|path| g.hold(path));
+        drop(g);
+        (entry, token.map(|token| PathGuard { registry: self.clone(), token }))
     }
 
-    pub fn tombstone(&self, run_id: &str, key: Option<String>) {
+    pub fn tombstone(&self, stone: Tombstone) {
         let mut g = self.lock();
-        if g.tombstones.iter().any(|(id, _)| id == run_id) {
+        if g.tombstones.iter().any(|t| t.run_id == stone.run_id) {
             return;
         }
         if g.tombstones.len() >= TOMBSTONES {
             g.tombstones.pop_front();
         }
-        g.tombstones.push_back((run_id.to_string(), key));
+        g.tombstones.push_back(stone);
     }
 
     pub fn is_tombstoned(&self, run_id: &str, key: Option<&str>) -> bool {
         let key = key.filter(|k| !k.is_empty());
-        self.lock().tombstones.iter().any(|(id, k)| id == run_id || (key.is_some() && k.as_deref() == key))
+        self.lock().tombstones.iter().any(|t| t.run_id == run_id || (key.is_some() && t.key.as_deref() == key))
+    }
+
+    pub fn tombstone_of(&self, run_id: &str) -> Option<Tombstone> {
+        self.lock().tombstones.iter().find(|t| t.run_id == run_id).cloned()
     }
 
     pub fn path_busy(&self, path: &str) -> bool {
@@ -81,29 +105,21 @@ impl RunRegistry {
         self.lock().failed.insert(run_id.to_string(), (code.to_string(), message.to_string()));
     }
 
-    pub fn take_failed_starts(&self, mut wanted: impl FnMut(&str) -> bool) -> Vec<(String, String, String)> {
-        let mut g = self.lock();
-        let ids: Vec<String> = g.failed.keys().filter(|id| wanted(id)).cloned().collect();
-        let taken = ids.into_iter().filter_map(|id| g.failed.remove(&id).map(|(code, message)| (id, code, message))).collect();
-        drop(g);
-        taken
+    pub fn forget_failed_start(&self, run_id: &str) {
+        self.lock().failed.remove(run_id);
     }
 
-    pub fn begin_kill(&self, session_id: &str) -> bool {
-        self.lock().killing.insert(session_id.to_string())
+    pub fn take_failed_starts(&self, mut known: impl FnMut(&str) -> bool) -> Vec<(String, String, String)> {
+        let all = std::mem::take(&mut self.lock().failed);
+        all.into_iter().filter(|(id, _)| known(id)).map(|(id, (code, message))| (id, code, message)).collect()
     }
 
-    pub fn end_kill(&self, session_id: &str) {
-        self.lock().killing.remove(session_id);
+    pub fn begin_kill(self: &Arc<Self>, session_id: &str) -> Option<KillGuard> {
+        self.lock().killing.insert(session_id.to_string()).then(|| KillGuard { registry: self.clone(), session_id: session_id.to_string() })
     }
 
     pub fn hold_path(self: &Arc<Self>, path: Option<&str>) -> Option<PathGuard> {
-        let path = path?;
-        let mut g = self.lock();
-        g.next_token += 1;
-        let token = g.next_token;
-        g.stopping.insert(token, path.to_string());
-        drop(g);
+        let token = self.lock().hold(path?.to_string());
         Some(PathGuard { registry: self.clone(), token })
     }
 }
@@ -116,6 +132,17 @@ pub struct PathGuard {
 impl Drop for PathGuard {
     fn drop(&mut self) {
         self.registry.lock().stopping.remove(&self.token);
+    }
+}
+
+pub struct KillGuard {
+    registry: Arc<RunRegistry>,
+    session_id: String,
+}
+
+impl Drop for KillGuard {
+    fn drop(&mut self) {
+        self.registry.lock().killing.remove(&self.session_id);
     }
 }
 
@@ -135,14 +162,40 @@ mod tests {
     }
 
     #[test]
+    fn an_abandoned_start_keeps_its_folder_busy_until_its_kill_is_done() {
+        let r = Arc::new(RunRegistry::default());
+        r.begin_start("run", true, Some("/p".into()));
+        assert!(r.abandon_start("run", RunState::default()));
+        assert!(r.path_busy("/p"));
+        let (entry, hold) = r.finish_start("run");
+        assert!(entry.abandoned && entry.private && entry.state.is_some());
+        assert!(r.path_busy("/p"), "the folder stays busy after the start is finished");
+        drop(hold);
+        assert!(!r.path_busy("/p"));
+        let kill = r.begin_kill("s1");
+        assert!(kill.is_some() && r.begin_kill("s1").is_none(), "one kill per session at a time");
+        drop(kill);
+        assert!(r.begin_kill("s1").is_some());
+    }
+
+    #[test]
+    fn failed_starts_the_next_runner_does_not_know_are_dropped() {
+        let r = RunRegistry::default();
+        r.record_failed_start("known", "internal", "x");
+        r.record_failed_start("gone", "internal", "y");
+        assert_eq!(r.take_failed_starts(|id| id == "known").len(), 1);
+        assert!(r.take_failed_starts(|_| true).is_empty());
+    }
+
+    #[test]
     fn tombstones_are_bounded_and_match_ids_or_keys() {
         let r = RunRegistry::default();
-        r.tombstone("r0", Some("k0".into()));
+        r.tombstone(Tombstone { run_id: "r0".into(), key: Some("k0".into()), ..Tombstone::default() });
         assert!(r.is_tombstoned("r0", None));
         assert!(r.is_tombstoned("other", Some("k0")));
         assert!(!r.is_tombstoned("other", Some("")));
         for i in 1..=TOMBSTONES {
-            r.tombstone(&format!("r{i}"), None);
+            r.tombstone(Tombstone { run_id: format!("r{i}"), ..Tombstone::default() });
         }
         assert!(!r.is_tombstoned("r0", None), "the oldest tombstone is dropped");
     }
