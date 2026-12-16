@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::attachments::{download, download_client};
-use super::cleanup::add_worktree;
+use super::cleanup::{add_worktree, StoppingGuard};
 use super::{Job, JobRepo, Runner, StartDone};
 use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
@@ -14,6 +14,7 @@ use crate::runner::outbox::RunState;
 use crate::types::{AgentSessionSpec, AttachmentInput, IsolationOptions, Labels, Lifecycle, SessionStartParams};
 
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
+const ABANDONED_TOMBSTONES: usize = 1024;
 
 fn github_slug(url: &str) -> Option<String> {
     let url = url.trim();
@@ -84,18 +85,19 @@ impl Runner {
     pub(super) fn abandon(&mut self, run_id: &str) {
         if let Some(r) = self.runs.runs.remove(run_id) {
             if self.starting.contains_key(run_id) {
+                if let Some(flag) = self.start_abandoned.get(run_id) {
+                    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+                self.remember_abandoned(run_id, r.idempotency_key.clone());
                 self.abandoned_starts.insert(run_id.to_string(), r);
             } else if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
-                    let (d, stopping) = (self.d.clone(), self.stopping_paths.clone());
-                    if let Some(path) = r.project_path.clone() {
-                        stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run_id.to_string(), path);
-                    }
-                    let run_id = run_id.to_string();
+                    let d = self.d.clone();
+                    let busy = StoppingGuard::hold(&self.stopping_paths, run_id, r.project_path.as_deref());
                     tokio::spawn(async move {
                         let _ = d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
-                        stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&run_id);
+                        drop(busy);
                     });
                 }
             }
@@ -206,6 +208,8 @@ impl Runner {
         let tx = self.start_tx.clone();
         let server = self.conn.server.clone();
         let token = self.conn.token.clone();
+        let abandoned = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.start_abandoned.insert(job.run_id.clone(), abandoned.clone());
         tokio::spawn(async move {
             let cwd = match run_cwd(cwd, worktree.as_ref(), resumed.is_some()).await {
                 Ok(cwd) => cwd,
@@ -217,9 +221,9 @@ impl Runner {
             let snap = if snapshot { snapshot_before(&cwd, &job.run_id).await } else { None };
             let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
             if let Err(unsent) = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap }) {
-                if let Ok((sid, _)) = unsent.0.result {
-                    tracing::info!(run = %job.run_id, "runner: the runner stopped while the run started; stopping its session");
-                    let _ = d.kill(&sid, crate::signal::StopSignal::Term, false).await;
+                if let (Ok((sid, _)), true) = (unsent.0.result, abandoned.load(std::sync::atomic::Ordering::SeqCst)) {
+                    tracing::info!(run = %job.run_id, "runner: a run abandoned while it started finished starting after the runner stopped; stopping its session");
+                    let _ = d.kill(&sid, crate::signal::StopSignal::Term, private).await;
                 }
             }
         });
@@ -232,9 +236,23 @@ impl Runner {
             || self.stopping_paths.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().any(|p| p == path)
     }
 
+    fn remember_abandoned(&mut self, run_id: &str, key: Option<String>) {
+        if self.abandoned_tombstones.len() >= ABANDONED_TOMBSTONES {
+            self.abandoned_tombstones.pop_front();
+        }
+        self.abandoned_tombstones.push_back((run_id.to_string(), key));
+    }
+
+    fn was_abandoned(&self, job: &Job) -> bool {
+        let key = job.idempotency_key.as_deref().filter(|k| !k.is_empty());
+        self.abandoned_starts.contains_key(&job.run_id)
+            || (self.starting.contains_key(&job.run_id) && !self.runs.runs.contains_key(&job.run_id))
+            || self.abandoned_tombstones.iter().any(|(id, k)| *id == job.run_id || (key.is_some() && k.as_deref() == key))
+    }
+
     fn admit(&self, job: &Job) -> bool {
         let run_id = &job.run_id;
-        if self.abandoned_starts.contains_key(run_id) || (self.starting.contains_key(run_id) && !self.runs.runs.contains_key(run_id)) {
+        if self.was_abandoned(job) {
             self.reject(run_id, "duplicate", "This run was abandoned while it was starting");
             return false;
         }
@@ -315,6 +333,7 @@ impl Runner {
 
     pub(super) fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
+        self.start_abandoned.remove(&done.run_id);
         let abandoned = self.abandoned_starts.remove(&done.run_id);
         let was_abandoned = abandoned.is_some();
         if let Some(r) = abandoned {

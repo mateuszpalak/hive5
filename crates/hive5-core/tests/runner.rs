@@ -428,6 +428,9 @@ async fn a_run_abandoned_while_it_starts_does_not_keep_its_session() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(exited, "the session of a run abandoned while starting is stopped");
+    send(&mut ws, start.clone()).await;
+    let again = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
+    assert_eq!(again.last().unwrap()["code"], "duplicate", "the abandoned run stays refused after its start finished");
     let st = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(st["runner"]["activeRuns"], 0);
 }

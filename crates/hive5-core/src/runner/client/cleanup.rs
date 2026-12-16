@@ -6,6 +6,27 @@ use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
 use crate::runner::outbox::KeptRun;
 
+pub(super) type StoppingPaths = Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>;
+
+pub(super) struct StoppingGuard {
+    paths: StoppingPaths,
+    run_id: String,
+}
+
+impl StoppingGuard {
+    pub(super) fn hold(paths: &StoppingPaths, run_id: &str, path: Option<&str>) -> Option<Self> {
+        let path = path?;
+        paths.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run_id.to_string(), path.to_string());
+        Some(Self { paths: paths.clone(), run_id: run_id.to_string() })
+    }
+}
+
+impl Drop for StoppingGuard {
+    fn drop(&mut self) {
+        self.paths.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.run_id);
+    }
+}
+
 impl Runner {
     pub(super) fn cleanup_run(&mut self, run_id: &str, kill_session: Option<String>, keep: bool) {
         let d = self.d.clone();
@@ -35,12 +56,14 @@ impl Runner {
             remove_session = true;
             scratch = self.scratch_to_remove(run_id, state.scratch.as_deref());
         }
-        let run_id = run_id.to_string();
         let kill = if remove_session { session } else { kill_session };
+        let busy = kill.as_ref().and_then(|_| StoppingGuard::hold(&self.stopping_paths, run_id, state.project_path.as_deref()));
+        let run_id = run_id.to_string();
         tokio::spawn(async move {
             if let Some(sid) = kill {
                 let _ = d.kill(&sid, crate::signal::StopSignal::Term, remove_session).await;
             }
+            drop(busy);
             let _ = tokio::fs::remove_dir_all(&downloads).await;
             if let Some((wt, repo)) = worktree {
                 finish_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt), &run_id).await;
