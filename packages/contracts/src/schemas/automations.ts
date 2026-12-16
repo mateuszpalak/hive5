@@ -1,47 +1,10 @@
 import { z } from 'zod';
 import type { Automation, AutomationRun } from '../automations.ts';
+import type { AutomationActionDef, AutomationActionKind, AutomationSchedulePreset, AutomationTriggerDef } from '../automation-requests.ts';
 import type { Id, IsoDate, JsonObject } from '../primitives.ts';
 import type { RunProvenance } from '../runs.ts';
 import { runnerHoldSchema } from '../run-where.ts';
 import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
-
-export type AutomationSchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
-
-export type AutomationCatchUpPolicy = 'skip' | 'once' | 'all';
-
-export type AutomationTriggerDef =
-  | { kind: 'schedule'; cron: string; timezone?: string; preset?: AutomationSchedulePreset; catchUp?: AutomationCatchUpPolicy }
-  | { kind: 'webhook'; source: string; event: string; filter?: JsonObject }
-  | { kind: 'event'; event: string; filter?: JsonObject }
-  | { kind: 'poll'; source: string; event: string; intervalSeconds: number; params?: JsonObject; dedupeKey?: string; filter?: JsonObject };
-
-export type AutomationActionDef =
-  | {
-      id?: string;
-      kind: 'run_agent';
-      agentId: Id;
-      agentSlug?: string;
-      instruction: string;
-      postToChannelId?: string;
-      replyToOwnerDm?: boolean;
-      wait?: boolean;
-      noChangesMarker?: string;
-      runner?: string;
-    }
-  | { id?: string; kind: 'run_workflow'; workflowId: Id; workflowSlug?: string; context?: JsonObject; taskId?: string }
-  | {
-      id?: string;
-      kind: 'create_task';
-      projectId: string;
-      title: string;
-      description?: string;
-      priority?: 'none' | 'low' | 'medium' | 'high' | 'urgent';
-      labels?: string[];
-      startWorkflowId?: Id;
-      assignee?: { kind: 'user' | 'agent'; slugOrId: string };
-      dedupeKey?: string;
-    }
-  | { id?: string; kind: 'post_message'; channelId: string; body: string };
 
 export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   trigger: AutomationTriggerDef;
@@ -56,7 +19,7 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
 
 export interface AutomationRunStep {
   index: number;
-  kind: AutomationActionDef['kind'];
+  kind: AutomationActionKind;
   status: 'succeeded' | 'failed' | 'no_changes' | 'skipped';
   output: JsonObject | null;
   error: string | null;

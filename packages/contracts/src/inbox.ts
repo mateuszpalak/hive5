@@ -2,11 +2,11 @@ import type { Id, IsoDate } from './primitives.ts';
 import type { OrgRole } from './identity.ts';
 import type { ServerLocale } from './server-messages.ts';
 
-export type InboxItemKind = 'mention' | 'dm' | 'thread_reply' | 'decision' | 'agent_activity' | 'agent_decision' | 'reminder' | 'draft';
-export const INBOX_ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
+export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
+export const INBOX_ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const;
 
-export type InboxFilter = 'all' | 'mentions' | 'threads' | 'needs_action' | 'agent_activity' | 'agent_decisions' | 'reminders' | 'drafts' | 'project';
-export const INBOX_FILTERS = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'] as const satisfies readonly InboxFilter[];
+export type InboxFilter = (typeof INBOX_FILTERS)[number];
+export const INBOX_FILTERS = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'] as const;
 
 export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
   all: 'All',

@@ -44,16 +44,9 @@ export interface ResolveRunRunnerInput {
 
 export type RunRunnerPick = 'chosen' | 'preferred' | 'any_online';
 
-export type RunRunnerBlockReason = 'no_device' | 'device_unavailable' | 'needs_sandbox' | 'needs_network_restriction' | 'server_disabled' | 'invalid_choice';
+export type RunRunnerBlockReason = (typeof RUN_RUNNER_BLOCK_REASONS)[number];
 
-export const RUN_RUNNER_BLOCK_REASONS = [
-  'no_device',
-  'device_unavailable',
-  'needs_sandbox',
-  'needs_network_restriction',
-  'server_disabled',
-  'invalid_choice',
-] as const satisfies readonly RunRunnerBlockReason[];
+export const RUN_RUNNER_BLOCK_REASONS = ['no_device', 'device_unavailable', 'needs_sandbox', 'needs_network_restriction', 'server_disabled', 'invalid_choice'] as const;
 
 export type RunRunnerResolution =
   | { kind: 'device'; deviceId: Id; pick: RunRunnerPick }

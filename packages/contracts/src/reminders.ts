@@ -3,8 +3,8 @@ import type { Id, IsoDate } from './primitives.ts';
 
 export type ReminderTarget = { kind: 'message'; channelId: Id; messageId: Id; threadId: Id | null } | { kind: 'note' };
 
-export type ReminderStatus = 'pending' | 'fired' | 'done' | 'cancelled';
-export const REMINDER_STATUSES = ['pending', 'fired', 'done', 'cancelled'] as const satisfies readonly ReminderStatus[];
+export type ReminderStatus = (typeof REMINDER_STATUSES)[number];
+export const REMINDER_STATUSES = ['pending', 'fired', 'done', 'cancelled'] as const;
 
 export interface Reminder {
   id: Id;
@@ -29,8 +29,8 @@ export interface ReminderMessagePreview {
   link: string;
 }
 
-export type ReminderPreset = '20m' | '1h' | '3h' | 'tomorrow' | 'next_week' | 'custom';
-export const REMINDER_PRESETS = ['20m', '1h', '3h', 'tomorrow', 'next_week', 'custom'] as const satisfies readonly ReminderPreset[];
+export type ReminderPreset = (typeof REMINDER_PRESETS)[number];
+export const REMINDER_PRESETS = ['20m', '1h', '3h', 'tomorrow', 'next_week', 'custom'] as const;
 
 export const REMINDER_PRESET_LABELS: Record<ReminderPreset, string> = {
   '20m': 'In 20 minutes',

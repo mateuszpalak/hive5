@@ -1,9 +1,9 @@
 import type { UserSettings } from './user-settings.ts';
 
-export type ChatLayout = 'flat' | 'bubbles';
-export type ChatTextSize = 's' | 'm' | 'l';
-export type ChatDensity = 'comfortable' | 'compact';
-export type ChatWallpaper = 'none' | 'honeycomb' | 'meadow';
+export type ChatLayout = (typeof CHAT_LAYOUTS)[number];
+export type ChatTextSize = (typeof CHAT_TEXT_SIZES)[number];
+export type ChatDensity = (typeof CHAT_DENSITIES)[number];
+export type ChatWallpaper = (typeof CHAT_WALLPAPERS)[number];
 
 export interface ChatAppearance {
   layout: ChatLayout;
@@ -12,10 +12,10 @@ export interface ChatAppearance {
   wallpaper: ChatWallpaper;
 }
 
-export const CHAT_LAYOUTS = ['flat', 'bubbles'] as const satisfies readonly ChatLayout[];
-export const CHAT_TEXT_SIZES = ['s', 'm', 'l'] as const satisfies readonly ChatTextSize[];
-export const CHAT_DENSITIES = ['comfortable', 'compact'] as const satisfies readonly ChatDensity[];
-export const CHAT_WALLPAPERS = ['none', 'honeycomb', 'meadow'] as const satisfies readonly ChatWallpaper[];
+export const CHAT_LAYOUTS = ['flat', 'bubbles'] as const;
+export const CHAT_TEXT_SIZES = ['s', 'm', 'l'] as const;
+export const CHAT_DENSITIES = ['comfortable', 'compact'] as const;
+export const CHAT_WALLPAPERS = ['none', 'honeycomb', 'meadow'] as const;
 
 export const CHAT_APPEARANCE_DEFAULTS: ChatAppearance = { layout: 'bubbles', textSize: 'm', density: 'comfortable', wallpaper: 'none' };
 
