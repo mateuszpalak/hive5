@@ -12,7 +12,7 @@ const POLL_TIMEOUT_MS = 10 * 60_000;
 export const POLL_LEASE_SECONDS = POLL_TIMEOUT_MS / 1000 + 60;
 const POLLS_PER_TICK = 20;
 const ALREADY_RUNNING = 'Polling is already running';
-const LEASE_LOST = 'Another poll took over this job; its results were not used';
+const LEASE_LOST = 'The polling job was taken over, turned off or changed during the poll; its results were not used';
 
 export type AppPollerDef = AppPoller;
 
@@ -45,7 +45,7 @@ export function backoffSeconds(intervalSeconds: number, failures: number): numbe
   return Math.min(intervalSeconds * 2 ** Math.min(failures, MAX_BACKOFF_DOUBLINGS), Math.max(MAX_BACKOFF_SECONDS, intervalSeconds));
 }
 
-export type PollLease = Pick<PollerRow, 'id' | 'leasedUntil'>;
+export type PollLease = Pick<PollerRow, 'id' | 'leasedUntil' | 'source' | 'poller' | 'params'>;
 
 export interface PollerRow {
   id: Id;
@@ -145,8 +145,19 @@ export class PollersRepo {
     if (!lease.leasedUntil) return null;
     const [row] = await this.#db<PollerRow[]>`
       UPDATE automation_pollers SET leased_until = date_trunc('milliseconds', now() + make_interval(secs => ${leaseSeconds}))
-      WHERE id = ${lease.id} AND leased_until = ${lease.leasedUntil}::timestamptz RETURNING *`;
-    return row ?? null;
+      WHERE ${this.#sameLeaseAndConfig(lease)} RETURNING *`;
+    if (row) return row;
+    await this.release(lease);
+    return null;
+  }
+
+  #sameLeaseAndConfig(lease: PollLease) {
+    return this.#db`id = ${lease.id} AND leased_until = ${lease.leasedUntil}::timestamptz AND enabled
+      AND source = ${lease.source} AND poller = ${lease.poller} AND params = ${this.#db.json(lease.params as never)}`;
+  }
+
+  async release(lease: PollLease): Promise<void> {
+    await this.#db`UPDATE automation_pollers SET leased_until = NULL WHERE id = ${lease.id} AND leased_until = ${lease.leasedUntil}::timestamptz`;
   }
 
   async skipOff(id: Id, intervalSeconds: number): Promise<void> {
@@ -160,13 +171,15 @@ export class PollersRepo {
           UPDATE automation_pollers SET cursor = ${input.cursor}, last_polled_at = now(), last_error = NULL, failures = 0,
             last_event_count = ${input.fired}, last_event_at = ${input.fired > 0 ? this.#db`now()` : this.#db`last_event_at`},
             next_poll_at = now() + make_interval(secs => interval_seconds), leased_until = NULL
-          WHERE id = ${lease.id} AND leased_until = ${lease.leasedUntil}::timestamptz RETURNING *`
+          WHERE ${this.#sameLeaseAndConfig(lease)} RETURNING *`
       : await this.#db<PollerRow[]>`
           UPDATE automation_pollers SET last_polled_at = now(), last_error = ${input.error.slice(0, 1000)}, failures = failures + 1,
             next_poll_at = now() + make_interval(secs => least(interval_seconds * power(2, least(failures + 1, ${MAX_BACKOFF_DOUBLINGS})), greatest(${MAX_BACKOFF_SECONDS}, interval_seconds))),
             leased_until = NULL
-          WHERE id = ${lease.id} AND leased_until = ${lease.leasedUntil}::timestamptz RETURNING *`;
-    return row ?? null;
+          WHERE ${this.#sameLeaseAndConfig(lease)} RETURNING *`;
+    if (row) return row;
+    await this.release(lease);
+    return null;
   }
 }
 
@@ -395,6 +408,13 @@ export class PollManager {
     const renewed = await this.#repo.renewClaim(row);
     if (!renewed) return { ok: false, fired: 0, skipped: 0, error: LEASE_LOST, state: null };
     row = renewed;
+    if (row.scope === 'automation') {
+      automation = row.automationId ? await this.#automations.get(row.automationId) : null;
+      if (!automation?.enabled || automation.trigger.kind !== 'poll') {
+        await this.#repo.release(row);
+        return { ok: false, fired: 0, skipped: 0, error: LEASE_LOST, state: null };
+      }
+    }
 
     let fired = 0;
     let skipped = 0;
