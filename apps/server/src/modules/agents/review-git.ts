@@ -35,6 +35,8 @@ export interface WorktreeSnapshot {
   tree: string;
 }
 
+const literalPathspec = (path: string): string => `:(literal)${path}`;
+
 export class ReviewGitError extends Error {
   readonly code: 'not-a-repository' | 'missing-commit' | 'git-failed' | 'device-unavailable';
   constructor(code: ReviewGitError['code'], message: string) {
@@ -143,7 +145,7 @@ export class ReviewGit {
       await this.#in(mirror, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...opts, input: ['.', ...tooLarge.map((p) => `:(exclude,literal)${p}`)].join('\0') });
       await this.#refuseNewGitlinks(mirror, head, opts);
       const hidden = [...new Set([...(await this.#skipWorktreePaths(mirror, repo)), ...(await this.#managedLinks(mirror, head))])];
-      if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden], opts).catch(() => '');
+      if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden.map(literalPathspec)], opts).catch(() => '');
       const tree = await this.#in(mirror, ['write-tree'], opts);
       return { head, tree };
     } finally {
@@ -272,7 +274,8 @@ export class ReviewGit {
   async diff(cwd: string, from: string, to: string): Promise<{ files: ResultFileDiff[]; truncated: boolean }> {
     const files = await this.files(cwd, from, to);
     const mirror = this.#onDevice(cwd) ? null : (await this.#open(cwd)).mirror;
-    const patchOf = mirror === null ? this.#devicePatches(cwd, from, to, files) : (paths: string[]) => this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', ...paths]).catch(() => '');
+    const patchOf =
+      mirror === null ? this.#devicePatches(cwd, from, to, files) : (paths: string[]) => this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', ...paths.map(literalPathspec)]).catch(() => '');
     const out: ResultFileDiff[] = [];
     let total = 0;
     let truncated = false;
@@ -323,7 +326,7 @@ export class ReviewGit {
       return one.patch === null ? null : parseHunks(one.patch);
     }
     const { mirror } = await this.#open(cwd);
-    const patch = await this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', path]);
+    const patch = await this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', literalPathspec(path)]);
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 
