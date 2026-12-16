@@ -35,6 +35,32 @@ export interface WorktreeSnapshot {
   tree: string;
 }
 
+const literalPathspec = (path: string): string => `:(literal)${path}`;
+
+const C_ESCAPES: Readonly<Record<string, string>> = { '\x07': 'a', '\b': 'b', '\t': 't', '\n': 'n', '\v': 'v', '\f': 'f', '\r': 'r', '"': '"', '\\': '\\' };
+
+export function gitQuote(name: string): string {
+  let quoted = false;
+  let out = '';
+  for (const ch of name) {
+    const code = ch.charCodeAt(0);
+    const letter = C_ESCAPES[ch];
+    if (letter !== undefined) out += `\\${letter}`;
+    else if (code < 0x20 || code === 0x7f) out += `\\${code.toString(8).padStart(3, '0')}`;
+    else {
+      out += ch;
+      continue;
+    }
+    quoted = true;
+  }
+  return quoted ? `"${out}"` : name;
+}
+
+function patchIsOnlyFor(patch: string, path: string): boolean {
+  const headers = patch.split('\n').filter((line) => line.startsWith('diff --git '));
+  return headers.length === 1 && headers[0] === `diff --git ${gitQuote(`a/${path}`)} ${gitQuote(`b/${path}`)}`;
+}
+
 export class ReviewGitError extends Error {
   readonly code: 'not-a-repository' | 'missing-commit' | 'git-failed' | 'device-unavailable';
   constructor(code: ReviewGitError['code'], message: string) {
@@ -143,7 +169,7 @@ export class ReviewGit {
       await this.#in(mirror, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...opts, input: ['.', ...tooLarge.map((p) => `:(exclude,literal)${p}`)].join('\0') });
       await this.#refuseNewGitlinks(mirror, head, opts);
       const hidden = [...new Set([...(await this.#skipWorktreePaths(mirror, repo)), ...(await this.#managedLinks(mirror, head))])];
-      if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden], opts).catch(() => '');
+      if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden.map(literalPathspec)], opts).catch(() => '');
       const tree = await this.#in(mirror, ['write-tree'], opts);
       return { head, tree };
     } finally {
@@ -272,7 +298,8 @@ export class ReviewGit {
   async diff(cwd: string, from: string, to: string): Promise<{ files: ResultFileDiff[]; truncated: boolean }> {
     const files = await this.files(cwd, from, to);
     const mirror = this.#onDevice(cwd) ? null : (await this.#open(cwd)).mirror;
-    const patchOf = mirror === null ? this.#devicePatches(cwd, from, to, files) : (paths: string[]) => this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', ...paths]).catch(() => '');
+    const patchOf =
+      mirror === null ? this.#devicePatches(cwd, from, to, files) : (paths: string[]) => this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', ...paths.map(literalPathspec)]).catch(() => '');
     const out: ResultFileDiff[] = [];
     let total = 0;
     let truncated = false;
@@ -320,10 +347,13 @@ export class ReviewGit {
     if (dev) {
       const [one] = (await dev.ask({ op: 'patches', from, to, paths: [{ path }] })).patches;
       if (!one || one.path !== path) throw new ReviewGitError('git-failed', 'The device sent an invalid diff');
-      return one.patch === null ? null : parseHunks(one.patch);
+      if (one.patch === null) return null;
+      return patchIsOnlyFor(one.patch, path) ? parseHunks(one.patch) : [];
     }
     const { mirror } = await this.#open(cwd);
-    const patch = await this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', path]);
+    const names = await this.#in(mirror, [...SAFE_DIFF, '--name-only', '-z', from, to, '--', literalPathspec(path)]);
+    if (!path || !names.split('\0').includes(path)) return [];
+    const patch = await this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', literalPathspec(path)]);
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitEnv } from '../../../sdk.ts';
-import { ReviewGit, ReviewGitError } from '../review-git.ts';
+import { gitQuote, ReviewGit, ReviewGitError } from '../review-git.ts';
 import { defaultGit, originUrlOf, WorkspaceManager, type GitRunner } from '../workspace.ts';
 
 const setupEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' };
@@ -83,6 +83,51 @@ describe('server-side git on agent workspaces', () => {
     expect(sh(cwd, 'rev-parse', 'refs/heads/main')).toBe(sha);
     expect(() => sh(agentRemote, 'rev-parse', '--verify', 'refs/heads/main')).toThrow();
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it('quotes a changed file past the listed-files cap and nothing for a directory or the root', async () => {
+    const cwd = await cloneWorkspace('many');
+    await mkdir(join(cwd, 'src'));
+    const head = sh(cwd, 'rev-parse', 'HEAD');
+    for (let i = 0; i < 305; i++) await writeFile(join(cwd, 'src', `f${String(i).padStart(3, '0')}.ts`), `export const v${i} = ${i};\n`);
+    await writeFile(join(cwd, 'zz-last.ts'), 'export const last = 1;\n');
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    const to = await git.commit(cwd, { tree: snap.tree, parent: head, message: 'many', ref: 'refs/hive/test/many' });
+    expect((await git.files(cwd, head, to)).some((f) => f.path === 'zz-last.ts')).toBe(false);
+    expect((await git.pathHunks(cwd, head, to, 'zz-last.ts'))?.flatMap((h) => h.lines.map((l) => l.text))).toEqual(['export const last = 1;']);
+    for (const path of ['src', 'src/', '.', '*', 'src/f000']) expect(await git.pathHunks(cwd, head, to, path)).toEqual([]);
+  });
+
+  it('quotes file names the way git prints them', async () => {
+    const cwd = await cloneWorkspace('quoting');
+    const names = ['plain.ts', 'sp ace.ts', 'a"b.ts', 'back\\slash', 'tab\tname', 'new\nline', 'bell\x07', 'esc\x1b', 'del\x7f', 'zażółć.ts'];
+    for (const name of names) await writeFile(join(cwd, name), 'x\n');
+    sh(cwd, 'add', '-A');
+    const listed = sh(cwd, '-c', 'core.quotePath=false', 'ls-files').split('\n');
+    expect(names.map((n) => gitQuote(n)).sort()).toEqual(listed.filter((l) => l !== 'a.txt').sort());
+    expect(gitQuote('a"b.ts')).toBe('"a\\"b.ts"');
+    expect(gitQuote('esc\x1b')).toBe('"esc\\033"');
+  });
+
+  it('passes file names to git as literal paths, never as globs', async () => {
+    const cwd = await cloneWorkspace('literal');
+    for (const name of ['ab.ts', 'a[b].ts', '[a]*']) await writeFile(join(cwd, name), `${name} old\n`);
+    sh(cwd, 'add', '-A');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'files');
+    sh(cwd, 'update-index', '--skip-worktree', '[a]*');
+    const head = sh(cwd, 'rev-parse', 'HEAD');
+    for (const name of ['ab.ts', 'a[b].ts', '[a]*', 'a.txt']) await writeFile(join(cwd, name), `${name} new\n`);
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    const to = await git.commit(cwd, { tree: snap.tree, parent: head, message: 'snapshot', ref: 'refs/hive/test/literal' });
+    expect((await git.files(cwd, head, to)).map((f) => f.path).sort()).toEqual(['a.txt', 'a[b].ts', 'ab.ts']);
+    const lines = (hunks: { lines: { text: string }[] }[] | null) => (hunks ?? []).flatMap((h) => h.lines.map((l) => l.text));
+    expect(lines(await git.pathHunks(cwd, head, to, 'a[b].ts'))).toEqual(['a[b].ts old', 'a[b].ts new']);
+    for (const path of ['*', '.', 'a', './ab.ts', '']) expect(await git.pathHunks(cwd, head, to, path)).toEqual([]);
+    const diff = await git.diff(cwd, head, to);
+    expect(lines(diff.files.find((f) => f.path === 'a[b].ts')!.hunks)).toEqual(['a[b].ts old', 'a[b].ts new']);
+    expect(lines(diff.files.find((f) => f.path === 'ab.ts')!.hunks)).toEqual(['ab.ts old', 'ab.ts new']);
   });
 
   it('never reads the workspace config: a config over 16 MB with a clean filter does not stop or trigger the snapshot', async () => {
