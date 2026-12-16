@@ -14,6 +14,8 @@ use crate::rpc::methods;
 use crate::types::MAX_LINE_BYTES;
 use crate::util::short_id;
 
+const MAX_IN_FLIGHT: usize = 256;
+
 #[cfg(unix)]
 pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Result<tokio::net::UnixListener> {
     use std::os::unix::fs::PermissionsExt;
@@ -135,6 +137,7 @@ where
         let _ = w.shutdown().await;
     });
     let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
+    let in_flight = Arc::new(tokio::sync::Semaphore::new(MAX_IN_FLIGHT));
     let mut hello = false;
     let mut shutdown = d.closed_signal();
     loop {
@@ -144,6 +147,9 @@ where
                 if *shutdown.borrow() { break; }                continue;
             }
         };
+        if conn.is_closed() {
+            break;
+        }
         let line = match next {
             Ok(Some(l)) => l,
             Ok(None) | Err(FrameError::Io(_)) => break,
@@ -192,9 +198,11 @@ where
             }
             continue;
         }
+        let Ok(permit) = in_flight.clone().acquire_owned().await else { break };
         let d2 = d.clone();
         let c2 = conn.clone();
         tokio::spawn(async move {
+            let _permit = permit;
             match methods::dispatch(&d2, &c2, &method, params, &id).await {
                 Ok(Some(v)) => c2.respond(&id, v),
                 Ok(None) => {}

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -66,22 +66,22 @@ pub struct Terminal {
 
 struct InputQueue {
     tx: mpsc::Sender<Vec<u8>>,
-    interrupt: Arc<AtomicBool>,
+    interrupts: Arc<AtomicU32>,
     failed: Arc<Mutex<Option<String>>>,
 }
 
 impl InputQueue {
     fn spawn(mut writer: Box<dyn Write + Send>) -> RpcResult<Self> {
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INPUT_QUEUE);
-        let interrupt = Arc::new(AtomicBool::new(false));
+        let interrupts = Arc::new(AtomicU32::new(0));
         let failed = Arc::new(Mutex::new(None));
-        let (pending, error) = (interrupt.clone(), failed.clone());
+        let (pending, error) = (interrupts.clone(), failed.clone());
         std::thread::Builder::new()
             .name("hive-pty-write".into())
             .spawn(move || {
                 while let Some(data) = rx.blocking_recv() {
-                    let urgent: &[u8] = if pending.swap(false, Ordering::SeqCst) { CTRL_C } else { &[] };
-                    let written = writer.write_all(urgent).and_then(|()| writer.write_all(&data)).and_then(|()| writer.flush());
+                    let urgent = CTRL_C.repeat(pending.swap(0, Ordering::SeqCst) as usize);
+                    let written = writer.write_all(&urgent).and_then(|()| writer.write_all(&data)).and_then(|()| writer.flush());
                     if let Err(e) = written {
                         *error.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e.to_string());
                         break;
@@ -89,7 +89,7 @@ impl InputQueue {
                 }
             })
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        Ok(Self { tx, interrupt, failed })
+        Ok(Self { tx, interrupts, failed })
     }
 
     fn failure(&self) -> RpcError {
@@ -105,7 +105,7 @@ impl InputQueue {
     }
 
     fn interrupt(&self) {
-        self.interrupt.store(true, Ordering::SeqCst);
+        self.interrupts.fetch_add(1, Ordering::SeqCst);
         let _ = self.tx.try_send(Vec::new());
     }
 }

@@ -67,7 +67,7 @@ impl Runner {
                         if let Err(e) = self.outbox.ack(&run_id, seq) {
                             tracing::debug!(error = %e, run = %run_id, "outbox compaction failed");
                         }
-                        self.acks_dirty = true;
+                        self.lazy_dirty = true;
                     }
                     r.finished && r.done_seq.is_some_and(|d| r.acked >= d)
                 } else {
@@ -90,12 +90,10 @@ impl Runner {
                             if let Err(e) = self.outbox.ack(&run_id, last) {
                                 tracing::debug!(error = %e, run = %run_id, "outbox compaction failed");
                             }
-                            self.acks_dirty = true;
+                            self.lazy_dirty = true;
                         }
                     }
-                    for m in self.outbox.entries_after(&run_id, last) {
-                        self.send(&m);
-                    }
+                    self.replay(&run_id, last).await;
                 } else {
                     self.abandon(&run_id).await;
                 }
