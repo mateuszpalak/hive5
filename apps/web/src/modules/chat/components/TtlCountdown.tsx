@@ -8,6 +8,7 @@ import { patchChannel } from '../cache';
 import { daysLabel, ttlCountdown } from '../ttl';
 import type { ChannelSummary } from '../types';
 import { chatComponentMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatComponentMessages;
 
@@ -32,7 +33,7 @@ export function TtlCountdown({ channel, canExtend, className }: { channel: Chann
       void qc.invalidateQueries({ queryKey: chatKeys.channel(channel.id) });
       toast.success(tr('ttl.extended', { name: c.name, days: daysLabel(c.ttlDays ?? 0) }));
     },
-    onError: (err) => toast.error(tr('ttl.extendFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('ttl.extendFailed'), { description: errorMessage(err) }),
   });
   if (!countdown) return null;
   const title = tr('ttl.title', { days: daysLabel(channel.ttlDays ?? 0), when: channel.expiresAt ? ` (${formatDateParts(channel.expiresAt, { dateStyle: 'medium', timeStyle: 'short' })})` : '' });

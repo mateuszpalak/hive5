@@ -5,6 +5,7 @@ import { RUN_STATUS, timeAgo } from './logic';
 import type { AutomationDef, RunStatus } from './types';
 import { automationsMessages } from './messages';
 import { automationsListMessages } from './list.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = automationsMessages;
 const { t } = automationsListMessages;
@@ -88,7 +89,7 @@ export function AutomationRow({ automation: a, flow, projectName, owner, canEdit
             onChange={(enabled) =>
               save.mutate(
                 { id: a.id, input: { enabled } },
-                { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
+                { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: errorMessage(err) }) },
               )
             }
           />

@@ -19,6 +19,7 @@ import {
   type OrcaHandoffStatus,
   type StoredDevice,
   type Task,
+  errorMessage,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { badRequest, forbidden, notFound, sm, type Queryable } from '../../sdk.ts';
@@ -345,5 +346,5 @@ function pollOrcaHandoffs(rt: WorkspaceRuntime, repo: HandoffsRepo): void {
 
 function errorText(err: unknown): string {
   if (err instanceof z.ZodError) return 'the device answered with something unexpected';
-  return (err as Error).message.slice(0, 300);
+  return errorMessage(err).slice(0, 300);
 }

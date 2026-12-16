@@ -1,12 +1,12 @@
 import type { Id, JsonObject, WorkflowNode } from '@hive/contracts';
-import { workflowStepIdempotencyKey } from '@hive/contracts';
+import { workflowStepIdempotencyKey, errorMessage } from '@hive/contracts';
 import { EXECUTORS, renderInput, type ExecContext } from '../executors.ts';
 import { indexGraph, type GraphIndex } from '../graph.ts';
 import { deriveRunStatus, plan, type NodeRuntime } from '../planner.ts';
 import * as store from '../store.ts';
 import type { EdgeStateMap, RunRow, StepOutcome, StepRow } from '../types.ts';
 import { completeStep } from './complete.ts';
-import { clock, errMsg, TERMINAL, type ActiveStep, type EngineCore } from './core.ts';
+import { clock, TERMINAL, type ActiveStep, type EngineCore } from './core.ts';
 import { refreshGateById } from './gates.ts';
 import { saveArtifact } from './lifecycle.ts';
 
@@ -121,7 +121,7 @@ function launch(core: EngineCore, run: RunRow, workflowName: string, idx: GraphI
       outcome = await exec(ec);
     } catch (err) {
       core.ctx.log.warn({ err, runId: run.id, nodeId: node.id }, 'workflow step failed');
-      outcome = { status: 'failed', error: errMsg(err) };
+      outcome = { status: 'failed', error: errorMessage(err) };
     }
     core.active.delete(step.id);
     if (controller.signal.aborted && core.closed) return;

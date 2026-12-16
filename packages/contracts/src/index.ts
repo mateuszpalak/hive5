@@ -38,6 +38,7 @@ export * from './services/tailscale.ts';
 export * from './services/device-workspace.ts';
 export * from './api.ts';
 export * from './api-errors.ts';
+export * from './errors.ts';
 export * from './modules.ts';
 export * from './runner-jobs.ts';
 export * from './devices.ts';

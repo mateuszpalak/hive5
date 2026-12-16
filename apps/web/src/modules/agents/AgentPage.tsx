@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, Hourglass, ListChecks, Power, PowerOff } from 'lucide-react';
-import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf } from '@hive/contracts';
+import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf, errorMessage } from '@hive/contracts';
 import {
   checkDecideAndReport,
   decideAndReportDraft,
@@ -95,7 +95,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
         onError: (err) => {
           const refusal = decideOn ? decideAndReportError(err) : null;
           if (refusal) toast.error(refusal.title, { description: refusal.description });
-          else toast.error(tr('start.failed'), { description: (err as Error).message });
+          else toast.error(tr('start.failed'), { description: errorMessage(err) });
         },
       },
     );
@@ -306,7 +306,7 @@ export function AgentPage() {
       { agentId, disabled },
       {
         onSuccess: (a) => toast.success(disabled ? tr('page.disabled', { name: a.name }) : tr('page.enabled', { name: a.name })),
-        onError: (err) => toast.error(disabled ? tr('page.disableFailed') : tr('page.enableFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(disabled ? tr('page.disableFailed') : tr('page.enableFailed'), { description: errorMessage(err) }),
       },
     );
   const { data: approvals } = useApprovals();

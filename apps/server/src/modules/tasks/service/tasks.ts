@@ -7,6 +7,7 @@ import type { MoveTaskInput, TaskActivityKind, TaskColumn, TaskFilter } from '..
 import type { TaskActivityLog } from './activity.ts';
 import type { TaskBoardStore } from './boards.ts';
 import type { TasksDeps } from './deps.ts';
+import { errorMessage } from '@hive/contracts';
 
 export interface UpdateOptions {
   origin?: TaskUpdateOrigin;
@@ -235,7 +236,7 @@ export function createTaskCreation(deps: TasksDeps, parts: TaskCreationParts) {
         return { task: (await startWorkflow(task.id, input.startWorkflowId, actor, input.startWorkflowProvenance ? { provenance: input.startWorkflowProvenance } : {})).task, reused: false };
       } catch (err) {
         log.warn({ err, taskId: task.id }, 'tasks: could not start workflow for a new task');
-        await recordActivity(task, actor, 'workflow_started', { workflowId: input.startWorkflowId, error: (err as Error).message });
+        await recordActivity(task, actor, 'workflow_started', { workflowId: input.startWorkflowId, error: errorMessage(err) });
       }
     }
     return { task, reused: false };

@@ -3,6 +3,7 @@ import { useServerCapability } from '@/shell';
 import { Switch, toast } from '@/ui';
 import { useSetRex } from './api';
 import { rexMessages } from './rex.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = rexMessages;
 
@@ -17,7 +18,7 @@ export function RexToggles({ device }: { device: Device }) {
       { id: device.id, rex: next },
       {
         onSuccess: () => toast.success(next.export || next.import ? t('settings.saved') : t('settings.off')),
-        onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
       },
     );
   const disabled = setRex.isPending || !serverSupports;

@@ -7,6 +7,7 @@ import { Button, Input, Textarea, toast } from '@/ui';
 import { useCompleteHumanTask, useRetryRunnerHold, useSkipReviewer } from '../api';
 import { workflowsMessages } from '../messages';
 import type { RunStep } from '../types';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -32,7 +33,7 @@ export function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nod
       setOpen(false);
       setOutput('');
     } catch (err) {
-      toast.error(tr('couldNotFillInThe'), { description: (err as Error).message });
+      toast.error(tr('couldNotFillInThe'), { description: errorMessage(err) });
     }
   };
   return (
@@ -131,7 +132,7 @@ export function BlockedReviewers({ runId, nodeId, reviewers }: { runId: Id; node
             size="sm"
             variant="outline"
             loading={skip.isPending}
-            onClick={() => skip.mutate({ nodeId, index: r.index }, { onError: (err) => toast.error(tr('skipReviewerFailed'), { description: (err as Error).message }) })}
+            onClick={() => skip.mutate({ nodeId, index: r.index }, { onError: (err) => toast.error(tr('skipReviewerFailed'), { description: errorMessage(err) }) })}
           >
             {tr('skipReviewer')}
           </Button>
@@ -161,7 +162,7 @@ export function RunnerHoldBox({ runId, nodeId, hold, handoff }: { runId: Id; nod
               onClick={() =>
                 retry.mutate(nodeId, {
                   onSuccess: () => toast.success(tr('runnerHold.retried')),
-                  onError: (err) => toast.error((err as Error).message),
+                  onError: (err) => toast.error(errorMessage(err)),
                 })
               }
             >

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { pinAgentPatch, pinnedAgentsOf, type Id } from '@hive/contracts';
+import { pinAgentPatch, pinnedAgentsOf, type Id, errorMessage } from '@hive/contracts';
 import { Pin, PinOff } from 'lucide-react';
 import { toast, type MenuItem } from '@/ui';
 import { useSession } from './session';
@@ -16,7 +16,7 @@ export function usePinnedAgents(): PinnedAgentsApi {
   const pinned = useMemo(() => pinnedAgentsOf(settings, org.id), [settings, org.id]);
   const setPinned = useCallback(
     (agentId: Id, pin: boolean) => {
-      updateSettings(pinAgentPatch(settings, org.id, agentId, pin)).catch((err: unknown) => toast.error(shellMessages.t('pins.failed'), { description: (err as Error).message }));
+      updateSettings(pinAgentPatch(settings, org.id, agentId, pin)).catch((err: unknown) => toast.error(shellMessages.t('pins.failed'), { description: errorMessage(err) }));
     },
     [settings, org.id, updateSettings],
   );

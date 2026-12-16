@@ -9,6 +9,7 @@ import type { TaskBoardStore } from './boards.ts';
 import type { TaskComments } from './comments.ts';
 import type { TasksDeps } from './deps.ts';
 import type { TaskMoves, TaskUpdates } from './tasks.ts';
+import { errorMessage } from '@hive/contracts';
 
 const TERMINAL_RUN: RunStatus[] = ['succeeded', 'failed', 'cancelled'];
 const TERMINAL_WORKFLOW: WorkflowRun['status'][] = ['succeeded', 'failed', 'cancelled'];
@@ -63,7 +64,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       });
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw badRequest(sm('couldNotStartAgent', { error: (err as Error).message }));
+      throw badRequest(sm('couldNotStartAgent', { error: errorMessage(err) }));
     }
 
     const entry: TaskAgentRun = { runId: handle.runId, agentId: agent.id, agentName: agent.name, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, startedBy: actor };

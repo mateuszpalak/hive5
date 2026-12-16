@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
-import { DEFAULT_DEVICE_SANDBOX, MAX_DEVICE_SANDBOX_PATHS, type Device, type DeviceSandboxPath } from '@hive/contracts';
+import { DEFAULT_DEVICE_SANDBOX, MAX_DEVICE_SANDBOX_PATHS, type Device, type DeviceSandboxPath, errorMessage } from '@hive/contracts';
 import { useServerCapability } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, Select, Switch, toast } from '@/ui';
 import { useSetDeviceSandbox } from './api';
@@ -98,7 +98,7 @@ export function SandboxDialog({ device, onClose }: { device: Device; onClose: ()
           toast.success(t('saved'));
           onClose();
         },
-        onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
       },
     );
   const draftSensitive = draft.trim() !== '' && newPathProblem(draft, access, []) === null && isSensitiveSandboxPath(draft);

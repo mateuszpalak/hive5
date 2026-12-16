@@ -7,6 +7,7 @@ import { useSession } from '@/shell';
 import { Button, cn, Switch, toast } from '@/ui';
 import { moveWidget, reorderWidget, resolveWidgets, type ResolvedWidget } from './logic';
 import { dashboardMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1 : 0}`).join(',');
 
@@ -24,7 +25,7 @@ export function DashboardCustomizePanel() {
     if (key(next) === key(list)) return;
     setList(next);
     void updateSettings({ dashboard: { ...dash, widgets: next.map((w) => ({ id: w.id, visible: w.visible })) } }).catch((err: unknown) =>
-      toast.error(t('customize.saveFailed'), { description: (err as Error).message }),
+      toast.error(t('customize.saveFailed'), { description: errorMessage(err) }),
     );
   };
   const move = (index: number, delta: -1 | 1) => {

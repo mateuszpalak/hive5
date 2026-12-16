@@ -27,7 +27,7 @@ import {
   type User,
 } from '@a2a-js/sdk/server';
 import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
-import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus } from '@hive/contracts';
+import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus, errorMessage } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
 import { routeParams } from '../../sdk.ts';
@@ -181,7 +181,7 @@ export class HiveAgentExecutor implements AgentExecutor {
       });
     } catch (err) {
       this.#ctx.log.warn({ err, agentId: u.agentId }, 'a2a: runAgent failed');
-      status(TaskState.TASK_STATE_FAILED, `Could not start the agent: ${(err as Error).message}`);
+      status(TaskState.TASK_STATE_FAILED, `Could not start the agent: ${errorMessage(err)}`);
       bus.finished();
       return;
     }

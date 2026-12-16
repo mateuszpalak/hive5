@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bot, History, RotateCcw } from 'lucide-react';
-import { CANVAS_CONFLICT_CODE, type CanvasDocument, type CanvasRevisionSummary, type Id } from '@hive/contracts';
+import { CANVAS_CONFLICT_CODE, type CanvasDocument, type CanvasRevisionSummary, type Id, errorMessage } from '@hive/contracts';
 import { ApiError } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, ListEmpty, ListGroup, ListRow, Markdown, Spinner, Tabs, cn, toast } from '@/ui';
 import { canvasApi, useActor, useRevision, useRevisions, useStoreCanvas, type ActorInfo } from './api';
@@ -61,7 +61,7 @@ export function HistoryView({
         const details = err.details as { current?: CanvasDocument } | undefined;
         if (details?.current) store(details.current);
         toast.error(t('history.changed'), { description: t('history.changedHint') });
-      } else toast.error(t('history.restoreFailed'), { description: (err as Error).message });
+      } else toast.error(t('history.restoreFailed'), { description: errorMessage(err) });
     } finally {
       setRestoring(false);
     }

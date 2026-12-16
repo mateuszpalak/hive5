@@ -8,6 +8,7 @@ import { useUpdateProfile } from './api';
 import { ORG_ROLE_LABEL, STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
 import { openProfileCard } from './store';
 import { profileMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const STATUS_PRESETS = ['meeting', 'focus', 'remote', 'vacation', 'sick'] as const;
 
@@ -109,7 +110,7 @@ export function OwnProfileCard() {
       onError: (err) => {
         const issues = err instanceof ApiError && Array.isArray(err.details) ? (err.details as { path?: (string | number)[]; message?: string }[]) : [];
         const issue = issues[0];
-        setError({ field: issue?.path?.[0] ? String(issue.path[0]) : null, message: issue?.message ?? (err as Error).message ?? t('own.saveFailed') });
+        setError({ field: issue?.path?.[0] ? String(issue.path[0]) : null, message: issue?.message ?? errorMessage(err) ?? t('own.saveFailed') });
       },
     });
   };

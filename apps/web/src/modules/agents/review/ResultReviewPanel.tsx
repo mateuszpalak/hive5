@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
-import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion } from '@hive/contracts';
+import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage } from '@hive/contracts';
 import { lazyRecord, useMediaQuery, useSession } from '@/shell';
 import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from '../format';
@@ -206,7 +206,7 @@ function DecisionBar({
   const feedbackId = useId();
   const latest = version.version === review.latestVersion;
   const mergeable = canMergeResult(review);
-  const fail = (title: string) => (err: unknown) => toast.error(title, { description: (err as Error).message });
+  const fail = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
 
   if (review.merge) {
     const m = review.merge;

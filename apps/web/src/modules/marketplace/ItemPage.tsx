@@ -14,6 +14,7 @@ import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = marketplaceMessages;
 
@@ -82,7 +83,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
         onError: (err) => {
           setDialog(null);
           toast.error(tr('cannotUninstall'), {
-            description: (err as Error).message,
+            description: errorMessage(err),
             ...(err instanceof ApiError && err.code === 'conflict' && isAdmin ? { action: { label: tr('uninstallAnyway'), onClick: () => doUninstall(true) } } : {}),
           });
         },

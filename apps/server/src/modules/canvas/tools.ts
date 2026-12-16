@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CANVAS_MAX_BYTES, CANVAS_MCP_TOOLS, type Actor, type CanvasDocument, type Id } from '@hive/contracts';
+import { CANVAS_MAX_BYTES, CANVAS_MCP_TOOLS, type Actor, type CanvasDocument, type Id, errorMessage } from '@hive/contracts';
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
 import { HttpError } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
@@ -38,7 +38,7 @@ export function buildCanvasTools(service: CanvasServiceImpl, input: CanvasAgentT
     try {
       return await fn();
     } catch (err) {
-      return fail(err instanceof HttpError ? err.message : `Channel document error: ${(err as Error).message}`);
+      return fail(err instanceof HttpError ? err.message : `Channel document error: ${errorMessage(err)}`);
     }
   };
 

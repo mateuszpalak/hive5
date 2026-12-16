@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleSlash, ExternalLink } from 'lucide-react';
-import { approveAndFinishResponseSchema, runToolRefusalsResponseSchema, TOOL_APPROVAL_REFUSE_AFTER_MS, type Id, type ToolRefusal } from '@hive/contracts';
+import { approveAndFinishResponseSchema, runToolRefusalsResponseSchema, TOOL_APPROVAL_REFUSE_AFTER_MS, type Id, type ToolRefusal, errorMessage } from '@hive/contracts';
 import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -56,7 +56,7 @@ function RefusalRow({ refusal, runActive }: { refusal: ToolRefusal; runActive: b
       toast.success(t('finishDone'));
       void qc.invalidateQueries({ queryKey: refusalKeys.run(refusal.runId) });
     },
-    onError: (err) => toast.error(t('finishFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('finishFailed'), { description: errorMessage(err) }),
   });
   const canFinish = refusal.principalId === user.id || hasRole('admin');
   const done = refusal.finish;

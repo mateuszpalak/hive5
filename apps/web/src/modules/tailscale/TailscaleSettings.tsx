@@ -10,6 +10,7 @@ import {
   TAILSCALE_TAILNET_RE,
   type TailscaleAuthKind,
   type TailscaleConnectBody,
+  errorMessage,
 } from '@hive/contracts';
 import { formatDateParts, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Field, Input, ListSection, SettingsWell, Spinner, Switch, Tabs, toast } from '@/ui';
@@ -84,7 +85,7 @@ export function TailscalePanel() {
   else if (status.error)
     content = (
       <SettingsWell>
-        <p className="text-sm text-danger">{(status.error as Error).message}</p>
+        <p className="text-sm text-danger">{errorMessage(status.error)}</p>
       </SettingsWell>
     );
   else if (s && !s.installed)
@@ -167,7 +168,7 @@ export function TailscalePanel() {
               setConfirming(false);
               setEditing(false);
             },
-            onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+            onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
           })
         }
         loading={disconnect.isPending}
@@ -199,7 +200,7 @@ export function TailscaleConnectForm({ onDone, onCancel, initialTailnet, initial
         toast.success(t('saved'));
         onDone();
       },
-      onError: (err) => setError((err as Error).message),
+      onError: (err) => setError(errorMessage(err)),
     });
   };
 

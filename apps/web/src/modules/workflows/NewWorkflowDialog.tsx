@@ -4,6 +4,7 @@ import { useSession } from '@/shell';
 import { Button, Choice, Dialog, Field, Input, Spinner, Textarea, toast } from '@/ui';
 import { useCreateWorkflow, useTemplates } from './api';
 import { workflowsMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -24,7 +25,7 @@ export function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: (
       setDescription('');
       void navigate({ to: '/workflows/$workflowId', params: { workflowId: wf.id } });
     } catch (err) {
-      toast.error(tr('couldNotCreateTheWorkflow'), { description: (err as Error).message });
+      toast.error(tr('couldNotCreateTheWorkflow'), { description: errorMessage(err) });
     }
   };
   return (

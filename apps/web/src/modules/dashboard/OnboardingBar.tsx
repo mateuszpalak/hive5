@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
-import { orgMembersResponseSchema, openedDmResponseSchema, reopenOnboardingFlowPatch, type Id } from '@hive/contracts';
+import { orgMembersResponseSchema, openedDmResponseSchema, reopenOnboardingFlowPatch, type Id, errorMessage } from '@hive/contracts';
 import { agentTeamTemplate, api, coreKeys, openNewAgent, useAgentList, useChatChannels, useProviderConnected, useSession } from '@/shell';
 import { Avatar, Button, cn, toast } from '@/ui';
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
@@ -47,7 +47,7 @@ export function OnboardingBar() {
   if (!visible) return null;
 
   const hide = () => {
-    void updateSettings(onboardingPatch(settings, org.id, { dismissed: true })).catch((err: unknown) => toast.error(t('onboarding.hideFailed'), { description: (err as Error).message }));
+    void updateSettings(onboardingPatch(settings, org.id, { dismissed: true })).catch((err: unknown) => toast.error(t('onboarding.hideFailed'), { description: errorMessage(err) }));
     if (current) toast(t('onboarding.hidden'), { description: t('onboarding.hiddenHint') });
   };
 
@@ -68,7 +68,7 @@ export function OnboardingBar() {
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-13">
           {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>{t('onboarding.close')}</Button>}
-          <Button variant="ghost" onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error((err as Error).message))}>
+          <Button variant="ghost" onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error(errorMessage(err)))}>
             {t('onboarding.rerun')}
           </Button>
         </div>
@@ -108,7 +108,7 @@ function useOpenDm() {
       const { channel } = await api.post('/api/chat/dms', { members: [{ kind: 'agent', id: agentId }] }, openedDmResponseSchema);
       go(`/chat/${channel.id}`);
     } catch (err) {
-      toast.error(dashboardMessages.t('onboarding.openFailed'), { description: (err as Error).message });
+      toast.error(dashboardMessages.t('onboarding.openFailed'), { description: errorMessage(err) });
     }
   };
 }

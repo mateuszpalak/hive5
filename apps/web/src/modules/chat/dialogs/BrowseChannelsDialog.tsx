@@ -7,6 +7,7 @@ import { Badge, Button, Dialog, EmptyState, Input, Spinner, Switch, toast } from
 import { chatApi, chatKeys } from '../api';
 import type { ChannelSummary } from '../types';
 import { chatDialogMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatDialogMessages;
 
@@ -29,7 +30,7 @@ export function BrowseChannelsDialog({ open, onClose, onCreate }: { open: boolea
       toast.success(tr('browse.joined', { name: c.name }));
       go(c);
     },
-    onError: (err) => toast.error(tr('browse.joinFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('browse.joinFailed'), { description: errorMessage(err) }),
   });
 
   return (

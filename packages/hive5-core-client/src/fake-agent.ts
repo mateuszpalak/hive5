@@ -3,6 +3,7 @@ import { CORE_ERROR, type CoreApproval, type CoreEventMap, type CoreMethods, typ
 import { clone, now, RpcFailure, type FakeState } from './fake-state.ts';
 import { exitTerminal, termInput } from './fake-terminal.ts';
 import type { FakeTurnContext, FakeTurnOutcome, PendingApproval, SessionState } from './fake-types.ts';
+import { toError } from '@hive/contracts';
 
 type TurnMode = SessionSendMode | 'start' | 'recovery';
 type ApprovalAnswer = { decision: 'allow' | 'deny'; message: string | null };
@@ -132,9 +133,9 @@ function turnContext(st: FakeState, s: SessionState, turn: number, input: string
     steers: a.steers,
     nextSteer: () =>
       new Promise<string>((resolve, reject) => {
-        if (signal.aborted) return reject(signal.reason as Error);
+        if (signal.aborted) return reject(toError(signal.reason));
         a.steerWaiters.push(resolve);
-        signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
+        signal.addEventListener('abort', () => reject(toError(signal.reason)), { once: true });
       }),
     sleep: (ms) =>
       new Promise<void>((resolve, reject) => {
@@ -143,7 +144,7 @@ function turnContext(st: FakeState, s: SessionState, turn: number, input: string
           'abort',
           () => {
             clearTimeout(t);
-            reject(signal.reason as Error);
+            reject(toError(signal.reason));
           },
           { once: true },
         );

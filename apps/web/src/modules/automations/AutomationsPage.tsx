@@ -12,6 +12,7 @@ import { matchesFilter, type AutomationsFilter, type AutomationsSearch } from '.
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
 import { automationsListMessages } from './list.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = automationsMessages;
 const { t } = automationsListMessages;
@@ -114,7 +115,7 @@ export function AutomationsPage() {
               </div>
             ) : automations.isError ? (
               <ListEmpty icon={<Zap />} action={<Button onClick={() => void automations.refetch()}>{tr('tryAgain')}</Button>}>
-                {tr('couldNotLoadTheAutomations')}: {(automations.error as Error).message}
+                {tr('couldNotLoadTheAutomations')}: {errorMessage(automations.error)}
               </ListEmpty>
             ) : all.length === 0 ? (
               <div className="space-y-4 pt-3">

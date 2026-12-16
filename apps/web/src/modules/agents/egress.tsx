@@ -12,6 +12,7 @@ import {
   type EgressProjectPolicy,
   type EgressSettingsResponse,
   type Id,
+  errorMessage,
 } from '@hive/contracts';
 import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
@@ -163,7 +164,7 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
       toast.success(t('saved'));
       invalidate();
     },
-    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
   const ro = !data.canManage || save.isPending;
   return (
@@ -256,7 +257,7 @@ function ProjectOverrideDialog({ data, target, free, onClose }: { data: EgressSe
       invalidate();
       onClose();
     },
-    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
   const busy = save.isPending;
   return (
@@ -345,7 +346,7 @@ function ProjectRow({ data, override, onEdit }: { data: EgressSettingsResponse; 
       toast.success(t('removedProject'));
       invalidate();
     },
-    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
   const p = override.policy;
   const chips = (

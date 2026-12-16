@@ -10,6 +10,7 @@ import {
   type LocalLiveAttachResponse,
   type LocalSessionScreenResponse,
   type LocalSessionsResponse,
+  errorMessage,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
@@ -49,7 +50,7 @@ export function registerLocalSessionRoutes(rt: WorkspaceRuntime): void {
     try {
       return { text: await devices.readLocal(id, sessionId, lines) };
     } catch (err) {
-      throw badRequest((err as Error).message);
+      throw badRequest(errorMessage(err));
     }
   });
 

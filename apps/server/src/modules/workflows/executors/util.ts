@@ -12,10 +12,6 @@ export function toJson(v: unknown): JsonObject[string] {
   }
 }
 
-export function errMsg(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();

@@ -3,7 +3,7 @@ import type { LimitVisibility, TeamSettings, TeamSettingsBody } from '@hive/cont
 import { api, RunnerField, useSession } from '@/shell';
 import { Button, Field, Input, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { useQuery } from '@tanstack/react-query';
-import { orgMembersResponseSchema } from '@hive/contracts';
+import { orgMembersResponseSchema, errorMessage } from '@hive/contracts';
 import { useSaveTeamSettings, useTeamSettings } from './api';
 import { teamMessages } from './messages';
 
@@ -39,7 +39,7 @@ export function TeamSettingsPanel() {
           };
     save.mutate(body, {
       onSuccess: () => toast.success(t('saved')),
-      onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+      onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
     });
   };
   const saveButton = (section: 'share' | 'requests') => (

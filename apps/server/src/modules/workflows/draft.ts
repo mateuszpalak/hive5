@@ -12,6 +12,7 @@ import {
   type WorkflowDraftTrigger,
   type WorkflowGraph,
   type WorkflowNode,
+  errorMessage,
 } from '@hive/contracts';
 import type { WorkflowCatalog } from './catalog.ts';
 import { approvalChanges, graphSchema, indexGraph, normalizeGraph, validateGraph } from './graph.ts';
@@ -395,7 +396,7 @@ export function checkAnswer(text: string, req: DraftRequest): Checked {
   try {
     raw = extractJson(text);
   } catch (err) {
-    return { ok: false, errors: [(err as Error).message] };
+    return { ok: false, errors: [errorMessage(err)] };
   }
   const out = modelOutputSchema.safeParse(raw);
   if (!out.success) return { ok: false, errors: zodErrors(out.error, '') };

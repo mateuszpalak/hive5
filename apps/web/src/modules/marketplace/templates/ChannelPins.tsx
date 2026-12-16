@@ -4,6 +4,7 @@ import type { ChannelPinView, Id } from '@hive/contracts';
 import { cn, toast } from '@/ui';
 import { useChannelPins, useUnpin } from './api';
 import { marketplaceMessages } from '../messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = marketplaceMessages;
 
@@ -41,7 +42,7 @@ export function ChannelPins({ channelId, canEdit = false, className }: { channel
                 type="button"
                 className="hidden px-1 text-muted group-hover:block hover:text-danger focus-visible:block"
                 aria-label={t('unpin', { label: pin.label })}
-                onClick={() => unpin.mutate(pin.id, { onError: (err) => toast.error(t('couldNotUnpin'), { description: (err as Error).message }) })}
+                onClick={() => unpin.mutate(pin.id, { onError: (err) => toast.error(t('couldNotUnpin'), { description: errorMessage(err) }) })}
               >
                 <X className="size-3" />
               </button>

@@ -1,4 +1,4 @@
-import { orgInviteResponseSchema, orgInvitesResponseSchema } from '@hive/contracts';
+import { orgInviteResponseSchema, orgInvitesResponseSchema, errorMessage } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Mail, RotateCw, X } from 'lucide-react';
@@ -47,7 +47,7 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
       setCreated(res);
       void qc.invalidateQueries({ queryKey: coreKeys.invites(orgId) });
     },
-    onError: (err) => setError((err as Error).message),
+    onError: (err) => setError(errorMessage(err)),
   });
   const close = () => {
     setEmail('');
@@ -135,7 +135,7 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
       refresh();
       copy(inviteMessage({ orgName, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }));
     },
-    onError: (err) => toast.error(t('invite.resendFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('invite.resendFailed'), { description: errorMessage(err) }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`/api/orgs/${orgId}/invites/${id}`),
@@ -143,7 +143,7 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
       setRevoking(null);
       refresh();
     },
-    onError: (err) => toast.error(t('invite.revokeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('invite.revokeFailed'), { description: errorMessage(err) }),
   });
   const list = invites.data?.invites ?? [];
   if (list.length === 0) return null;

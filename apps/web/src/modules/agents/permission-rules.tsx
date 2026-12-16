@@ -11,6 +11,7 @@ import {
   type AgentPermissionRule,
   type Id,
   type PermissionRuleScope,
+  errorMessage,
 } from '@hive/contracts';
 import { api, compareText, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
@@ -69,7 +70,7 @@ export function useRevokeRule() {
       toast.success(t('perm.removed'), { description: t('perm.removedHint') });
       void qc.invalidateQueries({ queryKey: ruleKeys.all });
     },
-    onError: (err) => toast.error(t('perm.removeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('perm.removeFailed'), { description: errorMessage(err) }),
   });
 }
 
@@ -118,7 +119,7 @@ export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: Age
           toast.success(t('perm.saved'), { description: rule ? t('perm.savedHint', { rule: rule.label ?? rule.pattern }) : undefined });
           onDone?.();
         },
-        onError: (err) => toast.error(t('perm.saveFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('perm.saveFailed'), { description: errorMessage(err) }),
       },
     );
 

@@ -9,6 +9,7 @@ import { Badge, Button, cn, Spinner, Switch, toast } from '@/ui';
 import { createXterm, decodeBase64 } from './xterm';
 import { EarlyOutput, endText, fitFontSize, herdrLiveApi, InputQueue, keySequence, liveSizing, PHONE_QUERY, readResizeOnPhone, writeResizeOnPhone, type LiveSizing, type QuickKey } from './herdr-live';
 import { herdrMessages } from './herdr.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = herdrMessages;
 
@@ -133,7 +134,7 @@ export function HerdrLiveView({ deviceId, session, texts }: { deviceId: string; 
         if (mode === 'control') t.focus();
         setState({ kind: 'attached', view: v });
       } catch (err) {
-        if (mine === attempt.current) setState({ kind: 'error', message: (err as Error).message });
+        if (mine === attempt.current) setState({ kind: 'error', message: errorMessage(err) });
       }
     },
     [deviceId, session.id, close, applySize],

@@ -9,6 +9,7 @@ import { workflowsMessages } from '../messages';
 import type { Artifact, Catalog, RunDetail } from '../types';
 import { GateFooterContext } from './gate-actions';
 import { JsonBlock, StepDetails } from './StepDetails';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -106,7 +107,7 @@ function AddArtifactDialog({ runId, open, onClose }: { runId: Id; open: boolean;
       setBody('');
       onClose();
     } catch (err) {
-      toast.error(tr('couldNotAddTheArtifact'), { description: (err as Error).message });
+      toast.error(tr('couldNotAddTheArtifact'), { description: errorMessage(err) });
     }
   };
   return (

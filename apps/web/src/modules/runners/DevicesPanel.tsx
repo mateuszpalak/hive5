@@ -13,6 +13,7 @@ import { useDeviceProviderLogins } from './ProviderLogin';
 import { ThisDeviceCard } from './ThisDevice';
 import { HostClaimCard } from './HostRunner';
 import { runnersMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t, rich } = runnersMessages;
 
@@ -108,7 +109,7 @@ export function DevicesPanel() {
               toast.success(t('devices.removed'));
               setRevoking(null);
             },
-            onError: (err) => toast.error(t('deleteFailed'), { description: (err as Error).message }),
+            onError: (err) => toast.error(t('deleteFailed'), { description: errorMessage(err) }),
           })
         }
         loading={revoke.isPending}
@@ -213,7 +214,7 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
             loading={register.isPending}
             disabled={!name.trim()}
             onClick={() =>
-              register.mutate({ name: name.trim(), os }, { onSuccess: (res) => setToken(res.token), onError: (err) => toast.error(t('register.failed'), { description: (err as Error).message }) })
+              register.mutate({ name: name.trim(), os }, { onSuccess: (res) => setToken(res.token), onError: (err) => toast.error(t('register.failed'), { description: errorMessage(err) }) })
             }
           >
             {t('add')}

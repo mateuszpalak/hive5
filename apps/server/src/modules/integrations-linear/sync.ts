@@ -3,6 +3,7 @@ import { createPluginKv } from '../../sdk.ts';
 import { applyIssue } from './apply.ts';
 import { webhookUrl } from './plugin.ts';
 import { KV_STATUS, KV_WATERMARK, type LinearDeps, type LinearSyncStatus, type Ready, type SyncResult } from './types.ts';
+import { errorMessage } from '@hive/contracts';
 
 const MAX_PAGES = 50;
 
@@ -46,7 +47,7 @@ export async function syncOnce(d: LinearDeps, orgId: Id): Promise<SyncResult> {
   try {
     await pullPages(d, r, result);
   } catch (err) {
-    result.error = (err as Error).message;
+    result.error = errorMessage(err);
     d.ctx.log.warn({ err, orgId }, 'tasks/linear: sync failed');
   }
   await writeStatus(d, orgId, { lastSyncAt: startedAt, lastError: result.error, created: result.created, updated: result.updated, skipped: result.skipped });

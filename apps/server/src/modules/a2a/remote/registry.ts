@@ -1,4 +1,4 @@
-import { createRemoteAgentBodySchema, updateRemoteAgentBodySchema, type CreateRemoteAgentBody, type Id, type JsonObject, type RemoteAgent } from '@hive/contracts';
+import { createRemoteAgentBodySchema, updateRemoteAgentBodySchema, type CreateRemoteAgentBody, type Id, type JsonObject, type RemoteAgent, errorMessage } from '@hive/contracts';
 import { badRequest, conflict, notFound, sm } from '../../../sdk.ts';
 import { cardToJson, fetchRemoteCard, normalizeCardUrl, summarizeCard } from '../card.ts';
 import * as repo from '../repo.ts';
@@ -24,7 +24,7 @@ export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'runnin
       try {
         cardUrl = normalizeCardUrl(body.cardUrl);
       } catch (err) {
-        throw badRequest((err as Error).message);
+        throw badRequest(errorMessage(err));
       }
       const auth = storeAuth(body.auth);
       let fetched;

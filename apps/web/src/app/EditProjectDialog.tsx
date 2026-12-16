@@ -1,4 +1,4 @@
-import { projectResponseSchema } from '@hive/contracts';
+import { projectResponseSchema, errorMessage } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore } from 'lucide-react';
@@ -72,7 +72,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
       setConfirmArchive(false);
       onClose();
     },
-    onError: (err) => toast.error(t('edit.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('edit.failed'), { description: errorMessage(err) }),
   });
 
   if (!project || !draft) return null;

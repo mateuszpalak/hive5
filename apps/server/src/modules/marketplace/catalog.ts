@@ -7,6 +7,7 @@ import { resolveItemFile } from '../../sdk.ts';
 import { channelTemplateProblems, readVerifiedCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import { automationFileSchema, extraWorkflowDeps, validateSkillMd, workflowFileSchema } from './formats.ts';
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, type CatalogKind } from './kinds.ts';
+import { errorMessage } from '@hive/contracts';
 
 export interface CatalogVersion {
   kind: CatalogKind;
@@ -173,7 +174,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
           if (!allowed.includes(manifest.kind)) throw new Error(`kind "${manifest.kind}" does not match the directory ${dirName}/`);
           listings.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: null });
         } catch (err) {
-          errors.push({ dir, error: (err as Error).message });
+          errors.push({ dir, error: errorMessage(err) });
         }
       }
     }
@@ -190,7 +191,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
         if (!isCodeKind(manifest.kind)) throw new Error('a code plugin must have kind app or provider');
         code.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: dir });
       } catch (err) {
-        errors.push({ dir, error: (err as Error).message });
+        errors.push({ dir, error: errorMessage(err) });
       }
     }
   }

@@ -10,6 +10,7 @@ import { useAgent, useAgentOptions, useSaveAgent } from './api';
 import { ackStep, agentSetupOf, agentSetupPatch, setupProgress, setupSteps, type SetupStepView } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
 import { formMessages } from './form.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = formMessages;
 
@@ -21,7 +22,7 @@ export function useAgentSetup(agent: AgentDetails | null | undefined) {
   const steps = agent && state ? setupSteps(agent, state, options.data, projectName) : [];
   const update = (patch: Partial<AgentSetupState>) => {
     if (!agent) return;
-    void updateSettings(agentSetupPatch(settings, agent.id, patch)).catch((err: unknown) => toast.error(tr('setup.saveListFailed'), { description: (err as Error).message }));
+    void updateSettings(agentSetupPatch(settings, agent.id, patch)).catch((err: unknown) => toast.error(tr('setup.saveListFailed'), { description: errorMessage(err) }));
   };
   return { state, steps, progress: setupProgress(steps), update };
 }
@@ -140,7 +141,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
         onSaved(step);
         onClose();
       },
-      onError: (err) => toast.error(tr('saveFailed'), { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('saveFailed'), { description: errorMessage(err) }),
     });
 
   let body: ReactNode;

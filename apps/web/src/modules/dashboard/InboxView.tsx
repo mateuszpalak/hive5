@@ -21,7 +21,7 @@ import {
   Signpost,
   Hourglass,
 } from 'lucide-react';
-import { conversationResponseSchema, inboxReadAllResponseSchema, inboxResponseSchema, riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
+import { conversationResponseSchema, inboxReadAllResponseSchema, inboxResponseSchema, riskFromRef, type InboxFilter, type InboxItem, type InboxResponse, errorMessage } from '@hive/contracts';
 import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
@@ -80,7 +80,7 @@ function useInboxState() {
     },
     onError: (err) =>
       toast.error(tr('saveFailed'), {
-        description: (err as Error).message,
+        description: errorMessage(err),
       }),
     onSettled: () => void invalidateInbox(qc, org.id),
   });
@@ -187,7 +187,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
       toast.success(r.marked ? t('inbox.markedRead', { count: r.marked }) : t('inbox.allRead'));
       void invalidateInbox(qc, org.id);
     },
-    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
   });
 
   return (
@@ -231,7 +231,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
             </div>
           ) : query.error ? (
             <ListEmpty title={t('inbox.loadFailed')} icon={<ShieldAlert className="text-danger" />} action={<Button onClick={() => void query.refetch()}>{t('retry')}</Button>}>
-              <span className="break-words">{(query.error as Error).message}</span>
+              <span className="break-words">{errorMessage(query.error)}</span>
             </ListEmpty>
           ) : (
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -431,7 +431,7 @@ export function InboxDetail({
       toast.success(action === 'reject' || action === 'decline' ? t('rejected') : t('decisionSaved'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
     },
-    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
   });
 
   const reminder = useMutation({
@@ -445,7 +445,7 @@ export function InboxDetail({
       toast.success(a.kind === 'done' ? t('reminders.done') : t('reminders.snoozed'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
     },
-    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
   });
 
   return (
@@ -590,7 +590,7 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
     return (
       <p className="flex items-start gap-2 py-4 text-sm text-danger">
         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-        <span className="break-words">{(conv.error as Error).message}</span>
+        <span className="break-words">{errorMessage(conv.error)}</span>
       </p>
     );
   const data = conv.data!;
@@ -688,7 +688,7 @@ export function ReplyComposer({
     },
     onError: (err) =>
       toast.error(t('inbox.sendFailed'), {
-        description: (err as Error).message,
+        description: errorMessage(err),
       }),
   });
 

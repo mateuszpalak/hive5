@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PlatformCommandError, commandErrorMessage, platform } from './index';
-import { runnerInstallArgsSchema } from '@hive/contracts';
+import { runnerInstallArgsSchema, errorMessage } from '@hive/contracts';
 import { PlatformVps, VPS_ERROR_CODES, VPS_INSTALL_EVENT, tailscaleStatusSchema, vpsErrorCode, vpsInstallArgsSchema, vpsInstallEventSchema, vpsProbeSchema } from './vps';
 
 const FP = 'SHA256:xshdFgDr+Ud1NdHwiwsAhbfQmP3FOC2L/7PUIuiYrec';
@@ -122,8 +122,8 @@ describe('platform.vps', () => {
     const err = await vps.installRunner('vps.example.com', 'i1', { serverUrl: 'https://hive.example.com', pairingToken: TOKEN }).catch((e: unknown) => e);
     expect(calls.at(-1)).toEqual({ cmd: 'vpsInstallRunner', args: ['vps.example.com', 'i1', { serverUrl: 'https://hive.example.com', pairingToken: TOKEN }] });
     expect(vpsErrorCode(err)).toBe('sudoPasswordRequired');
-    expect((err as Error).message).toBe(commandErrorMessage({ kind: 'Vps', code: 'sudoPasswordRequired', message: '' }));
-    expect((err as Error).message).toMatch(/sudo/);
+    expect(errorMessage(err)).toBe(commandErrorMessage({ kind: 'Vps', code: 'sudoPasswordRequired', message: '' }));
+    expect(errorMessage(err)).toMatch(/sudo/);
 
     const emit = listener as ((payload: unknown) => void) | null;
     emit?.({ type: 'step', installId: 'i1', step: 'runner' });

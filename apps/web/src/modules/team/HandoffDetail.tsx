@@ -6,6 +6,7 @@ import { formatDateParts, formatNumber, RunnerField, useSession } from '@/shell'
 import { Badge, Button, Dialog, Field, Input, ListRow, Spinner, Textarea, toast } from '@/ui';
 import { HANDOFF_STATUS, useCancelHandoff, useDecideHandoff, useHandoff, useTeamSettings } from './api';
 import { teamMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 export const when = (iso: string | null | undefined) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : '–');
 
@@ -81,7 +82,7 @@ export function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () =
           close();
           if (decision === 'accept' && handoff.runId) router.history.push(`/agents/runs/${handoff.runId}`);
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
   return (
@@ -103,7 +104,7 @@ export function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () =
           <Button
             variant="ghost"
             loading={cancel.isPending}
-            onClick={() => cancel.mutate(id, { onSuccess: close, onError: (err) => toast.error(t('detail.failed'), { description: (err as Error).message }) })}
+            onClick={() => cancel.mutate(id, { onSuccess: close, onError: (err) => toast.error(t('detail.failed'), { description: errorMessage(err) }) })}
           >
             {h.status === 'running' ? t('detail.stop') : t('detail.cancel')}
           </Button>

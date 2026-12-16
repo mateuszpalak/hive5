@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isTauri, normalizeServerUrl, parseJoinUrl, parseSetupUrl, platform } from './index';
+import { errorMessage } from '@hive/contracts';
 
 describe('platform adapter (browser)', () => {
   it('detects the browser and uses same-origin URLs', () => {
@@ -75,7 +76,7 @@ describe('platform.core', () => {
     expect(err).toBeInstanceOf(PlatformCommandError);
     expect((err as InstanceType<typeof PlatformCommandError>).kind).toBe('Core');
     expect((err as InstanceType<typeof PlatformCommandError>).reason).toBe('session_not_found');
-    expect((err as Error).message).toBe('Nie ma takiej sesji');
+    expect(errorMessage(err)).toBe('Nie ma takiej sesji');
 
     const timeout = await core.attach('s', 'control').catch((e: unknown) => e);
     expect(calls.at(-1)).toEqual({ cmd: 'coreSessionAttach', args: ['s', 'control', false] });
@@ -84,7 +85,7 @@ describe('platform.core', () => {
 
     const framework = await core.detach('a').catch((e: unknown) => e);
     expect(framework).not.toBeInstanceOf(PlatformCommandError);
-    expect((framework as Error).message).toBe('invalid args `attachmentId`');
+    expect(errorMessage(framework)).toBe('invalid args `attachmentId`');
 
     await expect(core.info()).rejects.toThrow('coreInfo');
     expect(runnerStateLabel('revoked').tone).toBe('danger');
@@ -214,7 +215,7 @@ describe('platform.localServer (PLQ-526)', () => {
     }
     const io = await server.start().catch((e: unknown) => e);
     expect((io as InstanceType<typeof PlatformCommandError>).kind).toBe('Io');
-    expect((io as Error).message).toBe('pull access denied');
+    expect(errorMessage(io)).toBe('pull access denied');
   });
 
   it('accepts a null setup token (server already set up)', async () => {

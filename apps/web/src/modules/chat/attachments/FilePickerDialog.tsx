@@ -10,6 +10,7 @@ import { FileIcon } from './FileIcon';
 import { formatBytes, isPreviewableImage } from './files';
 import { chatAttachmentMessages } from './messages';
 import { useAttachmentSrc } from './useAttachmentSrc';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatAttachmentMessages;
 
@@ -46,7 +47,7 @@ export function FilePickerDialog({ open, onClose, onPick }: { open: boolean; onC
       onPick(file);
       onClose();
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') toast.error(tr('picker.failed', { name: item.attachment.name }), { description: (err as Error).message });
+      if (!(err instanceof Error && err.name === 'AbortError')) toast.error(tr('picker.failed', { name: item.attachment.name }), { description: errorMessage(err) });
     } finally {
       setBusy(null);
     }
@@ -68,7 +69,7 @@ export function FilePickerDialog({ open, onClose, onPick }: { open: boolean; onC
             size="sm"
             icon={<Paperclip />}
             title={tr('picker.loadFailed')}
-            description={(list.error as Error).message}
+            description={errorMessage(list.error)}
             action={
               <Button size="sm" onClick={() => void list.refetch()}>
                 {tr('picker.retry')}

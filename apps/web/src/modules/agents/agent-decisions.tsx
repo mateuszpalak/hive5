@@ -13,6 +13,7 @@ import {
   type AgentDecisionOption,
   type AgentDecisionStatus,
   type Id,
+  errorMessage,
 } from '@hive/contracts';
 import { api, ApiError, lazyRecord, useServerCapability, useWsEvent, type DecisionSlotProps, type WorkflowRunDecisionsSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
@@ -88,7 +89,7 @@ function useDecisionActions(onDone?: () => void) {
         return;
       }
     }
-    toast.error(title, { description: (err as Error).message });
+    toast.error(title, { description: errorMessage(err) });
   };
   const keep = useMutation({
     mutationFn: (d: AgentDecision) => api.post(`/api/agents/decisions/${d.id}/confirm`, {}, confirmDecisionResponseSchema),

@@ -3,6 +3,7 @@ import postgres from 'postgres';
 import { SERVER_SRC, loadDotEnv } from '../src/core/config.ts';
 import { createDb, databaseName, withDatabase } from '../src/core/db.ts';
 import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
+import { errorMessage } from '@hive/contracts';
 
 export function testServerUrl(): string {
   loadDotEnv();
@@ -70,7 +71,7 @@ export async function createTestDatabase(templateUrl: string | null, opts: { emp
         else await admin.unsafe(`CREATE DATABASE "${name}" TEMPLATE "${databaseName(templateUrl)}"`);
         break;
       } catch (err) {
-        if (attempt >= 20 || !/being accessed by other users/.test((err as Error).message)) throw err;
+        if (attempt >= 20 || !/being accessed by other users/.test(errorMessage(err))) throw err;
         await new Promise((r) => setTimeout(r, 100 + Math.random() * 200));
       }
     }

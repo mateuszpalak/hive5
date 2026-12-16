@@ -9,6 +9,7 @@ import { isDirect, type NameLookup } from '../format';
 import { useChannelSummary } from '../hooks';
 import type { ChatMessage } from '../types';
 import { chatComponentMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatComponentMessages;
 
@@ -52,7 +53,7 @@ export function GuestNote({ m, lookup }: { m: ChatMessage; lookup: NameLookup })
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       void navigate({ to: '/chat/$channelId', params: { channelId: c.id } });
     },
-    onError: (err) => toast.error(tr('guest.createFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('guest.createFailed'), { description: errorMessage(err) }),
   });
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">

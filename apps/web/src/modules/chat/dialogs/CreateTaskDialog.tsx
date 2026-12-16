@@ -11,6 +11,7 @@ import type { ChannelSummary, ChatMessage } from '../types';
 import { defaultTaskBoard, defaultTaskProject } from './task-board';
 import { TranscriptPreview } from './TranscriptPreview';
 import { chatDialogMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatDialogMessages;
 
@@ -96,7 +97,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
       });
       onClose();
     },
-    onError: (err) => toast.error(tr('task.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('task.failed'), { description: errorMessage(err) }),
   });
 
   const agents = options.data?.agents ?? [];

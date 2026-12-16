@@ -4,6 +4,7 @@ import { usePollIntegrationNow, useSetPolling } from './api';
 import { DELIVERY_LABEL, POLL_INTERVALS, describeIntervalSeconds, describePoller, deliveryTone, timeAgo } from './logic';
 import type { IntegrationDelivery, IntegrationSummary } from './types';
 import { automationsMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = automationsMessages;
 
@@ -30,7 +31,7 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
       { slug: i.slug, enabled, intervalSeconds },
       {
         onSuccess: () => toast.success(enabled ? t('pollingOn', { name: i.name, interval: describeIntervalSeconds(intervalSeconds) }) : t('pollingTurnedOff', { name: i.name })),
-        onError: (err) => toast.error(t('couldNotChangePolling'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('couldNotChangePolling'), { description: errorMessage(err) }),
       },
     );
   return (
@@ -89,7 +90,7 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
                         if (error) toast.error(t('pollingFailed'), { description: error });
                         else toast.success(fired ? t('newEvents', { fired }) : t('noNewEvents'));
                       },
-                      onError: (err) => toast.error(t('pollingFailed'), { description: (err as Error).message }),
+                      onError: (err) => toast.error(t('pollingFailed'), { description: errorMessage(err) }),
                     })
                   }
                 >

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Hash, ListChecks, Package } from 'lucide-react';
-import { actionProposalRef, actionProposalResponseSchema, type ActionProposal, type Id, type ProposedAction } from '@hive/contracts';
+import { actionProposalRef, actionProposalResponseSchema, type ActionProposal, type Id, type ProposedAction, errorMessage } from '@hive/contracts';
 import { api, defineMessages, useSession, type ChatMessageSlotProps } from '@/shell';
 import { Badge, Button, toast } from '@/ui';
 import { ORG_SETUP_KEY } from './GuideSetupCard';
@@ -88,7 +88,7 @@ function ActionProposalCard({ id }: { id: Id }) {
       void qc.invalidateQueries({ queryKey: ORG_SETUP_KEY });
       if (p.status === 'failed') toast.error(t('actionFailed'), { description: p.result?.error ?? undefined });
     },
-    onError: (err) => toast.error(t('actionFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('actionFailed'), { description: errorMessage(err) }),
   });
   if (!q.data) return null;
   const p = q.data;

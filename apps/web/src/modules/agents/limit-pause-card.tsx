@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CircleCheck, CircleSlash, Forward, Play, Timer, X } from 'lucide-react';
-import { LIMIT_PAUSE_PERCENT, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
+import { LIMIT_PAUSE_PERCENT, type Id, type LimitPause, type LimitPauseAction, errorMessage } from '@hive/contracts';
 import { HandoffDialog, lazyRecord, useSession } from '@/shell';
 import { AgentStateCard, Badge, Button, formatRenewsAt, formatRenewsIn, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -99,7 +99,7 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
           toast.success(restart && action === 'continue' ? t('restart.continued') : restart && action === 'cancel' ? t('restart.cancelled') : PAUSE_DONE[action]);
           onDecided?.();
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
   const scheduled = pause.status === 'scheduled';

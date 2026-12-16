@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, BookOpenCheck, FileText, History, Pencil, Save } from 'lucide-react';
-import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id } from '@hive/contracts';
+import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id, errorMessage } from '@hive/contracts';
 import { ApiError, useWsTopic } from '@/shell';
 import { Badge, Button, buttonClass, ConfirmDialog, EmptyState, Markdown, shortcutTooltip, Spinner, cn, toast } from '@/ui';
 import { canvasApi, useActorName, useCanvas, useStoreCanvas } from './api';
@@ -206,7 +206,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
         const details = err.details as CanvasConflictDetails;
         store(details.current);
         setConflict(details.current);
-      } else toast.error(t('saveFailed'), { description: (err as Error).message });
+      } else toast.error(t('saveFailed'), { description: errorMessage(err) });
     } finally {
       setSaving(false);
     }
