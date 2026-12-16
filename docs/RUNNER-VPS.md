@@ -298,8 +298,9 @@ the binary this way; nothing else publishes it.
 
 `https://hive5.run` is the Cloudflare Worker `hive5-landing` (`apps/landing`, `wrangler.toml`).
 `runner.sh` itself is a static file of that site (`apps/landing/public/runner.sh`, published by
-`npm run landing:deploy`); `/download/*` is served from the R2 bucket `hive5-downloads`
-(`apps/landing/src/downloads.ts`). `runner.sh` reads:
+`npm run landing:deploy`); `/download/*` redirects to GitHub Releases of `mateuszpalak/hive5`
+(`apps/landing/src/downloads.ts`, D126): the files of a release are assets of the release
+`core-v<release>`, `LATEST` is the asset of the pointer release `core-latest`. `runner.sh` reads:
 
 | URL | content |
 |---|---|
@@ -357,7 +358,8 @@ sg docker -c 'packaging/core/release.sh'
 # 2. optional: the installer end to end against a throwaway server (never a real one),
 #    see apps/landing/README.md
 HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh ~/plq/hive-dist/core
-# 3. publish: both binaries and SHA256SUMS, then core/LATEST last
+# 3. publish (gh auth login first): both binaries and SHA256SUMS to the GitHub release
+#    core-v<release>, then core/LATEST (release core-latest) last
 sg docker -c 'packaging/core/release.sh --upload-only'
 # 4. when runner.sh (or anything else in apps/landing) changed since the last deploy
 npm run landing:deploy

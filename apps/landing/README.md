@@ -8,9 +8,9 @@ A static product page (PL/EN) with download buttons (Linux: the one-line install
 - Language (PLQ-509): one URL per language, `/` (English, also `x-default`) and `/pl/` (Polish), both plain HTML for crawlers. The URL decides the language (D49): no redirect by browser language and no stored choice; the PL/EN switch is a pair of plain links. Only explicit old links forward: `?lang=pl` / `#pl` on `/` go to `/pl/`, `?lang=en` / `#en` on `/pl/` go to `/`.
 - SEO (PLQ-509): per language `<title>`, meta description, `canonical` and `hreflang` alternates (the `SEO` table and `page()` in `build.ts`), JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`), `public/robots.txt`, `public/sitemap.xml` (add a new page there with its alternates), `public/site.webmanifest`; `favicon.ico`, `apple-touch-icon.png` and `icon-{192,512}.png` are copied from the desktop app icons (`apps/desktop/src-tauri/icons`) at build time.
 - `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` and `/download/*` (`run_worker_first`). For `/video/*` it answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
-- `src/downloads.ts`: `/download/<key>` from the R2 bucket `hive5-downloads` (binding `DOWNLOADS`), see "Downloads" below.
+- `src/downloads.ts`: `/download/<key>` redirects to a GitHub Releases asset of `mateuszpalak/hive5` (D126), see "Downloads" below.
 - `public/install.sh`: the desktop installer, served at `https://hive5.run/install.sh` as `text/plain` (`public/_headers`).
-- `public/runner.sh`: the headless runner installer for Linux servers (PLQ-506, `docs/RUNNER-VPS.md`), served at `https://hive5.run/runner.sh`; it downloads `core/…` from the bucket (below).
+- `public/runner.sh`: the headless runner installer for Linux servers (PLQ-506, `docs/RUNNER-VPS.md`), served at `https://hive5.run/runner.sh`; it downloads `core/…` from `/download/` (below).
 - `public/server.sh`: the server installer for a Linux VPS with Docker (PLQ-525, `docs/SELF-HOSTING.md`), served at `https://hive5.run/server.sh`; it downloads `compose.yml` (below) from the same origin, writes `.env` and starts the stack. `src/installers.test.ts` checks the contract it shares with `compose.yml`.
 - `public/compose.yml`: the self-hosted server stack (PLQ-524, `docs/SELF-HOSTING.md`), served at `https://hive5.run/compose.yml`. It is a copy of `deploy/compose.yml`: edit that file and copy it here; `src/compose.test.ts` fails when the two differ.
 - Design (D73): the page follows the app's design language (`apps/web/src/styles.css`, D68-D71), dark only (D47). The `:root` block of `src/page.html` mirrors the app's dark tokens as plain CSS variables (copied values, the app CSS is not imported): planes and surfaces, text levels (`--fg`, `--muted`, `--subtle`), hairlines mixed from the text colour, the honey accent and the felt primary button, radii, control heights (24 / 28 / 32, 40 / 40 / 48 on touch), durations and curves. A change of the app's dark palette is copied here by hand. Buttons, pills (nav, language switch), chips, quiet cards and grouped lists look like their app counterparts; resting surfaces are flat, only the app window and the hero download panel float. All text meets WCAG AA on the pixels behind it, including over the hero poster and every frame of the loop (the hero copy has a soft scrim, the downloads sit in a panel, the trust line is pills).
@@ -68,31 +68,29 @@ package and its `.sha256` into a temporary directory, runs `sha256sum -c`, then 
 stops with a hint to run `sudo pacman -Syu` first). Any other distribution gets a clear message and exit code 1.
 `HIVE5_BASE_URL` points it at another server (tests).
 
-Bucket layout (`hive5-downloads`, served at `https://hive5.run/download/<key>` by `src/downloads.ts`):
+The files live in GitHub Releases of `mateuszpalak/hive5` (D126); `https://hive5.run/download/<key>` (`src/downloads.ts`) maps a key to a release asset. A file answers `302` to `https://github.com/mateuszpalak/hive5/releases/download/<tag>/<name>` (the installers' `curl -L` follows it, https only); `LATEST` is read from a pointer release by the Worker and answered as `200 text/plain` (cached 60 s), so clients need no GitHub API. No release of these is marked Latest: that one is the desktop app's (`latest.json`).
 
-| key | content type | cache |
-|---|---|---|
-| `arch/LATEST` | `text/plain` | `public, max-age=60` |
-| `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst` | `application/zstd` | `public, max-age=31536000, immutable` |
-| `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst.sha256` | `text/plain` | `public, max-age=31536000, immutable` |
+| key | GitHub release (tag) / asset |
+|---|---|
+| `arch/LATEST` | `arch-latest` / `LATEST` |
+| `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst` | `arch-hive5-<ver>-<rel>-x86_64` / the same name |
+| `arch/hive5-<ver>-<rel>-x86_64.pkg.tar.zst.sha256` | `arch-hive5-<ver>-<rel>-x86_64` / the same name |
 
 Headless runner binaries (PLQ-506, written by `packaging/core/release.sh`, installed by
 `public/runner.sh`):
 
-| key | content type | cache |
-|---|---|---|
-| `core/LATEST` | `text/plain` | `public, max-age=60` |
-| `core/<release>/hive5-core-x86_64-unknown-linux-musl` | `application/octet-stream` | `public, max-age=31536000, immutable` |
-| `core/<release>/hive5-core-aarch64-unknown-linux-musl` | `application/octet-stream` | `public, max-age=31536000, immutable` |
-| `core/<release>/SHA256SUMS` | `text/plain` | `public, max-age=31536000, immutable` |
+| key | GitHub release (tag) / asset |
+|---|---|
+| `core/LATEST` | `core-latest` / `LATEST` |
+| `core/<release>/hive5-core-x86_64-unknown-linux-musl` | `core-v<release>` / the same name |
+| `core/<release>/hive5-core-aarch64-unknown-linux-musl` | `core-v<release>` / the same name |
+| `core/<release>/SHA256SUMS` | `core-v<release>` / the same name |
 
 `<release>` is `<crate version>-g<commit>` (e.g. `0.1.0-g1a2b3c4d5e`); the binaries are static (musl)
 and run on any Linux distribution. `runner.sh` validates the name, downloads the binary for the
 machine's architecture and checks it against `SHA256SUMS` before installing anything.
 
-The Worker answers GET and HEAD with one byte range (206 / 416), ETag and Last-Modified (304 on
-`If-None-Match` / `If-Modified-Since`), 404 for a missing key and for anything that is not
-`<dir>/<file>` with plain characters (no listing, no `..`, no percent-encoding). A released package
+The Worker answers GET and HEAD; byte ranges and validators come from GitHub after the redirect. It answers 404 for a key that maps to no release asset and for anything that is not `<dir>/<file>` with plain characters (no listing, no `..`, no percent-encoding), and 502 when the pointer release cannot be read or holds no plain name. A released package
 is immutable: a new build gets a new `pkgver` or `pkgrel` (`packaging/arch/PKGBUILD`); only `LATEST`
 moves.
 
@@ -104,16 +102,13 @@ package asks for the server address on first run), runs `packaging/arch/build.sh
 writes the package to `~/plq/hive-dist/` (`HIVE5_DIST`). It then checks that `strings` on both
 binaries and the embedded web build (`apps/web/dist`, stored compressed in `hive-desktop`) show no
 `/home/`, user name, host name or `ts.net`. With `--upload` (or `--upload-only`, which runs the same
-binary check) it puts the package and its `.sha256` into R2 and moves `arch/LATEST` last; a package
+binary check) it uploads the package and its `.sha256` to the GitHub release `arch-<package name>` and moves `arch/LATEST` (the `arch-latest` release) last; a package
 name already published with a different checksum is refused (bump `pkgrel`).
 
-One-time setup and every release (needs a logged-in Wrangler, `npx wrangler login`, or
-`CLOUDFLARE_API_TOKEN` with Workers and R2 edit rights; Docker; on a host where your user is not in
-the `docker` group wrap the release in `sg docker -c '...'`):
+Every release needs a logged-in GitHub CLI (`gh auth login`, or `GH_TOKEN` with `contents: write` on the repository) and Docker; on a host where your user is not in the `docker` group wrap the release in `sg docker -c '...'`. Deploying the Worker needs a logged-in Wrangler:
 
 ```bash
-# once: the bucket and the Worker with the DOWNLOADS binding and /download/* route
-cd apps/landing && npx wrangler r2 bucket create hive5-downloads && cd ../..
+# once, and after a change in apps/landing: the Worker with the /download/* route
 npm run landing:deploy
 
 # every release (bump pkgrel in packaging/arch/PKGBUILD or the app version first)
@@ -131,7 +126,7 @@ curl -fsSL https://hive5.run/install.sh | head -n 3
 
 ```bash
 packaging/core/release.sh             # build x86_64 + aarch64 in one docker container (rust:1-alpine, cross-compiled, no emulation), check, into ~/plq/hive-dist/core/<release>/
-packaging/core/release.sh --upload    # the same, then R2 core/<release>/… and core/LATEST last (needs a clean checkout of a commit on origin/main)
+packaging/core/release.sh --upload    # the same, then the GitHub release core-v<release> and core/LATEST last (needs a clean checkout of a commit on origin/main)
 packaging/core/release.sh --upload-only
 curl -fsSL https://hive5.run/download/core/LATEST
 ```
@@ -146,20 +141,18 @@ tampered download). On a Linux host whose firewall drops container -> host traff
 throwaway server in a container on a docker network and pass it with
 `HIVE5_TEST_DOCKER_NETWORK=<net> HIVE5_TEST_SERVER_IN_DOCKER=http://<server container>:<port>`.
 
-Manual upload (what `--upload-only` runs, from `apps/landing`, for `F=hive5-<ver>-<rel>-x86_64.pkg.tar.zst`):
+Manual upload (what `--upload-only` runs, for `F=hive5-<ver>-<rel>-x86_64.pkg.tar.zst`):
 
 ```bash
 D=~/plq/hive-dist
-npx wrangler r2 object put "hive5-downloads/arch/$F" --remote --file "$D/$F" --content-type application/zstd --cache-control 'public, max-age=31536000, immutable'
-npx wrangler r2 object put "hive5-downloads/arch/$F.sha256" --remote --file "$D/$F.sha256" --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=31536000, immutable'
+T=arch-${F%.pkg.tar.zst}
+gh release create "$T" --repo mateuszpalak/hive5 --target main --latest=false --title "Hive5 for Arch Linux: $F" --notes "Arch Linux package of the Hive5 desktop app."
+gh release upload "$T" --repo mateuszpalak/hive5 --clobber "$D/$F" "$D/$F.sha256"
 printf '%s\n' "$F" > "$D/LATEST"
-npx wrangler r2 object put hive5-downloads/arch/LATEST --remote --file "$D/LATEST" --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=60'
+gh release upload arch-latest --repo mateuszpalak/hive5 --clobber "$D/LATEST"
 ```
 
-Local test of the Worker without a Cloudflare account: `npm run landing:build`, then in
-`apps/landing` put the files with `npx wrangler r2 object put hive5-downloads/arch/<file> --local
---file ...` and run `npx wrangler dev --local`; `HIVE5_BASE_URL=http://127.0.0.1:8787 sh
-public/install.sh` (on Arch) installs from it.
+Local test of the Worker: `npm run landing:build`, then `npx wrangler dev` in `apps/landing`; it redirects to the real GitHub releases. To install from local files instead, serve a directory with `download/arch/…` over http and point `HIVE5_BASE_URL` at it (as `packaging/core/test-runner-sh.sh` does for `core/`).
 
 ## Deployment
 
