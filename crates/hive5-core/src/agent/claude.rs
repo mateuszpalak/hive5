@@ -265,10 +265,14 @@ impl Actor<Claude> {
 
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(args);
-        let binds = exchange_binds(&self.drv.permission_socket, &dir).into_iter().chain(config_binds(&spec, &env)).collect();
+        let daemon_binds = exchange_binds(&self.drv.permission_socket, &dir);
+        let binds = config_binds(&spec, &env);
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
         helpers.keychain = true;
-        Ok(Launch { argv, read_only: vec![dir.clone()], binds, helpers, plan, env, cwd, dir })
+        if spec.claude_config_dir.is_none() {
+            helpers.file_binds = env.get("HOME").map(|h| PathBuf::from(h).join(".claude.json")).into_iter().collect();
+        }
+        Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds, binds, helpers, plan, env, cwd, dir })
     }
 
     fn write_mcp_config(&self, spec: &AgentSessionSpec, plan: &Plan, dir: &Path) -> RpcResult<PathBuf> {

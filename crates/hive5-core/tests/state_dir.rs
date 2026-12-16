@@ -84,3 +84,84 @@ async fn a_persisted_session_whose_cwd_holds_the_state_dir_cannot_relaunch() {
     assert_eq!(started, 1, "the session does not relaunch in a folder holding the state dir: {sent:?}");
     assert!(d.log().contains("isolation of a persisted session is not available any more"), "{}", d.log());
 }
+
+async fn respawn_after_swap(target: impl Fn(&TestDaemon) -> std::path::PathBuf) {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let pkg = d.workspace.join("proj").join("pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    let r =
+        c.call("session.start", json!({"kind": "agent", "cwd": pkg, "agent": {"prompt": "a", "permissionMode": "full", "idleTimeoutSec": 1}})).await.unwrap();
+    let sid = r["session"]["id"].as_str().unwrap().to_string();
+    wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    wait_event(&mut c, T, |e| is(e, "session.status", &sid) && e["data"]["lifecycle"] == "suspended").await;
+    let started = d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count();
+    std::fs::remove_dir(&pkg).unwrap();
+    std::os::unix::fs::symlink(target(&d), &pkg).unwrap();
+    let sent = c.call("session.send", json!({"sessionId": sid, "text": "b"})).await;
+    if sent.is_ok() {
+        let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+        assert_eq!(fin["data"]["status"], "failed", "{fin}");
+        assert!(fin["data"]["error"].as_str().unwrap_or("").contains("pkg"), "{fin}");
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), started, "no agent process started in the swapped folder");
+}
+
+#[tokio::test]
+async fn a_cwd_swapped_for_a_link_to_the_state_dir_is_not_respawned() {
+    respawn_after_swap(|d| d.state.clone()).await;
+}
+
+#[tokio::test]
+async fn a_cwd_swapped_for_a_link_outside_is_not_respawned() {
+    respawn_after_swap(|d| {
+        let outside = d.dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        outside
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_config_dir_swapped_for_a_link_to_the_state_dir_is_not_respawned() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let config = d.workspace.join("claude-config");
+    std::fs::create_dir_all(&config).unwrap();
+    let r = c
+        .call(
+            "session.start",
+            json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "a", "permissionMode": "full", "idleTimeoutSec": 1, "claudeConfigDir": config}}),
+        )
+        .await
+        .unwrap();
+    let sid = r["session"]["id"].as_str().unwrap().to_string();
+    wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    wait_event(&mut c, T, |e| is(e, "session.status", &sid) && e["data"]["lifecycle"] == "suspended").await;
+    let started = d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count();
+    std::fs::remove_dir(&config).unwrap();
+    std::os::unix::fs::symlink(&d.state, &config).unwrap();
+    if c.call("session.send", json!({"sessionId": sid, "text": "b"})).await.is_ok() {
+        let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+        assert_eq!(fin["data"]["status"], "failed", "{fin}");
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), started, "no agent process started with the swapped config folder");
+}
+
+#[tokio::test]
+async fn a_config_dir_inside_the_state_dir_is_refused_at_start() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    let config = d.state.join("scratch").join("a1").join("cfg");
+    std::fs::create_dir_all(&config).unwrap();
+    for agent in [json!({"prompt": "a", "claudeConfigDir": config}), json!({"prompt": "a", "provider": "codex", "codexHome": config})] {
+        let e = rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": agent})).await);
+        assert_eq!(e.reason, ErrorReason::ConfigDirForbidden, "{e:?}");
+        assert!(e.message.contains("inside the Hive5 Core state directory"), "{}", e.message);
+    }
+    assert_eq!(d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count(), 0);
+}

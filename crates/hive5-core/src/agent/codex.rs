@@ -131,7 +131,7 @@ impl Driver for Codex {
             binds.push(PathBuf::from(home).join(".codex"));
         }
         let helpers = a.d.sandbox_helpers(&a.s.id, PROFILE);
-        Ok(Launch { argv, read_only: vec![dir.clone()], binds, helpers, plan, env, cwd, dir })
+        Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds: Vec::new(), binds, helpers, plan, env, cwd, dir })
     }
 
     fn not_found() -> RpcError {

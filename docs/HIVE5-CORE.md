@@ -675,7 +675,42 @@ the exact folders the daemon gives sessions on purpose, and anything below them:
 privacy, D11). A runner job whose folder comes from a Claude Code transcript
 (`cwdSource: claude_session`) gets no exception at all: any folder inside the state directory is
 `run.rejected {invalid_job}`. In short, a path that is, holds or lies inside the state directory
-never reaches a session.
+never reaches a session. The `cwd` and the extra paths are checked again before every agent
+process start (a respawn after an idle suspend or a restart included): if one no longer resolves
+to the same canonical folder (say it was swapped for a symlink) or fails a check above, the turn
+fails and no process starts (PLQ-753). Writable paths are also confined again against the current
+`workspaceRoots`, and the config folders the agent gets bound (`claudeConfigDir` / `codexHome`,
+stored canonical at start also without a dropped uid and refused at start when it lies anywhere
+inside the state directory, scratch folders included, or the default `~/.claude`,
+`~/.claude.json`, `~/.config/claude`, `~/.codex`) must not lie in or resolve into the state
+directory, and an explicit one must still resolve to the stored folder. The one exception is the
+default config entries in a dropped uid's own home (`<state>/homes/<uid>`): they must still be
+the exact path (no link anywhere on it). Under a bubblewrap that has `--bind-fd` (probed with `bwrap --help`;
+0.11.1 has it) the daemon opens every bound folder right after these checks with an `O_PATH`,
+`O_NOFOLLOW` walk from `/`, checks the opened handle, and binds the handle (`--bind-fd` /
+`--ro-bind-fd`, which bubblewrap closes after mounting), so a folder swapped between the check
+and the mount is never what the sandbox gets; an older bubblewrap binds by path. The list of
+mounts is computed once per spawn and drives both the pinning and the command line, so a folder
+that appears after it is never bound, and a session folder (cwd, readable, writable, checked
+config folder) without an open handle fails the spawn instead of falling back to a path bind. Only
+the handles that the bubblewrap command line names are passed to the child; any other is closed
+before the spawn, so no open folder handle reaches the sandbox. Every other descriptor the daemon
+creates is close-on-exec (the launcher's readiness pipe included). A folder that is both readable and
+writable is bound once, writable. The session's exchange folder (`srun/<id>`, read-only), its
+`hooks/` folder and the session's own approval socket file are the only binds the daemon makes by
+path without these checks (daemon-owned folders the agent cannot write: the state dir, or a
+private short-socket folder, PLQ-754); every config bind is
+checked, pinned and required like the other session folders, and under bind-fd pinning one that
+is missing at the check is left out. Without pinning (Seatbelt, an older bubblewrap, no sandbox) a
+missing default entry (`~/.claude`, `~/.claude.json`, `~/.codex` …) stays in the list so the CLI
+can create it, once its parent-resolved spelling is checked to lie outside the state directory; a
+dangling link is left out.
+With a dropped uid every readable and writable path and config folder must be reachable by that
+uid (search permission on each parent folder and read, or read and write, permission on the
+folder, judged by owner, primary group and mode bits), since the daemon opens them as root. A
+path or parent folder that carries a POSIX access ACL (`system.posix_acl_access`) is refused for
+a dropped uid, since the mode bits alone do not decide access there.
+Seatbelt checks the resolved path in the kernel. Terminals start their process once, at `session.start`.
 
 ### 9.2 Environment (never inherit server secrets)
 
@@ -1297,7 +1332,7 @@ the uid before `sandbox-exec` runs; rlimits apply as before (no cgroups on macOS
 | processes | `process-exec`, `process-fork`; `signal` and `process-info*` only for processes of the same sandbox; `sysctl-read`, POSIX semaphores and shared memory, `pseudo-tty`, ioctl on the terminal devices |
 | reads | everything is readable (`/System`, `/usr`, `/Library`, `/opt/homebrew`, `/Applications` …: the macOS counterpart of bwrap's read-only system binds), **except file contents and directory listings below** `/Users` (every home and `/Users/Shared`), `/Volumes` (external and network volumes), the session's `HOME` and the daemon's state dir (other sessions' `session.json`). Inside those, the session's own paths below stay readable. File metadata (`stat`) stays allowed so that paths resolve; names and sizes are not secret here, contents are |
 | read-only inside them | the program's directory and its resolved target's directory (e.g. `~/.local/bin`, `~/.local/share/claude/versions`), the hive5-core binary's directory |
-| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, the session's permission socket (the socket itself: its dir may be the shared short-socket dir with other sessions' sockets), `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`), `/private/tmp` and the per-user temp dir behind `TMPDIR` (`/private/var/folders/…/`, whose `T` and `C` hold the temp and cache dirs). A file entry such as `~/.claude.json` also covers names that start with it (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling. Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
+| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, the session's permission socket (the socket itself: its dir may be the shared short-socket dir with other sessions' sockets), `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`), `/private/tmp` and the per-user temp dir behind `TMPDIR` (`/private/var/folders/…/`, whose `T` and `C` hold the temp and cache dirs). A file entry such as `~/.claude.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the default `~/.claude.json` (marked by the driver while it is missing); every other entry, a missing default folder such as `~/.codex` included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
 | unix sockets | connect / bind only inside the read-write paths (permission relay, egress socket) |
 | network `direct` | `network*` (the host network as it is, unchanged default) |
 | network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge) and, PLQ-560, to `localhost:<port>` of each MCP origin on `NO_PROXY` (Hive5's tools on `127.0.0.1`; other MCP origins go through the proxy). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed), MCP ports included |
