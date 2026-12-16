@@ -4,7 +4,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProjectRepo } from '@hive/contracts';
-import { createKeyedLock } from '../../../sdk.ts';
+import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS } from '../../../sdk.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -41,11 +41,11 @@ function authEnv(src: RepoSource, token: string | null | undefined): Record<stri
   return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}` };
 }
 
-const baseEnv = (extra: Record<string, string> = {}) => ({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', ...extra });
+const baseEnv = (extra: Record<string, string> = {}) => gitEnv({ GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', ...extra });
 
 async function git(args: string[], cwd: string, env: Record<string, string> = {}, timeout = 5 * 60_000): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('git', args, { cwd, env: baseEnv(env), timeout, maxBuffer: 256 * 1024 * 1024 });
+    const { stdout } = await execFileAsync('git', [...HARDENED_GIT_ARGS, ...args], { cwd, env: baseEnv(env), timeout, maxBuffer: 256 * 1024 * 1024 });
     return stdout;
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
@@ -166,7 +166,7 @@ export class CodeMirror {
 
   async *readBlobs(dir: string, shas: string[]): AsyncGenerator<{ sha: string; data: Buffer }> {
     if (shas.length === 0) return;
-    const proc = spawn('git', ['cat-file', '--batch'], { cwd: dir, env: baseEnv(), stdio: ['pipe', 'pipe', 'ignore'] });
+    const proc = spawn('git', [...HARDENED_GIT_ARGS, 'cat-file', '--batch'], { cwd: dir, env: baseEnv(), stdio: ['pipe', 'pipe', 'ignore'] });
     const exited = new Promise<void>((resolve) => proc.once('close', () => resolve()));
     proc.stdin.on('error', () => {});
     proc.stdin.end(shas.join('\n') + '\n');
@@ -198,7 +198,13 @@ export class CodeMirror {
 
   async readFile(dir: string, commit: string, path: string): Promise<Buffer | null> {
     try {
-      const { stdout } = await execFileAsync('git', ['cat-file', 'blob', `${commit}:${path}`], { cwd: dir, env: baseEnv(), encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+      const { stdout } = await execFileAsync('git', [...HARDENED_GIT_ARGS, 'cat-file', 'blob', `${commit}:${path}`], {
+        cwd: dir,
+        env: baseEnv(),
+        encoding: 'buffer',
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 60_000,
+      });
       return stdout;
     } catch {
       return null;

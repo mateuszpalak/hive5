@@ -4,7 +4,8 @@ import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promis
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
-import { createKeyedLock } from '../../sdk.ts';
+import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS } from '../../sdk.ts';
+import { GITHUB_CREDENTIAL_HELPER, UnsafeGitConfigError, unsafeRepoConfigKeys } from './git-config-guard.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,13 +20,29 @@ export interface WorkspaceInfo {
 
 export type GitRunner = (args: string[], cwd: string, env?: Record<string, string>) => Promise<string>;
 
+const GIT_TIMEOUT_MS = 5 * 60_000;
+const GIT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+const CONFIG_LIST_TIMEOUT_MS = 30_000;
+
+async function repoConfigList(cwd: string): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync('git', [...HARDENED_GIT_ARGS, 'config', '--list', '--null', '--show-scope'], {
+      cwd,
+      env: gitEnv(),
+      timeout: CONFIG_LIST_TIMEOUT_MS,
+      maxBuffer: GIT_MAX_OUTPUT_BYTES,
+    });
+    return stdout;
+  } catch {
+    return null;
+  }
+}
+
 export const defaultGit: GitRunner = async (args, cwd, env = {}) => {
-  const { stdout } = await execFileAsync('git', args, {
-    cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', ...env },
-    timeout: 5 * 60_000,
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const config = await repoConfigList(cwd);
+  const unsafe = config === null ? [] : unsafeRepoConfigKeys(config);
+  if (unsafe.length) throw new UnsafeGitConfigError(unsafe);
+  const { stdout } = await execFileAsync('git', [...HARDENED_GIT_ARGS, ...args], { cwd, env: gitEnv(env), timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_OUTPUT_BYTES });
   return stdout.trim();
 };
 
@@ -42,7 +59,7 @@ export function githubAuthEnv(token: string | null | undefined): Record<string, 
   return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}` };
 }
 
-export const GITHUB_CREDENTIAL_HELPER = '!f() { test "$1" = get && test -n "$HIVE_GIT_TOKEN" && echo username=x-access-token && echo "password=$HIVE_GIT_TOKEN"; }; f';
+export { GITHUB_CREDENTIAL_HELPER } from './git-config-guard.ts';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';

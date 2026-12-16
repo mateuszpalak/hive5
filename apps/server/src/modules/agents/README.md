@@ -26,6 +26,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   Stored emoji stay as they are and the UI ignores them.
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
+- **Server-side git on workspaces** (PLQ-747, AGENTS.md §6): `defaultGit` and the knowledge code mirror run git with `HARDENED_GIT_ARGS` (no hooks, no fsmonitor, no signing, no `ext::`) and an allowlisted env (`gitEnv`, never `process.env`); `defaultGit` first refuses a workspace whose repository config sets anything outside a small allowlist (`git-config-guard.ts`: filters, fsmonitor, hooksPath, includes, credential helpers other than Hive5's own, unsafe remote URLs).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch
   `hive/task-<n>`), `repoId` (PLQ-453, D36: the run's repository; without a task →
   `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's

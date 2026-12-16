@@ -15,6 +15,7 @@ import {
   type RunnersService,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
+import { UnsafeGitConfigError } from './git-config-guard.ts';
 import { defaultGit, type GitRunner } from './workspace.ts';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'Hive5', GIT_AUTHOR_EMAIL: 'hive5@localhost', GIT_COMMITTER_NAME: 'Hive5', GIT_COMMITTER_EMAIL: 'hive5@localhost' } as const;
@@ -87,7 +88,8 @@ export class ReviewGit {
     const dev = this.#onDevice(cwd);
     if (dev) return dev.ask({ op: 'snapshot' });
     if (!this.isRepository(cwd)) throw new ReviewGitError('not-a-repository', 'The working directory is not a git repository');
-    const head = await this.#git(['rev-parse', '--verify', 'HEAD^{commit}'], cwd).catch(() => {
+    const head = await this.#git(['rev-parse', '--verify', 'HEAD^{commit}'], cwd).catch((err: unknown) => {
+      if (err instanceof UnsafeGitConfigError) throw err;
       throw new ReviewGitError('missing-commit', 'The repository has no commits');
     });
     const index = join(tmpdir(), `hive-review-${randomUUID()}.index`);
