@@ -1633,13 +1633,16 @@ runs: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`
 snapshot's `add -A`, the index reset after `commitToBranch`, the checkout of a parallel run's
 worktree) never reads the repository's configuration at all: it runs with a private `GIT_DIR` the
 daemon creates exclusively under `<state>/review-push/` (removed afterwards; only daemon-written
-config, the repository's `info/exclude` copied as data when it is a regular file),
+config, the repository's `info/exclude` copied as data when it opens without following a symlink
+as a regular file of at most 1 MiB),
 `GIT_WORK_TREE=<cwd>`, `GIT_OBJECT_DIRECTORY=<common dir>/objects` and an explicit
 `GIT_INDEX_FILE`, plus `core.attributesFile=/dev/null`. So no filter, hook or setting from the
 repository's config, `include.path` / `includeIf` (also `gitdir:**/worktrees/**`), `config.worktree`
 or `info/attributes` runs, whatever its name and however it changes during the operation; the
 person's global and system config (git-lfs) still apply. A parallel run's worktree is added with
-`--no-checkout` and filled with `read-tree -u --reset` in that environment. Plumbing that runs no
+`--no-checkout` and filled with `read-tree -u --reset` in that environment. The index refresh after
+`commitToBranch` (`reset -q` in that environment) therefore applies none of the repository's own
+settings either (sparse checkout, skip-worktree handling, `core.autocrlf`). Plumbing that runs no
 filter (`rev-parse`, `update-ref`, `commit-tree`, tree-to-tree `diff`) runs in the repository; as
 defence in depth the repository's filter drivers are still switched off there (listed with
 `--null`; a failed listing or more than 4096 drivers refuses the operation). Git's stdout and
