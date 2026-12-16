@@ -201,3 +201,44 @@ fn clone_input_is_checked_before_the_daemon_sees_it() {
         assert!(checked_branch(bad).is_err(), "{bad}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn host_binaries_must_be_closed_and_outside_session_folders() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir("trusted");
+    let dir = std::fs::canonicalize(&dir).unwrap();
+    let bin = dir.join("bin");
+    let claude_home = dir.join(".claude").join("local");
+    for d in [&dir, &bin, &dir.join(".claude"), &claude_home] {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let write = |p: &Path, mode: u32| {
+        std::fs::write(p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let good = bin.join("claude");
+    write(&good, 0o755);
+    let planted = claude_home.join("claude");
+    write(&planted, 0o755);
+    let untrusted = vec![dir.join(".claude")];
+    assert_eq!(trusted_binary(&good, &untrusted), Ok(good.clone()));
+    assert!(trusted_binary(&planted, &untrusted).is_err(), "under ~/.claude");
+    let link = bin.join("claude-link");
+    std::os::unix::fs::symlink(&planted, &link).unwrap();
+    assert!(trusted_binary(&link, &untrusted).is_err(), "a link into ~/.claude is resolved first");
+    let shared = bin.join("shared");
+    write(&shared, 0o775);
+    assert!(trusted_binary(&shared, &untrusted).is_err(), "group writable");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_daemon_path_leaves_out_session_writable_folders() {
+    let path = augmented_path();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    for d in session_writable_dirs() {
+        assert!(!path.split(sep).any(|p| Path::new(p).starts_with(&d)), "{} in {path}", d.display());
+    }
+}

@@ -235,7 +235,10 @@ impl Actor<Claude> {
         };
         isolation::require_dropped_uid(&self.d.caps, &plan, crate::types::SessionKind::Agent)?;
         let program = self.d.cfg.claude_program();
-        let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(Claude::not_found)?;
+        let resolved = self.d.host_program(&program).map_err(|e| match e {
+            isolation::HostProgram::NotFound => Claude::not_found(),
+            isolation::HostProgram::Refused(m) => RpcError::spawn_failed(ErrorReason::SpawnError, m),
+        })?;
         let dir = self
             .d
             .ready_exchange_dir(&self.s)

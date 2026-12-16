@@ -174,8 +174,10 @@ pub async fn run(d: &Arc<Daemon>, p: JudgeParams) -> RpcResult<JudgeResult> {
     }
     let _slot = Slot::take().ok_or_else(|| RpcError::limit(ErrorReason::MaxSessions, "Too many judge jobs at once on this device"))?;
     let program = d.cfg.claude_program();
-    let resolved = isolation::resolve_program(&program, d.daemon_env.get("PATH").map(String::as_str))
-        .ok_or_else(|| RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it"))?;
+    let resolved = d.host_program(&program).map_err(|e| match e {
+        isolation::HostProgram::NotFound => RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it"),
+        isolation::HostProgram::Refused(m) => RpcError::spawn_failed(ErrorReason::SpawnError, m),
+    })?;
     let dir = d.paths.state.join("judge").join(uuid());
     crate::store::ensure_private_dir(&dir).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the judge folder: {e}")))?;
     let out = turn(d, &resolved, &dir, &p, timeout).await;

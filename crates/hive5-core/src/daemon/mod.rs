@@ -144,6 +144,15 @@ impl Daemon {
         *self.shutdown_tx.borrow()
     }
 
+    pub fn untrusted_bin_roots(&self) -> Vec<PathBuf> {
+        let home = self.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+        isolation::untrusted_bin_roots(home.as_deref(), &self.workspace_roots(), Some(&self.paths.state))
+    }
+
+    pub fn host_program(&self, program: &str) -> Result<PathBuf, isolation::HostProgram> {
+        isolation::resolve_host_program(program, self.daemon_env.get("PATH").map(String::as_str), &self.untrusted_bin_roots())
+    }
+
     pub fn workspace_roots(&self) -> Vec<PathBuf> {
         let mut roots = self.cfg.workspace_roots.clone();
         if roots.is_empty() {

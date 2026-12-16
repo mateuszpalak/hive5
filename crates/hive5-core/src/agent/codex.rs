@@ -118,7 +118,10 @@ impl Driver for Codex {
         };
         isolation::require_dropped_uid(&a.d.caps, &plan, SessionKind::Agent)?;
         let program = a.d.cfg.codex_program();
-        let resolved = isolation::resolve_program(&program, a.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(Self::not_found)?;
+        let resolved = a.d.host_program(&program).map_err(|e| match e {
+            isolation::HostProgram::NotFound => Self::not_found(),
+            isolation::HostProgram::Refused(m) => RpcError::spawn_failed(ErrorReason::SpawnError, m),
+        })?;
         let dir =
             a.d.ready_exchange_dir(&a.s)
                 .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session exchange directory: {e}")))?;

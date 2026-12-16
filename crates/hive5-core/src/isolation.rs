@@ -554,6 +554,74 @@ pub fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostProgram {
+    NotFound,
+    Refused(String),
+}
+
+pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], state: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> =
+        home.into_iter().flat_map(|h| [h.join(".claude"), h.join(".claude.json"), h.join(".config/claude"), h.join(".codex")]).collect();
+    roots.extend(workspace_roots.iter().cloned());
+    roots.extend(state.map(Path::to_path_buf));
+    let resolved: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
+    roots.extend(resolved);
+    roots
+}
+
+#[cfg(unix)]
+fn owned_and_closed(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let euid = nix::unistd::geteuid().as_raw();
+    if meta.uid() != euid && meta.uid() != 0 {
+        return Err(format!("{} belongs to another user", path.display()));
+    }
+    if meta.mode() & 0o022 != 0 {
+        return Err(format!("{} can be changed by other users (group or world writable)", path.display()));
+    }
+    Ok(())
+}
+
+pub fn trusted_host_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
+    let canon = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if untrusted.iter().any(|root| canon.starts_with(root) || path.starts_with(root)) {
+        return Err(format!(
+            "{} lies in a folder that agent sessions can write, so it is not run outside the sandbox; set its path explicitly in the configuration to use it anyway",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        owned_and_closed(&canon)?;
+        if let Some(parent) = canon.parent() {
+            owned_and_closed(parent)?;
+        }
+    }
+    Ok(canon)
+}
+
+pub fn first_trusted(candidates: impl IntoIterator<Item = PathBuf>, untrusted: &[PathBuf]) -> Option<PathBuf> {
+    candidates.into_iter().find(|p| is_executable(p) && trusted_host_binary(p, untrusted).is_ok())
+}
+
+pub fn resolve_host_program(prog: &str, path_var: Option<&str>, untrusted: &[PathBuf]) -> Result<PathBuf, HostProgram> {
+    if is_path(prog) {
+        let p = PathBuf::from(prog);
+        return if is_executable(&p) { Ok(p) } else { Err(HostProgram::NotFound) };
+    }
+    let mut refused = None;
+    for dir in std::env::split_paths(path_var.ok_or(HostProgram::NotFound)?) {
+        let Some(candidate) = which_in(&dir.to_string_lossy(), prog) else { continue };
+        match trusted_host_binary(&candidate, untrusted) {
+            Ok(p) => return Ok(p),
+            Err(e) => refused = refused.or(Some(e)),
+        }
+    }
+    Err(refused.map_or(HostProgram::NotFound, HostProgram::Refused))
+}
+
 /// Resolve a program name against a PATH value (absolute / relative paths are checked as-is). On
 /// Windows a name without an extension also matches `<name>.com/.exe/.bat/.cmd`.
 pub fn resolve_program(prog: &str, path_var: Option<&str>) -> Option<PathBuf> {
@@ -1401,6 +1469,53 @@ pub fn create_file_at(dir: &std::os::fd::OwnedFd, name: &str, bytes: &[u8], mode
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn host_binaries_are_trusted_only_outside_session_writable_folders_and_when_closed() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let home = root.join("home");
+        let bin = root.join("bin");
+        let local = home.join(".claude/local");
+        for d in [&bin, &local] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for d in [&root, &home, &home.join(".claude")] {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let write = |p: &Path, mode: u32| {
+            std::fs::write(p, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let good = bin.join("claude");
+        write(&good, 0o755);
+        let planted = local.join("claude");
+        write(&planted, 0o755);
+        let untrusted = untrusted_bin_roots(Some(&home), &[], Some(&root.join("state")));
+        assert_eq!(trusted_host_binary(&good, &untrusted), Ok(good.clone()), "owned and 0755");
+        assert!(trusted_host_binary(&planted, &untrusted).unwrap_err().contains("agent sessions can write"));
+        let link = bin.join("claude-link");
+        std::os::unix::fs::symlink(&planted, &link).unwrap();
+        assert!(trusted_host_binary(&link, &untrusted).is_err(), "a link into ~/.claude is followed first");
+        let open = bin.join("open");
+        write(&open, 0o775);
+        assert!(trusted_host_binary(&open, &untrusted).unwrap_err().contains("group or world writable"));
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(trusted_host_binary(&good, &untrusted).is_err(), "a world-writable folder is refused");
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path_var = format!("{}:{}", local.display(), bin.display());
+        assert_eq!(resolve_host_program("claude", Some(&path_var), &untrusted), Ok(good), "a planted copy earlier on PATH is skipped");
+        assert!(matches!(resolve_host_program("claude", Some(&local.to_string_lossy()), &untrusted), Err(HostProgram::Refused(_))));
+        assert_eq!(resolve_host_program("nothing-here", Some(&path_var), &untrusted), Err(HostProgram::NotFound));
+        assert_eq!(
+            resolve_host_program(&planted.to_string_lossy(), None, &untrusted),
+            Ok(planted.clone()),
+            "an explicitly configured path is the operator's choice"
+        );
+    }
 
     #[cfg(unix)]
     #[test]

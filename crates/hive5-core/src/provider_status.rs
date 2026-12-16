@@ -34,8 +34,10 @@ pub async fn claude(d: &Arc<Daemon>) -> Option<Value> {
     }
     let unknown = |error: &str| json!({"id": "claude", "loggedIn": null, "error": error});
     let program = d.cfg.claude_program();
-    let Some(resolved) = isolation::resolve_program(&program, d.daemon_env.get("PATH").map(String::as_str)) else {
-        return Some(unknown("Claude Code CLI (claude) not found on this device"));
+    let resolved = match d.host_program(&program) {
+        Ok(p) => p,
+        Err(isolation::HostProgram::NotFound) => return Some(unknown("Claude Code CLI (claude) not found on this device")),
+        Err(isolation::HostProgram::Refused(m)) => return Some(unknown(&m)),
     };
     let env = match isolation::build_env(&d.cfg, &d.daemon_env, None, &[("DISABLE_AUTOUPDATER", "1".into())]) {
         Ok(env) => env,
