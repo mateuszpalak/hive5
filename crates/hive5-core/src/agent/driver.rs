@@ -568,24 +568,27 @@ impl<D: Driver> Actor<D> {
         spec.into_iter().flat_map(|s| [s.claude_config_dir, s.codex_home]).flatten().map(PathBuf::from).collect()
     }
 
-    fn pin_paths(&self, plan: &Plan, cwd: &std::path::Path, binds: &[(PathBuf, PathBuf)]) -> RpcResult<isolation::Pinned> {
-        if plan.bwrap.is_none() || !self.d.caps.bwrap_bind_fd {
-            return Ok(isolation::Pinned::default());
-        }
-        let mut targets: Vec<(PathBuf, PathBuf)> = vec![(cwd.to_path_buf(), cwd.to_path_buf())];
-        targets.extend(plan.writable.iter().chain(plan.readable.iter()).map(|p| (p.clone(), p.clone())));
-        targets.extend(binds.iter().cloned());
-        isolation::Pinned::open(&targets).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open the session folders: {e}")))
-    }
-
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let Launch { argv, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
         isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
-        let checked_binds = isolation::recheck_binds(&self.d.paths.state, &binds, &self.explicit_config_dirs())?;
+        let session_user = plan.uid.zip(plan.gid);
+        let checked_binds = isolation::recheck_binds(&self.d.paths.state, &binds, &self.explicit_config_dirs(), session_user)?;
         let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain([attachments.path]).collect();
-        let pinned = self.pin_paths(&plan, &cwd, &checked_binds)?;
-        let argv = isolation::sandbox_argv_pinned(&plan, &cwd, &ro, &binds, &argv, &helpers, &env, &pinned.sources());
+        let pinning = plan.bwrap.is_some() && self.d.caps.bwrap_bind_fd;
+        let binds: Vec<PathBuf> = if pinning {
+            binds.into_iter().filter(|b| isolation::inside_state_at_all(b, &self.d.paths.state) || checked_binds.iter().any(|(d, _)| d == b)).collect()
+        } else {
+            binds
+        };
+        let mut pinned = if pinning {
+            let targets = isolation::pin_targets(&plan, &cwd, &ro, &binds, &argv, &helpers, &checked_binds);
+            isolation::Pinned::open(&targets).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open the session folders: {e}")))?
+        } else {
+            isolation::Pinned::default()
+        };
+        let (argv, used) = isolation::sandbox_argv_pinned(&plan, &cwd, &ro, &binds, &argv, &helpers, &env, &pinned.sources());
+        pinned.retain_used(&used);
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
         let mut cmd = Command::new(&argv[0]);
