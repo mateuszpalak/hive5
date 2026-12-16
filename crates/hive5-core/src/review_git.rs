@@ -213,7 +213,15 @@ fn git_command_of<'a>(args: &[&'a str]) -> &'a str {
 
 fn push_failure(stderr: &str, code: Option<i32>) -> String {
     let has = |phrases: &[&str]| phrases.iter().any(|p| stderr.contains(p));
-    if has(&["Authentication failed", "could not read Username", "remote: Permission to", "returned error: 403", "returned error: 401"]) {
+    if has(&[
+        "Authentication failed",
+        "could not read Username",
+        "Permission denied (publickey",
+        "Permission denied, please try again",
+        "Permission to ",
+        "returned error: 403",
+        "returned error: 401",
+    ]) {
         "the remote refused the credentials".into()
     } else if has(&["[remote rejected]"]) {
         "the remote refused the update (branch protection or a server hook)".into()
@@ -1037,6 +1045,14 @@ mod tests {
         );
         assert_eq!(push_failure("fatal: could not open 'objects/pack/x': Permission denied", Some(128)), "git push failed (exit code 128)");
         assert_eq!(push_failure("remote: Permission to acme/shop.git denied to bot.", Some(128)), "the remote refused the credentials");
+        assert_eq!(
+            push_failure("git@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.", Some(128)),
+            "the remote refused the credentials"
+        );
+        assert_eq!(
+            push_failure("ERROR: Permission to a/b.git denied to c.\nfatal: Could not read from remote repository.", Some(128)),
+            "the remote refused the credentials"
+        );
     }
 
     #[cfg(unix)]
