@@ -199,6 +199,31 @@ fn check_path(p: &str) -> Result<(), String> {
     }
 }
 
+fn git_command_of<'a>(args: &[&'a str]) -> &'a str {
+    let mut it = args.iter().copied();
+    while let Some(a) = it.next() {
+        if a == "-c" {
+            it.next();
+        } else if !a.starts_with('-') {
+            return a;
+        }
+    }
+    "command"
+}
+
+fn push_failure(stderr: &str, code: Option<i32>) -> String {
+    let has = |phrases: &[&str]| phrases.iter().any(|p| stderr.contains(p));
+    if has(&["Authentication failed", "could not read Username", "Permission denied", "returned error: 403", "returned error: 401"]) {
+        "the remote refused the credentials".into()
+    } else if has(&["non-fast-forward", "[rejected]", "fetch first", "[remote rejected]"]) {
+        "the remote rejected the push (the branch there has other commits)".into()
+    } else if has(&["Could not resolve host", "unable to access", "Connection refused", "timed out", "Could not read from remote repository"]) {
+        "the remote could not be reached".into()
+    } else {
+        format!("git push failed (exit code {})", code.map_or_else(|| "none".to_string(), |c| c.to_string()))
+    }
+}
+
 fn literal_pathspec(path: &str) -> String {
     format!(":(literal){path}")
 }
@@ -433,7 +458,11 @@ impl Repo {
         ] {
             cmd.env_remove(k);
         }
-        cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
+        cmd.env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("LC_ALL", "C")
+            .env("GIT_GRAFT_FILE", "/dev/null")
+            .env("GIT_NO_REPLACE_OBJECTS", "1");
         for (k, v) in &self.env {
             cmd.env(k, v);
         }
@@ -461,8 +490,9 @@ impl Repo {
         let done = self.exec(args, env, cap, timeout).await?;
         let Some(out) = done.out else { return Ok(None) };
         if done.code != Some(0) {
-            let msg = clean_error(&done.err);
-            return Err(if msg.is_empty() { format!("git {} failed", args.first().copied().unwrap_or("")) } else { msg });
+            let command = git_command_of(args);
+            tracing::debug!(command, code = ?done.code, stderr = %clean_error(&done.err), "review git: git failed");
+            return Err(format!("git {command} could not read or update the repository"));
         }
         Ok(Some(out))
     }
@@ -562,8 +592,12 @@ impl Repo {
         prepare_push_dir(common, scratch.0.clone(), shallow).await?;
         let spec = format!("{sha}:refs/heads/{branch}");
         let args = [&git_dir, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "push", "--", url, &spec];
-        isolated.capped(&args, &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
-        Ok(())
+        let done = isolated.exec(&args, &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
+        if done.code == Some(0) {
+            return Ok(());
+        }
+        tracing::debug!(code = ?done.code, stderr = %clean_error(&done.err), "review git: push failed");
+        Err(push_failure(&done.err, done.code))
     }
 
     async fn branch(&self) -> Option<String> {
@@ -967,6 +1001,34 @@ mod tests {
         let files = sh(p, &["ls-tree", "-r", "--name-only", &tree]);
         assert!(files.lines().any(|f| f == "ax.ts"), "a file matching the hidden path as a glob is not reset: {files}");
         assert_eq!(sh(p, &["show", &format!("{tree}:[a]x.ts")]), sh(p, &["show", &format!("{head}:[a]x.ts")]), "the hidden file keeps HEAD's version");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn git_errors_never_carry_repository_file_content() {
+        let dir = repo();
+        let p = dir.path();
+        let secret = p.join("secret.txt");
+        std::fs::write(&secret, "top-secret-line\n").unwrap();
+        std::os::unix::fs::symlink(&secret, p.join(".git").join("packed-refs")).unwrap();
+        std::os::unix::fs::symlink(&secret, p.join(".git").join("objects").join("info").join("alternates")).unwrap();
+        std::fs::create_dir_all(p.join(".git").join("info")).unwrap();
+        std::os::unix::fs::symlink(&secret, p.join(".git").join("info").join("grafts")).unwrap();
+        let ops = vec![
+            ReviewOp::Snapshot,
+            ReviewOp::Branch,
+            ReviewOp::Tree { commit: "a".repeat(40) },
+            ReviewOp::Files { from: "a".repeat(40), to: "b".repeat(40) },
+            ReviewOp::UpdateRef { r#ref: "refs/hive/results/r1/v1".into(), sha: "c".repeat(40) },
+            ReviewOp::Push { branch: "main".into(), sha: "d".repeat(40), github_repo: "acme/shop".into() },
+        ];
+        for op in ops {
+            if let Err(e) = execute(p, op).await {
+                assert!(!e.contains("top-secret"), "{e}");
+            }
+        }
+        assert!(!push_failure("fatal: unexpected line in .git/packed-refs: top-secret-line", Some(128)).contains("top-secret"));
+        assert_eq!(push_failure(" ! [rejected] main -> main (fetch first)", Some(1)), "the remote rejected the push (the branch there has other commits)");
     }
 
     #[cfg(unix)]

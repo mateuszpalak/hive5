@@ -1,7 +1,14 @@
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
 
+#[cfg(windows)]
+const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
 pub fn read_regular_file_capped(path: &std::path::Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    Ok(read_regular_file_with_meta(path, max)?.map(|(bytes, _)| bytes))
+}
+
+pub fn read_regular_file_with_meta(path: &std::path::Path, max: u64) -> std::io::Result<Option<(Vec<u8>, std::fs::Metadata)>> {
     use std::io::Read;
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -10,14 +17,30 @@ pub fn read_regular_file_capped(path: &std::path::Path, max: u64) -> std::io::Re
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
     let file = options.open(path)?;
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > max {
+    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > max {
         return Ok(None);
     }
     let mut bytes = Vec::new();
     file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
-    Ok((u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= max).then_some(bytes))
+    Ok((u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= max).then_some((bytes, meta)))
+}
+
+#[cfg(unix)]
+pub fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(not(unix))]
+pub fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    a.len() == b.len() && a.modified().ok() == b.modified().ok()
 }
 
 pub fn now_iso() -> String {
