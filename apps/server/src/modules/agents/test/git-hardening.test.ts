@@ -350,6 +350,41 @@ describe('server-side git on agent workspaces', () => {
     expect(warnings.some((w) => w.includes('the workspace start is not recorded'))).toBe(true);
   });
 
+  it('ignores grafts and replace refs planted in the base repository when it records a kept branch start', async () => {
+    const remote = await cloneWorkspace('remote');
+    const tip = sh(remote, 'rev-parse', 'main');
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    const project = { id: '77777777-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    await ws.forTask({ task: { id: '88888888-8888-8888-8888-888888888888', number: 1 }, project });
+    const base = join(root, 'data', 'repos', project.id);
+    const planted = sh(base, '-c', 'commit.gpgsign=false', 'commit-tree', sh(base, 'rev-parse', 'main^{tree}'), '-m', 'agent history');
+    for (const [n, plant] of [
+      [7, () => sh(base, 'replace', '--graft', tip, planted)],
+      [8, () => writeFile(join(base, '.git', 'info', 'grafts'), `${tip} ${planted}\n`)],
+    ] as const) {
+      sh(base, 'branch', '-f', `hive/task-${n}`, planted);
+      await plant();
+      const info = await ws.forTask({ task: { id: `9999999${n}-9999-9999-9999-999999999999`, number: n }, project });
+      expect(info.startCommit).toBeUndefined();
+      await rm(join(base, '.git', 'info', 'grafts'), { force: true });
+      if (sh(base, 'replace', '-l')) sh(base, 'replace', '-d', tip);
+    }
+  });
+
+  it('a per-user task copy gets a tip that was fetched by id', async () => {
+    const remote = await cloneWorkspace('remote');
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    const project = { id: 'aaaaaaaa-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    await ws.forTask({ task: { id: 'bbbbbbbb-8888-8888-8888-888888888888', number: 1 }, project });
+    const base = join(root, 'data', 'repos', project.id);
+    await writeFile(join(base, '.git', 'refs', 'remotes', 'origin', 'main.lock'), '');
+    sh(remote, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'newer');
+    const newer = sh(remote, 'rev-parse', 'main');
+    const copy = await ws.forTask({ task: { id: 'cccccccc-8888-8888-8888-888888888888', number: 2 }, project, owner: 'dddddddd-1111-1111-1111-111111111111' });
+    expect(copy.startCommit).toBe(newer);
+    expect(sh(copy.cwd, 'rev-parse', 'HEAD')).toBe(newer);
+  });
+
   it('gives git only the allowed environment', () => {
     const serverEnv = {
       PATH: '/usr/bin',
@@ -377,6 +412,8 @@ describe('server-side git on agent workspaces', () => {
       GIT_TERMINAL_PROMPT: '0',
       GIT_ASKPASS: 'echo',
       GIT_INDEX_FILE: '/tmp/x.index',
+      GIT_NO_REPLACE_OBJECTS: '1',
+      GIT_GRAFT_FILE: '/dev/null',
     });
   });
 

@@ -188,7 +188,7 @@ async function deviceAgent(): Promise<{ device: RegisterDeviceResponse; agent: A
   return { device, agent };
 }
 
-async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported'; project?: string } = {}): Promise<string> {
+async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported'; project?: string; branch?: string } = {}): Promise<string> {
   const project = opts.project ?? projectId;
   const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the payment', projectId: project })).body.run.id;
   const start = await dev.next('run.start', (m) => m.job.runId === runId);
@@ -198,9 +198,9 @@ async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<v
   else {
     const snap = await local.snapshot(repo);
     const commit = await local.commit(repo, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
-    dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head: snap.head, branch: 'main' });
+    dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head: snap.head, branch: opts.branch ?? 'main' });
     await waitFor(async () => (await t.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`)[0]?.startCommit === commit);
-    expect((await t.db<{ branch: string | null }[]>`SELECT branch FROM agent_runs WHERE id = ${runId}`)[0]?.branch).toBe('main');
+    expect((await t.db<{ branch: string | null }[]>`SELECT branch FROM agent_runs WHERE id = ${runId}`)[0]?.branch).toBe(opts.branch ?? 'main');
   }
   await edit();
   dev.send({ t: 'run.done', runId, seq: 1, status: 'succeeded', result: 'Done', error: null });
@@ -317,6 +317,35 @@ describe('result reviews of device runs (PLQ-572)', () => {
       expect(() => git(['merge-base', '--is-ancestor', secret, second], repo)).toThrow();
     } finally {
       git(['reset', '-q', '--hard', initial], repo);
+      await dev.close();
+    }
+  });
+
+  it('refuses a merge when the only earlier review was closed without a merge and unreviewed commits followed it', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const initial = git(['rev-parse', 'HEAD'], repo);
+    const branch = `never-merged-${crypto.randomUUID().slice(0, 6)}`;
+    git(['checkout', '-q', '-b', branch], repo);
+    try {
+      const rejectedRun = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'rejected.ts'), 'export const rejected = 1;\n'), { project: plainProjectId, branch });
+      const rejected = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${rejectedRun}/review`, owner.token)).body.review);
+      await t.db`UPDATE agent_result_reviews SET status = 'merged', merged_at = now() WHERE id = ${rejected.id}`;
+      git(['add', 'src/rejected.ts'], repo);
+      git(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed C1'], repo);
+      const c1 = git(['rev-parse', 'HEAD'], repo);
+      const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'accepted.ts'), 'export const accepted = 1;\n'), { project: plainProjectId, branch });
+      const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+      expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+      expect((await api('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 })).status).toBe(409);
+      expect(() => git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], remote)).toThrow();
+      expect(() => git(['merge-base', '--is-ancestor', c1, 'main'], remote)).toThrow();
+    } finally {
+      git(['checkout', '-q', '-f', 'main'], repo);
+      git(['reset', '-q', '--hard', initial], repo);
+      git(['clean', '-qfd'], repo);
+      git(['branch', '-q', '-D', branch], repo);
       await dev.close();
     }
   });

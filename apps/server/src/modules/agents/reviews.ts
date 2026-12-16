@@ -573,7 +573,6 @@ export class ResultReviews {
       const [first] = await db<{ baseSha: string }[]>`
         SELECT base_sha FROM agent_result_reviews WHERE workspace = ${row.workspace} AND branch = ${row.branch} ORDER BY created_at ASC LIMIT 1`;
       candidates.push(...merged.map((m) => m.mergeSha), `${(first ?? row).baseSha}^`);
-      if (!merged.length) candidates.push(`${row.baseSha}^`);
     } else {
       const [start] = await db<{ startCommit: string }[]>`SELECT start_commit FROM agent_workspace_starts WHERE workspace = ${row.workspace}`;
       candidates.push(...merged.map((m) => m.mergeSha), ...(start ? [start.startCommit] : []));
