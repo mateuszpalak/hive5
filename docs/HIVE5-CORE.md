@@ -1616,8 +1616,8 @@ run's own device can report it. A failing snapshot only logs a warning (the run 
 | `files` | `from, to` | `{files}` (`ResultFileChange`, at most 300) |
 | `patches` | `from, to, paths [{path, oldPath?}]` (1–300) | `{patches [{path, patch \| null}]}`: a prefix of `paths` in order, at most 640 KiB of serialized patch text (the server's websocket takes 1 MiB a message); a file over 256 KiB has `patch: null` (too large). The server asks again for the rest, up to its 2 MB total |
 | `commitToBranch` | `tree, message` | `{sha, branch}`: the accepted version becomes the next commit of the checked-out branch, the index follows |
-| `push` | `branch` | `{}`: only the checked-out branch, to `origin`, with the person's own git credentials (the server's GitHub token never goes to the device) |
-| `origin` | | `{url?}` without credentials |
+| `push` | `branch` | `{}`: only the checked-out branch, to the repository's recorded `origin` (see below), with the person's own git credentials (the server's GitHub token never goes to the device) |
+| `origin` | | `{url?}` without credentials (the recorded remote when there is one) |
 
 The runner refuses a `cwd` that is not one of its mapped repositories (compared canonical), refs
 outside `refs/hive/runs|results|decisions/…`, and anything that is not a 40–64 hex sha where a sha
@@ -1625,8 +1625,17 @@ is expected. Repository configuration is the agent's to write, so no program the
 runs: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false` (and
 `--no-gpg-sign`), `--no-ext-diff --no-textconv`, and the clean / process filters of the repository's
 own config are switched off (`GIT_CONFIG_COUNT`); filters from the person's global config (git-lfs)
-stay. `push` uses the repository's remote and credential setup, as the person's own `git push`
-would.
+stay. The repository's configuration (and so `origin`) is writable by the agent, and a push to a
+local repository would run that repository's hooks as the daemon user, so `push` never reads the
+remote from it: the device records the `origin` push URL (`pushurl`, else `url`) of a repository when
+the person sets its path (`runner.configure` / `hive5-core runner`, kept in `runner.json`
+`remotes`), and pushes the branch's commit to that explicit URL from an empty temporary repository
+that borrows the objects (`objects/info/alternates`). The workspace's `url.*.insteadOf`,
+`remote.*.receivepack`, `core.sshCommand`, credential helpers and hooks therefore do not apply; the
+person's global git config and credentials do. `ext::` and option-like URLs are refused, and a
+repository mapped before this record existed answers "set the repository's path again" until its
+path is saved again in Device → Projects. Worktrees for parallel runs are added and removed with the
+same hardening (no hooks, no fsmonitor, the repository's own clean / smudge / process filters off).
 
 **Server side.** The device's answers are untrusted: the runners service checks each against
 `deviceReviewResultSchemas[op]` (`packages/contracts/src/device-review.ts`: sha / path formats,
