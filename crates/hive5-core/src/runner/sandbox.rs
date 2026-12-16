@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::isolation::{exposes_state, inside_roots, Caps};
+use crate::isolation::{exposes_state, inside_roots, inside_state, Caps};
 use crate::types::{IsolationOptions, SandboxMode};
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -169,6 +169,9 @@ fn check_path(raw: &str, write: bool, env: &Env) -> Result<PathBuf, &'static str
     }
     if exposes_state(&canon, env.state) {
         return Err("holds the Hive5 Core state directory");
+    }
+    if inside_state(&canon, env.state) {
+        return Err("lies inside the Hive5 Core state directory");
     }
     if write && !inside_roots(env.roots, &canon) {
         return Err("outside the directories Hive5 Core may give write access to");

@@ -77,9 +77,9 @@ impl Daemon {
                     plan.exempt_codex_from_seatbelt(&self.cfg, private.isolation.as_ref())?;
                 }
                 let cwd = isolation::confine(&roots, &info.cwd)?;
-                isolation::refuse_state_holder(&cwd, &self.paths.state, "working directory")?;
+                isolation::refuse_state_path(&cwd, &self.paths.state, "working directory")?;
                 for extra in plan.readable.iter().chain(plan.writable.iter()) {
-                    isolation::refuse_state_holder(extra, &self.paths.state, "extra path")?;
+                    isolation::refuse_state_path(extra, &self.paths.state, "extra path")?;
                 }
                 Ok(plan)
             });
