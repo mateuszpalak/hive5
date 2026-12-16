@@ -11,6 +11,10 @@ describe('error text for people', () => {
     expect(withoutAbsolutePaths('mkdir /home/łukasz/hive data/x failed')).toBe('mkdir <path> data/x failed');
     expect(withoutAbsolutePaths("mkdir '/home/łukasz/hive data/x' failed")).toBe("mkdir '<path>' failed");
     expect(withoutAbsolutePaths('open "C:\\Program Files\\Hive5\\x.json"')).toBe('open "<path>"');
+    expect(withoutAbsolutePaths("mkdir '/srv/hive/data failed")).toBe("mkdir '<path> failed");
+    expect(withoutAbsolutePaths('read "/srv/hive/x\' failed')).toBe('read "<path>\' failed');
+    expect(withoutAbsolutePaths(withoutAbsolutePaths("mkdir '/srv/x' failed"))).toBe("mkdir '<path>' failed");
+    expect(withoutAbsolutePaths('ratio 1 / 2 and / alone')).toBe('ratio 1 / 2 and / alone');
   });
 
   it('redacts a very long message quickly', () => {
