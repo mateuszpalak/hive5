@@ -330,7 +330,7 @@ impl RexEnv {
         Self {
             configured: adapter::configured_path(configured),
             path_var: std::env::var_os("PATH"),
-            untrusted: crate::isolation::untrusted_bin_roots(home.as_deref(), &[], None),
+            untrusted: crate::isolation::untrusted_bin_roots(home.as_deref(), &[], None, &crate::isolation::process_tmpdir()),
         }
     }
 

@@ -16,6 +16,8 @@ use crate::isolation;
 use crate::rpc::framing::{FrameError, LineReader};
 use crate::util::{tail_utf8, truncate_chars, uuid};
 
+const JUDGE_SETTINGS: &str = r#"{"disableAllHooks":true}"#;
+
 pub const MAX_SYSTEM_CHARS: usize = 32_000;
 pub const MAX_PROMPT_CHARS: usize = 200_000;
 pub const MAX_OUTPUT_CHARS: usize = 100_000;
@@ -209,7 +211,9 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
         "--mcp-config".into(),
         mcp.to_string_lossy().into_owned(),
         "--setting-sources".into(),
-        "user".into(),
+        "project".into(),
+        "--settings".into(),
+        JUDGE_SETTINGS.into(),
         "--system-prompt-file".into(),
         system.to_string_lossy().into_owned(),
     ];

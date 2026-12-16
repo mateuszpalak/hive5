@@ -146,7 +146,13 @@ impl Daemon {
 
     pub fn untrusted_bin_roots(&self) -> Vec<PathBuf> {
         let home = self.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-        isolation::untrusted_bin_roots(home.as_deref(), &self.workspace_roots(), Some(&self.paths.state))
+        let mut extra: Vec<PathBuf> = self.daemon_env.get("TMPDIR").filter(|t| !t.is_empty()).map(PathBuf::from).into_iter().collect();
+        extra.extend(self.cfg.isolation.run_as.config_roots.iter().cloned());
+        for s in self.all_sessions() {
+            let spec = s.lock().private.agent_spec.clone();
+            extra.extend(spec.into_iter().flat_map(|a| [a.claude_config_dir, a.codex_home]).flatten().map(PathBuf::from));
+        }
+        isolation::untrusted_bin_roots(home.as_deref(), &self.workspace_roots(), Some(&self.paths.state), &extra)
     }
 
     pub fn host_program(&self, program: &str) -> Result<PathBuf, isolation::HostProgram> {

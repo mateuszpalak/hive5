@@ -560,66 +560,94 @@ pub enum HostProgram {
     Refused(String),
 }
 
-pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], state: Option<&Path>) -> Vec<PathBuf> {
+pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], state: Option<&Path>, extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> =
         home.into_iter().flat_map(|h| [h.join(".claude"), h.join(".claude.json"), h.join(".config/claude"), h.join(".codex")]).collect();
+    roots.extend(["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"].map(PathBuf::from));
     roots.extend(workspace_roots.iter().cloned());
     roots.extend(state.map(Path::to_path_buf));
+    roots.extend(extra.iter().cloned());
     let resolved: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
     roots.extend(resolved);
     roots
 }
 
-#[cfg(unix)]
-fn private_group_of(owner: u32, gid: u32) -> bool {
-    use nix::unistd::{Gid, Group, Uid, User};
-    let Ok(Some(user)) = User::from_uid(Uid::from_raw(owner)) else { return false };
-    if user.gid.as_raw() != gid {
-        return false;
-    }
-    let Ok(Some(group)) = Group::from_gid(Gid::from_raw(gid)) else { return false };
-    group.mem.iter().all(|m| *m == user.name)
+const MAX_LINK_HOPS: u32 = 40;
+
+pub fn process_tmpdir() -> Vec<PathBuf> {
+    std::env::var_os("TMPDIR").filter(|t| !t.is_empty()).map(PathBuf::from).into_iter().collect()
+}
+
+fn refused_folder(path: &Path) -> String {
+    format!(
+        "{} lies in a folder that agent sessions can write, so it is not run outside the sandbox; to use it anyway set its path explicitly in the configuration (claudePath, codexPath, rexPath, orcaPath)",
+        path.display()
+    )
 }
 
 #[cfg(unix)]
-fn owned_and_closed(path: &Path) -> Result<(), String> {
+fn walk_checked(path: &Path, untrusted: &[PathBuf], owners: &[u32]) -> Result<PathBuf, String> {
     use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let euid = nix::unistd::geteuid().as_raw();
-    if meta.uid() != euid && meta.uid() != 0 {
-        return Err(format!("{} belongs to another user", path.display()));
+    if !path.is_absolute() {
+        return Err(format!("{} is not an absolute path", path.display()));
     }
-    if meta.mode() & 0o002 != 0 {
-        return Err(format!("{} can be changed by every user (world writable)", path.display()));
+    let push =
+        |stack: &mut Vec<std::ffi::OsString>, p: &Path| stack.extend(p.iter().filter(|c| *c != "/" && *c != ".").map(std::ffi::OsStr::to_os_string).rev());
+    let mut pending = Vec::new();
+    push(&mut pending, path);
+    let mut current = PathBuf::from("/");
+    let mut hops = 0;
+    while let Some(name) = pending.pop() {
+        if name == ".." {
+            current.pop();
+            continue;
+        }
+        let next = current.join(&name);
+        if untrusted.iter().any(|r| next.starts_with(r)) {
+            return Err(refused_folder(&next));
+        }
+        let meta = std::fs::symlink_metadata(&next).map_err(|e| format!("{}: {e}", next.display()))?;
+        if !owners.contains(&meta.uid()) {
+            return Err(format!("{} belongs to another user", next.display()));
+        }
+        let folder = std::fs::metadata(&current).map_err(|e| format!("{}: {e}", current.display()))?;
+        if folder.mode() & 0o002 != 0 && folder.mode() & 0o1000 == 0 {
+            return Err(format!("{} can be changed by every user (world writable)", current.display()));
+        }
+        if meta.file_type().is_symlink() {
+            hops += 1;
+            if hops > MAX_LINK_HOPS {
+                return Err(format!("{} has too many links", path.display()));
+            }
+            let target = std::fs::read_link(&next).map_err(|e| format!("{}: {e}", next.display()))?;
+            if target.is_absolute() {
+                current = PathBuf::from("/");
+            }
+            push(&mut pending, &target);
+            continue;
+        }
+        if pending.is_empty() && meta.mode() & 0o002 != 0 {
+            return Err(format!("{} can be changed by every user (world writable)", next.display()));
+        }
+        current = next;
     }
-    if meta.mode() & 0o020 != 0 && !private_group_of(meta.uid(), meta.gid()) {
-        return Err(format!("{} can be changed by other users (writable by a shared group)", path.display()));
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn closed_chain(dir: &Path) -> Result<(), String> {
-    let real = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    real.ancestors().try_for_each(owned_and_closed)
+    Ok(current)
 }
 
 pub fn trusted_host_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
-    let canon = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if untrusted.iter().any(|root| canon.starts_with(root) || path.starts_with(root)) {
-        return Err(format!(
-            "{} lies in a folder that agent sessions can write, so it is not run outside the sandbox; set its path explicitly in the configuration to use it anyway",
-            path.display()
-        ));
+    if untrusted.iter().any(|root| path.starts_with(root)) {
+        return Err(refused_folder(path));
     }
     #[cfg(unix)]
+    walk_checked(path, untrusted, &[nix::unistd::geteuid().as_raw(), 0])?;
+    #[cfg(not(unix))]
     {
-        owned_and_closed(&canon)?;
-        for dir in [canon.parent(), path.parent()].into_iter().flatten() {
-            closed_chain(dir)?;
+        let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if untrusted.iter().any(|root| real.starts_with(root)) {
+            return Err(refused_folder(path));
         }
     }
-    Ok(canon)
+    Ok(path.to_path_buf())
 }
 
 pub fn first_trusted(candidates: impl IntoIterator<Item = PathBuf>, untrusted: &[PathBuf]) -> Option<PathBuf> {
@@ -632,7 +660,7 @@ pub fn resolve_host_program(prog: &str, path_var: Option<&str>, untrusted: &[Pat
         return if is_executable(&p) { Ok(p) } else { Err(HostProgram::NotFound) };
     }
     let mut refused = None;
-    for dir in std::env::split_paths(path_var.ok_or(HostProgram::NotFound)?) {
+    for dir in std::env::split_paths(path_var.ok_or(HostProgram::NotFound)?).filter(|d| d.is_absolute()) {
         let Some(candidate) = which_in(&dir.to_string_lossy(), prog) else { continue };
         match trusted_host_binary(&candidate, untrusted) {
             Ok(p) => return Ok(p),
@@ -1496,71 +1524,67 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         let root = root.path().canonicalize().unwrap();
-        let home = root.join("home");
-        let bin = root.join("bin");
-        let local = home.join(".claude/local");
-        for d in [&bin, &local] {
-            std::fs::create_dir_all(d).unwrap();
-            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        for d in [&root, &home, &home.join(".claude")] {
-            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let write = |p: &Path, mode: u32| {
+        let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        let write = |p: &Path, m: u32| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+            mode(p, m);
         };
-        let good = bin.join("claude");
+        let home = root.join("home");
+        let untrusted = untrusted_bin_roots(Some(&home), &[], Some(&root.join("state")), &[]);
+        let brew = root.join("opt/homebrew/bin");
+        let good = brew.join("claude");
         write(&good, 0o755);
-        let planted = local.join("claude");
+        mode(&brew, 0o775);
+        assert_eq!(trusted_host_binary(&good, &untrusted), Ok(good.clone()), "a group-writable Homebrew-like folder is fine");
+        let planted = home.join(".claude/local/claude");
         write(&planted, 0o755);
-        let untrusted = untrusted_bin_roots(Some(&home), &[], Some(&root.join("state")));
-        assert_eq!(trusted_host_binary(&good, &untrusted), Ok(good.clone()), "owned and 0755");
-        assert!(trusted_host_binary(&planted, &untrusted).unwrap_err().contains("agent sessions can write"));
-        let link = bin.join("claude-link");
+        assert!(trusted_host_binary(&planted, &untrusted).unwrap_err().contains("claudePath"));
+        let link = brew.join("claude-link");
         std::os::unix::fs::symlink(&planted, &link).unwrap();
-        assert!(trusted_host_binary(&link, &untrusted).is_err(), "a link into ~/.claude is followed first");
-        let me = nix::unistd::getuid().as_raw();
-        let mine = nix::unistd::getgid().as_raw();
-        let group_writable = bin.join("group-writable");
-        write(&group_writable, 0o775);
-        if private_group_of(me, mine) {
-            assert!(trusted_host_binary(&group_writable, &untrusted).is_ok(), "0775 with the user's own private group (umask 0002)");
-        } else {
-            assert!(trusted_host_binary(&group_writable, &untrusted).unwrap_err().contains("shared group"));
-        }
-        let shared = nix::unistd::getgroups().unwrap().into_iter().map(nix::unistd::Gid::as_raw).find(|g| *g != mine && !private_group_of(me, *g));
-        if let Some(shared) = shared {
-            std::os::unix::fs::chown(&group_writable, None, Some(shared)).unwrap();
-            std::fs::set_permissions(&group_writable, std::fs::Permissions::from_mode(0o775)).unwrap();
-            assert!(trusted_host_binary(&group_writable, &untrusted).unwrap_err().contains("shared group"), "writable by a group with other members");
-        }
-        let world = bin.join("world-writable");
+        assert!(trusted_host_binary(&link, &untrusted).is_err(), "a link into ~/.claude");
+        let real = root.join("share/claude/versions/2.1.0");
+        write(&real, 0o755);
+        let hop = home.join(".claude/hop");
+        std::os::unix::fs::symlink(&real, &hop).unwrap();
+        let via_hop = brew.join("claude-hop");
+        std::os::unix::fs::symlink(&hop, &via_hop).unwrap();
+        assert!(trusted_host_binary(&via_hop, &untrusted).is_err(), "an intermediate hop in a session-writable folder");
+        let installed = brew.join("claude-installed");
+        std::os::unix::fs::symlink("../../../share/claude/versions/2.1.0", &installed).unwrap();
+        assert_eq!(trusted_host_binary(&installed, &untrusted), Ok(installed.clone()), "the link itself is what runs");
+        let sticky = root.join("store");
+        write(&sticky.join("tool"), 0o755);
+        mode(&sticky, 0o1777);
+        assert!(trusted_host_binary(&sticky.join("tool"), &untrusted).is_ok(), "a sticky folder with an owned entry");
+        let open = root.join("open");
+        write(&open.join("tool"), 0o755);
+        mode(&open, 0o777);
+        assert!(trusted_host_binary(&open.join("tool"), &untrusted).unwrap_err().contains("world writable"));
+        let world = brew.join("world");
         write(&world, 0o777);
         assert!(trusted_host_binary(&world, &untrusted).unwrap_err().contains("world writable"));
-        let versions = root.join("share/claude/versions");
-        std::fs::create_dir_all(&versions).unwrap();
-        for d in [root.join("share"), root.join("share/claude"), versions.clone()] {
-            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let real = versions.join("2.1.0");
-        write(&real, 0o755);
-        let installed = bin.join("claude-installed");
-        std::os::unix::fs::symlink(&real, &installed).unwrap();
-        assert_eq!(trusted_host_binary(&installed, &untrusted), Ok(real), "the installer's link to an accepted version is accepted");
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o777)).unwrap();
-        assert!(trusted_host_binary(&installed, &untrusted).is_err(), "the folder holding the link counts too");
-        assert!(trusted_host_binary(&good, &untrusted).is_err(), "a world-writable folder is refused");
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let path_var = format!("{}:{}", local.display(), bin.display());
+        let path_var = format!("relative/bin:{}:{}", home.join(".claude/local").display(), brew.display());
         assert_eq!(resolve_host_program("claude", Some(&path_var), &untrusted), Ok(good), "a planted copy earlier on PATH is skipped");
-        assert!(matches!(resolve_host_program("claude", Some(&local.to_string_lossy()), &untrusted), Err(HostProgram::Refused(_))));
+        assert!(matches!(resolve_host_program("claude", Some(&home.join(".claude/local").to_string_lossy()), &untrusted), Err(HostProgram::Refused(_))));
         assert_eq!(resolve_host_program("nothing-here", Some(&path_var), &untrusted), Err(HostProgram::NotFound));
         assert_eq!(
             resolve_host_program(&planted.to_string_lossy(), None, &untrusted),
             Ok(planted.clone()),
             "an explicitly configured path is the operator's choice"
         );
+        assert!(untrusted.iter().any(|r| r == Path::new("/tmp")), "temp folders count as session-writable");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_path_entry_is_never_searched() {
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let name = dir.path().file_name().unwrap().to_string_lossy().into_owned();
+        let tool = dir.path().join("relative-tool");
+        std::fs::write(&tool, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&tool, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755)).unwrap();
+        assert_eq!(resolve_host_program("relative-tool", Some(&name), &[]), Err(HostProgram::NotFound));
     }
 
     #[cfg(unix)]

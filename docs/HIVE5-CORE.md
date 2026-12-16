@@ -392,17 +392,26 @@ claude -p --verbose
 - The executable is `config.claudePath` or `claude` on the session's PATH; missing →
   `-32005 claude_not_found` (message: "Claude Code CLI (claude) not found: install it").
 - Host-run CLIs found on PATH (`claude` and `codex` for sessions, logins, status checks and the
-  judge; `rex` and `orca` unless their path is configured) are run only when, symlinks resolved,
-  they lie outside the folders agent sessions can write (`~/.claude`, `~/.claude.json`,
-  `~/.config/claude`, `~/.codex`, the workspace roots, the state dir) and the binary and every
-  folder above it (and above the link, for a link such as `~/.local/bin/claude` →
-  `~/.local/share/claude/versions/<v>`) belong to the daemon's user or root and are not world
-  writable, and group writable only when the group is the owner's own private group (no other
-  members, the usual umask 0002 layout); a refused copy is skipped for the next one on PATH and
-  the resolved binary is what runs (PLQ-761). An explicitly configured path (`claudePath`,
-  `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's choice and is
-  used as given; that is the only way to use a binary in such a folder, for example the old
-  `~/.claude/local` install.
+  judge; `rex` and `orca` unless their path is configured) are run only when every hop of the
+  path, links followed one at a time (`~/.local/bin/claude` → `~/.local/share/claude/versions/<v>`),
+  stays outside the folders agent sessions can write: `~/.claude`, `~/.claude.json`,
+  `~/.config/claude`, `~/.codex`, `/tmp`, `/var/tmp`, `TMPDIR`, the workspace roots (a daemon
+  without `workspaceRoots` treats the whole `HOME` as one, so a home install such as
+  `~/.local/bin/claude` is then refused), `runAs.configRoots`, every session's explicit
+  `claudeConfigDir` / `codexHome` and the state dir. Every entry on the way belongs to the
+  daemon's user or root, and no folder on the way is world writable unless it is sticky (and the
+  next entry belongs to the user or root); group bits are not checked (an agent without run-as
+  already has the user's uid, a run-as agent has no supplementary groups). Relative PATH entries
+  are skipped, a refused copy is skipped for the next one on PATH, and the path that passed (the
+  link, not its target) is what runs, so launchers that dispatch on `argv[0]` keep working
+  (PLQ-761). The refusal names the setting to use instead: an explicitly configured path
+  (`claudePath`, `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's
+  choice and is used as given; that is also the only way to use the old `~/.claude/local` install.
+- The judge runs the host `claude` with `--setting-sources project` in its own empty folder and
+  `--settings '{"disableAllHooks":true}'`, so the agent-writable `~/.claude/settings.json` (hooks,
+  `apiKeyHelper`, `statusLine`) is never loaded on the host. `claude auth status` and
+  `claude auth login` take no settings flags; `auth status` was checked to report an
+  `apiKeyHelper` without running it (claude 2.1.346).
 - Long system prompts (> 64 KiB) are passed through a file (`--append-system-prompt-file` /
   `--system-prompt-file`, mode 0600 in the session dir).
 - Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only
