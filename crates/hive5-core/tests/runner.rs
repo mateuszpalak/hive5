@@ -1505,3 +1505,26 @@ async fn a_start_that_fails_after_its_runner_stopped_is_finished_by_the_next_run
     let st = c.call("runner.status", json!({})).await.unwrap();
     assert_eq!(st["runner"]["activeRuns"], 0);
 }
+
+#[tokio::test]
+async fn a_job_in_a_folder_holding_the_state_dir_is_rejected_before_any_snapshot() {
+    let d = TestDaemon::start_with(json!({"workspaceRoots": ["/tmp"]})).await;
+    let server = Server::new().await;
+    let holder = d.dir.path().to_path_buf();
+    sh_git(&holder, &["init", "-q", "-b", "main"]);
+    let _c = configure(&d, &server, json!({"projects": {"p1": holder}})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hi", Some("p1"), "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.rejected" || m["t"] == "run.accepted").await;
+    let last = msgs.last().unwrap();
+    assert_eq!(last["t"], "run.rejected", "{last}");
+    assert_eq!(last["code"], "invalid_job");
+    assert!(last["message"].as_str().unwrap().contains("holds the Hive5 Core state directory"), "{last}");
+    let refs = std::process::Command::new("git").arg("-C").arg(&holder).args(["for-each-ref", "refs/hive"]).output().unwrap();
+    assert!(refs.stdout.is_empty(), "no snapshot of the folder was taken");
+}
+
+fn sh_git(cwd: &std::path::Path, args: &[&str]) {
+    assert!(std::process::Command::new("git").arg("-C").arg(cwd).args(args).status().unwrap().success());
+}

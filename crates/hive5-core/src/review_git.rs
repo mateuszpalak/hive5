@@ -682,6 +682,18 @@ pub async fn start_snapshot(cwd: &Path, run_id: &str) -> Result<StartSnapshot, S
     Ok(StartSnapshot { commit, head, branch: repo.branch().await })
 }
 
+pub async fn forget_start_snapshot(cwd: &Path, run_id: &str) {
+    let r = format!("refs/hive/runs/{run_id}");
+    if check_ref(&r).is_err() {
+        return;
+    }
+    if let Ok(repo) = Repo::open(cwd).await {
+        if let Err(e) = repo.run(&["update-ref", "-d", &r], &[]).await {
+            tracing::warn!(run = %run_id, error = %e, "runner: the snapshot ref of a run that did not start could not be removed");
+        }
+    }
+}
+
 pub async fn keep_worktree_state(cwd: &Path, run_id: &str) -> Result<Option<String>, String> {
     let r = format!("refs/hive/runs/{run_id}");
     check_ref(&r)?;
