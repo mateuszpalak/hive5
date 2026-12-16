@@ -7,7 +7,7 @@ import { loadAppTools } from '../../apps.ts';
 import { capabilitiesFor, executorPermissionMode } from '../../policy.ts';
 import { buildSystemPrompt } from '../../prompt.ts';
 import * as repo from '../../repo.ts';
-import { materializeSkills, resolveSkills } from '../../skills.ts';
+import { materializeSkills, resolveSkills, SKILLS_BLOCKED_NOTE, skillsDirBlocked } from '../../skills.ts';
 import { buildHiveTools } from '../../tools.ts';
 import { runProjectLoader } from '../../tool-project.ts';
 import { RUNNER_SERVER } from '../../types.ts';
@@ -102,7 +102,9 @@ async function openSession(d: RunBackendDeps, { live, agent, options, io }: Back
   const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
 
   const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
-  const skills = await materializeSkills(workspace.cwd, found);
+  const skillsBlocked = await skillsDirBlocked((rel) => d.workspaces.trackedLink(workspace.cwd, rel)).catch(() => false);
+  if (skillsBlocked && found.length) emit({ type: 'thinking', text: SKILLS_BLOCKED_NOTE });
+  const skills = skillsBlocked ? [] : await materializeSkills(workspace.cwd, found);
   if (missing.length) emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
   const requestApproval = d.gates.approvalRequester(live, agent, io, live.executorUserId);

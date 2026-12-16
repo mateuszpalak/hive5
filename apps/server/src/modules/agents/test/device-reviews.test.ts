@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,6 +20,7 @@ import {
   type RunWorktree,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { reviewMirrorDir } from '../workspace-git.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { ReviewGit } from '../review-git.ts';
 
@@ -30,6 +32,7 @@ let root: string;
 let repo: string;
 let remote: string;
 let projectId: string;
+let plainProjectId: string;
 
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, {
@@ -54,6 +57,8 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 }
 
 const local = new ReviewGit();
+let legacyDaemon = false;
+const deviceMirror = (cwd: string): string => reviewMirrorDir(join(tmpdir(), 'hive-review-git'), realpathSync(cwd));
 
 async function answer(req: DeviceReviewRequest): Promise<unknown> {
   const { cwd } = req;
@@ -82,16 +87,19 @@ async function answer(req: DeviceReviewRequest): Promise<unknown> {
       return {
         patches: req.paths.map((p) => ({
           path: p.path,
-          patch: git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '-U3', req.from, req.to, '--', ...(p.oldPath ? [p.oldPath] : []), p.path], cwd),
+          patch: git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '-U3', req.from, req.to, '--', ...(p.oldPath ? [p.oldPath] : []), p.path], deviceMirror(cwd)),
         })),
       };
-    case 'commitToBranch':
-      return local.commitToBranch(cwd, req);
+    case 'commitToBranch': {
+      if (!legacyDaemon) return local.commitToBranch(cwd, req);
+      const { sha, branch } = await local.commitToBranch(cwd, { tree: req.tree, message: req.message });
+      return { sha, branch };
+    }
     case 'push':
-      await local.push(cwd, req.branch);
+      git(['push', '-q', 'origin', `refs/heads/${req.branch}:refs/heads/${req.branch}`], cwd);
       return {};
     case 'origin': {
-      const url = await local.originUrl(cwd);
+      const url = git(['remote', 'get-url', 'origin'], cwd);
       return url ? { url } : {};
     }
   }
@@ -160,8 +168,10 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ola@example.com', 'Ola Owner');
   fakeState().connected = true;
-  const project = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Shop', settings: { defaultBranch: 'main' } });
+  const project = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Shop', settings: { defaultBranch: 'main', githubRepo: 'acme/shop' } });
   projectId = project.body.project.id;
+  const plain = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Notes', settings: { defaultBranch: 'main' } });
+  plainProjectId = plain.body.project.id;
 });
 
 afterAll(async () => {
@@ -178,10 +188,11 @@ async function deviceAgent(): Promise<{ device: RegisterDeviceResponse; agent: A
   return { device, agent };
 }
 
-async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported' } = {}): Promise<string> {
-  const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the payment', projectId })).body.run.id;
+async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported'; project?: string } = {}): Promise<string> {
+  const project = opts.project ?? projectId;
+  const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the payment', projectId: project })).body.run.id;
   const start = await dev.next('run.start', (m) => m.job.runId === runId);
-  expect(start.job).toMatchObject({ workspace: 'task_worktree', projectId });
+  expect(start.job).toMatchObject({ workspace: 'task_worktree', projectId: project });
   dev.send({ t: 'run.accepted', runId, sandbox: 'bwrap' });
   if (opts.snapshot === 'unsupported') dev.send({ t: 'run.snapshot', runId, cwd: repo, commit: 'a'.repeat(40), head: 'a'.repeat(40) });
   else {
@@ -219,8 +230,9 @@ describe('result reviews of device runs (PLQ-572)', () => {
     ]);
     expect(got.versions[0]).toMatchObject({ additions: 2, deletions: 1, runId });
     expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
-    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], repo).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
-    await waitFor(() => git(['for-each-ref', 'refs/hive/runs'], repo) === '');
+    const mirror = reviewMirrorDir(join(tmpdir(), 'hive-review-git'), await realpath(repo));
+    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
+    await waitFor(() => git(['for-each-ref', 'refs/hive/runs'], mirror) === '');
 
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${got.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);
@@ -248,7 +260,58 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(git(['log', '-1', '--format=%s', 'HEAD'], repo)).toContain('result v1 (accepted by Ola Owner)');
     expect(git(['status', '--porcelain'], repo)).toBe('');
     const push = dev.asked.find((a) => a.op === 'push');
-    expect(push).toEqual({ op: 'push', branch: 'main', cwd: repo });
+    expect(push).toEqual({ op: 'push', branch: 'main', sha: merged.body.review.merge!.commitSha, githubRepo: 'acme/shop', cwd: repo });
+    expect(dev.asked.some((a) => a.op === 'origin')).toBe(false);
+    await dev.close();
+  });
+
+  it('refuses the merge when an older device ignores the trusted parent', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const runId = await deviceRun(
+      dev,
+      agent,
+      async () => {
+        await writeFile(join(repo, 'README.md'), 'hello from an old daemon\n');
+      },
+      { project: plainProjectId },
+    );
+    const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+    expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    legacyDaemon = true;
+    try {
+      const merged = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
+      expect(merged.status).toBe(409);
+      expect(merged.body.error.message).toContain('never reviewed');
+      expect(dev.asked.some((a) => a.op === 'push')).toBe(false);
+    } finally {
+      legacyDaemon = false;
+      git(['reset', '-q', '--hard', 'HEAD~1'], repo);
+      await dev.close();
+    }
+  });
+
+  it('does not ask the device to push a repository that is not on GitHub', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const runId = await deviceRun(
+      dev,
+      agent,
+      async () => {
+        await writeFile(join(repo, 'README.md'), 'hello from notes\n');
+      },
+      { project: plainProjectId },
+    );
+    const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+    expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
+    expect(merged.status).toBe(200);
+    expect(merged.body.review.merge).toMatchObject({ pushed: false, pullRequestUrl: null });
+    expect(merged.body.review.merge!.pushError).toContain('not linked to GitHub');
+    expect(dev.asked.some((a) => a.op === 'push')).toBe(false);
+    git(['reset', '-q', '--hard', 'HEAD~1'], repo);
     await dev.close();
   });
 

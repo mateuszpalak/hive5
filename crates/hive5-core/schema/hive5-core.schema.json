@@ -3872,6 +3872,12 @@
             "string",
             "null"
           ]
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "description": "The answer to a `review.git` request; which fields are set depends on `op` ([`ReviewOp`])."

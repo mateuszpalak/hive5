@@ -1,6 +1,6 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { isInlineImage, sanitizeAttachmentName, type Attachment, type Id, type PrepareRunInputOptions, type RunInput, type RunInputFile, type RunInputImage } from '@hive/contracts';
+import { writeFileIn } from '../../sdk.ts';
 import { formatBytes } from './store.ts';
 import { isTextMime, looksLikeText } from './sniff.ts';
 
@@ -48,10 +48,8 @@ export async function prepareRunInput(read: AttachmentReader, opts: PrepareRunIn
       continue;
     }
     const name = uniqueName(sanitizeAttachmentName(a.name), usedNames);
+    await writeFileIn(opts.workspaceDir, [...RUN_ATTACHMENTS_DIR.split('/'), safeSegment(opts.runId), name], data, 0o600);
     const path = join(dir, name);
-    if (!isInside(dir, path)) throw new Error('attachment path escapes the workspace');
-    await mkdir(dir, { recursive: true });
-    await writeFile(path, data, { mode: 0o600 });
     out.files.push({ id: a.id, name: a.name, mimeType: a.mimeType, size: data.byteLength, path, relativePath: relative(resolve(opts.workspaceDir), path).split(sep).join('/') });
   }
 
@@ -131,9 +129,4 @@ function uniqueName(name: string, used: Set<string>): string {
 function safeSegment(s: string): string {
   const v = s.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
   return v || 'run';
-}
-
-function isInside(dir: string, path: string): boolean {
-  const rel = relative(dir, path);
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }

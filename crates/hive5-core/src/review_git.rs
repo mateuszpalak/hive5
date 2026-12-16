@@ -35,7 +35,7 @@ pub enum ReviewOp {
     DeleteRef { r#ref: String },
     /// the checked-out branch: `{branch}` (absent when HEAD is detached)
     Branch,
-    /// the tree of a commit: `{tree}`
+    /// the tree of a commit (a commit id, optionally followed by `^`): `{tree}`
     Tree { commit: String },
     /// is the commit here: `{exists}`
     HasCommit { sha: String },
@@ -44,10 +44,18 @@ pub enum ReviewOp {
     /// unified patches (3 lines of context) of some of those files: `{patches}`, a prefix of
     /// `paths` that fits [`MAX_PAGE_BYTES`] (at least one)
     Patches { from: String, to: String, paths: Vec<PatchPath> },
-    /// the accepted version: `tree` becomes the next commit of the checked-out branch: `{sha, branch}`
-    CommitToBranch { tree: String, message: String },
-    /// push the checked-out branch to `origin` (only that branch): `{}`
-    Push { branch: String },
+    /// the accepted version: `tree` becomes the next commit of the checked-out branch: `{sha, branch}`;
+    /// with `parent` (a commit id, optionally followed by `^`) the commit sits on that trusted point
+    /// instead of `HEAD`, which must be an ancestor of `HEAD`, so no unreviewed commit is kept
+    CommitToBranch {
+        tree: String,
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<String>,
+    },
+    /// push the accepted commit `sha` of the checked-out branch to the GitHub repository
+    /// `githubRepo` (`owner/name`, from the server, never from the repository's config): `{}`
+    Push { branch: String, sha: String, github_repo: String },
     /// the `origin` URL without credentials: `{url}` (absent without an origin)
     Origin,
 }
@@ -109,6 +117,8 @@ pub struct ReviewGitResult {
     pub patches: Option<Vec<ReviewPatch>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,6 +152,23 @@ fn check_sha(s: &str, what: &str) -> Result<(), String> {
     } else {
         Err(format!("Invalid {what}"))
     }
+}
+
+fn check_parent(p: &str) -> Result<(), String> {
+    if is_sha(p.strip_suffix('^').unwrap_or(p)) {
+        Ok(())
+    } else {
+        Err("Invalid parent".into())
+    }
+}
+
+async fn trusted_parent(repo: &Repo, parent: &str, head: &str) -> Result<String, String> {
+    check_parent(parent)?;
+    let resolved = repo.run(&["rev-parse", "--verify", "--end-of-options", &format!("{parent}^{{commit}}")], &[]).await?;
+    repo.run(&["merge-base", "--is-ancestor", &resolved, head], &[])
+        .await
+        .map_err(|_| "The trusted parent is not in the history of the checked-out branch".to_string())?;
+    Ok(resolved)
 }
 
 fn check_ref(r: &str) -> Result<(), String> {
@@ -183,6 +210,63 @@ pub fn clean_error(s: &str) -> String {
     crate::util::truncate_chars(&out, MAX_ERROR_CHARS)
 }
 
+fn check_github_repo(slug: &str) -> Result<(), String> {
+    let valid = slug.split_once('/').is_some_and(|(owner, name)| {
+        (1..=39).contains(&owner.len())
+            && owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && !owner.starts_with('-')
+            && (1..=100).contains(&name.len())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            && name != "."
+            && name != ".."
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err("The repository is not a GitHub repository this device can push to: push the branch yourself".into())
+    }
+}
+
+pub fn github_push_url(slug: &str) -> String {
+    format!("https://github.com/{slug}.git")
+}
+
+fn filter_overrides(listing: &str) -> Vec<(String, String)> {
+    let keys: Vec<&str> = listing
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .filter(|(scope, _)| !matches!(*scope, "system" | "global"))
+        .map(|(_, key)| key)
+        .filter(|k| !k.is_empty() && !k.contains('=') && k.len() < 300)
+        .take(50)
+        .collect();
+    let mut env = vec![("GIT_CONFIG_COUNT".to_string(), keys.len().to_string())];
+    for (i, k) in keys.iter().enumerate() {
+        env.push((format!("GIT_CONFIG_KEY_{i}"), (*k).to_string()));
+        let off = if k.to_ascii_lowercase().ends_with(".required") { "false" } else { "" };
+        env.push((format!("GIT_CONFIG_VALUE_{i}"), off.to_string()));
+    }
+    env
+}
+
+fn exclusive_private_dir(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new().mode(0o700).create(path)
+    }
+    #[cfg(not(unix))]
+    std::fs::create_dir(path)
+}
+
+struct ScratchDir(PathBuf);
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 pub struct Repo {
     cwd: PathBuf,
     env: Vec<(String, String)>,
@@ -194,14 +278,11 @@ impl Repo {
             return Err("The working directory is not a git repository".into());
         }
         let mut repo = Self { cwd: cwd.to_path_buf(), env: Vec::new() };
-        let out = repo.run(&["config", "--local", "--name-only", "--get-regexp", r"^filter\..*\.(clean|process)$"], &[]).await.unwrap_or_default();
-        let keys: Vec<&str> = out.lines().filter(|l| !l.is_empty() && !l.contains('=') && l.len() < 300).take(50).collect();
-        let mut env = vec![("GIT_CONFIG_COUNT".to_string(), keys.len().to_string())];
-        for (i, k) in keys.iter().enumerate() {
-            env.push((format!("GIT_CONFIG_KEY_{i}"), (*k).to_string()));
-            env.push((format!("GIT_CONFIG_VALUE_{i}"), String::new()));
-        }
-        repo.env = env;
+        let out = repo
+            .run(&["config", "--includes", "--show-scope", "--name-only", "--get-regexp", r"^filter\..*\.(clean|smudge|process|required)$"], &[])
+            .await
+            .unwrap_or_default();
+        repo.env = filter_overrides(&out);
         Ok(repo)
     }
 
@@ -299,6 +380,34 @@ impl Repo {
         Ok(sha)
     }
 
+    pub async fn git(&self, args: &[&str]) -> Result<String, String> {
+        self.run(args, &[]).await
+    }
+
+    async fn push_isolated(&self, scratch_root: &Path, url: &str, branch: &str, sha: &str) -> Result<(), String> {
+        let head = self.run(&["rev-parse", "--verify", &format!("refs/heads/{branch}^{{commit}}")], &[]).await?;
+        if head != sha {
+            return Err("The branch moved after the version was accepted: push it yourself".into());
+        }
+        let common = PathBuf::from(self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &[]).await?);
+        let prepare = |e: std::io::Error| format!("Cannot prepare the push: {e}");
+        crate::store::ensure_owned_private_dir(scratch_root).map_err(prepare)?;
+        let scratch = ScratchDir(scratch_root.join(format!("push-{}", crate::util::uuid())));
+        exclusive_private_dir(&scratch.0).map_err(prepare)?;
+        let git_dir = format!("--git-dir={}", scratch.0.display());
+        let isolated = Self { cwd: scratch.0.clone(), env: Vec::new() };
+        isolated.run(&[&git_dir, "init", "-q", "--bare", "--template="], &[]).await?;
+        let alternates = format!("{}\n", common.join("objects").display());
+        std::fs::write(scratch.0.join("objects").join("info").join("alternates"), alternates).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        if common.join("shallow").is_file() {
+            std::fs::copy(common.join("shallow"), scratch.0.join("shallow")).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        }
+        let spec = format!("{sha}:refs/heads/{branch}");
+        let args = [&git_dir, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "push", "--", url, &spec];
+        isolated.capped(&args, &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
+        Ok(())
+    }
+
     async fn branch(&self) -> Option<String> {
         self.run(&["symbolic-ref", "--short", "-q", "HEAD"], &[]).await.ok().filter(|b| !b.is_empty())
     }
@@ -386,7 +495,7 @@ pub async fn keep_worktree_state(cwd: &Path, run_id: &str) -> Result<Option<Stri
     repo.commit_on_ref(&tree, &head, &message, &r).await.map(Some)
 }
 
-pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
+pub async fn execute(cwd: &Path, op: ReviewOp, scratch_root: &Path) -> Result<ReviewGitResult, String> {
     let repo = Repo::open(cwd).await?;
     let mut out = ReviewGitResult::default();
     match op {
@@ -413,7 +522,7 @@ pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String
         }
         ReviewOp::Branch => out.branch = repo.branch().await,
         ReviewOp::Tree { commit } => {
-            check_sha(&commit, "commit")?;
+            check_parent(&commit).map_err(|_| "Invalid commit".to_string())?;
             out.tree = Some(repo.run(&["rev-parse", &format!("{commit}^{{tree}}")], &[]).await?);
         }
         ReviewOp::HasCommit { sha } => {
@@ -438,23 +547,29 @@ pub async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String
             }
             out.patches = Some(repo.patches(&from, &to, &paths).await?);
         }
-        ReviewOp::CommitToBranch { tree, message } => {
+        ReviewOp::CommitToBranch { tree, message, parent } => {
             check_sha(&tree, "tree")?;
             check_message(&message)?;
             let branch = repo.branch().await.ok_or("The working directory is not on a branch")?;
             let head = repo.run(&["rev-parse", "HEAD"], &[]).await?;
-            let sha = repo.run(&["commit-tree", "--no-gpg-sign", &tree, "-p", &head, "-m", &message], &IDENTITY).await?;
+            let base = match parent {
+                Some(parent) => trusted_parent(&repo, &parent, &head).await?,
+                None => head.clone(),
+            };
+            let sha = repo.run(&["commit-tree", "--no-gpg-sign", &tree, "-p", &base, "-m", &message], &IDENTITY).await?;
             repo.run(&["update-ref", &format!("refs/heads/{branch}"), &sha, &head], &[]).await?;
             repo.run(&["reset", "-q"], &[]).await?;
             out.sha = Some(sha);
             out.branch = Some(branch);
+            out.parent = Some(base);
         }
-        ReviewOp::Push { branch } => {
+        ReviewOp::Push { branch, sha, github_repo } => {
+            check_sha(&sha, "commit")?;
+            check_github_repo(&github_repo)?;
             if repo.branch().await.as_deref() != Some(branch.as_str()) {
                 return Err("Only the checked-out branch can be pushed".into());
             }
-            let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
-            repo.capped(&["push", "origin", &spec], &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await.map_err(|e| format!("Could not push the branch: {e}"))?;
+            repo.push_isolated(scratch_root, &github_push_url(&github_repo), &branch, &sha).await.map_err(|e| format!("Could not push the branch: {e}"))?;
         }
         ReviewOp::Origin => {
             out.url = repo.run(&["remote", "get-url", "origin"], &[]).await.ok().filter(|u| !u.is_empty()).map(|u| clean_error(&u));
@@ -529,6 +644,11 @@ pub fn canonical(p: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    async fn execute(cwd: &Path, op: ReviewOp) -> Result<ReviewGitResult, String> {
+        let scratch = tempfile::tempdir().unwrap();
+        super::execute(cwd, op, &scratch.path().join("push")).await
+    }
 
     fn sh(cwd: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
@@ -667,14 +787,60 @@ mod tests {
         sh(p, &["remote", "add", "origin", &remote.path().to_string_lossy()]);
         std::fs::write(p.join("src/pay.ts"), "export const a = 2;\n").unwrap();
         let (_, tree) = snapshot(p).await.unwrap();
-        let done = execute(p, ReviewOp::CommitToBranch { tree: tree.clone(), message: "Agent: result v1 (accepted by Ola)".into() }).await.unwrap();
+        let done =
+            execute(p, ReviewOp::CommitToBranch { tree: tree.clone(), message: "Agent: result v1 (accepted by Ola)".into(), parent: None }).await.unwrap();
         assert_eq!(done.branch.as_deref(), Some("main"));
         assert_eq!(sh(p, &["rev-parse", "HEAD"]), done.sha.clone().unwrap());
         assert!(sh(p, &["status", "--porcelain"]).is_empty(), "the index follows the commit");
-        assert!(execute(p, ReviewOp::Push { branch: "other".into() }).await.is_err());
-        execute(p, ReviewOp::Push { branch: "main".into() }).await.unwrap();
-        assert_eq!(sh(remote.path(), &["rev-parse", "main"]), done.sha.unwrap());
+        let sha = done.sha.unwrap();
+        let push = |branch: &str, sha: &str, repo: &str| ReviewOp::Push { branch: branch.into(), sha: sha.into(), github_repo: repo.into() };
+        assert!(execute(p, push("other", &sha, "acme/shop")).await.unwrap_err().contains("checked-out branch"));
+        assert!(execute(p, push("main", &sha, "/tmp/evil")).await.unwrap_err().contains("not a GitHub repository"));
+        assert!(execute(p, push("main", &sha, "acme/../x")).await.is_err());
+        assert!(execute(p, push("main", &"0".repeat(40), "acme/shop")).await.unwrap_err().contains("branch moved"));
+        assert_eq!(sh(remote.path(), &["for-each-ref"]), "", "nothing went to origin");
         assert!(execute(p, ReviewOp::Origin).await.unwrap().url.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_trusted_parent_drops_the_commits_nobody_reviewed() {
+        let dir = repo();
+        let p = dir.path();
+        let base = sh(p, &["rev-parse", "HEAD"]);
+        std::fs::write(p.join("secret.txt"), "AKIA-SECRET\n").unwrap();
+        sh(p, &["add", "secret.txt"]);
+        sh(p, &["commit", "-q", "--no-gpg-sign", "-m", "add secret"]);
+        let secret = sh(p, &["rev-parse", "HEAD"]);
+        sh(p, &["rm", "-q", "secret.txt"]);
+        sh(p, &["commit", "-q", "--no-gpg-sign", "-m", "remove secret"]);
+        std::fs::write(p.join("src/pay.ts"), "export const a = 3;\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        let commit = |parent: &str| ReviewOp::CommitToBranch { tree: tree.clone(), message: "result".into(), parent: Some(parent.into()) };
+        assert!(execute(p, commit("bad")).await.unwrap_err().contains("Invalid parent"));
+        let stranger = tempfile::tempdir().unwrap();
+        sh(stranger.path(), &["init", "-q", "-b", "main"]);
+        sh(stranger.path(), &["commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "other"]);
+        let foreign = sh(stranger.path(), &["rev-parse", "HEAD"]);
+        assert!(execute(p, commit(&foreign)).await.is_err(), "a commit that is not in the history is refused");
+        let done = execute(p, commit(&base)).await.unwrap();
+        assert_eq!(done.parent.as_deref(), Some(base.as_str()), "the answer names the parent it used");
+        let sha = done.sha.unwrap();
+        assert_eq!(sh(p, &["rev-parse", &format!("{sha}^")]), base);
+        let parent_tree = execute(p, ReviewOp::Tree { commit: format!("{sha}^") }).await.unwrap().tree.unwrap();
+        assert_eq!(parent_tree, sh(p, &["rev-parse", &format!("{base}^{{tree}}")]));
+        let reached = Command::new("git").args(["merge-base", "--is-ancestor", &secret, &sha]).current_dir(p).status().unwrap();
+        assert_eq!(reached.code(), Some(1), "the secret commit is not in the history of the result");
+        assert!(sh(p, &["status", "--porcelain"]).is_empty());
+    }
+
+    #[test]
+    fn filters_of_the_repository_scopes_are_switched_off() {
+        let listing =
+            "local\tfilter.lfs.clean\nglobal\tfilter.lfs.smudge\nworktree\tfilter.evil.smudge\nlocal\tfilter.evil.required\nsystem\tfilter.x.process\n";
+        let env = filter_overrides(listing);
+        assert_eq!(env[0], ("GIT_CONFIG_COUNT".to_string(), "3".to_string()));
+        assert!(env.contains(&("GIT_CONFIG_KEY_1".into(), "filter.evil.smudge".into())));
+        assert!(env.contains(&("GIT_CONFIG_VALUE_2".into(), "false".into())), "required is switched off: {env:?}");
     }
 
     #[tokio::test]
@@ -742,6 +908,9 @@ mod tests {
             serde_json::from_value(serde_json::json!({"op": "patches", "from": "a", "to": "b", "paths": [{"path": "x", "oldPath": "y"}]})).unwrap();
         assert!(matches!(op, ReviewOp::Patches { .. }));
         assert!(serde_json::from_value::<ReviewOp>(serde_json::json!({"op": "commitToBranch", "tree": "t", "message": "m"})).is_ok());
+        let op: ReviewOp = serde_json::from_value(serde_json::json!({"op": "push", "branch": "main", "sha": "a", "githubRepo": "acme/shop"})).unwrap();
+        assert_eq!(op, ReviewOp::Push { branch: "main".into(), sha: "a".into(), github_repo: "acme/shop".into() });
+        assert!(serde_json::from_value::<ReviewOp>(serde_json::json!({"op": "push", "branch": "main"})).is_err());
         assert!(serde_json::from_value::<ReviewOp>(serde_json::json!({"op": "rm"})).is_err());
     }
 }

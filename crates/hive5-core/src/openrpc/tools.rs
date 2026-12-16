@@ -49,7 +49,7 @@ pub(super) fn methods() -> Vec<Value> {
         ),
         method(
             "review.git",
-            "A git operation of a result review (§10.8, PLQ-572) in a repository inside the workspace roots: `snapshot` (the worktree as a tree, nothing written but objects), `commit` (a commit of `tree` on `parent` pinned by a hidden ref), `updateRef` / `deleteRef` (only refs/hive/runs|results|decisions/…), `branch`, `tree`, `hasCommit`, `files` (at most 300), `patches` (a prefix of `paths` fitting 640 KiB of serialized patch text, a file over 256 KiB has `patch: null`), `commitToBranch` (the accepted version becomes the next commit of the checked-out branch), `push` (only the checked-out branch, to origin), `origin`. No hooks, fsmonitor, external diff, textconv, signing or repository-defined clean filters run.",
+            "A git operation of a result review (§10.8, PLQ-572) in a repository inside the workspace roots: `snapshot` (the worktree as a tree, nothing written but objects), `commit` (a commit of `tree` on `parent` pinned by a hidden ref), `updateRef` / `deleteRef` (only refs/hive/runs|results|decisions/…), `branch`, `tree` (of a commit id, optionally followed by `^`), `hasCommit`, `files` (at most 300), `patches` (a prefix of `paths` fitting 640 KiB of serialized patch text, a file over 256 KiB has `patch: null`), `commitToBranch` (the accepted version becomes the next commit of the checked-out branch; with `parent`, a commit id optionally followed by `^` that must be an ancestor of `HEAD`, the commit sits on that trusted point so no unreviewed commit is kept; the answer names the `parent` it used), `push` (the accepted commit `sha` of the checked-out branch to `https://github.com/<githubRepo>.git`; the target comes from the request, never from the repository's config), `origin`. No hooks, fsmonitor, external diff, textconv, signing or repository-defined filters run.",
             vec![
                 param("cwd", s("string"), true),
                 param(
@@ -67,6 +67,7 @@ pub(super) fn methods() -> Vec<Value> {
                 param("to", s("string"), false),
                 param("paths", json!({"type": "array", "minItems": 1, "maxItems": 300, "items": obj(&[("path", s("string")), ("oldPath", s("string"))], &["path"])}), false),
                 param("branch", s("string"), false),
+                param("githubRepo", s("string"), false),
             ],
             r("ReviewGitResult"),
             &["InvalidParams", "ForbiddenPath", "Internal"],

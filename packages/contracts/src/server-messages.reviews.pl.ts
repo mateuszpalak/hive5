@@ -1,0 +1,16 @@
+import type { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
+import type { ServerTranslation } from './server-messages.ts';
+
+export const SERVER_MESSAGES_REVIEWS_PL: ServerTranslation<typeof SERVER_MESSAGES_REVIEWS_EN> = {
+  reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',
+  versionAlreadyOnBranch: 'Ta wersja jest już zapisana na gałęzi',
+  agentRevisingWait: 'Agent poprawia tę wersję; poczekaj na nową wersję',
+  versionAlreadyAccepted: 'Wersja v{version} jest już przyjęta',
+  reviewChangedRefresh: 'Przegląd zmienił się w międzyczasie; odśwież go',
+  agentAlreadyRevising: 'Agent już poprawia tę wersję',
+  acceptLatestFirst: 'Najpierw przyjmij najnowszą wersję ("Przyjmij tę wersję"); na gałęzi można zapisać tylko przyjęty wynik',
+  agentWorkingInDirectory: 'Agent pracuje teraz w tym katalogu roboczym; poczekaj, aż skończy',
+  workingDirectoryChanged: 'Pliki w katalogu roboczym zmieniły się od przyjętej wersji; poproś agenta o nową wersję albo cofnij zmiany',
+  workingDirectoryNotOnReview: 'Katalog roboczy nie jest już na gałęzi {branch} tej recenzji albo jego historia nie zaczyna się tam, gdzie recenzja; wróć na nią albo poproś agenta o nową wersję',
+  resultHasUnreviewedChanges: 'Wynik zawierałby też zmiany, których nikt nie przejrzał; wypchnij gałąź samodzielnie albo rozpocznij nową recenzję',
+};

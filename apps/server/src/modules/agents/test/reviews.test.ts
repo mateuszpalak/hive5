@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import {
   type TasksService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { reviewMirrorDir } from '../workspace-git.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { parseHunks, ReviewGit } from '../review-git.ts';
 import { isReviewStarter, pullRequestUrl, revisionContext, revisionPrompt } from '../reviews.ts';
@@ -151,7 +152,9 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
     expect(git(['status', '--porcelain'], cwd)).toContain('src/new.ts');
     expect(git(['rev-parse', 'hive/task-7'], repo)).toBe(git(['rev-parse', 'main'], repo));
-    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${review.id}`], repo).split('\n')).toEqual([`refs/hive/results/${review.id}/base`, `refs/hive/results/${review.id}/v1`]);
+    const mirror = reviewMirrorDir(join(t.config.dataDir, 'review-git'), await realpath(cwd));
+    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${review.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${review.id}/base`, `refs/hive/results/${review.id}/v1`]);
+    expect(git(['for-each-ref', '--format=%(refname)', 'refs/hive'], repo)).toBe('');
 
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${review.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);
@@ -212,6 +215,24 @@ describe('result review: versions, accept gate, revise, commit', () => {
     await writeFile(join(cwd, 'README.md'), 'changed by hand\n');
     expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
     await writeFile(join(cwd, 'README.md'), 'hello\n');
+
+    git(['checkout', '-q', '-b', 'elsewhere'], cwd);
+    const otherBranch = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
+    expect(otherBranch.status).toBe(409);
+    expect(otherBranch.body.error.message).toContain('left the branch hive/task-7');
+    git(['checkout', '-q', 'hive/task-7'], cwd);
+    git(['branch', '-q', '-D', 'elsewhere'], cwd);
+
+    const [start] = await t.db<{ startCommit: string }[]>`SELECT start_commit FROM agent_workspace_starts WHERE workspace = ${cwd}`;
+    expect(start?.startCommit).toBe(git(['rev-parse', 'main'], repo));
+    const otherTree = git(['commit-tree', git(['rev-parse', 'HEAD:src'], repo), '-m', 'unrelated'], repo);
+    await t.db`UPDATE agent_workspace_starts SET start_commit = ${otherTree} WHERE workspace = ${cwd}`;
+    const unreviewed = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
+    expect(unreviewed.status).toBe(409);
+    expect(unreviewed.body.error.message).toContain('never reviewed');
+    await t.db`DELETE FROM agent_workspace_starts WHERE workspace = ${cwd}`;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
+    await t.db`INSERT INTO agent_workspace_starts (workspace, org_id, branch, start_commit) VALUES (${cwd}, ${orgId}, 'hive/task-7', ${start!.startCommit})`;
 
     const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
     expect(merged.status).toBe(200);

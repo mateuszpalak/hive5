@@ -1,12 +1,27 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { promisify } from 'node:util';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
-import { createKeyedLock } from '../../sdk.ts';
+import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS, lstatIn, readFileIn, removeIn, writeFileIn } from '../../sdk.ts';
+import { indexForWrite, readHead, readRef, readRepoConfig, WorkspaceGit, type CommonDirTrust } from './workspace-git.ts';
 
-const execFileAsync = promisify(execFile);
+const GIT_MAX_STDERR_BYTES = 64 * 1024;
+const BASE_FETCH_ARGS = [
+  '-c',
+  'remote.origin.uploadpack=git-upload-pack',
+  '-c',
+  'core.sshCommand=ssh',
+  '-c',
+  'credential.helper=',
+  '-c',
+  'protocol.file.allow=never',
+  '-c',
+  'core.gitProxy=',
+  '-c',
+  'http.proxy=',
+];
+const MAX_CLAUDE_SETTINGS_BYTES = 1024 * 1024;
 
 export interface WorkspaceInfo {
   cwd: string;
@@ -15,19 +30,50 @@ export interface WorkspaceInfo {
   note?: string;
   env?: Record<string, string>;
   repoId?: Id;
+  startCommit?: string;
 }
 
-export type GitRunner = (args: string[], cwd: string, env?: Record<string, string>) => Promise<string>;
+export type GitRunner = (args: string[], cwd: string, env?: Record<string, string>, input?: string) => Promise<string>;
 
-export const defaultGit: GitRunner = async (args, cwd, env = {}) => {
-  const { stdout } = await execFileAsync('git', args, {
-    cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', ...env },
-    timeout: 5 * 60_000,
-    maxBuffer: 16 * 1024 * 1024,
+const GIT_TIMEOUT_MS = 5 * 60_000;
+const GIT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+
+export const defaultGit: GitRunner = (args, cwd, env = {}, input) =>
+  new Promise((resolvePromise, reject) => {
+    const child = spawn('git', [...HARDENED_GIT_ARGS, ...args], { cwd, env: gitEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    let failed: Error | null = null;
+    const timer = setTimeout(() => {
+      failed = new Error(`git ${args[0] ?? ''} timed out`);
+      child.kill('SIGKILL');
+    }, GIT_TIMEOUT_MS);
+    child.stdout.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > GIT_MAX_OUTPUT_BYTES && !failed) {
+        failed = new Error(`git ${args[0] ?? ''} wrote too much output`);
+        child.kill('SIGKILL');
+      } else out.push(chunk);
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      if (err.reduce((n, c) => n + c.length, 0) < GIT_MAX_STDERR_BYTES) err.push(chunk);
+    });
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (failed) return reject(failed);
+      if (code !== 0) return reject(new Error(Buffer.concat(err).toString('utf8').trim() || `git ${args[0] ?? ''} exited with ${code}`));
+      resolvePromise(Buffer.concat(out).toString('utf8').trim());
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input ?? '');
   });
-  return stdout.trim();
-};
+
+export const GITHUB_CREDENTIAL_HELPER = '!f() { test "$1" = get && test -n "$HIVE_GIT_TOKEN" && echo username=x-access-token && echo "password=$HIVE_GIT_TOKEN"; }; f';
 
 export interface GitHubAccess {
   repo?: string | null;
@@ -41,8 +87,6 @@ export function githubAuthEnv(token: string | null | undefined): Record<string, 
   const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
   return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}` };
 }
-
-export const GITHUB_CREDENTIAL_HELPER = '!f() { test "$1" = get && test -n "$HIVE_GIT_TOKEN" && echo username=x-access-token && echo "password=$HIVE_GIT_TOKEN"; }; f';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
@@ -86,10 +130,27 @@ export class WorkspaceManager {
   readonly #git: GitRunner;
   readonly #locks = createKeyedLock();
 
-  constructor(opts: { dataDir: string; git?: GitRunner }) {
+  readonly #mirrorsRoot: string;
+
+  readonly #trustCommonDir: CommonDirTrust;
+
+  constructor(opts: { dataDir: string; git?: GitRunner; trustCommonDir?: CommonDirTrust }) {
     this.root = join(opts.dataDir, 'workspaces');
     this.reposRoot = join(opts.dataDir, 'repos');
+    this.#mirrorsRoot = join(opts.dataDir, 'review-git');
     this.#git = opts.git ?? defaultGit;
+    this.#trustCommonDir =
+      opts.trustCommonDir ??
+      (async (commonDir: string) => {
+        const repos = await realpath(this.reposRoot).catch(() => null);
+        return repos !== null && commonDir.startsWith(repos + sep);
+      });
+  }
+
+  #workspaceGit(trust: 'clone-only' | { repo: string } | 'known-repos'): WorkspaceGit {
+    const trustCommonDir =
+      trust === 'clone-only' ? null : trust === 'known-repos' ? this.#trustCommonDir : async (commonDir: string) => (await realpath(join(trust.repo, '.git')).catch(() => null)) === commonDir;
+    return new WorkspaceGit({ root: this.#mirrorsRoot, git: this.#git, trustCommonDir });
   }
 
   async scratch(agentId: Id, owner?: Id): Promise<WorkspaceInfo> {
@@ -128,7 +189,7 @@ export class WorkspaceManager {
     }
     return this.#locks.run(dir, async () => {
       if (existsSync(join(dir, '.git'))) {
-        await this.#git(['fetch', '--prune', 'origin'], dir, auth).catch(() => '');
+        await this.#git([...BASE_FETCH_ARGS, 'fetch', '--prune', 'origin'], dir, auth).catch(() => '');
       } else {
         await mkdir(this.reposRoot, { recursive: true });
         await this.#git(['clone', '--no-tags', src.url, dir], this.reposRoot, auth);
@@ -164,20 +225,17 @@ export class WorkspaceManager {
     return { repo, src: repoSource(input.project, github), defaultBranch: input.project.settings?.defaultBranch };
   }
 
-  async #commonDir(dir: string): Promise<string | null> {
-    const out = await this.#git(['rev-parse', '--git-common-dir'], dir).catch(() => null);
-    return out ? resolve(dir, out) : null;
-  }
-
   async #worktree(input: CheckoutInput, cwd: string, branch: string): Promise<WorkspaceInfo> {
     const github = input.github ?? {};
     const { repo, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
     return this.#locks.run(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
-        const [mine, theirs] = await Promise.all([this.#commonDir(cwd), this.#commonDir(repo)]);
-        if (mine && theirs && mine !== theirs) throw new Error('the task worktree belongs to a different repository than the chosen one');
-        const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
+        const existing = await this.#workspaceGit({ repo })
+          .resolve(cwd)
+          .catch(() => null);
+        if (!existing || existing.mode !== 'worktree') throw new Error('the task worktree belongs to a different repository than the chosen one');
+        const current = (await readHead(existing).catch(() => null))?.branch ?? branch;
         return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
       }
       await mkdir(dirname(cwd), { recursive: true });
@@ -186,9 +244,11 @@ export class WorkspaceManager {
         () => true,
         () => false,
       );
+      const baseCommit = await this.#git(['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`], repo);
+      const startCommit = branchExists ? await this.#git(['merge-base', baseCommit, `refs/heads/${branch}`], repo) : baseCommit;
       await this.#git(branchExists ? ['worktree', 'add', cwd, branch] : ['worktree', 'add', '-b', branch, cwd, base], repo);
       await this.#excludeHiveFiles(repo);
-      return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
+      return { cwd, kind: 'worktree', branch, startCommit, ...(env ? { env } : {}) };
     });
   }
 
@@ -200,11 +260,18 @@ export class WorkspaceManager {
     const upstream = src?.kind === 'url' ? src.url : null;
     return this.#locks.run(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
+        const existing = await this.#workspaceGit('clone-only')
+          .resolve(cwd)
+          .catch(() => null);
+        if (!existing) throw new Error('the task copy is not a plain git repository');
         if (upstream) {
-          const origin = await this.#git(['remote', 'get-url', 'origin'], cwd).catch(() => null);
+          const config = await readRepoConfig(existing).catch(() => {
+            throw new Error('the task copy has a git config Hive5 cannot read');
+          });
+          const origin = originUrlOf(config ?? '');
           if (origin !== null && origin !== upstream) throw new Error('the task copy belongs to a different repository than the chosen one');
         }
-        const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
+        const current = (await readHead(existing).catch(() => null))?.branch ?? branch;
         return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
       }
       await mkdir(dirname(cwd), { recursive: true });
@@ -221,9 +288,10 @@ export class WorkspaceManager {
         () => false,
       );
       const start = branchExists ? await this.#git(['rev-parse', `refs/heads/${branch}^{commit}`], repo) : baseCommit;
+      const startCommit = branchExists ? await this.#git(['merge-base', baseCommit, start], repo) : baseCommit;
       await this.#git(['checkout', '-B', branch, start], cwd);
       await this.#excludeHiveFiles(cwd);
-      return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
+      return { cwd, kind: 'worktree', branch, startCommit, ...(env ? { env } : {}) };
     });
   }
 
@@ -257,6 +325,7 @@ export class WorkspaceManager {
     for (const dir of new Set(input.checkouts)) {
       const rel = relative(this.root, resolve(dir));
       if (!CHECKOUT_PATH.test(rel.split(sep).join('/'))) continue;
+      await this.#workspaceGit('clone-only').removeMirror(join(this.root, rel));
       await rm(join(this.root, rel), { recursive: true, force: true });
     }
     for (const id of new Set([...input.repoIds, input.projectId])) {
@@ -273,41 +342,75 @@ export class WorkspaceManager {
     const cwd = resolve(input.cwd);
     const work = async () => {
       if (!existsSync(cwd)) return;
-      const dotGit = await stat(join(cwd, '.git')).catch(() => null);
+      const realCwd = await realpath(cwd).catch(() => cwd);
+      const dotGit = await lstat(join(cwd, '.git')).catch(() => null);
       if (dotGit?.isFile()) {
-        const common = resolve(cwd, await this.#git(['rev-parse', '--git-common-dir'], cwd));
-        await this.#git(['worktree', 'remove', '--force', cwd], common);
-        await this.#git(['worktree', 'prune'], common).catch(() => '');
+        if (!repo) throw new Error('The base repository of the worktree is unknown');
+        const linked = await this.#workspaceGit({ repo }).resolve(cwd);
+        await this.#git(['worktree', 'remove', '--force', cwd], linked.commonDir);
+        await this.#git(['worktree', 'prune'], linked.commonDir).catch(() => '');
+        await this.#workspaceGit('clone-only').removeMirror(realCwd);
         return;
       }
       if (!dotGit?.isDirectory()) throw new Error('The worktree directory is not a git repository');
       if (input.branch) {
         if (!repo || !existsSync(repo)) throw new Error('Cannot keep the branch: the base repository is missing');
-        await this.#git(['fetch', '--no-tags', cwd, `refs/heads/${input.branch}:refs/heads/${input.branch}`], repo).catch((err: unknown) => {
+        await this.#keepBranch(cwd, repo, input.branch).catch((err: unknown) => {
           throw new Error(`Cannot keep branch ${input.branch} in the base repository: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
         });
       }
       await rm(cwd, { recursive: true, force: true });
+      await this.#workspaceGit('clone-only').removeMirror(realCwd);
     };
     return repo ? this.#locks.run(repo, work) : work();
   }
 
+  async #keepBranch(cwd: string, repo: string, branch: string): Promise<void> {
+    const local = this.#workspaceGit('clone-only');
+    const copy = await local.resolve(cwd);
+    const sha = await readRef(copy, `refs/heads/${branch}`);
+    if (!sha) throw new Error(`the branch ${branch} does not exist in the task copy`);
+    const mirror = await local.mirror(copy, sha.length === 64 ? 'sha256' : 'sha1');
+    const keep = `refs/hive/keep/${branch}`;
+    await local.run(mirror, ['update-ref', keep, sha]);
+    try {
+      await this.#git(['fetch', '--no-tags', mirror, `${keep}:refs/heads/${branch}`], repo);
+    } finally {
+      await local.run(mirror, ['update-ref', '-d', keep]).catch(() => '');
+    }
+  }
+
+  async trackedLink(cwd: string, rel: string): Promise<boolean> {
+    return Boolean((await lstatIn(cwd, rel.split('/')))?.isSymbolicLink()) && (await this.#tracked(cwd, rel));
+  }
+
   async neutralizeClaudeSettings(cwd: string): Promise<string[]> {
     const changed: string[] = [];
+    if ((await lstatIn(cwd, ['.claude']))?.isSymbolicLink()) {
+      if (await this.#tracked(cwd, '.claude')) return ['.claude (a link committed in the repository: left as it is, its settings were not checked)'];
+      await removeIn(cwd, ['.claude']);
+      changed.push('.claude');
+    }
     for (const rel of ['.claude/settings.local.json', 'CLAUDE.local.md']) {
-      if (existsSync(join(cwd, rel)) && !(await this.#tracked(cwd, rel))) {
-        await rm(join(cwd, rel), { force: true });
+      if ((await lstatIn(cwd, rel.split('/'))) && !(await this.#tracked(cwd, rel))) {
+        await removeIn(cwd, rel.split('/'));
         changed.push(rel);
       }
     }
     for (const rel of ['.claude/settings.json', '.claude/settings.local.json']) {
-      const file = join(cwd, rel);
-      if (!existsSync(file)) continue;
-      const raw = await readFile(file, 'utf8').catch(() => '');
+      const info = await lstatIn(cwd, rel.split('/'));
+      if (!info) continue;
+      const tracked = await this.#tracked(cwd, rel);
+      if (!info.isFile() && !tracked) {
+        await removeIn(cwd, rel.split('/'));
+        changed.push(rel);
+        continue;
+      }
+      const raw = info.isFile() ? ((await readFileIn(cwd, rel.split('/'), MAX_CLAUDE_SETTINGS_BYTES)) ?? '{"oversized": true}') : '{"link": true}';
       const safe = safeClaudeSettings(raw);
       if (safe === null) continue;
-      await writeFile(file, safe);
-      if (await this.#tracked(cwd, rel)) await this.#git(['update-index', '--skip-worktree', '--', rel], cwd).catch(() => '');
+      await writeFileIn(cwd, rel.split('/'), safe);
+      if (tracked) await this.#indexGit(cwd, ['update-index', '--skip-worktree', '--', rel]).catch(() => '');
       changed.push(rel);
     }
     return changed;
@@ -315,10 +418,18 @@ export class WorkspaceManager {
 
   async #tracked(cwd: string, rel: string): Promise<boolean> {
     if (!existsSync(join(cwd, '.git'))) return false;
-    return this.#git(['ls-files', '--error-unmatch', '--', rel], cwd).then(
+    return this.#indexGit(cwd, ['ls-files', '--error-unmatch', '--', rel]).then(
       () => true,
       () => false,
     );
+  }
+
+  async #indexGit(cwd: string, args: string[]): Promise<string> {
+    const local = this.#workspaceGit('known-repos');
+    const copy = await local.resolve(cwd);
+    const head = await readHead(copy).catch(() => null);
+    const mirror = await local.mirror(copy, head?.sha?.length === 64 ? 'sha256' : 'sha1');
+    return local.run(mirror, args, { workTree: copy.cwd, index: await indexForWrite(copy) });
   }
 
   async #baseRef(repo: string, defaultBranch: string | undefined): Promise<string> {
@@ -343,6 +454,22 @@ export class WorkspaceManager {
     await mkdir(join(resolve(repo, common), 'info'), { recursive: true });
     await appendFile(file, `${current && !current.endsWith('\n') ? '\n' : ''}# Hive5: skills materialised for agents, run attachments\n${missing.join('\n')}\n`);
   }
+}
+
+export function originUrlOf(config: string): string | null {
+  let inOrigin = false;
+  for (const raw of config.split('\n')) {
+    const line = raw.trim();
+    const section = /^\[\s*remote\s+"([^"]*)"\s*\]$/.exec(line);
+    if (section) {
+      inOrigin = section[1] === 'origin';
+      continue;
+    }
+    if (line.startsWith('[')) inOrigin = false;
+    const url = inOrigin ? /^url\s*=\s*(.+)$/.exec(line) : null;
+    if (url) return url[1]!.trim();
+  }
+  return null;
 }
 
 const SAFE_SETTINGS_KEYS = new Set(['$schema', 'includeCoAuthoredBy', 'cleanupPeriodDays', 'outputStyle', 'spinnerTipsEnabled', 'alwaysThinkingEnabled']);
