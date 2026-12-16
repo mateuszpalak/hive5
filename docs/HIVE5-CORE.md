@@ -200,6 +200,10 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 | -32005 | spawn failed | `claude_not_found`, `codex_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
 | -32006 | replay gap | `replay_gap` (+ `data.oldestSeq`) |
 | -32007 | unsupported | `unsupported_platform` |
+
+A connection may have at most 256 requests in flight; one more is answered at once with `-32004 queue_full`
+(the connection keeps being read). A client that does not read its responses and lets more than 32 MiB of
+them queue up is disconnected.
 | -32008 | timeout | `timeout` |
 | -32009 | forbidden path | `cwd_forbidden` |
 
@@ -327,7 +331,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `session.approve {sessionId, requestId, decision, message?, updatedInput?, decidedBy?}` | answer an `approval.requested` (§6.4). Twice → `already_decided` |
 | `session.ack {sessionId}` | done/error → idle |
 | `session.update {sessionId, name?, labels?}` | rename / set or remove (`null`) labels; emits `session.updated` |
-| `terminal.input {sessionId, data? \| dataBase64?, keys?}` | raw input (controller only, or anyone when nobody controls); `keys` like `Enter`, `C-c`, `Up`, `Tab`, `Esc`, `C-d`, `Backspace` |
+| `terminal.input {sessionId, data? \| dataBase64?, keys?}` | raw input (controller only, or anyone when nobody controls); `keys` like `Enter`, `C-c`, `Up`, `Tab`, `Esc`, `C-d`, `Backspace`; `-32004 queue_full` when the terminal has not taken its pending input for 2 s |
 | `terminal.resize {sessionId, cols, rows}` | resize the PTY (controller) |
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |
