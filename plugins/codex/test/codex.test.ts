@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { AgentRunEvent } from '@hive/contracts';
-import { defineTool, type PluginHost, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
+import { defineTool, ProviderError, type PluginHost, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
 import { appServerArgs, codexEnv } from '../0.1.0/cli.ts';
 import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../0.1.0/events.ts';
 import { createCodexProvider } from '../0.1.0/index.ts';
@@ -130,6 +130,16 @@ describe('Codex provider with a fake app-server', () => {
     const limits = await provider().limits(ctx);
     expect(limits).toMatchObject({ provider: 'codex', stale: true });
     expect(limits.windows.map((w) => w.usedPercent)).toEqual([null, null]);
+  });
+
+  it('reports a Codex CLI that cannot start as a readable start_failed login error', async () => {
+    const broken = join(dir, 'broken-codex.sh');
+    writeFileSync(broken, '#!/bin/sh\necho "unsupported flag" >&2\nexit 3\n', { mode: 0o755 });
+    const p = createCodexProvider(host, { bin: () => broken, login: { waitMs: 2000 } });
+    const err: unknown = await p.login.start(ctx).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err).toMatchObject({ code: 'start_failed' });
+    expect(err instanceof Error && err.message).toMatch(/^Could not start the Codex login: /);
   });
 
   it('signs in with a device code and waits for the confirmation', async () => {

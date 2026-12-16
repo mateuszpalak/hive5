@@ -8,7 +8,7 @@ import type { AutomationsRepo } from './repo.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import type { AutomationDef, PollerStatus, PollTrigger } from './types.ts';
 
-const POLL_TIMEOUT_MS = 60_000;
+const POLL_TIMEOUT_MS = 10 * 60_000;
 
 export type AppPollerDef = AppPoller;
 
