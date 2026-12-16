@@ -88,9 +88,14 @@ impl Runner {
             } else if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
-                    let d = self.d.clone();
+                    let (d, stopping) = (self.d.clone(), self.stopping_paths.clone());
+                    if let Some(path) = r.project_path.clone() {
+                        stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run_id.to_string(), path);
+                    }
+                    let run_id = run_id.to_string();
                     tokio::spawn(async move {
                         let _ = d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
+                        stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&run_id);
                     });
                 }
             }
@@ -143,7 +148,7 @@ impl Runner {
         };
         let cwd = if let Some(dir) = claude_cwd {
             let path = dir.to_string_lossy().into_owned();
-            if self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path.as_str())) {
+            if self.path_busy(&path) {
                 self.reject(&run_id, "busy", "Another run is already in progress in the folder of this Claude Code conversation: try again after it ends");
                 return;
             }
@@ -163,9 +168,7 @@ impl Runner {
             }
         };
         let resumed = if from_claude { None } else { self.take_kept(job.continues_run_id.as_deref(), project_path.as_deref()) };
-        let shared = !from_claude
-            && resumed.is_none()
-            && project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
+        let shared = !from_claude && resumed.is_none() && project_path.as_ref().is_some_and(|pp| self.path_busy(pp));
         let worktree = if let Some(wt) = resumed.clone() {
             Some(wt)
         } else if shared {
@@ -213,12 +216,28 @@ impl Runner {
             };
             let snap = if snapshot { snapshot_before(&cwd, &job.run_id).await } else { None };
             let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
-            let _ = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap });
+            if let Err(unsent) = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap }) {
+                if let Ok((sid, _)) = unsent.0.result {
+                    tracing::info!(run = %job.run_id, "runner: the runner stopped while the run started; stopping its session");
+                    let _ = d.kill(&sid, crate::signal::StopSignal::Term, false).await;
+                }
+            }
         });
+    }
+
+    fn path_busy(&self, path: &str) -> bool {
+        let busy = |r: &RunState| !r.finished && r.project_path.as_deref() == Some(path);
+        self.runs.runs.values().any(busy)
+            || self.abandoned_starts.values().any(busy)
+            || self.stopping_paths.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().any(|p| p == path)
     }
 
     fn admit(&self, job: &Job) -> bool {
         let run_id = &job.run_id;
+        if self.abandoned_starts.contains_key(run_id) || (self.starting.contains_key(run_id) && !self.runs.runs.contains_key(run_id)) {
+            self.reject(run_id, "duplicate", "This run was abandoned while it was starting");
+            return false;
+        }
         if let Some(existing) = self.runs.runs.get(run_id) {
             if existing.finished {
                 self.reject(run_id, "duplicate", "This run has already been executed on the device");
@@ -228,7 +247,7 @@ impl Runner {
             return false;
         }
         if let Some(key) = job.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
-            if self.runs.runs.values().any(|r| r.idempotency_key.as_deref() == Some(key)) {
+            if self.runs.runs.values().chain(self.abandoned_starts.values()).any(|r| r.idempotency_key.as_deref() == Some(key)) {
                 self.reject(run_id, "duplicate", "A job with this key has already been accepted");
                 return false;
             }

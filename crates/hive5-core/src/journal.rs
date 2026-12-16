@@ -132,6 +132,7 @@ impl Journal {
                 if let Ok(len) = before {
                     let _ = w.set_len(len);
                 }
+                let _ = w.sync_data();
                 self.writer = None;
             }
         }
@@ -234,7 +235,7 @@ impl Journal {
         if let Some(cached) = self.replay_cached(from_seq, |e| pred(e)) {
             return Ok(cached);
         }
-        Ok(read_events(&self.segments_after(from_seq), from_seq, self.seq, pred))
+        read_events(&self.segments_after(from_seq), from_seq, self.seq, pred).map_err(|SegmentGone| self.oldest_seq())
     }
 }
 
@@ -244,15 +245,20 @@ impl Drop for Journal {
     }
 }
 
-pub fn read_events(paths: &[PathBuf], after: u64, upto: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Vec<Arc<CoreEvent>> {
+pub fn read_events(paths: &[PathBuf], after: u64, upto: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, SegmentGone> {
     let mut out = Vec::new();
     for path in paths {
-        if let Ok((events, _)) = read_segment(path) {
-            out.extend(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new));
+        match read_segment(path) {
+            Ok((events, _)) => out.extend(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(SegmentGone),
+            Err(e) => tracing::warn!(error = %e, path = %path.display(), "journal segment could not be read"),
         }
     }
-    out
+    Ok(out)
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SegmentGone;
 
 fn read_segment(path: &Path) -> io::Result<(Vec<CoreEvent>, u64)> {
     let f = File::open(path)?;

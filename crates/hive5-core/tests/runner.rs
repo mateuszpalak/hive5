@@ -412,7 +412,11 @@ async fn a_run_abandoned_while_it_starts_does_not_keep_its_session() {
     let abandon = json!({"t": "run.resume", "runId": run, "action": "abandon", "lastSeq": 0});
     ws.feed(Message::Text(start.to_string().into())).await.unwrap();
     ws.feed(Message::Text(abandon.to_string().into())).await.unwrap();
+    ws.feed(Message::Text(start.to_string().into())).await.unwrap();
     ws.flush().await.unwrap();
+    let rejected = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
+    assert_eq!(rejected.last().unwrap()["code"], "duplicate", "a second start of a run abandoned while starting is refused");
+    assert!(!rejected.iter().any(|m| m["t"] == "run.accepted"), "{rejected:?}");
     let mut exited = false;
     for _ in 0..100 {
         let l = c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap();
