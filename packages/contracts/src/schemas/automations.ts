@@ -1,47 +1,10 @@
 import { z } from 'zod';
 import type { Automation, AutomationRun } from '../automations.ts';
+import type { AutomationActionDef, AutomationActionKind, AutomationSchedulePreset, AutomationTriggerDef } from '../automation-requests.ts';
 import type { Id, IsoDate, JsonObject } from '../primitives.ts';
 import type { RunProvenance } from '../runs.ts';
 import { runnerHoldSchema } from '../run-where.ts';
 import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
-
-export type AutomationSchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
-
-export type AutomationCatchUpPolicy = 'skip' | 'once' | 'all';
-
-export type AutomationTriggerDef =
-  | { kind: 'schedule'; cron: string; timezone?: string; preset?: AutomationSchedulePreset; catchUp?: AutomationCatchUpPolicy }
-  | { kind: 'webhook'; source: string; event: string; filter?: JsonObject }
-  | { kind: 'event'; event: string; filter?: JsonObject }
-  | { kind: 'poll'; source: string; event: string; intervalSeconds: number; params?: JsonObject; dedupeKey?: string; filter?: JsonObject };
-
-export type AutomationActionDef =
-  | {
-      id?: string;
-      kind: 'run_agent';
-      agentId: Id;
-      agentSlug?: string;
-      instruction: string;
-      postToChannelId?: string;
-      replyToOwnerDm?: boolean;
-      wait?: boolean;
-      noChangesMarker?: string;
-      runner?: string;
-    }
-  | { id?: string; kind: 'run_workflow'; workflowId: Id; workflowSlug?: string; context?: JsonObject; taskId?: string }
-  | {
-      id?: string;
-      kind: 'create_task';
-      projectId: string;
-      title: string;
-      description?: string;
-      priority?: 'none' | 'low' | 'medium' | 'high' | 'urgent';
-      labels?: string[];
-      startWorkflowId?: Id;
-      assignee?: { kind: 'user' | 'agent'; slugOrId: string };
-      dedupeKey?: string;
-    }
-  | { id?: string; kind: 'post_message'; channelId: string; body: string };
 
 export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   trigger: AutomationTriggerDef;
@@ -56,7 +19,7 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
 
 export interface AutomationRunStep {
   index: number;
-  kind: AutomationActionDef['kind'];
+  kind: AutomationActionKind;
   status: 'succeeded' | 'failed' | 'no_changes' | 'skipped';
   output: JsonObject | null;
   error: string | null;
@@ -183,7 +146,7 @@ const jsonObject = unvalidatedObject<JsonObject>();
 const ACTION_KINDS = ['run_agent', 'run_workflow', 'create_task', 'post_message'] as const;
 const RUN_STATUSES = ['running', 'succeeded', 'failed', 'no_changes', 'waiting', 'blocked'] as const;
 
-const triggerSchema = conforms<AutomationTriggerDef>()(
+export const automationTriggerWireSchema = conforms<AutomationTriggerDef>()(
   z.discriminatedUnion('kind', [
     z.looseObject({
       kind: z.literal('schedule'),
@@ -201,7 +164,7 @@ const triggerSchema = conforms<AutomationTriggerDef>()(
 const actionId = { id: text.optional() };
 const idBySlug = z.union([idSchema, z.literal('')]);
 
-const actionSchema = conforms<AutomationActionDef>()(
+export const automationActionWireSchema = conforms<AutomationActionDef>()(
   z.discriminatedUnion('kind', [
     z.looseObject({
       ...actionId,
@@ -224,7 +187,7 @@ const actionSchema = conforms<AutomationActionDef>()(
       description: text.optional(),
       priority: tolerantEnum(['none', 'low', 'medium', 'high', 'urgent'], 'none').optional(),
       labels: strings.optional(),
-      startWorkflowId: idSchema.optional(),
+      startWorkflowId: idBySlug.optional(),
       assignee: z.looseObject({ kind: tolerantEnum(['user', 'agent'], 'user'), slugOrId: text }).optional(),
       dedupeKey: text.optional(),
     }),
@@ -240,8 +203,8 @@ export const automationDefSchema = conforms<AutomationDef>()(
     name: text,
     description: text,
     enabled: z.boolean(),
-    trigger: triggerSchema,
-    actions: knownKindArray(actionSchema, 'kind', ACTION_KINDS),
+    trigger: automationTriggerWireSchema,
+    actions: knownKindArray(automationActionWireSchema, 'kind', ACTION_KINDS),
     ownerId: idSchema,
     runWhere: nullableText.optional(),
     createdAt: isoDateSchema,
@@ -282,7 +245,7 @@ export const automationDetailResponseSchema = conforms<{ automation: AutomationD
   z.looseObject({ automation: automationDefSchema, poll: pollViewSchema.nullable() }),
 );
 
-const runStepSchema = conforms<AutomationRunStep>()(
+export const automationRunStepWireSchema = conforms<AutomationRunStep>()(
   z.looseObject({
     index: z.number().int(),
     kind: tolerantEnum(ACTION_KINDS, 'run_agent'),
@@ -311,7 +274,7 @@ const runRecordSchema = conforms<AutomationRunRecord>()(
     triggerKind: tolerantEnum(['schedule', 'webhook', 'event', 'manual', 'poll'], 'manual'),
     triggerEvent: nullableText,
     dedupeKey: nullableText,
-    steps: z.array(runStepSchema),
+    steps: z.array(automationRunStepWireSchema),
     repeatCount: count,
     lastRepeatAt: nullableDate,
   }),

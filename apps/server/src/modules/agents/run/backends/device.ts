@@ -82,6 +82,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
   const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
   const tools = buildHiveTools({
     services: ctx.services,
+    log: ctx.log,
     agent,
     orgId: agent.orgId,
     actingUserId: options.actingUserId,

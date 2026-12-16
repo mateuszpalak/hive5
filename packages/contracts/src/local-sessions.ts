@@ -24,7 +24,7 @@ export const deviceIntegrationSettingsSchema = z.object({
   rex: deviceWorkspaceSettingsSchema.optional(),
 }) satisfies z.ZodType<DeviceIntegrationSettings>;
 
-export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
+export type LocalSessionStatus = (typeof LOCAL_SESSION_STATUSES)[number];
 
 export interface LocalSession {
   id: string;
@@ -41,7 +41,7 @@ export interface LocalSession {
   focused: boolean;
 }
 
-export const LOCAL_SESSION_STATUSES = ['idle', 'working', 'blocked', 'done', 'unknown'] as const satisfies readonly LocalSessionStatus[];
+export const LOCAL_SESSION_STATUSES = ['idle', 'working', 'blocked', 'done', 'unknown'] as const;
 
 export const localSessionSchema = z
   .object({
@@ -93,8 +93,8 @@ export interface LocalSessionsResponse {
 export const localSessionScreenResponseSchema = z.looseObject({ text: z.string() });
 export type LocalSessionScreenResponse = z.infer<typeof localSessionScreenResponseSchema>;
 
-export type LocalLiveMode = 'observe' | 'control';
-export const LOCAL_LIVE_MODES = ['observe', 'control'] as const satisfies readonly LocalLiveMode[];
+export type LocalLiveMode = (typeof LOCAL_LIVE_MODES)[number];
+export const LOCAL_LIVE_MODES = ['observe', 'control'] as const;
 export const LOCAL_LIVE_MAX_INPUT = 16 * 1024;
 export const LOCAL_LIVE_LEASE_MS = 60_000;
 

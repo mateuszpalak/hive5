@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '@hive/plugin-sdk';
-import { fail, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
+import { fail, failWith, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
 
 function requestApproval(s: ToolScope): ToolDefinition {
   const { c } = s;
@@ -42,7 +42,7 @@ function proposeInstructionsChange(s: ToolScope): ToolDefinition {
           note: `The proposal is waiting for the decision of ${r.ownerName ? `the owner (${r.ownerName})` : 'the agent owner'}. Until then the current instructions apply.`,
         });
       } catch (err) {
-        return fail(err instanceof Error ? err.message : String(err));
+        return failWith(c, 'propose_instructions_change', err);
       }
     },
   });

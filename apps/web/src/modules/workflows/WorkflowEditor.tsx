@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
 import { Sparkles } from 'lucide-react';
-import { workflowVersionResponseSchema, type WorkflowDraftResponse } from '@hive/contracts';
+import { workflowVersionResponseSchema, type WorkflowDraftResponse, errorMessage } from '@hive/contracts';
 import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
 import { cn, EmptyState, FullPageSpinner, toast } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -148,7 +148,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       window.requestAnimationFrame(() => void fit({ duration: 300 }));
       toast.info(tr('versionLoaded', { version }), { description: tr('saveToCreateANew') });
     } catch (err) {
-      toast.error(tr('couldNotLoadTheVersion'), { description: (err as Error).message });
+      toast.error(tr('couldNotLoadTheVersion'), { description: errorMessage(err) });
     }
   };
 

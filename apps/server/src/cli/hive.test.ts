@@ -46,13 +46,16 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 beforeAll(async () => {
-  server = createServer(async (req, res) => {
-    const entry: Seen = { method: req.method ?? '', url: req.url ?? '', auth: req.headers.authorization, body: await readBody(req) };
-    seen.push(entry);
-    const out = script?.(entry) ?? { status: 500, body: { error: { message: 'no script' } } };
-    res.writeHead(out.status, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(out.body));
-  });
+  server = createServer(
+    (req, res) =>
+      void (async () => {
+        const entry: Seen = { method: req.method ?? '', url: req.url ?? '', auth: req.headers.authorization, body: await readBody(req) };
+        seen.push(entry);
+        const out = script?.(entry) ?? { status: 500, body: { error: { message: 'no script' } } };
+        res.writeHead(out.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(out.body));
+      })(),
+  );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });

@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { slugSchema, type WebhookRequest } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError, sm } from '../../sdk.ts';
+import { HttpError, sm, parseRequest } from '../../sdk.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
 
 const MAX_BODY = 5 * 1024 * 1024;
@@ -28,7 +28,7 @@ export function registerWebhooks(ctx: ModuleContext, service: MarketplaceService
       },
     },
     async (req, reply) => {
-      const { app: slug, orgId } = z.object({ app: slugSchema, orgId: z.string().uuid() }).parse(req.params);
+      const { app: slug, orgId } = parseRequest(z.object({ app: slugSchema, orgId: z.string().uuid() }), req.params);
       let handle;
       try {
         handle = await service.getAppContext({ orgId, slug });

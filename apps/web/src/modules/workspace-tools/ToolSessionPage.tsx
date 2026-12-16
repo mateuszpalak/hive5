@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw, SquareTerminal } from 'lucide-react';
-import { localSessionScreenResponseSchema, type DeviceLocalSessions, type LocalSession } from '@hive/contracts';
+import { localSessionScreenResponseSchema, type DeviceLocalSessions, type LocalSession, errorMessage } from '@hive/contracts';
 import { api, isFeatureOn, useBreadcrumbTail, useFeatures } from '@/shell';
 import { Badge, Button, buttonClass, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
 import { findLocalSession, STATUS_WORD, statusTone } from './herdr-live';
@@ -162,7 +162,7 @@ function Screen({ device, session, screen: { source, testId, hint }, texts }: { 
       {query.isLoading ? (
         <Spinner />
       ) : query.error ? (
-        <p className="text-sm text-danger">{(query.error as Error).message}</p>
+        <p className="text-sm text-danger">{errorMessage(query.error)}</p>
       ) : (
         <pre className="min-h-0 flex-1 overflow-auto rounded-lg border border-line-strong bg-panel px-4 py-3.5 font-mono text-xs leading-[1.7] whitespace-pre-wrap text-ink" data-testid={testId}>
           {query.data?.trim() ? query.data : texts.empty}

@@ -1,6 +1,7 @@
 import type { Id, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
 import { parseRunnerHold } from '@hive/contracts';
-import type { Queryable } from '../../sdk.ts';
+import type { JsonColumnLog, Queryable } from '../../sdk.ts';
+import { STORED_DEFINITION_INVALID, storedDefinition, storedSteps } from './stored-json.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, AutomationTriggerDef, RunStep, RunTriggerKind } from './types.ts';
 
 interface AutomationRow {
@@ -10,8 +11,8 @@ interface AutomationRow {
   name: string;
   description: string;
   enabled: boolean;
-  trigger: AutomationTriggerDef;
-  actions: AutomationActionDef[];
+  trigger: unknown;
+  actions: unknown;
   dedupeKey: string;
   ownerId: Id;
   createdBy: Id | null;
@@ -27,23 +28,26 @@ interface AutomationRow {
 const AUTOMATION_COLS = `id, org_id, project_id, name, description, enabled, trigger, actions, dedupe_key, owner_id, created_by,
   catalog_slug, last_run_at, last_status, config_missing, run_where, created_at, updated_at`;
 
-export function toAutomation(row: AutomationRow): AutomationDef {
+const DISABLED_TRIGGER: AutomationTriggerDef = { kind: 'schedule', cron: '' };
+
+export function toAutomation(row: AutomationRow, log: JsonColumnLog): AutomationDef {
+  const definition = storedDefinition(row, log, row.id);
   return {
     id: row.id,
     orgId: row.orgId,
     projectId: row.projectId,
     name: row.name,
     description: row.description,
-    enabled: row.enabled,
-    trigger: row.trigger,
-    actions: row.actions,
+    enabled: definition ? row.enabled : false,
+    trigger: definition?.trigger ?? DISABLED_TRIGGER,
+    actions: definition?.actions ?? [],
     dedupeKey: row.dedupeKey,
     ownerId: row.ownerId,
     createdBy: row.createdBy,
     catalogSlug: row.catalogSlug,
     lastRunAt: row.lastRunAt,
     lastStatus: row.lastStatus,
-    configMissing: row.configMissing ?? [],
+    configMissing: definition ? (row.configMissing ?? []) : [...(row.configMissing ?? []), STORED_DEFINITION_INVALID],
     runWhere: row.runWhere ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -75,8 +79,10 @@ export interface AutomationWrite {
 
 export class AutomationsRepo {
   readonly #db: Queryable;
-  constructor(db: Queryable) {
+  readonly #log: JsonColumnLog;
+  constructor(db: Queryable, log: JsonColumnLog) {
     this.#db = db;
+    this.#log = log;
   }
 
   async insert(input: AutomationWrite): Promise<AutomationDef> {
@@ -89,7 +95,7 @@ export class AutomationsRepo {
         ${t.triggerKind}, ${t.triggerSource}, ${t.triggerEvent}, ${db.json(input.actions as never)}, ${input.dedupeKey}, ${input.ownerId},
         ${input.createdBy}, ${input.catalogSlug}, ${input.runWhere ?? null})
       RETURNING ${db.unsafe(AUTOMATION_COLS)}`;
-    return toAutomation(row!);
+    return toAutomation(row!, this.#log);
   }
 
   async update(id: Id, patch: Partial<Omit<AutomationWrite, 'orgId' | 'createdBy' | 'catalogSlug'>>): Promise<AutomationDef | null> {
@@ -112,13 +118,13 @@ export class AutomationsRepo {
     if (patch.trigger !== undefined) await db`UPDATE automations SET schedule_anchor = now() WHERE id = ${id} AND trigger IS DISTINCT FROM ${db.json(patch.trigger as never)}`;
     const [row] = await db<AutomationRow[]>`
       UPDATE automations SET ${db(set as Record<string, never>)} WHERE id = ${id} RETURNING ${db.unsafe(AUTOMATION_COLS)}`;
-    return row ? toAutomation(row) : null;
+    return row ? toAutomation(row, this.#log) : null;
   }
 
   async setRunWhere(id: Id, runWhere: string | null): Promise<AutomationDef | null> {
     const [row] = await this.#db<AutomationRow[]>`
       UPDATE automations SET run_where = ${runWhere} WHERE id = ${id} RETURNING ${this.#db.unsafe(AUTOMATION_COLS)}`;
-    return row ? toAutomation(row) : null;
+    return row ? toAutomation(row, this.#log) : null;
   }
 
   async setConfigMissing(id: Id, missing: string[]): Promise<void> {
@@ -127,19 +133,19 @@ export class AutomationsRepo {
 
   async get(id: Id): Promise<AutomationDef | null> {
     const [row] = await this.#db<AutomationRow[]>`SELECT ${this.#db.unsafe(AUTOMATION_COLS)} FROM automations WHERE id = ${id}`;
-    return row ? toAutomation(row) : null;
+    return row ? toAutomation(row, this.#log) : null;
   }
 
   async list(orgId: Id): Promise<AutomationDef[]> {
     const rows = await this.#db<AutomationRow[]>`
       SELECT ${this.#db.unsafe(AUTOMATION_COLS)} FROM automations WHERE org_id = ${orgId} ORDER BY created_at DESC`;
-    return rows.map(toAutomation);
+    return rows.map((r) => toAutomation(r, this.#log));
   }
 
   async listEnabledSchedules(): Promise<AutomationDef[]> {
     const rows = await this.#db<AutomationRow[]>`
       SELECT ${this.#db.unsafe(AUTOMATION_COLS)} FROM automations WHERE enabled AND trigger_kind = 'schedule'`;
-    return rows.map(toAutomation);
+    return rows.map((r) => toAutomation(r, this.#log));
   }
 
   async listCandidates(orgId: Id, kind: 'webhook' | 'event', source: string | null): Promise<AutomationDef[]> {
@@ -149,7 +155,7 @@ export class AutomationsRepo {
       WHERE org_id = ${orgId} AND enabled AND trigger_kind = ${kind}
         ${kind === 'webhook' ? db`AND trigger_source = ${source ?? ''}` : db``}
       ORDER BY created_at`;
-    return rows.map(toAutomation);
+    return rows.map((r) => toAutomation(r, this.#log));
   }
 
   async enabledEventTypes(): Promise<string[]> {
@@ -180,7 +186,7 @@ export class AutomationsRepo {
   async markRun(id: Id, status: AutomationRunStatus): Promise<AutomationDef | null> {
     const [row] = await this.#db<AutomationRow[]>`
       UPDATE automations SET last_run_at = now(), last_status = ${status} WHERE id = ${id} RETURNING ${this.#db.unsafe(AUTOMATION_COLS)}`;
-    return row ? toAutomation(row) : null;
+    return row ? toAutomation(row, this.#log) : null;
   }
 }
 
@@ -193,7 +199,7 @@ interface RunRow {
   triggerEvent: string | null;
   triggerPayload: JsonObject;
   dedupeKey: string | null;
-  steps: RunStep[];
+  steps: unknown;
   output: JsonObject | null;
   error: string | null;
   repeatCount: number;
@@ -207,12 +213,14 @@ interface RunRow {
 const RUN_COLS = `id, automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, error,
   repeat_count, last_repeat_at, started_at, finished_at, provenance, runner_hold`;
 
-const toRun = (r: RunRow): AutomationRunRecord => ({ ...r, provenance: r.provenance ?? null, runnerHold: parseRunnerHold(r.runnerHold) });
+const toRun = (r: RunRow, log: JsonColumnLog): AutomationRunRecord => ({ ...r, steps: storedSteps(r.steps, log, r.id), provenance: r.provenance ?? null, runnerHold: parseRunnerHold(r.runnerHold) });
 
 export class RunsRepo {
   readonly #db: Queryable;
-  constructor(db: Queryable) {
+  readonly #log: JsonColumnLog;
+  constructor(db: Queryable, log: JsonColumnLog) {
     this.#db = db;
+    this.#log = log;
   }
 
   async start(input: {
@@ -230,7 +238,7 @@ export class RunsRepo {
       VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey},
               ${input.provenance ? db.json(input.provenance as never) : null})
       RETURNING ${db.unsafe(RUN_COLS)}`;
-    return toRun(row!);
+    return toRun(row!, this.#log);
   }
 
   async startDeduped(input: {
@@ -249,13 +257,13 @@ export class RunsRepo {
       VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey}, ${prov})
       ON CONFLICT (automation_id, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('running', 'succeeded', 'waiting') DO NOTHING
       RETURNING ${db.unsafe(RUN_COLS)}`;
-    if (row) return { run: toRun(row), duplicate: false };
+    if (row) return { run: toRun(row, this.#log), duplicate: false };
     const [dup] = await db<RunRow[]>`
       INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, finished_at, provenance)
       VALUES (${input.automationId}, ${input.orgId}, 'no_changes', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey},
               '[]'::jsonb, ${db.json({ reason: 'duplicate', message: 'This event was already handled' } as never)}, now(), ${prov})
       RETURNING ${db.unsafe(RUN_COLS)}`;
-    return { run: toRun(dup!), duplicate: true };
+    return { run: toRun(dup!, this.#log), duplicate: true };
   }
 
   async finish(id: Id, input: { status: Exclude<AutomationRunStatus, 'running'>; steps: RunStep[]; output: JsonObject | null; error: string | null }): Promise<AutomationRunRecord> {
@@ -264,7 +272,7 @@ export class RunsRepo {
       UPDATE automation_runs SET status = ${input.status}, steps = ${db.json(input.steps as never)},
         output = ${input.output === null ? null : db.json(input.output as never)}, error = ${input.error}, finished_at = now()
       WHERE id = ${id} RETURNING ${db.unsafe(RUN_COLS)}`;
-    return toRun(row!);
+    return toRun(row!, this.#log);
   }
 
   async hold(id: Id, hold: RunnerHold, error: string | null): Promise<AutomationRunRecord> {
@@ -274,7 +282,7 @@ export class RunsRepo {
       UPDATE automation_runs SET status = ${status}, runner_hold = ${db.json(hold as never)}, error = ${error},
         finished_at = ${status === 'blocked' ? db`now()` : null}
       WHERE id = ${id} RETURNING ${db.unsafe(RUN_COLS)}`;
-    return toRun(row!);
+    return toRun(row!, this.#log);
   }
 
   async unhold(id: Id): Promise<AutomationRunRecord | null> {
@@ -282,14 +290,14 @@ export class RunsRepo {
     const [row] = await db<RunRow[]>`
       UPDATE automation_runs SET status = 'running', runner_hold = NULL, error = NULL, finished_at = NULL
       WHERE id = ${id} AND status = 'waiting' RETURNING ${db.unsafe(RUN_COLS)}`;
-    return row ? toRun(row) : null;
+    return row ? toRun(row, this.#log) : null;
   }
 
   async waitingOf(automationId: Id): Promise<AutomationRunRecord | null> {
     const [row] = await this.#db<RunRow[]>`
       SELECT ${this.#db.unsafe(RUN_COLS)} FROM automation_runs WHERE automation_id = ${automationId} AND status = 'waiting'
       ORDER BY started_at LIMIT 1`;
-    return row ? toRun(row) : null;
+    return row ? toRun(row, this.#log) : null;
   }
 
   async foldInto(id: Id): Promise<AutomationRunRecord | null> {
@@ -298,7 +306,7 @@ export class RunsRepo {
       UPDATE automation_runs SET repeat_count = repeat_count + 1, last_repeat_at = now(),
         runner_hold = jsonb_set(runner_hold, '{coalesced}', to_jsonb(coalesce((runner_hold->>'coalesced')::int, 0) + 1))
       WHERE id = ${id} AND status = 'waiting' RETURNING ${db.unsafe(RUN_COLS)}`;
-    return row ? toRun(row) : null;
+    return row ? toRun(row, this.#log) : null;
   }
 
   async waiting(opts: { orgId?: Id; ownerId?: Id } = {}): Promise<AutomationRunRecord[]> {
@@ -314,12 +322,12 @@ export class RunsRepo {
         ${opts.orgId ? db`AND r.org_id = ${opts.orgId}` : db``}
         ${opts.ownerId ? db`AND a.owner_id = ${opts.ownerId}` : db``}
       ORDER BY r.started_at`;
-    return rows.map(toRun);
+    return rows.map((r) => toRun(r, this.#log));
   }
 
   async get(id: Id): Promise<AutomationRunRecord | null> {
     const [row] = await this.#db<RunRow[]>`SELECT ${this.#db.unsafe(RUN_COLS)} FROM automation_runs WHERE id = ${id}`;
-    return row ? toRun(row) : null;
+    return row ? toRun(row, this.#log) : null;
   }
 
   async list(automationId: Id, opts: { limit: number; before?: string | undefined }): Promise<AutomationRunRecord[]> {
@@ -328,21 +336,21 @@ export class RunsRepo {
       SELECT ${db.unsafe(RUN_COLS)} FROM automation_runs
       WHERE automation_id = ${automationId} ${opts.before ? db`AND started_at < ${opts.before}` : db``}
       ORDER BY started_at DESC LIMIT ${opts.limit}`;
-    return rows.map(toRun);
+    return rows.map((r) => toRun(r, this.#log));
   }
 
   async latest(automationId: Id): Promise<AutomationRunRecord | null> {
     const [row] = await this.#db<RunRow[]>`
       SELECT ${this.#db.unsafe(RUN_COLS)} FROM automation_runs WHERE automation_id = ${automationId} AND status <> 'running'
       ORDER BY started_at DESC LIMIT 1`;
-    return row ? toRun(row) : null;
+    return row ? toRun(row, this.#log) : null;
   }
 
   async bumpRepeat(id: Id): Promise<AutomationRunRecord> {
     const [row] = await this.#db<RunRow[]>`
       UPDATE automation_runs SET repeat_count = repeat_count + 1, last_repeat_at = now(), finished_at = now()
       WHERE id = ${id} RETURNING ${this.#db.unsafe(RUN_COLS)}`;
-    return toRun(row!);
+    return toRun(row!, this.#log);
   }
 
   async deleteRun(id: Id): Promise<void> {

@@ -11,6 +11,7 @@ type Rec = Record<string, unknown>;
 export const HIVE_TOOLS_NAMESPACE = 'hive';
 const CLIENT_INFO = { name: 'hive5', title: 'Hive5', version: '0.1.0' };
 const STARTUP_TIMEOUT_MS = 60_000;
+const TURN_START_TIMEOUT_MS = 60_000;
 const INTERRUPT_GRACE_MS = 10_000;
 
 export function codexModel(model: string | undefined): string | null {
@@ -283,15 +284,19 @@ export class CodexSession implements ProviderSession {
       const peer = await this.#start();
       const policy = permissionPolicy(this.#options.permissionMode, this.#options.cwd);
       const model = codexModel(this.#options.model);
-      const started = await peer.request('turn/start', {
-        threadId: this.#threadId,
-        input: [{ type: 'text', text: prompt, text_elements: [] }],
-        cwd: this.#options.cwd,
-        approvalPolicy: policy.approvalPolicy,
-        approvalsReviewer: 'user',
-        sandboxPolicy: policy.sandboxPolicy,
-        ...(model ? { model } : {}),
-      });
+      const started = await peer.request(
+        'turn/start',
+        {
+          threadId: this.#threadId,
+          input: [{ type: 'text', text: prompt, text_elements: [] }],
+          cwd: this.#options.cwd,
+          approvalPolicy: policy.approvalPolicy,
+          approvalsReviewer: 'user',
+          sandboxPolicy: policy.sandboxPolicy,
+          ...(model ? { model } : {}),
+        },
+        TURN_START_TIMEOUT_MS,
+      );
       const turnId = asRec(asRec(started)['turn'])['id'];
       if (typeof turnId === 'string' && !mapper.turnId) mapper.turnId = turnId;
       if (abort.signal.aborted) void this.interrupt();

@@ -3,6 +3,7 @@ import type { Queryable } from '../../sdk.ts';
 import { forwardReachable, type GraphIndex } from './graph.ts';
 import * as store from './store.ts';
 import type { EdgeStateMap, RunRow, StepRow } from './types.ts';
+import { isJsonObject } from '@hive/contracts';
 
 export const INTERNAL_ACTIONS: ReadonlySet<string> = new Set(['hive.set', 'hive.save_artifact']);
 
@@ -44,7 +45,7 @@ export function revisionPlan(idx: GraphIndex, nodeId: string, latest: readonly S
 export function revisionContext(original: RunRow, copied: readonly StepRow[]): JsonObject {
   const start = copied.find((s) => s.nodeKind === 'start');
   const started = start?.output?.['context'];
-  const base: JsonObject = started && typeof started === 'object' && !Array.isArray(started) ? { ...(started as JsonObject) } : { ...original.context };
+  const base: JsonObject = isJsonObject(started) ? { ...started } : { ...original.context };
   for (const st of copied) {
     if (st.nodeKind !== 'action' || st.status !== 'succeeded' || st.input['action'] !== 'hive.set') continue;
     const values = st.output?.['values'];

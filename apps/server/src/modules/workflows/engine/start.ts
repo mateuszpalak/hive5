@@ -1,5 +1,5 @@
 import type { Actor, Id, JsonObject, LongFlowRefusal, RunProvenance, StartWorkflowRunInput, Task, WorkflowGraph } from '@hive/contracts';
-import { toJsonObject, workflowNeedsTask } from '@hive/contracts';
+import { toJsonObject, workflowNeedsTask, isJsonObject } from '@hive/contracts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../../sdk.ts';
 import { TRUSTED_CI_KEY, ciTargetOfTask, resolveCiTarget, runProvenance } from '../gates.ts';
 import { hasErrors, validateGraph } from '../graph.ts';
@@ -96,7 +96,7 @@ async function runContext(core: EngineCore, input: StartRunInput, def: { project
     if (!project || project.orgId !== input.orgId) throw badRequest(sm('invalidProject'));
     context['project'] = { id: project.id, name: project.name, slug: project.slug, settings: project.settings as JsonObject };
   }
-  const provided = { ...context, ...(context['inputs'] && typeof context['inputs'] === 'object' && !Array.isArray(context['inputs']) ? (context['inputs'] as JsonObject) : {}) };
+  const provided = { ...context, ...(isJsonObject(context['inputs']) ? context['inputs'] : {}) };
   const missingInputs = startInputs(graph).filter((i) => i.required && (provided[i.key] === undefined || provided[i.key] === null || provided[i.key] === ''));
   if (missingInputs.length) throw badRequest(sm('missingRequiredInputs', { inputs: missingInputs.map((i) => i.label).join(', ') }));
   return { context, projectId, taskId };

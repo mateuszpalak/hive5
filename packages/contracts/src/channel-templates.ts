@@ -14,8 +14,8 @@ export function catalogDirOfKind(kind: MarketplaceKindV3): string {
   return `${kind}s`;
 }
 
-export type ChannelTemplateType = 'incident' | 'feature' | 'sprint' | 'project' | 'custom';
-export const CHANNEL_TEMPLATE_TYPES = ['incident', 'feature', 'sprint', 'project', 'custom'] as const satisfies readonly ChannelTemplateType[];
+export type ChannelTemplateType = (typeof CHANNEL_TEMPLATE_TYPES)[number];
+export const CHANNEL_TEMPLATE_TYPES = ['incident', 'feature', 'sprint', 'project', 'custom'] as const;
 
 export const CHANNEL_TEMPLATE_TYPE_LABELS: Record<ChannelTemplateType, string> = {
   incident: 'Incident',

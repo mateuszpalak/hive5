@@ -1,4 +1,4 @@
-import { projectResponseSchema } from '@hive/contracts';
+import { projectResponseSchema, errorMessage } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -23,7 +23,7 @@ export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose:
       setDescription('');
       onClose();
     },
-    onError: (err) => toast.error(t('create.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('create.failed'), { description: errorMessage(err) }),
   });
   return (
     <Dialog

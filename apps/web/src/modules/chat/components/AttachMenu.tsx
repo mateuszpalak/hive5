@@ -4,6 +4,7 @@ import { Button, Menu, toast, type MenuItem } from '@/ui';
 import { canReadClipboardImages, clipboardImages } from '../attachments/files';
 import { FilePickerDialog } from '../attachments/FilePickerDialog';
 import { chatComponentMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatComponentMessages;
 
@@ -18,7 +19,7 @@ export function AttachMenu({ disabled, onFiles, hints }: { disabled?: boolean; o
       if (files.length) onFiles(files);
       else toast.info(tr('composer.clipboardEmpty'), { description: tr('composer.clipboardEmptyHint') });
     } catch (err) {
-      toast.error(tr('composer.clipboardFailed'), { description: (err as Error).message });
+      toast.error(tr('composer.clipboardFailed'), { description: errorMessage(err) });
     }
   };
 

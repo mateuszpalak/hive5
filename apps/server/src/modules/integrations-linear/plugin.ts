@@ -2,6 +2,7 @@ import type { Id, TaskColumn } from '@hive/contracts';
 import type { AppPlugin } from '@hive/plugin-sdk';
 import { createPluginKv, HttpError, sm, type ModuleContext } from '../../sdk.ts';
 import { isSyncPlugin, MODULE_ID, type Ctx, type LinearTaskFieldsLike, type Resolved } from './types.ts';
+import { errorMessage } from '@hive/contracts';
 
 export function moduleOff(): HttpError {
   return new HttpError(404, 'module_off', sm('moduleOff', { module: MODULE_ID }), { module: MODULE_ID });
@@ -40,7 +41,7 @@ export async function resolveLinear(ctx: ModuleContext, orgId: Id): Promise<Reso
   try {
     plugin = await ctx.plugins.getApp('linear', installed.installation.version).catch(() => ctx.plugins.getApp('linear'));
   } catch (err) {
-    return { ok: false, reason: 'misconfigured', error: `Cannot load the Linear plugin: ${(err as Error).message}` };
+    return { ok: false, reason: 'misconfigured', error: `Cannot load the Linear plugin: ${errorMessage(err)}` };
   }
   if (!isSyncPlugin(plugin)) return { ok: false, reason: 'misconfigured', error: 'This version of the Linear plugin does not support task sync' };
   const raw = (await marketplace.getAppSettings({ orgId, slug: 'linear' }).catch(() => null)) ?? installed.installation.settings;

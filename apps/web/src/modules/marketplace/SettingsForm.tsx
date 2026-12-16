@@ -1,4 +1,4 @@
-import { chatChannelsResponseSchema } from '@hive/contracts';
+import { chatChannelsResponseSchema, errorMessage } from '@hive/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Save } from 'lucide-react';
@@ -62,7 +62,7 @@ export function SettingsForm({ kind, slug }: { kind: CatalogKind; slug: string }
       { kind, slug, settings: changes },
       {
         onSuccess: () => toast.success(t('settingsSaved')),
-        onError: (err) => toast.error(t('couldNotSave'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('couldNotSave'), { description: errorMessage(err) }),
       },
     );
 

@@ -9,6 +9,7 @@ import {
   type Id,
   type MemoryItem,
   type PendingMemoryChoice,
+  errorMessage,
 } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, ListEmpty, ListGroup, ListSection, Spinner, toast } from '@/ui';
@@ -37,7 +38,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
       toast.success(t('memory.shared'));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
     },
-    onError: (err) => toast.error(t('memory.shareFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('memory.shareFailed'), { description: errorMessage(err) }),
   });
   const drop = useMutation({
     mutationFn: (id: Id) => api.delete(`/api/knowledge/memories/${id}`, { query: { agentId } }),
@@ -45,7 +46,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
       toast.success(t('memory.dropped'));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
     },
-    onError: (err) => toast.error(t('memory.dropFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('memory.dropFailed'), { description: errorMessage(err) }),
   });
   const resolve = useMutation({
     mutationFn: ({ id, choice }: { id: Id; choice: PendingMemoryChoice }) => api.post(`/api/knowledge/memories/${id}/resolve`, { choice }, resolvedMemoryResponseSchema),
@@ -53,7 +54,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
       toast.success(t(`memory.resolved.${choice}`));
       void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
     },
-    onError: (err) => toast.error(t('memory.resolveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('memory.resolveFailed'), { description: errorMessage(err) }),
   });
   const resolving = (id: Id, choice: PendingMemoryChoice) => resolve.isPending && resolve.variables.id === id && resolve.variables.choice === choice;
   const data = query.data;

@@ -9,6 +9,7 @@ import type { MessageActions } from './components/MessageItem';
 import { openReminderDialog } from './reminders/hooks';
 import type { ChatMessage, ThreadData } from './types';
 import { chatMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 export function messageLink(m: Pick<ChatMessage, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
   const q = new URLSearchParams();
@@ -82,7 +83,7 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
         return message;
       } catch (err) {
         removeOptimistic(qc, channelId, threadId, optimistic.id);
-        toast.error(chatMessages.t('sendFailed'), { description: (err as Error).message });
+        toast.error(chatMessages.t('sendFailed'), { description: errorMessage(err) });
         return null;
       }
     },
@@ -134,7 +135,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
           const message = await chatApi.edit(m.id, body);
           applyMessage(qc, message);
         } catch (err) {
-          toast.error(chatMessages.t('editFailed'), { description: (err as Error).message });
+          toast.error(chatMessages.t('editFailed'), { description: errorMessage(err) });
           throw err;
         }
       },
@@ -168,7 +169,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
       removeMessage(qc, deleteFor.channelId, deleteFor.id, deleteFor.threadId);
       setDeleteFor(null);
     } catch (err) {
-      toast.error(chatMessages.t('deleteFailed'), { description: (err as Error).message });
+      toast.error(chatMessages.t('deleteFailed'), { description: errorMessage(err) });
     } finally {
       setDeleting(false);
     }

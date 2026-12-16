@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeWriteInput } from '@hive/contracts';
 import { defineTool, type ToolDefinition } from '@hive/plugin-sdk';
-import { NO_AGENT_MEMORY, NO_PERSONAL_MEMORY, fail, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
+import { NO_AGENT_MEMORY, NO_PERSONAL_MEMORY, fail, failWith, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
 
 type ScopeKind = 'org' | 'project' | 'user' | 'agent';
 
@@ -148,7 +148,7 @@ function searchCode(s: ToolScope): ToolDefinition {
           ...(input.mode ? { mode: input.mode } : {}),
         });
       } catch (err) {
-        return fail(err instanceof Error ? err.message : 'Could not search the code.');
+        return failWith(c, 'search_code', err);
       }
       return ok({
         results: res.hits.map((h) => ({
@@ -201,7 +201,7 @@ function readCode(s: ToolScope): ToolDefinition {
           ...(input.endLine ? { endLine: input.endLine } : {}),
         });
       } catch (err) {
-        return fail(err instanceof Error ? err.message : 'Could not read the file.');
+        return failWith(c, 'read_code', err);
       }
       if (!file) return fail('The file is not in the code index of this project.');
       return ok(file);

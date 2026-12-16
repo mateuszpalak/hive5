@@ -1,7 +1,7 @@
-import type { JsonObject } from '@hive/contracts';
 import { Field, Input, Select, Textarea } from '@/ui';
 import { workflowsMessages } from '../messages';
 import { Section, str, TemplateArea, type FormProps } from './form-parts';
+import { isJsonObject } from '@hive/contracts';
 
 const { t: tr, rich } = workflowsMessages;
 
@@ -25,8 +25,7 @@ export function ConditionForm({ config, set }: FormProps) {
 
 export function HumanTaskForm({ config, set, catalog, nodeIds }: FormProps) {
   const assignee = config['assignee'];
-  const value =
-    assignee === 'starter' ? 'starter' : assignee && typeof assignee === 'object' && !Array.isArray(assignee) ? str((assignee as JsonObject)['id']) : typeof assignee === 'string' ? assignee : '';
+  const value = assignee === 'starter' ? 'starter' : isJsonObject(assignee) ? str(assignee['id']) : typeof assignee === 'string' ? assignee : '';
   return (
     <Section title={tr('task')}>
       <Field label={tr('taskTitle')}>

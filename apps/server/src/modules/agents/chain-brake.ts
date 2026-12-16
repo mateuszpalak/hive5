@@ -15,7 +15,7 @@ import {
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
 import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
-import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage } from '../../sdk.ts';
+import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage, parseRequest } from '../../sdk.ts';
 import { createWindowReader, DEFAULT_PROVIDER, type FiveHourReading } from './window-share.ts';
 
 interface ChainRow {
@@ -309,7 +309,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     },
 
     async saveSettings(orgId: Id, userId: Id, raw: unknown, q: Queryable = db): Promise<void> {
-      const body = agentChainSettingsBodySchema.parse(raw);
+      const body = parseRequest(agentChainSettingsBodySchema, raw);
       if (body.org) {
         await q`
           INSERT INTO agent_chain_settings (org_id, channel_id, max_runs, max_five_hour_percent, updated_by)

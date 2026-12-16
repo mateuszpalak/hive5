@@ -4,7 +4,7 @@ import { moduleIdSchema, updateOrgModuleBodySchema, type Id, type ModuleManifest
 import { resolveRequestOrgId, type AuthApi } from './auth/guards.ts';
 import type { EventBus } from './bus.ts';
 import type { Db } from './db.ts';
-import { conflict, HttpError, notFound } from './errors.ts';
+import { conflict, HttpError, notFound, parseRequest } from './errors.ts';
 import type { Identity } from './identity.ts';
 import { writeAudit } from './audit.ts';
 
@@ -102,8 +102,8 @@ export async function registerModuleRoutes(app: FastifyInstance, deps: { auth: A
   app.get('/api/modules', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<ModulesResponse> => ({ modules: await modules.list(auth.org(req).id) }));
 
   app.put('/api/orgs/:orgId/modules/:id', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<ModulesResponse> => {
-    const { id } = params.parse(req.params);
-    const { enabled } = updateOrgModuleBodySchema.parse(req.body);
+    const { id } = parseRequest(params, req.params);
+    const { enabled } = parseRequest(updateOrgModuleBodySchema, req.body);
     const org = auth.org(req);
     return { modules: await modules.setEnabled(org.id, id, enabled, { userId: auth.user(req).id, ip: req.ip }) };
   });

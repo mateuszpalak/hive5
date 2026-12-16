@@ -5,9 +5,9 @@ import { roleAtLeast, toJsonObject } from '@hive/contracts';
 import { channelTemplateSpecSchema } from '@hive/contracts';
 import { dependencyRefSchema, semverSchema, slugSchema } from '@hive/plugin-sdk';
 import { safeParseCatalogManifest, type CatalogManifest } from './channel-template.ts';
-import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, slugify, sm } from '../../sdk.ts';
-import { validateContent } from './catalog.ts';
+import type { JsonColumnLog, ModuleContext } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, slugify, sm, parseRequest, decodeJsonColumn } from '../../sdk.ts';
+import { ContentInvalidError, validateContent } from './catalog.ts';
 import { automationFileSchema, automationRefs, buildSkillMd, parseFrontmatterDoc, workflowAgentSlugs, workflowAppSlugs, workflowFileSchema } from './formats.ts';
 import { ORG_ITEM_KINDS, type OrgItemKind } from './kinds.ts';
 import { hashFiles } from './hash.ts';
@@ -193,7 +193,8 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
   try {
     await validateContent(parsed.data, async (p) => files[p] ?? null);
   } catch (err) {
-    throw badRequest((err as Error).message);
+    if (err instanceof ContentInvalidError) throw badRequest(err.message);
+    throw err;
   }
   return { manifest: parsed.data, raw, files, sha256: hashFiles(files) };
 }
@@ -206,17 +207,39 @@ function templateFieldsFromManifest(raw: unknown): z.infer<typeof channelTemplat
 
 type OrgItemRow = OrgItemVersion;
 
+const storedManifestSchema = z.looseObject({
+  category: z.string().optional().catch(undefined),
+  tags: z.array(z.string()).optional().catch(undefined),
+  icon: z.string().nullable().optional().catch(undefined),
+  author: z.string().optional().catch(undefined),
+  changelog: z
+    .array(z.object({ version: z.string(), date: z.string().optional(), notes: z.string() }))
+    .optional()
+    .catch(undefined),
+  dependencies: deps.optional().catch(undefined),
+  agent: z.unknown().optional(),
+  channelTemplate: z.unknown().optional(),
+  guideline: z
+    .looseObject({ appliesTo: z.array(z.string()).optional() })
+    .optional()
+    .catch(undefined),
+});
+
+function storedManifest(row: OrgItemRow, log: JsonColumnLog): z.output<typeof storedManifestSchema> {
+  return decodeJsonColumn(storedManifestSchema, row.manifest, {}, { log, column: 'marketplace_org_items.manifest', rowId: row.id });
+}
+
 export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServiceImpl) {
   const { db } = ctx;
 
   function toEditable(row: OrgItemRow): OrgItemEditable {
-    const m = row.manifest as { kind: OrgItemKind; category?: string; tags?: string[]; icon?: string | null };
-    const entry = ENTRY[m.kind];
+    const m = storedManifest(row, ctx.log);
+    const entry = ENTRY[row.kind];
     const text = row.files[entry] ?? '';
     return {
       ...row,
       entry,
-      content: m.kind === 'skill' ? parseFrontmatterDoc(text).body : text,
+      content: row.kind === 'skill' ? parseFrontmatterDoc(text).body : text,
       category: m.category ?? 'general',
       tags: m.tags ?? [],
       icon: m.icon ?? null,
@@ -234,10 +257,10 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
   }
 
   function inputFromRow(row: OrgItemRow): Omit<BuildInput, 'version' | 'changelog' | 'author'> {
-    const m = row.manifest as Record<string, unknown>;
-    const kind = m['kind'] as OrgItemKind;
+    const m = storedManifest(row, ctx.log);
+    const kind = row.kind;
     const e = toEditable(row);
-    const rawDeps = (m['dependencies'] ?? {}) as z.infer<typeof deps>;
+    const rawDeps = m.dependencies ?? {};
     return {
       kind,
       slug: row.slug,
@@ -248,9 +271,9 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       icon: e.icon,
       content: e.content,
       dependencies: rawDeps,
-      ...(kind === 'agent' ? { agent: agentFields.parse(m['agent'] ?? {}) } : {}),
-      ...(kind === 'channel-template' ? { channelTemplate: templateFieldsFromManifest(m['channelTemplate']) } : {}),
-      appliesTo: (m['guideline'] as { appliesTo?: string[] } | undefined)?.appliesTo ?? [],
+      ...(kind === 'agent' ? { agent: agentFields.parse(m.agent ?? {}) } : {}),
+      ...(kind === 'channel-template' ? { channelTemplate: templateFieldsFromManifest(m.channelTemplate) } : {}),
+      appliesTo: m.guideline?.appliesTo ?? [],
     };
   }
 
@@ -300,7 +323,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     },
 
     async create(orgId: Id, actor: Actor, body: unknown): Promise<OrgItemEditable> {
-      const input = createOrgItemSchema.parse(body);
+      const input = parseRequest(createOrgItemSchema, body);
       const slug = input.slug ?? slugify(input.name);
       if (!slugSchema.safeParse(slug).success) throw badRequest(sm('couldNotMakeSlugNameGive'));
       const index = (await marketplace.catalog()).index;
@@ -334,12 +357,12 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     },
 
     async update(orgId: Id, actor: Actor, id: Id, body: unknown): Promise<OrgItemEditable> {
-      const patch = updateOrgItemSchema.parse(body);
+      const patch = parseRequest(updateOrgItemSchema, body);
       const row = await getRow(orgId, id);
       assertCanEdit(row, actor);
       if (row.status !== 'draft') throw conflict(sm('publishedVersionCannotChangeCreateNew'));
       const base = inputFromRow(row);
-      const m = row.manifest as { changelog?: BuildInput['changelog']; author?: string };
+      const m = storedManifest(row, ctx.log);
       const built = await buildOrgVersion({
         ...base,
         ...(patch.name !== undefined ? { name: patch.name } : {}),
@@ -349,10 +372,10 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
         ...(patch.content !== undefined ? { content: patch.content } : {}),
         ...(patch.dependencies !== undefined ? { dependencies: patch.dependencies } : {}),
-        ...(patch.agent !== undefined && base.agent ? { agent: agentFields.parse({ ...base.agent, ...patch.agent }) } : {}),
-        ...(patch.agent !== undefined && !base.agent ? { agent: agentFields.parse(patch.agent) } : {}),
+        ...(patch.agent !== undefined && base.agent ? { agent: parseRequest(agentFields, { ...base.agent, ...patch.agent }) } : {}),
+        ...(patch.agent !== undefined && !base.agent ? { agent: parseRequest(agentFields, patch.agent) } : {}),
         ...(patch.guideline ? { appliesTo: patch.guideline.appliesTo } : {}),
-        ...(patch.channelTemplate !== undefined ? { channelTemplate: channelTemplateFields.parse({ ...base.channelTemplate, ...patch.channelTemplate }) } : {}),
+        ...(patch.channelTemplate !== undefined ? { channelTemplate: parseRequest(channelTemplateFields, { ...base.channelTemplate, ...patch.channelTemplate }) } : {}),
         version: row.version,
         author: m.author ?? actor.name,
         changelog: m.changelog ?? [],
@@ -370,9 +393,9 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       if (row.status !== 'draft') throw conflict(sm('versionAlreadyPublished'));
       const prev = await lastPublished(orgId, row.kind, row.slug);
       if (prev && !semver.gt(row.version, prev.version)) throw conflict(sm('versionMustBeHigher', { version: row.version, previous: prev.version }));
-      const prevLog = ((prev?.manifest as { changelog?: BuildInput['changelog'] } | undefined)?.changelog ?? []).filter((c) => c.version !== row.version);
+      const prevLog = ((prev ? storedManifest(prev, ctx.log).changelog : undefined) ?? []).filter((c) => c.version !== row.version);
       const entry = { version: row.version, date: new Date().toISOString().slice(0, 10), notes: notes.trim() || (prev ? 'New version' : 'First version') };
-      const manifest = { ...(row.manifest as JsonObject), changelog: [entry, ...prevLog] };
+      const manifest = { ...row.manifest, changelog: [entry, ...prevLog] };
       const [published] = await db<OrgItemRow[]>`
         UPDATE marketplace_org_items SET status = 'published', published_at = now(), manifest = ${db.json(manifest)}
         WHERE id = ${id} AND status = 'draft' RETURNING *`;
@@ -398,7 +421,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       const [row] = await db<OrgItemRow[]>`
         INSERT INTO marketplace_org_items (org_id, kind, slug, version, status, name, description, manifest, files, sha256, created_by)
         VALUES (${orgId}, ${kind}, ${slug}, ${version}, 'draft', ${prev.name}, ${prev.description},
-                ${db.json({ ...(prev.manifest as JsonObject), version })}, ${db.json(prev.files)}, ${prev.sha256}, ${prev.createdBy ?? actor.id})
+                ${db.json({ ...prev.manifest, version })}, ${db.json(prev.files)}, ${prev.sha256}, ${prev.createdBy ?? actor.id})
         RETURNING *`;
       return toEditable(row!);
     },

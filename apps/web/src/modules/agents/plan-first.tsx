@@ -12,6 +12,7 @@ import {
   type ProviderInfo,
   type RunPlan,
   type RunPlanAction,
+  errorMessage,
 } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, cn, Markdown, Spinner, Switch, Textarea, toast } from '@/ui';
@@ -142,7 +143,7 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
           setText('');
           onDecided?.();
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
   const busy = decide.isPending;
@@ -364,7 +365,7 @@ export function ChannelPlanFirstOption({ channelId, canWrite, archived }: Channe
       qc.setQueryData(planKeys.channelSetting(channelId), setting);
       toast.success(setting.planFirst ? t('plan.channelOn') : t('plan.channelOff'));
     },
-    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
   if (!supported || !q.data) return null;
   const on = q.data.planFirst;

@@ -9,6 +9,7 @@ import {
   type AgentChainLimits,
   type Id,
   type LimitPauseAction,
+  errorMessage,
 } from '@hive/contracts';
 import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
@@ -119,6 +120,6 @@ export function useSaveChainSettings() {
       qc.setQueryData(limitKeys.chainSettings(org.id), settings);
       toast.success(t('settings.saved'));
     },
-    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
 }

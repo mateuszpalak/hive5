@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, OctagonPause, ShieldCheck, X, XCircle } from 'lucide-react';
-import { approvalRisk, type ApprovalRisk } from '@hive/contracts';
+import { approvalRisk, type ApprovalRisk, errorMessage } from '@hive/contracts';
 import { lazyRecord, useSession } from '@/shell';
 import { Badge, Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
 import { useAgents, useDecideApproval, type LessonScope } from './api';
@@ -97,7 +97,7 @@ export function ApprovalCard({
           onDecided?.(decision);
           toast.success(decision === 'approve' ? t('approved') : t('rejected'), lesson ? { description: LESSON_DONE[lesson] } : undefined);
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
   };

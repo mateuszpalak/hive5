@@ -9,6 +9,7 @@ import {
   type WorktreeCleanupBlocker,
   type WorktreeCleanupStatus,
   type WorktreeMergeCleanup,
+  errorMessage,
 } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone } from '@/ui';
@@ -51,7 +52,7 @@ function useSetMode() {
       toast.success(t('saved'), { description: t('wt.savedHint', { mode: MODE_LABEL[onMerge] }) });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
     },
-    onError: (err) => toast.error(t('wt.saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('wt.saveFailed'), { description: errorMessage(err) }),
   });
 }
 
@@ -64,7 +65,7 @@ function useDecide() {
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
     },
     onError: (err) => {
-      toast.error(t('wt.failed'), { description: (err as Error).message });
+      toast.error(t('wt.failed'), { description: errorMessage(err) });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
     },
   });

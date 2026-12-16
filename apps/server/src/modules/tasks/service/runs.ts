@@ -1,5 +1,5 @@
 import type { Actor, AgentRunResult, Id, RunProvenance, RunStatus, Task, TaskLink, UpdateTaskInput, WorkflowRun } from '@hive/contracts';
-import { badRequest, HttpError, notFound, sm } from '../../../sdk.ts';
+import { badRequest, notFound, sm } from '../../../sdk.ts';
 import { buildAgentPrompt } from '../prompt.ts';
 import { rowToTask } from '../repo.ts';
 import type { AssignAgentInput, TaskAgentRun } from '../types.ts';
@@ -47,24 +47,18 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       comments: await listComments(taskId),
       ...(input.instruction ? { instruction: input.instruction } : {}),
     });
-    let handle;
-    try {
-      handle = await agents.runAgent(agent.id, {
-        prompt,
-        actingUserId: input.actingUserId,
-        ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}),
-        ...(input.waitForMe ? { waitForMe: true } : {}),
-        context: {
-          projectId: task.projectId,
-          taskId: task.id,
-          ...(input.repoId ? { repoId: input.repoId } : {}),
-          ...(task.context.conversation ? { transcript: task.context.conversation.transcript, channelId: task.context.conversation.channelId } : {}),
-        },
-      });
-    } catch (err) {
-      if (err instanceof HttpError) throw err;
-      throw badRequest(sm('couldNotStartAgent', { error: (err as Error).message }));
-    }
+    const handle = await agents.runAgent(agent.id, {
+      prompt,
+      actingUserId: input.actingUserId,
+      ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}),
+      ...(input.waitForMe ? { waitForMe: true } : {}),
+      context: {
+        projectId: task.projectId,
+        taskId: task.id,
+        ...(input.repoId ? { repoId: input.repoId } : {}),
+        ...(task.context.conversation ? { transcript: task.context.conversation.transcript, channelId: task.context.conversation.channelId } : {}),
+      },
+    });
 
     const entry: TaskAgentRun = { runId: handle.runId, agentId: agent.id, agentName: agent.name, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, startedBy: actor };
     const runs = [...storedAgentRuns(task.context, ctx.log, task.id), entry].slice(-20);

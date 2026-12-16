@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AgentStatus } from '../agents.ts';
 import type { Id, IsoDate, JsonObject } from '../primitives.ts';
-import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment } from '../modules.ts';
+import { TASK_ACTIVITY_KINDS, type TaskActivity, type TaskBoard, type TaskColumn, type TaskComment } from '../modules.ts';
 import type { Task, TaskContext, TaskLink } from '../tasks.ts';
 import { actorSchema } from '../api-responses.ts';
 import { conforms, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
@@ -146,28 +146,8 @@ export const taskCommentSchema = conforms<TaskComment>()(
   z.looseObject({ id: idSchema, taskId: idSchema, author: actorSchema, body: text, metadata: unvalidatedObject<JsonObject>(), editedAt: nullableDate, createdAt: isoDateSchema }),
 );
 
-const ACTIVITY_KINDS = [
-  'created',
-  'updated',
-  'status_changed',
-  'assigned',
-  'priority_changed',
-  'labels_changed',
-  'commented',
-  'agent_run_started',
-  'agent_run_finished',
-  'workflow_started',
-  'workflow_finished',
-  'linear_synced',
-  'linear_pushed',
-  'linear_push_failed',
-  'linear_removed',
-  'board_changed',
-  'repo_changed',
-] as const satisfies readonly TaskActivityKind[];
-
 const taskActivitySchema = conforms<TaskActivity>()(
-  z.looseObject({ id: idSchema, taskId: idSchema, actor: actorSchema, kind: tolerantEnum(ACTIVITY_KINDS, 'updated'), data: unvalidatedObject<JsonObject>(), createdAt: isoDateSchema }),
+  z.looseObject({ id: idSchema, taskId: idSchema, actor: actorSchema, kind: tolerantEnum(TASK_ACTIVITY_KINDS, 'updated'), data: unvalidatedObject<JsonObject>(), createdAt: isoDateSchema }),
 );
 
 export const taskResponseSchema = conforms<{ task: Task }>()(z.looseObject({ task: taskSchema }));

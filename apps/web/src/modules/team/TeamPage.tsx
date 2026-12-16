@@ -7,6 +7,7 @@ import { useDecideHandoff, useHandoffs, useSaveTeamSettings, useTeamSettings } f
 import { HandoffDetailDialog, HandoffRow, when } from './HandoffDetail';
 import { MemberTable } from './MemberTable';
 import { teamMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 export function TeamPage() {
   const { t } = teamMessages.useT();
@@ -106,7 +107,7 @@ export function SharingBar() {
   const save = useSaveTeamSettings();
   const s = settings.data;
   if (!s) return null;
-  const patch = (body: Parameters<typeof save.mutate>[0]) => save.mutate(body, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) });
+  const patch = (body: Parameters<typeof save.mutate>[0]) => save.mutate(body, { onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }) });
   const showLimits = (on: boolean) => patch({ visibility: on ? (s.selectedUserIds.length ? 'selected' : 'org') : 'nobody' });
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-line py-2.5 text-sm" data-testid="team-sharing">
@@ -133,7 +134,7 @@ function RequestCard({ h, onOpen }: { h: Handoff; onOpen: () => void }) {
   const name = <span className="font-medium">{h.requesterName}</span>;
   const meta = [h.estimate || null, h.maxTurns ? t('request.max', { turns: t('turns', { count: h.maxTurns }) }) : null, t('request.expires', { when: when(h.expiresAt) })].filter(Boolean).join(' · ');
   const decline = () =>
-    decide.mutate({ id: h.id, decision: 'reject' }, { onSuccess: () => toast.success(t('rejected')), onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }) });
+    decide.mutate({ id: h.id, decision: 'reject' }, { onSuccess: () => toast.success(t('rejected')), onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }) });
   return (
     <Card className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="team-request">
       <Badge tone="waiting">{t('request.chip')}</Badge>

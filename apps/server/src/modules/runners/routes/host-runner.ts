@@ -10,7 +10,7 @@ import {
   type IsoDate,
   type RunnerPairingTokenCreated,
 } from '@hive/contracts';
-import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type Queryable, type SecretBox } from '../../../sdk.ts';
+import { HttpError, conflict, forbidden, notFound, sm, unauthorized, type Queryable, type SecretBox, parseRequest } from '../../../sdk.ts';
 import type { RunnersContext } from '../settings.ts';
 import type { PairingTokensRepo } from '../pairing.ts';
 
@@ -176,7 +176,7 @@ export function registerHostRunner(
       ctx.log.info({ ip: req.ip ?? null }, 'host runner secret refused');
       throw unauthorized(sm('hostRunnerSecretInvalid'));
     }
-    const body = hostRunnerPollBodySchema.parse(req.body ?? {});
+    const body = parseRequest(hostRunnerPollBodySchema, req.body ?? {});
     seen = { at: Date.now(), name: body.name, os: body.os, runnerVersion: body.runnerVersion ?? null };
     const hash = secretHash!;
     await claims.dropLapsed(hash);

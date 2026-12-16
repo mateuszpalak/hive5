@@ -5,6 +5,7 @@ import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import type { ModuleContext } from '../../sdk.ts';
 import { a2aOn } from './server.ts';
+import { errorMessage } from '@hive/contracts';
 
 const MODULE_OFF = 'Remote A2A agents are turned off in this organization.';
 
@@ -58,7 +59,7 @@ export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId
           isError: task.state === 'failed' || task.state === 'rejected',
         };
       } catch (err) {
-        return { content: (err as Error).message, isError: true };
+        return { content: errorMessage(err), isError: true };
       }
     },
   });

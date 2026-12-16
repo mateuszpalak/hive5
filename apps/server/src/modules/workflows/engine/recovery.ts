@@ -1,4 +1,4 @@
-import { workflowStepIdempotencyKey } from '@hive/contracts';
+import { workflowStepIdempotencyKey, errorMessage } from '@hive/contracts';
 import { actionParams, checkActionEffect } from '../executors.ts';
 import { flowIdOf } from '../revision.ts';
 import * as store from '../store.ts';
@@ -6,7 +6,7 @@ import { storedJsonObject } from '../stored-json.ts';
 import type { RunRow, StepOutcome, StepRow } from '../types.ts';
 import { advanceLocked } from './advance.ts';
 import { completeLocked } from './complete.ts';
-import { clock, errMsg, type EngineCore } from './core.ts';
+import { clock, type EngineCore } from './core.ts';
 import { onFlowBudgetDecided } from './lifecycle.ts';
 import { onTaskChanged } from './manual.ts';
 
@@ -73,7 +73,7 @@ export async function recover(core: EngineCore): Promise<number> {
           try {
             decision = await recoveryPlan(core, run, st);
           } catch (err) {
-            decision = { kind: 'complete' as const, outcome: { status: 'needs_review' as const, reason: `Could not resume the step after a restart: ${errMsg(err)}` } };
+            decision = { kind: 'complete' as const, outcome: { status: 'needs_review' as const, reason: `Could not resume the step after a restart: ${errorMessage(err)}` } };
           }
           if (decision.kind === 'complete') completions.push({ step: st, outcome: decision.outcome });
           else requeue.push({ step: st, inheritKey: decision.inheritKey, log: decision.log });

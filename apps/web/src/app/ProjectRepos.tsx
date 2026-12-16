@@ -1,4 +1,4 @@
-import { projectReposResponseSchema } from '@hive/contracts';
+import { projectReposResponseSchema, errorMessage } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GitBranch, Pencil, Plus, Star, Trash2 } from 'lucide-react';
@@ -47,7 +47,7 @@ export function ProjectReposSection({ project }: { project: Project }) {
       done(list);
       toast.success(t('repos.primarySet', { name: repo.name }));
     },
-    onError: (err) => toast.error(t('repos.primaryFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('repos.primaryFailed'), { description: errorMessage(err) }),
   });
   const remove = useMutation({
     mutationFn: (repo: ProjectRepo) => api.delete(`/api/projects/${project.id}/repos/${repo.id}`, projectReposResponseSchema),
@@ -56,7 +56,7 @@ export function ProjectReposSection({ project }: { project: Project }) {
       setRemoving(null);
       toast.success(t('repos.removed', { name: repo.name }));
     },
-    onError: (err) => toast.error(t('repos.removeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('repos.removeFailed'), { description: errorMessage(err) }),
   });
 
   const list = repos.data?.repos ?? [];
@@ -159,7 +159,7 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
       toast.success(repo ? t('repos.saved') : t('repos.added'));
       onDone(repos);
     },
-    onError: (err) => toast.error(t('repos.saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('repos.saveFailed'), { description: errorMessage(err) }),
   });
   const set = (k: keyof RepoDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const show = (k: keyof RepoDraft) => (touched ? errors[k] : undefined);

@@ -10,6 +10,7 @@ import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallat
 import type { CatalogItemDetail, InstallationView } from './types';
 import { itemPageMessages } from './item-form.messages';
 import { marketplaceMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = marketplaceMessages;
 
@@ -58,7 +59,7 @@ function InstalledRow({ item, installed, canManage }: { item: CatalogItemDetail;
             checked={installed.enabled}
             label={tr('on')}
             disabled={patch.isPending}
-            onChange={(enabled) => patch.mutate({ kind: item.kind, slug: item.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })}
+            onChange={(enabled) => patch.mutate({ kind: item.kind, slug: item.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: errorMessage(err) }) })}
           />
         </span>
       )}

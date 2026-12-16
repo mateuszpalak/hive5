@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { ProviderError } from '@hive/plugin-sdk';
 
 export const AUTH_OVERRIDE_ENV = [
   'ANTHROPIC_API_KEY',
@@ -104,10 +105,10 @@ export function resolveClaudeBinary(env: NodeJS.ProcessEnv = process.env): strin
   return findOnPath('claude', env['PATH']) ?? (existsSync(join(homedir(), '.local/bin/claude')) ? join(homedir(), '.local/bin/claude') : null) ?? bundledBinary();
 }
 
-export class ClaudeCliMissingError extends Error {
+export class ClaudeCliMissingError extends ProviderError {
   override name = 'ClaudeCliMissingError';
   constructor() {
-    super('The "claude" program (Claude Code CLI) was not found on the server. Install it or set HIVE_CLAUDE_BIN.');
+    super('cli_missing', 'The "claude" program (Claude Code CLI) was not found on the server. Install it or set HIVE_CLAUDE_BIN.');
   }
 }
 

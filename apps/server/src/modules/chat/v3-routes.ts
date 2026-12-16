@@ -11,7 +11,7 @@ import {
   type ReminderStatus,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound, sm } from '../../sdk.ts';
+import { badRequest, notFound, sm, parseRequest } from '../../sdk.ts';
 import { isValidTimeZone, resolveReminderPreset } from './presets.ts';
 import type { Chat } from './service.ts';
 
@@ -69,7 +69,7 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   app.get('/reminders', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const q = listQuery.parse(req.query);
+    const q = parseRequest(listQuery, req.query);
     const [reminders, summary] = await Promise.all([
       chat.reminders.list({ userId: user.id, orgId: org.id, status: STATUS_FILTERS[q.status], ...(q.limit ? { limit: q.limit } : {}) }),
       chat.reminders.summary(user.id, org.id),
@@ -82,7 +82,7 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   app.post('/reminders', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = createReminderBody.parse(req.body);
+    const body = parseRequest(createReminderBody, req.body);
     if (body.target.kind === 'note' && !body.note) throw badRequest(sm('noteCannotEmpty'));
     const reminder = await chat.reminders.create({
       userId: user.id,
@@ -97,7 +97,7 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   });
 
   app.get('/reminders/:id', member, async (req) => {
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     const reminder = await chat.reminders.get(auth.user(req).id, id);
     if (!reminder || reminder.orgId !== auth.org(req).id) throw notFound(sm('reminderNotFound'));
     return { reminder };
@@ -110,9 +110,9 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   };
 
   app.patch('/reminders/:id', member, async (req) => {
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     await own(req, id);
-    const patch = updateReminderBody.parse(req.body);
+    const patch = parseRequest(updateReminderBody, req.body);
     return {
       reminder: await chat.reminders.update(auth.user(req).id, id, {
         ...(patch.note !== undefined ? { note: patch.note } : {}),
@@ -123,21 +123,21 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   });
 
   app.post('/reminders/:id/snooze', member, async (req) => {
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     const existing = await own(req, id);
-    const when = whenSchema.parse(req.body ?? {});
+    const when = parseRequest(whenSchema, req.body ?? {});
     const at = resolveWhen({ ...when, ...(when.timeZone || !existing.timeZone ? {} : { timeZone: existing.timeZone }) }, chat.reminders.now());
     return { reminder: await chat.reminders.snooze(auth.user(req).id, id, at) };
   });
 
   app.post('/reminders/:id/complete', member, async (req) => {
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     await own(req, id);
     return { reminder: await chat.reminders.complete(auth.user(req).id, id) };
   });
 
   app.delete('/reminders/:id', member, async (req, reply) => {
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     await own(req, id);
     await chat.reminders.remove(auth.user(req).id, id);
     reply.code(204);
@@ -146,9 +146,9 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   app.put('/channels/:id/notifications', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     const access = await loadChannel(user.id, org.id, id);
-    const { level } = z.object({ level: z.enum(CHANNEL_NOTIFICATION_LEVELS).nullable() }).parse(req.body);
+    const { level } = parseRequest(z.object({ level: z.enum(CHANNEL_NOTIFICATION_LEVELS).nullable() }), req.body);
     await chat.prefs.setLevel(user.id, id, access.channel.kind, level);
     return { channel: await chat.summaryFor(user.id, id) };
   });
@@ -163,16 +163,16 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
 
   app.get('/messages/:id/subscription', member, async (req) => {
     const user = auth.user(req);
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     const { rootId } = await threadOf(user.id, auth.org(req).id, id);
     return { threadId: rootId, ...(await chat.prefs.getThread(user.id, rootId)) };
   });
 
   app.put('/messages/:id/subscription', member, async (req) => {
     const user = auth.user(req);
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     const { rootId, channelId } = await threadOf(user.id, auth.org(req).id, id);
-    const { state } = z.object({ state: z.enum(THREAD_SUBSCRIPTION_STATES) }).parse(req.body);
+    const { state } = parseRequest(z.object({ state: z.enum(THREAD_SUBSCRIPTION_STATES) }), req.body);
     const subscription = await chat.prefs.setThread(user.id, channelId, rootId, state);
     return { subscription, explicit: true };
   });
@@ -180,14 +180,14 @@ export function registerV3Routes(ctx: ModuleContext, chat: Chat): void {
   app.post('/channels/:id/extend', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     await loadChannel(user.id, org.id, id);
-    const { ttlDays } = z.object({ ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).optional() }).parse(req.body ?? {});
+    const { ttlDays } = parseRequest(z.object({ ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).optional() }), req.body ?? {});
     return { channel: await chat.extendChannel(user.id, id, ttlDays) };
   });
 
   app.post('/activity', member, async (req, reply) => {
-    const { clientId } = z.object({ clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).parse(req.body);
+    const { clientId } = parseRequest(z.object({ clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }), req.body);
     chat.activity.touch(auth.user(req).id, clientId);
     reply.code(204);
   });

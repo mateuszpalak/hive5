@@ -11,6 +11,7 @@ import {
   type AgentInstructionProposal,
   type AgentReplyStyle,
   type Id,
+  errorMessage,
 } from '@hive/contracts';
 import { api, useSession, useWsEvent, type DecisionSlotProps } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Spinner, Textarea, toast } from '@/ui';
@@ -51,7 +52,7 @@ function useDecideProposal(p: Pick<AgentInstructionProposal, 'id' | 'agentId'>, 
       onDone?.();
     },
     onError: (err) => {
-      toast.error(t('decisionFailed'), { description: (err as Error).message });
+      toast.error(t('decisionFailed'), { description: errorMessage(err) });
       void qc.invalidateQueries({ queryKey: learningKeys.proposals(p.agentId) });
     },
   });

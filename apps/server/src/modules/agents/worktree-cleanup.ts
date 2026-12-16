@@ -12,6 +12,7 @@ import {
   type Project,
   type ProjectRepo,
   type WorktreeCleanup,
+  isWorktreeCleanupBlocker,
   type WorktreeCleanupBlocker,
   type WorktreeCleanupListing,
   type WorktreeCleanupStatus,
@@ -19,7 +20,7 @@ import {
   worktreeCleanupSettingsBodySchema,
 } from '@hive/contracts';
 import type { ModuleContext, Localizable } from '../../sdk.ts';
-import { conflict, forbidden, notFound, sm, renderLocalizable } from '../../sdk.ts';
+import { conflict, forbidden, notFound, sm, renderLocalizable, parseRequest } from '../../sdk.ts';
 import { defaultGit, type GitRunner, type WorkspaceManager } from './workspace.ts';
 
 const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
@@ -223,7 +224,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
       pullNumber: row.pullNumber,
       pullUrl: row.pullUrl,
       status: row.status,
-      blockers: row.blockers as WorktreeCleanupBlocker[],
+      blockers: row.blockers.filter(isWorktreeCleanupBlocker),
       automatic: row.automatic,
       error: row.error,
       decidedBy: row.decidedBy,
@@ -380,13 +381,13 @@ export function registerWorktreeCleanupRoutes(ctx: ModuleContext, cleanups: Work
 
   app.put('/worktree-cleanups/settings', admin, async (req) => {
     const org = auth.org(req);
-    const body = worktreeCleanupSettingsBodySchema.parse(req.body);
+    const body = parseRequest(worktreeCleanupSettingsBodySchema, req.body);
     return { onMerge: await cleanups.setMode(org.id, auth.user(req).id, body.onMerge) };
   });
 
   for (const action of ['remove', 'keep'] as const) {
     app.post(`/worktree-cleanups/:cleanupId/${action}`, member, async (req) => {
-      const { cleanupId } = cleanupIdParam.parse(req.params);
+      const { cleanupId } = parseRequest(cleanupIdParam, req.params);
       const org = auth.org(req);
       return { cleanup: await cleanups.decide(org.id, cleanupId, { userId: auth.user(req).id, role: org.role }, action) };
     });

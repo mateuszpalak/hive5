@@ -11,6 +11,7 @@ import type { Approval, Catalog, RunDetail } from './types';
 import { workflowsMessages } from './messages';
 import { GateActions } from './run/gate-actions';
 import { runMessages } from './run/run-messages';
+import { errorMessage } from '@hive/contracts';
 
 export { GATE_SHORTCUTS } from './run/gate-actions';
 
@@ -64,7 +65,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
       toast[fb.tone](fb.title, { description: fb.description });
       return true;
     } catch (err) {
-      toast.error(tr('couldNotSaveTheDecision'), { description: (err as Error).message });
+      toast.error(tr('couldNotSaveTheDecision'), { description: errorMessage(err) });
       return false;
     }
   };

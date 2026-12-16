@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react';
-import type { Actor, TaskPriority } from '@hive/contracts';
+import type { Actor, TaskAssignee, TaskPriority } from '@hive/contracts';
 import { cn, Input, Select } from '@/ui';
 import { useAssignees } from './api';
 import { PRIORITIES, PRIORITY_LABEL } from './format';
@@ -10,7 +10,7 @@ import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
-export function parseActorKey(key: string): Actor | null {
+export function parseActorKey(key: string): TaskAssignee | null {
   const [kind, id] = key.split(':');
   if ((kind === 'user' || kind === 'agent') && id) return { kind, id };
   return null;
@@ -25,7 +25,7 @@ export function AssigneeSelect({
   agentsOnly,
 }: {
   value: Actor | null;
-  onChange: (actor: Actor | null) => void;
+  onChange: (actor: TaskAssignee | null) => void;
   id?: string;
   className?: string;
   disabled?: boolean;

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
-import { agentsResponseSchema, type AgentDetails, type CatalogItemView } from '@hive/contracts';
+import { agentsResponseSchema, type AgentDetails, type CatalogItemView, errorMessage } from '@hive/contracts';
 import { api, defineMessages, useSession, type OnboardingStepSlotProps } from '@/shell';
 import { Choice, cn, Spinner, toast } from '@/ui';
 import { useInstall, useItems } from './api';
@@ -60,7 +60,7 @@ export function OnboardingAgentsStep({ formId, onStatus, next }: OnboardingStepS
         added += 1;
       } catch (err) {
         const name = offered.find((i) => i.slug === slug)?.name ?? slug;
-        toast.error(t('failed', { name }), { description: (err as Error).message });
+        toast.error(t('failed', { name }), { description: errorMessage(err) });
       }
     }
     setBusy(false);

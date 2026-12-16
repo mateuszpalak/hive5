@@ -2,7 +2,7 @@ import { RunnerField, useServerCapability, useSession } from '@/shell';
 import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Check, Plus, Trash2, Workflow } from 'lucide-react';
-import { DEFAULT_TASK_COLUMN_COLORS, runEndOf, type Actor, type Id, type Task, type TaskPriority } from '@hive/contracts';
+import { DEFAULT_TASK_COLUMN_COLORS, runEndOf, type Actor, type Id, type TaskAssignee, type Task, type TaskPriority } from '@hive/contracts';
 import { Button, Dialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, cn } from '@/ui';
 import { useAssignAgent, useAssignees, useCreateTask, useRunWorkflow, useSetColumns, useWorkflowOptions } from './api';
 import { dateFromInput } from './format';
@@ -44,7 +44,7 @@ export function CreateTaskDialog({
   const boardCols = (boardId && boardColumns?.[boardId]) || columns;
   const [status, setStatus] = useState(statusFor(boardCols, initialStatus));
   const [priority, setPriority] = useState<TaskPriority>('none');
-  const [assignee, setAssignee] = useState<Actor | null>(null);
+  const [assignee, setAssignee] = useState<TaskAssignee | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
   const [due, setDue] = useState('');
   const [workflowId, setWorkflowId] = useState('');

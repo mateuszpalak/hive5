@@ -5,6 +5,7 @@ import { RunWhereField } from '@/shell';
 import { Button, Dialog, toast } from '@/ui';
 import { useSetWorkflowRunWhere } from './api';
 import { workflowsMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -34,7 +35,7 @@ export function RunWhereDialog({
       toast.success(tr('runWhere.saved'));
       onClose();
     } catch (err) {
-      toast.error(tr('couldNotSave'), { description: (err as Error).message });
+      toast.error(tr('couldNotSave'), { description: errorMessage(err) });
     }
   };
   return (

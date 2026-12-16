@@ -6,6 +6,7 @@ import { chatApi, chatKeys } from '../api';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import type { ComposerHandle } from '../components/Composer';
 import { chatViewMessages } from '../view.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = chatViewMessages;
 
@@ -39,12 +40,12 @@ export function useChannelMembership(orgId: Id, channelId: Id) {
       refresh();
       toast.success(t('restored', { name: c.name }));
     },
-    onError: (err) => toast.error(t('restoreFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('restoreFailed'), { description: errorMessage(err) }),
   });
   const join = useMutation({
     mutationFn: () => chatApi.join(channelId),
     onSuccess: () => refresh(),
-    onError: (err) => toast.error(t('joinFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('joinFailed'), { description: errorMessage(err) }),
   });
   return { restore, join };
 }

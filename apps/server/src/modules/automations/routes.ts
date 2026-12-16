@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { jsonObjectSchema, roleAtLeast, type AppsService, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
-import { forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { jsonObjectSchema, roleAtLeast, type AppsService, type AutomationRunRecord, type Id, type OrgRole, errorMessage } from '@hive/contracts';
+import { forbidden, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import { isAvailableApp, type IntegrationCatalog } from './integrations.ts';
 import { toPollState, type PollersRepo, type PollManager } from './polling.ts';
@@ -44,6 +44,16 @@ interface RouteDeps {
   pollers?: PollersRepo;
 }
 
+const pollingSettingsBodySchema = z.object({
+  enabled: z.boolean(),
+  intervalSeconds: z
+    .number()
+    .int()
+    .min(60)
+    .max(7 * 24 * 3600)
+    .optional(),
+});
+
 export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   const { app, auth } = ctx;
   const { service, runs, apps, integrations, polls, pollers } = deps;
@@ -51,11 +61,11 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   const admin = { preHandler: auth.requireOrgRole('admin') };
 
   const canSeeRuns = (automation: { ownerId: Id }, userId: Id, role: string) => automation.ownerId === userId || roleAtLeast(role as OrgRole, 'admin');
-  const redact = <T extends { triggerPayload: JsonObject; output: JsonObject | null; steps: unknown[] }>(run: T): T => ({
+  const redact = (run: AutomationRunRecord): AutomationRunRecord => ({
     ...run,
     triggerPayload: {},
     output: null,
-    steps: (run.steps as { output?: unknown }[]).map((st) => ({ ...st, output: null })),
+    steps: run.steps.map((st) => ({ ...st, output: null })),
   });
 
   async function loadInOrg(id: Id, orgId: Id) {
@@ -72,7 +82,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const input = automationInputSchema.parse(req.body);
+    const input = parseRequest(automationInputSchema, req.body);
     const automation = await service.createAutomation(org.id, input, user.id);
     return reply.status(201).send({ automation });
   });
@@ -100,12 +110,12 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   });
 
   app.post('/schedule-preview', member, async (req) => {
-    const body = z.object({ preset: schedulePresetSchema, cron: z.string().max(120).optional(), timezone: z.string().max(64).optional() }).parse(req.body);
+    const body = parseRequest(z.object({ preset: schedulePresetSchema, cron: z.string().max(120).optional(), timezone: z.string().max(64).optional() }), req.body);
     let trigger;
     try {
       trigger = scheduleFromPreset(body.preset, { ...(body.cron !== undefined ? { cron: body.cron } : {}), ...(body.timezone ? { timezone: body.timezone } : {}) });
     } catch (err) {
-      return { cron: '', nextRuns: [], error: (err as Error).message };
+      return { cron: '', nextRuns: [], error: errorMessage(err) };
     }
     const error = body.preset.type === 'cron' ? validateSchedule(trigger) : null;
     return { cron: trigger.cron, nextRuns: error ? [] : nextRuns(trigger, 3).map((d) => d.toISOString()), error };
@@ -113,7 +123,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
 
   app.get('/:id', member, async (req) => {
     const org = auth.org(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const automation = await loadInOrg(id, org.id);
     const poll = automation.trigger.kind === 'poll' && pollers ? await pollers.forAutomation(id) : null;
     return { automation, poll: poll ? toPollState(poll) : null };
@@ -122,7 +132,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.post('/:id/poll', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const automation = await loadInOrg(id, org.id);
     await service.assertCanEdit(automation, user.id);
     const row = automation.trigger.kind === 'poll' && pollers ? await pollers.forAutomation(id) : null;
@@ -133,16 +143,16 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.patch('/:id', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     await loadInOrg(id, org.id);
-    const patch = automationPatchSchema.parse(req.body);
+    const patch = parseRequest(automationPatchSchema, req.body);
     return { automation: await service.update(id, patch, user.id) };
   });
 
   app.delete('/:id', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     await loadInOrg(id, org.id);
     await service.remove(id, user.id);
     return reply.status(204).send();
@@ -151,25 +161,25 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.post('/:id/run', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     await loadInOrg(id, org.id);
-    const body = z.object({ payload: jsonObject.optional() }).parse(req.body ?? {});
+    const body = parseRequest(z.object({ payload: jsonObject.optional() }), req.body ?? {});
     const { runId } = await service.runNow(id, { actingUserId: user.id, ...(body.payload ? { payload: body.payload } : {}) });
     return reply.status(202).send({ runId });
   });
 
   app.get('/:id/runs', member, async (req) => {
     const org = auth.org(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const automation = await loadInOrg(id, org.id);
-    const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), before: z.string().datetime().optional() }).parse(req.query);
+    const q = parseRequest(z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), before: z.string().datetime().optional() }), req.query);
     const list = await runs.list(id, { limit: q.limit, before: q.before });
     return { runs: canSeeRuns(automation, auth.user(req).id, org.role) ? list : list.map(redact) };
   });
 
   app.get('/runs/:runId', member, async (req) => {
     const org = auth.org(req);
-    const { runId } = z.object({ runId: z.string().uuid() }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: z.string().uuid() }), req.params);
     const run = await runs.get(runId);
     if (!run || run.orgId !== org.id) throw notFound(sm('runNotFound'));
     const automation = await service.getAutomation(run.automationId);
@@ -186,7 +196,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
 
   app.get('/integrations/:slug', admin, async (req) => {
     const org = auth.org(req);
-    const { slug } = slugParams.parse(req.params);
+    const { slug } = parseRequest(slugParams, req.params);
     if (!isAvailableApp(apps(), slug)) throw notFound(sm('unknownIntegration'));
     return { integration: await integrations.summary(org.id, slug) };
   });
@@ -194,15 +204,15 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.put('/integrations/:slug', admin, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { slug } = slugParams.parse(req.params);
-    const body = z.object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.unknown()).optional() }).parse(req.body);
+    const { slug } = parseRequest(slugParams, req.params);
+    const body = parseRequest(z.object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.unknown()).optional() }), req.body);
     return { integration: await integrations.withDelivery(org.id, await apps().save(org.id, slug, body, user.id)) };
   });
 
   app.delete('/integrations/:slug', admin, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { slug } = slugParams.parse(req.params);
+    const { slug } = parseRequest(slugParams, req.params);
     await apps().remove(org.id, slug, user.id);
     return reply.status(204).send();
   });
@@ -210,24 +220,14 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.put('/integrations/:slug/polling', admin, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { slug } = slugParams.parse(req.params);
-    const body = z
-      .object({
-        enabled: z.boolean(),
-        intervalSeconds: z
-          .number()
-          .int()
-          .min(60)
-          .max(7 * 24 * 3600)
-          .optional(),
-      })
-      .parse(req.body);
+    const { slug } = parseRequest(slugParams, req.params);
+    const body = parseRequest(pollingSettingsBodySchema, req.body);
     return { integration: await integrations.setPolling(org.id, slug, body, user.id) };
   });
 
   app.post('/integrations/:slug/poll', admin, async (req) => {
     const org = auth.org(req);
-    const { slug } = slugParams.parse(req.params);
+    const { slug } = parseRequest(slugParams, req.params);
     if (!pollers || !polls) throw notFound(sm('pollingUnavailable'));
     const rows = (await pollers.listForIntegration(org.id, slug)).filter((r) => r.enabled);
     if (rows.length === 0) throw notFound(sm('pollingIntegrationTurnedOff'));
@@ -238,8 +238,8 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
 
   app.post('/integrations/:slug/test', admin, async (req) => {
     const org = auth.org(req);
-    const { slug } = slugParams.parse(req.params);
-    const body = z.object({ settings: z.record(z.string(), z.unknown()).optional() }).parse(req.body ?? {});
+    const { slug } = parseRequest(slugParams, req.params);
+    const body = parseRequest(z.object({ settings: z.record(z.string(), z.unknown()).optional() }), req.body ?? {});
     if (org.role === 'member') throw forbidden();
     return apps().test(org.id, slug, body.settings);
   });

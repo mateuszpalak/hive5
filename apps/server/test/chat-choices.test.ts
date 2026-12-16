@@ -16,6 +16,9 @@ import { buildHiveTools } from '../src/modules/agents/tools.ts';
 import { choiceAnswerAgent } from '../src/modules/chat/agent-runner.ts';
 import { mentionMarkup } from '../src/modules/chat/mentions.ts';
 import type { ChannelSummary } from '../src/modules/chat/types.ts';
+import { createLogger } from '../src/core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 let t: TestApp;
 let ala: { token: string; id: string };
@@ -123,6 +126,7 @@ beforeAll(async () => {
       if (ask) {
         const tools = buildHiveTools({
           services: t.services as never,
+          log: SILENT_LOG,
           agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
           orgId,
           actingUserId: options.actingUserId,
@@ -244,6 +248,7 @@ describe('choice cards', () => {
   it('a run that is not from a conversation cannot post a card', async () => {
     const tools = buildHiveTools({
       services: t.services as never,
+      log: SILENT_LOG,
       agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
       orgId,
       actingUserId: ala.id,

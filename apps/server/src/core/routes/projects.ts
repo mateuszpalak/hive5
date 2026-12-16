@@ -2,7 +2,7 @@ import { createProjectBodySchema, updateProjectBodySchema, type Project, type Pr
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
-import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, parseRequest } from '../errors.ts';
 import { slugify } from '../identity.ts';
 import type { ProjectRepos } from '../project-repos.ts';
 import { routeParams } from '../route-params.ts';
@@ -14,14 +14,14 @@ export function registerProjectRoutes(app: FastifyInstance, deps: CoreRoutesDeps
   const { db, auth, identity, bus } = deps;
 
   app.get('/api/projects', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<ProjectsResponse> => {
-    const { archived } = z.object({ archived: z.enum(['0', '1']).default('0') }).parse(req.query);
+    const { archived } = parseRequest(z.object({ archived: z.enum(['0', '1']).default('0') }), req.query);
     const org = auth.org(req);
     const projects = await db.unsafe<Project[]>(`SELECT ${PROJECT_COLS} FROM projects WHERE org_id = $1 ${archived === '1' ? '' : 'AND archived_at IS NULL'} ORDER BY name`, [org.id]);
     return { projects };
   });
 
   app.post('/api/projects', { preHandler: auth.requireOrgRole('member') }, async (req, reply) => {
-    const body = createProjectBodySchema.parse(req.body);
+    const body = parseRequest(createProjectBodySchema, req.body);
     const org = auth.org(req);
     const user = auth.user(req);
     if (org.role === 'member' && Object.keys(body.settings).length > 0) throw forbidden(sm('onlyAdminProjectRepository'));
@@ -55,7 +55,7 @@ export function registerProjectRoutes(app: FastifyInstance, deps: CoreRoutesDeps
 
   app.patch('/api/projects/:id', { preHandler: auth.requireUser }, async (req) => {
     const { id } = routeParams(req, idParams);
-    const body = updateProjectBodySchema.parse(req.body);
+    const body = parseRequest(updateProjectBodySchema, req.body);
     const existing = await identity.getProject(id);
     if (!existing) throw notFound();
     const user = auth.user(req);

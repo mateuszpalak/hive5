@@ -40,7 +40,7 @@ import {
   type RunnerSink,
   type TokenUsage,
 } from '@hive/contracts';
-import type { Logger } from '../../sdk.ts';
+import { DeviceRequestError, type Logger } from '../../sdk.ts';
 import { rejectionMessage } from './rejections.ts';
 
 export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
@@ -252,8 +252,8 @@ export class RunnerHub {
 
   readLocal(deviceId: Id, sessionId: string, lines?: number): Promise<string> {
     const conn = this.#connections.get(deviceId);
-    if (!conn) return Promise.reject(new Error('The device is offline'));
-    if (!conn.features.has('local_sessions')) return Promise.reject(new Error('The device has an older hive5-core version; update the app'));
+    if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
+    if (!conn.features.has('local_sessions')) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the app'));
     const requestId = `lr_${++this.#readSeq}`;
     return this.#ask(this.#reads, conn, requestId, LOCAL_READ_TIMEOUT_MS, { t: 'local.read', requestId, sessionId, ...(lines ? { lines } : {}) });
   }
@@ -264,8 +264,8 @@ export class RunnerHub {
 
   async setMaxRuns(deviceId: Id, maxConcurrentRuns: number): Promise<number> {
     const conn = this.#connections.get(deviceId);
-    if (!conn) throw new Error('The device is offline');
-    if (!conn.features.has('max_runs_config')) throw new Error('The device has an older hive5-core version; update it');
+    if (!conn) throw new DeviceRequestError('The device is offline');
+    if (!conn.features.has('max_runs_config')) throw new DeviceRequestError('The device has an older hive5-core version; update it');
     const requestId = `mr_${++this.#readSeq}`;
     const applied = await this.#ask(this.#maxRunsAsks, conn, requestId, MAX_RUNS_TIMEOUT_MS, { t: 'config.max_runs', requestId, maxConcurrentRuns });
     this.#maxRuns.set(deviceId, applied);
@@ -276,14 +276,14 @@ export class RunnerHub {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         map.delete(requestId);
-        reject(new Error('The device did not answer'));
+        reject(new DeviceRequestError('The device did not answer'));
       }, timeoutMs);
       timer.unref?.();
       map.set(requestId, { deviceId: conn.deviceId, resolve, reject, timer });
       if (!this.#send(conn, message)) {
         clearTimeout(timer);
         map.delete(requestId);
-        reject(new Error('Could not send the request to the device'));
+        reject(new DeviceRequestError('Could not send the request to the device'));
       }
     });
   }
@@ -299,16 +299,16 @@ export class RunnerHub {
 
   orcaHandoff(deviceId: Id, ask: OrcaHandoffAsk, timeoutMs: number): Promise<unknown> {
     const conn = this.#connections.get(deviceId);
-    if (!conn) return Promise.reject(new Error('The device is offline'));
-    if (!conn.features.has('orca_handoff')) return Promise.reject(new Error('The device has an older hive5-core version; update the Hive5 app'));
+    if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
+    if (!conn.features.has('orca_handoff')) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
     const requestId = `oh_${++this.#readSeq}`;
     return this.#ask(this.#handoffs, conn, requestId, timeoutMs, { t: 'orca.handoff', requestId, ...ask } as RunnerServerMessage);
   }
 
   reviewGit(deviceId: Id, request: DeviceReviewRequest, timeoutMs: number): Promise<unknown> {
     const conn = this.#connections.get(deviceId);
-    if (!conn) return Promise.reject(new Error('The device is offline; the changes are on it. Start the Hive5 app on the device and try again.'));
-    if (!conn.features.has('result_snapshots')) return Promise.reject(new Error('The device has an older Hive5 Core version without result reviews; update the Hive5 app.'));
+    if (!conn) return Promise.reject(new DeviceRequestError('The device is offline; the changes are on it. Start the Hive5 app on the device and try again.'));
+    if (!conn.features.has('result_snapshots')) return Promise.reject(new DeviceRequestError('The device has an older Hive5 Core version without result reviews; update the Hive5 app.'));
     const requestId = `rg_${++this.#readSeq}`;
     return this.#ask(this.#reviews, conn, requestId, timeoutMs, { t: 'review.git', requestId, ...request } as RunnerServerMessage);
   }
@@ -330,20 +330,20 @@ export class RunnerHub {
 
   openLive(deviceId: Id, attachId: string, req: DeviceLiveRequest, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
     const conn = this.#connections.get(deviceId);
-    if (!conn) return Promise.reject(new Error('The device is offline'));
-    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new Error('The device has an older hive5-core version; update the Hive5 app'));
+    if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
+    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
     return new Promise<LiveOpened>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#live.delete(attachId);
         this.#send(conn, { t: 'local.detach', attachId });
-        reject(new Error('The device did not answer'));
+        reject(new DeviceRequestError('The device did not answer'));
       }, LIVE_ATTACH_TIMEOUT_MS);
       timer.unref?.();
       this.#live.set(attachId, { deviceId, onEvent, pending: { resolve, reject, timer } });
       if (!this.#send(conn, { t: 'local.attach', attachId, ...req })) {
         clearTimeout(timer);
         this.#live.delete(attachId);
-        reject(new Error('Could not send the request to the device'));
+        reject(new DeviceRequestError('Could not send the request to the device'));
       }
     });
   }
@@ -361,7 +361,7 @@ export class RunnerHub {
     this.#live.delete(attachId);
     if (link.pending) {
       clearTimeout(link.pending.timer);
-      link.pending.reject(new Error('The view was closed'));
+      link.pending.reject(new DeviceRequestError('The view was closed'));
     }
     const conn = this.#connections.get(link.deviceId);
     if (conn) this.#send(conn, { t: 'local.detach', attachId });
@@ -379,7 +379,7 @@ export class RunnerHub {
         link.pending = null;
         if (msg.error !== undefined || !msg.flavor) {
           this.#live.delete(msg.attachId);
-          pending.reject(new Error(msg.error ?? 'The device did not open the view'));
+          pending.reject(new DeviceRequestError(msg.error ?? 'The device did not open the view'));
         } else pending.resolve({ flavor: msg.flavor, cols: msg.cols ?? null, rows: msg.rows ?? null, resizable: msg.resizable ?? false });
         return;
       }
@@ -396,7 +396,7 @@ export class RunnerHub {
         this.#live.delete(msg.attachId);
         if (link.pending) {
           clearTimeout(link.pending.timer);
-          link.pending.reject(new Error('The herdr session ended'));
+          link.pending.reject(new DeviceRequestError('The herdr session ended'));
         } else link.onEvent({ t: 'detached', reason: msg.reason });
         return;
     }
@@ -408,7 +408,7 @@ export class RunnerHub {
       this.#live.delete(id);
       if (link.pending) {
         clearTimeout(link.pending.timer);
-        link.pending.reject(new Error('The device disconnected'));
+        link.pending.reject(new DeviceRequestError('The device disconnected'));
       } else link.onEvent({ t: 'detached', reason: 'offline' });
     }
   }
@@ -541,7 +541,7 @@ export class RunnerHub {
 
   async claudeTranscript(deviceId: Id, sessionId: string): Promise<ClaudeCliTranscript> {
     const answer = await this.#askClaude(deviceId, { kind: 'read', sessionId });
-    if (answer.kind !== 'read' || answer.transcript.session.id !== sessionId) throw new Error('The device returned a different conversation');
+    if (answer.kind !== 'read' || answer.transcript.session.id !== sessionId) throw new DeviceRequestError('The device returned a different conversation');
     return answer.transcript;
   }
 
@@ -561,13 +561,13 @@ export class RunnerHub {
 
   #askClaude(deviceId: Id, ask: { kind: 'list' } | { kind: 'read'; sessionId: string }): Promise<ClaudeAnswer> {
     const conn = this.#connections.get(deviceId);
-    if (!conn) return Promise.reject(new Error('The device is offline; start the Hive5 app on it'));
-    if (!conn.features.has('claude_sessions')) return Promise.reject(new Error('The device has an older hive5-core version; update the app'));
+    if (!conn) return Promise.reject(new DeviceRequestError('The device is offline; start the Hive5 app on it'));
+    if (!conn.features.has('claude_sessions')) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the app'));
     const requestId = `cc_${++this.#readSeq}`;
     return new Promise<ClaudeAnswer>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#claude.delete(requestId);
-        reject(new Error('The device did not answer'));
+        reject(new DeviceRequestError('The device did not answer'));
       }, CLAUDE_READ_TIMEOUT_MS);
       timer.unref?.();
       this.#claude.set(requestId, { deviceId, kind: ask.kind, resolve, reject, timer });
@@ -575,7 +575,7 @@ export class RunnerHub {
       if (!this.#send(conn, msg)) {
         clearTimeout(timer);
         this.#claude.delete(requestId);
-        reject(new Error('Could not send the request to the device'));
+        reject(new DeviceRequestError('Could not send the request to the device'));
       }
     });
   }
@@ -585,7 +585,7 @@ export class RunnerHub {
     if (!pending || pending.deviceId !== conn.deviceId || pending.kind !== kind) return;
     this.#claude.delete(requestId);
     clearTimeout(pending.timer);
-    if (error !== undefined || !answer) pending.reject(new Error(error ?? 'The device returned no conversations'));
+    if (error !== undefined || !answer) pending.reject(new DeviceRequestError(error ?? 'The device returned no conversations'));
     else pending.resolve(answer);
   }
 
@@ -728,7 +728,7 @@ export class RunnerHub {
     if (!pending || pending.deviceId !== conn.deviceId) return;
     map.delete(requestId);
     clearTimeout(pending.timer);
-    if (error !== undefined || value === undefined) pending.reject(new Error(error ?? fallback));
+    if (error !== undefined || value === undefined) pending.reject(new DeviceRequestError(error ?? fallback));
     else pending.resolve(value);
   }
 
@@ -887,7 +887,7 @@ export class RunnerHub {
         if (pending.deviceId !== conn.deviceId) continue;
         map.delete(id);
         clearTimeout(pending.timer);
-        pending.reject(new Error('The device disconnected'));
+        pending.reject(new DeviceRequestError('The device disconnected'));
       }
     }
     for (const pending of [...this.#judges.values()]) {
@@ -933,7 +933,7 @@ export class RunnerHub {
     return {
       steer: async (text) => {
         const conn = this.#connections.get(run.deviceId);
-        if (!conn && !run.graceTimer) throw new Error('The device is offline');
+        if (!conn && !run.graceTimer) throw new DeviceRequestError('The device is offline');
         this.#toDevice(run, { t: 'run.steer', runId: run.runId, text });
       },
       interrupt: async (reason) => {
@@ -950,11 +950,11 @@ export class RunnerHub {
       isAvailable: () => this.isOnline(deviceId),
       start: async (job: RunnerJob, sink: RunnerSink): Promise<RunnerExecution> => {
         const conn = this.#connections.get(deviceId);
-        if (!conn) throw new Error('The device is offline');
+        if (!conn) throw new DeviceRequestError('The device is offline');
         const run = this.#track(job.runId, deviceId, sink as DeviceRunSink);
         if (!this.#send(conn, { t: 'run.start', job })) {
           this.#end(run);
-          throw new Error('Could not send the job to the device');
+          throw new DeviceRequestError('Could not send the job to the device');
         }
         return this.#execution(run);
       },

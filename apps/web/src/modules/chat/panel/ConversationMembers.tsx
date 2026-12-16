@@ -11,6 +11,7 @@ import { isDirect } from '../format';
 import type { ChannelSummary } from '../types';
 import { MemberRow } from './fields';
 import { chatPanelMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatPanelMessages;
 
@@ -35,12 +36,12 @@ export function ConversationMembers({ channel, canManage, adding: startAdding = 
       setShowAdd(false);
       toast.success(tr('channel.added'));
     },
-    onError: (err) => toast.error(tr('channel.addFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('channel.addFailed'), { description: errorMessage(err) }),
   });
   const remove = useMutation({
     mutationFn: (m: Mention) => chatApi.removeMember(channel.id, m),
     onSuccess: invalidate,
-    onError: (err) => toast.error(tr('channel.removeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('channel.removeFailed'), { description: errorMessage(err) }),
   });
   const canInvite = !direct && !channel.archivedAt && (channel.isMember || canManage);
 
@@ -69,7 +70,7 @@ export function ConversationMembers({ channel, canManage, adding: startAdding = 
           <Spinner />
         </div>
       ) : members.isError ? (
-        <p className="text-xs text-danger">{tr('membersFailed', { error: (members.error as Error).message })}</p>
+        <p className="text-xs text-danger">{tr('membersFailed', { error: errorMessage(members.error) })}</p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
           {(members.data ?? []).map((m) => (

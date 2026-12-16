@@ -10,7 +10,7 @@ import {
   type Id,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, unauthorized, sm } from '../../sdk.ts';
+import { notFound, unauthorized, sm, parseRequest } from '../../sdk.ts';
 import { DecisionTokens, type DecisionTokenPrincipal } from './decision-tokens.ts';
 import type { ChatDecisions } from './decisions.ts';
 import type { Chat } from './service.ts';
@@ -52,7 +52,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
 
   app.post('/decisions', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply): Promise<{ decision: Decision }> => {
     const who = await principal(req, reply);
-    const body = createDecisionBodySchema.parse(req.body);
+    const body = parseRequest(createDecisionBodySchema, req.body);
     const channelId = body.channel ? await channelFor(who.orgId, body.channel) : who.channelId;
     const expiresAt = body.expiresAt ? new Date(body.expiresAt) : new Date(Date.now() + (body.timeoutSeconds ?? DEFAULT_SCRIPT_DECISION_TIMEOUT_SECONDS) * 1000);
     const decision = await decisions.request({
@@ -73,8 +73,8 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
 
   app.get('/decisions/:id', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply): Promise<{ decision: Decision }> => {
     const who = await principal(req, reply);
-    const { id } = idParam.parse(req.params);
-    const { wait } = waitQuery.parse(req.query);
+    const { id } = parseRequest(idParam, req.params);
+    const { wait } = parseRequest(waitQuery, req.query);
     const found = await decisions.get(id);
     if (!found || found.orgId !== who.orgId || found.askedBy.kind !== 'user' || found.askedBy.id !== who.userId) throw notFound(sm('decisionRequestNotFound'));
     if (wait === 0 || found.status !== 'pending') return { decision: found };
@@ -93,14 +93,14 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
   }));
 
   app.post('/decision-tokens', member, async (req, reply): Promise<{ token: string; info: DecisionTokenInfo }> => {
-    const body = createDecisionTokenBodySchema.parse(req.body);
+    const body = parseRequest(createDecisionTokenBodySchema, req.body);
     const created = await tokens.create(auth.user(req).id, auth.org(req).id, { name: body.name, channelId: body.channelId ?? null, expiresInDays: body.expiresInDays });
     reply.status(201);
     return created;
   });
 
   app.delete('/decision-tokens/:id', member, async (req) => {
-    const { id } = idParam.parse(req.params);
+    const { id } = parseRequest(idParam, req.params);
     await tokens.revoke(auth.user(req).id, auth.org(req).id, id);
     return { ok: true };
   });

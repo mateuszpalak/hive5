@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { History, MessageSquareCode, Pencil, SendHorizontal, Trash2, X } from 'lucide-react';
-import { commentLocation, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff } from '@hive/contracts';
+import { commentLocation, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff, errorMessage } from '@hive/contracts';
 import { composerTokens, useSession, type ComposerTarget, type ComposerToken } from '@/shell';
 import { Badge, Button, cn, Textarea, toast } from '@/ui';
 import { relativeTime } from '../format';
@@ -141,7 +141,7 @@ function InlineCommentBox({
     if (!body.trim() || create.isPending) return;
     create.mutate(
       { ...range, body: body.trim(), ...(version !== undefined ? { version } : {}) },
-      { onSuccess: onDrafted, onError: (err) => toast.error(t('comments.addFailed'), { description: (err as Error).message }) },
+      { onSuccess: onDrafted, onError: (err) => toast.error(t('comments.addFailed'), { description: errorMessage(err) }) },
     );
   };
   return (
@@ -205,7 +205,7 @@ export function CommentCard({ comment: c, scope, showVersion = false }: { commen
   const update = useUpdateComment(scope);
   const remove = useDeleteComment(scope);
   const mine = c.author.id === user.id && c.state === 'draft';
-  const fail = (title: string) => (err: unknown) => toast.error(title, { description: (err as Error).message });
+  const fail = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
   return (
     <article
       id={commentDomId(c.id)}
@@ -338,7 +338,7 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
               <button
                 type="button"
                 aria-label={t('comments.removeFromMessage', { location: commentLocation(d) })}
-                onClick={() => remove.mutate(d.id, { onError: (err) => toast.error(t('comments.deleteFailed'), { description: (err as Error).message }) })}
+                onClick={() => remove.mutate(d.id, { onError: (err) => toast.error(t('comments.deleteFailed'), { description: errorMessage(err) }) })}
                 className="grid size-8 shrink-0 place-items-center rounded-r-md text-muted hover:bg-surface hover:text-fg pointer-coarse:size-10"
               >
                 <X className="size-3.5" aria-hidden />

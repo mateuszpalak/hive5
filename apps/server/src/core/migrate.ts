@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { Db } from './db.ts';
 import type { Logger } from './logger.ts';
+import { errorMessage } from '@hive/contracts';
 
 export const MIGRATION_RANGES: Record<string, [number, number]> = {
   core: [0, 99],
@@ -115,7 +116,7 @@ export async function runMigrations(db: Db, migrations: MigrationFile[], log?: L
           await sp`INSERT INTO schema_migrations (id, module, checksum) VALUES (${m.id}, ${m.module}, ${m.checksum})`;
         });
       } catch (err) {
-        throw new MigrationError(`Migration ${m.id} failed: ${(err as Error).message}`);
+        throw new MigrationError(`Migration ${m.id} failed: ${errorMessage(err)}`);
       }
       applied.push(m.id);
       log?.info({ migration: m.id }, 'migration applied');

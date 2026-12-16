@@ -12,6 +12,7 @@ import { RunWhereFact } from '../RunWhere';
 import { runMessages } from '../run.messages';
 import { NoRepositoryNote } from './NoRepositoryNote';
 import { FactChip } from './FactChip';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = runMessages;
 
@@ -23,7 +24,7 @@ export function StopButton({ runId }: { runId: string }) {
       size="sm"
       icon={<Square className="size-3.5" />}
       loading={cancel.isPending}
-      onClick={() => cancel.mutate(runId, { onError: (err) => toast.error(t('page.cancelFailed'), { description: (err as Error).message }) })}
+      onClick={() => cancel.mutate(runId, { onError: (err) => toast.error(t('page.cancelFailed'), { description: errorMessage(err) }) })}
     >
       {t('page.stop')}
     </Button>

@@ -1,5 +1,5 @@
 import { createHandoffBodySchema, decideHandoffBodySchema, type Handoff, type Id } from '@hive/contracts';
-import { badRequest, conflict, forbidden, notFound, sm } from '../../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, sm, parseRequest } from '../../../sdk.ts';
 import * as repo from '../repo.ts';
 import type { TeamDeps } from './deps.ts';
 import { autoAccepts, handoffRequestMessage } from './policy.ts';
@@ -28,7 +28,7 @@ export function createHandoffRequests(deps: HandoffRequestDeps) {
 
     async create(orgId: Id, requesterId: Id, raw: unknown): Promise<Handoff> {
       await assertModuleOn(orgId);
-      const body = createHandoffBodySchema.parse(raw);
+      const body = parseRequest(createHandoffBodySchema, raw);
       if (body.executorId === requesterId) throw badRequest(sm('cannotHandWorkOffYourself'));
       if (!(await ctx.auth.getOrgRole(body.executorId, orgId))) throw badRequest(sm('personNotMemberOrganization'));
       const executorSettings = await repo.getSettings(db, orgId, body.executorId);
@@ -80,7 +80,7 @@ export function createHandoffRequests(deps: HandoffRequestDeps) {
     },
 
     async decide(id: Id, executorId: Id, raw: unknown): Promise<Handoff> {
-      const body = decideHandoffBodySchema.parse(raw);
+      const body = parseRequest(decideHandoffBodySchema, raw);
       const row = await repo.getHandoff(db, id);
       if (!row || (row.executorId !== executorId && row.requesterId !== executorId)) throw notFound(sm('requestNotFound'));
       if (row.executorId !== executorId) throw forbidden(sm('requestDecidedPersonWhoShouldRun'));

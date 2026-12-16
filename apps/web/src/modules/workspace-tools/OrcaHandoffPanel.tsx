@@ -12,6 +12,7 @@ import {
   type OrcaHandoffDevice,
   type OrcaHandoffOptions,
   type OrcaHandoffsResponse,
+  errorMessage,
 } from '@hive/contracts';
 import { api, useFeature, useServerCapability, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Select, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
@@ -73,7 +74,7 @@ export function OrcaHandoffPanel({ taskId }: TaskSlotProps) {
       toast.success(t('stopped'));
       void qc.invalidateQueries({ queryKey: ['runners', 'orca-handoffs'] });
     },
-    onError: (err) => toast.error(t('stopFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('stopFailed'), { description: errorMessage(err) }),
   });
   if (!featureOn || !serverSupports || !data?.enabled) return null;
 
@@ -148,7 +149,7 @@ function OrcaHandoffDialog({ taskId, devices, draft, onClose }: { taskId: Id; de
       void qc.invalidateQueries({ queryKey: ['runners', 'orca-handoffs'] });
       onClose();
     },
-    onError: (err) => toast.error(t('dialog.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('dialog.failed'), { description: errorMessage(err) }),
   });
   const repo = repos.find((r) => r.id === repoId);
   const ready = !!device && !!repo && !!agent && prompt.trim().length > 0;
@@ -194,7 +195,7 @@ function OrcaHandoffDialog({ taskId, devices, draft, onClose }: { taskId: Id; de
             <Spinner /> {t('dialog.loading', { device: device?.name ?? '' })}
           </p>
         ) : options.error ? (
-          <p className="text-sm text-danger">{(options.error as Error).message}</p>
+          <p className="text-sm text-danger">{errorMessage(options.error)}</p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('dialog.repo')} error={repos.length === 0 ? t('dialog.repoNone') : undefined}>

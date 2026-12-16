@@ -1,6 +1,7 @@
 import { evaluate, truthy } from '../expression.ts';
 import type { Executor } from './context.ts';
-import { errMsg, s, toJson } from './util.ts';
+import { s, toJson } from './util.ts';
+import { errorMessage } from '@hive/contracts';
 
 export const conditionExecutor: Executor = async (ec) => {
   const expr = s(ec.node.config['expression']);
@@ -11,6 +12,6 @@ export const conditionExecutor: Executor = async (ec) => {
     ec.log(`Condition "${expr}" → ${result ? 'true' : 'false'}`);
     return { status: 'succeeded', output: { result, value: toJson(value) } };
   } catch (err) {
-    return { status: 'failed', error: `Expression error: ${errMsg(err)}` };
+    return { status: 'failed', error: `Expression error: ${errorMessage(err)}` };
   }
 };

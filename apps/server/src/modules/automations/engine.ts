@@ -2,7 +2,7 @@ import { agentServerMode, renderServerMessage, sm } from '../../sdk.ts';
 import { automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
-import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf } from '@hive/contracts';
+import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf, errorMessage } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
@@ -426,7 +426,7 @@ export class AutomationEngine {
           steps.push({ index, kind: action.kind, status: 'no_changes', output: err.output, error: null, startedAt, finishedAt });
           status = 'no_changes';
         } else {
-          const message = (err as Error)?.message || String(err);
+          const message = errorMessage(err) || String(err);
           steps.push({ index, kind: action.kind, status: 'failed', output: null, error: message, startedAt, finishedAt });
           status = 'failed';
           error = `Action ${index + 1} (${action.kind}): ${message}`;
@@ -576,19 +576,8 @@ export class AutomationEngine {
 
   async #orgOfChannel(channelId: Id): Promise<Id | null> {
     if (this.#channelOrgCache.has(channelId)) return this.#channelOrgCache.get(channelId) ?? null;
-    let orgId: Id | null = null;
     const chat = this.#ctx.services.optional('chat');
-    if (chat) {
-      orgId = (await chat.getChannel(channelId).catch(() => null))?.orgId ?? null;
-    }
-    if (!orgId) {
-      try {
-        const [row] = await this.#ctx.db<{ orgId: Id }[]>`SELECT org_id FROM chat_channels WHERE id = ${channelId}`;
-        orgId = row?.orgId ?? null;
-      } catch {
-        orgId = null;
-      }
-    }
+    const orgId = chat ? ((await chat.getChannel(channelId).catch(() => null))?.orgId ?? null) : null;
     if (this.#channelOrgCache.size > 5000) this.#channelOrgCache.clear();
     this.#channelOrgCache.set(channelId, orgId);
     return orgId;

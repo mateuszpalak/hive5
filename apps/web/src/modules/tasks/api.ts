@@ -11,11 +11,11 @@ import {
   taskRunWorkflowResponseSchema,
   taskWorkflowFallbackResponseSchema,
   taskWorkflowOptionsResponseSchema,
-  type Actor,
   type Id,
   type Task,
-  type TaskLink,
-  type TaskPriority,
+  type CreateTaskBody,
+  type UpdateTaskBody,
+  type UpdateTaskBoardBody,
 } from '@hive/contracts';
 import { api, ApiError, useModuleEnabled, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
@@ -35,30 +35,9 @@ export const tasksKeys = {
   linear: (orgId: Id) => ['tasks', 'linear', orgId] as const,
 };
 
-export interface CreateTaskBody {
-  projectId: Id;
-  boardId?: Id;
-  repoId?: Id | null;
-  title: string;
-  description?: string;
-  status?: string;
-  priority?: TaskPriority;
-  assignee?: Actor | null;
-  labels?: string[];
-  links?: TaskLink[];
-  dueAt?: string | null;
-  startWorkflowId?: Id;
-}
+export type { CreateTaskBody, UpdateTaskBody };
 
-export type UpdateTaskBody = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'dueAt' | 'boardId' | 'repoId'>>;
-
-export interface BoardBody {
-  name?: string;
-  description?: string;
-  team?: string | null;
-  defaultRepoIds?: Id[];
-  linearTeam?: string | null;
-}
+export type BoardBody = Omit<UpdateTaskBoardBody, 'isDefault' | 'slug'>;
 
 const errorToast = (title: string) => (err: unknown) => toast.error(title, { description: err instanceof Error ? err.message : String(err) });
 

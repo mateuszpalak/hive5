@@ -5,6 +5,7 @@ import { ConfirmDialog, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import type { ChannelSummary } from '../types';
 import { chatPanelMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatPanelMessages;
 
@@ -20,7 +21,7 @@ export function LeaveConversationDialog({ channel, open, onClose }: { channel: C
       toast.success(tr('dm.left'));
       void navigate({ to: '/chat' });
     },
-    onError: (err) => toast.error(tr('leaveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('leaveFailed'), { description: errorMessage(err) }),
   });
   return (
     <ConfirmDialog

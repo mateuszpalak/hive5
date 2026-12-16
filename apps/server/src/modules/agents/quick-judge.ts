@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { exhaustedLimitWindow, payerBlockReason, RUNNER_JUDGE_LIMITS, type AgentsService, type QuickJudgeInput, type QuickJudgeResult, type RunnerJudgeOutcome } from '@hive/contracts';
+import { exhaustedLimitWindow, payerBlockReason, RUNNER_JUDGE_LIMITS, type AgentsService, type QuickJudgeInput, type QuickJudgeResult, type RunnerJudgeOutcome, errorMessage } from '@hive/contracts';
 import type { ProviderModel } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
@@ -35,7 +35,7 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
             timeoutMs: timeoutOf(input),
             ...(input.signal ? { signal: input.signal } : {}),
           })
-          .catch((err: unknown): RunnerJudgeOutcome => ({ ok: false, reason: 'error', error: (err as Error).message }))
+          .catch((err: unknown): RunnerJudgeOutcome => ({ ok: false, reason: 'error', error: errorMessage(err) }))
       : { ok: false, reason: 'no_device' };
     if (outcome.ok) return { ok: true, text: outcome.text, model: outcome.model };
     if (outcome.reason !== 'error') {
@@ -67,7 +67,7 @@ export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersS
       const account = await providers.serverStatus(payer, provider);
       if (!account.connected) return { ok: false, reason: 'no_account' };
     } catch (err) {
-      return { ok: false, reason: 'unavailable', error: (err as Error).message };
+      return { ok: false, reason: 'unavailable', error: errorMessage(err) };
     }
     const limits = (await providers.latestLimits([payer], provider).catch(() => null))?.get(payer) ?? null;
     if (exhaustedLimitWindow(limits)) return { ok: false, reason: 'limit' };
@@ -114,7 +114,7 @@ export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersS
       }
       return { ok: true, text: text || deltas, model: model ?? null };
     } catch (err) {
-      const message = (err as Error).message;
+      const message = errorMessage(err);
       const blocked = payerBlockReason(message);
       return blocked && blocked !== 'no_runner' ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: message };
     } finally {

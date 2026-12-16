@@ -12,7 +12,16 @@ function ctxWith(fetchImpl: typeof fetch): AppContext<GitHubSettings> {
   return { orgId: 'org-1', settings, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, kv: { get: vi.fn(), set: vi.fn(), delete: vi.fn() }, fetch: fetchImpl, emit: vi.fn() };
 }
 
-const pull = (body: string) => ({ number: 7, body, html_url: 'https://github.com/acme/web/pull/7', state: 'open', head: { ref: 'feat/login' }, base: { ref: 'main' } });
+const pull = (body: string) => ({
+  number: 7,
+  title: 'Login',
+  body,
+  html_url: 'https://github.com/acme/web/pull/7',
+  state: 'open',
+  user: { login: 'ala' },
+  head: { ref: 'feat/login', sha: 'abc123' },
+  base: { ref: 'main' },
+});
 
 describe('github manifest and texts', () => {
   it('ships a valid manifest with English settings labels', async () => {

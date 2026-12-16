@@ -4,6 +4,7 @@ import { useOrgMembers, useSession, type IslandNotice, type NoticeSlotProps } fr
 import { Avatar, Button, toast } from '@/ui';
 import { HANDOFF_STATUS, useDecideHandoff, useHandoff } from './api';
 import { teamMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 function handoffIdOf(notice: IslandNotice): string | null {
   if (notice.kind !== 'handoff' || !notice.link) return null;
@@ -48,7 +49,7 @@ function HandoffDecision({ id, onResolved }: { id: string; onResolved: () => voi
           onResolved();
           if (decision === 'accept' && handoff.runId) router.history.push(`/agents/runs/${handoff.runId}`);
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
   return (

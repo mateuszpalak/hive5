@@ -13,6 +13,9 @@ import {
 import type { ServiceRegistry } from '../../../sdk.ts';
 import { callsLongRunningTool } from '../run-mcp.ts';
 import { buildHiveTools } from '../tools.ts';
+import { createLogger } from '../../../core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 const pending: Decision = {
   id: 'd1',
@@ -54,6 +57,7 @@ function setup(wait: (opts: { timeoutMs: number; signal?: AbortSignal }) => Prom
   };
   const tools = buildHiveTools({
     services,
+    log: SILENT_LOG,
     agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
     orgId: 'org',
     actingUserId: 'u1',
@@ -212,6 +216,7 @@ describe('PLQ-561 (D57): request_decision and ask_choices in "Decide and report"
     expect(ask.tool.inputSchema.parse({ question: 'Q?', reason: 'r', impact: 'reversible' })).not.toHaveProperty('reason');
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
+      log: SILENT_LOG,
       agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u1',

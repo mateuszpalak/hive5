@@ -96,7 +96,7 @@ export class LiveViews {
     } catch (err) {
       clearTimeout(view.lease);
       this.#views.delete(attachId);
-      throw new HttpError(400, 'bad_request', (err as Error).message);
+      throw err;
     }
     if (view.mode === 'control') {
       await this.#deps.audit({

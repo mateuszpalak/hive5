@@ -15,6 +15,7 @@ import { NeedsList, useTemplateDetails } from './template-parts';
 import { agentFromTemplate, openNewAgent } from './team-templates';
 import type { AgentDetails } from './types';
 import { formMessages } from './form.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = formMessages;
 
@@ -162,7 +163,7 @@ function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
   const list = items.data ?? [];
   const details = useTemplateDetails(list);
   if (items.isLoading) return <Spinner className="mx-auto my-12 size-6" />;
-  if (items.isError) return <EmptyState icon={<Bot />} title={tr('templates.loadFailed')} description={(items.error as Error).message} />;
+  if (items.isError) return <EmptyState icon={<Bot />} title={tr('templates.loadFailed')} description={errorMessage(items.error)} />;
   if (list.length === 0) {
     return (
       <EmptyState
@@ -261,7 +262,7 @@ function TemplateReview({ slug, onSaved, onStatus }: { slug: string; onSaved: (a
 
   if (item.isLoading) return <Spinner className="mx-auto my-12 size-6" />;
   if (item.isError || !item.data) {
-    return <EmptyState icon={<Bot />} title={tr('template.notFound')} description={item.error ? (item.error as Error).message : tr('template.notInCatalog', { slug })} />;
+    return <EmptyState icon={<Bot />} title={tr('template.notFound')} description={item.error ? errorMessage(item.error) : tr('template.notInCatalog', { slug })} />;
   }
   const detail = item.data;
   const t = templateFields(detail);

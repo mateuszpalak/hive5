@@ -9,6 +9,7 @@ import { deviceAccounts, type DeviceAccount } from './device-accounts';
 import { relativeTime } from './format';
 import type { ProviderAccountStatus, ProviderInfo, ProviderLimits, ProviderLoginStart } from './types';
 import { profileMessages } from './profile.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = profileMessages;
 
@@ -66,7 +67,7 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
     setCode('');
     start.mutate(undefined, {
       onSuccess: (l) => setLogin(l),
-      onError: (err) => toast.error(tr('accounts.loginFailed'), { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('accounts.loginFailed'), { description: errorMessage(err) }),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -108,7 +109,7 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
         </div>
       ) : start.isError ? (
         <div className="space-y-3">
-          <p className="text-sm text-danger">{(start.error as Error).message}</p>
+          <p className="text-sm text-danger">{errorMessage(start.error)}</p>
           <Button variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => start.mutate(undefined, { onSuccess: (l) => setLogin(l) })}>
             {tr('tryAgain')}
           </Button>
@@ -168,14 +169,14 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                   </Button>
                 </div>
                 <p className={complete.isError || expired ? 'text-xs text-danger' : 'text-xs text-muted'} role={complete.isError ? 'alert' : undefined}>
-                  {complete.isError ? (complete.error as Error).message : expired ? tr('accounts.codeExpired') : tr('accounts.step3', { left })}
+                  {complete.isError ? errorMessage(complete.error) : expired ? tr('accounts.codeExpired') : tr('accounts.step3', { left })}
                 </p>
               </li>
             ) : (
               <li>
                 <Field
                   label={tr('accounts.step2')}
-                  error={complete.isError ? (complete.error as Error).message : expired ? tr('accounts.loginExpired') : undefined}
+                  error={complete.isError ? errorMessage(complete.error) : expired ? tr('accounts.loginExpired') : undefined}
                   help={login.instructions ?? tr('accounts.validFor', { left })}
                 >
                   {(p) => (
@@ -216,7 +217,7 @@ function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fr
     try {
       qc.setQueryData(agentKeys.providerLimits(provider.id), await refreshLimits(provider.id));
     } catch (err) {
-      toast.error(tr('accounts.limitsFailed'), { description: (err as Error).message });
+      toast.error(tr('accounts.limitsFailed'), { description: errorMessage(err) });
     } finally {
       setRefreshing(false);
     }
@@ -238,7 +239,7 @@ function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fr
         {limits.isLoading ? (
           <Spinner />
         ) : limits.error ? (
-          <p className="text-sm text-muted">{(limits.error as Error).message}</p>
+          <p className="text-sm text-muted">{errorMessage(limits.error)}</p>
         ) : !limits.data || limits.data.windows.length === 0 ? (
           <p className="text-sm text-muted">{fromDevices ? tr('accounts.noDeviceLimits') : tr('accounts.noLimits')}</p>
         ) : (
@@ -368,7 +369,7 @@ function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; statu
               setConfirm(false);
               toast.success(res.removed ? tr('accounts.serverLoginRemoved') : tr('accounts.serverLoginNotFound'));
             },
-            onError: (err) => toast.error(tr('accounts.removeServerLoginFailed'), { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('accounts.removeServerLoginFailed'), { description: errorMessage(err) }),
           })
         }
       />
@@ -477,7 +478,7 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
                   onClick={() =>
                     update.mutate(provider.id, {
                       onSuccess: (p) => toast.success(tr('accounts.updated', { name: p.name, version: p.version })),
-                      onError: (err) => toast.error(tr('accounts.updateFailed'), { description: (err as Error).message }),
+                      onError: (err) => toast.error(tr('accounts.updateFailed'), { description: errorMessage(err) }),
                     })
                   }
                 >
@@ -543,7 +544,7 @@ function MembersServerLogins() {
               setConfirm(false);
               toast.success(tr('accounts.adminRemoved', { count: res.removed }));
             },
-            onError: (err) => toast.error(tr('accounts.removeServerLoginFailed'), { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('accounts.removeServerLoginFailed'), { description: errorMessage(err) }),
           })
         }
       />
@@ -603,7 +604,7 @@ export function AiAccountsPanel() {
         </div>
       ) : providers.error ? (
         <p role="alert" className="rounded-xl bg-fill px-4 py-3 text-sm text-danger">
-          {(providers.error as Error).message}
+          {errorMessage(providers.error)}
         </p>
       ) : installed.length === 0 && stillConnected.length === 0 ? (
         <NoProviders />

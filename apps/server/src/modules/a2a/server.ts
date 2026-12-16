@@ -27,7 +27,7 @@ import {
   type User,
 } from '@a2a-js/sdk/server';
 import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
-import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus } from '@hive/contracts';
+import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus, errorMessage } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
 import { routeParams } from '../../sdk.ts';
@@ -181,7 +181,7 @@ export class HiveAgentExecutor implements AgentExecutor {
       });
     } catch (err) {
       this.#ctx.log.warn({ err, agentId: u.agentId }, 'a2a: runAgent failed');
-      status(TaskState.TASK_STATE_FAILED, `Could not start the agent: ${(err as Error).message}`);
+      status(TaskState.TASK_STATE_FAILED, `Could not start the agent: ${errorMessage(err)}`);
       bus.finished();
       return;
     }
@@ -377,18 +377,18 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
       }
     });
   }
-  const rpcErrorHandler = (err: Error & { statusCode?: number; code?: string }, req: FastifyRequest, reply: FastifyReply) => {
+  const rpcErrorReply = (err: Error & { statusCode?: number; code?: string }, req: FastifyRequest) => {
     if (err.code?.startsWith('FST_ERR_CTP') || (err.statusCode === 400 && /JSON/i.test(err.message))) {
-      return rpcError(
-        reply,
-        200,
-        err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? -32005 : -32700,
-        err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? 'Unsupported Content-Type; expected application/json.' : 'Invalid JSON payload.',
-      );
+      const unsupported = err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE';
+      return { status: 200, code: unsupported ? -32005 : -32700, message: unsupported ? 'Unsupported Content-Type; expected application/json.' : 'Invalid JSON payload.' };
     }
-    if (err.statusCode === 413) return rpcError(reply, 413, -32600, 'Request too large.');
+    if (err.statusCode === 413) return { status: 413, code: -32600, message: 'Request too large.' };
     ctx.log.error({ err, url: req.url }, 'a2a endpoint failed');
-    return rpcError(reply, 500, -32603, 'Internal error');
+    return { status: 500, code: -32603, message: 'Internal error' };
+  };
+  const rpcErrorHandler = (err: Error & { statusCode?: number; code?: string }, req: FastifyRequest, reply: FastifyReply): void => {
+    const out = rpcErrorReply(err, req);
+    void rpcError(reply, out.status, out.code, out.message);
   };
 
   const sendCard = async (req: FastifyRequest, reply: FastifyReply) => {

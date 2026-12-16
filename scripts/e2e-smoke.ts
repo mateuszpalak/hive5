@@ -878,7 +878,7 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
         return s['ready'] && s['pending'] === 0 ? s : null;
       },
       waitMs,
-    ).catch((err: unknown) => err as Error);
+    ).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
     if (ready instanceof Error) {
       const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent('dni wolne')}&mode=semantic`);
       assert(res['fallback'] || res['mode'] === 'fulltext', 'not ready but no full-text fallback reported');
@@ -1084,7 +1084,7 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
       let err = '';
       runner.stderr?.on('data', (d) => (err = (err + String(d)).slice(-2000)));
       await waitUntil('device online', async () => ((await ala.get('/api/runners/devices'))['devices'] as Json[]).find((d) => d['id'] === deviceId && d['online']), 20_000).catch((e: unknown) => {
-        throw new Error(`${(e as Error).message}; runner: ${err.slice(-400)}`);
+        throw new Error(`${e instanceof Error ? e.message : String(e)}; runner: ${err.slice(-400)}`);
       });
       return real ? `Claude Code: ${claude}` : 'fake Claude CLI';
     });

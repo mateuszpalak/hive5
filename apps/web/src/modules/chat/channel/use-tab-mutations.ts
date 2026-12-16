@@ -7,6 +7,7 @@ import type { ComposerHandle } from '../components/Composer';
 import { conversationLabel, tabAfterClose } from '../conversations';
 import type { ConversationList } from '../types';
 import { chatViewMessages } from '../view.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = chatViewMessages;
 
@@ -36,7 +37,7 @@ export function useTabMutations({ channelId, conversationId, openIds, selectTab,
       selectTab(c.id);
       requestAnimationFrame(() => composerRef.current?.focus());
     },
-    onError: (err) => toast.error(t('newTabFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('newTabFailed'), { description: errorMessage(err) }),
   });
   const updateTab = useMutation({
     mutationFn: (v: { conversation: ChatConversationSummary; patch: TabPatch }) => chatApi.updateConversation(v.conversation.id, v.patch),
@@ -53,7 +54,7 @@ export function useTabMutations({ channelId, conversationId, openIds, selectTab,
       replaceTab(c);
       refreshTabs();
     },
-    onError: (err) => toast.error(t('tabChangeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('tabChangeFailed'), { description: errorMessage(err) }),
   });
   const continueImport = useMutation({
     mutationFn: (id: Id) => chatApi.continueImport(id),
@@ -62,7 +63,7 @@ export function useTabMutations({ channelId, conversationId, openIds, selectTab,
       refreshTabs();
       requestAnimationFrame(() => composerRef.current?.focus());
     },
-    onError: (err) => toast.error(t('continueFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('continueFailed'), { description: errorMessage(err) }),
   });
   const deleteTab = useMutation({
     mutationFn: (c: ChatConversationSummary) => chatApi.deleteConversation(c.id),
@@ -75,7 +76,7 @@ export function useTabMutations({ channelId, conversationId, openIds, selectTab,
       setDeletingTab(null);
       toast.success(t('deleteTab.done', { name: conversationLabel(c) }));
     },
-    onError: (err) => toast.error(t('deleteTab.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('deleteTab.failed'), { description: errorMessage(err) }),
   });
 
   return { createTab, updateTab, continueImport, deleteTab, deletingTab, setDeletingTab, deletedHere };

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { projectArchived, routeParams } from '../../../sdk.ts';
+import { projectArchived, routeParams, parseRequest } from '../../../sdk.ts';
 import type { TaskRoutes } from './access.ts';
 import { actorSchema, createBody, csv, defined, labels, listQuery, priority, projectParams, status, taskParams, updateBody, uuid } from './schemas.ts';
 
@@ -8,7 +8,7 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
 
   app.get('/projects/:projectId/tasks', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
-    const q = listQuery.parse(req.query);
+    const q = parseRequest(listQuery, req.query);
     const me = auth.user(req).id;
     const assignee = csv(q.assignee)?.map((a) => (a === 'me' ? `user:${me}` : a));
     const tasks = await service.listTasks(
@@ -18,7 +18,7 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
   });
 
   app.post('/', member, async (req, reply) => {
-    const body = createBody.parse(req.body);
+    const body = parseRequest(createBody, req.body);
     const project = await projectFor(req, body.projectId);
     if (project.archivedAt) throw projectArchived();
     const { startWorkflowId, ...rest } = body;
@@ -27,8 +27,8 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
   });
 
   app.post('/from-conversation', member, async (req, reply) => {
-    const body = z
-      .object({
+    const body = parseRequest(
+      z.object({
         projectId: uuid,
         boardId: uuid.optional(),
         messageId: uuid,
@@ -39,8 +39,9 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
         labels: labels.optional(),
         priority: priority.optional(),
         startWorkflowId: uuid.optional(),
-      })
-      .parse(req.body);
+      }),
+      req.body,
+    );
     const project = await projectFor(req, body.projectId);
     if (project.archivedAt) throw projectArchived();
     const task = await service.createFromConversation(defined({ ...body, orgId: project.orgId }), userActor(req));
@@ -60,14 +61,14 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
 
   app.patch('/:taskId', member, async (req) => {
     const current = await writableTaskFor(req, routeParams(req, taskParams).taskId);
-    const patch = updateBody.parse(req.body);
+    const patch = parseRequest(updateBody, req.body);
     const task = await service.updateTask(current.id, defined(patch), userActor(req));
     return { task };
   });
 
   app.post('/:taskId/move', member, async (req) => {
     const current = await writableTaskFor(req, routeParams(req, taskParams).taskId);
-    const body = z.object({ status, index: z.number().int().min(0).max(100_000).optional() }).parse(req.body);
+    const body = parseRequest(z.object({ status, index: z.number().int().min(0).max(100_000).optional() }), req.body);
     const task = await service.moveTask(current.id, defined(body), userActor(req));
     return { task };
   });
@@ -85,8 +86,8 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
 
   app.post('/:taskId/assign-agent', member, async (req) => {
     const task = await writableTaskFor(req, routeParams(req, taskParams).taskId);
-    const body = z
-      .object({
+    const body = parseRequest(
+      z.object({
         agentId: uuid,
         instruction: z.string().max(20_000).optional(),
         run: z.boolean().default(true),
@@ -97,15 +98,16 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
           .optional(),
         repoId: uuid.optional(),
         waitForMe: z.boolean().optional(),
-      })
-      .parse(req.body);
+      }),
+      req.body,
+    );
     const user = auth.user(req);
     return service.assignToAgent(task.id, { ...defined(body), actingUserId: user.id }, userActor(req));
   });
 
   app.post('/:taskId/run-workflow', member, async (req) => {
     const task = await writableTaskFor(req, routeParams(req, taskParams).taskId);
-    const body = z.object({ workflowId: uuid }).parse(req.body);
+    const body = parseRequest(z.object({ workflowId: uuid }), req.body);
     return service.runWorkflow(task.id, body.workflowId, userActor(req));
   });
 }

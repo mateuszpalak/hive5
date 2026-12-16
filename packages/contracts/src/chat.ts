@@ -34,8 +34,8 @@ export interface ChannelMember {
   notificationLevel?: ChannelNotificationLevel;
 }
 
-export type ChannelNotificationLevel = 'all' | 'mentions' | 'none';
-export const CHANNEL_NOTIFICATION_LEVELS = ['all', 'mentions', 'none'] as const satisfies readonly ChannelNotificationLevel[];
+export type ChannelNotificationLevel = (typeof CHANNEL_NOTIFICATION_LEVELS)[number];
+export const CHANNEL_NOTIFICATION_LEVELS = ['all', 'mentions', 'none'] as const;
 
 export interface Mention {
   kind: MemberKind;

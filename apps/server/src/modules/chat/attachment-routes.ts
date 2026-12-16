@@ -4,7 +4,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ATTACHMENT_FORCE_DOWNLOAD_MIME_RE, ATTACHMENTS_PER_MESSAGE_MAX, uploadAttachmentFieldsSchema, type Attachment } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, unauthorized, sm } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, unauthorized, sm, parseRequest, RequestValidationError } from '../../sdk.ts';
 import { CHAT_FILES_NS, type AttachmentRow, type ChatAttachments } from './attachments.ts';
 
 const uuid = z.string().uuid();
@@ -65,13 +65,13 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     const org = auth.org(req);
     const user = auth.user(req);
     if (!req.isMultipart()) throw badRequest(sm('sendFileMultipartFormDataField'));
-    const query = uploadAttachmentFieldsSchema.parse(req.query ?? {});
+    const query = parseRequest(uploadAttachmentFieldsSchema, req.query ?? {});
     let channelId: string | null = query.channelId ?? null;
     let attachment: Attachment | null = null;
     try {
       for await (const part of req.parts()) {
         if (part.type === 'field') {
-          if (part.fieldname === 'channelId' && typeof part.value === 'string' && part.value) channelId = uuid.parse(part.value);
+          if (part.fieldname === 'channelId' && typeof part.value === 'string' && part.value) channelId = parseRequest(uuid, part.value);
           continue;
         }
         if (part.fieldname !== 'file' || attachment) {
@@ -83,7 +83,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
         attachment = await attachments.upload({ userId: user.id, orgId: org.id, channelId, name: part.filename || 'file', source: part.file });
       }
     } catch (err) {
-      if (err instanceof HttpError || err instanceof z.ZodError) throw err;
+      if (err instanceof HttpError || err instanceof RequestValidationError) throw err;
       const e = err as { statusCode?: number; message?: string };
       if (e.statusCode === 413) throw new HttpError(413, 'file_too_large', sm('fileTooLarge'));
       if ((e.statusCode && e.statusCode < 500) || /multipart|boundary|part/i.test(e.message ?? '')) throw badRequest(sm('invalidFormDataMultipart'));
@@ -96,7 +96,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
 
   app.delete('/attachments/:id', member, async (req, reply) => {
     const user = auth.user(req);
-    const { id } = z.object({ id: uuid }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
     await attachments.discard(user.id, id);
     reply.code(204);
   });
@@ -104,7 +104,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   app.get('/attachments', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const q = listQuery.parse(req.query);
+    const q = parseRequest(listQuery, req.query);
     return attachments.list(user.id, org.id, {
       ...(q.q ? { query: q.q } : {}),
       ...(q.channelId ? { channelId: q.channelId } : {}),
@@ -116,8 +116,8 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
 
   app.post('/attachments/:id/link', member, async (req) => {
     const user = auth.user(req);
-    const { id } = z.object({ id: uuid }).parse(req.params);
-    const { download, thumb } = z.object({ download: z.boolean().default(false), thumb: z.boolean().default(false) }).parse(req.body ?? {});
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
+    const { download, thumb } = parseRequest(z.object({ download: z.boolean().default(false), thumb: z.boolean().default(false) }), req.body ?? {});
     const row = await attachments.forDownload(id, user.id);
     if (thumb && !row.hasThumbnail) throw notFound(sm('noPreview'));
     const path = `/api/chat/attachments/${row.id}/${encodeURIComponent(row.name)}`;
@@ -127,8 +127,8 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   });
 
   app.get('/attachments/:id/:name', async (req, reply) => {
-    const { id } = z.object({ id: uuid, name: z.string() }).parse(req.params);
-    const q = downloadQuery.parse(req.query ?? {});
+    const { id } = parseRequest(z.object({ id: uuid, name: z.string() }), req.params);
+    const q = parseRequest(downloadQuery, req.query ?? {});
     const rawPath = req.url.split('?')[0] ?? '';
     const signed = attachments.files.verifyUrl(rawPath, req.query as Record<string, unknown>);
     if (!signed && !req.user) throw unauthorized();

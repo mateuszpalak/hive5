@@ -3,8 +3,8 @@ import type { TokenUsage } from './runs.ts';
 
 export type CoreSessionKind = 'agent' | 'terminal';
 
-export type CoreSessionStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error';
-export const CORE_SESSION_STATUSES = ['working', 'blocked', 'done', 'idle', 'error'] as const satisfies readonly CoreSessionStatus[];
+export type CoreSessionStatus = (typeof CORE_SESSION_STATUSES)[number];
+export const CORE_SESSION_STATUSES = ['working', 'blocked', 'done', 'idle', 'error'] as const;
 
 export type CoreSessionLifecycle = 'starting' | 'running' | 'suspended' | 'exited';
 

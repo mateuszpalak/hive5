@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { JsonObject } from './primitives.ts';
-import type { WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from './workflows.ts';
+import { WORKFLOW_NODE_KINDS, type WorkflowEdge, type WorkflowGraph, type WorkflowNode } from './workflows.ts';
 import { conforms, idSchema, unvalidatedObject } from './wire-schema.ts';
 
 export const WORKFLOW_DRAFT_DESCRIPTION_MAX = 4000;
@@ -9,8 +9,6 @@ export const WORKFLOW_DRAFT_INSTRUCTION_MAX = 2000;
 export const WORKFLOW_DRAFT_TRIGGER_KINDS = ['manual', 'task', 'schedule', 'event', 'webhook'] as const;
 export type WorkflowDraftTriggerKind = (typeof WORKFLOW_DRAFT_TRIGGER_KINDS)[number];
 
-const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const satisfies readonly WorkflowNodeKind[];
-
 export const workflowGraphWireSchema = conforms<WorkflowGraph>()(
   z.object({
     nodes: z
@@ -18,7 +16,7 @@ export const workflowGraphWireSchema = conforms<WorkflowGraph>()(
         conforms<WorkflowNode>()(
           z.object({
             id: z.string().min(1).max(80),
-            kind: z.enum(NODE_KINDS),
+            kind: z.enum(WORKFLOW_NODE_KINDS),
             label: z.string().max(200),
             position: z.object({ x: z.number(), y: z.number() }),
             config: unvalidatedObject<JsonObject>(),

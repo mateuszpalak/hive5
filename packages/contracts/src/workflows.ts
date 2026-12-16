@@ -5,7 +5,9 @@ import type { Actor } from './identity.ts';
 import type { RunProvenance } from './runs.ts';
 import type { RunPayer } from './payer.ts';
 
-export type WorkflowNodeKind = 'start' | 'end' | 'agent' | 'approval' | 'condition' | 'action' | 'human_task' | 'decision';
+export const WORKFLOW_NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const;
+
+export type WorkflowNodeKind = (typeof WORKFLOW_NODE_KINDS)[number];
 
 export interface WorkflowNode {
   id: string;
@@ -47,8 +49,8 @@ export interface WorkflowDefinition {
 }
 
 export type WorkflowRunStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
-export type WorkflowStepStatus = 'pending' | 'running' | 'blocked' | 'needs_review' | 'succeeded' | 'failed' | 'skipped';
-export const WORKFLOW_STEP_STATUSES = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'] as const satisfies readonly WorkflowStepStatus[];
+export type WorkflowStepStatus = (typeof WORKFLOW_STEP_STATUSES)[number];
+export const WORKFLOW_STEP_STATUSES = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'] as const;
 
 export interface WorkflowStepReview {
   reason: string;

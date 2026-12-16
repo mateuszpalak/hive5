@@ -5,6 +5,7 @@ import { api, defineMessages, useSession, type OnboardingStepSlotProps } from '@
 import { Button, ListEmpty, Spinner, toast } from '@/ui';
 import { agentKeys, useProviders, useProviderStatus } from './api';
 import { ProviderSection } from './AiAccountsPanel';
+import { errorMessage } from '@hive/contracts';
 
 const messages = defineMessages(
   'agents.onboarding',
@@ -40,7 +41,7 @@ export function OnboardingAiStep({ formId, onStatus, next }: OnboardingStepSlotP
       await api.post('/api/marketplace/installations', { kind: 'provider', slug: 'claude' });
       await qc.invalidateQueries({ queryKey: agentKeys.providers });
     } catch (err) {
-      toast.error(t('installFailed'), { description: (err as Error).message });
+      toast.error(t('installFailed'), { description: errorMessage(err) });
     } finally {
       setInstalling(false);
     }

@@ -6,6 +6,7 @@ import '@xterm/xterm/css/xterm.css';
 import { lazyRecord, platform, PlatformCommandError, type AttachMode, type CoreScreen } from '@/shell';
 import { Badge, Button, Spinner, toast } from '@/ui';
 import { terminalMessages } from './terminal.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = terminalMessages;
 
@@ -70,7 +71,7 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
         }
         setState({ kind: 'attached', mode: next });
       } catch (err) {
-        const message = (err as Error).message;
+        const message = errorMessage(err);
         if (next === 'control' && !force && err instanceof PlatformCommandError && err.reason === 'not_controller') {
           setState({ kind: 'error', message: tr('terminal.busy') });
         } else setState({ kind: 'error', message });

@@ -5,6 +5,9 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { proposeAction } from '../action-proposals.ts';
 import { buildHiveTools } from '../tools.ts';
+import { createLogger } from '../../../core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 let t: TestApp;
 let owner: AuthTokenResponse;
@@ -97,6 +100,7 @@ describe('propose_action (D110)', () => {
     const proposed: unknown[] = [];
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
+      log: SILENT_LOG,
       agent: { id: 'a', name: 'Guide', orgId: 'o', knowledgeScope: { kind: 'org' } },
       orgId: 'o',
       actingUserId: 'u',

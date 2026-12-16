@@ -3,13 +3,14 @@ import { ListGroup, ListSection, SettingRow, Switch, toast } from '@/ui';
 import { useSession } from '../session';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 export function StatusBarSettingsCard() {
   const { settings, updateSettings } = useSession();
   const { t } = statusBarMessages.useT();
   const prefs = readStatusBar(settings);
   const { visible, items } = resolveStatusBar(prefs);
-  const save = (next: StatusBarSettings) => void updateSettings({ statusBar: next }).catch((err: unknown) => toast.error(t('card.saveFailed'), { description: (err as Error).message }));
+  const save = (next: StatusBarSettings) => void updateSettings({ statusBar: next }).catch((err: unknown) => toast.error(t('card.saveFailed'), { description: errorMessage(err) }));
   const list = availableItems(platform.hostMetricsAvailable);
   return (
     <ListSection title={t('card.title')} description={t('card.description')}>

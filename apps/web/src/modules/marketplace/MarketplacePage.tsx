@@ -13,6 +13,7 @@ import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate
 import type { InstallationView, OrgItemSummary, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
 import { browseMessages } from './browse.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = marketplaceMessages;
 
@@ -130,7 +131,7 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
         <Spinner />
       </div>
     );
-  if (items.error) return <ListEmpty>{`${tr('couldNotLoadTheMarketplace')}: ${(items.error as Error).message}`}</ListEmpty>;
+  if (items.error) return <ListEmpty>{`${tr('couldNotLoadTheMarketplace')}: ${errorMessage(items.error)}`}</ListEmpty>;
   if (shown.length === 0) {
     return <ListEmpty icon={<Search />}>{query ? tr('nothingMatches', { query }) : kind ? KIND_META[kind].description : tr('empty')}</ListEmpty>;
   }
@@ -284,7 +285,7 @@ function InstalledTab({ query, installations, loading, onlyUpdates }: { query: s
                     checked={i.enabled}
                     label={i.enabled ? tr('turnOff') : tr('turnOn')}
                     disabled={!canManageInstallation(actor, i) || patch.isPending}
-                    onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) })}
+                    onChange={(enabled) => patch.mutate({ kind: i.kind, slug: i.slug, enabled }, { onError: (err) => toast.error(tr('couldNotChange'), { description: errorMessage(err) }) })}
                   />
                 </>
               }
@@ -318,7 +319,7 @@ function MineTab({ query }: { query: string }) {
       { kind: i.kind, slug: i.slug, bump: 'minor' },
       {
         onSuccess: (item) => void navigate({ to: '/marketplace/edit/$id', params: { id: item.id } }),
-        onError: (err) => toast.error(tr('couldNotCreateAVersion'), { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('couldNotCreateAVersion'), { description: errorMessage(err) }),
       },
     );
 
@@ -405,7 +406,7 @@ function MineTab({ query }: { query: string }) {
               },
               onError: (err) => {
                 setToDelete(null);
-                toast.error(tr('cannotDelete'), { description: (err as Error).message });
+                toast.error(tr('cannotDelete'), { description: errorMessage(err) });
               },
             },
           )

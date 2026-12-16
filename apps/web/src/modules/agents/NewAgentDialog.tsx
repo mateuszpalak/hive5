@@ -16,6 +16,7 @@ import { useTemplateDetails } from './template-parts';
 import { agentFromTemplate, availableTeams, teamTemplate, type NewAgentRequest, type TeamTemplate } from './team-templates';
 import type { AgentDetails, AgentFormValues } from './types';
 import { formMessages } from './form.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = formMessages;
 
@@ -105,7 +106,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
             </li>
           ))}
         </ul>
-        {items.isError && <p className="text-sm text-danger">{tr('dialog.loadFailed', { error: (items.error as Error).message })}</p>}
+        {items.isError && <p className="text-sm text-danger">{tr('dialog.loadFailed', { error: errorMessage(items.error) })}</p>}
 
         {teams.length > 0 && (
           <section aria-labelledby="new-agent-teams" className="space-y-2">
@@ -182,7 +183,7 @@ function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: st
           <EmptyState
             size="sm"
             title={tr('template.notFound')}
-            description={item.error ? (item.error as Error).message : tr('template.notInCatalog', { slug })}
+            description={item.error ? errorMessage(item.error) : tr('template.notInCatalog', { slug })}
             action={<Button onClick={onBack}>{tr('otherTemplates')}</Button>}
           />
         ) : (

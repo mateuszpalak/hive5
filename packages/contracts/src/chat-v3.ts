@@ -47,8 +47,8 @@ export function defaultNotificationLevel(kind: ChannelKind): ChannelNotification
   return kind === 'dm' || kind === 'group_dm' ? 'all' : 'mentions';
 }
 
-export type ThreadSubscriptionState = 'following' | 'muted' | 'none';
-export const THREAD_SUBSCRIPTION_STATES = ['following', 'muted', 'none'] as const satisfies readonly ThreadSubscriptionState[];
+export type ThreadSubscriptionState = (typeof THREAD_SUBSCRIPTION_STATES)[number];
+export const THREAD_SUBSCRIPTION_STATES = ['following', 'muted', 'none'] as const;
 
 export interface ThreadSubscription {
   channelId: Id;
@@ -92,8 +92,8 @@ export function shouldSendNativeNotification(opts: { activeElsewhere: boolean; t
   return !opts.activeElsewhere && !opts.thisDeviceFocused;
 }
 
-export type OwnerChatCommand = 'stop' | 'reset' | 'off';
-export const OWNER_CHAT_COMMANDS = ['stop', 'reset', 'off'] as const satisfies readonly OwnerChatCommand[];
+export type OwnerChatCommand = (typeof OWNER_CHAT_COMMANDS)[number];
+export const OWNER_CHAT_COMMANDS = ['stop', 'reset', 'off'] as const;
 
 export const OWNER_CHAT_COMMAND_LABELS: Record<OwnerChatCommand, string> = {
   stop: 'Stop the current run',

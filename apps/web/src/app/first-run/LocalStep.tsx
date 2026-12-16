@@ -5,6 +5,7 @@ import { platform, type LocalServerStatus } from '@/platform';
 import { Badge, Button, Spinner, type BadgeTone } from '@/ui';
 import { firstRunMessages } from './messages';
 import { StepHeader } from './StepHeader';
+import { errorMessage } from '@hive/contracts';
 
 const DOCKER_INSTALL_URL = 'https://docs.docker.com/get-started/get-docker/';
 const COMPOSE_INSTALL_URL = 'https://docs.docker.com/compose/install/';
@@ -109,7 +110,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
           : s?.state === 'unhealthy' && !busy
             ? t('local.hint.unhealthy')
             : null;
-  const detail = s?.state === 'dockerNotRunning' || s?.state === 'unhealthy' ? s.detail : s?.state === 'error' ? s.message : status.isError ? String((status.error as Error).message) : null;
+  const detail = s?.state === 'dockerNotRunning' || s?.state === 'unhealthy' ? s.detail : s?.state === 'error' ? s.message : status.isError ? String(errorMessage(status.error)) : null;
   const canStart = s?.state === 'notSetUp' || s?.state === 'stopped' || s?.state === 'unhealthy';
   const recheck = (
     <Button variant="outline" onClick={() => void status.refetch()} loading={status.isFetching && !inProgress} icon={<RefreshCw className="size-4" />}>

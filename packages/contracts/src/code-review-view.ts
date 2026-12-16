@@ -1,5 +1,6 @@
-import type { AuthorModel, ReviewerChoice } from './code-review.ts';
+import { REVIEWER_CHOICE_REASONS, REVIEWER_SKIP_REASONS, reviewerSpecSchema, type AuthorModel, type ReviewerChoice, type ReviewerSkip } from './code-review.ts';
 import { mergeReviews, parseFindings, REVIEW_SEVERITIES, type MergedFinding, type MergedReview, type ReviewerResult, type ReviewSeverity } from './code-review-merge.ts';
+import { isRecord } from './json.ts';
 
 export interface ReviewerView {
   index: number;
@@ -56,26 +57,41 @@ export function lastJsonBlock(text: string): Record<string, unknown> | null {
 }
 
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
-const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const verdictOf = (v: unknown): ReviewView['verdict'] => (v === 'approve' || v === 'request_changes' ? v : null);
 
 function authorsOf(raw: unknown): AuthorModel[] {
   if (!Array.isArray(raw)) return [];
   const out: AuthorModel[] = [];
   for (const a of raw) {
-    const provider = isObj(a) ? str(a['provider'], 40) : null;
+    const provider = isRecord(a) ? str(a['provider'], 40) : null;
     if (provider && out.length < 20) out.push({ provider, model: str((a as Record<string, unknown>)['model'], 80) });
   }
   return out;
 }
 
+function skipOf(raw: unknown): ReviewerSkip | null {
+  if (!isRecord(raw)) return null;
+  const provider = str(raw['provider'], 40);
+  const why = REVIEWER_SKIP_REASONS.find((r) => r === raw['why']);
+  if (!provider || !why) return null;
+  const window = str(raw['window'], 40);
+  const usedPercent = typeof raw['usedPercent'] === 'number' ? raw['usedPercent'] : null;
+  return { provider, why, ...(window ? { window } : {}), ...(usedPercent !== null ? { usedPercent } : {}) };
+}
+
 function choiceOf(raw: unknown): ReviewerChoice | null {
-  if (!isObj(raw) || !str(raw['provider'], 40) || typeof raw['reason'] !== 'string') return null;
+  if (!isRecord(raw)) return null;
+  const provider = str(raw['provider'], 40);
+  const spec = reviewerSpecSchema.safeParse(raw['spec']);
+  const reason = REVIEWER_CHOICE_REASONS.find((r) => r === raw['reason']);
+  if (!provider || !spec.success || !reason) return null;
   return {
-    ...(raw as unknown as ReviewerChoice),
+    spec: spec.data,
+    provider,
     model: str(raw['model'], 80),
+    reason,
     authors: authorsOf(raw['authors']),
-    skipped: Array.isArray(raw['skipped']) ? (raw['skipped'].filter((s) => isObj(s) && typeof s['provider'] === 'string') as ReviewerChoice['skipped']) : [],
+    skipped: Array.isArray(raw['skipped']) ? raw['skipped'].flatMap((s) => skipOf(s) ?? []) : [],
   };
 }
 
@@ -86,9 +102,9 @@ function mergedFindingsOf(raw: unknown): MergedFinding[] {
   const out: MergedFinding[] = [];
   for (const item of raw.slice(0, 100)) {
     const f = parseFindings([item])[0];
-    if (!f || !isObj(item)) continue;
+    if (!f || !isRecord(item)) continue;
     const foundBy = (Array.isArray(item['foundBy']) ? item['foundBy'] : [])
-      .filter(isObj)
+      .filter(isRecord)
       .slice(0, 10)
       .map((b) => ({
         reviewer: typeof b['reviewer'] === 'number' ? b['reviewer'] : 0,
@@ -128,7 +144,7 @@ function singleView(input: { provider: string; model: string | null; agentRunId:
 export function reviewViewOfStepOutput(output: Record<string, unknown> | null | undefined): ReviewView | null {
   if (!output) return null;
   if (Array.isArray(output['reviewers']) && Array.isArray(output['findings'])) {
-    const reviewers: ReviewerView[] = output['reviewers'].filter(isObj).map((r, i) => ({
+    const reviewers: ReviewerView[] = output['reviewers'].filter(isRecord).map((r, i) => ({
       index: typeof r['index'] === 'number' ? r['index'] : i,
       provider: str(r['provider'], 40) ?? '?',
       model: str(r['model'], 80),

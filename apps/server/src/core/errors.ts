@@ -1,4 +1,4 @@
-import { ZodError } from 'zod';
+import type { z } from 'zod';
 import { apiErrorBody, renderServerMessage, sm, type ApiErrorBody, type ApiErrorCode, type Localizable, type ServerMessage } from '@hive/contracts';
 
 export class HttpError extends Error {
@@ -32,6 +32,25 @@ export class ServiceUnavailableError extends Error {
   }
 }
 
+export class RequestValidationError extends Error {
+  override name = 'RequestValidationError';
+  readonly issues: z.ZodError['issues'];
+  constructor(issues: z.ZodError['issues']) {
+    super(renderServerMessage('en', sm('invalidData')));
+    this.issues = issues;
+  }
+}
+
+export function parseRequest<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new RequestValidationError(parsed.error.issues);
+  return parsed.data;
+}
+
+export class DeviceRequestError extends Error {
+  override name = 'DeviceRequestError';
+}
+
 const FRAMEWORK_ERRORS: Readonly<Record<number, { code: ApiErrorCode; message: ServerMessage }>> = {
   400: { code: 'validation_failed', message: sm('invalidRequestData') },
   401: { code: 'unauthorized', message: sm('loginRequired') },
@@ -59,7 +78,8 @@ const clientStatus = (err: Error): number | null => {
 
 export function toApiError(err: unknown, opts: { exposeInternal: boolean }): SerializedApiError {
   if (err instanceof HttpError) return { status: err.status, body: apiErrorBody(err.code, err.message, err.details, err.ref ?? undefined), unexpected: false };
-  if (err instanceof ZodError) return { status: 400, body: keyedBody('validation_failed', sm('invalidData'), err.issues), unexpected: false };
+  if (err instanceof RequestValidationError) return { status: 400, body: keyedBody('validation_failed', sm('invalidData'), err.issues), unexpected: false };
+  if (err instanceof DeviceRequestError) return { status: 400, body: apiErrorBody('bad_request', err.message), unexpected: false };
   if (err instanceof ServiceUnavailableError) return { status: 503, body: keyedBody('service_unavailable', sm('serviceNotAvailable', { service: err.service })), unexpected: false };
   if (err instanceof Error) {
     const status = clientStatus(err);

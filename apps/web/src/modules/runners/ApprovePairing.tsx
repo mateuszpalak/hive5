@@ -5,6 +5,7 @@ import { Badge, Button, Dialog, Field, Input, Spinner, toast } from '@/ui';
 import { useDecidePairing, usePairing } from './api';
 import { formatUserCode } from './pairing';
 import { runnersMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t, rich } = runnersMessages;
 
@@ -42,7 +43,7 @@ export function ApprovePairingDialog({
           if (approve && res && typeof res === 'object' && 'device' in res) onApproved?.((res as { device: Device }).device);
           onClose();
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
   const details: Array<[string, React.ReactNode]> = p

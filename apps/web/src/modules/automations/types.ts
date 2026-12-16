@@ -1,4 +1,4 @@
-import type { AutomationActionDef, AutomationRun, AutomationTriggerDef, Id } from '@hive/contracts';
+import type { AutomationActionDef, AutomationInputBody, AutomationRun, AutomationTriggerDef } from '@hive/contracts';
 
 export type {
   AutomationActionDef,
@@ -22,14 +22,4 @@ export type ActionKind = AutomationActionDef['kind'];
 export type TriggerKind = AutomationTriggerDef['kind'];
 export type RunStatus = AutomationRun['status'];
 
-export interface AutomationInput {
-  name: string;
-  description?: string;
-  projectId?: Id | null;
-  enabled?: boolean;
-  trigger: AutomationTriggerDef;
-  actions: AutomationActionDef[];
-  ownerId?: Id;
-  dedupeKey?: string;
-  runWhere?: string | null;
-}
+export type AutomationInput = AutomationInputBody;

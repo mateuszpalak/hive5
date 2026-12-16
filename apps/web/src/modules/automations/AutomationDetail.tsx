@@ -12,6 +12,7 @@ import { RUN_STATUS, automationToCatalogFile, describeTrigger, formatDateTime, t
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
 import { automationPageMessages } from './page.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t, rich } = automationsMessages;
 const { t: td } = automationPageMessages;
@@ -69,7 +70,7 @@ function OnSwitch({ automation: a }: { automation: AutomationDef }) {
         checked={a.enabled}
         disabled={save.isPending}
         label={a.enabled ? t('turnOff') : t('turnOn')}
-        onChange={(enabled) => save.mutate({ id: a.id, input: { enabled } }, { onError: (err) => toast.error(t('couldNotChange'), { description: (err as Error).message }) })}
+        onChange={(enabled) => save.mutate({ id: a.id, input: { enabled } }, { onError: (err) => toast.error(t('couldNotChange'), { description: errorMessage(err) }) })}
       />
       {a.enabled ? t('on') : t('off')}
     </label>
@@ -88,7 +89,7 @@ function Actions({ automation: a, onDelete }: { automation: AutomationDef; onDel
         icon={<Play className="size-3.5" />}
         loading={runNow.isPending}
         onClick={() =>
-          runNow.mutate({ id: a.id }, { onSuccess: () => toast.success(t('startedTheResultWillShow')), onError: (err) => toast.error(t('couldNotStart'), { description: (err as Error).message }) })
+          runNow.mutate({ id: a.id }, { onSuccess: () => toast.success(t('startedTheResultWillShow')), onError: (err) => toast.error(t('couldNotStart'), { description: errorMessage(err) }) })
         }
       >
         {t('runNow')}
@@ -210,7 +211,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
               toast.success(t('automationDeleted'));
               void navigate({ to: '/automations' });
             },
-            onError: (err) => toast.error(t('couldNotDelete'), { description: (err as Error).message }),
+            onError: (err) => toast.error(t('couldNotDelete'), { description: errorMessage(err) }),
           })
         }
       />

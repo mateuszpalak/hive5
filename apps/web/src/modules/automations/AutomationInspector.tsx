@@ -9,6 +9,7 @@ import { ACTION_LABEL, FILTER_OPS, RUN_STATUS, RUN_TRIGGER_LABEL, describeAction
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
 import { automationsListMessages } from './list.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = automationsMessages;
 const { t } = automationsListMessages;
@@ -134,10 +135,7 @@ export function AutomationInspector({ automation: a, canEdit, onClose, closable 
               icon={<Play className="size-3.5" />}
               loading={runNow.isPending}
               onClick={() =>
-                runNow.mutate(
-                  { id: a.id },
-                  { onSuccess: () => toast.success(tr('startedTheResultWillShow')), onError: (err) => toast.error(tr('couldNotStart'), { description: (err as Error).message }) },
-                )
+                runNow.mutate({ id: a.id }, { onSuccess: () => toast.success(tr('startedTheResultWillShow')), onError: (err) => toast.error(tr('couldNotStart'), { description: errorMessage(err) }) })
               }
             >
               {tr('runNow')}

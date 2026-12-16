@@ -6,8 +6,8 @@ export const MAX_PLAN_FEEDBACK_CHARS = 4000;
 
 export type RunPlanPhase = 'planning' | 'approved';
 
-export type RunPlanStatus = 'pending' | 'approved' | 'revision_requested' | 'rejected' | 'cancelled';
-export const RUN_PLAN_STATUSES = ['pending', 'approved', 'revision_requested', 'rejected', 'cancelled'] as const satisfies readonly RunPlanStatus[];
+export type RunPlanStatus = (typeof RUN_PLAN_STATUSES)[number];
+export const RUN_PLAN_STATUSES = ['pending', 'approved', 'revision_requested', 'rejected', 'cancelled'] as const;
 
 export type RunPlanSource = 'exit_plan_mode' | 'submit_plan';
 

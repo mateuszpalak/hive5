@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
-import { completeOnboardingFlowPatch, type OnboardingFlowStep, type SkippableOnboardingStep } from '@hive/contracts';
+import { completeOnboardingFlowPatch, type OnboardingFlowStep, type SkippableOnboardingStep, errorMessage } from '@hive/contracts';
 import { slotEntries } from '@/lib/slots';
 import type { OnboardingStepSlotProps } from '@/module-api';
 import { Button, FullPageSpinner, toast } from '@/ui';
@@ -92,7 +92,7 @@ export function OnboardingPage({ mode }: { mode: 'flow' | 'project' }) {
       router.history.push(to);
     } catch (err) {
       setFinishing(false);
-      toast.error(t('saveFailed'), { description: (err as Error).message });
+      toast.error(t('saveFailed'), { description: errorMessage(err) });
     }
   };
   const restSkippable = mode === 'flow' && step !== 'done' ? skipRest(plan, index) : null;

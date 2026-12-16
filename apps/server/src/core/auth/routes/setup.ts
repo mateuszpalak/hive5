@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { PASSWORD_MIN_LENGTH, setupAdminBodySchema, type AuthTokenResponse, type SetupStatusResponse, sm } from '@hive/contracts';
 import { writeAudit } from '../../audit.ts';
-import { HttpError } from '../../errors.ts';
+import { HttpError, parseRequest } from '../../errors.ts';
 import { hashPassword, isPasswordLongEnough } from '../passwords.ts';
 import { setSessionCookie, type AuthRouteKit } from './kit.ts';
 
@@ -21,7 +21,7 @@ export function registerSetupRoutes(app: FastifyInstance, kit: AuthRouteKit): vo
   app.get('/api/setup', async (): Promise<SetupStatusResponse> => ({ needsSetup: await setupPending() }));
 
   app.post('/api/setup/admin', credentialLimit, async (req, reply): Promise<AuthTokenResponse> => {
-    const body = setupAdminBodySchema.parse(req.body ?? {});
+    const body = parseRequest(setupAdminBodySchema, req.body ?? {});
     const alreadySetUp = () => new HttpError(409, 'already_set_up', sm('serverAlreadySetUp'));
     if (!(await setupPending())) throw alreadySetUp();
     if (!setupToken.matches(body.token)) {

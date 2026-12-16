@@ -1,4 +1,4 @@
-import { agentsResponseSchema, handoffResponseSchema, teamLimitsResponseSchema } from '@hive/contracts';
+import { agentsResponseSchema, handoffResponseSchema, teamLimitsResponseSchema, errorMessage } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Forward } from 'lucide-react';
@@ -56,7 +56,7 @@ export function HandoffDialog({ target, agentId: fixedAgentId, prompt: initialPr
       onSent?.(handoff);
       onClose();
     },
-    onError: (err) => toast.error(t('handoff.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('handoff.failed'), { description: errorMessage(err) }),
   });
 
   const submit = () => {

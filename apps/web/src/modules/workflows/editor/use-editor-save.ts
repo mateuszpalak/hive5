@@ -8,6 +8,7 @@ import type { DraftView } from '../DraftPanel';
 import { savedGraphSignature } from '../graph-utils';
 import { workflowsMessages } from '../messages';
 import type { GraphIssue, WorkflowDetail } from '../types';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -43,7 +44,7 @@ export function useEditorSave({ detail, isDraft, name, graph, view, draftDef, le
       toast.success(tr('draft.saved'));
       void navigate({ to: '/workflows/$workflowId', params: { workflowId: wf.id }, replace: true });
     } catch (err) {
-      toast.error(tr('couldNotSave'), { description: (err as Error).message });
+      toast.error(tr('couldNotSave'), { description: errorMessage(err) });
     }
   }, [create, name, graph, detail.workflow.projectId, navigate, draftDef, leaving]);
 
@@ -60,7 +61,7 @@ export function useEditorSave({ detail, isDraft, name, graph, view, draftDef, le
       setIssues(res.issues);
       toast.success(res.workflow.version > detail.workflow.version ? tr('versionSaved', { version: res.workflow.version }) : tr('saved'));
     } catch (err) {
-      toast.error(tr('couldNotSave'), { description: (err as Error).message });
+      toast.error(tr('couldNotSave'), { description: errorMessage(err) });
     }
   }, [isDraft, view, saveDraft, save, name, graph, detail.workflow.version, setSavedSig, setSavedName, setIssues]);
 

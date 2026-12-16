@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, errorMessage } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
@@ -398,8 +398,7 @@ export function StatusBar() {
 
   if (!visible || !availableItems(platform.hostMetricsAvailable).some((i) => items[i.id])) return null;
 
-  const save = (next: StatusBarSettings) =>
-    void updateSettings({ statusBar: next }).catch((err: unknown) => toast.error(statusBarMessages.t('card.saveFailed'), { description: (err as Error).message }));
+  const save = (next: StatusBarSettings) => void updateSettings({ statusBar: next }).catch((err: unknown) => toast.error(statusBarMessages.t('card.saveFailed'), { description: errorMessage(err) }));
 
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();

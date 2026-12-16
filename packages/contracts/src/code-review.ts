@@ -20,11 +20,14 @@ export const reviewerSpecsSchema = z.array(reviewerSpecSchema).max(MAX_REVIEWERS
 export const authorModelSchema = z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().max(80).nullable() });
 export type AuthorModel = z.infer<typeof authorModelSchema>;
 
-export type ReviewerChoiceReason = 'model' | 'other_provider' | 'other_model' | 'same_model' | 'author_unknown' | 'none_available';
+export const REVIEWER_CHOICE_REASONS = ['model', 'other_provider', 'other_model', 'same_model', 'author_unknown', 'none_available'] as const;
+export type ReviewerChoiceReason = (typeof REVIEWER_CHOICE_REASONS)[number];
+
+export const REVIEWER_SKIP_REASONS = ['limit', 'no_account', 'unavailable'] as const;
 
 export interface ReviewerSkip {
   provider: string;
-  why: 'limit' | 'no_account' | 'unavailable';
+  why: (typeof REVIEWER_SKIP_REASONS)[number];
   window?: string;
   usedPercent?: number;
 }

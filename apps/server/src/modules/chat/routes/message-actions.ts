@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { answerChoiceBodySchema } from '@hive/contracts';
-import { forbidden, routeParams, sm } from '../../../sdk.ts';
+import { forbidden, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { idParam, uuid, type ChatRoutes } from './context.ts';
 
 const taskBody = z.object({
@@ -36,7 +36,7 @@ export function registerMessageActionRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadMessage(user.id, org.id, id);
-    const { emoji } = z.object({ emoji: z.string().min(1).max(64) }).parse(req.body);
+    const { emoji } = parseRequest(z.object({ emoji: z.string().min(1).max(64) }), req.body);
     return { reactions: await chat.toggleReaction(user.id, id, emoji) };
   });
 
@@ -54,7 +54,7 @@ export function registerMessageActionRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadMessage(user.id, org.id, id);
-    const body = answerChoiceBodySchema.parse(req.body);
+    const body = parseRequest(answerChoiceBodySchema, req.body);
     const result = await choices.answer(user.id, id, { keys: body.keys, ...(body.other ? { other: body.other } : {}) });
     reply.code(201);
     return { message: result.card, reply: result.reply };
@@ -63,7 +63,7 @@ export function registerMessageActionRoutes(rt: ChatRoutes): void {
   app.get('/task-options', member, async (req) => actions.taskOptions(auth.org(req).id));
 
   app.get('/task-boards', member, async (req) => {
-    const q = z.object({ projectId: uuid.optional() }).parse(req.query);
+    const q = parseRequest(z.object({ projectId: uuid.optional() }), req.query);
     return actions.taskBoards({ orgId: auth.org(req).id, ...(q.projectId ? { projectId: q.projectId } : {}) });
   });
 
@@ -71,7 +71,7 @@ export function registerMessageActionRoutes(rt: ChatRoutes): void {
     const org = auth.org(req);
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
-    const body = taskBody.parse(req.body);
+    const body = parseRequest(taskBody, req.body);
     const task = await actions.createTask({
       userId: user.id,
       orgId: org.id,
@@ -93,7 +93,7 @@ export function registerMessageActionRoutes(rt: ChatRoutes): void {
     const org = auth.org(req);
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
-    const body = knowledgeBody.parse(req.body);
+    const body = parseRequest(knowledgeBody, req.body);
     const doc = await actions.saveToKnowledge({
       userId: user.id,
       orgId: org.id,
