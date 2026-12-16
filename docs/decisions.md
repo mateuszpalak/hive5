@@ -3715,3 +3715,22 @@ follows in code and product), **links**.
 - **Consequences:** `agents/workspace-git.ts`, `review-git.ts`, `review-push.ts`, `core/git-env.ts`;
   the review mirror is deleted with its workspace. PLQ-747 stays open for point 2.
 - **Links:** PLQ-747, D102, D11, D5.
+
+## D125 (2026-12-16) Sandboxes keep the user's program folders read-only
+
+- **Context:** PLQ-761. A host-run CLI found on PATH (Claude, Codex, Rex, Orca) is refused when it
+  lies in a folder agent sessions can write. A daemon without `workspaceRoots` treats all of `HOME`
+  as a workspace root, so the native installer's `~/.local/bin/claude` was refused and default
+  installs no longer found `claude`. The owner decided on 2026-12-16 (chat).
+- **Decision:** Sandboxes keep the user's program folders read-only (`~/.local/bin`,
+  `~/.local/share`, `~/bin`) even when a session's cwd is `HOME`, so programs found there stay
+  trusted for host runs.
+- **Consequences:** bubblewrap mounts these folders read-only after the cwd and writable binds when
+  they lie inside one (folders between the writable bind and the program folder are bound onto
+  themselves, so they cannot be renamed away); Seatbelt denies writes to them after its allow
+  rules, plus the folders in between. A cwd or writable path that is or lies inside a program
+  folder is refused at session start and before every respawn. The host-binary check (daemon and
+  desktop) exempts these folders from a workspace root around them; links out of them are still
+  followed and checked.
+- **Links:** PLQ-761, PLQ-760, D5.
+

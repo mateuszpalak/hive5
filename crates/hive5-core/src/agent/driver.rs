@@ -573,6 +573,11 @@ impl<D: Driver> Actor<D> {
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let Launch { argv, read_only, daemon_binds, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
         isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
+        let home = self.d.host_home();
+        for path in std::iter::once(&cwd).chain(plan.writable.iter()) {
+            isolation::refuse_protected_path(path, home.as_deref(), "session folder")
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+        }
         let session_user = plan.uid.zip(plan.gid);
         let own_home = plan.uid.map(|uid| self.d.paths.homes().join(uid.to_string()));
         let pinning = plan.bwrap.is_some() && self.d.caps.bwrap_bind_fd;

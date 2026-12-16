@@ -33,7 +33,8 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
   the app" is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
   `/opt/homebrew/bin` … so GUI launches find `claude`. Folders that agent sessions can write
   (`~/.claude`, so the old `~/.claude/local` install too, `~/.config/claude`, `~/.codex`, the temp
-  folders, the daemon state dir, the daemon's `workspaceRoots` (all of `HOME` when none are set)
+  folders, the daemon state dir, the daemon's `workspaceRoots` (all of `HOME` when none are set, except the program folders
+  `~/.local/bin`, `~/.local/share` and `~/bin`, which every sandbox keeps read-only, D125)
   and the runner's mapped projects, repos and clone root) are left out of that PATH, as are relative
   entries. A `claude` or `hive5-core` found on PATH is run only when every hop of it (links
   followed one at a time) stays outside those folders, belongs to the user or root and passes no

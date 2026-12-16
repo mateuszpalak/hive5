@@ -194,6 +194,56 @@ pub fn inside_state(path: &Path, state: &Path) -> bool {
     !inside.is_empty() && !inside.iter().any(|rel| session_folder_in_state(rel))
 }
 
+pub fn protection_layers(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Vec<(Vec<PathBuf>, PathBuf)> {
+    let mut out: Vec<(Vec<PathBuf>, PathBuf)> = Vec::new();
+    for p in protected {
+        let Some(root) = writable_roots.iter().filter(|r| p.starts_with(r) && p != *r).max_by_key(|r| r.components().count()) else { continue };
+        if out.iter().any(|(_, q)| q == p) {
+            continue;
+        }
+        let mut between: Vec<PathBuf> = p.ancestors().skip(1).take_while(|a| *a != root.as_path()).map(Path::to_path_buf).collect();
+        between.reverse();
+        out.push((between, p.clone()));
+    }
+    out
+}
+
+fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Vec<String> {
+    let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    let layers: Vec<(Vec<PathBuf>, PathBuf)> =
+        protection_layers(protected, writable_roots).into_iter().filter(|(between, p)| is_dir(p) && between.iter().all(|a| is_dir(a))).collect();
+    let mut nodes: Vec<PathBuf> = Vec::new();
+    for a in layers.iter().flat_map(|(between, _)| between) {
+        if !nodes.contains(a) {
+            nodes.push(a.clone());
+        }
+    }
+    nodes.sort_by_key(|a| a.components().count());
+    let mut args = Vec::new();
+    for a in nodes {
+        let a = a.to_string_lossy().into_owned();
+        args.extend(["--bind".into(), a.clone(), a]);
+    }
+    for (_, p) in layers {
+        let p = p.to_string_lossy().into_owned();
+        args.extend(["--ro-bind".into(), p.clone(), p]);
+    }
+    args
+}
+
+pub fn refuse_protected_path(path: &Path, home: Option<&Path>, what: &str) -> RpcResult<()> {
+    let Some(home) = home else { return Ok(()) };
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    match protected_program_dirs(home).into_iter().find(|p| path.starts_with(p) || real.starts_with(p)) {
+        Some(p) => Err(RpcError::invalid_params(format!(
+            "The {what} {} lies in {}, a program folder that sessions keep read-only so the programs there stay trusted (D125)",
+            path.display(),
+            p.display()
+        ))),
+        None => Ok(()),
+    }
+}
+
 pub fn refuse_state_path(path: &Path, state: &Path, what: &str) -> RpcResult<()> {
     if exposes_state(path, state) {
         return Err(RpcError::invalid_params(format!(
@@ -560,7 +610,28 @@ pub enum HostProgram {
     Refused(String),
 }
 
-pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], state: Option<&Path>, extra: &[PathBuf]) -> Vec<PathBuf> {
+pub fn protected_program_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![home.join(".local/bin"), home.join(".local/share"), home.join("bin")];
+    let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).filter(|d| !dirs.contains(d)).collect();
+    dirs.extend(resolved);
+    dirs
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BinRoots {
+    pub untrusted: Vec<PathBuf>,
+    pub protected: Vec<PathBuf>,
+}
+
+impl BinRoots {
+    pub fn refuses(&self, path: &Path) -> bool {
+        self.untrusted.iter().any(|root| {
+            path.starts_with(root) && !self.protected.iter().any(|p| p.starts_with(root) && p != root && (path.starts_with(p) || p.starts_with(path)))
+        })
+    }
+}
+
+pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], state: Option<&Path>, extra: &[PathBuf]) -> BinRoots {
     let mut roots: Vec<PathBuf> =
         home.into_iter().flat_map(|h| [h.join(".claude"), h.join(".claude.json"), h.join(".config/claude"), h.join(".codex")]).collect();
     roots.extend(["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"].map(PathBuf::from));
@@ -569,7 +640,7 @@ pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], sta
     roots.extend(extra.iter().cloned());
     let resolved: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
     roots.extend(resolved);
-    roots
+    BinRoots { untrusted: roots, protected: home.map(protected_program_dirs).unwrap_or_default() }
 }
 
 const MAX_LINK_HOPS: u32 = 40;
@@ -586,7 +657,7 @@ fn refused_folder(path: &Path) -> String {
 }
 
 #[cfg(unix)]
-fn walk_checked(path: &Path, untrusted: &[PathBuf], owners: &[u32]) -> Result<PathBuf, String> {
+fn walk_checked(path: &Path, roots: &BinRoots, owners: &[u32]) -> Result<PathBuf, String> {
     use std::os::unix::fs::MetadataExt;
     if !path.is_absolute() {
         return Err(format!("{} is not an absolute path", path.display()));
@@ -603,7 +674,7 @@ fn walk_checked(path: &Path, untrusted: &[PathBuf], owners: &[u32]) -> Result<Pa
             continue;
         }
         let next = current.join(&name);
-        if untrusted.iter().any(|r| next.starts_with(r)) {
+        if roots.refuses(&next) {
             return Err(refused_folder(&next));
         }
         let meta = std::fs::symlink_metadata(&next).map_err(|e| format!("{}: {e}", next.display()))?;
@@ -634,27 +705,27 @@ fn walk_checked(path: &Path, untrusted: &[PathBuf], owners: &[u32]) -> Result<Pa
     Ok(current)
 }
 
-pub fn trusted_host_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
-    if untrusted.iter().any(|root| path.starts_with(root)) {
+pub fn trusted_host_binary(path: &Path, roots: &BinRoots) -> Result<PathBuf, String> {
+    if roots.refuses(path) {
         return Err(refused_folder(path));
     }
     #[cfg(unix)]
-    walk_checked(path, untrusted, &[nix::unistd::geteuid().as_raw(), 0])?;
+    walk_checked(path, roots, &[nix::unistd::geteuid().as_raw(), 0])?;
     #[cfg(not(unix))]
     {
         let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        if untrusted.iter().any(|root| real.starts_with(root)) {
+        if roots.refuses(&real) {
             return Err(refused_folder(path));
         }
     }
     Ok(path.to_path_buf())
 }
 
-pub fn first_trusted(candidates: impl IntoIterator<Item = PathBuf>, untrusted: &[PathBuf]) -> Option<PathBuf> {
-    candidates.into_iter().find(|p| is_executable(p) && trusted_host_binary(p, untrusted).is_ok())
+pub fn first_trusted(candidates: impl IntoIterator<Item = PathBuf>, roots: &BinRoots) -> Option<PathBuf> {
+    candidates.into_iter().find(|p| is_executable(p) && trusted_host_binary(p, roots).is_ok())
 }
 
-pub fn resolve_host_program(prog: &str, path_var: Option<&str>, untrusted: &[PathBuf]) -> Result<PathBuf, HostProgram> {
+pub fn resolve_host_program(prog: &str, path_var: Option<&str>, roots: &BinRoots) -> Result<PathBuf, HostProgram> {
     if is_path(prog) {
         let p = PathBuf::from(prog);
         return if is_executable(&p) { Ok(p) } else { Err(HostProgram::NotFound) };
@@ -662,7 +733,7 @@ pub fn resolve_host_program(prog: &str, path_var: Option<&str>, untrusted: &[Pat
     let mut refused = None;
     for dir in std::env::split_paths(path_var.ok_or(HostProgram::NotFound)?).filter(|d| d.is_absolute()) {
         let Some(candidate) = which_in(&dir.to_string_lossy(), prog) else { continue };
-        match trusted_host_binary(&candidate, untrusted) {
+        match trusted_host_binary(&candidate, roots) {
             Ok(p) => return Ok(p),
             Err(e) => refused = refused.or(Some(e)),
         }
@@ -1174,7 +1245,27 @@ pub fn seatbelt_spec(
     } else {
         Vec::new()
     };
-    Spec { deny_read: deny, read_only, writable, files, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
+    let canonical_writable: Vec<PathBuf> = writable.clone();
+    let protected_canonical: Vec<PathBuf> = helpers.protected.iter().map(|p| canonical(p)).collect();
+    let mut protected = Vec::new();
+    let mut protected_nodes = Vec::new();
+    for (between, p) in protection_layers(&protected_canonical, &canonical_writable) {
+        push(&mut protected, p);
+        for a in between {
+            push(&mut protected_nodes, a);
+        }
+    }
+    Spec {
+        deny_read: deny,
+        read_only,
+        writable,
+        files,
+        protected,
+        protected_nodes,
+        network,
+        mcp_ports,
+        keychain_home: if helpers.keychain { home } else { None },
+    }
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
@@ -1229,8 +1320,11 @@ fn bwrap_argv_pinned(
         a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
     }
     if let Some((dest, writable)) = last {
+        mounts.push((dest.clone(), writable));
         bind_args(&mut a, writable, &dest, pins, &mut used)?;
     }
+    let writable_roots: Vec<PathBuf> = mounts.into_iter().filter(|(_, w)| *w).map(|(d, _)| d).collect();
+    a.extend(protect_program_dirs(&helpers.protected, &writable_roots));
     a.extend(["--chdir".into(), cwd.to_string_lossy().into_owned(), "--".into()]);
     if let Some((exe, _)) = bridge {
         a.extend([
@@ -1573,7 +1667,69 @@ mod tests {
             Ok(planted.clone()),
             "an explicitly configured path is the operator's choice"
         );
-        assert!(untrusted.iter().any(|r| r == Path::new("/tmp")), "temp folders count as session-writable");
+        assert!(untrusted.untrusted.iter().any(|r| r == Path::new("/tmp")), "temp folders count as session-writable");
+    }
+
+    fn fake_home() -> (tempfile::TempDir, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let home = dir.path().canonicalize().unwrap().join("home");
+        let real = home.join(".local/share/claude/versions/2.1.0");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        std::fs::create_dir_all(home.join("proj")).unwrap();
+        std::fs::write(&real, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("../share/claude/versions/2.1.0", home.join(".local/bin/claude")).unwrap();
+        (dir, home)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn program_folders_stay_trusted_when_home_is_a_workspace_root() {
+        let (_dir, home) = fake_home();
+        let roots = untrusted_bin_roots(Some(&home), std::slice::from_ref(&home), None, &[]);
+        let claude = home.join(".local/bin/claude");
+        assert_eq!(trusted_host_binary(&claude, &roots), Ok(claude.clone()), "D125: ~/.local/bin is read-only in every sandbox");
+        std::fs::copy(home.join(".local/share/claude/versions/2.1.0"), home.join("proj/claude")).unwrap();
+        assert!(trusted_host_binary(&home.join("proj/claude"), &roots).is_err(), "the rest of HOME is still session-writable");
+        std::os::unix::fs::symlink(home.join("proj/claude"), home.join(".local/bin/via-proj")).unwrap();
+        assert!(trusted_host_binary(&home.join(".local/bin/via-proj"), &roots).is_err(), "a link out of the program folder is followed and refused");
+        for refused in [home.join(".local/bin"), home.join(".local/bin/sub"), home.join(".local/share/x"), home.join("bin")] {
+            assert!(refuse_protected_path(&refused, Some(&home), "working directory").is_err(), "{}", refused.display());
+        }
+        assert!(refuse_protected_path(&home.join("proj"), Some(&home), "working directory").is_ok());
+        assert!(refuse_protected_path(&home, Some(&home), "working directory").is_ok(), "HOME itself is allowed, its program folders are kept read-only");
+    }
+
+    #[test]
+    fn bwrap_keeps_program_folders_read_only_inside_a_writable_home() {
+        let home = PathBuf::from("/home/u");
+        let layers = protection_layers(&protected_program_dirs(&home), std::slice::from_ref(&home));
+        assert_eq!(layers[0], (vec![home.join(".local")], home.join(".local/bin")));
+        assert_eq!(layers[2], (vec![], home.join("bin")));
+        assert!(
+            protection_layers(&protected_program_dirs(&home), &[home.join("proj")]).is_empty(),
+            "nothing to do when the program folders are outside every writable bind"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_session_in_home_cannot_change_the_program_folders() {
+        let caps = Caps::probe();
+        let Some(bwrap) = caps.bwrap.clone() else { return };
+        let (_dir, home) = fake_home();
+        let plan = Plan { bwrap: Some(bwrap), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { protected: protected_program_dirs(&home), ..Default::default() };
+        let script = "touch proj/ok && (touch .local/bin/planted 2>/dev/null && echo planted-bin); (mv .local .moved 2>/dev/null && echo moved-local); (rm .local/bin/claude 2>/dev/null && echo removed); echo done";
+        let argv: Vec<String> = vec!["/bin/sh".into(), "-c".into(), script.into()];
+        let a = bwrap_argv(&plan, &home, &[], &[], &argv, &helpers);
+        let out = tokio::process::Command::new(&a[0]).args(&a[1..]).output().await.unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(text.trim(), "done", "{text} {}", String::from_utf8_lossy(&out.stderr));
+        assert!(home.join("proj/ok").exists(), "the rest of HOME stays writable");
+        assert!(!home.join(".local/bin/planted").exists() && home.join(".local/bin/claude").exists() && home.join(".local").is_dir());
     }
 
     #[cfg(unix)]
@@ -1584,7 +1740,7 @@ mod tests {
         let tool = dir.path().join("relative-tool");
         std::fs::write(&tool, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&tool, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755)).unwrap();
-        assert_eq!(resolve_host_program("relative-tool", Some(&name), &[]), Err(HostProgram::NotFound));
+        assert_eq!(resolve_host_program("relative-tool", Some(&name), &BinRoots::default()), Err(HostProgram::NotFound));
     }
 
     #[cfg(unix)]

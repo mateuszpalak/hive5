@@ -396,9 +396,21 @@ claude -p --verbose
   path, links followed one at a time (`~/.local/bin/claude` → `~/.local/share/claude/versions/<v>`),
   stays outside the folders agent sessions can write: `~/.claude`, `~/.claude.json`,
   `~/.config/claude`, `~/.codex`, `/tmp`, `/var/tmp`, `TMPDIR`, the workspace roots (a daemon
-  without `workspaceRoots` treats the whole `HOME` as one, so a home install such as
-  `~/.local/bin/claude` is then refused), `runAs.configRoots`, every session's explicit
-  `claudeConfigDir` / `codexHome` and the state dir. Every entry on the way belongs to the
+  without `workspaceRoots` treats the whole `HOME` as one), `runAs.configRoots`, every session's
+  explicit `claudeConfigDir` / `codexHome` and the state dir. The user's program folders
+  `~/.local/bin`, `~/.local/share` and `~/bin` are exempt from a workspace root around them,
+  because every sandbox keeps them read-only (D125, below), so the native installer's
+  `~/.local/bin/claude` → `~/.local/share/claude/versions/<v>` is accepted with the default
+  configuration; a link out of them is still followed and checked.
+- **Program folders stay read-only (D125).** When `~/.local/bin`, `~/.local/share` or `~/bin`
+  lies inside a writable bind (for example a cwd of `HOME`), bubblewrap binds the folders between
+  the writable bind and the program folder onto themselves (a mount point cannot be renamed away)
+  and then mounts the program folder read-only, after the cwd and writable binds; Seatbelt adds
+  `(deny file-write* …)` for the program folders (subpath) and the folders in between (literal)
+  after its allow rules, and the later rule wins. A cwd or writable path that is or lies inside
+  a program folder is refused at session start, on load and before every respawn, so the
+  protection cannot be undone. A program folder that does not exist when the session starts is
+  protected by Seatbelt only (bubblewrap cannot mount a missing folder without creating it). Every entry on the way belongs to the
   daemon's user or root, and no folder on the way is world writable unless it is sticky (and the
   next entry belongs to the user or root); group bits are not checked (an agent without run-as
   already has the user's uid, a run-as agent has no supplementary groups). Relative PATH entries
