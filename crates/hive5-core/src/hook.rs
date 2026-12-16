@@ -189,6 +189,7 @@ impl IfEmpty for String {
 }
 
 fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::Result<T> {
+    use std::io::Seek;
     let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
     #[cfg(unix)]
     let mut file = nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusive).map_err(|(_, e)| anyhow::anyhow!("state lock: {e}"))?;
@@ -199,7 +200,6 @@ fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::R
     let mut state: GuardState = if raw.trim().is_empty() { GuardState::default() } else { serde_json::from_str(&raw).unwrap_or_default() };
     let out = f(&mut state);
     let bytes = serde_json::to_vec(&state)?;
-    use std::io::Seek;
     file.seek(std::io::SeekFrom::Start(0))?;
     file.set_len(0)?;
     file.write_all(&bytes)?;

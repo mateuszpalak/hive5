@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 
 use crate::error::ErrorReason;
 use crate::herdr::{HerdrStatus, ImportSnapshot};
+use crate::rpc::framing::jsonrpc_envelope;
 pub use crate::session::DetachReason;
 use crate::types::{
     AgentEvent, CoreAgentInfo, CoreApproval, CoreEvent, CoreIsolationApplied, CoreRunnerInfo, CoreScreen, CoreScreenCursor, CoreSession, CoreTerminalInfo,
@@ -504,7 +505,7 @@ pub struct ErrorFrame {
     pub error: ErrorObject,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NotificationFrame {
     pub jsonrpc: JsonRpcVersion,
     #[serde(flatten)]
@@ -512,7 +513,7 @@ pub struct NotificationFrame {
 }
 
 /// Everything the daemon writes on a connection (one per NDJSON line).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ServerFrame {
     Notification(NotificationFrame),
@@ -778,11 +779,11 @@ fn sample_event(seq: u64, session: Option<&str>, body: EventBody) -> Value {
 }
 
 fn result_frame(id: i64, result: Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "result": result})
+    jsonrpc_envelope([("id", Value::from(id)), ("result", result)])
 }
 
 fn notification(method: &str, params: Value) -> Value {
-    json!({"jsonrpc": "2.0", "method": method, "params": params})
+    jsonrpc_envelope([("method", Value::from(method)), ("params", params)])
 }
 
 #[allow(clippy::too_many_lines)]
@@ -955,8 +956,8 @@ pub fn sample_frames() -> Vec<Value> {
         ),
         ("herdr.input", to(&OkResult { ok: true })),
     ];
-    for (i, (method, result)) in results.into_iter().enumerate() {
-        out.push(json!({"name": format!("result {method}"), "method": method, "frame": result_frame(i as i64 + 2, result)}));
+    for ((method, result), id) in results.into_iter().zip(2_i64..) {
+        out.push(json!({"name": format!("result {method}"), "method": method, "frame": result_frame(id, result)}));
     }
     out.push(json!({"name": "result with a string id", "method": "session.detach", "frame": {"jsonrpc": "2.0", "id": "x-1", "result": {"ok": true}}}));
     let errors = [
@@ -964,8 +965,8 @@ pub fn sample_frames() -> Vec<Value> {
         crate::error::RpcError::unauthorized(ErrorReason::ProtocolMismatch, "Unsupported protocol version 9").with("supported", json!([PROTOCOL_VERSION])),
         crate::error::RpcError::session_not_found("s_x"),
     ];
-    for (i, e) in errors.iter().enumerate() {
-        out.push(json!({"name": format!("error {}", e.reason.as_str()), "frame": {"jsonrpc": "2.0", "id": i as i64 + 100, "error": e.to_json()}}));
+    for (e, id) in errors.iter().zip(100_i64..) {
+        out.push(json!({"name": format!("error {}", e.reason.as_str()), "frame": {"jsonrpc": "2.0", "id": id, "error": e.to_json()}}));
     }
     out.push(json!({"name": "error without id", "frame": {"jsonrpc": "2.0", "id": null, "error": crate::error::RpcError::parse_error().to_json()}}));
     for e in events {
@@ -1028,10 +1029,10 @@ pub fn samples_pretty() -> String {
 mod tests {
     use super::*;
 
-    fn check_committed(file: &str, current: String) {
+    fn check_committed(file: &str, current: &str) {
         let path = format!("{}/schema/{file}", env!("CARGO_MANIFEST_DIR"));
         if std::env::var("HIVE5_CORE_UPDATE_SCHEMA").is_ok() {
-            std::fs::write(&path, &current).unwrap();
+            std::fs::write(&path, current).unwrap();
         }
         let committed = std::fs::read_to_string(&path).unwrap_or_default();
         assert!(
@@ -1042,12 +1043,12 @@ mod tests {
 
     #[test]
     fn committed_json_schema_is_current() {
-        check_committed("hive5-core.schema.json", json_schema_pretty());
+        check_committed("hive5-core.schema.json", &json_schema_pretty());
     }
 
     #[test]
     fn committed_samples_are_current() {
-        check_committed("hive5-core.samples.json", samples_pretty());
+        check_committed("hive5-core.samples.json", &samples_pretty());
     }
 
     #[test]

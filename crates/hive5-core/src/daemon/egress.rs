@@ -16,7 +16,9 @@ impl Daemon {
         let (allow, uid, sandboxed, mcp_origins, bridge_port) = {
             let st = s.lock();
             let plan = &st.private.plan;
-            (plan.egress.clone(), plan.uid, plan.bwrap.is_some(), plan.mcp_origins.clone(), isolation::sandbox_proxy_port(plan))
+            let fields = (plan.egress.clone(), plan.uid, plan.bwrap.is_some(), plan.mcp_origins.clone(), isolation::sandbox_proxy_port(plan));
+            drop(st);
+            fields
         };
         let Some(allow) = allow else { return Ok(()) };
         let unavailable = |m: String| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot start the egress proxy: {m}"));
@@ -35,6 +37,7 @@ impl Daemon {
             }
             let turn = st.info.agent.as_ref().map_or(0, |a| a.turns);
             d.emit(&s, &mut st, "agent.event", json!({"turn": turn, "event": AgentEvent::Thinking { text: b.message() }}));
+            drop(st);
         });
         let tcp = !(sandboxed && cfg!(target_os = "linux"));
         let policy = crate::egress::ProxyPolicy::new(allow).with_mcp_origins(mcp_origins);
@@ -51,6 +54,7 @@ impl Daemon {
             }
             st.info.isolation.env_keys = st.private.env.keys().cloned().collect();
             s.persist_locked(&st);
+            drop(st);
         }
         self.egress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), proxy);
         Ok(())

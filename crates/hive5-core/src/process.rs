@@ -250,7 +250,7 @@ fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
             // SAFETY: dup2 onto the standard descriptors.
             unsafe {
                 libc::dup2(devnull.as_raw_fd(), 0);
-                let out = log.as_ref().map_or(devnull.as_raw_fd(), std::os::fd::AsRawFd::as_raw_fd);
+                let out = log.as_ref().map_or_else(|| devnull.as_raw_fd(), std::os::fd::AsRawFd::as_raw_fd);
                 libc::dup2(out, 1);
                 libc::dup2(out, 2);
             }

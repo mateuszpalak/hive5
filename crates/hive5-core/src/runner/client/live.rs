@@ -101,13 +101,13 @@ impl Runner {
             }
             "local.input" => {
                 let gone = json!({"t": "local.detached", "attachId": attach_id, "reason": "removed"});
-                let Some(local) = local else { return self.send(gone) };
+                let Some(local) = local else { return self.send(&gone) };
                 let data = v.get("data").and_then(Value::as_str).unwrap_or("");
                 if let Err(e) = hub.input(LIVE_OWNER, &local, data.as_bytes().to_vec()) {
                     if e.reason == crate::error::ErrorReason::AttachmentNotFound {
-                        return self.send(gone);
+                        return self.send(&gone);
                     }
-                    self.send(json!({"t": "local.input.rejected", "attachId": attach_id, "error": e.message, "reason": e.reason}));
+                    self.send(&json!({"t": "local.input.rejected", "attachId": attach_id, "error": e.message, "reason": e.reason}));
                 }
             }
             "local.resize" => {

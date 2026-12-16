@@ -70,7 +70,7 @@ pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>
     vec![env.get("SHELL").filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| "/bin/sh".into())]
 }
 
-pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
+pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     let (argv, env, cwd, cols, rows, scrollback, plan) = {
         let st = s.lock();
         let ti = st.info.terminal.clone().ok_or_else(|| RpcError::internal("missing terminal data"))?;
@@ -212,7 +212,7 @@ async fn pump(
                 }
             }
             t.flush();
-            t.on_exit(&d, status.0, status.1);
+            t.on_exit(&d, status.0, status.1.as_deref());
             return;
         }
     }
@@ -246,6 +246,7 @@ impl Terminal {
                 conn.notify("session.detached", json!({"attachmentId": aid, "sessionId": self.s.id, "reason": DetachReason::Slow}));
             }
         }
+        drop(vt);
     }
 
     fn mark_working(&self, d: &Daemon) {
@@ -253,6 +254,7 @@ impl Terminal {
         if st.info.status != SessionStatus::Working && st.info.lifecycle == Lifecycle::Running {
             d.set_status(&self.s, &mut st, SessionStatus::Working, None);
         }
+        drop(st);
     }
 
     fn housekeeping(&self, d: &Daemon, last_snapshot: &mut Instant) {
@@ -269,10 +271,11 @@ impl Terminal {
             if current != title {
                 let v = if title.is_empty() { None } else { Some(title) };
                 if let Some(ti) = st.info.terminal.as_mut() {
-                    ti.title = v.clone();
+                    ti.title.clone_from(&v);
                 }
                 d.emit(&self.s, &mut st, "terminal.title", json!({"title": v}));
             }
+            drop(st);
         }
         if dirty && last_snapshot.elapsed() >= SNAPSHOT_EVERY {
             *last_snapshot = Instant::now();
@@ -291,7 +294,7 @@ impl Terminal {
         }
     }
 
-    fn on_exit(&self, d: &Daemon, code: Option<i64>, signal: Option<String>) {
+    fn on_exit(&self, d: &Daemon, code: Option<i64>, signal: Option<&str>) {
         self.exited.store(true, Ordering::SeqCst);
         self.save_snapshot();
         let reason = self.kill_reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
@@ -306,10 +309,11 @@ impl Terminal {
                 st.info.ended_at = Some(now_iso());
                 d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": code, "signal": signal, "reason": reason}));
                 let ok = code == Some(0) && reason.is_none();
-                let why = reason.or_else(|| signal.clone()).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
+                let why = reason.or_else(|| signal.map(str::to_string)).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
                 d.set_status(&self.s, &mut st, if ok { SessionStatus::Done } else { SessionStatus::Error }, if ok { None } else { why });
             }
             self.s.persist_locked(&st);
+            drop(st);
         }
         self.s.detach_all(DetachReason::Exited);
         d.bus.close_session_file(&self.s.id);
@@ -334,8 +338,7 @@ impl Terminal {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        vt.parser.screen_mut().set_size(rows, cols);
+        self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).parser.screen_mut().set_size(rows, cols);
         Ok(())
     }
 
@@ -390,6 +393,7 @@ impl Terminal {
         let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let screen = self.build_screen(&mut vt, 0);
         register();
+        drop(vt);
         screen
     }
 }
@@ -403,7 +407,9 @@ fn signal_pty_group(pid: u32, sig: &str) {
             "HUP" => Signal::SIGHUP,
             _ => Signal::SIGTERM,
         };
-        let _ = killpg(nix::unistd::Pid::from_raw(pid as i32), s);
+        if let Ok(raw) = i32::try_from(pid) {
+            let _ = killpg(nix::unistd::Pid::from_raw(raw), s);
+        }
     }
     #[cfg(not(unix))]
     let _ = (pid, sig);

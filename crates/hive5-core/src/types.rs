@@ -431,7 +431,7 @@ pub struct TerminalSessionSpec {
     pub scrollback: Option<usize>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionStartParams {
     pub kind: String,

@@ -68,10 +68,9 @@ impl Host {
 fn physical_memory() -> u64 {
     // SAFETY: sysconf has no preconditions.
     let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
-    if pages > 0 && size > 0 {
-        (pages as u64).saturating_mul(size as u64)
-    } else {
-        0
+    match (u64::try_from(pages), u64::try_from(size)) {
+        (Ok(pages), Ok(size)) if pages > 0 && size > 0 => pages.saturating_mul(size),
+        _ => 0,
     }
 }
 
@@ -264,7 +263,7 @@ impl Cgroups {
             return;
         }
         match &self.backend {
-            Backend::Unavailable => {}
+            Backend::Unavailable | Backend::SystemdScope { systemctl: None, .. } => {}
             Backend::Delegated { base } => {
                 let dir = session_cgroup(base, session_id);
                 if !dir.exists() {
@@ -287,7 +286,6 @@ impl Cgroups {
                     });
                 }
             }
-            Backend::SystemdScope { systemctl: None, .. } => {}
         }
     }
 
@@ -518,7 +516,7 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     let out = run_with_timeout(cmd, Duration::from_secs(5)).ok_or("systemd-run --user --scope does not work here")?;
     let rel = parse_proc_cgroup(&out).ok_or("systemd-run --user --scope does not report a cgroup")?;
     let parent = Path::new(CGROUP_ROOT).join(rel.trim_start_matches('/'));
-    let parent = parent.parent().unwrap_or(Path::new(CGROUP_ROOT));
+    let parent = parent.parent().unwrap_or_else(|| Path::new(CGROUP_ROOT));
     let controllers = usable(&std::fs::read_to_string(parent.join("cgroup.controllers")).unwrap_or_default());
     if controllers.is_empty() {
         return Err("the user manager does not delegate the cpu, memory or pids controller".into());

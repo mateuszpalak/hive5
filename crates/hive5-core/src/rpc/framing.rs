@@ -57,6 +57,15 @@ fn finish(mut line: Vec<u8>) -> Vec<u8> {
     line
 }
 
+pub fn jsonrpc_envelope<const N: usize>(fields: [(&str, serde_json::Value); N]) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    m.insert("jsonrpc".into(), serde_json::Value::from("2.0"));
+    for (k, v) in fields {
+        m.insert(k.to_string(), v);
+    }
+    serde_json::Value::Object(m)
+}
+
 #[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn encode_line(v: &serde_json::Value) -> String {
     let mut s = serde_json::to_string(v).expect("json values always serialize");

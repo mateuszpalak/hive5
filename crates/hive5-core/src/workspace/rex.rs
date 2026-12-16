@@ -242,9 +242,9 @@ pub fn map_sessions(blocks: &Value, windows: &Value, own_blocks: &HashSet<String
         if own_blocks.contains(&part) || !seen.insert(part.clone()) {
             continue;
         }
-        let window_id = text(&b, &["window_id"], 80).or(place.window_id.clone());
+        let window_id = text(&b, &["window_id"], 80).or_else(|| place.window_id.clone());
         let window = window_id.as_ref().and_then(|w| labels.get(w));
-        let window_label = text(&b, &["window_label"], 200).or(place.window_label.clone()).or_else(|| window.and_then(|w| w.0.clone()));
+        let window_label = text(&b, &["window_label"], 200).or_else(|| place.window_label.clone()).or_else(|| window.and_then(|w| w.0.clone()));
         if window_label.as_deref().and_then(exported_session).is_some() {
             continue;
         }
@@ -264,7 +264,7 @@ pub fn map_sessions(blocks: &Value, windows: &Value, own_blocks: &HashSet<String
             .or_else(|| label.as_deref().and_then(agent_name))
             .or_else(|| title.as_deref().and_then(agent_name));
         let Some(agent) = agent else { continue };
-        let session_id = text(&b, &["session_id"], 80).or(place.session_id.clone()).or_else(|| window.and_then(|w| w.1.clone()));
+        let session_id = text(&b, &["session_id"], 80).or_else(|| place.session_id.clone()).or_else(|| window.and_then(|w| w.1.clone()));
         let workspace = place.session_label.or(session_id).map(|s| crate::util::truncate_chars(&s, 64)).unwrap_or_default();
         out.push(LocalSession {
             id: local_id(&part),

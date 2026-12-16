@@ -244,7 +244,7 @@ impl<D: Driver> Actor<D> {
                 let _ = reply.send(());
             }
             Cmd::Kill { signal, reply } => {
-                self.kill(signal).await;
+                self.kill(signal);
                 if self.proc.is_some() {
                     self.waiters.push(reply);
                 } else {
@@ -305,7 +305,7 @@ impl<D: Driver> Actor<D> {
         }
     }
 
-    fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
+    fn enqueue(&self, q: QueuedSend, front: bool) -> RpcResult<()> {
         let mut st = self.s.lock();
         if st.private.queue.len() >= MAX_QUEUE {
             return Err(RpcError::limit(ErrorReason::QueueFull, "The message queue is full (max. 32)"));
@@ -315,11 +315,12 @@ impl<D: Driver> Actor<D> {
         } else {
             st.private.queue.push_back(q);
         }
-        let n = st.private.queue.len() as u32;
+        let n = u32::try_from(st.private.queue.len()).unwrap_or(u32::MAX);
         if let Some(a) = st.info.agent.as_mut() {
             a.queued = n;
         }
         self.s.persist_locked(&st);
+        drop(st);
         Ok(())
     }
 
@@ -337,6 +338,7 @@ impl<D: Driver> Actor<D> {
             self.d.emit(&self.s, &mut st, "agent.turn.started", json!({"turn": number, "input": text, "mode": mode}));
             self.d.set_status(&self.s, &mut st, SessionStatus::Working, None);
             self.s.persist_locked(&st);
+            drop(st);
         }
         self.turn = Some(Turn { number, interrupt_at: None, sigint_sent: false, state });
         let spawned = self.proc.is_none();
@@ -383,7 +385,7 @@ impl<D: Driver> Actor<D> {
         D::interrupt_process(self).await;
     }
 
-    async fn kill(&mut self, signal: &'static str) {
+    fn kill(&mut self, signal: &'static str) {
         if self.stopping == Stopping::Kill {
             return;
         }
@@ -433,8 +435,7 @@ impl<D: Driver> Actor<D> {
     }
 
     pub(super) fn stderr_tail(&self) -> String {
-        let ring = self.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let bytes: Vec<u8> = ring.iter().copied().collect();
+        let bytes: Vec<u8> = self.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().copied().collect();
         tail_utf8(&bytes, 2000)
     }
 
@@ -493,7 +494,7 @@ impl<D: Driver> Actor<D> {
         }
     }
 
-    pub(super) fn finish_turn(&mut self, status: &str, result: Option<String>, error: Option<String>) {
+    pub(super) fn finish_turn(&mut self, status: &str, result: Option<&str>, error: Option<String>) {
         let Some(t) = self.turn.take() else { return };
         let usage = D::turn_usage(self, &t);
         let next = {
@@ -502,10 +503,10 @@ impl<D: Driver> Actor<D> {
             let session_id = D::session_id(self, &st);
             if let Some(a) = st.info.agent.as_mut() {
                 a.turn_in_progress = false;
-                a.last_result = result.clone();
-                a.last_error = error.clone();
+                a.last_result = result.map(str::to_string);
+                a.last_error.clone_from(&error);
                 if usage.is_some() {
-                    a.usage = usage.clone();
+                    a.usage.clone_from(&usage);
                 }
             }
             st.private.current_input = None;
@@ -520,7 +521,7 @@ impl<D: Driver> Actor<D> {
             } else {
                 st.private.queue.pop_front()
             };
-            let n = st.private.queue.len() as u32;
+            let n = u32::try_from(st.private.queue.len()).unwrap_or(u32::MAX);
             if let Some(a) = st.info.agent.as_mut() {
                 a.queued = n;
             }
@@ -532,6 +533,7 @@ impl<D: Driver> Actor<D> {
                 }
             }
             self.s.persist_locked(&st);
+            drop(st);
             next
         };
         D::after_finish(self);
@@ -586,6 +588,7 @@ impl<D: Driver> Actor<D> {
                 self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Running);
             }
             self.s.persist_locked(&st);
+            drop(st);
         }
         D::after_spawn(self);
         Ok(())
@@ -617,9 +620,8 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
                         return;
                     }
                 }
-                Ok(None) => return,
+                Ok(None) | Err(FrameError::Io(_)) => return,
                 Err(FrameError::TooLong(_)) => tracing::warn!("{name} stdout line too long, skipped"),
-                Err(FrameError::Io(_)) => return,
             }
         }
     })
@@ -643,6 +645,7 @@ fn spawn_stderr_reader(stderr: Option<ChildStderr>, err_path: PathBuf, ring: Arc
                     while r.len() > STDERR_RING {
                         r.pop_front();
                     }
+                    drop(r);
                 }
             }
         }

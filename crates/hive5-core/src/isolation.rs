@@ -210,6 +210,7 @@ impl Caps {
         }
         let mut cache = self.bwrap_as.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let ok = *cache.entry(uid).or_insert_with(|| bwrap_works(&bin, Some(uid)));
+        drop(cache);
         ok.then_some(bin)
     }
 }
@@ -784,24 +785,29 @@ pub fn apply_pre_exec(cmd: &mut tokio::process::Command, plan: &Plan) {
     }
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+type RlimitResource = libc::__rlimit_resource_t;
+#[cfg(all(unix, not(all(target_os = "linux", target_env = "gnu"))))]
+type RlimitResource = libc::c_int;
+
 #[cfg(unix)]
 fn set_limits(l: &IsolationLimits) -> std::io::Result<()> {
-    fn set(res: libc::c_int, v: u64) -> std::io::Result<()> {
+    fn set(res: RlimitResource, v: u64) -> std::io::Result<()> {
         let lim = libc::rlimit { rlim_cur: v as libc::rlim_t, rlim_max: v as libc::rlim_t };
         // SAFETY: plain syscall with a valid pointer.
-        if unsafe { libc::setrlimit(res as _, &lim) } != 0 {
+        if unsafe { libc::setrlimit(res, &lim) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
         Ok(())
     }
     if let Some(mb) = l.memory_mb {
-        set(libc::RLIMIT_AS as libc::c_int, mb.saturating_mul(1024 * 1024))?;
+        set(libc::RLIMIT_AS, mb.saturating_mul(1024 * 1024))?;
     }
     if let Some(n) = l.max_processes {
-        set(libc::RLIMIT_NPROC as libc::c_int, n)?;
+        set(libc::RLIMIT_NPROC, n)?;
     }
     if let Some(n) = l.open_files {
-        set(libc::RLIMIT_NOFILE as libc::c_int, n)?;
+        set(libc::RLIMIT_NOFILE, n)?;
     }
     Ok(())
 }
@@ -915,6 +921,7 @@ impl UidAllocator {
             .ok_or_else(|| RpcError::limit(ErrorReason::UidRangeExhausted, "The user id pool is exhausted"))?;
         s.keys.insert(key.to_string(), uid);
         store::write_json_atomic(&self.path, &*s, 0o600).map_err(|e| RpcError::internal(e.to_string()))?;
+        drop(s);
         Ok(uid)
     }
 }

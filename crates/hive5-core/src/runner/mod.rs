@@ -150,15 +150,20 @@ fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
     cfg.projects.values().chain(cfg.repos.values()).map(PathBuf::from).collect()
 }
 
+fn stop_runner(d: &Daemon) {
+    let old = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    if let Some(old) = old {
+        old.stop();
+    }
+}
+
 pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
     let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
     let url = ws_url(&server)?;
-    if let Some(old) = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
-        old.stop();
-    }
+    stop_runner(d);
     let info = CoreRunnerInfo {
         state: "connecting".into(),
         server: Some(server.clone()),
@@ -222,7 +227,7 @@ fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Optio
     Ok(())
 }
 
-pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
+pub fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
     ws_url(&p.server)?;
     if p.device_token.trim().is_empty() || p.device_token.len() > 200 {
         return Err(RpcError::invalid_params("Invalid device token"));
@@ -248,17 +253,13 @@ pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRun
     if enable {
         start(d)
     } else {
-        if let Some(old) = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
-            old.stop();
-        }
+        stop_runner(d);
         Ok(d.runner_info())
     }
 }
 
-pub async fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
-    if let Some(old) = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
-        old.stop();
-    }
+pub fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
+    stop_runner(d);
     let mut cfg = RunnerConfig::load(&d.paths);
     cfg.enabled = false;
     if forget {

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::error::RpcError;
-use crate::rpc::framing::encode_line;
+use crate::rpc::framing::{encode_line, jsonrpc_envelope};
 
 pub const OUTBOUND_CAP: usize = 16 * 1024 * 1024;
 
@@ -81,7 +81,7 @@ impl ConnHandle {
     }
 
     pub fn respond(&self, id: &Value, result: Value) {
-        self.send_json(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
+        self.send_json(&jsonrpc_envelope([("id", id.clone()), ("result", result)]));
     }
 
     pub fn respond_error(&self, id: &Value, err: &RpcError) {
@@ -89,7 +89,7 @@ impl ConnHandle {
     }
 
     pub fn notification_line(method: &str, params: Value) -> String {
-        encode_line(&json!({"jsonrpc": "2.0", "method": method, "params": params}))
+        encode_line(&jsonrpc_envelope([("method", Value::from(method)), ("params", params)]))
     }
 
     pub fn notify(&self, method: &str, params: Value) -> bool {

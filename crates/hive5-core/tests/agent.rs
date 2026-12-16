@@ -334,7 +334,7 @@ async fn daemon_restart_recovers_turns() {
     assert_eq!(st["data"]["reason"], "Interrupted by a hive5-core restart");
 
     let rec_turns = of(&rec, &["agent.turn.started", "agent.turn.finished"]);
-    let summary: Vec<(&Value, &Value)> = rec_turns.iter().map(|e| (&e["type"], e["data"].get("status").unwrap_or(&e["data"]["mode"]))).collect();
+    let summary: Vec<(&Value, &Value)> = rec_turns.iter().map(|e| (&e["type"], e["data"].get("status").unwrap_or_else(|| &e["data"]["mode"]))).collect();
     assert_eq!(rec_turns.len(), 3, "rec: interrupted, recovery start, recovery finish: {summary:?}");
     assert!(rec_turns.iter().all(|e| e["seq"].as_u64().unwrap() > head));
     assert_eq!(rec_turns[0]["type"], "agent.turn.finished");

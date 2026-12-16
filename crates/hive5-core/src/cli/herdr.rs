@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use serde_json::{json, Value};
 
 use hive5_core::client::{Client, ClientError};
@@ -14,7 +16,7 @@ fn herdr_status_text(h: &Value) -> String {
     } else if probes.is_empty() {
         out.push_str("herdr: not found\n");
         for p in h["searched"].as_array().into_iter().flatten() {
-            out.push_str(&format!("  looked in: {}\n", p.as_str().unwrap_or("")));
+            let _ = writeln!(out, "  looked in: {}", p.as_str().unwrap_or(""));
         }
     }
     for p in probes {
@@ -24,11 +26,11 @@ fn herdr_status_text(h: &Value) -> String {
         };
         let state = if p["ok"] == true { "responds".to_string() } else { format!("does not respond: {}", p["error"].as_str().unwrap_or("?")) };
         let target = if h["exportTarget"] == p["name"] { " · Hive5 sessions go here" } else { "" };
-        out.push_str(&format!("herdr: {what}, {state}{target}\n  socket: {}\n", p["socket"].as_str().unwrap_or("")));
+        let _ = writeln!(out, "herdr: {what}, {state}{target}\n  socket: {}", p["socket"].as_str().unwrap_or(""));
     }
-    out.push_str(&format!("In herdr: {} · from herdr: {}\n", h["exported"].as_u64().unwrap_or(0), h["imported"].as_u64().unwrap_or(0)));
+    let _ = writeln!(out, "In herdr: {} · from herdr: {}", h["exported"].as_u64().unwrap_or(0), h["imported"].as_u64().unwrap_or(0));
     if let Some(e) = h["lastError"].as_str() {
-        out.push_str(&format!("Last error: {e}\n"));
+        let _ = writeln!(out, "Last error: {e}");
     }
     out
 }

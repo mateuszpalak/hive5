@@ -150,6 +150,7 @@ impl Bus {
                 conn.notify("events.overflow", json!({"subscriptionId": id, "lastSeq": last}));
             }
         }
+        drop(g);
         event
     }
 
@@ -173,6 +174,7 @@ impl Bus {
         let mut live = filter;
         live.from_seq = None;
         g.subs.insert(subscription_id.clone(), Sub { filter: live, target: Target::Conn(conn.clone()), last_sent: last.max(head) });
+        drop(g);
         Ok(SubscribeOutcome { subscription_id, head_seq: head, replayed: replay.len() })
     }
 
@@ -191,6 +193,7 @@ impl Bus {
         live.from_seq = None;
         let head = g.journal.head_seq();
         g.subs.insert(id.clone(), Sub { filter: live, target: Target::Internal(tx), last_sent: head });
+        drop(g);
         Ok((id, rx))
     }
 
@@ -212,7 +215,8 @@ impl Bus {
     }
 
     pub fn sync(&self) {
-        if let Err(e) = self.lock().journal.sync() {
+        let synced = self.lock().journal.sync();
+        if let Err(e) = synced {
             tracing::warn!(error = %e, "journal sync failed");
         }
     }

@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
@@ -57,7 +58,7 @@ fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> Rpc
         return Err(RpcError::cwd_forbidden(format!("Attachment {path} is outside the allowed directories")));
     }
     let meta = std::fs::metadata(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))?;
-    if !meta.is_file() || meta.len() as usize > MAX_ATTACHMENT {
+    if !meta.is_file() || !usize::try_from(meta.len()).is_ok_and(|n| n <= MAX_ATTACHMENT) {
         return Err(RpcError::invalid_params(format!("Attachment {} is not a file or is too large (max. 25 MiB)", a.name)));
     }
     std::fs::read(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))
@@ -89,7 +90,7 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
     if !files.is_empty() {
         full.push_str("\n\nAttachments:\n");
         for f in &files {
-            full.push_str(&format!("- {}\n", f.display()));
+            let _ = writeln!(full, "- {}", f.display());
         }
     }
     let mut blocks = vec![json!({"type": "text", "text": full})];
@@ -97,7 +98,7 @@ pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, tur
     Ok(blocks)
 }
 
-pub fn user_message_line(content: Vec<Value>, uuid: &str, claude_session_id: Option<&str>) -> String {
+pub fn user_message_line(content: &[Value], uuid: &str, claude_session_id: Option<&str>) -> String {
     let msg = json!({
         "type": "user",
         "message": {"role": "user", "content": content},
@@ -165,7 +166,7 @@ mod tests {
 
     #[test]
     fn lines() {
-        let l = user_message_line(vec![json!({"type":"text","text":"hi"})], "u1", None);
+        let l = user_message_line(&[json!({"type":"text","text":"hi"})], "u1", None);
         let v: Value = serde_json::from_str(l.trim()).unwrap();
         assert_eq!(v["uuid"], "u1");
         assert_eq!(v["message"]["content"][0]["text"], "hi");

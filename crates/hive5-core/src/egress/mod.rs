@@ -198,18 +198,16 @@ pub fn forbidden_address(ip: IpAddr) -> Option<&'static str> {
 fn forbidden_v4(ip: Ipv4Addr) -> Option<&'static str> {
     let [a, b, c, d] = ip.octets();
     Some(match (a, b, c, d) {
-        (169, 254, 169, 254) => "cloud metadata",
-        (100, 100, 100, 200) => "cloud metadata",
+        (169, 254, 169, 254) | (100, 100, 100, 200) => "cloud metadata",
         (0, ..) => "unspecified",
         (127, ..) => "loopback",
         (10, ..) | (172, 16..=31, ..) | (192, 168, ..) => "private",
         (169, 254, ..) => "link-local",
         (100, 64..=127, ..) => "carrier-grade NAT",
-        (192, 0, 0, _) | (192, 88, 99, _) => "reserved",
+        (192, 0, 0, _) | (192, 88, 99, _) | (240..=255, ..) => "reserved",
         (192, 0, 2, _) | (198, 51, 100, _) | (203, 0, 113, _) => "documentation",
         (198, 18..=19, ..) => "benchmarking",
         (224..=239, ..) => "multicast",
-        (240..=255, ..) => "reserved",
         _ => return None,
     })
 }
@@ -219,7 +217,10 @@ fn forbidden_v6(ip: Ipv6Addr) -> Option<&'static str> {
         return forbidden_v4(v4);
     }
     let s = ip.segments();
-    let embedded = |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+    let embedded = |hi: u16, lo: u16| {
+        let ([a, b], [c, d]) = (hi.to_be_bytes(), lo.to_be_bytes());
+        Ipv4Addr::new(a, b, c, d)
+    };
     if ip.is_unspecified() {
         return Some("unspecified");
     }
@@ -231,12 +232,9 @@ fn forbidden_v6(ip: Ipv6Addr) -> Option<&'static str> {
     }
     match s {
         [0, 0, 0, 0, 0, 0, hi, lo] => forbidden_v4(embedded(hi, lo)).or(Some("reserved")),
-        [0x0064, 0xff9b, 0, 0, 0, 0, hi, lo] => forbidden_v4(embedded(hi, lo)),
-        [0x0064, 0xff9b, 0x0001, ..] => Some("reserved"),
-        [0x2002, hi, lo, ..] => forbidden_v4(embedded(hi, lo)),
-        [0x2001, 0x0000, ..] => Some("reserved"),
+        [0x0064, 0xff9b, 0, 0, 0, 0, hi, lo] | [0x2002, hi, lo, ..] => forbidden_v4(embedded(hi, lo)),
+        [0x0064, 0xff9b, 0x0001, ..] | [0x2001, 0x0000, ..] | [0x0100, 0, 0, 0, ..] => Some("reserved"),
         [0x2001, 0x0db8, ..] => Some("documentation"),
-        [0x0100, 0, 0, 0, ..] => Some("reserved"),
         [x, ..] if x & 0xfe00 == 0xfc00 => Some("private"),
         [x, ..] if x & 0xffc0 == 0xfe80 => Some("link-local"),
         [x, ..] if x & 0xffc0 == 0xfec0 => Some("private"),

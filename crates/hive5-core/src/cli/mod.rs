@@ -23,7 +23,7 @@ pub fn main() -> ExitCode {
     }
     let Some(cmd) = root.cmd else {
         eprintln!("hive5-core: give a command (hive5-core --help)");
-        return ExitCode::from(exit::USAGE as u8);
+        return exit_code(exit::USAGE);
     };
     let code = match cmd {
         Cmd::Daemon(o) => daemon(&root.loc, o),
@@ -57,13 +57,17 @@ pub fn main() -> ExitCode {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });
             exit::OK
         }
-        Cmd::Pair { server, name, token_file, projects, repos } => pair(&root.loc, server, name, token_file, Mappings { projects, repos }),
+        Cmd::Pair { server, name, token_file, projects, repos } => pair(&root.loc, &server, name, token_file, Mappings { projects, repos }),
         other => {
             let paths = root.loc.paths();
             block_on(client_command(paths, other))
         }
     };
-    ExitCode::from(code as u8)
+    exit_code(code)
+}
+
+fn exit_code(code: i32) -> ExitCode {
+    ExitCode::from(u8::try_from(code & 0xff).unwrap_or(u8::MAX))
 }
 
 fn block_on<F: std::future::Future<Output = i32>>(f: F) -> i32 {
