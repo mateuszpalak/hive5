@@ -27,6 +27,7 @@ const STDERR_RING: usize = 64 * 1024;
 const LOG_MAX: u64 = 20 * 1024 * 1024;
 const MAX_STDOUT_LINE: usize = 64 * 1024 * 1024;
 const KILL_GRACE: Duration = Duration::from_secs(5);
+const STDOUT_QUEUE: usize = 256;
 
 pub(super) enum ProcMsg {
     Line(u64, String),
@@ -36,7 +37,7 @@ pub(super) enum ProcMsg {
 
 pub(super) struct Proc {
     pub(super) pid: u32,
-    stdin: Option<ChildStdin>,
+    stdin: Option<mpsc::UnboundedSender<String>>,
 }
 
 pub(super) struct Turn<T> {
@@ -96,6 +97,8 @@ pub(super) struct Actor<D: Driver> {
     rx: mpsc::UnboundedReceiver<Cmd>,
     pub(super) proc_tx: mpsc::UnboundedSender<ProcMsg>,
     proc_rx: mpsc::UnboundedReceiver<ProcMsg>,
+    stdout_tx: mpsc::Sender<ProcMsg>,
+    stdout_rx: mpsc::Receiver<ProcMsg>,
     pub(super) proc: Option<Proc>,
     pub(super) gen: u64,
     pub(super) turn: Option<Turn<D::TurnState>>,
@@ -119,12 +122,15 @@ impl<D: Driver> Actor<D> {
     pub(super) fn new(d: Arc<Daemon>, s: Arc<Session>, drv: D) -> (Self, AgentHandle) {
         let (tx, rx) = mpsc::unbounded_channel();
         let (proc_tx, proc_rx) = mpsc::unbounded_channel();
+        let (stdout_tx, stdout_rx) = mpsc::channel(STDOUT_QUEUE);
         let actor = Self {
             d,
             s,
             rx,
             proc_tx,
             proc_rx,
+            stdout_tx,
+            stdout_rx,
             proc: None,
             gen: 0,
             turn: None,
@@ -154,6 +160,7 @@ impl<D: Driver> Actor<D> {
                     None => break,
                 },
                 Some(msg) = self.proc_rx.recv() => self.on_proc(msg).await,
+                Some(msg) = self.stdout_rx.recv() => self.on_proc(msg).await,
                 () = sleep_until_opt(deadline) => self.on_deadline(),
             }
             if matches!(self.stopping, Stopping::Kill | Stopping::Shutdown) && self.proc.is_none() {
@@ -353,18 +360,18 @@ impl<D: Driver> Actor<D> {
         Ok(number)
     }
 
-    pub(super) async fn write_line(&mut self, line: &str) {
+    pub(super) fn write_line(&mut self, line: &str) {
         let Some(p) = self.proc.as_mut() else { return };
-        let Some(stdin) = p.stdin.as_mut() else { return };
-        if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+        let Some(stdin) = p.stdin.as_ref() else { return };
+        if stdin.send(line.to_string()).is_err() {
             tracing::warn!(session = %self.s.id, "writing to {} stdin failed", D::NAME);
         }
     }
 
-    pub(super) async fn write_json(&mut self, msg: &Value) {
+    pub(super) fn write_json(&mut self, msg: &Value) {
         let mut line = msg.to_string();
         line.push('\n');
-        self.write_line(&line).await;
+        self.write_line(&line);
     }
 
     async fn interrupt(&mut self) {
@@ -430,7 +437,7 @@ impl<D: Driver> Actor<D> {
         match msg {
             ProcMsg::Line(gen, line) if gen == self.gen => D::on_line(self, &line).await,
             ProcMsg::Exit(gen, code, signal) if gen == self.gen => self.on_exit(code, signal).await,
-            ProcMsg::Write(gen, msg) if gen == self.gen => self.write_json(&msg).await,
+            ProcMsg::Write(gen, msg) if gen == self.gen => self.write_json(&msg),
             _ => {}
         }
     }
@@ -572,11 +579,11 @@ impl<D: Driver> Actor<D> {
         self.gen += 1;
         let gen = self.gen;
         let pid = child.id().unwrap_or(0);
-        let stdin = child.stdin.take();
+        let stdin = child.stdin.take().map(|w| spawn_stdin_writer(w, self.s.id.clone(), D::NAME));
         let log_path = dir.join(format!("{}.ndjson", D::NAME));
-        let reader = spawn_stdout_reader(child.stdout.take(), log_path, self.proc_tx.clone(), gen, D::NAME);
+        let reader = spawn_stdout_reader(child.stdout.take(), log_path, self.stdout_tx.clone(), gen, D::NAME);
         let err_task = spawn_stderr_reader(child.stderr.take(), dir.join("stderr.log"), self.stderr.clone());
-        spawn_exit_watch(child, reader, err_task, self.proc_tx.clone(), gen);
+        spawn_exit_watch(child, reader, err_task, self.stdout_tx.clone(), gen);
         self.proc = Some(Proc { pid, stdin });
         {
             let mut st = self.s.lock();
@@ -592,7 +599,20 @@ impl<D: Driver> Actor<D> {
     }
 }
 
-fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc::UnboundedSender<ProcMsg>, gen: u64, name: &'static str) -> JoinHandle<()> {
+fn spawn_stdin_writer(mut stdin: ChildStdin, session: String, name: &'static str) -> mpsc::UnboundedSender<String> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        while let Some(line) = rx.recv().await {
+            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+                tracing::warn!(session = %session, "writing to {name} stdin failed");
+                return;
+            }
+        }
+    });
+    tx
+}
+
+fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc::Sender<ProcMsg>, gen: u64, name: &'static str) -> JoinHandle<()> {
     tokio::spawn(async move {
         let Some(out) = stdout else { return };
         let mut lines = LineReader::new(BufReader::new(out), MAX_STDOUT_LINE);
@@ -613,7 +633,7 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
                             }
                         }
                     }
-                    if tx.send(ProcMsg::Line(gen, text)).is_err() {
+                    if tx.send(ProcMsg::Line(gen, text)).await.is_err() {
                         return;
                     }
                 }
@@ -649,7 +669,7 @@ fn spawn_stderr_reader(stderr: Option<ChildStderr>, err_path: PathBuf, ring: Arc
     })
 }
 
-fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHandle<()>, tx: mpsc::UnboundedSender<ProcMsg>, gen: u64) {
+fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHandle<()>, tx: mpsc::Sender<ProcMsg>, gen: u64) {
     tokio::spawn(async move {
         let _ = reader.await;
         let status = child.wait().await;
@@ -668,6 +688,6 @@ fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHand
             }
             Err(_) => (None, None),
         };
-        let _ = tx.send(ProcMsg::Exit(gen, code, signal));
+        let _ = tx.send(ProcMsg::Exit(gen, code, signal)).await;
     });
 }

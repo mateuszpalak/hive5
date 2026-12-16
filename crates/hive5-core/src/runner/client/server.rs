@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::{Job, Runner};
@@ -65,8 +64,10 @@ impl Runner {
                 let forget = if let Some(r) = self.runs.runs.get_mut(&run_id) {
                     if seq > r.acked {
                         r.acked = seq;
-                        let _ = self.outbox.ack(&run_id, seq);
-                        self.dirty = true;
+                        if let Err(e) = self.outbox.ack(&run_id, seq) {
+                            tracing::debug!(error = %e, run = %run_id, "outbox compaction failed");
+                        }
+                        self.acks_dirty = true;
                     }
                     r.finished && r.done_seq.is_some_and(|d| r.acked >= d)
                 } else {
@@ -75,6 +76,7 @@ impl Runner {
                 if forget {
                     self.runs.runs.remove(&run_id);
                     self.outbox.remove(&run_id);
+                    self.dirty = true;
                     self.update_active();
                 }
             }
@@ -85,8 +87,10 @@ impl Runner {
                     if let Some(r) = self.runs.runs.get_mut(&run_id) {
                         if last > r.acked {
                             r.acked = last;
-                            let _ = self.outbox.ack(&run_id, last);
-                            self.dirty = true;
+                            if let Err(e) = self.outbox.ack(&run_id, last) {
+                                tracing::debug!(error = %e, run = %run_id, "outbox compaction failed");
+                            }
+                            self.acks_dirty = true;
                         }
                     }
                     for m in self.outbox.entries_after(&run_id, last) {
@@ -259,7 +263,7 @@ impl Runner {
             return;
         }
         let Some(tx) = self.ws_tx.clone() else { return };
-        let send = |tx: &mpsc::UnboundedSender<Message>, msg: Value| {
+        let send = |tx: &super::ws_queue::WsTx, msg: Value| {
             let _ = tx.send(Message::Text(msg.to_string().into()));
         };
         match t {

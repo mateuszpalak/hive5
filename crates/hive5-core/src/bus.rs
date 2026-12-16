@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::error::{RpcError, RpcResult};
-use crate::journal::{Journal, JournalOptions};
+use crate::journal::{Journal, JournalOptions, SyncJob};
 use crate::rpc::conn::{ConnHandle, OUTBOUND_CAP};
 use crate::store;
 use crate::types::{CoreEvent, EventFilter, Labels};
@@ -34,6 +34,7 @@ struct Inner {
 
 pub struct Bus {
     inner: Mutex<Inner>,
+    synced_seq: Mutex<u64>,
     sessions_dir: PathBuf,
     cap: usize,
 }
@@ -47,7 +48,13 @@ pub struct SubscribeOutcome {
 impl Bus {
     pub fn open(journal_dir: &std::path::Path, sessions_dir: PathBuf, opts: JournalOptions) -> std::io::Result<Self> {
         let journal = Journal::open(journal_dir, opts)?;
-        Ok(Self { inner: Mutex::new(Inner { journal, subs: HashMap::new(), labels: HashMap::new(), files: HashMap::new() }), sessions_dir, cap: OUTBOUND_CAP })
+        let synced = journal.head_seq();
+        Ok(Self {
+            inner: Mutex::new(Inner { journal, subs: HashMap::new(), labels: HashMap::new(), files: HashMap::new() }),
+            synced_seq: Mutex::new(synced),
+            sessions_dir,
+            cap: OUTBOUND_CAP,
+        })
     }
 
     #[cfg(test)]
@@ -150,7 +157,11 @@ impl Bus {
                 conn.notify("events.overflow", json!({"subscriptionId": id, "lastSeq": last}));
             }
         }
+        let job = inner.journal.sync_due().then(|| inner.journal.take_sync());
         drop(g);
+        if let Some(job) = job {
+            self.run_sync(job);
+        }
         event
     }
 
@@ -215,8 +226,13 @@ impl Bus {
     }
 
     pub fn sync(&self) {
-        let synced = self.lock().journal.sync();
-        if let Err(e) = synced {
+        let job = self.lock().journal.take_sync();
+        self.run_sync(job);
+    }
+
+    fn run_sync(&self, job: SyncJob) {
+        let mut written = self.synced_seq.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Err(e) = job.run(&mut written) {
             tracing::warn!(error = %e, "journal sync failed");
         }
     }

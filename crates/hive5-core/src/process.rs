@@ -375,8 +375,18 @@ fn spawn_maintenance(d: Arc<Daemon>) {
         let mut stop = d.shutdown_signal();
         loop {
             tokio::select! {
-                _ = sync.tick() => d.bus.sync(),
-                _ = hourly.tick() => d.retention(),
+                _ = sync.tick() => {
+                    let d = d.clone();
+                    if let Err(e) = tokio::task::spawn_blocking(move || d.bus.sync()).await {
+                        tracing::warn!(error = %e, "journal sync task failed");
+                    }
+                }
+                _ = hourly.tick() => {
+                    let d = d.clone();
+                    if let Err(e) = tokio::task::spawn_blocking(move || d.retention()).await {
+                        tracing::warn!(error = %e, "retention task failed");
+                    }
+                }
                 _ = stop.changed() => if *stop.borrow() { break },
             }
         }

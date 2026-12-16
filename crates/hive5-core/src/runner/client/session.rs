@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
@@ -37,17 +37,9 @@ impl Runner {
         start_rx: &mut mpsc::UnboundedReceiver<StartDone>,
         stop: &mut watch::Receiver<bool>,
     ) -> Outcome {
-        let (mut sink, mut stream) = ws.split();
-        let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
-        let writer = tokio::spawn(async move {
-            while let Some(m) = rx.recv().await {
-                let close = matches!(m, Message::Close(_));
-                if sink.send(m).await.is_err() || close {
-                    break;
-                }
-            }
-            let _ = sink.close().await;
-        });
+        let (sink, mut stream) = ws.split();
+        let (tx, writer) = super::ws_queue::spawn_writer(sink, super::ws_queue::WS_QUEUE_CAP);
+        let overflow = tx.overflow();
         let hello = tokio::time::timeout(HELLO_TIMEOUT, async {
             while let Some(m) = stream.next().await {
                 match m {
@@ -131,6 +123,7 @@ impl Runner {
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
+                () = overflow.notified() => break Outcome::Reconnect(Some("The server does not take messages fast enough".into())),
                 _ = stop.changed() => {
                     if *stop.borrow() {
                         let _ = tx.send(Message::Close(None));

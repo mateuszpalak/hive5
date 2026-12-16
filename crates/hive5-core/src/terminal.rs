@@ -28,6 +28,9 @@ const FLUSH_BYTES: usize = 64 * 1024;
 const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 const QUIET_AFTER: Duration = Duration::from_secs(2);
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(5);
+const OUTPUT_QUEUE: usize = 64;
+const INPUT_QUEUE: usize = 64;
+const CTRL_C: &[u8] = b"\x03";
 
 #[derive(Default)]
 struct TitleCb {
@@ -53,12 +56,58 @@ struct Vt {
 pub struct Terminal {
     s: Arc<Session>,
     master: Mutex<Box<dyn MasterPty + Send>>,
-    writer: Mutex<Box<dyn Write + Send>>,
+    input: InputQueue,
     vt: Mutex<Vt>,
     exited: AtomicBool,
     exit_notify: Notify,
     pid: Option<u32>,
     kill_reason: Mutex<Option<String>>,
+}
+
+struct InputQueue {
+    tx: mpsc::Sender<Vec<u8>>,
+    interrupt: Arc<AtomicBool>,
+    failed: Arc<Mutex<Option<String>>>,
+}
+
+impl InputQueue {
+    fn spawn(mut writer: Box<dyn Write + Send>) -> RpcResult<Self> {
+        let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INPUT_QUEUE);
+        let interrupt = Arc::new(AtomicBool::new(false));
+        let failed = Arc::new(Mutex::new(None));
+        let (pending, error) = (interrupt.clone(), failed.clone());
+        std::thread::Builder::new()
+            .name("hive-pty-write".into())
+            .spawn(move || {
+                while let Some(data) = rx.blocking_recv() {
+                    let urgent: &[u8] = if pending.swap(false, Ordering::SeqCst) { CTRL_C } else { &[] };
+                    let written = writer.write_all(urgent).and_then(|()| writer.write_all(&data)).and_then(|()| writer.flush());
+                    if let Err(e) = written {
+                        *error.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e.to_string());
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+        Ok(Self { tx, interrupt, failed })
+    }
+
+    fn failure(&self) -> RpcError {
+        let reason = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_else(|| "the writer stopped".into());
+        RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {reason}"))
+    }
+
+    async fn write(&self, data: &[u8]) -> RpcResult<()> {
+        if self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some() {
+            return Err(self.failure());
+        }
+        self.tx.send(data.to_vec()).await.map_err(|_| self.failure())
+    }
+
+    fn interrupt(&self) {
+        self.interrupt.store(true, Ordering::SeqCst);
+        let _ = self.tx.try_send(Vec::new());
+    }
 }
 
 pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>) -> Vec<String> {
@@ -109,10 +158,11 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     }
     let mut reader = pair.master.try_clone_reader().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
     let writer = pair.master.take_writer().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
+    let input = InputQueue::spawn(writer)?;
     let t = Arc::new(Terminal {
         s: s.clone(),
         master: Mutex::new(pair.master),
-        writer: Mutex::new(writer),
+        input,
         vt: Mutex::new(Vt {
             parser: vt100::Parser::new_with_callbacks(rows, cols, scrollback, TitleCb::default()),
             pending: Vec::new(),
@@ -129,7 +179,7 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
         let mut st = s.lock();
         st.info.pid = pid;
     }
-    let (chunk_tx, chunk_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (chunk_tx, chunk_rx) = mpsc::channel::<Vec<u8>>(OUTPUT_QUEUE);
     std::thread::Builder::new()
         .name("hive-pty-read".into())
         .spawn(move || {
@@ -138,7 +188,7 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        if chunk_tx.send(buf[..n].to_vec()).is_err() {
+                        if chunk_tx.blocking_send(buf[..n].to_vec()).is_err() {
                             break;
                         }
                     }
@@ -165,12 +215,7 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     Ok(t)
 }
 
-async fn pump(
-    d: Arc<Daemon>,
-    t: Arc<Terminal>,
-    mut chunks: mpsc::UnboundedReceiver<Vec<u8>>,
-    exit_rx: tokio::sync::oneshot::Receiver<(Option<i64>, Option<String>)>,
-) {
+async fn pump(d: Arc<Daemon>, t: Arc<Terminal>, mut chunks: mpsc::Receiver<Vec<u8>>, exit_rx: tokio::sync::oneshot::Receiver<(Option<i64>, Option<String>)>) {
     let mut exit_rx = Some(exit_rx);
     let mut tick = tokio::time::interval(Duration::from_millis(250));
     let mut flush_at: Option<Instant> = None;
@@ -325,14 +370,17 @@ impl Terminal {
         self.exited.load(Ordering::SeqCst)
     }
 
-    pub fn write(&self, data: &[u8]) -> RpcResult<()> {
+    pub async fn write(&self, data: &[u8]) -> RpcResult<()> {
         if self.is_exited() {
             return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"));
         }
-        let mut w = self.writer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        w.write_all(data)
-            .and_then(|()| w.flush())
-            .map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {e}")))
+        self.input.write(data).await
+    }
+
+    pub fn interrupt(&self) {
+        if !self.is_exited() {
+            self.input.interrupt();
+        }
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> RpcResult<()> {

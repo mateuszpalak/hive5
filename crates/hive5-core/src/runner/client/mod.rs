@@ -5,6 +5,7 @@ mod jobs;
 mod live;
 mod server;
 mod session;
+mod ws_queue;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -27,6 +28,7 @@ use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
 use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, RunnerState, SystemPromptMode};
 
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
+const ACK_SAVE_EVERY: Duration = Duration::from_secs(2);
 
 pub struct Connection {
     pub url: String,
@@ -158,11 +160,13 @@ struct Runner {
     runs_path: PathBuf,
     outbox: Outbox,
     protocol: u32,
-    ws_tx: Option<mpsc::UnboundedSender<Message>>,
+    ws_tx: Option<ws_queue::WsTx>,
     pending_text: HashMap<String, (String, Instant)>,
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
+    acks_dirty: bool,
+    saved_at: Instant,
     local_sessions: bool,
     claude_sessions: bool,
     local_live: bool,
@@ -214,6 +218,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         starting: HashMap::new(),
         start_tx,
         dirty: false,
+        acks_dirty: false,
+        saved_at: Instant::now(),
         local_sessions: false,
         claude_sessions: false,
         local_live: false,
@@ -320,10 +326,12 @@ impl Runner {
         self.runs.daemon_id = Some(self.d.daemon_id.clone());
         self.runs.save(&self.runs_path);
         self.dirty = false;
+        self.acks_dirty = false;
+        self.saved_at = Instant::now();
     }
 
     fn save_if_dirty(&mut self) {
-        if self.dirty {
+        if self.dirty || (self.acks_dirty && self.saved_at.elapsed() >= ACK_SAVE_EVERY) {
             self.save();
         }
     }

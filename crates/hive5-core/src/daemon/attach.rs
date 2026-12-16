@@ -124,11 +124,11 @@ impl Daemon {
         Ok(())
     }
 
-    pub fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: &[u8]) -> RpcResult<()> {
+    pub async fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: &[u8]) -> RpcResult<()> {
         let s = self.get(id)?;
         Self::check_controller(&s, conn_id)?;
         let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
-        t.write(data)
+        t.write(data).await
     }
 
     pub fn terminal_resize(&self, conn_id: Option<&str>, id: &str, cols: u16, rows: u16) -> RpcResult<()> {

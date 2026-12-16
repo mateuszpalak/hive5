@@ -154,7 +154,7 @@ impl Driver for Codex {
 
     async fn send_turn(a: &mut Actor<Self>, spawned: bool) {
         if !spawned && a.drv.ready {
-            a.send_turn_start().await;
+            a.send_turn_start();
         }
     }
 
@@ -162,7 +162,7 @@ impl Driver for Codex {
         let input = a.user_input(&text, &attachments, turn)?;
         match (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
             (Some(thread), Some(turn_id)) if a.drv.ready => {
-                a.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other).await;
+                a.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other);
             }
             _ => {
                 if let Some(t) = a.turn.as_mut() {
@@ -175,12 +175,12 @@ impl Driver for Codex {
 
     async fn interrupt_process(a: &mut Actor<Self>) {
         if let (Some(thread), Some(turn)) = (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
-            a.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await;
+            a.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other);
         }
     }
 
     async fn on_line(a: &mut Actor<Self>, line: &str) {
-        a.codex_line(line).await;
+        a.codex_line(line);
     }
 
     fn on_process_gone(a: &mut Actor<Self>) {
@@ -227,7 +227,7 @@ impl Actor<Codex> {
         Ok(out)
     }
 
-    async fn send_turn_start(&mut self) {
+    fn send_turn_start(&mut self) {
         let Some(input) = self.turn.as_mut().and_then(|t| t.state.input.take()) else { return };
         let (cwd, mode, model) = {
             let st = self.s.lock();
@@ -239,17 +239,19 @@ impl Actor<Codex> {
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
-        self.request("turn/start", params, Pending::TurnStart).await;
+        self.request("turn/start", params, Pending::TurnStart);
     }
 
-    async fn request(&mut self, method: &str, params: Value, kind: Pending) {
+    fn request(&mut self, method: &str, params: Value, kind: Pending) {
         let id = self.drv.next_id;
         self.drv.next_id += 1;
         self.drv.pending.insert(id, kind);
-        self.write_json(&json!({"id": id, "method": method, "params": params})).await;
+        let msg: serde_json::Map<String, Value> =
+            [("id".to_string(), json!(id)), ("method".to_string(), Value::from(method)), ("params".to_string(), params)].into_iter().collect();
+        self.write_json(&Value::Object(msg));
     }
 
-    async fn codex_line(&mut self, line: &str) {
+    fn codex_line(&mut self, line: &str) {
         let Ok(msg) = serde_json::from_str::<Value>(line) else { return };
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
         let id = msg.get("id").cloned();
@@ -259,19 +261,19 @@ impl Actor<Codex> {
             (None, Some(id)) => {
                 let Some(kind) = id.as_u64().and_then(|i| self.drv.pending.remove(&i)) else { return };
                 match msg.get("error") {
-                    Some(err) => self.on_error_response(kind, err).await,
-                    None => self.on_response(kind, msg.get("result").cloned().unwrap_or(Value::Null)).await,
+                    Some(err) => self.on_error_response(kind, err),
+                    None => self.on_response(kind, msg.get("result").unwrap_or(&Value::Null)),
                 }
             }
             _ => {}
         }
     }
 
-    async fn on_response(&mut self, kind: Pending, result: Value) {
+    fn on_response(&mut self, kind: Pending, result: &Value) {
         match kind {
             Pending::Initialize => {
-                self.write_json(&json!({"method": "initialized"})).await;
-                self.start_thread().await;
+                self.write_json(&json!({"method": "initialized"}));
+                self.start_thread();
             }
             Pending::Thread => {
                 let id = result.pointer("/thread/id").and_then(Value::as_str).map(str::to_string);
@@ -290,7 +292,7 @@ impl Actor<Codex> {
                     self.s.persist_locked(&st);
                     drop(st);
                 }
-                self.send_turn_start().await;
+                self.send_turn_start();
             }
             Pending::TurnStart => {
                 if self.drv.mapper.turn_id.is_none() {
@@ -299,10 +301,10 @@ impl Actor<Codex> {
                 let steers = self.turn.as_mut().map(|t| std::mem::take(&mut t.state.steers)).unwrap_or_default();
                 if let (Some(thread), Some(turn)) = (self.drv.thread_id.clone(), self.drv.mapper.turn_id.clone()) {
                     for input in steers {
-                        self.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn}), Pending::Other).await;
+                        self.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn}), Pending::Other);
                     }
                     if self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some()) {
-                        self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other).await;
+                        self.request("turn/interrupt", json!({"threadId": thread, "turnId": turn}), Pending::Other);
                     }
                 }
             }
@@ -310,7 +312,7 @@ impl Actor<Codex> {
         }
     }
 
-    async fn start_thread(&mut self) {
+    fn start_thread(&mut self) {
         let (spec, cwd, mode, model) = {
             let st = self.s.lock();
             let a = st.info.agent.clone();
@@ -339,19 +341,19 @@ impl Actor<Codex> {
             params["threadId"] = json!(t);
             params["excludeTurns"] = json!(true);
             self.drv.resuming = true;
-            self.request("thread/resume", params, Pending::Thread).await;
+            self.request("thread/resume", params, Pending::Thread);
         } else {
             self.drv.resuming = false;
-            self.request("thread/start", params, Pending::Thread).await;
+            self.request("thread/start", params, Pending::Thread);
         }
     }
 
-    async fn on_error_response(&mut self, kind: Pending, err: &Value) {
+    fn on_error_response(&mut self, kind: Pending, err: &Value) {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
         if kind == Pending::Thread && self.drv.resuming {
             tracing::info!(session = %self.s.id, %message, "codex thread/resume failed, starting a new thread");
             self.drv.thread_id = None;
-            self.start_thread().await;
+            self.start_thread();
             return;
         }
         match kind {
