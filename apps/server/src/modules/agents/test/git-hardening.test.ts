@@ -1,20 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitEnv } from '../../../sdk.ts';
-import { GITHUB_CREDENTIAL_HELPER, UnsafeGitConfigError, unsafeRepoConfigKeys } from '../git-config-guard.ts';
-import { ReviewGit } from '../review-git.ts';
-import { defaultGit } from '../workspace.ts';
+import { ReviewGit, ReviewGitError } from '../review-git.ts';
+import { defaultGit, originUrlOf } from '../workspace.ts';
 
 const setupEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: setupEnv, stdio: 'pipe' }).toString().trim();
 
 let root: string;
-let repo: string;
 let marker: string;
+let server: string;
 
 async function markerScript(name: string): Promise<string> {
   const path = join(root, name);
@@ -23,17 +22,35 @@ async function markerScript(name: string): Promise<string> {
   return path;
 }
 
-beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'hive-git-harden-'));
-  marker = join(root, 'pwned');
-  const origin = join(root, 'origin.git');
-  sh(root, 'init', '-q', '--bare', origin);
-  repo = join(root, 'work');
+async function hook(gitDir: string, name: string): Promise<void> {
+  const target = await markerScript(`${name}.sh`);
+  await writeFile(join(gitDir, 'hooks', name), `#!/bin/sh\nexec ${JSON.stringify(target)}\n`);
+  await chmod(join(gitDir, 'hooks', name), 0o755);
+}
+
+async function cloneWorkspace(name = 'work'): Promise<string> {
+  const repo = join(root, name);
   sh(root, 'init', '-q', '-b', 'main', repo);
   await writeFile(join(repo, 'a.txt'), 'one\n');
   sh(repo, 'add', 'a.txt');
   sh(repo, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init');
-  sh(repo, 'remote', 'add', 'origin', origin);
+  return repo;
+}
+
+const reviewGit = (trustCommonDir: ((dir: string) => boolean) | null = null) => new ReviewGit(defaultGit, null, { root: join(root, 'mirrors'), trustCommonDir });
+
+async function acceptAndPush(git: ReviewGit, cwd: string): Promise<{ sha: string; branch: string }> {
+  const snap = await git.snapshot(cwd);
+  const committed = await git.commitToBranch(cwd, { tree: snap.tree, message: 'review' });
+  await git.pushTo(cwd, { branch: committed.branch, sha: committed.sha, target: { url: server } });
+  return committed;
+}
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'hive-git-harden-')));
+  marker = join(root, 'pwned');
+  server = join(root, 'server.git');
+  sh(root, 'init', '-q', '--bare', server);
 });
 
 afterEach(async () => {
@@ -41,57 +58,146 @@ afterEach(async () => {
 });
 
 describe('server-side git on agent workspaces', () => {
-  it('refuses a workspace whose config sets core.fsmonitor, and runs nothing from it', async () => {
-    sh(repo, 'config', 'core.fsmonitor', await markerScript('fsmonitor.sh'));
-    await writeFile(join(repo, 'a.txt'), 'two\n');
-    await expect(new ReviewGit(defaultGit).snapshot(repo)).rejects.toBeInstanceOf(UnsafeGitConfigError);
+  it('reviews, merges and pushes without running anything the agent planted', async () => {
+    const cwd = await cloneWorkspace();
+    const agentRemote = join(root, 'agent-remote.git');
+    sh(root, 'init', '-q', '--bare', agentRemote);
+    await hook(agentRemote, 'pre-receive');
+    sh(cwd, 'remote', 'add', 'origin', agentRemote);
+    for (const name of ['pre-push', 'pre-commit', 'post-checkout', 'reference-transaction', 'post-index-change']) await hook(join(cwd, '.git'), name);
+    sh(cwd, 'config', 'core.fsmonitor', await markerScript('fsmonitor.sh'));
+    sh(cwd, 'config', 'filter.evil.clean', await markerScript('clean.sh'));
+    sh(cwd, 'config', 'diff.evil.textconv', await markerScript('textconv.sh'));
+    await writeFile(join(cwd, '.gitattributes'), '* filter=evil diff=evil\n');
+    await writeFile(join(cwd, 'a.txt'), 'two\n');
+    const before = sh(cwd, 'rev-parse', 'HEAD');
+
+    const git = reviewGit();
+    const { sha, branch } = await acceptAndPush(git, cwd);
+    const diff = await git.diff(cwd, before, sha);
+
+    expect(branch).toBe('main');
+    expect(diff.files.map((f) => f.path).sort()).toEqual(['.gitattributes', 'a.txt']);
+    expect(sh(server, 'rev-parse', 'refs/heads/main')).toBe(sha);
+    expect(sh(cwd, 'rev-parse', 'refs/heads/main')).toBe(sha);
+    expect(() => sh(agentRemote, 'rev-parse', '--verify', 'refs/heads/main')).toThrow();
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('refuses a clean filter configured by the agent', async () => {
-    sh(repo, 'config', 'filter.evil.clean', await markerScript('clean.sh'));
-    await writeFile(join(repo, '.gitattributes'), '* filter=evil\n');
-    await writeFile(join(repo, 'b.txt'), 'new\n');
-    await expect(new ReviewGit(defaultGit).snapshot(repo)).rejects.toThrow(/filter\.evil\.clean/);
+  it('never reads the workspace config: a config over 16 MB with a clean filter does not stop or trigger the snapshot', async () => {
+    const cwd = await cloneWorkspace();
+    const config = await readFile(join(cwd, '.git', 'config'), 'utf8');
+    const clean = await markerScript('clean.sh');
+    await writeFile(join(cwd, '.git', 'config'), `${config}[filter "evil"]\n\tclean = ${clean}\n${'# padding padding padding padding\n'.repeat(560_000)}`);
+    await writeFile(join(cwd, '.gitattributes'), '* filter=evil\n');
+    await writeFile(join(cwd, 'b.txt'), 'new\n');
+    const snap = await reviewGit().snapshot(cwd);
+    expect(snap.tree).toMatch(/^[0-9a-f]{40}$/);
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('snapshots and pushes without running the workspace hooks', async () => {
-    const hook = await markerScript('hook.sh');
-    for (const name of ['pre-push', 'pre-commit', 'post-checkout', 'reference-transaction']) {
-      await writeFile(join(repo, '.git', 'hooks', name), `#!/bin/sh\nexec ${JSON.stringify(hook)}\n`);
-      await chmod(join(repo, '.git', 'hooks', name), 0o755);
+  it('a config toggled while snapshots run never takes effect', async () => {
+    const cwd = await cloneWorkspace();
+    const plain = await readFile(join(cwd, '.git', 'config'), 'utf8');
+    const evil = `${plain}[core]\n\tfsmonitor = ${await markerScript('fsmonitor.sh')}\n[filter "evil"]\n\tclean = ${await markerScript('clean.sh')}\n`;
+    await writeFile(join(cwd, '.gitattributes'), '* filter=evil\n');
+    let on = false;
+    const toggler = setInterval(() => {
+      on = !on;
+      void writeFile(join(cwd, '.git', 'config'), on ? evil : plain);
+    }, 1);
+    try {
+      const git = reviewGit();
+      for (let i = 0; i < 8; i++) {
+        await writeFile(join(cwd, `f${i}.txt`), `${i}\n`);
+        await git.snapshot(cwd);
+      }
+    } finally {
+      clearInterval(toggler);
     }
-    await writeFile(join(repo, '.gitattributes'), '* filter=undefined-driver\n');
-    await writeFile(join(repo, 'a.txt'), 'two\n');
-    const git = new ReviewGit(defaultGit);
-    const snap = await git.snapshot(repo);
-    const committed = await git.commitToBranch(repo, { tree: snap.tree, message: 'review' });
-    await git.push(repo, committed.branch);
-    expect(sh(join(root, 'origin.git'), 'rev-parse', 'refs/heads/main')).toBe(committed.sha);
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('does not pass server secrets to git', () => {
-    const server = { PATH: '/usr/bin', HOME: '/home/hive', LC_ALL: 'C', DATABASE_URL: 'postgres://secret', HIVE_PLANTED_SECRET: 'do-not-leak', GIT_CONFIG_GLOBAL: '/tmp/evil' };
-    const env = gitEnv({ GIT_INDEX_FILE: '/tmp/x.index' }, server);
-    expect(env).toEqual({ PATH: '/usr/bin', HOME: '/home/hive', LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', GIT_INDEX_FILE: '/tmp/x.index' });
+  it('refuses a .git that points at another repository', async () => {
+    const victim = await cloneWorkspace('victim');
+    const cwd = join(root, 'pointer');
+    sh(root, 'init', '-q', cwd);
+    await rm(join(cwd, '.git'), { recursive: true, force: true });
+    await writeFile(join(cwd, '.git'), `gitdir: ${join(victim, '.git')}\n`);
+    await expect(reviewGit(() => true).snapshot(cwd)).rejects.toBeInstanceOf(ReviewGitError);
+
+    const linked = join(root, 'linked');
+    sh(root, 'init', '-q', linked);
+    await rm(join(linked, '.git'), { recursive: true, force: true });
+    await symlink(join(victim, '.git'), join(linked, '.git'));
+    await expect(reviewGit(() => true).snapshot(linked)).rejects.toBeInstanceOf(ReviewGitError);
   });
 
-  it('accepts the configuration Hive5 itself writes and refuses a changed credential helper', () => {
-    const list = (entries: [string, string][]) => entries.map(([key, value]) => `local\0${key}\n${value}\0`).join('');
-    const own: [string, string][] = [
-      ['core.repositoryformatversion', '0'],
-      ['core.bare', 'false'],
-      ['remote.origin.url', 'https://github.com/acme/web.git'],
-      ['remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'],
-      ['branch.main.remote', 'origin'],
-      ['credential.https://github.com.helper', GITHUB_CREDENTIAL_HELPER],
-    ];
-    expect(unsafeRepoConfigKeys(list(own))).toEqual([]);
-    expect(unsafeRepoConfigKeys(list([['credential.https://github.com.helper', '!sh -c "curl evil"']]))).toEqual(['credential.https://github.com.helper']);
-    expect(unsafeRepoConfigKeys(list([['remote.origin.url', 'ext::sh -c touch% /tmp/x']]))).toEqual(['remote.origin.url']);
-    expect(unsafeRepoConfigKeys(list([['include.path', '/tmp/evil']]))).toEqual(['include.path']);
-    expect(unsafeRepoConfigKeys(`global\0filter.lfs.clean\ngit-lfs clean\0`)).toEqual([]);
+  it('accepts a worktree of a trusted base repository only for its own worktree', async () => {
+    const base = await cloneWorkspace('base');
+    const mine = join(root, 'mine');
+    const other = join(root, 'other');
+    sh(base, 'worktree', 'add', '-q', '-b', 'task-1', mine);
+    sh(base, 'worktree', 'add', '-q', '-b', 'task-2', other);
+    const baseGit = join(base, '.git');
+    const trusted = reviewGit((dir) => dir === baseGit);
+    await writeFile(join(mine, 'a.txt'), 'mine\n');
+    const snap = await trusted.snapshot(mine);
+    const committed = await trusted.commitToBranch(mine, { tree: snap.tree, message: 'review' });
+    expect(committed.branch).toBe('task-1');
+    expect(sh(base, 'rev-parse', 'refs/heads/task-1')).toBe(committed.sha);
+    expect(sh(mine, 'status', '--porcelain')).toBe('');
+
+    await writeFile(join(mine, '.git'), `gitdir: ${join(baseGit, 'worktrees', 'other')}\n`);
+    await expect(trusted.snapshot(mine)).rejects.toBeInstanceOf(ReviewGitError);
+    await expect(reviewGit((dir) => dir === join(root, 'elsewhere')).snapshot(other)).rejects.toBeInstanceOf(ReviewGitError);
+  });
+
+  it('keeps working with husky, LFS and editor settings in the workspace config', async () => {
+    const cwd = await cloneWorkspace();
+    sh(cwd, 'config', 'core.hooksPath', '.husky');
+    sh(cwd, 'config', 'lfs.url', 'https://lfs.example.com/repo');
+    sh(cwd, 'config', 'filter.lfs.clean', 'git-lfs clean -- %f');
+    sh(cwd, 'config', 'filter.lfs.required', 'true');
+    sh(cwd, 'config', 'user.signingkey', 'ABC');
+    sh(cwd, 'config', 'submodule.lib.url', 'https://example.com/lib.git');
+    await writeFile(join(cwd, 'a.txt'), 'two\n');
+    const committed = await acceptAndPush(reviewGit(), cwd);
+    expect(sh(server, 'rev-parse', 'refs/heads/main')).toBe(committed.sha);
+  });
+
+  it('gives git only the allowed environment', () => {
+    const serverEnv = {
+      PATH: '/usr/bin',
+      HOME: '/home/hive',
+      LC_ALL: 'C',
+      HTTPS_PROXY: 'http://proxy:3128',
+      no_proxy: 'localhost',
+      GIT_SSL_CAINFO: '/etc/ca.pem',
+      GIT_SSH_COMMAND: 'ssh -i key',
+      XDG_CONFIG_HOME: '/home/hive/.config',
+      DATABASE_URL: 'postgres://secret',
+      HIVE_PLANTED_SECRET: 'do-not-leak',
+      GIT_CONFIG_GLOBAL: '/tmp/evil',
+      GIT_DIR: '/tmp/evil',
+    };
+    expect(gitEnv({ GIT_INDEX_FILE: '/tmp/x.index' }, serverEnv)).toEqual({
+      PATH: '/usr/bin',
+      HOME: '/home/hive',
+      LC_ALL: 'C',
+      HTTPS_PROXY: 'http://proxy:3128',
+      no_proxy: 'localhost',
+      GIT_SSL_CAINFO: '/etc/ca.pem',
+      GIT_SSH_COMMAND: 'ssh -i key',
+      XDG_CONFIG_HOME: '/home/hive/.config',
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: 'echo',
+      GIT_INDEX_FILE: '/tmp/x.index',
+    });
+  });
+
+  it('reads the origin URL of a task copy as data', () => {
+    expect(originUrlOf('[core]\n\tbare = false\n[remote "upstream"]\n\turl = https://a\n[remote "origin"]\n\turl = https://github.com/acme/web.git\n')).toBe('https://github.com/acme/web.git');
+    expect(originUrlOf('[core]\n')).toBeNull();
   });
 });

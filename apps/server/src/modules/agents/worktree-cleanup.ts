@@ -21,7 +21,8 @@ import {
 } from '@hive/contracts';
 import type { ModuleContext, Localizable } from '../../sdk.ts';
 import { conflict, forbidden, notFound, sm, renderLocalizable, parseRequest } from '../../sdk.ts';
-import { defaultGit, type GitRunner, type WorkspaceManager } from './workspace.ts';
+import { reviewGitFor, type ReviewGit } from './review-git.ts';
+import type { WorkspaceManager } from './workspace.ts';
 
 const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
@@ -81,9 +82,9 @@ const iso = (d: Date | string | null): string | null => (d === null ? null : d i
 
 export type WorktreeCleanups = ReturnType<typeof createWorktreeCleanups>;
 
-export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: WorkspaceManager; git?: GitRunner }) {
+export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: WorkspaceManager; reviewGit?: ReviewGit }) {
   const { db } = ctx;
-  const git = deps.git ?? defaultGit;
+  const git = deps.reviewGit ?? reviewGitFor(ctx);
 
   async function mode(orgId: Id): Promise<WorktreeMergeCleanup> {
     const [row] = await db<{ onMerge: WorktreeMergeCleanup }[]>`SELECT on_merge FROM agent_worktree_settings WHERE org_id = ${orgId}`;
@@ -100,12 +101,12 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     return repo && repo.projectId === project.id ? repo : null;
   }
 
-  async function repoOfWorktree(orgId: Id, project: Project | null, repo: ProjectRepo | null, cwd: string): Promise<string | null> {
+  async function repoOfWorktree(orgId: Id, project: Project | null, repo: ProjectRepo | null): Promise<string | null> {
     if (repo) {
       if (repo.githubRepo && GITHUB_REPO_RE.test(repo.githubRepo)) return repo.githubRepo.toLowerCase();
       const fromSource = repo.sourceKind === 'url' ? githubRepoOf(repo.source) : null;
       if (fromSource) return fromSource;
-      return githubRepoOf(await git(['config', '--get', 'remote.origin.url'], cwd).catch(() => ''));
+      return null;
     }
     const s = project?.settings ?? {};
     if (typeof s.githubRepo === 'string' && GITHUB_REPO_RE.test(s.githubRepo)) return s.githubRepo.toLowerCase();
@@ -118,7 +119,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         .catch(() => null);
       if (mapped?.repo && GITHUB_REPO_RE.test(mapped.repo)) return mapped.repo.toLowerCase();
     }
-    return githubRepoOf(await git(['config', '--get', 'remote.origin.url'], cwd).catch(() => ''));
+    return null;
   }
 
   async function taskTitle(taskId: Id | null): Promise<string | null> {
@@ -146,22 +147,11 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
 
   async function blockersOf(cwd: string, headSha: string | null): Promise<WorktreeCleanupBlocker[]> {
     const blockers: WorktreeCleanupBlocker[] = [];
-    const status = await git(['-c', 'core.fsmonitor=false', 'status', '--porcelain', '--untracked-files=normal'], cwd).catch(() => null);
-    if (status === null || status.trim()) blockers.push('dirty');
-    const head = await git(['rev-parse', '--verify', 'HEAD^{commit}'], cwd).catch(() => '');
-    let contained = Boolean(head && headSha && head === headSha);
-    if (!contained && head && headSha) {
-      const known = await git(['cat-file', '-e', `${headSha}^{commit}`], cwd).then(
-        () => true,
-        () => false,
-      );
-      contained =
-        known &&
-        (await git(['merge-base', '--is-ancestor', head, headSha], cwd).then(
-          () => true,
-          () => false,
-        ));
-    }
+    const snap = await git.snapshot(cwd).catch(() => null);
+    const headTree = snap ? await git.treeOf(cwd, snap.head).catch(() => null) : null;
+    if (!snap || !headTree || headTree !== snap.tree) blockers.push('dirty');
+    const head = snap?.head ?? '';
+    const contained = Boolean(head && headSha && (head === headSha || (await git.isAncestor(cwd, head, headSha).catch(() => false))));
     if (!contained) blockers.push('unmerged_commits');
     if (await activeRun(cwd)) blockers.push('active_run');
     return blockers;
@@ -259,7 +249,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
       const headSha = pull.head.sha ?? null;
       let handled = 0;
       for (const c of await candidates(ev.orgId)) {
-        const branch = await git(['rev-parse', '--abbrev-ref', 'HEAD'], c.cwd).catch(() => '');
+        const branch = await git.branchOf(c.cwd).catch(() => null);
         if (branch !== pull.head.ref) continue;
         let projectId = c.projectId;
         let repoId = c.repoId;
@@ -276,7 +266,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         const project = await projectOf(projectId);
         if (project && project.orgId !== ev.orgId) continue;
         const projRepo = await projectRepo(repoId, project);
-        if ((await repoOfWorktree(ev.orgId, project, projRepo, c.cwd)) !== repo) continue;
+        if ((await repoOfWorktree(ev.orgId, project, projRepo)) !== repo) continue;
         const [decided] = await db<{ id: Id }[]>`
           SELECT id FROM agent_worktree_cleanups
           WHERE org_id = ${ev.orgId} AND workspace = ${c.cwd} AND lower(repo) = ${repo} AND pull_number = ${pull.number} AND status <> 'pending'

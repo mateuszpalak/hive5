@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,6 +20,7 @@ import {
   type RunWorktree,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { reviewMirrorDir } from '../workspace-git.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { ReviewGit } from '../review-git.ts';
 
@@ -54,6 +56,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 }
 
 const local = new ReviewGit();
+const deviceMirror = (cwd: string): string => reviewMirrorDir(join(tmpdir(), 'hive-review-git'), realpathSync(cwd));
 
 async function answer(req: DeviceReviewRequest): Promise<unknown> {
   const { cwd } = req;
@@ -82,16 +85,16 @@ async function answer(req: DeviceReviewRequest): Promise<unknown> {
       return {
         patches: req.paths.map((p) => ({
           path: p.path,
-          patch: git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '-U3', req.from, req.to, '--', ...(p.oldPath ? [p.oldPath] : []), p.path], cwd),
+          patch: git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '-U3', req.from, req.to, '--', ...(p.oldPath ? [p.oldPath] : []), p.path], deviceMirror(cwd)),
         })),
       };
     case 'commitToBranch':
       return local.commitToBranch(cwd, req);
     case 'push':
-      await local.push(cwd, req.branch);
+      git(['push', '-q', 'origin', `refs/heads/${req.branch}:refs/heads/${req.branch}`], cwd);
       return {};
     case 'origin': {
-      const url = await local.originUrl(cwd);
+      const url = git(['remote', 'get-url', 'origin'], cwd);
       return url ? { url } : {};
     }
   }
@@ -219,8 +222,9 @@ describe('result reviews of device runs (PLQ-572)', () => {
     ]);
     expect(got.versions[0]).toMatchObject({ additions: 2, deletions: 1, runId });
     expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
-    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], repo).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
-    await waitFor(() => git(['for-each-ref', 'refs/hive/runs'], repo) === '');
+    const mirror = reviewMirrorDir(join(tmpdir(), 'hive-review-git'), await realpath(repo));
+    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
+    await waitFor(() => git(['for-each-ref', 'refs/hive/runs'], mirror) === '');
 
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${got.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);

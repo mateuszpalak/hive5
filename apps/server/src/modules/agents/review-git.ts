@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { lstat, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import {
   parseDeviceWorkspace,
   type DeviceReviewOp,
@@ -15,8 +15,8 @@ import {
   type RunnersService,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { UnsafeGitConfigError } from './git-config-guard.ts';
-import { defaultGit, type GitRunner } from './workspace.ts';
+import { defaultGit, githubAuthEnv, type GitRunner } from './workspace.ts';
+import { readHead, WorkspaceGit, WorkspaceGitError, writeBranch, type CommonDirTrust, type WorkspaceRepo } from './workspace-git.ts';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'Hive5', GIT_AUTHOR_EMAIL: 'hive5@localhost', GIT_COMMITTER_NAME: 'Hive5', GIT_COMMITTER_EMAIL: 'hive5@localhost' } as const;
 const SAFE_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M'] as const;
@@ -58,17 +58,52 @@ export function deviceReviewer(ctx: Pick<ModuleContext, 'services'>): DeviceRevi
   };
 }
 
-export function reviewGitFor(ctx: Pick<ModuleContext, 'services'>): ReviewGit {
-  return new ReviewGit(defaultGit, deviceReviewer(ctx));
+export function trustedCommonDirs(ctx: Pick<ModuleContext, 'db' | 'config'>): CommonDirTrust {
+  return async (commonDir) => {
+    const repos = await realpath(join(ctx.config.dataDir, 'repos')).catch(() => null);
+    if (repos && commonDir.startsWith(repos + sep)) return true;
+    const rows = await ctx.db<{ path: string | null }[]>`
+      SELECT source AS path FROM project_repos WHERE source_kind = 'path'
+      UNION SELECT settings ->> 'repoPath' AS path FROM projects WHERE settings ? 'repoPath'`;
+    for (const { path } of rows) {
+      if (path && (await realpath(join(path, '.git')).catch(() => null)) === commonDir) return true;
+    }
+    return false;
+  };
+}
+
+export function reviewGitFor(ctx: Pick<ModuleContext, 'services' | 'db' | 'config'>): ReviewGit {
+  return new ReviewGit(defaultGit, deviceReviewer(ctx), { root: join(ctx.config.dataDir, 'review-git'), trustCommonDir: trustedCommonDirs(ctx) });
+}
+
+export interface PushTarget {
+  url: string;
+  token?: string | null;
 }
 
 export class ReviewGit {
-  readonly #git: GitRunner;
   readonly #device: DeviceReviewer | null;
+  readonly #local: WorkspaceGit;
 
-  constructor(git: GitRunner = defaultGit, device: DeviceReviewer | null = null) {
-    this.#git = git;
+  constructor(git: GitRunner = defaultGit, device: DeviceReviewer | null = null, local: { root: string; trustCommonDir?: CommonDirTrust | null } = { root: join(tmpdir(), 'hive-review-git') }) {
     this.#device = device;
+    this.#local = new WorkspaceGit({ root: local.root, git, trustCommonDir: local.trustCommonDir ?? null });
+  }
+
+  async #open(cwd: string): Promise<{ repo: WorkspaceRepo; mirror: string; head: string | null; branch: string | null }> {
+    try {
+      const repo = await this.#local.resolve(cwd);
+      const { sha, branch } = await readHead(repo);
+      const mirror = await this.#local.mirror(repo, sha?.length === 64 ? 'sha256' : 'sha1');
+      return { repo, mirror, head: sha, branch };
+    } catch (err) {
+      if (err instanceof WorkspaceGitError) throw new ReviewGitError('not-a-repository', err.message);
+      throw err;
+    }
+  }
+
+  #in(mirror: string, args: string[], opts: { workTree?: string; index?: string; env?: Record<string, string>; input?: string } = {}): Promise<string> {
+    return this.#local.run(mirror, args, opts);
   }
 
   #onDevice(cwd: string): { ask: <T extends DeviceReviewOp>(op: T) => Promise<DeviceReviewResult<T['op']>> } | null {
@@ -88,26 +123,26 @@ export class ReviewGit {
     const dev = this.#onDevice(cwd);
     if (dev) return dev.ask({ op: 'snapshot' });
     if (!this.isRepository(cwd)) throw new ReviewGitError('not-a-repository', 'The working directory is not a git repository');
-    const head = await this.#git(['rev-parse', '--verify', 'HEAD^{commit}'], cwd).catch((err: unknown) => {
-      if (err instanceof UnsafeGitConfigError) throw err;
-      throw new ReviewGitError('missing-commit', 'The repository has no commits');
-    });
+    const { repo, mirror, head } = await this.#open(cwd);
+    if (!head) throw new ReviewGitError('missing-commit', 'The repository has no commits');
     const index = join(tmpdir(), `hive-review-${randomUUID()}.index`);
-    const env = { GIT_INDEX_FILE: index };
+    const opts = { workTree: repo.cwd, index };
     try {
-      await this.#git(['read-tree', head], cwd, env);
-      await this.#git(['add', '-A', '--', '.'], cwd, env);
-      const hidden = await this.#skipWorktreePaths(cwd);
-      if (hidden.length) await this.#git(['reset', '-q', head, '--', ...hidden], cwd, env).catch(() => '');
-      const tree = await this.#git(['write-tree'], cwd, env);
+      await this.#in(mirror, ['read-tree', head], opts);
+      await this.#in(mirror, ['add', '-A', '--', '.'], opts);
+      const hidden = await this.#skipWorktreePaths(mirror, repo);
+      if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden], opts).catch(() => '');
+      const tree = await this.#in(mirror, ['write-tree'], opts);
       return { head, tree };
     } finally {
       await rm(index, { force: true });
     }
   }
 
-  async #skipWorktreePaths(cwd: string): Promise<string[]> {
-    const out = await this.#git(['ls-files', '-v', '-z'], cwd).catch(() => '');
+  async #skipWorktreePaths(mirror: string, repo: WorkspaceRepo): Promise<string[]> {
+    const index = join(repo.gitDir, 'index');
+    if (!existsSync(index)) return [];
+    const out = await this.#in(mirror, ['ls-files', '-v', '-z'], { workTree: repo.cwd, index }).catch(() => '');
     return out
       .split('\0')
       .filter((line) => line.startsWith('S '))
@@ -117,21 +152,24 @@ export class ReviewGit {
   async commit(cwd: string, input: { tree: string; parent: string; message: string; ref: string }): Promise<string> {
     const dev = this.#onDevice(cwd);
     if (dev) return (await dev.ask({ op: 'commit', ...input })).sha;
-    const sha = await this.#git(['commit-tree', input.tree, '-p', input.parent, '-m', input.message], cwd, IDENTITY);
-    await this.#git(['update-ref', input.ref, sha], cwd);
+    const { mirror } = await this.#open(cwd);
+    const sha = await this.#in(mirror, ['commit-tree', input.tree, '-p', input.parent, '-m', input.message], { env: IDENTITY });
+    await this.#in(mirror, ['update-ref', input.ref, sha]);
     return sha;
   }
 
   async updateRef(cwd: string, ref: string, sha: string): Promise<void> {
     const dev = this.#onDevice(cwd);
     if (dev) return void (await dev.ask({ op: 'updateRef', ref, sha }));
-    await this.#git(['update-ref', ref, sha], cwd);
+    const { mirror } = await this.#open(cwd);
+    await this.#in(mirror, ['update-ref', ref, sha]);
   }
 
   async deleteRef(cwd: string, ref: string): Promise<void> {
     const dev = this.#onDevice(cwd);
     if (dev) return void (await dev.ask({ op: 'deleteRef', ref }));
-    await this.#git(['update-ref', '-d', ref], cwd);
+    const { mirror } = await this.#open(cwd);
+    await this.#in(mirror, ['update-ref', '-d', ref]);
   }
 
   async branchOf(cwd: string): Promise<string | null> {
@@ -141,8 +179,8 @@ export class ReviewGit {
         (r) => r.branch ?? null,
         () => null,
       );
-    return this.#git(['symbolic-ref', '--short', 'HEAD'], cwd).then(
-      (b) => b || null,
+    return this.#open(cwd).then(
+      (o) => o.branch,
       () => null,
     );
   }
@@ -150,7 +188,8 @@ export class ReviewGit {
   async treeOf(cwd: string, commit: string): Promise<string> {
     const dev = this.#onDevice(cwd);
     if (dev) return (await dev.ask({ op: 'tree', commit })).tree;
-    return this.#git(['rev-parse', `${commit}^{tree}`], cwd);
+    const { mirror } = await this.#open(cwd);
+    return this.#in(mirror, ['rev-parse', `${commit}^{tree}`]);
   }
 
   async hasCommit(cwd: string, sha: string): Promise<boolean> {
@@ -161,7 +200,9 @@ export class ReviewGit {
         (r) => r.exists,
         () => false,
       );
-    return this.#git(['cat-file', '-e', `${sha}^{commit}`], cwd).then(
+    const opened = await this.#open(cwd).catch(() => null);
+    if (!opened) return false;
+    return this.#in(opened.mirror, ['cat-file', '-e', `${sha}^{commit}`]).then(
       () => true,
       () => false,
     );
@@ -170,13 +211,15 @@ export class ReviewGit {
   async files(cwd: string, from: string, to: string): Promise<ResultFileChange[]> {
     const dev = this.#onDevice(cwd);
     if (dev) return (await dev.ask({ op: 'files', from, to })).files.slice(0, MAX_DIFF_FILES);
-    const [numstat, status] = await Promise.all([this.#git([...SAFE_DIFF, '--numstat', '-z', from, to], cwd), this.#git([...SAFE_DIFF, '--name-status', '-z', from, to], cwd)]);
+    const { mirror } = await this.#open(cwd);
+    const [numstat, status] = await Promise.all([this.#in(mirror, [...SAFE_DIFF, '--numstat', '-z', from, to]), this.#in(mirror, [...SAFE_DIFF, '--name-status', '-z', from, to])]);
     return mergeFileLists(parseNameStatus(status), parseNumstat(numstat)).slice(0, MAX_DIFF_FILES);
   }
 
   async diff(cwd: string, from: string, to: string): Promise<{ files: ResultFileDiff[]; truncated: boolean }> {
     const files = await this.files(cwd, from, to);
-    const patchOf = this.#onDevice(cwd) ? this.#devicePatches(cwd, from, to, files) : (paths: string[]) => this.#git([...SAFE_DIFF, '-U3', from, to, '--', ...paths], cwd).catch(() => '');
+    const mirror = this.#onDevice(cwd) ? null : (await this.#open(cwd)).mirror;
+    const patchOf = mirror === null ? this.#devicePatches(cwd, from, to, files) : (paths: string[]) => this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', ...paths]).catch(() => '');
     const out: ResultFileDiff[] = [];
     let total = 0;
     let truncated = false;
@@ -226,27 +269,56 @@ export class ReviewGit {
       if (!one || one.path !== path) throw new ReviewGitError('git-failed', 'The device sent an invalid diff');
       return one.patch === null ? null : parseHunks(one.patch);
     }
-    const patch = await this.#git([...SAFE_DIFF, '-U3', from, to, '--', path], cwd);
+    const { mirror } = await this.#open(cwd);
+    const patch = await this.#in(mirror, [...SAFE_DIFF, '-U3', from, to, '--', path]);
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 
   async commitToBranch(cwd: string, input: { tree: string; message: string }): Promise<{ sha: string; branch: string }> {
     const dev = this.#onDevice(cwd);
     if (dev) return dev.ask({ op: 'commitToBranch', ...input });
-    const branch = await this.#git(['symbolic-ref', '--short', 'HEAD'], cwd).catch(() => {
-      throw new ReviewGitError('git-failed', 'The working directory is not on a branch');
+    const { repo, mirror, head, branch } = await this.#open(cwd);
+    if (!branch || !head) throw new ReviewGitError('git-failed', 'The working directory is not on a branch');
+    const sha = await this.#in(mirror, ['commit-tree', input.tree, '-p', head, '-m', input.message], { env: IDENTITY });
+    const objects = await this.#in(mirror, ['rev-list', '--objects', sha, '--not', head]);
+    await this.#in(mirror, ['pack-objects', '-q', await packBase(repo)], {
+      input: `${objects}\n`,
+      env: { GIT_OBJECT_DIRECTORY: repo.objectsDir, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(mirror, 'objects') },
     });
-    const head = await this.#git(['rev-parse', 'HEAD'], cwd);
-    const sha = await this.#git(['commit-tree', input.tree, '-p', head, '-m', input.message], cwd, IDENTITY);
-    await this.#git(['update-ref', `refs/heads/${branch}`, sha, head], cwd);
-    await this.#git(['reset', '-q'], cwd);
+    try {
+      await writeBranch(repo, branch, sha, head);
+    } catch (err) {
+      if (err instanceof WorkspaceGitError) throw new ReviewGitError('git-failed', err.message);
+      throw err;
+    }
+    await this.#in(mirror, ['read-tree', sha], { index: join(repo.gitDir, 'index') });
     return { sha, branch };
   }
 
-  async push(cwd: string, branch: string, env: Record<string, string> = {}): Promise<void> {
+  async isAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
+    const { mirror } = await this.#open(cwd);
+    const known = await this.#in(mirror, ['cat-file', '-e', `${descendant}^{commit}`]).then(
+      () => true,
+      () => false,
+    );
+    if (!known) return false;
+    return this.#in(mirror, ['merge-base', '--is-ancestor', ancestor, descendant]).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  async pushTo(cwd: string, input: { branch: string; sha: string; target: PushTarget }): Promise<void> {
+    if (this.#onDevice(cwd)) throw new ReviewGitError('git-failed', 'Push from a device goes through the device');
+    const { mirror } = await this.#open(cwd);
+    const env = input.target.url.startsWith('https://github.com/') ? githubAuthEnv(input.target.token) : {};
+    await this.#in(mirror, ['push', input.target.url, `${input.sha}:refs/heads/${input.branch}`], { env });
+  }
+
+  async push(cwd: string, branch: string): Promise<void> {
     const dev = this.#onDevice(cwd);
-    if (dev) return void (await dev.ask({ op: 'push', branch }));
-    await this.#git(['push', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], cwd, env);
+    if (!dev) throw new ReviewGitError('git-failed', 'A server workspace is pushed with pushTo and the repository URL Hive5 stores');
+    await dev.ask({ op: 'push', branch });
   }
 
   async originUrl(cwd: string): Promise<string | null> {
@@ -256,11 +328,15 @@ export class ReviewGit {
         (r) => r.url ?? null,
         () => null,
       );
-    return this.#git(['remote', 'get-url', 'origin'], cwd).then(
-      (url) => url || null,
-      () => null,
-    );
+    return null;
   }
+}
+
+async function packBase(repo: WorkspaceRepo): Promise<string> {
+  const dir = join(repo.objectsDir, 'pack');
+  const info = await lstat(dir).catch(() => null);
+  if (!info?.isDirectory()) throw new ReviewGitError('git-failed', 'The workspace object store has no plain pack directory');
+  return join(dir, 'pack');
 }
 
 function parseNameStatus(raw: string): Map<string, { change: ResultFileChangeKind; oldPath: string | null }> {
