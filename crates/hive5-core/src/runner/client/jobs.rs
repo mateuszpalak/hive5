@@ -236,7 +236,7 @@ impl Runner {
 
     fn cwd_holds_state(&self, run_id: &str, cwd: &std::path::Path) -> bool {
         let canon = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
-        let Err(e) = crate::isolation::refuse_state_holder(&canon, &self.d.paths.state, "working directory") else { return false };
+        let Err(e) = crate::isolation::refuse_state_path(&canon, &self.d.paths.state, "working directory") else { return false };
         self.reject(run_id, "invalid_job", &e.message);
         true
     }

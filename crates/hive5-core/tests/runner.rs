@@ -1550,3 +1550,20 @@ async fn a_session_in_a_mapped_project_outside_the_workspace_roots_relaunches_af
     assert_eq!(fin["data"]["status"], "succeeded", "{}", d.log());
     assert!(!d.log().contains("isolation of a persisted session is not available any more"), "{}", d.log());
 }
+
+#[tokio::test]
+async fn a_job_whose_folder_lies_inside_the_state_dir_is_rejected() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let inside = d.state.join("homes").join("1234");
+    std::fs::create_dir_all(&inside).unwrap();
+    let _c = configure(&d, &server, json!({"projects": {"p1": inside}})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hi", Some("p1"), "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.rejected" || m["t"] == "run.accepted").await;
+    let last = msgs.last().unwrap();
+    assert_eq!(last["t"], "run.rejected", "{last}");
+    assert_eq!(last["code"], "invalid_job");
+    assert!(last["message"].as_str().unwrap().contains("lies inside the Hive5 Core state directory"), "{last}");
+}
