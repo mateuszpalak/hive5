@@ -1155,6 +1155,7 @@ async fn result_snapshots_on_the_device() {
     send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "result_snapshots"]})).await;
     let hello = recv(&mut ws).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("result_snapshots")));
+    assert!(hello["features"].as_array().unwrap().contains(&json!("review_parent")), "the runner applies commitToBranch.parent: {hello}");
 
     let run = uuid();
     send(&mut ws, json!({"t": "run.start", "job": job(&run, "Hello", Some("p1"), "full", server.port)})).await;

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { appendFile, lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
-import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS, lstatIn, readFileIn, removeIn, writeFileIn } from '../../sdk.ts';
+import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS, lstatIn, readFileIn, removeIn, writeFileIn, type Logger } from '../../sdk.ts';
 import { indexForWrite, readHead, readRef, readRepoConfig, WorkspaceGit, type CommonDirTrust } from './workspace-git.ts';
 
 const GIT_MAX_STDERR_BYTES = 64 * 1024;
@@ -21,6 +21,8 @@ const BASE_FETCH_ARGS = [
   '-c',
   'http.proxy=',
 ];
+const REMOTE_LOOKUP_ARGS = ['-c', 'credential.helper=', '-c', 'core.sshCommand=ssh', '-c', 'core.gitProxy=', '-c', 'remote.origin.uploadpack=git-upload-pack'];
+const COMMIT_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const MAX_CLAUDE_SETTINGS_BYTES = 1024 * 1024;
 
 export interface WorkspaceInfo {
@@ -133,8 +135,10 @@ export class WorkspaceManager {
   readonly #mirrorsRoot: string;
 
   readonly #trustCommonDir: CommonDirTrust;
+  readonly #log: Pick<Logger, 'warn'> | null;
 
-  constructor(opts: { dataDir: string; git?: GitRunner; trustCommonDir?: CommonDirTrust }) {
+  constructor(opts: { dataDir: string; git?: GitRunner; trustCommonDir?: CommonDirTrust; log?: Pick<Logger, 'warn'> }) {
+    this.#log = opts.log ?? null;
     this.root = join(opts.dataDir, 'workspaces');
     this.reposRoot = join(opts.dataDir, 'repos');
     this.#mirrorsRoot = join(opts.dataDir, 'review-git');
@@ -189,7 +193,9 @@ export class WorkspaceManager {
     }
     return this.#locks.run(dir, async () => {
       if (existsSync(join(dir, '.git'))) {
-        await this.#git([...BASE_FETCH_ARGS, 'fetch', '--prune', 'origin'], dir, auth).catch(() => '');
+        await this.#git([...BASE_FETCH_ARGS, 'fetch', '--prune', 'origin'], dir, auth).catch((err: unknown) =>
+          this.#log?.warn({ err, repo: dir }, 'fetching the base repository failed; using its local state'),
+        );
       } else {
         await mkdir(this.reposRoot, { recursive: true });
         await this.#git(['clone', '--no-tags', src.url, dir], this.reposRoot, auth);
@@ -227,7 +233,7 @@ export class WorkspaceManager {
 
   async #worktree(input: CheckoutInput, cwd: string, branch: string): Promise<WorkspaceInfo> {
     const github = input.github ?? {};
-    const { repo, defaultBranch } = await this.#baseFor(input);
+    const { repo, src, defaultBranch } = await this.#baseFor(input);
     const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
     return this.#locks.run(repo, async () => {
       if (existsSync(join(cwd, '.git'))) {
@@ -244,11 +250,11 @@ export class WorkspaceManager {
         () => true,
         () => false,
       );
-      const baseCommit = await this.#git(['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`], repo);
-      const startCommit = branchExists ? await this.#git(['merge-base', baseCommit, `refs/heads/${branch}`], repo) : baseCommit;
-      await this.#git(branchExists ? ['worktree', 'add', cwd, branch] : ['worktree', 'add', '-b', branch, cwd, base], repo);
+      const trusted = await this.#trustedTip(src, repo, defaultBranch, github);
+      const startCommit = trusted && branchExists ? await this.#git(['merge-base', trusted, `refs/heads/${branch}`], repo).catch(() => null) : trusted;
+      await this.#git(branchExists ? ['worktree', 'add', cwd, branch] : ['worktree', 'add', '-b', branch, cwd, trusted ?? base], repo);
       await this.#excludeHiveFiles(repo);
-      return { cwd, kind: 'worktree', branch, startCommit, ...(env ? { env } : {}) };
+      return { cwd, kind: 'worktree', branch, ...(startCommit ? { startCommit } : {}), ...(env ? { env } : {}) };
     });
   }
 
@@ -282,16 +288,17 @@ export class WorkspaceManager {
       if (github.token && upstream?.startsWith('https://github.com/')) {
         await this.#git(['config', '--local', 'credential.https://github.com.helper', GITHUB_CREDENTIAL_HELPER], cwd);
       }
-      const baseCommit = await this.#git(['rev-parse', `${base}^{commit}`], repo);
+      const trusted = await this.#trustedTip(src, repo, defaultBranch, github);
+      const baseCommit = trusted ?? (await this.#git(['rev-parse', `${base}^{commit}`], repo));
       const branchExists = await this.#git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], repo).then(
         () => true,
         () => false,
       );
       const start = branchExists ? await this.#git(['rev-parse', `refs/heads/${branch}^{commit}`], repo) : baseCommit;
-      const startCommit = branchExists ? await this.#git(['merge-base', baseCommit, start], repo) : baseCommit;
+      const startCommit = trusted && branchExists ? await this.#git(['merge-base', trusted, start], repo).catch(() => null) : trusted;
       await this.#git(['checkout', '-B', branch, start], cwd);
       await this.#excludeHiveFiles(cwd);
-      return { cwd, kind: 'worktree', branch, startCommit, ...(env ? { env } : {}) };
+      return { cwd, kind: 'worktree', branch, ...(startCommit ? { startCommit } : {}), ...(env ? { env } : {}) };
     });
   }
 
@@ -430,6 +437,37 @@ export class WorkspaceManager {
     const head = await readHead(copy).catch(() => null);
     const mirror = await local.mirror(copy, head?.sha?.length === 64 ? 'sha256' : 'sha1');
     return local.run(mirror, args, { workTree: copy.cwd, index: await indexForWrite(copy) });
+  }
+
+  async #trustedTip(src: RepoSource | null, repo: string, defaultBranch: string | undefined, github: GitHubAccess): Promise<string | null> {
+    if (!src) return null;
+    if (src.kind === 'path') {
+      const ref = await this.#baseRef(repo, defaultBranch).catch(() => null);
+      return ref ? this.#git(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], repo).catch(() => null) : null;
+    }
+    const auth = src.url.startsWith('https://github.com/') ? githubAuthEnv(github.token) : {};
+    const ref = defaultBranch ? `refs/heads/${defaultBranch}` : 'HEAD';
+    const listing = await this.#git([...REMOTE_LOOKUP_ARGS, 'ls-remote', '--', src.url, ref], '/', auth).catch((err: unknown) => {
+      this.#log?.warn({ err, repo }, 'could not read the default branch from the repository URL; the workspace start is not recorded');
+      return '';
+    });
+    const sha = listing
+      .split('\n')
+      .map((line) => line.split('\t'))
+      .find(([, name]) => name === ref)?.[0];
+    if (!sha || !COMMIT_SHA_RE.test(sha)) return null;
+    const known = () =>
+      this.#git(['cat-file', '-e', `${sha}^{commit}`], repo).then(
+        () => true,
+        () => false,
+      );
+    if (!(await known())) {
+      await this.#git([...REMOTE_LOOKUP_ARGS, 'fetch', '-q', '--no-tags', '--', src.url, sha], repo, auth).catch((err: unknown) =>
+        this.#log?.warn({ err, repo }, 'could not fetch the default branch tip'),
+      );
+      if (!(await known())) return null;
+    }
+    return sha;
   }
 
   async #baseRef(repo: string, defaultBranch: string | undefined): Promise<string> {

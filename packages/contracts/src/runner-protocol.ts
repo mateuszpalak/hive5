@@ -38,6 +38,7 @@ export const RUNNER_FEATURES = [
   'private_retention',
   'allowed_tools',
   'max_runs_config',
+  'review_parent',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 

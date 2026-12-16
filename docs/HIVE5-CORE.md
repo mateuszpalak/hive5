@@ -1591,7 +1591,10 @@ A device run's worktree stays on the device. The server keeps the result review 
 acceptance, commit, line comments, decision checkpoints) exactly as for a server run; every git
 operation of it runs on the device. Code leaves the device only as the bounded diff a review shows.
 Both sides announce feature `result_snapshots`; without it on either side nothing below happens and a
-device run has no review (as before).
+device run has no review (as before). Feature `review_parent` (PLQ-748): the runner applies
+`commitToBranch.parent` and answers with the parent it used; the server refuses to save an accepted
+result on a device that does not announce it ("update Hive5 Core on this device") before it asks the
+device to commit, so an older daemon never moves its branch onto unreviewed history.
 
 **Start snapshot.** For a job whose working directory is a mapped repository itself (`repos` /
 `projects` of runner.json; not a parallel run's temporary worktree (removed at the end of the run,

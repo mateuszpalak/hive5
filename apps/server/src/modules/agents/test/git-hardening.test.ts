@@ -326,6 +326,30 @@ describe('server-side git on agent workspaces', () => {
     expect(await ws.trackedLink(linked, '.claude')).toBe(true);
   });
 
+  it('records the workspace start from the repository URL, not from base refs an agent can move', async () => {
+    const remote = await cloneWorkspace('remote');
+    const tip = sh(remote, 'rev-parse', 'main');
+    const warnings: string[] = [];
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data'), log: { warn: (_obj: object, msg?: string) => void warnings.push(msg ?? '') } });
+    const project = { id: '33333333-3333-3333-3333-333333333333', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    const first = await ws.forTask({ task: { id: '44444444-4444-4444-4444-444444444444', number: 1 }, project });
+    expect(first.startCommit).toBe(tip);
+
+    const base = join(root, 'data', 'repos', project.id);
+    sh(base, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'planted by an agent');
+    sh(base, 'update-ref', 'refs/remotes/origin/main', sh(base, 'rev-parse', 'HEAD'));
+    await writeFile(join(base, '.git', 'refs', 'remotes', 'origin', 'main.lock'), '');
+    const second = await ws.forTask({ task: { id: '55555555-5555-5555-5555-555555555555', number: 2 }, project });
+    expect(second.startCommit).toBe(tip);
+    expect(sh(second.cwd, 'rev-parse', 'HEAD')).toBe(tip);
+    expect(warnings.some((w) => w.includes('fetching the base repository failed'))).toBe(true);
+
+    await rm(remote, { recursive: true, force: true });
+    const third = await ws.forTask({ task: { id: '66666666-6666-6666-6666-666666666666', number: 3 }, project });
+    expect(third.startCommit).toBeUndefined();
+    expect(warnings.some((w) => w.includes('the workspace start is not recorded'))).toBe(true);
+  });
+
   it('gives git only the allowed environment', () => {
     const serverEnv = {
       PATH: '/usr/bin',
