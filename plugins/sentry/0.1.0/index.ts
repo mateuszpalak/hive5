@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { defineAppPlugin, defineTool, type ActionDefinition, type AppContext, type AppPlugin, type SettingsField, type ToolDefinition, type WebhookRequest } from '@hive/plugin-sdk';
 import { shortRef, type ActionCheck, type AppPoller, type ReliableAppPlugin } from './extensions.ts';
-import { breadcrumbs, formatExceptions, requestInfo, stacktraceText, type SentryEvent } from './stacktrace.ts';
+import { breadcrumbs, formatExceptions, requestInfo, sentryEventSchema, stacktraceText } from './stacktrace.ts';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
@@ -34,7 +34,7 @@ export class SentryError extends Error {
   }
 }
 
-async function api<T>(ctx: AppContext<SentrySettings>, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function api<S extends z.ZodType>(ctx: AppContext<SentrySettings>, method: string, path: string, schema: S, body?: unknown, signal?: AbortSignal): Promise<z.output<S>> {
   const res = await ctx.fetch(`${ctx.settings.baseUrl}${path}`, {
     method,
     headers: {
@@ -48,45 +48,68 @@ async function api<T>(ctx: AppContext<SentrySettings>, method: string, path: str
   });
   const text = await res.text();
   if (!res.ok) {
-    let detail = text.slice(0, 300);
-    try {
-      detail = (JSON.parse(text) as { detail?: string }).detail ?? detail;
-    } catch {
-    }
+    const parsedError = sentryErrorBodySchema.safeParse(parseJson(text));
+    const detail = parsedError.success ? parsedError.data.detail : text.slice(0, 300);
     throw new SentryError(res.status, `Sentry API ${res.status}: ${detail || res.statusText}`);
   }
-  return (text ? JSON.parse(text) : {}) as T;
+  const parsed = schema.safeParse(text ? parseJson(text) : {});
+  if (!parsed.success) throw new SentryError(res.status, 'Sentry API: the answer has an unexpected format');
+  return parsed.data;
 }
 
-async function issueApi<T>(ctx: AppContext<SentrySettings>, method: string, issueId: string, suffix: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function issueApi<S extends z.ZodType>(ctx: AppContext<SentrySettings>, method: string, issueId: string, suffix: string, schema: S, body?: unknown, signal?: AbortSignal): Promise<z.output<S>> {
   const id = encodeURIComponent(issueId);
   try {
-    return await api<T>(ctx, method, `/api/0/organizations/${ctx.settings.org}/issues/${id}/${suffix}`, body, signal);
+    return await api(ctx, method, `/api/0/organizations/${ctx.settings.org}/issues/${id}/${suffix}`, schema, body, signal);
   } catch (err) {
-    if (err instanceof SentryError && err.status === 404) return api<T>(ctx, method, `/api/0/issues/${id}/${suffix}`, body, signal);
+    if (err instanceof SentryError && err.status === 404) return api(ctx, method, `/api/0/issues/${id}/${suffix}`, schema, body, signal);
     throw err;
   }
 }
 
-interface SentryIssue {
-  id: string | number;
-  shortId?: string;
-  title?: string;
-  culprit?: string;
-  level?: string;
-  status?: string;
-  substatus?: string;
-  permalink?: string;
-  web_url?: string;
-  count?: string | number;
-  userCount?: number;
-  firstSeen?: string;
-  lastSeen?: string;
-  platform?: string;
-  isUnhandled?: boolean;
-  metadata?: { type?: string; value?: string; filename?: string; function?: string };
-  project?: { id?: string | number; slug?: string; name?: string };
-  assignedTo?: { name?: string; email?: string } | null;
+const optional = <S extends z.ZodType>(schema: S) => schema.optional().catch(undefined);
+const idValue = z.union([z.string(), z.number()]);
+
+const sentryIssueSchema = z.looseObject({
+  id: idValue,
+  shortId: optional(z.string()),
+  title: optional(z.string()),
+  culprit: optional(z.string()),
+  level: optional(z.string()),
+  status: optional(z.string()),
+  substatus: optional(z.string()),
+  permalink: optional(z.string()),
+  web_url: optional(z.string()),
+  count: optional(idValue),
+  userCount: optional(z.number()),
+  firstSeen: optional(z.string()),
+  lastSeen: optional(z.string()),
+  platform: optional(z.string()),
+  isUnhandled: optional(z.boolean()),
+  metadata: optional(z.looseObject({ type: optional(z.string()), value: optional(z.string()), filename: optional(z.string()), function: optional(z.string()) })),
+  project: optional(z.looseObject({ id: optional(idValue), slug: optional(z.string()), name: optional(z.string()) })),
+  assignedTo: optional(z.looseObject({ name: optional(z.string()), email: optional(z.string()) }).nullable()),
+});
+type SentryIssue = z.output<typeof sentryIssueSchema>;
+
+const sentryNoteSchema = z.looseObject({ id: optional(z.string()), data: optional(z.looseObject({ text: optional(z.string()) })) });
+const sentryOrgSchema = z.looseObject({ name: optional(z.string()), slug: z.string() });
+const sentryErrorBodySchema = z.looseObject({ detail: z.string() });
+const itemList = z.array(z.unknown());
+
+function validItems<S extends z.ZodType>(schema: S, items: readonly unknown[]): z.output<S>[] {
+  return items.flatMap((item) => {
+    const parsed = schema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 export function normalizeIssue(issue: SentryIssue): JsonObject {
@@ -162,7 +185,7 @@ const actionChecks: Record<string, ActionCheck<SentrySettings>> = {
   'sentry.resolve': {
     async check(ctx, raw) {
       const input = resolveInput.parse(raw);
-      const issue = await issueApi<SentryIssue>(ctx, 'GET', input.issueId, '');
+      const issue = await issueApi(ctx, 'GET', input.issueId, '', sentryIssueSchema);
       if (issue.status === 'resolved') return { status: 'found', output: { issueId: input.issueId, status: 'resolved' } };
       return { status: 'not_found' };
     },
@@ -170,9 +193,9 @@ const actionChecks: Record<string, ActionCheck<SentrySettings>> = {
   'sentry.comment': {
     async check(ctx, raw, key) {
       const input = commentInput.parse(raw);
-      const notes = await issueApi<{ id?: string; data?: { text?: string } }[]>(ctx, 'GET', input.issueId, 'comments/');
+      const notes = validItems(sentryNoteSchema, await issueApi(ctx, 'GET', input.issueId, 'comments/', itemList));
       const marker = noteMarker(key);
-      const found = (Array.isArray(notes) ? notes : []).find((n) => typeof n.data?.text === 'string' && n.data.text.includes(marker));
+      const found = notes.find((n) => typeof n.data?.text === 'string' && n.data.text.includes(marker));
       return found ? { status: 'found', output: { issueId: input.issueId, noteId: found.id ?? null } } : { status: 'not_found' };
     },
   },
@@ -187,13 +210,13 @@ const pollers: Record<string, AppPoller<SentrySettings>> = {
       const since = cursor && !Number.isNaN(Date.parse(cursor)) ? cursor : null;
       const query = ['is:unresolved', typeof params['query'] === 'string' ? params['query'] : ''].filter(Boolean).join(' ');
       const search = new URLSearchParams({ query, sort: 'new', statsPeriod: '14d', limit: '100' });
-      const issues = await api<SentryIssue[]>(ctx, 'GET', `/api/0/organizations/${ctx.settings.org}/issues/?${search.toString()}`, undefined, signal);
+      const issues = validItems(sentryIssueSchema, await api(ctx, 'GET', `/api/0/organizations/${ctx.settings.org}/issues/?${search.toString()}`, itemList, undefined, signal));
       const wanted = new Set(
         (Array.isArray(params['projects']) ? params['projects'].filter((p): p is string => typeof p === 'string') : ctx.settings.projects.map((p) => p.sentryProject)).map((p) => p.toLowerCase()),
       );
       let newest: string | null = since;
       const fresh: SentryIssue[] = [];
-      for (const issue of Array.isArray(issues) ? issues : []) {
+      for (const issue of issues) {
         if (!issue.firstSeen || Number.isNaN(Date.parse(issue.firstSeen))) continue;
         if (!newest || Date.parse(issue.firstSeen) > Date.parse(newest)) newest = issue.firstSeen;
         if (!since || Date.parse(issue.firstSeen) <= Date.parse(since)) continue;
@@ -215,7 +238,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
       readOnly: true,
       inputSchema: z.object({ issueId: z.string().min(1).describe('Sentry issue ID (for example 4512345678) or short ID') }),
       async handler(input, call) {
-        const issue = await issueApi<SentryIssue>(ctx, 'GET', input.issueId, '', undefined, call.signal);
+        const issue = await issueApi(ctx, 'GET', input.issueId, '', sentryIssueSchema, undefined, call.signal);
         return { content: normalizeIssue(issue) };
       },
     }),
@@ -228,7 +251,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
         maxFrames: z.number().int().min(5).max(200).optional(),
       }),
       async handler(input, call) {
-        const event = await issueApi<SentryEvent>(ctx, 'GET', input.issueId, 'events/latest/', undefined, call.signal);
+        const event = await issueApi(ctx, 'GET', input.issueId, 'events/latest/', sentryEventSchema, undefined, call.signal);
         const exceptions = formatExceptions(event, input.maxFrames ?? 30);
         const release = typeof event.release === 'string' ? event.release : (event.release?.version ?? null);
         return {
@@ -261,7 +284,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
     settingsFields,
 
     async testConnection(ctx) {
-      const org = await api<{ name?: string; slug: string }>(ctx, 'GET', `/api/0/organizations/${ctx.settings.org}/`);
+      const org = await api(ctx, 'GET', `/api/0/organizations/${ctx.settings.org}/`, sentryOrgSchema);
       return { ok: true, message: `Connected to the Sentry organization "${org.name ?? org.slug}"` };
     },
 
@@ -273,7 +296,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
         inputSchema: resolveInput,
         async run(ctx, input) {
           const body = input.inRelease ? { status: 'resolved', statusDetails: { inRelease: input.inRelease } } : { status: 'resolved' };
-          const issue = await issueApi<SentryIssue>(ctx, 'PUT', input.issueId, '', body);
+          const issue = await issueApi(ctx, 'PUT', input.issueId, '', sentryIssueSchema, body);
           return { issueId: input.issueId, status: issue.status ?? 'resolved' };
         },
       }),
@@ -282,7 +305,7 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
         inputSchema: commentInput,
         async run(ctx, input) {
           const text = input.idempotencyKey ? `${input.text.replace(/\s+$/, '')}\n\n_${noteMarker(input.idempotencyKey)}_` : input.text;
-          const note = await issueApi<{ id?: string }>(ctx, 'POST', input.issueId, 'comments/', { text });
+          const note = await issueApi(ctx, 'POST', input.issueId, 'comments/', sentryNoteSchema, { text });
           return { issueId: input.issueId, noteId: note.id ?? null };
         },
       }),
@@ -299,7 +322,8 @@ export function createSentryPlugin(): ReliableAppPlugin<SentrySettings> {
         const resource = header(req, 'sentry-hook-resource');
         const body = (req.body ?? {}) as { action?: string; data?: Record<string, unknown>; actor?: { name?: string } };
         if (resource === 'issue') {
-          const issue = body.data?.['issue'] as SentryIssue | undefined;
+          const parsedIssue = sentryIssueSchema.safeParse(body.data?.['issue']);
+          const issue = parsedIssue.success ? parsedIssue.data : null;
           if (!issue?.id || !body.action) return [];
           return [{ event: `issue.${body.action}`, payload: issuePayload(ctx.settings, { action: body.action, issue, actor: body.actor?.name ?? null, via: 'webhook' }) }];
         }

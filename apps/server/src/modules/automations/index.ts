@@ -30,8 +30,8 @@ export function automationsInternals(service: object): AutomationsInternals | un
 }
 
 export async function register(ctx: AutomationsContext): Promise<void> {
-  const repo = new AutomationsRepo(ctx.db);
-  const runs = new RunsRepo(ctx.db);
+  const repo = new AutomationsRepo(ctx.db, ctx.log);
+  const runs = new RunsRepo(ctx.db, ctx.log);
   const seen = new SeenEvents(ctx.db);
   const pollers = new PollersRepo(ctx.db);
   const engine = new AutomationEngine(ctx, repo, runs, seen);

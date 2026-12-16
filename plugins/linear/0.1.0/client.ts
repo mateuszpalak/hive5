@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { LinearIssueSnapshot, LinearPage, LinearState } from './types.ts';
 import { isUuid, parseTeams } from './settings.ts';
 
@@ -25,22 +26,51 @@ export const ISSUE_FIELDS = `
   assignee { id name email }
 `;
 
-interface RawIssue {
-  id: string;
-  identifier: string;
-  title: string;
-  description?: string | null;
-  priority?: number | null;
-  url: string;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-  archivedAt?: string | null;
-  dueDate?: string | null;
-  state?: LinearState | null;
-  team?: { id: string; key: string; name: string } | null;
-  project?: { id: string; name: string } | null;
-  labels?: { nodes: { id: string; name: string }[] } | null;
-  assignee?: { id: string; name: string; email?: string | null } | null;
+const nullish = <S extends z.ZodType>(schema: S) => schema.nullish().catch(null);
+
+const stateSchema = z.looseObject({ id: z.string(), name: z.string(), type: z.string(), color: nullish(z.string()), position: nullish(z.number()) });
+const teamSchema = z.looseObject({ id: z.string(), key: z.string(), name: z.string() });
+const namedSchema = z.looseObject({ id: z.string(), name: z.string() });
+
+const rawIssueSchema = z.looseObject({
+  id: z.string(),
+  identifier: z.string(),
+  title: z.string(),
+  description: nullish(z.string()),
+  priority: nullish(z.number()),
+  url: z.string(),
+  createdAt: nullish(z.string()),
+  updatedAt: nullish(z.string()),
+  archivedAt: nullish(z.string()),
+  dueDate: nullish(z.string()),
+  state: nullish(stateSchema),
+  team: nullish(teamSchema),
+  project: nullish(namedSchema),
+  labels: nullish(z.looseObject({ nodes: z.array(z.unknown()) })),
+  assignee: nullish(z.looseObject({ id: z.string(), name: z.string(), email: nullish(z.string()) })),
+});
+type RawIssue = z.output<typeof rawIssueSchema>;
+
+const commentNodeSchema = z.looseObject({ id: z.string(), body: z.string(), createdAt: z.string(), user: nullish(z.looseObject({ name: z.string() })) });
+type LinearComment = { id: string; body: string; createdAt: string; user: { name: string } | null };
+
+const nodes = z.looseObject({ nodes: z.array(z.unknown()) });
+const graphqlErrorSchema = z.looseObject({ message: z.string(), extensions: z.looseObject({ code: z.string().optional(), type: z.string().optional() }).optional() });
+const graphqlBodySchema = z.looseObject({ data: z.unknown().optional(), errors: z.array(graphqlErrorSchema).optional() });
+
+function validItems<S extends z.ZodType>(schema: S, items: readonly unknown[]): z.output<S>[] {
+  return items.flatMap((item) => {
+    const parsed = schema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 export function normalizeIssue(raw: RawIssue): LinearIssueSnapshot {
@@ -58,7 +88,7 @@ export function normalizeIssue(raw: RawIssue): LinearIssueSnapshot {
     state: raw.state ?? null,
     team: raw.team ?? null,
     project: raw.project ?? null,
-    labels: (raw.labels?.nodes ?? []).map((l) => l.name),
+    labels: validItems(namedSchema, raw.labels?.nodes ?? []).map((l) => l.name),
     assignee: raw.assignee ? { id: raw.assignee.id, name: raw.assignee.name, email: raw.assignee.email ?? null } : null,
   };
 }
@@ -78,7 +108,7 @@ export class LinearClient {
     return this.#apiKey.startsWith('lin_oauth') ? `Bearer ${this.#apiKey}` : this.#apiKey;
   }
 
-  async request<T>(query: string, variables: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
+  async request<S extends z.ZodType>(schema: S, query: string, variables: Record<string, unknown> = {}, signal?: AbortSignal): Promise<z.output<S>> {
     let res: Response;
     try {
       res = await this.#fetch(this.#endpoint, {
@@ -91,12 +121,8 @@ export class LinearClient {
       throw new LinearError('network', `No connection to Linear: ${(err as Error).message}`);
     }
     const text = await res.text();
-    let json: { data?: T; errors?: { message: string; extensions?: { code?: string; type?: string } }[] } | undefined;
-    try {
-      json = text ? (JSON.parse(text) as typeof json) : undefined;
-    } catch {
-      json = undefined;
-    }
+    const body = graphqlBodySchema.safeParse(text ? parseJson(text) : undefined);
+    const json = body.success ? body.data : undefined;
     const firstError = json?.errors?.[0];
     const errCode = (firstError?.extensions?.code ?? firstError?.extensions?.type ?? '').toUpperCase();
     if (res.status === 401 || res.status === 403 || errCode === 'AUTHENTICATION_ERROR' || errCode === 'FORBIDDEN') {
@@ -111,21 +137,22 @@ export class LinearClient {
     }
     if (!res.ok) throw new LinearError(res.status >= 500 ? 'network' : 'bad_request', `Linear: HTTP ${res.status}`, res.status);
     if (!json || json.data === undefined) throw new LinearError('graphql', 'Linear: empty response');
-    return json.data;
+    const data = schema.safeParse(json.data);
+    if (!data.success) throw new LinearError('graphql', 'Linear: the answer has an unexpected format');
+    return data.data;
   }
 
   async viewer(): Promise<{ id: string; name: string; email: string; organization: { name: string } }> {
-    const data = await this.request<{ viewer: { id: string; name: string; email: string; organization: { name: string } } }>(
+    const data = await this.request(
+      z.looseObject({ viewer: z.looseObject({ id: z.string(), name: z.string(), email: z.string(), organization: z.looseObject({ name: z.string() }) }) }),
       `query HiveViewer { viewer { id name email organization { name } } }`,
     );
     return data.viewer;
   }
 
   async teams(): Promise<{ id: string; key: string; name: string }[]> {
-    const data = await this.request<{ teams: { nodes: { id: string; key: string; name: string }[] } }>(
-      `query HiveTeams { teams(first: 100) { nodes { id key name } } }`,
-    );
-    return data.teams.nodes;
+    const data = await this.request(z.looseObject({ teams: nodes }), `query HiveTeams { teams(first: 100) { nodes { id key name } } }`);
+    return validItems(teamSchema, data.teams.nodes);
   }
 
   async listIssues(team: string, opts: { updatedSince?: string | null; after?: string | null; first?: number } = {}): Promise<LinearPage> {
@@ -137,7 +164,8 @@ export class LinearClient {
     if (teamFilters.length === 1) Object.assign(filter, teamFilters[0]);
     else if (teamFilters.length > 1) filter['or'] = teamFilters;
     if (opts.updatedSince) filter['updatedAt'] = { gt: opts.updatedSince };
-    const data = await this.request<{ issues: { nodes: RawIssue[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }>(
+    const data = await this.request(
+      z.looseObject({ issues: nodes.extend({ pageInfo: z.looseObject({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }) }) }),
       `query HiveIssues($filter: IssueFilter, $first: Int!, $after: String) {
         issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
           nodes { ${ISSUE_FIELDS} }
@@ -146,13 +174,13 @@ export class LinearClient {
       }`,
       { filter, first: Math.min(Math.max(opts.first ?? 50, 1), 100), after: opts.after ?? null },
     );
-    const issues = data.issues.nodes.map(normalizeIssue);
+    const issues = validItems(rawIssueSchema, data.issues.nodes).map(normalizeIssue);
     return { issues, hasNextPage: data.issues.pageInfo.hasNextPage, endCursor: data.issues.pageInfo.endCursor };
   }
 
   async getIssue(idOrIdentifier: string): Promise<LinearIssueSnapshot | null> {
     try {
-      const data = await this.request<{ issue: RawIssue | null }>(`query HiveIssue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} } }`, {
+      const data = await this.request(z.looseObject({ issue: rawIssueSchema.nullable() }), `query HiveIssue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} } }`, {
         id: idOrIdentifier,
       });
       return data.issue ? normalizeIssue(data.issue) : null;
@@ -162,12 +190,13 @@ export class LinearClient {
     }
   }
 
-  async issueComments(issueId: string, first = 20): Promise<{ id: string; body: string; createdAt: string; user: { name: string } | null }[]> {
-    const data = await this.request<{ issue: { comments: { nodes: { id: string; body: string; createdAt: string; user: { name: string } | null }[] } } | null }>(
+  async issueComments(issueId: string, first = 20): Promise<LinearComment[]> {
+    const data = await this.request(
+      z.looseObject({ issue: z.looseObject({ comments: nodes }).nullable() }),
       `query HiveIssueComments($id: String!, $first: Int!) { issue(id: $id) { comments(first: $first) { nodes { id body createdAt user { name } } } } }`,
       { id: issueId, first },
     );
-    return data.issue?.comments.nodes ?? [];
+    return validItems(commentNodeSchema, data.issue?.comments.nodes ?? []).map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, user: c.user ?? null }));
   }
 
   async searchIssues(team: string, query: string, first = 10): Promise<LinearIssueSnapshot[]> {
@@ -179,26 +208,29 @@ export class LinearClient {
     if (ids.length) teamFilters.push({ team: { id: { in: ids } } });
     if (keys.length) teamFilters.push({ team: { key: { in: keys } } });
     const where = teamFilters.length ? { and: [filter, teamFilters.length === 1 ? teamFilters[0] : { or: teamFilters }] } : filter;
-    const data = await this.request<{ issues: { nodes: RawIssue[] } }>(
+    const data = await this.request(
+      z.looseObject({ issues: nodes }),
       `query HiveSearch($filter: IssueFilter, $first: Int!) { issues(filter: $filter, first: $first, orderBy: updatedAt) { nodes { ${ISSUE_FIELDS} } } }`,
       { filter: where, first: Math.min(Math.max(first, 1), 50) },
     );
-    return data.issues.nodes.map(normalizeIssue);
+    return validItems(rawIssueSchema, data.issues.nodes).map(normalizeIssue);
   }
 
   async teamStates(teamIdOrKey: string): Promise<LinearState[]> {
     if (isUuid(teamIdOrKey)) {
-      const data = await this.request<{ team: { states: { nodes: LinearState[] } } | null }>(
+      const data = await this.request(
+        z.looseObject({ team: z.looseObject({ states: nodes }).nullable() }),
         `query HiveTeamStates($id: String!) { team(id: $id) { states(first: 100) { nodes { id name type color position } } } }`,
         { id: teamIdOrKey },
       );
-      return data.team?.states.nodes ?? [];
+      return validItems(stateSchema, data.team?.states.nodes ?? []);
     }
-    const data = await this.request<{ workflowStates: { nodes: LinearState[] } }>(
+    const data = await this.request(
+      z.looseObject({ workflowStates: nodes }),
       `query HiveStatesByKey($key: String!) { workflowStates(first: 100, filter: { team: { key: { eq: $key } } }) { nodes { id name type color position } } }`,
       { key: teamIdOrKey.toUpperCase() },
     );
-    return data.workflowStates.nodes;
+    return validItems(stateSchema, data.workflowStates.nodes);
   }
 
   async resolveTeamId(teamIdOrKey: string): Promise<string | null> {
@@ -208,7 +240,8 @@ export class LinearClient {
   }
 
   async updateIssue(id: string, input: Record<string, unknown>): Promise<LinearIssueSnapshot> {
-    const data = await this.request<{ issueUpdate: { success: boolean; issue: RawIssue | null } }>(
+    const data = await this.request(
+      z.looseObject({ issueUpdate: z.looseObject({ success: z.boolean(), issue: rawIssueSchema.nullable() }) }),
       `mutation HiveIssueUpdate($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { ${ISSUE_FIELDS} } } }`,
       { id, input },
     );
@@ -217,7 +250,8 @@ export class LinearClient {
   }
 
   async createIssue(input: Record<string, unknown>): Promise<LinearIssueSnapshot> {
-    const data = await this.request<{ issueCreate: { success: boolean; issue: RawIssue | null } }>(
+    const data = await this.request(
+      z.looseObject({ issueCreate: z.looseObject({ success: z.boolean(), issue: rawIssueSchema.nullable() }) }),
       `mutation HiveIssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${ISSUE_FIELDS} } } }`,
       { input },
     );
@@ -226,7 +260,8 @@ export class LinearClient {
   }
 
   async createComment(issueId: string, body: string, id?: string): Promise<{ id: string; url: string | null }> {
-    const data = await this.request<{ commentCreate: { success: boolean; comment: { id: string; url?: string | null } | null } }>(
+    const data = await this.request(
+      z.looseObject({ commentCreate: z.looseObject({ success: z.boolean(), comment: z.looseObject({ id: z.string(), url: nullish(z.string()) }).nullable() }) }),
       `mutation HiveCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }`,
       { input: { issueId, body, ...(id ? { id } : {}) } },
     );
@@ -236,7 +271,8 @@ export class LinearClient {
 
   async getComment(id: string): Promise<{ id: string; url: string | null; issueIdentifier: string | null } | null> {
     try {
-      const data = await this.request<{ comment: { id: string; url?: string | null; issue?: { identifier: string } | null } | null }>(
+      const data = await this.request(
+        z.looseObject({ comment: z.looseObject({ id: z.string(), url: nullish(z.string()), issue: nullish(z.looseObject({ identifier: z.string() })) }).nullable() }),
         `query HiveComment($id: String!) { comment(id: $id) { id url issue { identifier } } }`,
         { id },
       );
@@ -248,18 +284,20 @@ export class LinearClient {
   }
 
   async findUserByEmail(email: string): Promise<{ id: string; name: string } | null> {
-    const data = await this.request<{ users: { nodes: { id: string; name: string }[] } }>(
+    const data = await this.request(
+      z.looseObject({ users: nodes }),
       `query HiveUserByEmail($email: String!) { users(filter: { email: { eqIgnoreCase: $email } }, first: 1) { nodes { id name } } }`,
       { email },
     );
-    return data.users.nodes[0] ?? null;
+    return validItems(namedSchema, data.users.nodes)[0] ?? null;
   }
 
   async teamLabels(teamId: string): Promise<{ id: string; name: string }[]> {
-    const data = await this.request<{ issueLabels: { nodes: { id: string; name: string }[] } }>(
+    const data = await this.request(
+      z.looseObject({ issueLabels: nodes }),
       `query HiveLabels($teamId: ID) { issueLabels(first: 250, filter: { or: [{ team: { id: { eq: $teamId } } }, { team: { null: true } }] }) { nodes { id name } } }`,
       { teamId },
     );
-    return data.issueLabels.nodes;
+    return validItems(namedSchema, data.issueLabels.nodes);
   }
 }
