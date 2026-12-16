@@ -213,9 +213,11 @@ fn git_command_of<'a>(args: &[&'a str]) -> &'a str {
 
 fn push_failure(stderr: &str, code: Option<i32>) -> String {
     let has = |phrases: &[&str]| phrases.iter().any(|p| stderr.contains(p));
-    if has(&["Authentication failed", "could not read Username", "Permission denied", "returned error: 403", "returned error: 401"]) {
+    if has(&["Authentication failed", "could not read Username", "remote: Permission to", "returned error: 403", "returned error: 401"]) {
         "the remote refused the credentials".into()
-    } else if has(&["non-fast-forward", "[rejected]", "fetch first", "[remote rejected]"]) {
+    } else if has(&["[remote rejected]"]) {
+        "the remote refused the update (branch protection or a server hook)".into()
+    } else if has(&["non-fast-forward", "[rejected]", "fetch first"]) {
         "the remote rejected the push (the branch there has other commits)".into()
     } else if has(&["Could not resolve host", "unable to access", "Connection refused", "timed out", "Could not read from remote repository"]) {
         "the remote could not be reached".into()
@@ -1029,6 +1031,12 @@ mod tests {
         }
         assert!(!push_failure("fatal: unexpected line in .git/packed-refs: top-secret-line", Some(128)).contains("top-secret"));
         assert_eq!(push_failure(" ! [rejected] main -> main (fetch first)", Some(1)), "the remote rejected the push (the branch there has other commits)");
+        assert_eq!(
+            push_failure(" ! [remote rejected] main -> main (protected branch hook declined)", Some(1)),
+            "the remote refused the update (branch protection or a server hook)"
+        );
+        assert_eq!(push_failure("fatal: could not open 'objects/pack/x': Permission denied", Some(128)), "git push failed (exit code 128)");
+        assert_eq!(push_failure("remote: Permission to acme/shop.git denied to bot.", Some(128)), "the remote refused the credentials");
     }
 
     #[cfg(unix)]
