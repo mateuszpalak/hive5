@@ -47,22 +47,18 @@ jobs:
   node:
     name: typecheck, build, npm test
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: hive
-          POSTGRES_PASSWORD: ci-only-password-0123456789
-          POSTGRES_DB: hive
-        ports:
-          - 5442:5432
-        options: >-
-          --health-cmd "pg_isready -U hive -d hive"
-          --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://hive:ci-only-password-0123456789@127.0.0.1:5442/hive_test
       HIVE_EMBEDDINGS: fake
     steps:
+      - name: PostgreSQL 17 with pgvector (PGDG packages, no Docker)
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-17 postgresql-17-pgvector
+          sudo pg_dropcluster --stop 17 main || true
+          sudo pg_createcluster 17 main --port 5442 --start
+          sudo -u postgres psql -p 5442 -v ON_ERROR_STOP=1 -c "CREATE ROLE hive LOGIN SUPERUSER PASSWORD 'ci-only-password-0123456789'" -c "CREATE DATABASE hive OWNER hive"
+          pg_isready -h 127.0.0.1 -p 5442
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -152,11 +148,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          manifest-path: ${{ matrix.crate }}/Cargo.toml
-          arguments: --config deny.toml --locked
-          command: check
+      - name: Install cargo-deny 0.22.2 (release binary, checksum pinned)
+        env:
+          DENY_VERSION: 0.22.2
+          DENY_SHA256: 9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf
+        run: |
+          name="cargo-deny-${DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -sSfL -o "$RUNNER_TEMP/deny.tar.gz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/${DENY_VERSION}/${name}.tar.gz"
+          echo "${DENY_SHA256}  $RUNNER_TEMP/deny.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/${name}/cargo-deny" "$HOME/.cargo/bin/cargo-deny"
+      - name: cargo deny check
+        run: cargo deny --manifest-path ${{ matrix.crate }}/Cargo.toml --config deny.toml --locked check
 
   hive5-core-windows:
     name: hive5-core (Windows, named pipes)
