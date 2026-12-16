@@ -119,7 +119,14 @@ impl DiskProbe {
     }
 }
 
-fn read_disk(paths: &[PathBuf], from: u64, head: u64, filter: &EventFilter, labels: &HashMap<String, Labels>, sink: impl FnMut(Vec<Arc<CoreEvent>>)) -> bool {
+fn read_disk(
+    paths: &[PathBuf],
+    from: u64,
+    head: u64,
+    filter: &EventFilter,
+    labels: &HashMap<String, Labels>,
+    sink: impl FnMut(Vec<Arc<CoreEvent>>) -> bool,
+) -> bool {
     crate::journal::read_events_chunked(paths, from, head, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id))), sink).is_ok()
 }
 
@@ -138,7 +145,7 @@ fn notify_overflow(conn: &ConnHandle, subscription_id: &str, last: u64) {
 enum ConnStart<'a> {
     Gone,
     Locked { replay: Vec<Arc<CoreEvent>>, head: u64, guard: std::sync::MutexGuard<'a, Inner> },
-    Replaying { replay: Vec<Arc<CoreEvent>>, head: u64, cancel: Arc<std::sync::atomic::AtomicBool> },
+    Replaying { replay: Vec<Arc<CoreEvent>>, head: u64, cancel: Arc<std::sync::atomic::AtomicBool>, truncated: bool },
 }
 
 struct Syncer {
@@ -343,10 +350,21 @@ impl Bus {
         g.subs.insert(subscription_id.to_string(), sub);
         drop(g);
         let mut replay = Vec::new();
+        let (mut bytes, mut truncated) = (0usize, false);
         let read = {
             #[cfg(test)]
             let _phase = ProbePhase::enter(&self.probe.reading);
-            read_disk(&paths, from, head, filter, &labels, |chunk| replay.extend(chunk))
+            read_disk(&paths, from, head, filter, &labels, |chunk| {
+                for e in chunk {
+                    bytes += serde_json::to_vec(&*e).map_or(0, |v| v.len());
+                    if bytes > self.cap {
+                        truncated = true;
+                        return false;
+                    }
+                    replay.push(e);
+                }
+                true
+            })
         };
         let mut g = self.lock();
         if !read {
@@ -357,7 +375,7 @@ impl Bus {
             g.subs.remove(subscription_id);
             return Ok(ConnStart::Gone);
         }
-        Ok(ConnStart::Replaying { replay, head, cancel })
+        Ok(ConnStart::Replaying { replay, head, cancel, truncated })
     }
 
     fn send_events<'e>(
@@ -395,7 +413,7 @@ impl Bus {
         let (replay, head, mut g) = match self.conn_replay(conn, &subscription_id, from_seq, &filter)? {
             ConnStart::Gone => return Ok(SubscribeOutcome { subscription_id, head_seq: 0, replayed: 0 }),
             ConnStart::Locked { replay, head, guard } => (replay, head, guard),
-            ConnStart::Replaying { replay, head, cancel } => {
+            ConnStart::Replaying { replay, head, cancel, truncated } => {
                 let outcome = SubscribeOutcome { subscription_id: subscription_id.clone(), head_seq: head, replayed: replay.len() };
                 conn.respond(request_id, json!({"subscriptionId": subscription_id, "headSeq": head, "replayed": replay.len()}));
                 let mut last = from_seq.unwrap_or(head);
@@ -406,9 +424,9 @@ impl Bus {
                 };
                 let mut g = self.lock();
                 match sent {
-                    Sent::All => {}
+                    Sent::All if !truncated => {}
                     Sent::Cancelled => return Ok(outcome),
-                    Sent::Full => {
+                    Sent::All | Sent::Full => {
                         end_overflowed(&mut g, conn, &subscription_id, last);
                         return Ok(outcome);
                     }
@@ -467,6 +485,7 @@ impl Bus {
                             for e in chunk {
                                 let _ = tx.send(e);
                             }
+                            true
                         })
                     };
                     g = self.lock();
@@ -767,6 +786,25 @@ mod tests {
         assert!(b.lock().subs.is_empty());
         b.publish(None, "agent.event", json!({}));
         assert!(drain(&mut rx).is_empty(), "nothing after the unsubscribe");
+    }
+
+    #[test]
+    fn a_disk_replay_collects_no_more_than_the_outbound_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = spilled_bus(dir.path(), 64 * 1024);
+        let (conn, mut rx) = ConnHandle::new("c1".into(), None);
+        let out = b.subscribe_conn(&conn, &json!(4), EventFilter { from_seq: Some(0), ..Default::default() }).unwrap();
+        assert!(out.replayed > 0 && out.replayed * 200 <= 64 * 1024, "the replay held at most the cap: {}", out.replayed);
+        let lines = drain(&mut rx);
+        assert_eq!(lines[0]["id"], 4);
+        assert_eq!(lines[0]["result"]["replayed"], out.replayed);
+        let seqs: Vec<u64> = lines.iter().filter_map(|l| l["params"]["event"]["seq"].as_u64()).collect();
+        assert!(!seqs.is_empty());
+        assert_eq!(seqs, (1..=seqs.len() as u64).collect::<Vec<_>>());
+        let last = lines.last().unwrap();
+        assert_eq!(last["method"], "events.overflow", "the client resumes from the last delivered event");
+        assert_eq!(last["params"]["lastSeq"], *seqs.last().unwrap());
+        assert!(b.lock().subs.is_empty());
     }
 
     #[test]
