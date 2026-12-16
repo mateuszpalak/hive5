@@ -219,7 +219,7 @@ export class ResultReviews {
         INSERT INTO agent_result_versions (review_id, org_id, version, run_id, commit_sha, tree_sha, files, additions, deletions, feedback, feedback_by)
         VALUES (${review.id}, ${run.orgId}, ${version}, ${runId}, ${commitSha}, ${end.tree}, ${tx.json(files as never)}, ${additions}, ${deletions}, ${feedback}, ${feedback ? run.actingUserId : null})`;
       await tx`
-        UPDATE agent_result_reviews SET accepted_version = NULL, accepted_by = NULL, accepted_at = NULL,
+        UPDATE agent_result_reviews SET accepted_version = NULL, accepted_by = NULL, accepted_at = NULL, merge_sha = NULL,
           status = CASE WHEN revision_run_id IS NOT NULL AND revision_run_id <> ${runId} THEN 'revising' ELSE 'pending' END,
           revision_run_id = CASE WHEN revision_run_id = ${runId} THEN NULL ELSE revision_run_id END, updated_at = now()
         WHERE id = ${review.id}`;
