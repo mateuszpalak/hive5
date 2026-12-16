@@ -6,6 +6,7 @@ import { Badge, Button, Spinner, StatusText, agentStatus } from '@/ui';
 import { useAgent } from './api';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { agentsMessages } from './messages';
+import { optionalErrorMessage } from '@hive/contracts';
 
 const { t } = agentsMessages;
 
@@ -30,7 +31,7 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
     return (
       <p className="flex items-start gap-2 text-sm text-muted" role="alert">
         <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-        {(q.error as Error | null)?.message ?? t('profile.loadFailed')}
+        {optionalErrorMessage(q.error) ?? t('profile.loadFailed')}
       </p>
     );
   }

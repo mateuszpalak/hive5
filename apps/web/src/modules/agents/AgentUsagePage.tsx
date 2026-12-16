@@ -9,6 +9,7 @@ import { formatCost, formatTokens, formatTotals, preview, relativeTime, RUN_TRIG
 import type { AgentUsageResponse, UsageTotals } from './types';
 import { profileMessages } from './profile.messages';
 import { usageMessages } from './usage.messages';
+import { optionalErrorMessage } from '@hive/contracts';
 
 const { t: tr } = profileMessages;
 const { t: tu } = usageMessages;
@@ -142,7 +143,7 @@ export function AgentUsagePage() {
         <Spinner className="size-6" />
       </div>
     );
-  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tu('notFound')} description={(error as Error | null)?.message} />;
+  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tu('notFound')} description={optionalErrorMessage(error)} />;
 
   return (
     <div className="flex h-full flex-col">

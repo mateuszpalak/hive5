@@ -5,6 +5,7 @@ import { useMemberProfile } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, statusLine } from './format';
 import { InfoRow, PersonActions, PresenceLine, useMinuteClock } from './parts';
 import { profileMessages } from './messages';
+import { optionalErrorMessage } from '@hive/contracts';
 
 export function CardState({ loading, error }: { loading: boolean; error: unknown }) {
   if (loading)
@@ -16,7 +17,7 @@ export function CardState({ loading, error }: { loading: boolean; error: unknown
   return (
     <div className="flex items-start gap-2 p-4 text-sm text-muted" role="alert">
       <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-      <p>{(error as Error | null)?.message ?? profileMessages.t('loadFailed')}</p>
+      <p>{optionalErrorMessage(error) ?? profileMessages.t('loadFailed')}</p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { chatChannelsResponseSchema, errorMessage } from '@hive/contracts';
+import { chatChannelsResponseSchema, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Save } from 'lucide-react';
@@ -46,7 +46,7 @@ export function SettingsForm({ kind, slug }: { kind: CatalogKind; slug: string }
 
   const changes = useMemo(() => (q.data ? settingsPatch(q.data.fields, q.data.settings, draft) : {}), [q.data, draft]);
   if (q.isLoading) return <Spinner />;
-  if (q.error || !q.data) return <p className="text-sm text-danger">{(q.error as Error | null)?.message ?? t('couldNotLoadTheSettings')}</p>;
+  if (q.error || !q.data) return <p className="text-sm text-danger">{optionalErrorMessage(q.error) ?? t('couldNotLoadTheSettings')}</p>;
   const { fields, settings, secretsSet, webhookUrl } = q.data;
 
   const value = (f: SettingsFieldView): Value => {

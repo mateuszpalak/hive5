@@ -3,7 +3,7 @@ import { CORE_ERROR, type CoreApproval, type CoreEventMap, type CoreMethods, typ
 import { clone, now, RpcFailure, type FakeState } from './fake-state.ts';
 import { exitTerminal, termInput } from './fake-terminal.ts';
 import type { FakeTurnContext, FakeTurnOutcome, PendingApproval, SessionState } from './fake-types.ts';
-import { toError } from '@hive/contracts';
+import { optionalErrorMessage, toError } from '@hive/contracts';
 
 type TurnMode = SessionSendMode | 'start' | 'recovery';
 type ApprovalAnswer = { decision: 'allow' | 'deny'; message: string | null };
@@ -154,7 +154,7 @@ function turnContext(st: FakeState, s: SessionState, turn: number, input: string
 
 function turnStatus(signal: AbortSignal, failure: string | null, outcome: FakeTurnOutcome | void): CoreEventMap['agent.turn.finished']['status'] {
   if (signal.aborted) {
-    const reason = String((signal.reason as Error | undefined)?.message ?? 'interrupted');
+    const reason = optionalErrorMessage(signal.reason) ?? 'interrupted';
     return reason === 'daemon restart' ? 'interrupted' : 'cancelled';
   }
   return failure || outcome?.status === 'failed' ? 'failed' : 'succeeded';

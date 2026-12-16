@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Bot, Laptop, Plug, Sparkles, Trash2 } from 'lucide-react';
-import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, type AgentGuardSettings, isGuideAgent, errorMessage } from '@hive/contracts';
+import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, type AgentGuardSettings, isGuideAgent, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
 import { ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
@@ -332,7 +332,7 @@ export function AgentEditorPage() {
         <Spinner className="size-6" />
       </div>
     );
-  if (params.agentId && (error || !agent)) return <EmptyState className="h-full" icon={<Bot />} title={tr('editor.notFound')} description={(error as Error | null)?.message} />;
+  if (params.agentId && (error || !agent)) return <EmptyState className="h-full" icon={<Bot />} title={tr('editor.notFound')} description={optionalErrorMessage(error)} />;
 
   const leave = () => void (agent ? navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : navigate({ to: '/agents' }));
   return (
