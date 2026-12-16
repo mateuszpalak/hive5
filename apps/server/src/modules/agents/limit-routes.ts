@@ -11,7 +11,7 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, sm, parseRequest, RequestValidationError } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ChainBrakes } from './chain-brake.ts';
 import type { FlowBudgets } from './flow-budget.ts';
@@ -34,14 +34,14 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   }
 
   app.get('/limit-pauses/channel/:channelId', member, async (req) => {
-    const { channelId } = z.object({ channelId: uuid }).parse(req.params);
+    const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
     const org = auth.org(req);
     await readableChannel(auth.user(req).id, channelId);
     return { pauses: await listChannelPauses(db, org.id, channelId) };
   });
 
   app.get('/limit-pauses/:id', member, async (req) => {
-    const { id } = z.object({ id: uuid }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
     const org = auth.org(req);
     const user = auth.user(req);
     const pause = await getPause(db, id);
@@ -51,7 +51,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   });
 
   app.get('/runs/:runId/limit-pause', member, async (req) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     const user = auth.user(req);
     const run = await repo.getRun(db, runId);
     if (!run || (await access.level(user.id, run)) === 'none') throw notFound(sm('runNotFound'));
@@ -59,8 +59,8 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   });
 
   app.post('/limit-pauses/:id/decide', member, async (req) => {
-    const { id } = z.object({ id: uuid }).parse(req.params);
-    const body = limitPauseDecisionSchema.parse(req.body);
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
+    const body = parseRequest(limitPauseDecisionSchema, req.body);
     const user = auth.user(req);
     const org = auth.org(req);
     const pause = await getPause(db, id);
@@ -169,13 +169,13 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   }
 
   app.get('/flow-budgets/:flowId', member, async (req) => {
-    const { flowId } = z.object({ flowId: uuid }).parse(req.params);
+    const { flowId } = parseRequest(z.object({ flowId: uuid }), req.params);
     return { flow: await readableFlow(flowId, auth.user(req), auth.org(req)) };
   });
 
   app.post('/flow-budgets/:flowId/decide', member, async (req) => {
-    const { flowId } = z.object({ flowId: uuid }).parse(req.params);
-    const body = flowBudgetDecisionSchema.parse(req.body);
+    const { flowId } = parseRequest(z.object({ flowId: uuid }), req.params);
+    const body = parseRequest(flowBudgetDecisionSchema, req.body);
     const org = auth.org(req);
     const flow = await flows.get(flowId);
     if (!flow || flow.orgId !== org.id) throw notFound(sm('flowNotFound'));
@@ -183,14 +183,14 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   });
 
   app.get('/chain-brakes/channel/:channelId', member, async (req) => {
-    const { channelId } = z.object({ channelId: uuid }).parse(req.params);
+    const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
     const org = auth.org(req);
     await readableChannel(auth.user(req).id, channelId);
     return { brakes: await chains.listChannel(org.id, channelId) };
   });
 
   app.get('/chain-brakes/:id', member, async (req) => {
-    const { id } = z.object({ id: uuid }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
     const org = auth.org(req);
     const brake = await chains.get(id);
     if (!brake || brake.orgId !== org.id) throw notFound(sm('notFound'));
@@ -199,8 +199,8 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   });
 
   app.post('/chain-brakes/:id/decide', member, async (req) => {
-    const { id } = z.object({ id: uuid }).parse(req.params);
-    const body = chainBrakeDecisionSchema.parse(req.body);
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
+    const body = parseRequest(chainBrakeDecisionSchema, req.body);
     const org = auth.org(req);
     const brake = await chains.get(id);
     if (!brake || brake.orgId !== org.id) throw notFound(sm('notFound'));
@@ -209,7 +209,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
 
   app.get('/chain-settings', member, async (req) => {
     const org = auth.org(req);
-    const { channelId } = z.object({ channelId: uuid.optional() }).parse(req.query);
+    const { channelId } = parseRequest(z.object({ channelId: uuid.optional() }), req.query);
     const settings = await chains.settings(org.id);
     return { settings, ...(channelId ? { effective: await chains.limitsFor(org.id, channelId) } : {}) };
   });
@@ -219,7 +219,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     try {
       await chains.saveSettings(org.id, auth.user(req).id, req.body);
     } catch (err) {
-      if (err instanceof z.ZodError) throw new HttpError(400, 'invalid_settings', sm('invalidAutonomySettings'));
+      if (err instanceof RequestValidationError) throw new HttpError(400, 'invalid_settings', sm('invalidAutonomySettings'));
       throw err;
     }
     return { settings: await chains.settings(org.id) };

@@ -1,5 +1,5 @@
 import { createRemoteAgentBodySchema, updateRemoteAgentBodySchema, type CreateRemoteAgentBody, type Id, type JsonObject, type RemoteAgent, errorMessage } from '@hive/contracts';
-import { badRequest, conflict, notFound, sm } from '../../../sdk.ts';
+import { badRequest, conflict, notFound, sm, parseRequest } from '../../../sdk.ts';
 import { cardToJson, fetchRemoteCard, normalizeCardUrl, summarizeCard } from '../card.ts';
 import * as repo from '../repo.ts';
 import type { RemoteDeps } from './deps.ts';
@@ -19,7 +19,7 @@ export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'runnin
 
     async create(orgId: Id, actingUserId: Id, rawBody: CreateRemoteAgentBody): Promise<RemoteAgent> {
       await assertAdmin(actingUserId, orgId);
-      const body = createRemoteAgentBodySchema.parse(rawBody);
+      const body = parseRequest(createRemoteAgentBodySchema, rawBody);
       let cardUrl: string;
       try {
         cardUrl = normalizeCardUrl(body.cardUrl);
@@ -58,7 +58,7 @@ export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'runnin
       const existing = await repo.getRemoteAgent(ctx.db, id);
       if (!existing) throw notFound(sm('remoteAgentNotFound'));
       await assertAdmin(actingUserId, existing.orgId);
-      const body = updateRemoteAgentBodySchema.parse(rawBody);
+      const body = parseRequest(updateRemoteAgentBodySchema, rawBody);
       const patch: repo.RemoteAgentPatch = {};
       if (body.name !== undefined) patch.name = body.name;
       if (body.enabled !== undefined) patch.enabled = body.enabled;

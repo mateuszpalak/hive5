@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { runWhereSchema, workflowLongFlowBodySchema } from '@hive/contracts';
-import { badRequest, forbidden, notFound, projectArchived, routeParams, sm } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, projectArchived, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { approvalChanges, normalizeGraph, validateGraph } from '../graph.ts';
 import { idParams, isAdmin, uuid, type WorkflowRoutes } from './context.ts';
 
@@ -33,7 +33,7 @@ export function registerDefinitionSettingsRoutes(rt: WorkflowRoutes): void {
     const def = await loadDefinition(req, id);
     if (def.source === 'marketplace') throw forbidden(sm('marketplaceWorkflowReadOnlyDuplicateMake'));
     if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowEditedAuthorAdmin'));
-    const body = updateBody.parse(req.body);
+    const body = parseRequest(updateBody, req.body);
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
@@ -66,7 +66,7 @@ export function registerDefinitionSettingsRoutes(rt: WorkflowRoutes): void {
     const org = auth.org(req);
     const def = await loadDefinition(req, id);
     if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowLongFlowAuthorOrAdmin'));
-    const { longFlow } = workflowLongFlowBodySchema.parse(req.body);
+    const { longFlow } = parseRequest(workflowLongFlowBodySchema, req.body);
     if (longFlow.mode === 'decide_and_report' && user.client === 'api') throw forbidden(sm('decideAndReportApiToken'));
     const settings = longFlow.mode === 'decide_and_report' ? longFlow : null;
     const workflow = await mod.setLongFlow(id, settings, user.id);
@@ -79,7 +79,7 @@ export function registerDefinitionSettingsRoutes(rt: WorkflowRoutes): void {
     const org = auth.org(req);
     const def = await loadDefinition(req, id);
     if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowRunWhereAuthorOrAdmin'));
-    const { runWhere } = z.object({ runWhere: runWhereSchema }).parse(req.body ?? {});
+    const { runWhere } = parseRequest(z.object({ runWhere: runWhereSchema }), req.body ?? {});
     const deviceId = runWhere?.startsWith('device:') ? runWhere.slice('device:'.length) : null;
     if (deviceId) {
       const runners = ctx.services.optional('runners');

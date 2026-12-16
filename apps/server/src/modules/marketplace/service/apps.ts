@@ -1,11 +1,10 @@
 import type { Id, JsonObject } from '@hive/contracts';
 import type { AppContext, ToolDefinition } from '@hive/plugin-sdk';
-import { createPluginKv, HttpError, notFound, sm } from '../../../sdk.ts';
+import { connectionTestFailed, createPluginKv, HttpError, notFound, sm } from '../../../sdk.ts';
 import { revealSettings } from '../secrets.ts';
 import type { AppHandle } from '../types.ts';
 import type { MarketplaceDeps } from './deps.ts';
 import { view } from './views.ts';
-import { errorMessage } from '@hive/contracts';
 
 export function createAppRuntime(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus' | 'log' | 'box' | 'orgIndex' | 'getRow'>) {
   const { ctx, db, bus, log, box, orgIndex, getRow } = deps;
@@ -65,7 +64,8 @@ export function createAppRuntime(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus
         if (!plugin.testConnection) return { ok: true, message: 'The app has no connection test' };
         return await plugin.testConnection(context);
       } catch (err) {
-        return { ok: false, message: errorMessage(err) };
+        if (err instanceof HttpError) return { ok: false, message: err.message };
+        return connectionTestFailed(err, log, { slug, orgId });
       }
     },
   };

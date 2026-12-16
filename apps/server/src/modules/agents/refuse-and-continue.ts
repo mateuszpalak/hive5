@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { approveAndFinishBodySchema, roleAtLeast, TOOL_APPROVAL_REFUSE_AFTER_MS, type ApproveAndFinishResponse, type Id, type RunToolRefusalsResponse, type ToolRefusal } from '@hive/contracts';
-import { conflict, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable } from '../../sdk.ts';
+import { conflict, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { approvalClock, type RefuseWhenUnanswered } from './approvals.ts';
 import { getRunLongFlow } from './decide-and-report.ts';
@@ -195,15 +195,15 @@ export function registerToolRefusalRoutes(ctx: ModuleContext, deps: { start: Fin
   const uuid = z.string().uuid('Invalid identifier');
 
   app.get('/runs/:runId/tool-refusals', member, async (req) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     const run = await repo.getRun(db, runId);
     if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(auth.user(req).id, run))) throw notFound(sm('runNotFound'));
     return { refusals: await listRefusals(db, runId) } satisfies RunToolRefusalsResponse;
   });
 
   app.post('/tool-refusals/:refusalId/finish', member, async (req) => {
-    const { refusalId } = z.object({ refusalId: uuid }).parse(req.params);
-    const body = approveAndFinishBodySchema.parse(req.body);
+    const { refusalId } = parseRequest(z.object({ refusalId: uuid }), req.params);
+    const body = parseRequest(approveAndFinishBodySchema, req.body);
     const user = auth.user(req);
     const out = await approveAndFinish(ctx, { readable: (userId, run) => access.canRead(userId, run), start: deps.start }, { refusalId, user, requestId: body.requestId });
     return out satisfies ApproveAndFinishResponse;

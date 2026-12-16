@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Id } from '@hive/contracts';
-import { forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { forbidden, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import * as repo from './repo.ts';
 import type { A2AServiceImpl } from './service.ts';
 
@@ -27,14 +27,14 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   ctx.app.get('/exposures', member, async (req) => ({ agents: await service.listExposures(ctx.auth.org(req).id) }));
 
   ctx.app.put('/exposures/:agentId', admin, async (req) => {
-    const { agentId } = agentParams.parse(req.params);
+    const { agentId } = parseRequest(agentParams, req.params);
     const agent = await ctx.services.agents.getAgent(agentId);
     if (!agent || agent.orgId !== ctx.auth.org(req).id) throw notFound(sm('agentNotFound'));
     return { agent: await service.setExposure(agentId, ctx.auth.user(req).id, req.body ?? {}) };
   });
 
   ctx.app.get('/exposures/:agentId/card', member, async (req) => {
-    const { agentId } = agentParams.parse(req.params);
+    const { agentId } = parseRequest(agentParams, req.params);
     const agent = await ctx.services.agents.getAgent(agentId);
     if (!agent || agent.orgId !== ctx.auth.org(req).id) throw notFound(sm('agentNotFound'));
     return { card: await service.previewCard(agentId) };
@@ -50,29 +50,29 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   });
 
   ctx.app.get('/remote-agents/:id', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     return { remoteAgent: repo.toPublic(await ownRemote(id, ctx.auth.user(req).id)) };
   });
 
   ctx.app.patch('/remote-agents/:id', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     return { remoteAgent: await service.remote.update(id, ctx.auth.user(req).id, req.body ?? {}) };
   });
 
   ctx.app.delete('/remote-agents/:id', member, async (req, reply) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     await service.remote.remove(id, ctx.auth.user(req).id);
     return reply.code(204).send();
   });
 
   ctx.app.post('/remote-agents/:id/refresh', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     return { remoteAgent: await service.remote.refresh(id, ctx.auth.user(req).id) };
   });
 
   ctx.app.post('/remote-agents/:id/test', member, async (req) => {
-    const { id } = idParams.parse(req.params);
-    const { text } = testBody.parse(req.body ?? {});
+    const { id } = parseRequest(idParams, req.params);
+    const { text } = parseRequest(testBody, req.body ?? {});
     const user = ctx.auth.user(req);
     const remoteAgent = await service.remote.refresh(id, user.id);
     if (remoteAgent.status !== 'ok') return { remoteAgent, task: null };
@@ -87,8 +87,8 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   });
 
   ctx.app.post('/remote-agents/:id/messages', member, async (req) => {
-    const { id } = idParams.parse(req.params);
-    const body = sendBody.parse(req.body ?? {});
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(sendBody, req.body ?? {});
     const user = ctx.auth.user(req);
     await ownRemote(id, user.id);
     const task = await service.remote.send({
@@ -103,7 +103,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   });
 
   ctx.app.get('/remote-agents/:id/tasks', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const user = ctx.auth.user(req);
     await ownRemote(id, user.id);
     const all = (req.query as Record<string, unknown>)['all'] === '1';
@@ -112,7 +112,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   });
 
   ctx.app.get('/tasks/:id', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const user = ctx.auth.user(req);
     const task = await repo.getRemoteTask(ctx.db, id);
     if (!task) throw notFound(sm('taskNotFound'));
@@ -121,7 +121,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   });
 
   ctx.app.post('/tasks/:id/cancel', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     return { task: await service.cancel(id, ctx.auth.user(req).id) };
   });
 }

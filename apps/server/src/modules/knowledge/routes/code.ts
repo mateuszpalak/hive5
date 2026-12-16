@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { badRequest, notFound, routeParams, sm } from '../../../sdk.ts';
+import { badRequest, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import type { KnowledgeRoutes } from './access.ts';
 import { projectParams, repoParams, searchOptions, uuid } from './schemas.ts';
 
@@ -22,18 +22,20 @@ export function registerCodeRoutes(rt: KnowledgeRoutes): void {
   app.post('/code/:projectId/sync', admin, async (req) => syncRepo(await primaryRepo(auth.org(req).id, routeParams(req, projectParams).projectId)));
 
   app.get('/code/search', member, async (req) => {
-    const q = z
-      .object({
-        q: z.string().max(300).default(''),
-        projectId: uuid.optional(),
-        repoId: uuid.optional(),
-        repo: z.string().trim().max(200).optional(),
-        language: z.string().max(40).optional(),
-        path: z.string().max(300).optional(),
-        limit: z.coerce.number().int().min(1).max(50).optional(),
-      })
-      .merge(searchOptions)
-      .parse(req.query);
+    const q = parseRequest(
+      z
+        .object({
+          q: z.string().max(300).default(''),
+          projectId: uuid.optional(),
+          repoId: uuid.optional(),
+          repo: z.string().trim().max(200).optional(),
+          language: z.string().max(40).optional(),
+          path: z.string().max(300).optional(),
+          limit: z.coerce.number().int().min(1).max(50).optional(),
+        })
+        .merge(searchOptions),
+      req.query,
+    );
     return k.code.search({
       orgId: auth.org(req).id,
       viewer: me(req),
@@ -49,16 +51,17 @@ export function registerCodeRoutes(rt: KnowledgeRoutes): void {
   });
 
   app.get('/code/file', member, async (req) => {
-    const q = z
-      .object({
+    const q = parseRequest(
+      z.object({
         projectId: uuid.optional(),
         repoId: uuid.optional(),
         repo: z.string().trim().max(200).optional(),
         path: z.string().min(1).max(1000),
         start: z.coerce.number().int().min(1).optional(),
         end: z.coerce.number().int().min(1).optional(),
-      })
-      .parse(req.query);
+      }),
+      req.query,
+    );
     const file = await k.code.read({
       orgId: auth.org(req).id,
       viewer: me(req),
@@ -95,7 +98,7 @@ function codeRepos(rt: KnowledgeRoutes) {
   const setRepoEnabled = async (req: Parameters<typeof auth.org>[0], repo: Awaited<ReturnType<typeof orgRepo>>) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = z.object({ enabled: z.boolean() }).parse(req.body);
+    const body = parseRequest(z.object({ enabled: z.boolean() }), req.body);
     if (body.enabled && !k.code.config.enabled) throw badRequest(k.code.config.reason || sm('codeIndexingOffServer'));
     await k.code.setEnabled(repo, body.enabled, user.id);
     await ctx.audit({

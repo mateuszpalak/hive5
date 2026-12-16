@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { SESSION_COOKIE, authExchangeBodySchema, devLoginBodySchema, type AuthTokenResponse, sm } from '@hive/contracts';
 import { writeAudit } from '../../audit.ts';
-import { HttpError, unauthorized } from '../../errors.ts';
+import { HttpError, unauthorized, parseRequest } from '../../errors.ts';
 import { setSessionCookie, type AuthRouteKit } from './kit.ts';
 
 export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): void {
@@ -9,7 +9,7 @@ export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): 
   const { config, db, sessions, identity, log } = deps;
 
   app.post('/auth/exchange', strictLimit, async (req): Promise<AuthTokenResponse> => {
-    const body = authExchangeBodySchema.parse(req.body);
+    const body = parseRequest(authExchangeBodySchema, req.body);
     const consumed = await sessions.consumeAuthCode(body.code, body.verifier);
     if (!consumed) throw unauthorized(sm('loginCodeInvalidExpired'));
     const user = await identity.getUser(consumed.userId);
@@ -21,7 +21,7 @@ export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): 
   if (config.allowDevLogin) {
     if (config.isProd) log.warn('ALLOW_DEV_LOGIN=1 in production: anyone can sign in with any e-mail');
     app.post('/auth/dev-login', strictLimit, async (req, reply): Promise<AuthTokenResponse> => {
-      const body = devLoginBodySchema.parse(req.body ?? {});
+      const body = parseRequest(devLoginBodySchema, req.body ?? {});
       const user = await identity.upsertUser({ email: body.email, ...(body.name ? { name: body.name } : {}) });
       const membership = await identity.ensureMembership(user.id, { allowFallback: true });
       if (!membership) throw new HttpError(403, 'forbidden', sm('accountNoAccessHive5Server', { email: user.email }));

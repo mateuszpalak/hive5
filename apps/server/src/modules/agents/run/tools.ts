@@ -125,6 +125,7 @@ export function createRunTools(d: RunToolsDeps) {
     const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
     const hiveTools = buildHiveTools({
       services: ctx.services,
+      log: ctx.log,
       agent,
       orgId: agent.orgId,
       actingUserId: options.actingUserId,

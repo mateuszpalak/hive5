@@ -14,7 +14,7 @@ import {
   type PreferredDeviceResponse,
   type RegisterDeviceResponse,
 } from '@hive/contracts';
-import { badRequest, conflict, forbidden, randomToken, sm } from '../../../sdk.ts';
+import { badRequest, conflict, forbidden, randomToken, sm, parseRequest } from '../../../sdk.ts';
 import type { RunnersRuntime } from '../runtime.ts';
 
 export const idParams = z.object({ id: z.string().uuid() });
@@ -32,7 +32,7 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
   ctx.app.post('/devices', { ...member, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply): Promise<RegisterDeviceResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const body = registerDeviceBodySchema.parse(req.body);
+    const body = parseRequest(registerDeviceBodySchema, req.body);
     const token = randomToken(32, DEVICE_TOKEN_PREFIX);
     const device = await repo.insert({ orgId: org.id, ownerId: user.id, name: body.name, os: body.os, tokenHash: rt.hashToken(token) });
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.registered', target: device.id, data: { name: device.name } });
@@ -44,19 +44,19 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
   ctx.app.patch('/devices/:id', member, async (req) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('deviceSettingsChangedOwner'));
-    return { device: await updateDevice(rt, org.id, user.id, id, updateDeviceBodySchema.parse(req.body)) };
+    return { device: await updateDevice(rt, org.id, user.id, id, parseRequest(updateDeviceBodySchema, req.body)) };
   });
 
   ctx.app.put('/devices/:id/max-runs', member, async (req) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('deviceSettingsChangedOwner'));
-    const { maxConcurrentRuns } = setDeviceMaxRunsBodySchema.parse(req.body);
+    const { maxConcurrentRuns } = parseRequest(setDeviceMaxRunsBodySchema, req.body);
     if (!hub.isOnline(id)) throw conflict(sm('deviceOfflineStartHive5App'));
     if (!hub.supportsFeature(id, 'max_runs_config')) throw conflict(sm('deviceCoreOutdatedMaxRuns'));
     const applied = await hub.setMaxRuns(id, maxConcurrentRuns).catch((err: unknown) => {
@@ -71,10 +71,10 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
   ctx.app.post('/devices/:id/shares', member, async (req) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerShare'));
-    shareDeviceBodySchema.parse(req.body);
+    parseRequest(shareDeviceBodySchema, req.body);
     throw badRequest(sm('deviceSharingEnded'));
   });
 
@@ -87,7 +87,7 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
   ctx.app.put('/preferred-device', member, async (req): Promise<PreferredDeviceResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { deviceId } = preferredDeviceBodySchema.parse(req.body);
+    const { deviceId } = parseRequest(preferredDeviceBodySchema, req.body);
     if (deviceId) {
       const d = await repo.get(deviceId);
       if (!d || d.orgId !== org.id || d.revokedAt || d.ownerId !== user.id) throw badRequest(sm('preferredDeviceNotYours'));
@@ -100,7 +100,7 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
   ctx.app.delete('/devices/:id/shares/:userId', member, async (req) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id, userId } = z.object({ id: z.string().uuid(), userId: z.string().uuid() }).parse(req.params);
+    const { id, userId } = parseRequest(z.object({ id: z.string().uuid(), userId: z.string().uuid() }), req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id && userId !== user.id) throw forbidden(sm('shareRemovedDeviceOwner'));
     await repo.unshare(id, userId);
@@ -111,7 +111,7 @@ export function registerDeviceRoutes(rt: RunnersRuntime): void {
   ctx.app.delete('/devices/:id', member, async (req, reply) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('deviceRemovedOwnerAdmin'));
     await repo.revoke(id);

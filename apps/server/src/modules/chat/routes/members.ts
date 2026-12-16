@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { routeParams } from '../../../sdk.ts';
+import { routeParams, parseRequest } from '../../../sdk.ts';
 import { idParam, mention, uuid, type ChatRoutes } from './context.ts';
 
 const memberParams = z.object({ id: uuid, kind: z.enum(['user', 'agent']), memberId: uuid });
@@ -21,7 +21,7 @@ export function registerMemberRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadChannel(user.id, org.id, id);
-    const { members } = z.object({ members: z.array(mention).min(1).max(200) }).parse(req.body);
+    const { members } = parseRequest(z.object({ members: z.array(mention).min(1).max(200) }), req.body);
     await chat.addMembersAs(user.id, id, members);
     return { members: await chat.listMembers(user.id, id) };
   });

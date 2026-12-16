@@ -12,7 +12,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm } from '../../sdk.ts';
+import { notFound, sm, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { promptOf, type DiffComments } from './diff-comments.ts';
@@ -33,7 +33,7 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
   };
 
   app.get('/runs/:runId/review', member, async (req) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     const actor = actorOf(req);
     const run = await repo.getRun(db, runId);
     if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(actor.id, run))) throw notFound(sm('runNotFound'));
@@ -41,33 +41,33 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
   });
 
   app.get('/reviews/by-runs', member, async (req) => {
-    const { ids } = z.object({ ids: z.string().max(40 * MAX_BATCH) }).parse(req.query);
-    const runIds = z.array(uuid).max(MAX_BATCH).parse(ids.split(',').filter(Boolean));
+    const { ids } = parseRequest(z.object({ ids: z.string().max(40 * MAX_BATCH) }), req.query);
+    const runIds = parseRequest(z.array(uuid).max(MAX_BATCH), ids.split(',').filter(Boolean));
     return reviews.forRuns([...new Set(runIds)], actorOf(req), auth.org(req).id);
   });
 
   app.get('/reviews/:id', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const review = await reviews.get(id, actorOf(req), auth.org(req).id);
     if (!review) throw notFound(sm('resultReviewNotFound'));
     return { review };
   });
 
   app.get('/reviews/:id/diff', member, async (req) => {
-    const { id } = idParams.parse(req.params);
-    const query = resultDiffQuerySchema.parse(req.query);
+    const { id } = parseRequest(idParams, req.params);
+    const query = parseRequest(resultDiffQuerySchema, req.query);
     return { diff: await reviews.diff(id, actorOf(req), auth.org(req).id, query) };
   });
 
   app.post('/reviews/:id/accept', member, async (req) => {
-    const { id } = idParams.parse(req.params);
-    const body = acceptResultSchema.parse(req.body);
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(acceptResultSchema, req.body);
     return { review: await reviews.accept(id, actorOf(req), auth.org(req).id, body.version) };
   });
 
   app.post('/reviews/:id/revise', member, async (req, reply) => {
-    const { id } = idParams.parse(req.params);
-    const body = reviseResultSchema.parse(req.body);
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(reviseResultSchema, req.body);
     const actor = actorOf(req);
     const orgId = auth.org(req).id;
     const access = body.commentIds.length ? await reviews.access(id, actor.id, orgId) : null;
@@ -82,59 +82,59 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
   });
 
   app.get('/reviews/:id/comments', member, async (req) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     return { comments: await comments.listForReview(id, actorOf(req), auth.org(req).id) };
   });
 
   app.post('/reviews/:id/comments', member, async (req, reply) => {
-    const { id } = idParams.parse(req.params);
-    const body = createReviewCommentSchema.parse(req.body);
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(createReviewCommentSchema, req.body);
     return reply.code(201).send({ comment: await comments.createOnVersion(id, actorOf(req), auth.org(req).id, body) });
   });
 
   app.get('/runs/:runId/worktree', member, async (req) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     return { worktree: await comments.worktree(runId, actorOf(req), auth.org(req).id) };
   });
 
   app.get('/runs/:runId/comments', member, async (req) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     return { comments: await comments.listForRun(runId, actorOf(req), auth.org(req).id) };
   });
 
   app.post('/runs/:runId/comments', member, async (req, reply) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
-    const body = createRunCommentSchema.parse(req.body);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
+    const body = parseRequest(createRunCommentSchema, req.body);
     return reply.code(201).send({ comment: await comments.createOnRun(runId, actorOf(req), auth.org(req).id, body) });
   });
 
   app.post('/runs/:runId/comments/send', member, async (req, reply) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
-    const body = sendRunCommentsSchema.parse(req.body);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
+    const body = parseRequest(sendRunCommentsSchema, req.body);
     return reply.code(201).send(await comments.sendForRun(runId, actorOf(req), auth.org(req).id, body));
   });
 
   app.patch('/diff-comments/:id', member, async (req) => {
-    const { id } = idParams.parse(req.params);
-    const { body } = updateDiffCommentSchema.parse(req.body);
+    const { id } = parseRequest(idParams, req.params);
+    const { body } = parseRequest(updateDiffCommentSchema, req.body);
     return { comment: await comments.update(id, actorOf(req), auth.org(req).id, body) };
   });
 
   app.delete('/diff-comments/:id', member, async (req, reply) => {
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     await comments.remove(id, actorOf(req), auth.org(req).id);
     return reply.code(204).send();
   });
 
   app.post('/diff-comments/sent', member, async (req) => {
-    const body = markCommentsSentSchema.parse(req.body);
+    const body = parseRequest(markCommentsSentSchema, req.body);
     await comments.markSentViaChat(actorOf(req), auth.org(req).id, body);
     return { ok: true };
   });
 
   app.post('/reviews/:id/merge', member, async (req) => {
-    const { id } = idParams.parse(req.params);
-    const body = mergeResultSchema.parse(req.body);
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(mergeResultSchema, req.body);
     return { review: await reviews.merge(id, actorOf(req), auth.org(req).id, body.version) };
   });
 }

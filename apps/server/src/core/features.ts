@@ -20,7 +20,7 @@ import type { AuthApi } from './auth/guards.ts';
 import type { EventBus } from './bus.ts';
 import { REPO_ROOT } from './config.ts';
 import type { Db } from './db.ts';
-import { notFound } from './errors.ts';
+import { notFound, parseRequest } from './errors.ts';
 import type { Identity } from './identity.ts';
 import type { Logger } from './logger.ts';
 import { writeAudit } from './audit.ts';
@@ -88,14 +88,14 @@ export async function registerFeatureRoutes(
   };
 
   app.get('/api/features', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<FeaturesResponse> => {
-    const { platform } = z.object({ platform: z.enum(FEATURE_PLATFORMS).optional() }).parse(req.query);
+    const { platform } = parseRequest(z.object({ platform: z.enum(FEATURE_PLATFORMS).optional() }), req.query);
     return { features: await service.states(auth.org(req).id, auth.user(req).id, platform) };
   });
 
   app.put('/api/me/features/:featureId', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<FeaturesResponse> => {
-    const { featureId } = featureParam.parse(req.params);
+    const { featureId } = parseRequest(featureParam, req.params);
     known(featureId);
-    const { enabled } = updateUserFeatureBodySchema.parse(req.body);
+    const { enabled } = parseRequest(updateUserFeatureBodySchema, req.body);
     const user = auth.user(req);
     const current = (await identity.getSettings(user.id)).previewFeatures ?? {};
     const next: Record<string, boolean> = { ...current };
@@ -107,9 +107,9 @@ export async function registerFeatureRoutes(
   });
 
   app.put('/api/orgs/:orgId/features/:featureId', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<FeaturesResponse> => {
-    const { featureId } = featureParam.parse(req.params);
+    const { featureId } = parseRequest(featureParam, req.params);
     known(featureId);
-    const { enabled } = updateOrgFeatureBodySchema.parse(req.body);
+    const { enabled } = parseRequest(updateOrgFeatureBodySchema, req.body);
     const org = auth.org(req);
     const user = auth.user(req);
     if (enabled === null) {

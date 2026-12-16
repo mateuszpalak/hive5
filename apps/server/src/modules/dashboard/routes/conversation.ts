@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { inboxConversationId, type ConversationResponse, type Id, type ServerMessage } from '@hive/contracts';
-import { notFound, renderServerMessage, sm } from '../../../sdk.ts';
+import { notFound, renderServerMessage, sm, parseRequest } from '../../../sdk.ts';
 import type { InboxDraft } from '../inbox-repo.ts';
 import { messageBody } from '../text.ts';
 import type { InboxRoutes } from './access.ts';
@@ -26,7 +26,7 @@ export function registerConversationRoutes(rt: InboxRoutes): void {
 
   ctx.app.get('/inbox/conversation', member, async (req): Promise<ConversationResponse> => {
     const who = await requireInbox(req);
-    const q = z.object({ channelId: uuid, threadId: uuid.optional() }).parse(req.query);
+    const q = parseRequest(z.object({ channelId: uuid, threadId: uuid.optional() }), req.query);
     const access = await channelAccess(who.orgId, who.userId, q.channelId);
     const rows = q.threadId
       ? await ctx.db<MessageRow[]>`
@@ -65,7 +65,7 @@ export function registerConversationRoutes(rt: InboxRoutes): void {
 
   ctx.app.get('/inbox/drafts', member, async (req): Promise<{ draft: InboxDraft | null }> => {
     const who = await requireInbox(req);
-    const q = z.object({ channelId: uuid, threadId: uuid.optional() }).parse(req.query);
+    const q = parseRequest(z.object({ channelId: uuid, threadId: uuid.optional() }), req.query);
     return {
       draft: await repo.draft(who.orgId, who.userId, q.channelId, q.threadId ?? null),
     };
@@ -73,13 +73,14 @@ export function registerConversationRoutes(rt: InboxRoutes): void {
 
   ctx.app.put('/inbox/drafts', { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req): Promise<{ draft: InboxDraft | null }> => {
     const who = await requireInbox(req);
-    const body = z
-      .object({
+    const body = parseRequest(
+      z.object({
         channelId: uuid,
         threadId: uuid.nullable().default(null),
         body: z.string().max(40000),
-      })
-      .parse(req.body);
+      }),
+      req.body,
+    );
     await channelAccess(who.orgId, who.userId, body.channelId);
     const draft = await repo.saveDraft(who.orgId, who.userId, body.channelId, body.threadId, body.body);
     changed(who.userId, inboxConversationId.draft(body.channelId, body.threadId));

@@ -1,15 +1,7 @@
 import { z } from 'zod';
-import {
-  CLAUDE_SESSION_ID_RE,
-  importClaudeSessionBodySchema,
-  type ClaudeCliSessionsResponse,
-  type ClaudeCliTranscript,
-  type Id,
-  type ImportClaudeSessionResponse,
-  errorMessage,
-} from '@hive/contracts';
+import { CLAUDE_SESSION_ID_RE, importClaudeSessionBodySchema, type ClaudeCliSessionsResponse, type Id, type ImportClaudeSessionResponse } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { badRequest, forbidden, sm } from '../../../sdk.ts';
+import { badRequest, forbidden, sm, parseRequest } from '../../../sdk.ts';
 import type { DeviceRecord } from '../repo.ts';
 import type { RunnersRuntime } from '../runtime.ts';
 import { idParams } from './devices.ts';
@@ -20,7 +12,7 @@ export function registerClaudeSessionRoutes(rt: RunnersRuntime): void {
   async function ownOnlineDevice(req: FastifyRequest): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
+    const { id } = parseRequest(idParams, req.params);
     const device = await rt.loadDevice(org.id, id);
     if (device.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesClaudeCode'));
     if (!hub.isOnline(id)) throw badRequest(sm('deviceOfflineStartHive5App'));
@@ -30,11 +22,7 @@ export function registerClaudeSessionRoutes(rt: RunnersRuntime): void {
 
   ctx.app.get('/devices/:id/claude-sessions', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<ClaudeCliSessionsResponse> => {
     const { device } = await ownOnlineDevice(req);
-    try {
-      return { deviceId: device.id, sessions: await hub.claudeSessions(device.id) };
-    } catch (err) {
-      throw badRequest(errorMessage(err));
-    }
+    return { deviceId: device.id, sessions: await hub.claudeSessions(device.id) };
   });
 
   ctx.app.post(
@@ -42,14 +30,9 @@ export function registerClaudeSessionRoutes(rt: RunnersRuntime): void {
     { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply): Promise<ImportClaudeSessionResponse> => {
       const { device, userId, orgId } = await ownOnlineDevice(req);
-      const { sessionId } = z.object({ sessionId: z.string().regex(CLAUDE_SESSION_ID_RE, 'Invalid conversation identifier') }).parse(req.params);
-      const { agentId } = importClaudeSessionBodySchema.parse(req.body ?? {});
-      let transcript: ClaudeCliTranscript;
-      try {
-        transcript = await hub.claudeTranscript(device.id, sessionId);
-      } catch (err) {
-        throw badRequest(errorMessage(err));
-      }
+      const { sessionId } = parseRequest(z.object({ sessionId: z.string().regex(CLAUDE_SESSION_ID_RE, 'Invalid conversation identifier') }), req.params);
+      const { agentId } = parseRequest(importClaudeSessionBodySchema, req.body ?? {});
+      const transcript = await hub.claudeTranscript(device.id, sessionId);
       if (!transcript.messages.length) throw badRequest(sm('claudeCodeConversationNoMessagesImport'));
       const out = await ctx.services.chat.importClaudeConversation({ orgId, userId, agentId, deviceId: device.id, transcript });
       reply.code(201);

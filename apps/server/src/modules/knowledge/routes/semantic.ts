@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { badRequest, sm } from '../../../sdk.ts';
+import { badRequest, sm, parseRequest } from '../../../sdk.ts';
 import type { KnowledgeRoutes } from './access.ts';
 
 export function registerSemanticRoutes(rt: KnowledgeRoutes): void {
@@ -11,7 +11,7 @@ export function registerSemanticRoutes(rt: KnowledgeRoutes): void {
   });
 
   app.put('/semantic/settings', admin, async (req) => {
-    const body = z.object({ semanticEnabled: z.boolean() }).parse(req.body);
+    const body = parseRequest(z.object({ semanticEnabled: z.boolean() }), req.body);
     const org = auth.org(req);
     const user = auth.user(req);
     const settings = await semantic.setSettings(org.id, body, user.id);

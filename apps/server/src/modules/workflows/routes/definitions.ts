@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Id } from '@hive/contracts';
-import { forbidden, notFound, projectArchived, routeParams, sm } from '../../../sdk.ts';
+import { forbidden, notFound, projectArchived, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { validateGraph } from '../graph.ts';
 import * as store from '../store.ts';
 import { idParams, isAdmin, uuid, type WorkflowRoutes } from './context.ts';
@@ -19,7 +19,7 @@ export function registerDefinitionRoutes(rt: WorkflowRoutes): void {
 
   app.get('/', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ projectId: uuid.optional(), includeArchived: z.coerce.boolean().optional() }).parse(req.query);
+    const q = parseRequest(z.object({ projectId: uuid.optional(), includeArchived: z.coerce.boolean().optional() }), req.query);
     const workflows = await store.listDefinitions(ctx.db, org.id, { projectId: q.projectId ?? null, includeArchived: q.includeArchived ?? false });
     const stats = await ctx.db<{ workflowId: Id; total: number; active: number; lastRunAt: string | null }[]>`
       SELECT workflow_id, count(*)::int AS total,
@@ -38,7 +38,7 @@ export function registerDefinitionRoutes(rt: WorkflowRoutes): void {
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = createBody.parse(req.body);
+    const body = parseRequest(createBody, req.body);
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));

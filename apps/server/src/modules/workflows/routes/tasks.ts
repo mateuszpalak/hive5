@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { notFound, routeParams, sm } from '../../../sdk.ts';
+import { notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { uuid, type WorkflowRoutes } from './context.ts';
 
 export function registerTaskRoutes(rt: WorkflowRoutes): void {
@@ -8,7 +8,7 @@ export function registerTaskRoutes(rt: WorkflowRoutes): void {
 
   app.get('/tasks', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ projectId: uuid }).parse(req.query);
+    const q = parseRequest(z.object({ projectId: uuid }), req.query);
     const project = await ctx.identity.getProject(q.projectId);
     if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
     const tasks = ctx.services.optional('tasks');

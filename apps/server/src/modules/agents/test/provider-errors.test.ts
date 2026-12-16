@@ -2,6 +2,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isApiErrorCode } from '@hive/contracts';
+import { ProviderError } from '@hive/plugin-sdk';
+import { HttpError } from '../../../sdk.ts';
 import { providerError } from '../providers.ts';
 
 const PLUGINS = resolve(import.meta.dirname, '../../../../../../plugins');
@@ -30,9 +32,16 @@ describe('provider errors on the wire (D24)', () => {
   });
 
   it('maps a plugin code to provider_<code> and keeps the message', () => {
-    const err = providerError(Object.assign(new Error('The login expired'), { name: 'LoginError', code: 'no_login' }));
-    expect(err.code).toBe('provider_no_login');
+    const err = providerError(new ProviderError('no_login', 'The login expired'));
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err instanceof HttpError && err.code).toBe('provider_no_login');
     expect(err.message).toBe('The login expired');
-    expect(providerError(Object.assign(new Error('x'), { code: 'something_new' })).code).toBe('provider_error');
+    const limits = providerError(new ProviderError('limits_unavailable', 'later'));
+    expect(limits instanceof HttpError && limits.status).toBe(503);
+  });
+
+  it('passes an unknown error through so it is logged as a 500', () => {
+    const raw = Object.assign(new Error('relation "x" does not exist'), { code: '42P01' });
+    expect(providerError(raw)).toBe(raw);
   });
 });

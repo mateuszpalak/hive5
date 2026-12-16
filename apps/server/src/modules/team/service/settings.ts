@@ -1,5 +1,5 @@
 import { DEFAULT_TEAM_SETTINGS, teamSettingsBodySchema, type Id, type TeamLimitsResponse, type TeamMemberLimits, type TeamSettings } from '@hive/contracts';
-import { badRequest, sm } from '../../../sdk.ts';
+import { badRequest, sm, parseRequest } from '../../../sdk.ts';
 import * as repo from '../repo.ts';
 import type { TeamDeps } from './deps.ts';
 import { autoAccepts, availableOf, limitsVisible, windowOf } from './policy.ts';
@@ -12,7 +12,7 @@ export function createTeamSettings(deps: Pick<TeamDeps, 'ctx' | 'db' | 'moduleOn
 
     async saveSettings(orgId: Id, userId: Id, body: unknown): Promise<TeamSettings> {
       await assertModuleOn(orgId);
-      const patch = teamSettingsBodySchema.parse(body);
+      const patch = parseRequest(teamSettingsBodySchema, body);
       const members = new Set((await ctx.identity.listMembers(orgId)).map((m) => m.userId));
       for (const id of [...(patch.selectedUserIds ?? []), ...(patch.autoAcceptFrom ?? [])]) if (!members.has(id)) throw badRequest(sm('chosenPersonNotMemberOrganization'));
       if (patch.defaultRunner && patch.defaultRunner.startsWith('device:')) {

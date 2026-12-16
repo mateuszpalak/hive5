@@ -5,7 +5,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProviderLoginStart } from '@hive/contracts';
-import type { PluginLogger } from '@hive/plugin-sdk';
+import { ProviderError, type PluginLogger } from '@hive/plugin-sdk';
 import { claudeEnv, shellQuote, stripTerminalCodes } from './cli.ts';
 
 export const LOGIN_ARGS = ['auth', 'login', '--claudeai'] as const;
@@ -40,12 +40,12 @@ export function defaultLauncher(): LoginLauncher {
   return hasScript && process.platform !== 'win32' ? ptyLauncher() : pipeLauncher();
 }
 
-export class LoginError extends Error {
+export type ClaudeLoginErrorCode = 'no_link' | 'bad_code' | 'not_waiting' | 'expired' | 'refused' | 'not_saved';
+
+export class LoginError extends ProviderError {
   override name = 'LoginError';
-  readonly code: 'no_link' | 'bad_code' | 'not_waiting' | 'expired' | 'refused' | 'not_saved';
-  constructor(code: LoginError['code'], message: string) {
-    super(message);
-    this.code = code;
+  constructor(code: ClaudeLoginErrorCode, message: string) {
+    super(code, message);
   }
 }
 

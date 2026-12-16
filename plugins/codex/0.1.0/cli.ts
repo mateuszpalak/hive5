@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { ProviderError } from '@hive/plugin-sdk';
 
 export const AUTH_OVERRIDE_ENV = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_ORG_ID', 'OPENAI_PROJECT_ID', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'AZURE_OPENAI_API_KEY'] as const;
 
@@ -90,10 +91,10 @@ export function resolveCodexBinary(env: NodeJS.ProcessEnv = process.env): string
   return null;
 }
 
-export class CodexCliMissingError extends Error {
+export class CodexCliMissingError extends ProviderError {
   override name = 'CodexCliMissingError';
   constructor() {
-    super('The "codex" program (Codex CLI) was not found on the server. Install it (npm i -g @openai/codex) or set HIVE_CODEX_BIN.');
+    super('cli_missing', 'The "codex" program (Codex CLI) was not found on the server. Install it (npm i -g @openai/codex) or set HIVE_CODEX_BIN.');
   }
 }
 

@@ -1,14 +1,12 @@
 import type { ProviderLoginStart } from '@hive/contracts';
-import type { PluginLogger, ProviderUserContext } from '@hive/plugin-sdk';
+import { ProviderError, type PluginLogger, type ProviderErrorCode, type ProviderUserContext } from '@hive/plugin-sdk';
 import { openPeer } from './account.ts';
 import { asRec, redact, type AppServerPeer } from './rpc.ts';
 
-export class LoginError extends Error {
+export class LoginError extends ProviderError {
   override name = 'LoginError';
-  readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
+  constructor(code: ProviderErrorCode, message: string) {
+    super(code, message);
   }
 }
 

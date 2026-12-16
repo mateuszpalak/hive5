@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { planApprovedPrompt, planFirstChannelSchema, planRevisionPrompt, roleAtLeast, runPlanDecisionSchema, type Id, type OrgRole, type RunPlan } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { conflict, forbidden, HttpError, notFound, sm, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { channelPlanFirst, getPlan, listChannelPlans, listRunPlans, reopenPlan, setChannelPlanFirst, settlePlan } from './plans.ts';
 import * as repo from './repo.ts';
@@ -22,7 +22,7 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
   }
 
   async function readablePlan(req: FastifyRequest): Promise<{ plan: RunPlan; run: NonNullable<Awaited<ReturnType<typeof repo.getRun>>> }> {
-    const { id } = z.object({ id: uuid }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: uuid }), req.params);
     const plan = await getPlan(db, id);
     const run = plan && plan.orgId === auth.org(req).id ? await repo.getRun(db, plan.runId) : null;
     if (!plan || !run || !(await access.canRead(auth.user(req).id, run))) throw notFound(sm('planNotFound'));
@@ -35,13 +35,13 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
   }
 
   app.get('/plans/channel/:channelId', member, async (req) => {
-    const { channelId } = z.object({ channelId: uuid }).parse(req.params);
+    const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
     await readableChannel(auth.user(req).id, channelId);
     return { plans: await listChannelPlans(db, auth.org(req).id, channelId) };
   });
 
   app.get('/runs/:runId/plans', member, async (req) => {
-    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const { runId } = parseRequest(z.object({ runId: uuid }), req.params);
     const run = await repo.getRun(db, runId);
     if (!run || run.orgId !== auth.org(req).id || !(await access.canRead(auth.user(req).id, run))) throw notFound(sm('runNotFound'));
     return { plans: await listRunPlans(db, runId) };
@@ -51,7 +51,7 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
 
   app.post('/plans/:id/decide', member, async (req) => {
     const { plan } = await readablePlan(req);
-    const body = runPlanDecisionSchema.parse(req.body);
+    const body = parseRequest(runPlanDecisionSchema, req.body);
     const user = auth.user(req);
     const org = auth.org(req);
     assertDecider(plan, user, org.role);
@@ -92,14 +92,14 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
   });
 
   app.get('/plan-first/channels/:channelId', member, async (req) => {
-    const { channelId } = z.object({ channelId: uuid }).parse(req.params);
+    const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
     await readableChannel(auth.user(req).id, channelId);
     return { setting: await channelPlanFirst(db, auth.org(req).id, channelId) };
   });
 
   app.put('/plan-first/channels/:channelId', member, async (req) => {
-    const { channelId } = z.object({ channelId: uuid }).parse(req.params);
-    const body = planFirstChannelSchema.parse(req.body);
+    const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
+    const body = parseRequest(planFirstChannelSchema, req.body);
     const user = auth.user(req);
     const org = auth.org(req);
     const chat = ctx.services.optional('chat');

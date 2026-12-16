@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { roleAtLeast } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm, routeParams } from '../../sdk.ts';
+import { notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
 import { listRulesQuerySchema, type PermissionRules } from './permission-rules.ts';
 import { listStopRulesQuerySchema, stopRuleBodySchema, type StopRules } from './stop-rules.ts';
 import * as repo from './repo.ts';
@@ -26,7 +26,7 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
   app.get('/permission-rules', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const filter = listRulesQuerySchema.parse(req.query);
+    const filter = parseRequest(listRulesQuerySchema, req.query);
     return { rules: await rules.list(org.id, { userId: user.id, isAdmin: roleAtLeast(org.role, 'admin') }, filter) };
   });
 
@@ -45,12 +45,12 @@ export function registerStopRuleRoutes(ctx: ModuleContext, stopRules: StopRules)
 
   app.get('/stop-rules', member, async (req) => {
     const org = auth.org(req);
-    return stopRules.list(org.id, roleAtLeast(org.role, 'admin'), listStopRulesQuerySchema.parse(req.query));
+    return stopRules.list(org.id, roleAtLeast(org.role, 'admin'), parseRequest(listStopRulesQuerySchema, req.query));
   });
 
   app.post('/stop-rules', admin, async (req) => {
     const org = auth.org(req);
-    return { rule: await stopRules.create(org.id, auth.user(req).id, stopRuleBodySchema.parse(req.body)) };
+    return { rule: await stopRules.create(org.id, auth.user(req).id, parseRequest(stopRuleBodySchema, req.body)) };
   });
 
   app.delete('/stop-rules/:ruleId', admin, async (req) => {

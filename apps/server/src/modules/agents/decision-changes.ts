@@ -18,7 +18,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { badRequest, conflict, forbidden, HttpError, notFound, sm, type ModuleContext } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { canActOnDecision } from './decision-report.ts';
 import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-report.ts';
@@ -493,10 +493,10 @@ export function registerDecisionChangeRoutes(ctx: ModuleContext, changes: Decisi
     return { id: user.id, name: user.name || user.email, client: user.client };
   };
   app.post('/decisions/:id/change', member, async (req) => {
-    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { id } = parseRequest(z.object({ id: z.string().uuid() }), req.params);
     const actor = actorOf(req);
     if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
-    const body = changeAgentDecisionSchema.parse(req.body);
+    const body = parseRequest(changeAgentDecisionSchema, req.body);
     return changes.change(id, actor, auth.org(req).id, body);
   });
 }

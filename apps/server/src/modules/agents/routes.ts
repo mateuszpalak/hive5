@@ -15,7 +15,7 @@ import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm, routeParams } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
 import { activityFromEvents } from './activity.ts';
 import { decodeRunEvents } from './run-event-codec.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
@@ -165,7 +165,7 @@ export function registerRoutes(
     const { agent, role } = await agentFor(req, false);
     const user = auth.user(req);
     if (!canSeeUsage(agent, user.id, role)) throw forbidden(sm('agentUsageVisibleOwnerAdmins'));
-    const { days } = daysQuery.parse(req.query);
+    const { days } = parseRequest(daysQuery, req.query);
     const range = lastDays(days);
     const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
     const rows = await db<{ runId: Id; prompt: string; status: string; startedAt: string; trigger: string | null; orgId: Id; actingUserId: Id; executorUserId: Id | null; context: AgentRunContext }[]>`
@@ -193,7 +193,7 @@ export function registerRoutes(
     const { agent, role } = await agentFor(req, false);
     const userId = auth.user(req).id;
     if (!canEdit(agent, userId, role)) throw forbidden(sm('agentEditedAuthorAdmin'));
-    const body = agentPatchSchema.parse(req.body ?? {});
+    const body = parseRequest(agentPatchSchema, req.body ?? {});
     const admin = roleAtLeast(role, 'admin');
     const isOwner = agentOwnerId(agent) === userId;
     const changed = safeguardChanges(agent, body);
@@ -219,7 +219,7 @@ export function registerRoutes(
 
   app.post('/:agentId/runs', signedIn, async (req, reply) => {
     const { agent } = await agentFor(req, false);
-    const body = startRunBodySchema.parse(req.body);
+    const body = parseRequest(startRunBodySchema, req.body);
     const user = auth.user(req);
     const handle = await service.runAgent(agent.id, {
       prompt: body.prompt,
@@ -245,7 +245,7 @@ export function registerRoutes(
 
   app.get('/:agentId/runs', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
-    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional(), projectId: runProjectFilter }).parse(req.query);
+    const q = parseRequest(z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional(), projectId: runProjectFilter }), req.query);
     return {
       runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}), ...(q.projectId ? { projectId: q.projectId } : {}) }),
     } satisfies AgentRunsResponse;
@@ -253,7 +253,7 @@ export function registerRoutes(
 
   app.get('/usage', member, async (req) => {
     const org = auth.org(req);
-    const q = daysQuery.extend({ scope: z.enum(['mine', 'org']).default('mine') }).parse(req.query);
+    const q = parseRequest(daysQuery.extend({ scope: z.enum(['mine', 'org']).default('mine') }), req.query);
     const orgScope = q.scope === 'org' && roleAtLeast(org.role, 'admin');
     const report = await usageReport(db, { orgId: org.id, ...(orgScope ? {} : { userId: auth.user(req).id }), ...lastDays(q.days) });
     return { ...report, scope: orgScope ? 'org' : 'mine' };
@@ -261,7 +261,7 @@ export function registerRoutes(
 
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), projectId: runProjectFilter }).parse(req.query);
+    const q = parseRequest(z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), projectId: runProjectFilter }), req.query);
     const userId = auth.user(req).id;
     return {
       runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}), ...(q.projectId ? { projectId: q.projectId } : {}) }),
@@ -282,7 +282,7 @@ export function registerRoutes(
   });
 
   app.get('/runs/summaries', member, async (req) => {
-    const q = z.object({ ids: z.string().max(40 * 60) }).parse(req.query);
+    const q = parseRequest(z.object({ ids: z.string().max(40 * 60) }), req.query);
     const ids = [
       ...new Set(
         q.ids
@@ -346,7 +346,7 @@ export function registerRoutes(
         live: runs.get(run.id)?.finished === false,
       } satisfies AgentRunDetailResponse;
     }
-    const q = z.object({ after: z.coerce.number().int().min(-1).default(-1) }).parse(req.query);
+    const q = parseRequest(z.object({ after: z.coerce.number().int().min(-1).default(-1) }), req.query);
     const [events, agent, pending] = await Promise.all([
       repo.listRunEvents(db, run.id, q.after),
       repo.getAgent(db, run.agentId, auth.user(req).id),
@@ -423,7 +423,7 @@ export function registerRoutes(
   app.post('/runs/:runId/steer', signedIn, async (req) => {
     const { run, user } = await runFor(req);
     if (run.actingUserId !== user.id) throw forbidden(sm('onlyPersonWhoStartedRunSteer'));
-    const { text } = z.object({ text: z.string().trim().min(1).max(20_000) }).parse(req.body);
+    const { text } = parseRequest(z.object({ text: z.string().trim().min(1).max(20_000) }), req.body);
     await runs.steer(run.id, text, { id: user.id, name: user.name || user.email });
     return { ok: true };
   });
@@ -437,7 +437,7 @@ export function registerRoutes(
 
   app.get('/approvals', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ all: z.enum(['0', '1']).optional() }).parse(req.query);
+    const q = parseRequest(z.object({ all: z.enum(['0', '1']).optional() }), req.query);
     const user = auth.user(req);
     const showAll = q.all === '1' && roleAtLeast(org.role, 'admin');
     const rows = await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) });
@@ -463,7 +463,7 @@ export function registerRoutes(
 
   app.post('/approvals/:approvalId', signedIn, async (req) => {
     const { approvalId } = routeParams(req, z.object({ approvalId: idValue }));
-    const body = decideApprovalBodySchema.parse(req.body);
+    const body = parseRequest(decideApprovalBodySchema, req.body);
     const user = auth.user(req);
     const approval = await repo.getApproval(db, approvalId);
     if (!approval) throw notFound(sm('approvalRequestNotFound'));
@@ -509,7 +509,7 @@ export function registerRoutes(
 
   app.post('/providers/:provider/login/complete', { ...signedIn, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { provider } = routeParams(req, providerParam);
-    const body = loginCompleteBodySchema.parse(req.body);
+    const body = parseRequest(loginCompleteBodySchema, req.body);
     return { status: await providers.completeLogin(auth.user(req).id, provider, body) };
   });
 
@@ -551,7 +551,7 @@ export function registerRoutes(
 
   app.get('/providers/:provider/limits', signedIn, async (req) => {
     const { provider } = routeParams(req, providerParam);
-    const q = z.object({ force: z.enum(['0', '1']).optional(), deviceId: z.string().uuid().optional() }).parse(req.query);
+    const q = parseRequest(z.object({ force: z.enum(['0', '1']).optional(), deviceId: z.string().uuid().optional() }), req.query);
     return { limits: await providers.limits(auth.user(req).id, provider, { force: q.force === '1', ...(q.deviceId ? { deviceId: q.deviceId } : {}) }) };
   });
 

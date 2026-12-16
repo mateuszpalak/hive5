@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import { createManifestSource, newerUpdate, pickUpdate, previewManifestUrl, UPDATE_CHANNELS } from './updates.ts';
+import { parseRequest } from '../../sdk.ts';
 
 export const manifest = { id: 'desktop', optional: false, requires: [] } satisfies ModuleManifestInput;
 
@@ -27,7 +28,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const parsed = params.safeParse(req.params);
     if (!parsed.success) return reply.status(204).send();
     const { target, arch, currentVersion } = parsed.data;
-    const { channel } = query.parse(req.query ?? {});
+    const { channel } = parseRequest(query, req.query ?? {});
     const pick = async (s: typeof source) => {
       const manifest = await s.get();
       return manifest ? pickUpdate(manifest, target, arch, currentVersion) : null;

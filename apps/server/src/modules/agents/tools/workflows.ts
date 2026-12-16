@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineTool, type ToolDefinition } from '@hive/plugin-sdk';
-import { fail, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
+import { fail, failWith, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
 
 function workflowGateDecide(s: ToolScope): ToolDefinition {
   const { c, caps } = s;
@@ -34,7 +34,7 @@ function workflowGateDecide(s: ToolScope): ToolDefinition {
           ...(input.comment ? { comment: input.comment } : {}),
         });
       } catch (err) {
-        return fail(err instanceof Error ? err.message : String(err));
+        return failWith(c, 'workflow_gate_decide', err);
       }
       return ok({ recorded: true, counted: false, note: 'Agent opinion recorded; it does not count as human approval.' });
     },

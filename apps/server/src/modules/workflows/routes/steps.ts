@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CHOICE_KEYS } from '@hive/contracts';
-import { forbidden, HttpError, routeParams, sm } from '../../../sdk.ts';
+import { forbidden, HttpError, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import * as store from '../store.ts';
 import { isAdmin, isRunPrincipal, nodeParams, type WorkflowRoutes } from './context.ts';
 
@@ -17,7 +17,7 @@ export function registerStepRoutes(rt: WorkflowRoutes): void {
     const { runId, nodeId } = routeParams(req, nodeParams);
     const user = auth.user(req);
     const { run, role } = await loadRun(req, runId);
-    const body = z.object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() }).parse(req.body ?? {});
+    const body = parseRequest(z.object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() }), req.body ?? {});
     if (body.output !== undefined) {
       if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('stepResultFilledPersonWhoStarted'));
     } else if (!isRunPrincipal(run, user.id) && !isAdmin(role)) {
@@ -45,7 +45,7 @@ export function registerStepRoutes(rt: WorkflowRoutes): void {
     const user = auth.user(req);
     const { run, role } = await loadRun(req, runId);
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('stepReviewedPersonWhoStartedRun'));
-    const body = reviewBody.parse(req.body ?? {});
+    const body = parseRequest(reviewBody, req.body ?? {});
     await mod.engine.reviewStep({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
     return runDetail(req, runId);
   });
@@ -56,7 +56,7 @@ export function registerStepRoutes(rt: WorkflowRoutes): void {
     const { run, role } = await loadRun(req, runId);
     if (user.client === 'api') throw forbidden(sm('decisionChosenInApp'));
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('decisionChosenByStarterOrAdmin'));
-    const body = z.object({ key: z.enum(CHOICE_KEYS), comment: z.string().max(2000).optional() }).parse(req.body ?? {});
+    const body = parseRequest(z.object({ key: z.enum(CHOICE_KEYS), comment: z.string().max(2000).optional() }), req.body ?? {});
     await mod.engine.chooseOption({ runId, nodeId, key: body.key, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}) });
     return runDetail(req, runId);
   });
@@ -67,7 +67,7 @@ export function registerStepRoutes(rt: WorkflowRoutes): void {
     const { run, role } = await loadRun(req, runId);
     if (user.client === 'api') throw forbidden(sm('reviewerSkippedInApp'));
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminSkipsReviewer'));
-    const body = z.object({ index: z.number().int().min(0).max(2) }).parse(req.body ?? {});
+    const body = parseRequest(z.object({ index: z.number().int().min(0).max(2) }), req.body ?? {});
     await mod.engine.skipReviewer({ runId, nodeId, index: body.index, actingUserId: user.id });
     return runDetail(req, runId);
   });
