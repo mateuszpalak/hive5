@@ -43,6 +43,7 @@ export function createKnowledgeService(ctx: KnowledgeContext, semantic: Semantic
     recall: recall.recall,
     recallDetailed: recall.recallDetailed,
     forget: memories.forget,
+    getMemory: memories.getMemory,
     updateMemory: memories.updateMemory,
     resolvePendingMemory: memories.resolvePendingMemory,
     canAccessMemories,

@@ -191,6 +191,14 @@ export function createMemoryStore(deps: Pick<KnowledgeDeps, 'ctx' | 'db'>) {
       return memory;
     },
 
+    async getMemory(input: { orgId: Id; owner: MemoryOwner; memoryId: Id }): Promise<MemoryItem | null> {
+      if (!UUID_RE.test(input.memoryId)) return null;
+      const [row] = await db<MemoryRow[]>`
+        SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories
+        WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}`;
+      return row ? toMemory(row) : null;
+    },
+
     async forget(input: { orgId: Id; owner: MemoryOwner; memoryId: Id; sharedOnly?: boolean }): Promise<boolean> {
       if (!UUID_RE.test(input.memoryId)) return false;
       const [row] = await db<MemoryRow[]>`

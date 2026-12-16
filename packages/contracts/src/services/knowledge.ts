@@ -36,6 +36,7 @@ export interface KnowledgeService {
   get(docId: Id): Promise<KnowledgeDoc | null>;
   readDoc(input: { docId: Id; viewer: Actor; actingUserId?: Id }): Promise<KnowledgeDoc | null>;
   forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; sharedOnly?: boolean }): Promise<boolean>;
+  getMemory(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id }): Promise<MemoryItem | null>;
   remember(input: {
     orgId: Id;
     owner: { kind: 'user' | 'agent'; id: Id };

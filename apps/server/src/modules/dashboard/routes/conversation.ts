@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { inboxConversationId, type ConversationResponse, type Id, type ServerMessage } from '@hive/contracts';
-import { notFound, renderServerMessage, sm, parseRequest } from '../../../sdk.ts';
+import { inboxConversationId, type ConversationResponse, type ServerMessage } from '@hive/contracts';
+import { notFound, renderServerMessage, ServiceUnavailableError, sm, parseRequest } from '../../../sdk.ts';
 import type { InboxDraft } from '../inbox-repo.ts';
 import { messageBody } from '../text.ts';
 import type { InboxRoutes } from './access.ts';
@@ -8,18 +8,8 @@ import { uuid } from './schemas.ts';
 
 const MENTION_MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
 
-interface MessageRow {
-  id: Id;
-  threadId: Id | null;
-  authorKind: 'user' | 'agent' | 'system';
-  authorId: Id | null;
-  authorName: string | null;
-  body: string;
-  metadata: unknown;
-  createdAt: string;
-  replyCount: number;
-  deletedAt: string | null;
-}
+const THREAD_PREVIEW_LIMIT = 60;
+const CHANNEL_PREVIEW_LIMIT = 30;
 
 export function registerConversationRoutes(rt: InboxRoutes): void {
   const { ctx, repo, requireInbox, changed, channelAccess, member } = rt;
@@ -28,37 +18,29 @@ export function registerConversationRoutes(rt: InboxRoutes): void {
     const who = await requireInbox(req);
     const q = parseRequest(z.object({ channelId: uuid, threadId: uuid.optional() }), req.query);
     const access = await channelAccess(who.orgId, who.userId, q.channelId);
-    const rows = q.threadId
-      ? await ctx.db<MessageRow[]>`
-          SELECT * FROM (
-            SELECT m.id, m.thread_id, m.author_kind, m.author_id, m.body, m.metadata, m.created_at, m.reply_count, m.deleted_at, coalesce(u.name, a.name) AS author_name
-            FROM chat_messages m LEFT JOIN users u ON m.author_kind = 'user' AND u.id = m.author_id LEFT JOIN agents a ON m.author_kind = 'agent' AND a.id = m.author_id
-            WHERE m.channel_id = ${q.channelId} AND (m.id = ${q.threadId} OR m.thread_id = ${q.threadId}) AND (m.deleted_at IS NULL OR m.id = ${q.threadId})
-            ORDER BY m.created_at DESC LIMIT 60) x ORDER BY created_at`
-      : await ctx.db<MessageRow[]>`
-          SELECT * FROM (
-            SELECT m.id, m.thread_id, m.author_kind, m.author_id, m.body, m.metadata, m.created_at, m.reply_count, m.deleted_at, coalesce(u.name, a.name) AS author_name
-            FROM chat_messages m LEFT JOIN users u ON m.author_kind = 'user' AND u.id = m.author_id LEFT JOIN agents a ON m.author_kind = 'agent' AND a.id = m.author_id
-            WHERE m.channel_id = ${q.channelId} AND m.thread_id IS NULL AND m.deleted_at IS NULL
-            ORDER BY m.created_at DESC LIMIT 30) x ORDER BY created_at`;
-    if (q.threadId && !rows.some((r) => r.id === q.threadId)) throw notFound(sm('threadNotFound'));
+    const chat = ctx.services.optional('chat');
+    if (!chat) throw new ServiceUnavailableError('chat');
+    const rows = await chat.conversationPreview({ channelId: q.channelId, threadId: q.threadId ?? null, limit: q.threadId ? THREAD_PREVIEW_LIMIT : CHANNEL_PREVIEW_LIMIT });
+    if (q.threadId && !rows.some((r) => r.message.id === q.threadId)) throw notFound(sm('threadNotFound'));
     const draft = await repo.draft(who.orgId, who.userId, q.channelId, q.threadId ?? null);
     const t = (m: ServerMessage) => renderServerMessage(who.locale, m);
     return {
       ...access,
       threadId: q.threadId ?? null,
       draft: draft?.body ?? '',
-      messages: rows.map((r) => ({
-        id: r.id,
-        threadId: r.threadId,
+      messages: rows.map(({ message: m, authorName }) => ({
+        id: m.id,
+        threadId: m.threadId,
         author: {
-          kind: r.authorKind,
-          id: r.authorId,
-          name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : t(sm('card.unknownAuthor'))),
+          kind: m.author.kind,
+          id: m.author.id ?? null,
+          name: authorName ?? (m.author.kind === 'system' ? 'Hive5' : t(sm('card.unknownAuthor'))),
         },
-        body: r.deletedAt ? t(sm('card.messageDeleted')) : messageBody(who.locale, r, who.userId).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
-        createdAt: r.createdAt,
-        replyCount: r.replyCount,
+        body: m.deletedAt
+          ? t(sm('card.messageDeleted'))
+          : messageBody(who.locale, { authorKind: m.author.kind, body: m.body, metadata: m.metadata }, who.userId).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
+        createdAt: m.createdAt,
+        replyCount: m.replyCount,
       })),
     };
   });
