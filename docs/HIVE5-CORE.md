@@ -1627,8 +1627,11 @@ starts a new session. Runs outside private conversations keep the retention of Â
   resend it is neither queued nor sent. The first dropped event of an episode is replaced by one
   `run.event {type: "thinking"}` notice (with that event's seq) saying events were dropped there,
   so a resumed transcript shows the gap with the existing event types (no protocol change); the
-  episode ends once acks bring the queue below the limit, and a restart inside an episode does not
-  add a second notice. The resend reads the segments after the server's last seq (older segments
+  episode ends with the first droppable event queued again below the limit (kept entries do not
+  end it), and a restart inside an episode does not add a second notice. At startup the saved ack
+  point of each run (`runs.json`) is applied to its outbox, so acknowledged segments are deleted
+  and do not count toward the limit; a run's outbox is read from disk only for the runs listed
+  there or once it is appended to, and a removed run is not read back by a resend still running. The resend reads the segments after the server's last seq (older segments
   are skipped by their last seq) in batches of at most 4 MiB on the blocking pool, and the startup
   catch-up takes each segment's last seq from its tail; when a resend ends while newer entries
   were queued, another resend round sends them. Removing a run deletes all its segments and any

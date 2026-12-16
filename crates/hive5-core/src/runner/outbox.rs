@@ -199,7 +199,7 @@ impl Outbox {
                 notice = json!({"t": "run.event", "runId": run_id, "seq": msg.get("seq"), "event": {"type": "thinking", "text": TRUNCATED_NOTICE}});
                 &notice
             } else {
-                if !full {
+                if !full && droppable(msg) {
                     run.truncated = false;
                 }
                 msg
@@ -225,18 +225,24 @@ impl Outbox {
         self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(run_id).and_then(|r| r.last_appended)
     }
 
-    pub fn last_seq(&self, run_id: &str) -> Option<u64> {
-        if !safe_id(run_id) {
-            return None;
+    pub fn open_run(&self, run_id: &str) {
+        if safe_id(run_id) {
+            self.with_run(run_id, |_| ());
         }
-        self.with_run(run_id, |run| run.segments.iter().filter_map(|s| s.last).max())
+    }
+
+    fn known<T>(&self, run_id: &str, f: impl FnOnce(&RunOutbox) -> T) -> Option<T> {
+        self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(run_id).map(f)
+    }
+
+    pub fn last_seq(&self, run_id: &str) -> Option<u64> {
+        self.known(run_id, |run| run.segments.iter().filter_map(|s| s.last).max()).flatten()
     }
 
     pub fn batch_after(&self, run_id: &str, seq: u64, max_bytes: usize) -> Vec<Value> {
-        if !safe_id(run_id) {
+        let Some(segments) = self.known(run_id, |run| run.segments.iter().filter(|s| s.last.is_none_or(|l| l > seq)).map(|s| s.n).collect::<Vec<u64>>()) else {
             return vec![];
-        }
-        let segments: Vec<u64> = self.with_run(run_id, |run| run.segments.iter().filter(|s| s.last.is_none_or(|l| l > seq)).map(|s| s.n).collect());
+        };
         let (mut out, mut bytes) = (Vec::new(), 0usize);
         for n in segments {
             let _ = for_each_line(&self.segment_path(run_id, n), |l| {
@@ -289,11 +295,13 @@ impl Outbox {
         if !safe_id(run_id) {
             return;
         }
-        self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run_id);
+        let mut runs = self.runs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        runs.remove(run_id);
         for (path, _) in self.run_files(run_id) {
             let _ = std::fs::remove_file(path);
         }
         let _ = std::fs::remove_file(self.dir.join(format!("{run_id}.ndjson")));
+        drop(runs);
     }
 }
 
@@ -360,6 +368,12 @@ impl RunsFile {
     pub fn catch_up_with(&mut self, outbox: &Outbox) -> bool {
         let mut raised = false;
         for (id, run) in &mut self.runs {
+            outbox.open_run(id);
+            if run.acked > 0 {
+                if let Err(e) = outbox.ack(id, run.acked) {
+                    tracing::warn!(error = %e, run = %id, "runner outbox could not drop acknowledged entries");
+                }
+            }
             if let Some(last) = outbox.last_seq(id) {
                 raised |= run.resume_from(last);
             }
@@ -478,6 +492,79 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_restores_the_saved_ack_point() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = line_len(1, "text_delta");
+        {
+            let o = Outbox::open(dir.path()).unwrap().with_limits(1 << 30, 5 * line);
+            for seq in 1..=30 {
+                o.append("r1", &event(seq, "text_delta")).unwrap();
+            }
+        }
+        assert_eq!(files(dir.path()).len(), 6);
+        let o = Outbox::open(dir.path()).unwrap().with_limits(10 * line, 5 * line);
+        let mut runs = RunsFile::default();
+        runs.runs.insert("r1".into(), RunState { run_id: "r1".into(), seq: 30, acked: 27, ..Default::default() });
+        runs.catch_up_with(&o);
+        assert_eq!(files(dir.path()), vec!["r1.5.ndjson".to_string()], "the acknowledged segments are gone at once");
+        o.append("r1", &event(31, "text_delta")).unwrap();
+        assert_eq!(o.entries_after("r1", 27).len(), 4, "the freed space takes new events without a gap");
+    }
+
+    #[test]
+    fn a_removed_run_is_not_brought_back_by_a_running_resend() {
+        let dir = tempfile::tempdir().unwrap();
+        let o = Outbox::open(dir.path()).unwrap().with_limits(1 << 30, 3 * line_len(1, "text_delta"));
+        for seq in 1..=10 {
+            o.append("r1", &event(seq, "text_delta")).unwrap();
+        }
+        assert_eq!(o.batch_after("r1", 0, 1).len(), 1);
+        o.remove("r1");
+        assert!(o.batch_after("r1", 1, usize::MAX).is_empty());
+        assert_eq!(o.last_seq("r1"), None);
+        assert!(files(dir.path()).is_empty());
+        assert!(!o.runs.lock().unwrap().contains_key("r1"), "a read does not register the run again");
+    }
+
+    #[test]
+    fn kept_entries_after_a_notice_keep_the_episode_open_across_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let limits = (8 * line_len(1, "text_delta"), 1 << 30);
+        let notices = |o: &Outbox| o.entries("r1").iter().filter(|e| e["event"]["type"] == "thinking").count();
+        let o = Outbox::open(dir.path()).unwrap().with_limits(limits.0, limits.1);
+        for seq in 1..=10 {
+            o.append("r1", &event(seq, "text_delta")).unwrap();
+        }
+        o.append("r1", &event(11, "usage")).unwrap();
+        assert_eq!(notices(&o), 1);
+        let o = Outbox::open(dir.path()).unwrap().with_limits(limits.0, limits.1);
+        o.open_run("r1");
+        o.append("r1", &event(12, "text_delta")).unwrap();
+        assert_eq!(notices(&o), 1, "the episode is still open after the restart");
+        o.ack("r1", 11).unwrap();
+        assert!(o.entries("r1").is_empty(), "the acknowledged segment, notice included, is gone");
+        o.append("r1", &event(13, "usage")).unwrap();
+        o.append("r1", &event(14, "text_delta")).unwrap();
+        assert!(o.entries("r1").iter().any(|e| e["seq"] == 14 && e["event"]["type"] == "text_delta"), "below the cap a new event is queued");
+        for seq in 15..=30 {
+            o.append("r1", &event(seq, "text_delta")).unwrap();
+        }
+        assert_eq!(notices(&o), 1, "a new episode gets its own notice");
+    }
+
+    #[test]
+    fn a_segment_deleted_between_the_snapshot_and_the_read_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let o = Outbox::open(dir.path()).unwrap().with_limits(1 << 30, 3 * line_len(1, "text_delta"));
+        for seq in 1..=9 {
+            o.append("r1", &event(seq, "text_delta")).unwrap();
+        }
+        std::fs::remove_file(dir.path().join("r1.1.ndjson")).unwrap();
+        let seqs: Vec<u64> = o.batch_after("r1", 0, usize::MAX).iter().map(|e| e["seq"].as_u64().unwrap()).collect();
+        assert_eq!(seqs, vec![1, 2, 3, 7, 8, 9]);
+    }
+
+    #[test]
     fn remove_leaves_nothing_and_an_old_single_file_is_migrated() {
         let dir = tempfile::tempdir().unwrap();
         let mut old = String::new();
@@ -489,6 +576,8 @@ mod tests {
         std::fs::write(dir.path().join("r1.ndjson.compact"), "stray").unwrap();
         std::fs::write(dir.path().join("r10.0.ndjson"), "").unwrap();
         let o = Outbox::open(dir.path()).unwrap();
+        assert_eq!(o.last_seq("r1"), None, "a run is read from disk only once it is opened");
+        o.open_run("r1");
         assert_eq!(o.last_seq("r1"), Some(3), "the old file is read as segment 0");
         assert!(dir.path().join("r1.0.ndjson").exists() && !dir.path().join("r1.ndjson").exists());
         o.append("r1", &event(4, "text_delta")).unwrap();
@@ -508,6 +597,7 @@ mod tests {
         }
         o.append("r1", &json!({"t": "run.event", "runId": "r1", "seq": 2_001, "event": {"type": "message", "text": "y".repeat(100_000)}})).unwrap();
         let fresh = Outbox::open(dir.path()).unwrap();
+        fresh.open_run("r1");
         assert_eq!(fresh.last_seq("r1"), Some(2_001), "a last line longer than the tail falls back to a full read");
         assert_eq!(fresh.last_appended("r1"), None, "only appends of this process count");
         let after = fresh.entries_after("r1", 1_995);
