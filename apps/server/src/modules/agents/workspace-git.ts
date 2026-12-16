@@ -9,7 +9,9 @@ const BRANCH_REF_RE = /^refs\/heads\/(?!.*\.\.)(?!.*\/\/)(?!\/)[A-Za-z0-9._/-]{1
 const MAX_GIT_FILE_BYTES = 64 * 1024;
 const MAX_PACKED_REFS_BYTES = 32 * 1024 * 1024;
 const MAX_ALTERNATE_DEPTH = 5;
+const MAX_CONFIG_BYTES = 256 * 1024;
 const HIVE_EXCLUDES = ['/.claude/skills/', '/.hive/'];
+const MIRROR_ARGS = ['-c', 'core.attributesFile=/dev/null', '-c', 'core.commitGraph=false', '-c', 'core.multiPackIndex=false', '-c', 'pack.useBitmaps=false'];
 export const ISOLATED_CONFIG_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } as const;
 
 export class WorkspaceGitError extends Error {
@@ -155,6 +157,10 @@ export async function readHead(repo: WorkspaceRepo): Promise<WorkspaceHead> {
   return { sha: await readRef(repo, ref), branch: ref.slice('refs/heads/'.length) };
 }
 
+export async function readRepoConfig(repo: WorkspaceRepo): Promise<string | null> {
+  return readGitFile(repo.anchor, [...repo.commonParts, 'config'], MAX_CONFIG_BYTES);
+}
+
 export async function indexForWrite(repo: WorkspaceRepo): Promise<string> {
   const dir = await safeDirFor(repo.anchor, repo.gitParts);
   const index = join(dir, 'index');
@@ -238,6 +244,6 @@ export class WorkspaceGit {
       ...(opts.index ? { GIT_INDEX_FILE: opts.index } : {}),
       ...opts.env,
     };
-    return this.#git(['-c', 'core.attributesFile=/dev/null', ...args], opts.workTree ?? mirror, env, opts.input);
+    return this.#git([...MIRROR_ARGS, ...args], opts.workTree ?? mirror, env, opts.input);
   }
 }

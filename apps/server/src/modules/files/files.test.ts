@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, symlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -109,6 +109,19 @@ describe('prepareRunInput', () => {
   const att = (id: string, name: string, mimeType: string, size: number): Attachment => ({ id, name, mimeType, size, url: `/api/chat/attachments/${id}/${name}` });
   const blobs = new Map<string, Uint8Array>();
   const read = async (id: string) => (blobs.has(id) ? { data: blobs.get(id)! } : null);
+
+  it('writes attachments into the workspace even when .hive is a link to somewhere else', async () => {
+    const ws = await mkdtemp(join(tmpdir(), 'hive-ws-'));
+    const outside = await mkdtemp(join(tmpdir(), 'hive-outside-'));
+    await symlink(outside, join(ws, '.hive'));
+    blobs.set('l', Buffer.from('%PDF-1.4 linked'));
+    const input = await prepareRunInput(read, { runId: 'run-9', workspaceDir: ws, attachments: [att('l', 'doc.pdf', 'application/pdf', 15)] });
+    expect(input.files.map((f) => f.relativePath)).toEqual(['.hive/attachments/run-9/doc.pdf']);
+    expect(await readFile(join(ws, '.hive', 'attachments', 'run-9', 'doc.pdf'), 'utf8')).toBe('%PDF-1.4 linked');
+    expect(await readdir(outside)).toEqual([]);
+    await rm(ws, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  });
 
   it('inlines text, passes images, writes other files into the workspace', async () => {
     const ws = await mkdtemp(join(tmpdir(), 'hive-ws-'));
