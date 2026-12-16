@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::isolation::{exposes_state, inside_roots, Caps};
 use crate::types::{IsolationOptions, SandboxMode};
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct JobSandbox {
     pub enabled: bool,

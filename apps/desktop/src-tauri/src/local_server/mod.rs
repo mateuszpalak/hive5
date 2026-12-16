@@ -1,5 +1,7 @@
 mod docker;
 mod env_file;
+#[cfg(test)]
+pub(crate) use env_file::hex_lower;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -72,7 +74,7 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
         return Ok(status);
     }
     mgr.starting.store(true, Ordering::SeqCst);
-    let _flag = StartingFlag(&mgr.starting);
+    let starting = StartingFlag(&mgr.starting);
 
     create_private_dir(dir)?;
     std::fs::write(dir.join("compose.yml"), COMPOSE_YML).map_err(|e| CommandError::io(format!("could not write compose.yml: {e}")))?;
@@ -116,7 +118,7 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
         }
         tokio::time::sleep(HEALTH_POLL).await;
     }
-    drop(_flag);
+    drop(starting);
     Ok(project_status(&project, &env, false).await)
 }
 

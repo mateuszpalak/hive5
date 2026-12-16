@@ -208,8 +208,9 @@ impl Caps {
         if !self.root {
             return Some(bin);
         }
-        let mut cache = self.bwrap_as.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = self.bwrap_as.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let ok = *cache.entry(uid).or_insert_with(|| bwrap_works(&bin, Some(uid)));
+        drop(cache);
         ok.then_some(bin)
     }
 }
@@ -238,7 +239,7 @@ pub fn is_executable(p: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
     }
     #[cfg(not(unix))]
     p.is_file()
@@ -293,7 +294,7 @@ fn bwrap_works(bin: &Path, uid: Option<u32>) -> bool {
     }
     #[cfg(not(unix))]
     let _ = uid;
-    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    let ok = cmd.status().is_ok_and(|s| s.success());
     if !ok {
         tracing::warn!(uid = ?uid, "bwrap sandbox does not work here (user namespaces unavailable?); sessions run without it");
     }
@@ -323,7 +324,7 @@ pub fn seccomp_works(exe: &Path, bwrap: &Path) -> bool {
 }
 
 /// What will be applied to one spawn.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     pub uid: Option<u32>,
@@ -414,7 +415,7 @@ pub fn check_mcp_origins(plan: &Plan, servers: Option<&BTreeMap<String, serde_js
 
 pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
     let taken = |p: u16| plan.mcp_origins.iter().any(|o| o.is_no_proxy_loopback() && o.port == p);
-    (crate::sandbox::SANDBOX_PROXY_PORT..).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
+    (crate::sandbox::SANDBOX_PROXY_PORT..=u16::MAX).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
 }
 
 pub fn plan(
@@ -784,24 +785,29 @@ pub fn apply_pre_exec(cmd: &mut tokio::process::Command, plan: &Plan) {
     }
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+type RlimitResource = libc::__rlimit_resource_t;
+#[cfg(all(unix, not(all(target_os = "linux", target_env = "gnu"))))]
+type RlimitResource = libc::c_int;
+
 #[cfg(unix)]
 fn set_limits(l: &IsolationLimits) -> std::io::Result<()> {
-    fn set(res: libc::c_int, v: u64) -> std::io::Result<()> {
+    fn set(res: RlimitResource, v: u64) -> std::io::Result<()> {
         let lim = libc::rlimit { rlim_cur: v as libc::rlim_t, rlim_max: v as libc::rlim_t };
         // SAFETY: plain syscall with a valid pointer.
-        if unsafe { libc::setrlimit(res as _, &lim) } != 0 {
+        if unsafe { libc::setrlimit(res, &raw const lim) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
         Ok(())
     }
     if let Some(mb) = l.memory_mb {
-        set(libc::RLIMIT_AS as libc::c_int, mb.saturating_mul(1024 * 1024))?;
+        set(libc::RLIMIT_AS, mb.saturating_mul(1024 * 1024))?;
     }
     if let Some(n) = l.max_processes {
-        set(libc::RLIMIT_NPROC as libc::c_int, n)?;
+        set(libc::RLIMIT_NPROC, n)?;
     }
     if let Some(n) = l.open_files {
-        set(libc::RLIMIT_NOFILE as libc::c_int, n)?;
+        set(libc::RLIMIT_NOFILE, n)?;
     }
     Ok(())
 }
@@ -850,7 +856,7 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
         return Ok(());
     }
     let names: Vec<std::ffi::CString> =
-        dir.iter().filter_map(|e| e.ok()).map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect();
+        dir.iter().filter_map(std::result::Result::ok).map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect();
     for name in names {
         let Ok(est) = fstatat(Some(fd), name.as_c_str(), AtFlags::AT_SYMLINK_NOFOLLOW) else { continue };
         if est.st_uid != uid && !adopt.contains(&est.st_uid) {
@@ -859,7 +865,9 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
         let kind = SFlag::from_bits_truncate(est.st_mode & SFlag::S_IFMT.bits());
         if kind == SFlag::S_IFLNK {
             if est.st_uid != uid || est.st_gid != gid {
-                let _ = fchownat(Some(fd), name.as_c_str(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)), AtFlags::AT_SYMLINK_NOFOLLOW);
+                if let Err(e) = fchownat(Some(fd), name.as_c_str(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)), AtFlags::AT_SYMLINK_NOFOLLOW) {
+                    tracing::warn!(name = ?name, error = %e, "isolation: cannot hand over a symlink");
+                }
             }
         } else if kind == SFlag::S_IFDIR {
             let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
@@ -877,10 +885,14 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
             let user_bits = fst.st_mode as u32 & 0o700;
             let want = user_bits | (user_bits >> 3);
             if fst.st_uid != uid || fst.st_gid != gid {
-                let _ = fchown(file.as_raw_fd(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)));
+                if let Err(e) = fchown(file.as_raw_fd(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid))) {
+                    tracing::warn!(name = ?name, error = %e, "isolation: cannot change the owner of a file");
+                }
             }
             if (fst.st_mode as u32 & 0o7777) != want {
-                let _ = fchmod(file.as_raw_fd(), Mode::from_bits_truncate(want as _));
+                if let Err(e) = fchmod(file.as_raw_fd(), Mode::from_bits_truncate(want as _)) {
+                    tracing::warn!(name = ?name, error = %e, "isolation: cannot change the mode of a file");
+                }
             }
         }
     }
@@ -905,7 +917,7 @@ impl UidAllocator {
     }
 
     pub fn uid_for(&self, key: &str) -> RpcResult<u32> {
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(uid) = s.keys.get(key) {
             return Ok(*uid);
         }
@@ -915,6 +927,7 @@ impl UidAllocator {
             .ok_or_else(|| RpcError::limit(ErrorReason::UidRangeExhausted, "The user id pool is exhausted"))?;
         s.keys.insert(key.to_string(), uid);
         store::write_json_atomic(&self.path, &*s, 0o600).map_err(|e| RpcError::internal(e.to_string()))?;
+        drop(s);
         Ok(uid)
     }
 }
@@ -1071,7 +1084,7 @@ mod tests {
             ..Default::default()
         };
         let a = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &helpers);
-        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let s = |v: &[&str]| v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>();
         if crate::seccomp::supported() {
             assert_eq!(a[..5], s(&["/opt/hive5/hive5-core", "sandbox-exec", "--seccomp", "strict", "--"]));
             assert_eq!(a[5], "/usr/bin/bwrap");
@@ -1241,7 +1254,7 @@ mod tests {
         let binds = vec![session_dir.clone(), h.join(".claude"), h.join(".claude.json")];
         let prog = h.join(".local/bin/claude");
         let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[prog.to_string_lossy().into_owned()], &helpers, &env);
-        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state.clone()] {
+        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state] {
             assert!(spec.deny_read.contains(&d), "{d:?} must be unreadable: {spec:?}");
         }
         for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), canonical(tmp.path()), canonical(Path::new("/tmp"))] {

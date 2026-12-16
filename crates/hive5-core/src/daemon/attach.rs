@@ -7,7 +7,7 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::rpc::conn::{AttachMode, AttachmentInfo, ConnHandle};
 use crate::session::{DetachReason, Session};
 use crate::terminal;
-use crate::types::*;
+use crate::types::Lifecycle;
 use crate::util::{now_iso, short_id};
 
 impl Daemon {
@@ -16,7 +16,7 @@ impl Daemon {
         let attachment_id = short_id("a_");
         let terminal = self.terminal(id);
         if mode == AttachMode::Control {
-            if let Some(_t) = &terminal {
+            if let Some(t) = &terminal {
                 let mut st = s.lock();
                 let current = st.info.terminal.as_ref().and_then(|t| t.controller.clone());
                 if let Some(cur) = current.as_deref().filter(|c| *c != conn.id) {
@@ -25,7 +25,7 @@ impl Daemon {
                     }
                     let cur = cur.to_string();
                     drop(st);
-                    self.take_over(&s, &cur);
+                    Self::take_over(&s, &cur);
                     st = s.lock();
                 }
                 if let Some(t) = st.info.terminal.as_mut() {
@@ -33,36 +33,43 @@ impl Daemon {
                 }
                 let cid = conn.id.clone();
                 self.emit(&s, &mut st, "terminal.control", json!({"controller": cid}));
+                drop(st);
+                t.reset_input_overrun();
             }
         }
-        let screen = match &terminal {
-            Some(t) => Some(t.attach_snapshot(|| {
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
+        let screen = if let Some(t) = &terminal {
+            Some(t.attach_snapshot(|| {
+                conn.attachments
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
                 s.add_attachment(attachment_id.clone(), conn, mode);
-            })),
-            None => {
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
-                s.add_attachment(attachment_id.clone(), conn, mode);
-                let st = s.lock();
-                st.info.terminal.as_ref().map(|ti| terminal::saved_screen(&s.dir, ti))
-            }
+            }))
+        } else {
+            conn.attachments
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(attachment_id.clone(), AttachmentInfo { session_id: id.to_string(), mode });
+            s.add_attachment(attachment_id.clone(), conn, mode);
+            let st = s.lock();
+            st.info.terminal.as_ref().map(|ti| terminal::saved_screen(&s.dir, ti))
         };
         Ok(json!({"attachmentId": attachment_id, "session": s.snapshot(), "screen": screen}))
     }
 
-    fn take_over(&self, s: &Arc<Session>, previous_conn: &str) {
+    fn take_over(s: &Arc<Session>, previous_conn: &str) {
         let list = s.live_attachments();
         for (aid, c, m) in list {
             if c.id == previous_conn && m == AttachMode::Control {
                 s.remove_attachment(&aid);
-                c.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&aid);
+                c.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&aid);
                 c.notify("session.detached", json!({"attachmentId": aid, "sessionId": s.id, "reason": DetachReason::TakenOver}));
             }
         }
     }
 
     pub fn detach(&self, conn: &ConnHandle, attachment_id: &str) -> RpcResult<()> {
-        let info = conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(attachment_id);
+        let info = conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(attachment_id);
         let Some(info) = info else {
             return Err(RpcError::not_found(ErrorReason::AttachmentNotFound, "No such attachment"));
         };
@@ -84,12 +91,13 @@ impl Daemon {
             }
             self.emit(s, &mut st, "terminal.control", json!({"controller": null}));
         }
+        drop(st);
     }
 
     pub fn connection_closed(&self, conn: &ConnHandle) {
         self.bus.drop_conn(&conn.id);
         self.herdr_live.close_owner(&conn.id);
-        let atts: Vec<(String, AttachmentInfo)> = conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).drain().collect();
+        let atts: Vec<(String, AttachmentInfo)> = conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).drain().collect();
         for (aid, info) in atts {
             if let Ok(s) = self.get(&info.session_id) {
                 s.remove_attachment(&aid);
@@ -100,7 +108,7 @@ impl Daemon {
         }
     }
 
-    fn check_controller(&self, s: &Session, conn_id: Option<&str>) -> RpcResult<()> {
+    fn check_controller(s: &Session, conn_id: Option<&str>) -> RpcResult<()> {
         let st = s.lock();
         let Some(t) = &st.info.terminal else {
             return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "This is not a terminal session"));
@@ -113,19 +121,20 @@ impl Daemon {
                 return Err(RpcError::invalid_state(ErrorReason::NotController, "Another client controls the terminal"));
             }
         }
+        drop(st);
         Ok(())
     }
 
-    pub fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: Vec<u8>) -> RpcResult<()> {
+    pub async fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: &[u8]) -> RpcResult<()> {
         let s = self.get(id)?;
-        self.check_controller(&s, conn_id)?;
+        Self::check_controller(&s, conn_id)?;
         let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
-        t.write(&data)
+        t.write(data).await
     }
 
     pub fn terminal_resize(&self, conn_id: Option<&str>, id: &str, cols: u16, rows: u16) -> RpcResult<()> {
         let s = self.get(id)?;
-        self.check_controller(&s, conn_id)?;
+        Self::check_controller(&s, conn_id)?;
         if !(2..=1000).contains(&cols) || !(2..=500).contains(&rows) {
             return Err(RpcError::invalid_params("Invalid terminal size"));
         }
@@ -138,6 +147,7 @@ impl Daemon {
         }
         st.info.updated_at = now_iso();
         s.persist_locked(&st);
+        drop(st);
         Ok(())
     }
 }

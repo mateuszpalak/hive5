@@ -37,15 +37,15 @@ pub enum Code {
 impl Code {
     pub fn as_str(self) -> &'static str {
         match self {
-            Code::Invalid => "invalid",
-            Code::Unsupported => "unsupported",
-            Code::Unavailable => "unavailable",
-            Code::NoLink => "no_link",
-            Code::NotWaiting => "not_waiting",
-            Code::Expired => "expired",
-            Code::Refused => "refused",
-            Code::Cancelled => "cancelled",
-            Code::Failed => "failed",
+            Self::Invalid => "invalid",
+            Self::Unsupported => "unsupported",
+            Self::Unavailable => "unavailable",
+            Self::NoLink => "no_link",
+            Self::NotWaiting => "not_waiting",
+            Self::Expired => "expired",
+            Self::Refused => "refused",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
         }
     }
 }
@@ -270,9 +270,7 @@ impl Logins {
         if nix::unistd::geteuid().is_root() {
             return Err(LoginError::new(Code::Unavailable, "Hive5 Core runs as root on this device: sign in as the user that runs the agents"));
         }
-        if let Some(old) = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
-            old.stop();
-        }
+        self.cancel_all();
         let program = d.cfg.claude_program();
         let bin = isolation::resolve_program(&program, d.daemon_env.get("PATH").map(String::as_str))
             .ok_or_else(|| LoginError::new(Code::Unavailable, "Claude Code CLI (claude) not found on this device: install it first"))?;
@@ -329,6 +327,7 @@ impl Logins {
         w.write_all(format!("{code}\r").as_bytes())
             .and_then(|()| w.flush())
             .map_err(|e| LoginError::new(Code::Failed, format!("Cannot type the code into the Claude CLI: {e}")))?;
+        drop(w);
         p.cancel.notify_waiters();
         Ok(())
     }
@@ -344,7 +343,8 @@ impl Logins {
     }
 
     pub fn cancel_all(&self) {
-        if let Some(p) = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+        let current = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        if let Some(p) = current {
             p.stop();
         }
     }

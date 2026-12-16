@@ -1,14 +1,13 @@
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::{Job, Runner};
 use crate::daemon::ApproveParams;
 use crate::error::{ErrorReason, RpcError};
 use crate::runner::RunnerConfig;
-use crate::types::*;
+use crate::types::{SendMode, SessionSendParams};
 
 fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::IntegrationSettings> {
     let parse = |v: &Value| serde_json::from_value::<crate::workspace::IntegrationSettings>(v.clone()).ok();
@@ -19,14 +18,14 @@ impl Runner {
     pub(super) async fn on_server(&mut self, v: Value) {
         let t = v.get("t").and_then(Value::as_str).unwrap_or("");
         let run_id = v.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
-        let session_of = |r: &Runner| r.runs.runs.get(&run_id).and_then(|x| x.session_id.clone());
+        let session_of = |r: &Self| r.runs.runs.get(&run_id).and_then(|x| x.session_id.clone());
         match t {
             "run.start" => match serde_json::from_value::<Job>(v.get("job").cloned().unwrap_or(Value::Null)) {
                 Ok(job) => self.start_job(job),
                 Err(e) => {
                     let rid = v.pointer("/job/runId").and_then(Value::as_str).unwrap_or("");
                     if !rid.is_empty() {
-                        self.send(json!({"t": "run.rejected", "runId": rid, "code": "invalid_job", "message": format!("Invalid job: {e}")}));
+                        self.send(&json!({"t": "run.rejected", "runId": rid, "code": "invalid_job", "message": format!("Invalid job: {e}")}));
                     }
                 }
             },
@@ -47,7 +46,7 @@ impl Runner {
             }
             "run.approval.decision" => {
                 if let Some(sid) = session_of(self) {
-                    let r = self.d.approve(ApproveParams {
+                    let r = self.d.approve(&ApproveParams {
                         session_id: sid,
                         request_id: v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string(),
                         decision: if v.get("decision").and_then(Value::as_str) == Some("allow") { "allow".into() } else { "deny".into() },
@@ -62,18 +61,22 @@ impl Runner {
             }
             "run.ack" => {
                 let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
-                let mut forget = false;
-                if let Some(r) = self.runs.runs.get_mut(&run_id) {
+                let forget = if let Some(r) = self.runs.runs.get_mut(&run_id) {
                     if seq > r.acked {
                         r.acked = seq;
-                        let _ = self.outbox.ack(&run_id, seq);
-                        self.dirty = true;
+                        if let Err(e) = self.outbox.ack(&run_id, seq) {
+                            tracing::debug!(error = %e, run = %run_id, "outbox compaction failed");
+                        }
+                        self.lazy_dirty = true;
                     }
-                    forget = r.finished && r.done_seq.is_some_and(|d| r.acked >= d);
-                }
+                    r.finished && r.done_seq.is_some_and(|d| r.acked >= d)
+                } else {
+                    false
+                };
                 if forget {
                     self.runs.runs.remove(&run_id);
                     self.outbox.remove(&run_id);
+                    self.dirty = true;
                     self.update_active();
                 }
             }
@@ -82,15 +85,18 @@ impl Runner {
                 let last = v.get("lastSeq").and_then(Value::as_u64).unwrap_or(0);
                 if action == "resume" {
                     if let Some(r) = self.runs.runs.get_mut(&run_id) {
-                        if last > r.acked {
-                            r.acked = last;
-                            let _ = self.outbox.ack(&run_id, last);
+                        if r.resume_from(last) {
                             self.dirty = true;
                         }
+                        if last > r.acked {
+                            r.acked = last;
+                            if let Err(e) = self.outbox.ack(&run_id, last) {
+                                tracing::debug!(error = %e, run = %run_id, "outbox compaction failed");
+                            }
+                            self.lazy_dirty = true;
+                        }
                     }
-                    for m in self.outbox.entries_after(&run_id, last) {
-                        self.send(m);
-                    }
+                    self.start_replay(&run_id, last);
                 } else {
                     self.abandon(&run_id).await;
                 }
@@ -104,7 +110,6 @@ impl Runner {
             "orca.handoff" => self.on_orca_handoff(&v),
             "review.git" => self.on_review_git(&v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
-            "hello" | "pong" => {}
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
             _ => {}
         }
@@ -113,7 +118,7 @@ impl Runner {
     fn on_max_runs(&mut self, v: &Value) {
         let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
         let Some(wanted) = v.get("maxConcurrentRuns").and_then(Value::as_u64) else {
-            self.send(json!({"t": "config.max_runs.result", "requestId": request_id, "error": "maxConcurrentRuns must be a whole number"}));
+            self.send(&json!({"t": "config.max_runs.result", "requestId": request_id, "error": "maxConcurrentRuns must be a whole number"}));
             return;
         };
         let n = crate::runner::clamp_max_runs(wanted);
@@ -121,13 +126,13 @@ impl Runner {
         cfg.max_concurrent_runs = Some(n);
         if let Err(e) = cfg.save(&self.d.paths) {
             tracing::warn!(error = %e, "runner: saving the runs at once limit failed");
-            self.send(json!({"t": "config.max_runs.result", "requestId": request_id, "error": format!("Could not save runner.json: {e}")}));
+            self.send(&json!({"t": "config.max_runs.result", "requestId": request_id, "error": format!("Could not save runner.json: {e}")}));
             return;
         }
         self.cfg.max_concurrent_runs = Some(n);
         self.shared.set_max_runs(n);
         tracing::info!(max_concurrent_runs = n, "runner: the device owner changed the runs at once limit from Hive5");
-        self.send(json!({"t": "config.max_runs.result", "requestId": request_id, "maxConcurrentRuns": n}));
+        self.send(&json!({"t": "config.max_runs.result", "requestId": request_id, "maxConcurrentRuns": n}));
     }
 
     fn on_device_settings(&mut self, v: &Value) {
@@ -259,7 +264,7 @@ impl Runner {
             return;
         }
         let Some(tx) = self.ws_tx.clone() else { return };
-        let send = |tx: &mpsc::UnboundedSender<Message>, msg: Value| {
+        let send = |tx: &super::ws_queue::WsTx, msg: Value| {
             let _ = tx.send(Message::Text(msg.to_string().into()));
         };
         match t {

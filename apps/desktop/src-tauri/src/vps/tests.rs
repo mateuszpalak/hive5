@@ -241,7 +241,7 @@ fn known_hosts_keeps_other_entries_and_replaces_the_same_type() {
     let existing = "vps.example.com ssh-ed25519 AAAAold\nvps.example.com ssh-rsa AAAArsa\nother ssh-ed25519 AAAAother\n\n";
     let text = known_hosts_with(existing, "vps.example.com", &key);
     assert_eq!(text, format!("vps.example.com ssh-rsa AAAArsa\nother ssh-ed25519 AAAAother\nvps.example.com ssh-ed25519 {ED25519}\n"));
-    assert_eq!(parse_host_keys(&text, "vps.example.com"), vec![key.clone()]);
+    assert_eq!(parse_host_keys(&text, "vps.example.com"), vec![key]);
 
     let dir = std::env::temp_dir().join(format!("hive-vps-kh-{}", std::process::id()));
     let path = dir.join("ssh").join("known_hosts");
@@ -510,7 +510,7 @@ echo "fetched $url""#,
             .collect();
         assert_eq!(steps, [InstallStep::Connect, InstallStep::Check, InstallStep::Download, InstallStep::Tailscale, InstallStep::Runner, InstallStep::Done]);
 
-        let is_root = std::process::Command::new("id").arg("-u").output().map(|o| o.stdout.starts_with(b"0\n")).unwrap_or(false);
+        let is_root = std::process::Command::new("id").arg("-u").output().is_ok_and(|o| o.stdout.starts_with(b"0\n"));
         if !is_root {
             let (r, _) = run("deny", "ok").await;
             assert!(matches!(r, Err(CommandError::Vps { code: VpsErrorCode::SudoPasswordRequired, .. })), "{r:?}");

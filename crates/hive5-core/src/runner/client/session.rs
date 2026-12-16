@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::{close_outcome, sleep_opt, Outcome, Runner, StartDone, Ws, KEPT_SWEEP_EVERY, LIVE_OWNER};
 use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
 use crate::runner::RUNNER_PROTOCOL;
-use crate::types::*;
+use crate::types::{CoreEvent, RunnerState, VERSION};
 
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
@@ -17,7 +17,7 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 fn log_server_contract(hello: &Value) {
     match crate::protocol::server_contract(hello) {
         ServerContract::Same { capabilities } => {
-            tracing::info!(revision = SERVER_CONTRACT_REVISION, capabilities = capabilities.len(), "Hive5 server contract matches")
+            tracing::info!(revision = SERVER_CONTRACT_REVISION, capabilities = capabilities.len(), "Hive5 server contract matches");
         }
         ServerContract::Different { server, capabilities } => tracing::warn!(
             server_revision = server,
@@ -37,18 +37,10 @@ impl Runner {
         start_rx: &mut mpsc::UnboundedReceiver<StartDone>,
         stop: &mut watch::Receiver<bool>,
     ) -> Outcome {
-        let (mut sink, mut stream) = ws.split();
-        let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
-        let writer = tokio::spawn(async move {
-            while let Some(m) = rx.recv().await {
-                let close = matches!(m, Message::Close(_));
-                if sink.send(m).await.is_err() || close {
-                    break;
-                }
-            }
-            let _ = sink.close().await;
-        });
-        let hello = tokio::time::timeout(HELLO_TIMEOUT, async {
+        let (sink, mut stream) = ws.split();
+        let (tx, writer) = super::ws_queue::spawn_writer(sink, super::ws_queue::WS_QUEUE_CAP);
+        let overflow = tx.overflow();
+        let greeting = tokio::time::timeout(HELLO_TIMEOUT, async {
             while let Some(m) = stream.next().await {
                 match m {
                     Ok(Message::Text(t)) => {
@@ -64,8 +56,11 @@ impl Runner {
                 }
             }
             Err(None)
-        })
-        .await;
+        });
+        let hello = tokio::select! {
+            h = greeting => h,
+            _ = stop.changed() => Ok(Err(None)),
+        };
         let hello = match hello {
             Ok(Ok(v)) => v,
             Ok(Err(Some((code, reason)))) => {
@@ -79,6 +74,8 @@ impl Runner {
         };
         self.apply_hello(&hello);
         self.ws_tx = Some(tx.clone());
+        let (replay_tx, mut replay_rx) = mpsc::unbounded_channel();
+        self.replay_tx = Some(replay_tx);
         let mine = self.runner_hello();
         if self.protocol < 2 {
             let ids: Vec<String> = self.runs.runs.keys().cloned().collect();
@@ -86,8 +83,8 @@ impl Runner {
                 self.abandon(&id).await;
             }
         }
-        self.send(mine);
-        self.shared.set_state("online", None);
+        self.send(&mine);
+        self.shared.set_state(RunnerState::Online, None);
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();
         let mut orca_rx = self.d.orca.subscribe();
@@ -121,29 +118,32 @@ impl Runner {
                     Some(Err(e)) => break Outcome::Reconnect(Some(format!("Connection lost: {e}"))),
                     None => break Outcome::Reconnect(None),
                 },
-                Some(ev) = bus_rx.recv() => self.on_event(&ev).await,
-                Some(done) = start_rx.recv() => self.on_start_done(done).await,
-                _ = sleep_opt(flush_at) => self.flush_due_text(),
-                _ = ping.tick() => self.send(json!({"t": "ping"})),
+                Some(ev) = bus_rx.recv() => self.on_event(&ev),
+                Some(done) = start_rx.recv() => self.on_start_done(done),
+                Some(done) = replay_rx.recv() => self.on_replay_done(done),
+                () = sleep_opt(flush_at) => self.flush_due_text(),
+                _ = ping.tick() => self.send(&json!({"t": "ping"})),
                 _ = sweep.tick() => self.sweep_kept(),
                 _ = providers.tick(), if self.provider_status => self.report_providers(),
-                _ = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
+                () = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
+                () = overflow.notified() => break Outcome::Reconnect(Some("The server does not take messages fast enough".into())),
                 _ = stop.changed() => {
-                    if *stop.borrow() {
+                    if super::stopping(stop) {
                         let _ = tx.send(Message::Close(None));
-                        break Outcome::Stop("disabled", None);
+                        break Outcome::Stop(RunnerState::Disabled, None);
                     }
                 }
             }
             self.save_if_dirty();
         };
         self.ws_tx = None;
+        self.stop_replays();
         self.logins.cancel_all();
         self.d.herdr_live.close_owner(LIVE_OWNER);
-        self.live.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
         drop(tx);
         let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
         outcome
@@ -151,7 +151,7 @@ impl Runner {
 
     fn apply_hello(&mut self, hello: &Value) {
         log_server_contract(hello);
-        let server_proto = hello.get("protocol").and_then(Value::as_u64).unwrap_or(1) as u32;
+        let server_proto = hello.get("protocol").and_then(Value::as_u64).map_or(1, |p| u32::try_from(p).unwrap_or(u32::MAX));
         self.protocol = server_proto.clamp(1, RUNNER_PROTOCOL);
         let protocol = self.protocol;
         let server_has = |name: &str| protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == name));
@@ -230,7 +230,7 @@ impl Runner {
             return;
         }
         let snap = self.d.herdr.snapshot();
-        self.send(json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
+        self.send(&json!({"t": "local.sessions", "source": crate::herdr::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
     }
 
     fn send_orca_sessions(&self) {
@@ -239,7 +239,7 @@ impl Runner {
         }
         let snap = self.d.orca.snapshot();
         let version = self.d.orca.version();
-        self.send(json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
+        self.send(&json!({"t": "local.sessions", "source": crate::workspace::orca::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 
     fn send_rex_sessions(&self) {
@@ -248,6 +248,6 @@ impl Runner {
         }
         let snap = self.d.rex.snapshot();
         let version = self.d.rex.version();
-        self.send(json!({"t": "local.sessions", "source": crate::workspace::rex::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
+        self.send(&json!({"t": "local.sessions", "source": crate::workspace::rex::ID, "available": snap.available, "sessions": snap.sessions, "error": snap.error, "version": version}));
     }
 }

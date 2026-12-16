@@ -10,13 +10,13 @@ use crate::types::GuardSpec;
 pub const MAX_REPLY_OBJECTIONS: u32 = 2;
 const MAX_INPUT: u64 = 4 * 1024 * 1024;
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TodoItem {
     pub content: String,
     pub status: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuardState {
     #[serde(default)]
@@ -189,6 +189,7 @@ impl IfEmpty for String {
 }
 
 fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::Result<T> {
+    use std::io::Seek;
     let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
     #[cfg(unix)]
     let mut file = nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusive).map_err(|(_, e)| anyhow::anyhow!("state lock: {e}"))?;
@@ -199,7 +200,6 @@ fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::R
     let mut state: GuardState = if raw.trim().is_empty() { GuardState::default() } else { serde_json::from_str(&raw).unwrap_or_default() };
     let out = f(&mut state);
     let bytes = serde_json::to_vec(&state)?;
-    use std::io::Seek;
     file.seek(std::io::SeekFrom::Start(0))?;
     file.set_len(0)?;
     file.write_all(&bytes)?;
@@ -337,7 +337,7 @@ mod tests {
         let state = dir.path().join("state.json");
         with_state(&state, |s| s.replied = true).unwrap();
         assert!(with_state(&state, |s| s.replied).unwrap());
-        let files = HookFiles { config: dir.path().join("guards.json"), state: state.clone(), settings: dir.path().join("settings.json") };
+        let files = HookFiles { config: dir.path().join("guards.json"), state, settings: dir.path().join("settings.json") };
         let v = settings_json(Path::new("/opt/hive core/hive5-core"), &files);
         let cmd = v["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap();
         assert!(cmd.starts_with("'/opt/hive core/hive5-core' hook --config '"));

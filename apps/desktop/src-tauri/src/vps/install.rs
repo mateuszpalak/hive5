@@ -115,6 +115,7 @@ impl VpsManager {
         }
         let notify = Arc::new(tokio::sync::Notify::new());
         *current = Some((id.to_string(), notify.clone()));
+        drop(current);
         Ok((Running(self), notify))
     }
 
@@ -171,6 +172,13 @@ pub async fn run_install(
     emit: &(dyn Fn(InstallEvent) + Send + Sync),
 ) -> CommandResult<VpsInstallResult> {
     run_install_with(bin, args, stdin, secrets, install_id, cancel, timeout, true, emit).await
+}
+
+enum End {
+    Exited(Option<i32>),
+    Cancelled,
+    TimedOut,
+    WaitFailed(String),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -240,12 +248,6 @@ pub async fn run_install_with(
         }
     };
 
-    enum End {
-        Exited(Option<i32>),
-        Cancelled,
-        TimedOut,
-        WaitFailed(String),
-    }
     let deadline = tokio::time::sleep(timeout);
     tokio::pin!(deadline);
     let mut open = true;
@@ -259,8 +261,8 @@ pub async fn run_install_with(
                 Ok(s) => End::Exited(s.code()),
                 Err(e) => End::WaitFailed(e.to_string()),
             },
-            _ = cancel.notified() => break End::Cancelled,
-            _ = &mut deadline => break End::TimedOut,
+            () = cancel.notified() => break End::Cancelled,
+            () = &mut deadline => break End::TimedOut,
         }
     };
     match end {

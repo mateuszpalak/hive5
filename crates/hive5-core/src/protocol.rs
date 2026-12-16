@@ -7,8 +7,13 @@ use serde_json::{json, Map, Value};
 
 use crate::error::ErrorReason;
 use crate::herdr::{HerdrStatus, ImportSnapshot};
+use crate::rpc::framing::jsonrpc_envelope;
 pub use crate::session::DetachReason;
-use crate::types::*;
+use crate::types::{
+    AgentEvent, CoreAgentInfo, CoreApproval, CoreEvent, CoreIsolationApplied, CoreRunnerInfo, CoreScreen, CoreScreenCursor, CoreSession, CoreTerminalInfo,
+    EventFilter, Labels, Lifecycle, PermissionMode, ProviderLimitWindow, ProviderLimits, SessionKind, SessionSendParams, SessionStartParams, SessionStatus,
+    TokenUsage, PROTOCOL_VERSION,
+};
 
 pub const CONTRACT_REVISION: u32 = 1;
 
@@ -59,13 +64,13 @@ pub fn server_contract(hello: &Value) -> ServerContract {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloClient {
     pub name: String,
     pub version: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HelloParams {
     pub client: HelloClient,
@@ -75,7 +80,7 @@ pub struct HelloParams {
     pub contract_revision: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HelloResult {
     pub protocol: u32,
@@ -97,7 +102,7 @@ pub struct SessionSnapshotData {
     pub session: CoreSession,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionStatusData {
     pub status: SessionStatus,
     pub previous: SessionStatus,
@@ -105,7 +110,7 @@ pub struct SessionStatusData {
     pub lifecycle: Lifecycle,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionExitedData {
     pub exit_code: Option<i64>,
@@ -113,7 +118,7 @@ pub struct SessionExitedData {
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EmptyData {}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -132,7 +137,7 @@ pub enum TurnMode {
     Recovery,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentTurnStartedData {
     pub turn: u32,
     pub input: String,
@@ -159,13 +164,13 @@ pub struct AgentTurnFinishedData {
     pub claude_session_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentClaudeSessionData {
     pub claude_session_id: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ApprovalRequestedData {
     pub approval: CoreApproval,
 }
@@ -178,7 +183,7 @@ pub enum ApprovalOutcome {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalResolvedData {
     pub request_id: String,
@@ -187,17 +192,17 @@ pub struct ApprovalResolvedData {
     pub decided_by: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TerminalTitleData {
     pub title: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TerminalControlData {
     pub controller: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ServerStoppingData {
     pub reason: Option<String>,
 }
@@ -259,21 +264,21 @@ impl JsonSchema for CoreEvent {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventNotification {
     pub subscription_id: String,
     pub event: CoreEvent,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventsOverflowNotification {
     pub subscription_id: String,
     pub last_seq: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalOutputNotification {
     pub attachment_id: String,
@@ -282,7 +287,7 @@ pub struct TerminalOutputNotification {
     pub data_base64: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionDetachedNotification {
     pub attachment_id: String,
@@ -291,7 +296,7 @@ pub struct SessionDetachedNotification {
 }
 
 /// `method` + `params` of a notification. Clients ignore methods they do not know.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "method", content = "params")]
 pub enum Notification {
     #[serde(rename = "event")]
@@ -308,7 +313,7 @@ pub enum Notification {
     RepoCloneDone(crate::repo_clone::RepoCloneDoneNotification),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SessionsCounts {
     pub total: u64,
     pub working: u64,
@@ -323,7 +328,7 @@ pub enum SandboxKind {
     Seatbelt,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IsolationInfo {
     pub run_as: bool,
@@ -336,7 +341,7 @@ pub struct IsolationInfo {
 }
 
 /// `server.status` (`CoreDaemonInfo` in contracts)
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DaemonInfo {
     pub version: String,
@@ -351,12 +356,12 @@ pub struct DaemonInfo {
     pub isolation: IsolationInfo,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoppingResult {
     pub stopping: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OkResult {
     pub ok: bool,
 }
@@ -389,7 +394,7 @@ pub struct SessionKillResult {
     pub session: Option<CoreSession>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "format", rename_all = "snake_case")]
 pub enum SessionReadResult {
     #[serde(rename_all = "camelCase")]
@@ -414,7 +419,7 @@ pub struct SessionAttachResult {
     pub screen: Option<CoreScreen>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventsSubscribeResult {
     pub subscription_id: String,
@@ -422,48 +427,48 @@ pub struct EventsSubscribeResult {
     pub replayed: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunnerResult {
     pub runner: CoreRunnerInfo,
 }
 
 /// `providers.report` (PLQ-587): whether a runner connection was asked to report now
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProvidersReportResult {
     pub requested: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HerdrResult {
     pub herdr: HerdrStatus,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TextResult {
     pub text: String,
 }
 
 /// `claude.sessions` (§18)
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClaudeSessionsResult {
     pub sessions: Vec<crate::claude_history::ClaudeCliSession>,
 }
 
 /// `claude.read` (§18)
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClaudeReadResult {
     pub transcript: crate::claude_history::ClaudeCliTranscript,
 }
 
 /// `error.data`: a machine readable `reason` plus reason-specific fields (`oldestSeq`, `supported` …).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorData {
     pub reason: ErrorReason,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorObject {
     pub code: i64,
     pub message: String,
@@ -484,7 +489,7 @@ pub enum RequestId {
     String(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ResultFrame {
     pub jsonrpc: JsonRpcVersion,
     pub id: RequestId,
@@ -492,7 +497,7 @@ pub struct ResultFrame {
     pub result: Value,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorFrame {
     pub jsonrpc: JsonRpcVersion,
     /// null when the request could not be read (parse error, line too long)
@@ -500,7 +505,7 @@ pub struct ErrorFrame {
     pub error: ErrorObject,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NotificationFrame {
     pub jsonrpc: JsonRpcVersion,
     #[serde(flatten)]
@@ -508,7 +513,7 @@ pub struct NotificationFrame {
 }
 
 /// Everything the daemon writes on a connection (one per NDJSON line).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ServerFrame {
     Notification(NotificationFrame),
@@ -774,11 +779,11 @@ fn sample_event(seq: u64, session: Option<&str>, body: EventBody) -> Value {
 }
 
 fn result_frame(id: i64, result: Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "result": result})
+    jsonrpc_envelope([("id", Value::from(id)), ("result", result)])
 }
 
 fn notification(method: &str, params: Value) -> Value {
-    json!({"jsonrpc": "2.0", "method": method, "params": params})
+    jsonrpc_envelope([("method", Value::from(method)), ("params", params)])
 }
 
 #[allow(clippy::too_many_lines)]
@@ -801,10 +806,10 @@ pub fn sample_frames() -> Vec<Value> {
         features: vec!["agent".into(), "terminal".into(), "approvals".into(), "replay".into(), "runner".into(), "herdr".into()],
         connection_id: "c_1".into(),
         contract_revision: CONTRACT_REVISION,
-        capabilities: CAPABILITIES.iter().map(|c| c.to_string()).collect(),
+        capabilities: CAPABILITIES.iter().map(std::string::ToString::to_string).collect(),
     };
     let runner = CoreRunnerInfo {
-        state: "online".into(),
+        state: crate::types::RunnerState::Online,
         server: Some("https://hive.example".into()),
         device_id: Some("dev_1".into()),
         last_error: None,
@@ -924,7 +929,7 @@ pub fn sample_frames() -> Vec<Value> {
         ("session.start", to(&SessionStartResult { session: agent.clone(), created: true })),
         ("session.list", to(&SessionListResult { sessions: vec![agent.clone(), term.clone()] })),
         ("session.get", to(&SessionResult { session: term.clone() })),
-        ("session.send", to(&SessionSendResult { session: agent.clone(), turn: Some(2), queued: false })),
+        ("session.send", to(&SessionSendResult { session: agent, turn: Some(2), queued: false })),
         ("session.kill", to(&SessionKillResult { session: None })),
         (
             "session.read",
@@ -932,7 +937,7 @@ pub fn sample_frames() -> Vec<Value> {
         ),
         ("session.read", to(&SessionReadResult::Transcript { text: "## User\n\nHi".into() })),
         ("session.read", to(&SessionReadResult::Screen { screen: screen.clone() })),
-        ("session.attach", to(&SessionAttachResult { attachment_id: "a_1".into(), session: term.clone(), screen: Some(screen) })),
+        ("session.attach", to(&SessionAttachResult { attachment_id: "a_1".into(), session: term, screen: Some(screen) })),
         ("session.detach", to(&OkResult { ok: true })),
         ("events.subscribe", to(&EventsSubscribeResult { subscription_id: "sub_1".into(), head_seq: 20, replayed: 0 })),
         ("runner.status", to(&RunnerResult { runner })),
@@ -951,8 +956,8 @@ pub fn sample_frames() -> Vec<Value> {
         ),
         ("herdr.input", to(&OkResult { ok: true })),
     ];
-    for (i, (method, result)) in results.into_iter().enumerate() {
-        out.push(json!({"name": format!("result {method}"), "method": method, "frame": result_frame(i as i64 + 2, result)}));
+    for ((method, result), id) in results.into_iter().zip(2_i64..) {
+        out.push(json!({"name": format!("result {method}"), "method": method, "frame": result_frame(id, result)}));
     }
     out.push(json!({"name": "result with a string id", "method": "session.detach", "frame": {"jsonrpc": "2.0", "id": "x-1", "result": {"ok": true}}}));
     let errors = [
@@ -960,8 +965,8 @@ pub fn sample_frames() -> Vec<Value> {
         crate::error::RpcError::unauthorized(ErrorReason::ProtocolMismatch, "Unsupported protocol version 9").with("supported", json!([PROTOCOL_VERSION])),
         crate::error::RpcError::session_not_found("s_x"),
     ];
-    for (i, e) in errors.iter().enumerate() {
-        out.push(json!({"name": format!("error {}", e.reason.as_str()), "frame": {"jsonrpc": "2.0", "id": i as i64 + 100, "error": e.to_json()}}));
+    for (e, id) in errors.iter().zip(100_i64..) {
+        out.push(json!({"name": format!("error {}", e.reason.as_str()), "frame": {"jsonrpc": "2.0", "id": id, "error": e.to_json()}}));
     }
     out.push(json!({"name": "error without id", "frame": {"jsonrpc": "2.0", "id": null, "error": crate::error::RpcError::parse_error().to_json()}}));
     for e in events {
@@ -1024,10 +1029,10 @@ pub fn samples_pretty() -> String {
 mod tests {
     use super::*;
 
-    fn check_committed(file: &str, current: String) {
+    fn check_committed(file: &str, current: &str) {
         let path = format!("{}/schema/{file}", env!("CARGO_MANIFEST_DIR"));
         if std::env::var("HIVE5_CORE_UPDATE_SCHEMA").is_ok() {
-            std::fs::write(&path, &current).unwrap();
+            std::fs::write(&path, current).unwrap();
         }
         let committed = std::fs::read_to_string(&path).unwrap_or_default();
         assert!(
@@ -1038,12 +1043,12 @@ mod tests {
 
     #[test]
     fn committed_json_schema_is_current() {
-        check_committed("hive5-core.schema.json", json_schema_pretty());
+        check_committed("hive5-core.schema.json", &json_schema_pretty());
     }
 
     #[test]
     fn committed_samples_are_current() {
-        check_committed("hive5-core.samples.json", samples_pretty());
+        check_committed("hive5-core.samples.json", &samples_pretty());
     }
 
     #[test]

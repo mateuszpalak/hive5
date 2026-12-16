@@ -154,7 +154,7 @@ impl Shared {
     fn report(&self, b: &Blocked) {
         tracing::info!(session = %self.label, host = %b.host, port = b.port, reason = %b.reason.describe(), "egress proxy refused a connection");
         let new = {
-            let mut seen = self.reported.lock().unwrap_or_else(|e| e.into_inner());
+            let mut seen = self.reported.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             seen.len() < MAX_REPORTS && seen.insert(b.clone())
         };
         if new {
@@ -206,7 +206,7 @@ impl EgressProxy {
             } else {
                 std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
             }
-            let sh = shared.clone();
+            let sh = shared;
             me.tasks.push(tokio::spawn(async move {
                 loop {
                     match listener.accept().await {
@@ -901,7 +901,7 @@ mod tests {
     }
 
     fn socks_domain(name: &str, port: u16) -> Vec<u8> {
-        let mut v = vec![0x05, 0x01, 0x00, 0x03, name.len() as u8];
+        let mut v = vec![0x05, 0x01, 0x00, 0x03, u8::try_from(name.len()).expect("socks domain fits in one length byte")];
         v.extend_from_slice(name.as_bytes());
         v.extend_from_slice(&port.to_be_bytes());
         v

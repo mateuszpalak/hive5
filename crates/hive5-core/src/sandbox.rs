@@ -92,13 +92,13 @@ pub fn egress_bridge(socket: &Path, listen: SocketAddr, forwards: &[Forward], ar
     let active = Active::default();
     {
         let (socket, active) = (socket.to_path_buf(), active.clone());
-        std::thread::spawn(move || accept_loop(listener, socket, None, active));
+        std::thread::spawn(move || accept_loop(&listener, &socket, None, &active));
     }
     for f in forwards {
         match TcpListener::bind(f.listen) {
             Ok(l) => {
                 let (socket, target, active) = (socket.to_path_buf(), f.target.clone(), active.clone());
-                std::thread::spawn(move || accept_loop(l, socket, Some(target), active));
+                std::thread::spawn(move || accept_loop(&l, &socket, Some(&target), &active));
             }
             Err(e) => eprintln!("hive5-core egress-bridge: cannot listen on {} for {}: {e}", f.listen, f.target),
         }
@@ -133,7 +133,7 @@ fn exit_code(status: std::process::ExitStatus) -> u8 {
 type Active = std::sync::Arc<std::sync::atomic::AtomicUsize>;
 
 #[cfg(unix)]
-fn accept_loop(listener: TcpListener, socket: PathBuf, target: Option<String>, active: Active) {
+fn accept_loop(listener: &TcpListener, socket: &Path, target: Option<&str>, active: &Active) {
     use std::sync::atomic::Ordering;
     for conn in listener.incoming() {
         let Ok(tcp) = conn else { continue };
@@ -141,7 +141,7 @@ fn accept_loop(listener: TcpListener, socket: PathBuf, target: Option<String>, a
             continue;
         }
         active.fetch_add(1, Ordering::Relaxed);
-        let (socket, target, active) = (socket.clone(), target.clone(), active.clone());
+        let (socket, target, active) = (socket.to_path_buf(), target.map(str::to_string), active.clone());
         std::thread::spawn(move || {
             let _ = bridge(tcp, &socket, target.as_deref());
             active.fetch_sub(1, Ordering::Relaxed);
@@ -150,7 +150,7 @@ fn accept_loop(listener: TcpListener, socket: PathBuf, target: Option<String>, a
 }
 
 #[cfg(not(unix))]
-fn accept_loop(_listener: TcpListener, _socket: PathBuf, _target: Option<String>, _active: Active) {}
+fn accept_loop(_listener: &TcpListener, _socket: &Path, _target: Option<&str>, _active: &Active) {}
 
 #[cfg(unix)]
 const MAX_CONNECT_ANSWER: usize = 8 * 1024;
@@ -214,7 +214,7 @@ mod tests {
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || accept_loop(listener, sock, None, Active::default()));
+        std::thread::spawn(move || accept_loop(&listener, &sock, None, &Active::default()));
         let mut c = std::net::TcpStream::connect(addr).unwrap();
         c.write_all(b"connect example.com:443").unwrap();
         c.shutdown(std::net::Shutdown::Write).unwrap();
@@ -252,7 +252,7 @@ mod tests {
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || accept_loop(listener, sock, Some("127.0.0.1:8787".into()), Active::default()));
+        std::thread::spawn(move || accept_loop(&listener, &sock, Some("127.0.0.1:8787"), &Active::default()));
         let mut c = std::net::TcpStream::connect(addr).unwrap();
         c.write_all(b"post /mcp/run").unwrap();
         c.shutdown(std::net::Shutdown::Write).unwrap();
