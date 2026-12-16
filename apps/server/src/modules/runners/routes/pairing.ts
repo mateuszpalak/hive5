@@ -8,7 +8,7 @@ import {
   type PairingPollResponse,
   type PairingStartResponse,
 } from '@hive/contracts';
-import { badRequest, hmac, notFound, randomToken, sm, type SecretBox, parseRequest } from '../../../sdk.ts';
+import { badRequest, hmac, isUniqueViolation, notFound, randomToken, sm, type SecretBox, parseRequest } from '../../../sdk.ts';
 import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, PairingsRepo, type PairingRow } from '../pairing.ts';
 import { DevicesRepo } from '../repo.ts';
 import type { RunnersRuntime } from '../runtime.ts';
@@ -51,7 +51,7 @@ export function registerPairingRoutes(rt: RunnersRuntime, box: SecretBox): void 
           requesterAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
         });
       } catch (err) {
-        if ((err as { code?: string }).code !== '23505') throw err;
+        if (!isUniqueViolation(err)) throw err;
       }
     }
     if (!row) throw new Error('could not allocate a pairing code');

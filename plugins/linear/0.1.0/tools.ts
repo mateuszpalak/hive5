@@ -5,7 +5,7 @@ import { defineTool, type ActionDefinition, type AppContext, type ToolDefinition
 import { LinearClient, LinearError } from './client.ts';
 import { priorityToLinear } from './mapping.ts';
 import { parseTeams, type LinearSettings } from './settings.ts';
-import type { ActionCheck } from './extensions.ts';
+import type { ActionCheck } from '@hive/plugin-sdk';
 import type { LinearIssueSnapshot } from './types.ts';
 
 export function clientFor(ctx: AppContext<LinearSettings>): LinearClient {

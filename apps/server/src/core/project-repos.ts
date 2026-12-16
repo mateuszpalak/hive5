@@ -15,6 +15,7 @@ import {
 import type { Db, Queryable } from './db.ts';
 import { badRequest, conflict, notFound } from './errors.ts';
 import { slugify } from './identity.ts';
+import { isUniqueViolation } from './pg-errors.ts';
 
 export const REPO_COLS =
   'id, org_id, project_id, slug, name, role, description, source_kind, source, github_repo, default_branch, sentry_project, is_primary AS "primary", position, created_at, updated_at';
@@ -89,10 +90,6 @@ export interface RepoChange {
   repos: ProjectRepo[];
 }
 
-function uniqueViolation(err: unknown): boolean {
-  return (err as { code?: string }).code === '23505';
-}
-
 export class ProjectRepos {
   readonly #db: Db;
 
@@ -134,7 +131,7 @@ export class ProjectRepos {
         return { repo: repo!, project: updated, repos: await listProjectRepos(tx, project.id) };
       });
     } catch (err) {
-      if (uniqueViolation(err)) throw conflict(sm('repositoryIdentifierAlreadyProject', { slug }));
+      if (isUniqueViolation(err)) throw conflict(sm('repositoryIdentifierAlreadyProject', { slug }));
       throw err;
     }
   }
@@ -175,7 +172,7 @@ export class ProjectRepos {
         return { repo: repo!, project: updated, repos: await listProjectRepos(tx, project.id) };
       });
     } catch (err) {
-      if (uniqueViolation(err)) throw conflict(sm('repositoryIdentifierAlreadyProject', { slug: body.slug ?? '' }));
+      if (isUniqueViolation(err)) throw conflict(sm('repositoryIdentifierAlreadyProject', { slug: body.slug ?? '' }));
       throw err;
     }
   }

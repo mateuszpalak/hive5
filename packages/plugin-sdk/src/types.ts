@@ -130,6 +130,10 @@ export interface ActionDefinition<S = JsonObject, I extends z.ZodType = z.ZodTyp
   run(ctx: AppContext<S>, input: z.infer<I>): Promise<JsonObject>;
 }
 
+export function defineAction<S, I extends z.ZodType>(def: ActionDefinition<S, I>): ActionDefinition<S> {
+  return { description: def.description, inputSchema: def.inputSchema, run: (ctx, input) => def.run(ctx, def.inputSchema.parse(input)) };
+}
+
 export interface SyncJob<S = JsonObject> {
   id: string;
   schedule: string;
@@ -178,6 +182,8 @@ export interface AppPlugin<S = JsonObject> {
   pollers?: Record<string, AppPoller<S>>;
   dispose?(): Promise<void>;
 }
+
+export type ReliableAppPlugin<S = JsonObject> = AppPlugin<S> & Required<Pick<AppPlugin<S>, 'actionChecks' | 'pollers'>>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the settings type S is erased at the module boundary; the host parses settings with the plugin's own settingsSchema
 type ErasedAppPlugin = AppPlugin<any>;

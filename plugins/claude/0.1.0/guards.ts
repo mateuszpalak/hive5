@@ -1,4 +1,5 @@
 import type { HookCallbackMatcher, HookEvent, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
+import type { AgentGuardKind, AgentRunEvent } from '@hive/contracts';
 
 export interface GuardSpec {
   todoContinuation: { enabled: boolean; maxPerPrompt: number };
@@ -6,14 +7,9 @@ export interface GuardSpec {
   reinject: { enabled: boolean; context: string };
 }
 
-export type GuardKind = 'todo_continuation' | 'reply_guard' | 'compact_reinject';
+export type GuardKind = AgentGuardKind;
 
-export interface GuardEvent {
-  type: 'guard';
-  guard: GuardKind;
-  message: string;
-  count?: number;
-}
+export type GuardEvent = Extract<AgentRunEvent, { type: 'guard' }>;
 
 export interface TodoItem {
   content: string;

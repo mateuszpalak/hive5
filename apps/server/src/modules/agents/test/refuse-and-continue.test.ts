@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { DEFAULT_FLOW_BUDGET, TOOL_APPROVAL_REFUSE_AFTER_MS, type ApproveAndFinishResponse, type AuthTokenResponse, type Id, type RunToolRefusalsResponse } from '@hive/contracts';
 import { createTestApp, createTestClock, installClock, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
-import { ApprovalCenter, approvalClock } from '../approvals.ts';
+import { APPROVAL_REFUSE_RETRY_MS, ApprovalCenter, approvalClock } from '../approvals.ts';
 import type { AgentApproval, AgentRunDetails } from '../types.ts';
 
 let t: TestApp;
@@ -141,6 +141,29 @@ describe('refuse after 15 minutes and continue (PLQ-561 part 8)', { timeout: 30_
     await pass15Minutes();
     expect(await outcome).toMatchObject({ approved: false, status: 'rejected', decidedBy: null, agentMessage: 'Nobody was available' });
     expect(refused).not.toBeNull();
+    await decide(bartek.token, pending.id, 'approve');
+    await results(runId);
+  });
+
+  it('a database error while refusing is retried, so the run does not wait forever', async () => {
+    let failures = 0;
+    const flaky = new Proxy(t.db, {
+      apply: (target, self, args: unknown[]): unknown => (failures-- > 0 ? Promise.reject(new Error('connection reset')) : Reflect.apply(target, self, args)),
+    });
+    const center = new ApprovalCenter(flaky, t.bus);
+    const runId = await start(bartek.token, askingAgent, [bash('true')]);
+    const pending = await asked(runId);
+    const outcome = center.request(
+      { runId, agentId: askingAgent, orgId: pending.orgId, actingUserId: bartek.user.id, kind: 'tool', title: 'Run command: make', detail: '', tool: 'Bash', input: { command: 'make' } },
+      { refuse: { at: clock.now() + TOOL_APPROVAL_REFUSE_AFTER_MS, comment: 'nobody', agentMessage: 'Nobody was available' } },
+    );
+    await waitUntil(() => live().length > 0, { message: 'refusal timer armed' });
+    failures = 1;
+    const armed = clock.timers.length;
+    clock.advance(TOOL_APPROVAL_REFUSE_AFTER_MS);
+    await waitUntil(() => clock.timers.length > armed, { message: 'refusal re-armed after the error' });
+    clock.advance(APPROVAL_REFUSE_RETRY_MS);
+    expect(await outcome).toMatchObject({ approved: false, status: 'rejected', decidedBy: null, agentMessage: 'Nobody was available' });
     await decide(bartek.token, pending.id, 'approve');
     await results(runId);
   });
