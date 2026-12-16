@@ -31,7 +31,6 @@ import {
   type Runner,
   type RunnerClientMessage,
   type RunnerExecution,
-  type RunnerFeature,
   type RunnerJob,
   type RunnerJudgeAnswer,
   type RunnerJudgeErrorCode,
@@ -42,6 +41,7 @@ import {
 } from '@hive/contracts';
 import { DeviceRequestError, type Logger } from '../../sdk.ts';
 import { rejectionMessage } from './rejections.ts';
+import { SERVER_RUNNER_FEATURES } from './server-features.ts';
 
 export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
 
@@ -49,33 +49,6 @@ const HEARTBEAT_MS = 30_000;
 const ACK_EVERY = 50;
 const ACK_AFTER_MS = 1000;
 const MAX_QUEUED = 200;
-
-export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
-  'seq',
-  'resume',
-  'approvals',
-  'steer',
-  'attachments',
-  'mcp',
-  'local_sessions',
-  'claude_sessions',
-  'local_sessions_live',
-  'repo_paths',
-  'local_sessions_orca',
-  'egress_proxy',
-  'local_sessions_rex',
-  'local_sessions_orca_live',
-  'sandbox_settings',
-  'egress_mcp',
-  'orca_handoff',
-  'judge',
-  'result_snapshots',
-  'provider_status',
-  'provider_login',
-  'resume_window',
-  'private_retention',
-  'max_runs_config',
-];
 
 const LOCAL_READ_TIMEOUT_MS = 8000;
 const CLAUDE_READ_TIMEOUT_MS = 20_000;
