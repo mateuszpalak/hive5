@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
-import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage } from '@hive/contracts';
+import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { lazyRecord, useMediaQuery, useSession } from '@/shell';
 import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from '../format';
@@ -165,7 +165,7 @@ function VersionDiff({
   if (diff.isError || !diff.data)
     return (
       <p role="alert" className="text-sm text-danger">
-        {(diff.error as Error | null)?.message ?? t('loadFailed')}
+        {optionalErrorMessage(diff.error) ?? t('loadFailed')}
       </p>
     );
   return (

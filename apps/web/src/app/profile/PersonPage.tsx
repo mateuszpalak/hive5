@@ -10,6 +10,7 @@ import { useMemberProfile } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, memberSince, statusLine, timeZoneLabel } from './format';
 import { PersonActions, PresenceBadge, useMinuteClock } from './parts';
 import { profileMessages } from './messages';
+import { optionalErrorMessage } from '@hive/contracts';
 
 const AGENT_TONE: Record<AgentStatus, BadgeTone> = { working: 'working', blocked: 'waiting', done: 'success', idle: 'idle' };
 
@@ -38,7 +39,7 @@ export function PersonPage() {
       </div>
     );
   const m = q.data;
-  if (!m) return <EmptyState className="h-full" icon={<UserRoundX />} title={t('notFound')} description={(q.error as Error | null)?.message ?? t('notFoundBody')} />;
+  if (!m) return <EmptyState className="h-full" icon={<UserRoundX />} title={t('notFound')} description={optionalErrorMessage(q.error) ?? t('notFoundBody')} />;
 
   const u = m.user;
   const status = statusLine(u);

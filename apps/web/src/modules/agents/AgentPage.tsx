@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, Hourglass, ListChecks, Power, PowerOff } from 'lucide-react';
-import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf, errorMessage } from '@hive/contracts';
+import { DEFAULT_AGENT_INVOCATION_POLICY, runEndOf, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import {
   checkDecideAndReport,
   decideAndReportDraft,
@@ -328,7 +328,7 @@ export function AgentPage() {
         <Spinner className="size-6" />
       </div>
     );
-  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tr('page.notFound')} description={(error as Error | null)?.message ?? tr('page.maybeDeleted')} />;
+  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title={tr('page.notFound')} description={optionalErrorMessage(error) ?? tr('page.maybeDeleted')} />;
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
   const list = runs.data ?? (project ? [] : data.runs);

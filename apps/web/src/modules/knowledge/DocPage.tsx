@@ -11,7 +11,7 @@ import { formatDateTime, timeAgo } from './labels';
 import type { DocDetail } from './types';
 import { knowledgeMessages } from './messages';
 import { docMessages } from './doc.messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t } = knowledgeMessages;
 const { t: td } = docMessages;
@@ -132,7 +132,7 @@ export function DocPage() {
         className="h-full"
         icon={<FileText />}
         title={missing ? t('theDocumentDoesNotExist2') : t('couldNotLoadTheDocument')}
-        description={missing ? t('itMayHaveBeenDeleted') : (detail.error as Error | null)?.message}
+        description={missing ? t('itMayHaveBeenDeleted') : optionalErrorMessage(detail.error)}
         action={<Button onClick={() => void navigate({ to: '/knowledge' })}>{t('backToKnowledge')}</Button>}
       />
     );

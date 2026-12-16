@@ -9,7 +9,7 @@ import { useDiffComments, useRunWorktree, useSendRunComments, type CommentScope 
 import { AgentComposer, ChatComposerBridge, CommentableDiff, DiffFileList } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
 import { reviewMessages } from './messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t } = reviewMessages;
 
@@ -97,7 +97,7 @@ export function WorktreePanel({ run, mode, stacked = false, className }: { run: 
         </p>
       ) : worktree.isError || !data ? (
         <p role="alert" className="text-sm text-danger">
-          {(worktree.error as Error | null)?.message ?? t('loadFailed')}
+          {optionalErrorMessage(worktree.error) ?? t('loadFailed')}
         </p>
       ) : !data.available ? (
         <p className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted">{data.reason}</p>

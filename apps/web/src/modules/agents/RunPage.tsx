@@ -16,6 +16,7 @@ import { RunBody } from './run/RunBody';
 import { useLiveRun, useStickToBottom } from './run/use-live-run';
 import { useRunView } from './run/use-run-view';
 import { WorktreePanel } from './review/WorktreePanel';
+import { optionalErrorMessage } from '@hive/contracts';
 
 const { t } = runMessages;
 
@@ -51,7 +52,7 @@ export function RunPage() {
         <Spinner className="size-6" />
       </div>
     );
-  if (query.error || !data) return <EmptyState className="h-full" title={t('page.notFound')} description={(query.error as Error | null)?.message} />;
+  if (query.error || !data) return <EmptyState className="h-full" title={t('page.notFound')} description={optionalErrorMessage(query.error)} />;
 
   const { run, agent } = data;
   const canCancel = active && (run.actingUserId === user.id || run.executorUserId === user.id || hasRole('admin'));

@@ -9,7 +9,7 @@ import { channelTemplateCanvas, guidelineTemplate, isCatalogKind, isEditableKind
 import type { OrgItemEditable, OrgItemInput } from './types';
 import { marketplaceMessages } from './messages';
 import { browseMessages } from './browse.messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t: tr } = marketplaceMessages;
 
@@ -221,7 +221,7 @@ export function EditOrgItemPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const q = useOrgItem(id);
   if (q.isLoading) return <FullPageSpinner />;
-  if (q.error || !q.data) return <EmptyState className="h-full" icon={<TriangleAlert />} title={tr('itemNotFound')} description={(q.error as Error | null)?.message} />;
+  if (q.error || !q.data) return <EmptyState className="h-full" icon={<TriangleAlert />} title={tr('itemNotFound')} description={optionalErrorMessage(q.error)} />;
   if (!isEditableKind(q.data.kind)) return <NoEditor kind={q.data.kind} />;
   return <Editor key={`${q.data.id}-${q.data.updatedAt}`} kind={q.data.kind} item={q.data} />;
 }

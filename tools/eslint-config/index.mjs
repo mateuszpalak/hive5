@@ -34,7 +34,7 @@ const NO_UNKNOWN_DOUBLE_CAST = {
 };
 
 const NO_ERROR_CAST = {
-  selector: "TSAsExpression[typeAnnotation.typeName.name='Error']",
+  selector: "TSAsExpression[typeAnnotation.typeName.name='Error'], TSAsExpression > TSUnionType.typeAnnotation > TSTypeReference[typeName.name='Error']",
   message: 'A thrown value is not always an Error. Use errorMessage(err) or toError(err) from @hive/contracts.',
 };
 

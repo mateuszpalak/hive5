@@ -14,7 +14,7 @@ import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t: tr } = marketplaceMessages;
 
@@ -33,7 +33,7 @@ export function ItemPage() {
         className="h-full"
         icon={<TriangleAlert />}
         title={tr('itemNotFound')}
-        description={(q.error as Error | null)?.message}
+        description={optionalErrorMessage(q.error)}
         action={
           <Link to="/marketplace" className="text-sm text-accent-hover hover:underline dark:text-accent">
             {tr('backToTheMarketplace')}
