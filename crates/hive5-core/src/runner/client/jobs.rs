@@ -5,12 +5,13 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::attachments::{download, download_client};
-use super::cleanup::add_worktree;
+use super::cleanup::{add_worktree, clean_run_files};
 use super::{Job, JobRepo, Runner, StartDone};
 use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
 use crate::error::RpcError;
 use crate::runner::outbox::RunState;
+use crate::runner::registry::{RunRegistry, Tombstone};
 use crate::types::{AgentSessionSpec, AttachmentInput, IsolationOptions, Labels, Lifecycle, SessionStartParams};
 
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
@@ -82,20 +83,21 @@ fn mapped_path(
 
 impl Runner {
     pub(super) fn abandon(&mut self, run_id: &str) {
+        self.registry.forget_failed_start(run_id);
         if let Some(r) = self.runs.runs.remove(run_id) {
-            let (key, private, path) = (r.idempotency_key.clone(), r.private, r.project_path.clone());
+            let stone = Tombstone { run_id: run_id.to_string(), key: r.idempotency_key.clone(), private: r.private, project_path: r.project_path.clone() };
             if self.registry.abandon_start(run_id, r.clone()) {
-                self.registry.tombstone(run_id, key);
+                self.registry.tombstone(stone);
             } else if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
-                if alive || private {
-                    self.kill_in_background(sid, private, path.as_deref());
+                if alive || r.private {
+                    self.kill_in_background(sid, r.private, r.project_path.as_deref());
                 }
             } else {
-                self.registry.tombstone(run_id, key);
                 for sid in self.sessions_of_run(run_id) {
-                    self.kill_in_background(sid, private, path.as_deref());
+                    self.kill_in_background(sid, r.private, r.project_path.as_deref());
                 }
+                self.registry.tombstone(stone);
             }
         }
         self.pending_text.remove(run_id);
@@ -240,21 +242,21 @@ impl Runner {
             .into_iter()
             .filter(|s| {
                 let st = s.lock();
-                st.info.lifecycle != Lifecycle::Exited && st.info.labels.get("hive.runId").map(String::as_str) == Some(run_id)
+                st.info.lifecycle != Lifecycle::Exited
+                    && st.info.labels.get("hive.source").map(String::as_str) == Some("runner")
+                    && st.info.labels.get("hive.runId").map(String::as_str) == Some(run_id)
             })
             .map(|s| s.id.clone())
             .collect()
     }
 
     pub(super) fn kill_in_background(&self, sid: String, private: bool, path: Option<&str>) {
-        if !self.registry.begin_kill(&sid) {
-            return;
-        }
-        let (d, registry) = (self.d.clone(), self.registry.clone());
-        let busy = registry.hold_path(path);
+        let Some(guard) = self.registry.begin_kill(&sid) else { return };
+        let d = self.d.clone();
+        let busy = self.registry.hold_path(path);
         tokio::spawn(async move {
             let _ = d.kill(&sid, crate::signal::StopSignal::Term, private).await;
-            registry.end_kill(&sid);
+            drop(guard);
             drop(busy);
         });
     }
@@ -358,7 +360,7 @@ impl Runner {
 
     pub(super) fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
-        let entry = self.registry.finish_start(&done.run_id).unwrap_or_default();
+        let (entry, hold) = self.registry.finish_start(&done.run_id);
         let was_abandoned = entry.abandoned;
         if let Some(r) = entry.state.filter(|_| was_abandoned) {
             self.runs.runs.insert(done.run_id.clone(), r);
@@ -388,6 +390,10 @@ impl Runner {
                     self.on_event(ev);
                 }
             }
+            Err((code, message)) if !was_abandoned && self.ws_tx.is_none() => {
+                tracing::info!(run = %done.run_id, "runner: a start failed while the runner was offline; it is finished after the next hello");
+                self.registry.record_failed_start(&done.run_id, code, &message);
+            }
             Err((code, message)) => {
                 self.cleanup_run(&done.run_id, None, false);
                 self.runs.runs.remove(&done.run_id);
@@ -399,23 +405,28 @@ impl Runner {
                 }
             }
         }
+        drop(hold);
     }
 }
 
-async fn finish_orphan_start(d: &Arc<Daemon>, registry: &crate::runner::registry::RunRegistry, done: StartDone) {
-    let entry = registry.finish_start(&done.run_id).unwrap_or_default();
-    match done.result {
-        Ok((sid, _)) if entry.abandoned => {
-            tracing::info!(run = %done.run_id, "runner: a run abandoned while it started finished starting after its runner stopped; stopping its session");
+async fn finish_orphan_start(d: &Arc<Daemon>, registry: &Arc<RunRegistry>, done: StartDone) {
+    let (entry, hold) = registry.finish_start(&done.run_id);
+    if !entry.abandoned {
+        if let Err((code, message)) = done.result {
+            registry.record_failed_start(&done.run_id, code, &message);
+        }
+        return;
+    }
+    if let Ok((sid, _)) = done.result {
+        tracing::info!(run = %done.run_id, "runner: a run abandoned while it started finished starting after its runner stopped; stopping its session");
+        if let Some(_guard) = registry.begin_kill(&sid) {
             let _ = d.kill(&sid, crate::signal::StopSignal::Term, entry.private).await;
         }
-        Ok(_) => {}
-        Err((code, message)) => {
-            if !entry.abandoned {
-                registry.record_failed_start(&done.run_id, code, &message);
-            }
-        }
     }
+    let state = entry.state.unwrap_or_default();
+    let downloads = d.paths.downloads().join(sanitize_name(&done.run_id));
+    clean_run_files(&downloads, state.worktree.zip(state.project_path), None, &done.run_id).await;
+    drop(hold);
 }
 
 struct JobDir {

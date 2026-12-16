@@ -37,19 +37,14 @@ impl Runner {
         }
         let kill = if remove_session { session } else { kill_session };
         let busy = kill.as_ref().and_then(|_| self.registry.hold_path(state.project_path.as_deref()));
+        let guard = kill.as_ref().and_then(|sid| self.registry.begin_kill(sid));
         let run_id = run_id.to_string();
         tokio::spawn(async move {
-            if let Some(sid) = kill {
+            if let (Some(sid), Some(_guard)) = (kill, guard) {
                 let _ = d.kill(&sid, crate::signal::StopSignal::Term, remove_session).await;
             }
             drop(busy);
-            let _ = tokio::fs::remove_dir_all(&downloads).await;
-            if let Some((wt, repo)) = worktree {
-                finish_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt), &run_id).await;
-            }
-            if let Some(dir) = scratch {
-                let _ = tokio::fs::remove_dir_all(&dir).await;
-            }
+            clean_run_files(&downloads, worktree, scratch, &run_id).await;
         });
     }
 
@@ -123,6 +118,16 @@ fn spawn_finish_kept(d: Arc<Daemon>, run_id: String, k: KeptRun, scratch: Option
             let _ = tokio::fs::remove_dir_all(&dir).await;
         }
     });
+}
+
+pub(super) async fn clean_run_files(downloads: &std::path::Path, worktree: Option<(String, String)>, scratch: Option<PathBuf>, run_id: &str) {
+    let _ = tokio::fs::remove_dir_all(downloads).await;
+    if let Some((wt, repo)) = worktree {
+        finish_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt), run_id).await;
+    }
+    if let Some(dir) = scratch {
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
 }
 
 pub(super) async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -> anyhow::Result<()> {
