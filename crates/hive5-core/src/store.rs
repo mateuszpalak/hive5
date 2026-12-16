@@ -52,6 +52,48 @@ pub fn is_trusted_private_file(path: &Path) -> bool {
     path.is_file()
 }
 
+pub fn read_private_text(path: &Path, max: u64) -> io::Result<String> {
+    use std::io::Read;
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::MetadataExt;
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).map_err(|e| {
+            if e.raw_os_error() == Some(libc::ELOOP) {
+                io::Error::new(io::ErrorKind::InvalidData, format!("{} is a link", path.display()))
+            } else {
+                e
+            }
+        })?;
+        let meta = file.metadata()?;
+        if !meta.file_type().is_file() || meta.uid() != nix::unistd::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} is not a private file of the daemon", path.display())));
+        }
+        file
+    };
+    #[cfg(not(unix))]
+    let file = File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(max).read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+pub fn read_store_text(dir: &Path, name: &str, max: u64) -> String {
+    let path = dir.join(name);
+    match read_private_text(&path, max) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            tracing::warn!(path = %path.display(), error = %e, "untrusted session file ignored and moved aside");
+            let _ = fs::rename(&path, dir.join(format!("{name}.untrusted")));
+            String::new()
+        }
+        Err(e) => {
+            tracing::warn!(path = %path.display(), error = %e, "session file could not be read");
+            String::new()
+        }
+    }
+}
+
 pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)]
     {
@@ -138,6 +180,26 @@ pub fn rotate_if_larger(path: &Path, max: u64) -> io::Result<bool> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[test]
+    fn session_files_are_read_only_when_private_regular_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = dir.path().join("other-session-events.ndjson");
+        fs::write(&other, "secret\n").unwrap();
+        fs::set_permissions(&other, fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&other, dir.path().join("events.ndjson")).unwrap();
+        assert_eq!(read_private_text(&dir.path().join("events.ndjson"), 1024).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(read_store_text(dir.path(), "events.ndjson", 1024), "", "a linked file is never read");
+        assert!(fs::symlink_metadata(dir.path().join("events.ndjson.untrusted")).unwrap().file_type().is_symlink(), "the link is moved aside");
+        assert!(!dir.path().join("events.ndjson").exists());
+        let open = dir.path().join("screen.txt");
+        fs::write(&open, "x").unwrap();
+        fs::set_permissions(&open, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(read_store_text(dir.path(), "screen.txt", 1024), "", "a file others may write is not trusted");
+        assert_eq!(read_private_text(&other, 3).unwrap(), "sec", "reads are bounded");
+        assert_eq!(read_store_text(dir.path(), "missing", 1024), "");
+    }
 
     #[cfg(unix)]
     #[test]

@@ -4,8 +4,10 @@ use serde_json::Value;
 
 use crate::types::CoreEvent;
 
+pub const MAX_EVENTS_FILE: u64 = 1 << 30;
+
 pub fn read_session_events(dir: &Path, from: u64, limit: usize) -> (Vec<CoreEvent>, bool) {
-    let Ok(text) = std::fs::read_to_string(dir.join("events.ndjson")) else { return (vec![], false) };
+    let text = crate::store::read_store_text(dir, "events.ndjson", MAX_EVENTS_FILE);
     let mut out = Vec::new();
     let mut more = false;
     for line in text.lines() {
@@ -57,6 +59,21 @@ pub fn transcript(events: &[CoreEvent]) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_events_file_of_another_session_is_not_read() {
+        let root = tempfile::tempdir().unwrap();
+        let other = root.path().join("other");
+        let mine = root.path().join("mine");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::create_dir_all(&mine).unwrap();
+        let line = r#"{"seq":1,"ts":"2026-01-01T00:00:00Z","sessionId":"s_other","type":"agent.turn.started","data":{"input":"private"}}"#;
+        crate::store::write_atomic(&other.join("events.ndjson"), format!("{line}\n").as_bytes(), 0o600).unwrap();
+        assert_eq!(read_session_events(&other, 0, 10).0.len(), 1, "the fixture is a valid event file");
+        std::os::unix::fs::symlink(other.join("events.ndjson"), mine.join("events.ndjson")).unwrap();
+        assert!(read_session_events(&mine, 0, 10).0.is_empty());
+    }
 
     #[test]
     fn transcript_rendering() {
