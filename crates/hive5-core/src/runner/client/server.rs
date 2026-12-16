@@ -318,16 +318,12 @@ impl Runner {
         let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
         let cfg = RunnerConfig::load(&self.d.paths);
         let mapped: Vec<String> = cfg.projects.values().chain(cfg.repos.values()).cloned().collect();
-        let remotes = cfg.remotes;
-        let (tx, v) = (self.ws_tx.clone(), v.clone());
+        let (tx, v, scratch) = (self.ws_tx.clone(), v.clone(), self.d.paths.review_scratch());
         tokio::spawn(async move {
             let answer = match review_cwd(&cwd, &mapped) {
                 None => Err("The directory is not a repository mapped on this device".to_string()),
                 Some(dir) => match serde_json::from_value::<crate::review_git::ReviewOp>(v) {
-                    Ok(op) => {
-                        let known = remotes.get(dir.to_string_lossy().as_ref()).map(String::as_str);
-                        crate::review_git::execute(&dir, op, known).await
-                    }
+                    Ok(op) => crate::review_git::execute(&dir, op, &scratch).await,
                     Err(e) => Err(format!("Invalid review request: {}", crate::util::truncate_chars(&e.to_string(), 200))),
                 },
             };

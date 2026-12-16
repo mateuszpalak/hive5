@@ -1616,26 +1616,31 @@ run's own device can report it. A failing snapshot only logs a warning (the run 
 | `files` | `from, to` | `{files}` (`ResultFileChange`, at most 300) |
 | `patches` | `from, to, paths [{path, oldPath?}]` (1–300) | `{patches [{path, patch \| null}]}`: a prefix of `paths` in order, at most 640 KiB of serialized patch text (the server's websocket takes 1 MiB a message); a file over 256 KiB has `patch: null` (too large). The server asks again for the rest, up to its 2 MB total |
 | `commitToBranch` | `tree, message` | `{sha, branch}`: the accepted version becomes the next commit of the checked-out branch, the index follows |
-| `push` | `branch` | `{}`: only the checked-out branch, to the repository's recorded `origin` (see below), with the person's own git credentials (the server's GitHub token never goes to the device) |
-| `origin` | | `{url?}` without credentials (the recorded remote when there is one) |
+| `push` | `branch, sha, githubRepo` | `{}`: the accepted commit `sha` (the server's `commitToBranch` answer) to `refs/heads/<branch>` of `https://github.com/<githubRepo>.git` (`owner/name` from the server's repository record), with the person's own git credentials (the server's GitHub token never goes to the device). Refused when the checked-out branch is another one or no longer points at `sha` ("the branch moved"), and for a `githubRepo` that is not an `owner/name` |
+| `origin` | | `{url?}` without credentials (display only: the repository's config is the agent's to write) |
 
 The runner refuses a `cwd` that is not one of its mapped repositories (compared canonical), refs
 outside `refs/hive/runs|results|decisions/…`, and anything that is not a 40–64 hex sha where a sha
 is expected. Repository configuration is the agent's to write, so no program the repository names
 runs: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false` (and
 `--no-gpg-sign`), `--no-ext-diff --no-textconv`, and the clean / process filters of the repository's
-own config are switched off (`GIT_CONFIG_COUNT`); filters from the person's global config (git-lfs)
-stay. The repository's configuration (and so `origin`) is writable by the agent, and a push to a
-local repository would run that repository's hooks as the daemon user, so `push` never reads the
-remote from it: the device records the `origin` push URL (`pushurl`, else `url`) of a repository when
-the person sets its path (`runner.configure` / `hive5-core runner`, kept in `runner.json`
-`remotes`), and pushes the branch's commit to that explicit URL from an empty temporary repository
-that borrows the objects (`objects/info/alternates`). The workspace's `url.*.insteadOf`,
-`remote.*.receivepack`, `core.sshCommand`, credential helpers and hooks therefore do not apply; the
-person's global git config and credentials do. `ext::` and option-like URLs are refused, and a
-repository mapped before this record existed answers "set the repository's path again" until its
-path is saved again in Device → Projects. Worktrees for parallel runs are added and removed with the
-same hardening (no hooks, no fsmonitor, the repository's own clean / smudge / process filters off).
+own configuration are switched off (`GIT_CONFIG_COUNT`): every `filter.*.clean|smudge|process|required`
+that `git config --includes --show-scope` finds outside the system and global scopes, so filters
+reached through `include.path`, `includeIf` or `config.worktree` are off too; filters from the
+person's global config (git-lfs) stay. Worktrees for parallel runs are added and removed with the
+same hardening.
+
+`push` never reads a remote from the repository: a planted `origin` / `pushurl`, `url.*.insteadOf`,
+`remote.*.receivepack`, `core.sshCommand` or credential helper there could run a program as the
+daemon user (a local repository's hooks run under `git push` even with `-c core.hooksPath`) or send
+the branch elsewhere. The target and the commit come from the server. The device pushes
+`<sha>:refs/heads/<branch>` to the HTTPS GitHub URL from an empty bare repository it creates in its
+private state directory (`<state>/review-push/push-<uuid>`, created exclusively, removed afterwards)
+that borrows the objects (`objects/info/alternates`), with `--git-dir` given explicitly and only the
+https and ssh transports allowed (`protocol.allow=never`). Only the person's global and system git
+config apply: someone who pushes over SSH sets `url."git@github.com:".insteadOf https://github.com/`
+there, and the push honours it. A repository that is not on GitHub is not pushed by the device: the
+review says to push the branch by hand.
 
 **Server side.** The device's answers are untrusted: the runners service checks each against
 `deviceReviewResultSchemas[op]` (`packages/contracts/src/device-review.ts`: sha / path formats,

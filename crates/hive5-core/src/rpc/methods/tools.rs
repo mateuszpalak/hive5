@@ -26,7 +26,6 @@ async fn review_git(d: &Daemon, params: Value) -> RpcResult<Value> {
         return Err(RpcError::invalid_params_reason(ErrorReason::InvalidCwd, "The directory is not a git repository"));
     }
     let op: crate::review_git::ReviewOp = parse(params)?;
-    let cfg = crate::runner::RunnerConfig::load(&d.paths);
-    let result = crate::review_git::execute(&dir, op, cfg.known_remote(&dir)).await.map_err(RpcError::internal)?;
+    let result = crate::review_git::execute(&dir, op, &d.paths.review_scratch()).await.map_err(RpcError::internal)?;
     serde_json::to_value(result).map_err(|e| RpcError::internal(e.to_string()))
 }

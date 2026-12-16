@@ -30,6 +30,7 @@ let root: string;
 let repo: string;
 let remote: string;
 let projectId: string;
+let plainProjectId: string;
 
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, {
@@ -160,8 +161,10 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
   owner = await t.login('ola@example.com', 'Ola Owner');
   fakeState().connected = true;
-  const project = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Shop', settings: { defaultBranch: 'main' } });
+  const project = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Shop', settings: { defaultBranch: 'main', githubRepo: 'acme/shop' } });
   projectId = project.body.project.id;
+  const plain = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Notes', settings: { defaultBranch: 'main' } });
+  plainProjectId = plain.body.project.id;
 });
 
 afterAll(async () => {
@@ -178,10 +181,11 @@ async function deviceAgent(): Promise<{ device: RegisterDeviceResponse; agent: A
   return { device, agent };
 }
 
-async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported' } = {}): Promise<string> {
-  const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the payment', projectId })).body.run.id;
+async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<void>, opts: { snapshot?: 'taken' | 'unsupported'; project?: string } = {}): Promise<string> {
+  const project = opts.project ?? projectId;
+  const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Fix the payment', projectId: project })).body.run.id;
   const start = await dev.next('run.start', (m) => m.job.runId === runId);
-  expect(start.job).toMatchObject({ workspace: 'task_worktree', projectId });
+  expect(start.job).toMatchObject({ workspace: 'task_worktree', projectId: project });
   dev.send({ t: 'run.accepted', runId, sandbox: 'bwrap' });
   if (opts.snapshot === 'unsupported') dev.send({ t: 'run.snapshot', runId, cwd: repo, commit: 'a'.repeat(40), head: 'a'.repeat(40) });
   else {
@@ -248,7 +252,31 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(git(['log', '-1', '--format=%s', 'HEAD'], repo)).toContain('result v1 (accepted by Ola Owner)');
     expect(git(['status', '--porcelain'], repo)).toBe('');
     const push = dev.asked.find((a) => a.op === 'push');
-    expect(push).toEqual({ op: 'push', branch: 'main', cwd: repo });
+    expect(push).toEqual({ op: 'push', branch: 'main', sha: merged.body.review.merge!.commitSha, githubRepo: 'acme/shop', cwd: repo });
+    expect(dev.asked.some((a) => a.op === 'origin')).toBe(false);
+    await dev.close();
+  });
+
+  it('does not ask the device to push a repository that is not on GitHub', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const runId = await deviceRun(
+      dev,
+      agent,
+      async () => {
+        await writeFile(join(repo, 'README.md'), 'hello from notes\n');
+      },
+      { project: plainProjectId },
+    );
+    const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+    expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
+    expect(merged.status).toBe(200);
+    expect(merged.body.review.merge).toMatchObject({ pushed: false, pullRequestUrl: null });
+    expect(merged.body.review.merge!.pushError).toContain('not linked to GitHub');
+    expect(dev.asked.some((a) => a.op === 'push')).toBe(false);
+    git(['reset', '-q', '--hard', 'HEAD~1'], repo);
     await dev.close();
   });
 
