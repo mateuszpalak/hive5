@@ -74,6 +74,7 @@ impl Daemon {
             egress_port,
             state_dir: Some(self.paths.state.clone()),
             keychain: false,
+            file_binds: Vec::new(),
         }
     }
 

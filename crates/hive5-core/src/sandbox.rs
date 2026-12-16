@@ -20,6 +20,7 @@ pub struct Helpers {
     pub egress_port: Option<u16>,
     pub state_dir: Option<PathBuf>,
     pub keychain: bool,
+    pub file_binds: Vec<PathBuf>,
 }
 
 pub fn sandbox_exec(profile: Profile, argv: &[OsString]) -> u8 {
@@ -40,7 +41,7 @@ fn exec_with_seccomp(profile: Profile, argv: &[OsString]) -> io::Result<std::con
 
     let (bin, rest) = argv.split_first().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no program"))?;
     let prog = crate::seccomp::program(profile).ok_or_else(|| io::Error::other("seccomp filters are not supported on this architecture"))?;
-    let (read, write) = nix::unistd::pipe().map_err(io::Error::from)?;
+    let (read, write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).map_err(io::Error::from)?;
     {
         let mut w = std::fs::File::from(write);
         w.write_all(&prog)?;
