@@ -8,11 +8,12 @@ use serde_json::{json, Value};
 
 use super::codex_events::{file_changes, tool_call, CodexMapper};
 use super::driver::{Actor, Driver, Launch, ProcMsg, Turn};
-use super::{input, AgentHandle};
+use super::{input, AgentHandle, TurnStatus};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::session::{ApprovalAnswer, Session, SessionState};
+use crate::signal::ProcSignal;
 use crate::types::{AttachmentInput, PermissionMode, SessionKind, TokenUsage, VERSION};
 
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
@@ -355,17 +356,17 @@ impl Actor<Codex> {
         }
         match kind {
             Pending::Initialize | Pending::Thread => self.fail_startup(format!("Codex did not start a thread: {message}")),
-            Pending::TurnStart => self.finish_turn("failed", None, Some(format!("Codex did not start the turn: {message}"))),
+            Pending::TurnStart => self.finish_turn(TurnStatus::Failed, None, Some(format!("Codex did not start the turn: {message}"))),
             Pending::Other => tracing::debug!(session = %self.s.id, %message, "codex request failed"),
         }
     }
 
     fn fail_startup(&mut self, message: String) {
         if self.turn.is_some() {
-            self.finish_turn("failed", None, Some(message));
+            self.finish_turn(TurnStatus::Failed, None, Some(message));
         }
         self.drv.ready = false;
-        self.stop_process("TERM");
+        self.stop_process(ProcSignal::Term);
     }
 
     fn on_notification(&mut self, method: &str, params: &Value) {
@@ -382,8 +383,12 @@ impl Actor<Codex> {
         }
         if let Some(end) = mapped.end {
             let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
-            let (status, error) = if interrupted && end.status != "succeeded" { ("cancelled", Some("Cancelled".to_string())) } else { (end.status, end.error) };
-            let result = if status == "succeeded" { self.drv.mapper.result.clone() } else { None };
+            let (status, error) = if interrupted && end.status != TurnStatus::Succeeded {
+                (TurnStatus::Cancelled, Some("Cancelled".to_string()))
+            } else {
+                (end.status, end.error)
+            };
+            let result = if status == TurnStatus::Succeeded { self.drv.mapper.result.clone() } else { None };
             self.finish_turn(status, result.as_deref(), error);
         }
     }

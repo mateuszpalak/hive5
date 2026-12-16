@@ -591,7 +591,7 @@ pub(crate) mod hc {
 }
 
 pub(crate) mod legacy {
-    use super::super::adapter::{poll_loop, Flow, Polled, Screen};
+    use super::super::adapter::{poll_loop, Flow, LiveError, Polled, Screen};
     use super::{json, mpsc, Cmd, DetachReason, Duration, HerdrApi, LiveEvent, Value, MAX_READ_FAILURES};
 
     pub async fn read_visible<A: HerdrApi>(api: &A, pane: &str) -> Result<(u64, String), String> {
@@ -601,8 +601,12 @@ pub(crate) mod legacy {
         Ok((read.get("revision").and_then(Value::as_u64).unwrap_or(0), text))
     }
 
-    fn gone(e: &str) -> bool {
-        e.contains("not_found") || e.contains("pane_not_found")
+    fn classify(e: String) -> LiveError {
+        if e.contains("not_found") {
+            LiveError::Gone
+        } else {
+            LiveError::Other(e)
+        }
     }
 
     impl Screen for (u64, String) {
@@ -623,21 +627,16 @@ pub(crate) mod legacy {
     impl<A: HerdrApi> Polled for Pane<A> {
         type Screen = (u64, String);
 
-        async fn read(&self) -> Result<(u64, String), String> {
-            read_visible(&self.api, &self.pane).await
-        }
-
-        fn gone(e: &str) -> bool {
-            gone(e)
+        async fn read(&self) -> Result<(u64, String), LiveError> {
+            read_visible(&self.api, &self.pane).await.map_err(classify)
         }
 
         async fn input(&self, b: Vec<u8>, _cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
             let text = String::from_utf8_lossy(&b).into_owned();
-            if let Err(e) = self.api.call("pane.send_text", json!({"pane_id": self.pane, "text": text})).await {
-                if gone(&e) {
-                    return Flow::Stop(Some(DetachReason::Exited));
-                }
-                tracing::debug!(error = %e, "herdr pane.send_text");
+            match self.api.call("pane.send_text", json!({"pane_id": self.pane, "text": text})).await.map_err(classify) {
+                Err(LiveError::Gone) => return Flow::Stop(Some(DetachReason::Exited)),
+                Err(LiveError::Other(e)) => tracing::debug!(error = %e, "herdr pane.send_text"),
+                Ok(_) => {}
             }
             Flow::Go
         }

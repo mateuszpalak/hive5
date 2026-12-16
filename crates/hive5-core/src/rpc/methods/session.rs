@@ -97,7 +97,8 @@ async fn kill(d: &Arc<Daemon>, params: Value) -> RpcResult<Value> {
         remove: Option<bool>,
     }
     let p: P = parse(params)?;
-    Ok(json!({"session": d.kill(&p.session_id, p.signal, p.remove.unwrap_or(false)).await?}))
+    let signal = crate::signal::StopSignal::parse(p.signal.as_deref())?;
+    Ok(json!({"session": d.kill(&p.session_id, signal, p.remove.unwrap_or(false)).await?}))
 }
 
 fn attach(d: &Daemon, conn: &Arc<ConnHandle>, params: Value) -> RpcResult<Value> {

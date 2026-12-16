@@ -86,7 +86,7 @@ impl Runner {
             if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
-                    let _ = self.d.kill(&sid, None, r.private).await;
+                    let _ = self.d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
                 }
             }
         }

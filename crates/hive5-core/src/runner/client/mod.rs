@@ -24,7 +24,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::daemon::Daemon;
 use crate::runner::outbox::{Outbox, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
-use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, SystemPromptMode};
+use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, RunnerState, SystemPromptMode};
 
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
 
@@ -139,7 +139,7 @@ struct JobPrivateConversation {
 }
 
 enum Outcome {
-    Stop(&'static str, Option<String>),
+    Stop(RunnerState, Option<String>),
     Reconnect(Option<String>),
 }
 
@@ -186,7 +186,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     let outbox = match Outbox::open(&d.paths.runner_dir().join("outbox")) {
         Ok(o) => o,
         Err(e) => {
-            shared.set_state("offline", Some(format!("Cannot open the runner queue: {e}")));
+            shared.set_state(RunnerState::Offline, Some(format!("Cannot open the runner queue: {e}")));
             return;
         }
     };
@@ -232,7 +232,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     r.update_active();
     r.sweep_kept();
     let mut backoff = Duration::from_secs(1);
-    let mut parked: Option<(&'static str, Option<String>)> = None;
+    let mut parked: Option<(RunnerState, Option<String>)> = None;
     let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
     loop {
         if *stop.borrow() {
@@ -249,14 +249,14 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             r.save_if_dirty();
             continue;
         }
-        r.shared.set_state("connecting", None);
+        r.shared.set_state(RunnerState::Connecting, None);
         r.cfg = RunnerConfig::load(&r.d.paths);
         let outcome = match connect(&r.conn).await {
             Ok(ws) => {
                 backoff = Duration::from_secs(1);
                 r.session(ws, &mut bus_rx, &mut start_rx, &mut stop).await
             }
-            Err(ConnectError::Unauthorized) => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
+            Err(ConnectError::Unauthorized) => Outcome::Stop(RunnerState::Unauthorized, Some("The server rejected the device token".into())),
             Err(ConnectError::Other(e)) => Outcome::Reconnect(Some(e)),
         };
         r.ws_tx = None;
@@ -266,7 +266,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
                 if *stop.borrow() {
                     break;
                 }
-                r.shared.set_state("offline", err);
+                r.shared.set_state(RunnerState::Offline, err);
                 let jitter = rand::thread_rng().gen_range(0.8..1.2);
                 let wait = backoff.mul_f64(jitter);
                 backoff = (backoff * 2).min(Duration::from_secs(30));
@@ -286,7 +286,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     r.flush_all_text();
     r.save();
     r.d.bus.unsubscribe(&sub_id, None);
-    r.shared.set_state("disabled", None);
+    r.shared.set_state(RunnerState::Disabled, None);
 }
 
 enum ConnectError {
@@ -335,9 +335,9 @@ impl Runner {
 
 fn close_outcome(code: u16, reason: &str) -> Outcome {
     match code {
-        4401 => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
-        4403 => Outcome::Stop("revoked", Some("The device was disconnected from Hive5".into())),
-        4409 => Outcome::Stop("offline", Some("Another instance uses this device token".into())),
+        4401 => Outcome::Stop(RunnerState::Unauthorized, Some("The server rejected the device token".into())),
+        4403 => Outcome::Stop(RunnerState::Revoked, Some("The device was disconnected from Hive5".into())),
+        4409 => Outcome::Stop(RunnerState::Offline, Some("Another instance uses this device token".into())),
         c if c == u16::from(CloseCode::Away) => Outcome::Reconnect(Some("The server is restarting".into())),
         _ => Outcome::Reconnect(if reason.is_empty() { None } else { Some(reason.to_string()) }),
     }

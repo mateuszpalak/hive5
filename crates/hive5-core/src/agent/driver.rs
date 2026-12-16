@@ -11,13 +11,14 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::{signal_group, AgentHandle, Cmd};
+use super::{AgentHandle, Cmd, TurnStatus};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
 use crate::rpc::framing::{FrameError, LineReader};
 use crate::sandbox::Helpers;
 use crate::session::{QueuedSend, Session, SessionState, MAX_QUEUE};
+use crate::signal::{signal_group, ProcSignal, StopSignal};
 use crate::store;
 use crate::types::{AttachmentInput, Lifecycle, SendMode, SessionStatus, TokenUsage};
 use crate::util::{now_iso, tail_utf8};
@@ -182,7 +183,7 @@ impl<D: Driver> Actor<D> {
         if self.force_kill_at.is_some_and(|t| t <= now) {
             self.force_kill_at = None;
             if let Some(p) = &self.proc {
-                signal_group(p.pid, "KILL");
+                signal_group(p.pid, ProcSignal::Kill);
             }
         }
         if self.idle_at.is_some_and(|t| t <= now) {
@@ -191,7 +192,7 @@ impl<D: Driver> Actor<D> {
             if self.turn.is_none() && self.proc.is_some() && queue_empty && self.stopping == Stopping::No {
                 tracing::debug!(session = %self.s.id, "idle timeout: suspending {}", D::NAME);
                 self.stopping = Stopping::Idle;
-                self.stop_process("TERM");
+                self.stop_process(ProcSignal::Term);
             }
         }
         let pid = self.proc.as_ref().map(|p| p.pid);
@@ -202,7 +203,7 @@ impl<D: Driver> Actor<D> {
                 if now >= at + after {
                     t.sigint_sent = true;
                     if let Some(pid) = pid {
-                        signal_group(pid, "INT");
+                        signal_group(pid, ProcSignal::Int);
                     }
                 }
             }
@@ -210,7 +211,7 @@ impl<D: Driver> Actor<D> {
                 if now >= at + D::INTERRUPT_KILL_AFTER {
                     t.interrupt_at = None;
                     if let Some(pid) = pid {
-                        signal_group(pid, "KILL");
+                        signal_group(pid, ProcSignal::Kill);
                     }
                 }
             }
@@ -270,7 +271,7 @@ impl<D: Driver> Actor<D> {
                 }
                 self.s.persist_locked(&st);
             }
-            self.stop_process("TERM");
+            self.stop_process(ProcSignal::Term);
             self.waiters.push(reply);
         } else {
             let _ = reply.send(());
@@ -344,7 +345,7 @@ impl<D: Driver> Actor<D> {
         let spawned = self.proc.is_none();
         if spawned {
             if let Err(e) = self.spawn(true) {
-                self.finish_turn("failed", None, Some(e.message));
+                self.finish_turn(TurnStatus::Failed, None, Some(e.message));
                 return Ok(number);
             }
         }
@@ -379,13 +380,13 @@ impl<D: Driver> Actor<D> {
             self.s.persist_locked(&st);
         }
         if self.proc.is_none() {
-            self.finish_turn("cancelled", None, Some("Cancelled".into()));
+            self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
             return;
         }
         D::interrupt_process(self).await;
     }
 
-    fn kill(&mut self, signal: &'static str) {
+    fn kill(&mut self, signal: StopSignal) {
         if self.stopping == Stopping::Kill {
             return;
         }
@@ -400,24 +401,24 @@ impl<D: Driver> Actor<D> {
             }
         }
         if self.turn.is_some() {
-            self.finish_turn("cancelled", None, Some("Session ended".into()));
+            self.finish_turn(TurnStatus::Cancelled, None, Some("Session ended".into()));
         }
         {
             let mut st = self.s.lock();
             if st.info.lifecycle != Lifecycle::Exited {
                 self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Exited);
                 st.info.ended_at = Some(now_iso());
-                self.d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal, "reason": "killed"}));
+                self.d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal.as_str(), "reason": "killed"}));
                 if matches!(st.info.status, SessionStatus::Working | SessionStatus::Blocked) {
                     self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("killed".into()));
                 }
             }
             self.s.persist_locked(&st);
         }
-        self.stop_process(signal);
+        self.stop_process(signal.into());
     }
 
-    pub(super) fn stop_process(&mut self, signal: &str) {
+    pub(super) fn stop_process(&mut self, signal: ProcSignal) {
         if let Some(p) = self.proc.as_mut() {
             p.stdin = None;
             signal_group(p.pid, signal);
@@ -474,7 +475,7 @@ impl<D: Driver> Actor<D> {
         let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
         if self.turn.is_some() {
             if interrupted {
-                self.finish_turn("cancelled", None, Some("Cancelled".into()));
+                self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
             } else {
                 let code_s = code.map(|c| c.to_string()).or(signal).unwrap_or_else(|| "?".into());
                 let tail = self.stderr_tail();
@@ -484,7 +485,7 @@ impl<D: Driver> Actor<D> {
                     msg.push_str(": ");
                     msg.push_str(&last_lines.join("\n"));
                 }
-                self.finish_turn("failed", None, Some(msg));
+                self.finish_turn(TurnStatus::Failed, None, Some(msg));
             }
         } else if code.is_some_and(|c| c != 0) || signal.is_some() {
             let mut st = self.s.lock();
@@ -494,7 +495,7 @@ impl<D: Driver> Actor<D> {
         }
     }
 
-    pub(super) fn finish_turn(&mut self, status: &str, result: Option<&str>, error: Option<String>) {
+    pub(super) fn finish_turn(&mut self, status: TurnStatus, result: Option<&str>, error: Option<String>) {
         let Some(t) = self.turn.take() else { return };
         let usage = D::turn_usage(self, &t);
         let next = {
@@ -514,22 +515,18 @@ impl<D: Driver> Actor<D> {
                 &self.s,
                 &mut st,
                 "agent.turn.finished",
-                json!({"turn": t.number, "status": status, "result": result, "error": error, "usage": usage, "claudeSessionId": session_id}),
+                json!({"turn": t.number, "status": status.as_str(), "result": result, "error": error, "usage": usage, "claudeSessionId": session_id}),
             );
-            let next = if status == "interrupted" || self.stopping == Stopping::Kill || st.info.lifecycle == Lifecycle::Exited {
-                None
-            } else {
-                st.private.queue.pop_front()
-            };
+            let next = if self.stopping == Stopping::Kill || st.info.lifecycle == Lifecycle::Exited { None } else { st.private.queue.pop_front() };
             let n = u32::try_from(st.private.queue.len()).unwrap_or(u32::MAX);
             if let Some(a) = st.info.agent.as_mut() {
                 a.queued = n;
             }
             if next.is_none() && st.info.lifecycle != Lifecycle::Exited {
                 match status {
-                    "succeeded" => self.d.set_status(&self.s, &mut st, SessionStatus::Done, None),
-                    "cancelled" => self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("interrupted".into())),
-                    _ => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error),
+                    TurnStatus::Succeeded => self.d.set_status(&self.s, &mut st, SessionStatus::Done, None),
+                    TurnStatus::Cancelled => self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("interrupted".into())),
+                    TurnStatus::Failed => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error),
                 }
             }
             self.s.persist_locked(&st);

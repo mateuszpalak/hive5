@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::{close_outcome, sleep_opt, Outcome, Runner, StartDone, Ws, KEPT_SWEEP_EVERY, LIVE_OWNER};
 use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
 use crate::runner::RUNNER_PROTOCOL;
-use crate::types::{CoreEvent, VERSION};
+use crate::types::{CoreEvent, RunnerState, VERSION};
 
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
@@ -87,7 +87,7 @@ impl Runner {
             }
         }
         self.send(&mine);
-        self.shared.set_state("online", None);
+        self.shared.set_state(RunnerState::Online, None);
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();
         let mut orca_rx = self.d.orca.subscribe();
@@ -134,7 +134,7 @@ impl Runner {
                 _ = stop.changed() => {
                     if *stop.borrow() {
                         let _ = tx.send(Message::Close(None));
-                        break Outcome::Stop("disabled", None);
+                        break Outcome::Stop(RunnerState::Disabled, None);
                     }
                 }
             }

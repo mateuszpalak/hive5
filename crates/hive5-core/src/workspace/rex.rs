@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
-use super::adapter::{self, clean, CliState, Flow, Polled};
+use super::adapter::{self, clean, CliState, Flow, LiveError, Polled};
 use super::herdr_live::{Cmd, LiveAttach, LiveEvent, LiveHub, LiveRequest};
 use super::{CheckError, ExportCandidate, ExternalWorkspace, ImportHub, ImportSnapshot, IntegrationSettings, LocalSession, Probe};
 use crate::error::{ErrorReason, RpcError};
@@ -357,34 +357,42 @@ fn command(program: &Path, args: &[&str]) -> tokio::process::Command {
     cmd
 }
 
-fn exit_message(status: std::process::ExitStatus) -> String {
+fn exit_error(status: std::process::ExitStatus) -> LiveError {
     match status.code() {
-        Some(3) => GONE.into(),
-        Some(4) => NOT_RUNNING.into(),
-        Some(2) => "The rex CLI refused the command line (is Rex up to date?)".into(),
-        _ => format!("The rex CLI failed ({status})"),
+        Some(3) => LiveError::Gone,
+        Some(4) => LiveError::Other(NOT_RUNNING.into()),
+        Some(2) => LiveError::Other("The rex CLI refused the command line (is Rex up to date?)".into()),
+        _ => LiveError::Other(format!("The rex CLI failed ({status})")),
     }
 }
 
+fn message(e: LiveError) -> String {
+    e.into_message(GONE)
+}
+
 pub async fn call_json(program: &Path, args: &[&str]) -> Result<Value, String> {
+    call(program, args).await.map_err(message)
+}
+
+async fn call(program: &Path, args: &[&str]) -> Result<Value, LiveError> {
     let mut all: Vec<&str> = args.to_vec();
     all.push("--json");
     let mut cmd = command(program, &all);
     cmd.stdin(Stdio::null());
     let (buf, status) = adapter::run_cli(cmd, ID, CALL_TIMEOUT, |out| adapter::read_bounded(out, ID, MAX_OUTPUT)).await?;
     if !status.success() {
-        return Err(exit_message(status));
+        return Err(exit_error(status));
     }
-    serde_json::from_slice(&buf).map_err(|_| "The rex CLI answered with something that is not JSON".into())
+    serde_json::from_slice(&buf).map_err(|_| LiveError::Other("The rex CLI answered with something that is not JSON".into()))
 }
 
-pub async fn capture(program: &Path, block: &str) -> Result<String, String> {
+pub async fn capture(program: &Path, block: &str) -> Result<String, LiveError> {
     let b = block_arg(block);
     let mut cmd = command(program, &["capture", "-b", &b, "--format", "text", "--trim"]);
     cmd.stdin(Stdio::null());
     let (mut tail, status) = adapter::run_cli(cmd, ID, CALL_TIMEOUT, read_tail).await?;
     if !status.success() {
-        return Err(exit_message(status));
+        return Err(exit_error(status));
     }
     if tail.len() > CAPTURE_TAIL {
         tail.drain(..tail.len() - CAPTURE_TAIL);
@@ -413,12 +421,12 @@ async fn read_tail(mut stdout: tokio::process::ChildStdout) -> Result<Vec<u8>, S
     }
 }
 
-pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String> {
+pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), LiveError> {
     let b = block_arg(block);
     let mut cmd = command(program, &["send", "-b", &b]);
     cmd.stdin(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("Cannot start the rex CLI: {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("The rex CLI has no input")?;
+    let mut stdin = child.stdin.take().ok_or_else(|| LiveError::Other("The rex CLI has no input".into()))?;
     let run = async {
         stdin.write_all(data).await.map_err(|e| format!("Writing to the rex CLI failed: {e}"))?;
         drop(stdin);
@@ -428,7 +436,7 @@ pub async fn send(program: &Path, block: &str, data: &[u8]) -> Result<(), String
     if status.success() {
         Ok(())
     } else {
-        Err(exit_message(status))
+        Err(exit_error(status))
     }
 }
 
@@ -475,7 +483,7 @@ impl RexWorkspace {
         }
         let Some(sid) = self.session_id.clone() else { return Ok(None) };
         if !self.adopted {
-            match call_json(program, &["window", "ls", "-s", &sid]).await {
+            match call(program, &["window", "ls", "-s", &sid]).await {
                 Ok(w) => {
                     for (_, (label, _)) in window_labels(&w) {
                         if let Some(id) = label.as_deref().and_then(exported_session).filter(|id| alive.contains(id)) {
@@ -484,11 +492,11 @@ impl RexWorkspace {
                     }
                     self.adopted = true;
                 }
-                Err(e) if e == GONE => {
+                Err(LiveError::Gone) => {
                     self.session_id = None;
                     return Ok(None);
                 }
-                Err(e) => return Err(e),
+                Err(LiveError::Other(e)) => return Err(e),
             }
         }
         Ok(Some(sid))
@@ -558,11 +566,11 @@ impl ExternalWorkspace for RexWorkspace {
                 args.push(&label);
                 args.push("--");
                 args.extend(argv.iter().map(String::as_str));
-                call_json(&program, &args).await
+                call(&program, &args).await
             } else {
                 let mut args: Vec<&str> = vec!["new", SESSION_LABEL, "--"];
                 args.extend(argv.iter().map(String::as_str));
-                let created = call_json(&program, &args).await?;
+                let created = call(&program, &args).await.map_err(message)?;
                 let mut ids = Vec::new();
                 ids_in(&created, "session_id", &mut ids, 0);
                 sid = ids.into_iter().next().filter(|s| valid_id_part(s.strip_prefix("session:").unwrap_or(s)));
@@ -576,11 +584,11 @@ impl ExternalWorkspace for RexWorkspace {
                     self.exported.insert(s.id.clone());
                     opened += 1;
                 }
-                Err(e) if e == GONE => {
+                Err(LiveError::Gone) => {
                     self.session_id = None;
-                    return Err(e);
+                    return Err(GONE.into());
                 }
-                Err(e) => return Err(e),
+                Err(LiveError::Other(e)) => return Err(e),
             }
         }
         Ok(opened)
@@ -594,7 +602,7 @@ impl ExternalWorkspace for RexWorkspace {
         let block = parse_local_id(id).ok_or_else(|| check_message(CheckError::BadId))?;
         let program = self.cli.program.clone().or_else(|| self.env.locate()).ok_or_else(not_found_message)?;
         let lines = lines.unwrap_or(200).clamp(1, MAX_READ_LINES);
-        Ok(tail_lines(&capture(&program, block).await?, lines as usize))
+        Ok(tail_lines(&capture(&program, block).await.map_err(message)?, lines as usize))
     }
 }
 
@@ -620,18 +628,14 @@ struct Poll {
 impl Polled for Poll {
     type Screen = String;
 
-    async fn read(&self) -> Result<String, String> {
+    async fn read(&self) -> Result<String, LiveError> {
         capture(&self.program, &self.block).await.map(|raw| screen(&raw, self.rows))
-    }
-
-    fn gone(e: &str) -> bool {
-        e == GONE
     }
 
     async fn input(&self, b: Vec<u8>, _cmds: &mut mpsc::UnboundedReceiver<Cmd>) -> Flow {
         match send(&self.program, &self.block, &b).await {
-            Err(e) if e == GONE => return Flow::Stop(Some(DetachReason::Exited)),
-            Err(e) => tracing::debug!(error = %e, "rex send"),
+            Err(LiveError::Gone) => return Flow::Stop(Some(DetachReason::Exited)),
+            Err(LiveError::Other(e)) => tracing::debug!(error = %e, "rex send"),
             Ok(()) => {}
         }
         Flow::Go
@@ -662,7 +666,7 @@ pub async fn attach_live(
     let block = parse_local_id(session_id).map(str::to_string).ok_or_else(|| RpcError::invalid_params(check_message(CheckError::BadId)))?;
     let program = env.locate().ok_or_else(|| RpcError::invalid_state(ErrorReason::HerdrUnavailable, not_found_message()))?;
     let rows = req.rows;
-    let first = capture(&program, &block).await.map_err(|e| RpcError::invalid_state(ErrorReason::HerdrUnavailable, e))?;
+    let first = capture(&program, &block).await.map_err(|e| RpcError::invalid_state(ErrorReason::HerdrUnavailable, message(e)))?;
     let first = screen(&first, rows);
     live.attach_polled(session_id, req.mode, owner, move |cmds, out| live_run(program, block, rows, first, cmds, out, LIVE_POLL_EVERY))
 }

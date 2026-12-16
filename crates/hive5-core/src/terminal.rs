@@ -16,6 +16,7 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::rpc::conn::{ConnHandle, OUTBOUND_CAP};
 use crate::session::{DetachReason, Session};
+use crate::signal::{signal_group, ProcSignal, StopSignal};
 use crate::store;
 use crate::types::{CoreScreen, CoreScreenCursor, CoreTerminalInfo, Lifecycle, SessionStatus, TerminalSessionSpec};
 use crate::util::now_iso;
@@ -344,7 +345,7 @@ impl Terminal {
         Ok(())
     }
 
-    pub async fn kill(&self, signal: &str, reason: &str) {
+    pub async fn kill(&self, signal: StopSignal, reason: &str) {
         if self.is_exited() {
             return;
         }
@@ -353,9 +354,12 @@ impl Terminal {
         tokio::pin!(notified);
         notified.as_mut().enable();
         if let Some(pid) = self.pid {
-            signal_pty_group(pid, if signal == "KILL" { "KILL" } else { "HUP" });
-            if signal != "KILL" {
-                signal_pty_group(pid, "TERM");
+            match signal {
+                StopSignal::Kill => signal_group(pid, ProcSignal::Kill),
+                StopSignal::Term => {
+                    signal_group(pid, ProcSignal::Hup);
+                    signal_group(pid, ProcSignal::Term);
+                }
             }
         }
         if self.is_exited() {
@@ -363,7 +367,7 @@ impl Terminal {
         }
         if tokio::time::timeout(Duration::from_secs(5), notified.as_mut()).await.is_err() {
             if let Some(pid) = self.pid {
-                signal_pty_group(pid, "KILL");
+                signal_group(pid, ProcSignal::Kill);
             }
             let _ = tokio::time::timeout(Duration::from_secs(2), notified).await;
         }
@@ -398,23 +402,6 @@ impl Terminal {
         drop(vt);
         screen
     }
-}
-
-fn signal_pty_group(pid: u32, sig: &str) {
-    #[cfg(unix)]
-    {
-        use nix::sys::signal::{killpg, Signal};
-        let s = match sig {
-            "KILL" => Signal::SIGKILL,
-            "HUP" => Signal::SIGHUP,
-            _ => Signal::SIGTERM,
-        };
-        if let Ok(raw) = i32::try_from(pid) {
-            let _ = killpg(nix::unistd::Pid::from_raw(raw), s);
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = (pid, sig);
 }
 
 fn screen_lines(parser: &mut Parser, scrollback: usize) -> Vec<String> {

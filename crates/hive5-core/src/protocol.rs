@@ -809,7 +809,7 @@ pub fn sample_frames() -> Vec<Value> {
         capabilities: CAPABILITIES.iter().map(std::string::ToString::to_string).collect(),
     };
     let runner = CoreRunnerInfo {
-        state: "online".into(),
+        state: crate::types::RunnerState::Online,
         server: Some("https://hive.example".into()),
         device_id: Some("dev_1".into()),
         last_error: None,

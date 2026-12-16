@@ -16,6 +16,7 @@ use crate::journal::JournalOptions;
 use crate::paths::Paths;
 use crate::protocol::{DaemonInfo, IsolationInfo, SandboxKind, SessionsCounts};
 use crate::session::{ApprovalAnswer, DetachReason, PendingApproval, PrivateState, Session, SessionState};
+use crate::signal::StopSignal;
 use crate::store;
 use crate::terminal::{self, Terminal};
 use crate::types::{
@@ -380,17 +381,12 @@ impl Daemon {
         Ok(s.snapshot())
     }
 
-    pub async fn kill(&self, id: &str, signal: Option<String>, remove: bool) -> RpcResult<Option<CoreSession>> {
+    pub async fn kill(&self, id: &str, signal: StopSignal, remove: bool) -> RpcResult<Option<CoreSession>> {
         let s = self.get(id)?;
-        let sig = match signal.as_deref() {
-            None | Some("TERM") => "TERM",
-            Some("KILL") => "KILL",
-            Some(other) => return Err(RpcError::invalid_params(format!("Unknown signal {other}"))),
-        };
         if let Some(h) = self.agent_handle(id) {
-            h.kill(sig).await;
+            h.kill(signal).await;
         } else if let Some(t) = self.terminal(id) {
-            t.kill(sig, "killed").await;
+            t.kill(signal, "killed").await;
         }
         {
             let mut st = s.lock();
@@ -398,7 +394,7 @@ impl Daemon {
                 self.cancel_approvals(&s, &mut st, "Session ended");
                 self.set_lifecycle(&s, &mut st, Lifecycle::Exited);
                 st.info.ended_at = Some(now_iso());
-                self.emit(&s, &mut st, "session.exited", json!({"exitCode": null, "signal": sig, "reason": "killed"}));
+                self.emit(&s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal.as_str(), "reason": "killed"}));
                 if matches!(st.info.status, SessionStatus::Working | SessionStatus::Blocked) {
                     self.set_status(&s, &mut st, SessionStatus::Idle, Some("killed".into()));
                 }
@@ -546,7 +542,7 @@ impl Daemon {
             state_dir: self.paths.state.display().to_string(),
             socket: self.paths.socket.display().to_string(),
             sessions: SessionsCounts { total: all.len() as u64, working: count(SessionStatus::Working), blocked: count(SessionStatus::Blocked) },
-            runner: (runner.state != "disabled").then_some(runner),
+            runner: (runner.state != crate::types::RunnerState::Disabled).then_some(runner),
             isolation: IsolationInfo {
                 run_as: self.cfg.isolation.run_as.enabled && self.caps.root,
                 sandbox: if self.caps.bwrap.is_some() {
@@ -674,7 +670,7 @@ impl Daemon {
         let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
         futures_util::future::join_all(agents.iter().map(super::agent::AgentHandle::suspend)).await;
         let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
-        futures_util::future::join_all(terminals.iter().map(|t| t.kill("TERM", "daemon_restart"))).await;
+        futures_util::future::join_all(terminals.iter().map(|t| t.kill(StopSignal::Term, "daemon_restart"))).await;
         for s in self.all_sessions() {
             s.detach_all(DetachReason::Shutdown);
             s.persist();

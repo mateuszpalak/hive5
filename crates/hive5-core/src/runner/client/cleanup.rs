@@ -39,7 +39,7 @@ impl Runner {
         let kill = if remove_session { session } else { kill_session };
         tokio::spawn(async move {
             if let Some(sid) = kill {
-                let _ = d.kill(&sid, None, remove_session).await;
+                let _ = d.kill(&sid, crate::signal::StopSignal::Term, remove_session).await;
             }
             let _ = tokio::fs::remove_dir_all(&downloads).await;
             if let Some((wt, repo)) = worktree {
@@ -83,7 +83,7 @@ impl Runner {
         if let Some(sid) = k.session_id.clone() {
             let d = self.d.clone();
             tokio::spawn(async move {
-                let _ = d.kill(&sid, None, true).await;
+                let _ = d.kill(&sid, crate::signal::StopSignal::Term, true).await;
             });
         }
         Some(PathBuf::from(k.worktree))
@@ -114,7 +114,7 @@ fn spawn_finish_kept(d: Arc<Daemon>, run_id: String, k: KeptRun, scratch: Option
         }
         if let Some(sid) = k.session_id.as_deref().filter(|_| k.private) {
             tracing::info!(run = %run_id, "runner: the resume window of a private conversation's run ended; its session is removed");
-            let _ = d.kill(sid, None, true).await;
+            let _ = d.kill(sid, crate::signal::StopSignal::Term, true).await;
         }
         if let Some(dir) = scratch {
             let _ = tokio::fs::remove_dir_all(&dir).await;
