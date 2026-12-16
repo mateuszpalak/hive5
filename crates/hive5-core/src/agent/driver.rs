@@ -662,10 +662,31 @@ impl CappedLog {
         self.since_check += bytes.len() as u64;
         if self.since_check > LOG_ROTATE_CHECK_BYTES {
             self.since_check = 0;
-            if store::rotate_if_larger(&self.path, LOG_MAX).unwrap_or(false) {
-                self.file = store::open_append(&self.path, 0o600).ok();
-            }
+            self.rotate_if_needed();
         }
+    }
+
+    fn rotate_if_needed(&mut self) {
+        let Some(f) = self.file.as_ref() else { return };
+        let Ok(own) = f.metadata() else { return };
+        if !self.path_is_own_file(&own) {
+            self.file = store::open_append(&self.path, 0o600).ok();
+            return;
+        }
+        if own.len() > LOG_MAX && store::rotate_if_larger(&self.path, LOG_MAX).unwrap_or(false) {
+            self.file = store::open_append(&self.path, 0o600).ok();
+        }
+    }
+
+    #[cfg(unix)]
+    fn path_is_own_file(&self, own: &std::fs::Metadata) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::symlink_metadata(&self.path).is_ok_and(|m| m.dev() == own.dev() && m.ino() == own.ino())
+    }
+
+    #[cfg(not(unix))]
+    fn path_is_own_file(&self, _own: &std::fs::Metadata) -> bool {
+        true
     }
 }
 
@@ -769,5 +790,32 @@ mod capped_log_tests {
         let old = std::fs::metadata(dir.path().join("stderr.log.1")).unwrap().len();
         assert!(current <= LOG_MAX + LOG_ROTATE_CHECK_BYTES + chunk.len() as u64, "current log {current}");
         assert!(old <= LOG_MAX + LOG_ROTATE_CHECK_BYTES + chunk.len() as u64, "rotated log {old}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn two_writers_on_one_log_stay_bounded() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stderr.log");
+        let mut a = CappedLog::open(path.clone());
+        let mut b = CappedLog::open(path.clone());
+        let chunk = vec![b'y'; 64 * 1024];
+        let mut written = 0;
+        while written < LOG_MAX * 6 {
+            a.write(&chunk);
+            b.write(&chunk);
+            written += 2 * chunk.len() as u64;
+        }
+        let limit = LOG_MAX + 2 * (LOG_ROTATE_CHECK_BYTES + chunk.len() as u64);
+        for log in [&a, &b] {
+            let len = log.file.as_ref().unwrap().metadata().unwrap().len();
+            assert!(len <= limit, "a writer's file grew to {len}");
+        }
+        let on_disk: u64 = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).sum();
+        assert!(on_disk <= 2 * limit, "files on disk {on_disk}");
+        let own = a.file.as_ref().unwrap().metadata().unwrap();
+        let named = std::fs::metadata(&path).unwrap();
+        assert_eq!((own.dev(), own.ino()), (named.dev(), named.ino()), "both writers end on the named log");
     }
 }
