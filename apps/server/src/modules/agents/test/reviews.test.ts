@@ -248,6 +248,20 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(next.versions.map((v) => v.files.map((f) => f.path))).toEqual([['src/new.ts']]);
   });
 
+  it('runs only one of two concurrent merges of the same review', async () => {
+    const agent = await createAgent();
+    const run = await runOnTask(agent, newTask(83), write('src/twice.ts', 'export const twice = 1;\n'));
+    const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run}/review`, owner.token)).body.review;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    const results = await Promise.all([1, 2].map(() => api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 })));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const merged = results.find((r) => r.status === 200)!.body.review.merge!.commitSha!;
+    expect(git(['rev-parse', 'hive/task-83'], repo)).toBe(merged);
+    expect(git(['rev-parse', 'hive/task-83^'], repo)).toBe(git(['rev-parse', 'main'], repo));
+    const [audit] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE action = 'agent.result.merged' AND target = ${review.id}`;
+    expect(audit?.n).toBe(1);
+  });
+
   it('hands the review back when the revision changes nothing and resumes the session of the same account', async () => {
     const agent = await createAgent();
     const task = newTask(8);

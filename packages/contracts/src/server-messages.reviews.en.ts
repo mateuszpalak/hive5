@@ -3,6 +3,7 @@ import type { ServerMessageCatalog } from './server-messages.ts';
 export const SERVER_MESSAGES_REVIEWS_EN = {
   reviewVersionOutdated: 'The decision is about version v{version}, but the latest is v{latest}; refresh the review',
   versionAlreadyOnBranch: 'This version is already saved on the branch',
+  couldNotReadChanges: 'Could not read the changes',
   agentRevisingWait: 'The agent is revising this version; wait for the new version',
   versionAlreadyAccepted: 'Version v{version} is already accepted',
   reviewChangedRefresh: 'The review changed in the meantime; refresh it',

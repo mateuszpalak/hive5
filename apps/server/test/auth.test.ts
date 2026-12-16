@@ -202,14 +202,13 @@ describe('dev login, sessions and guards', () => {
 
   it('drops the retired dashboard.projectId from every settings write (PLQ-460)', async () => {
     const h = t.bearer(owner.token);
-    const first = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: { projectId: 'p-old', askStay: true } } });
-    expect(first.json().settings.dashboard).toEqual({ askStay: true });
+    const first = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: { projectId: 'p-old', askAgentId: { o1: 'a1' } } } });
+    expect(first.json().settings.dashboard).toEqual({ askAgentId: { o1: 'a1' } });
     const next = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { theme: 'light', dashboard: { projectId: 'p-old', widgets: [] } } });
     expect(next.json().settings.dashboard).toEqual({ widgets: [] });
     expect(next.json().settings.theme).toBe('light');
     const odd = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: [1] } });
-    expect(odd.statusCode).toBe(200);
-    expect(odd.json().settings.dashboard).toEqual([1]);
+    expect(odd.statusCode).toBe(400);
   });
 
   it('issues, lists and revokes personal API tokens', async () => {
