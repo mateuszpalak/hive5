@@ -20,6 +20,7 @@ use crate::util::now_iso;
 pub const RUNNER_PROTOCOL: u32 = 2;
 pub const DEFAULT_MAX_RUNS: u32 = 2;
 pub const MAX_RUNS_LIMIT: u32 = 64;
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub fn clamp_max_runs(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(MAX_RUNS_LIMIT).clamp(1, MAX_RUNS_LIMIT)
@@ -117,6 +118,7 @@ impl RunnerShared {
 pub struct RunnerHandle {
     shared: Arc<RunnerShared>,
     stop: watch::Sender<bool>,
+    task: tokio::task::JoinHandle<()>,
 }
 
 impl RunnerHandle {
@@ -124,8 +126,9 @@ impl RunnerHandle {
         self.shared.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
-    pub fn stop(&self) {
+    pub fn stop(self) -> tokio::task::JoinHandle<()> {
         let _ = self.stop.send(true);
+        self.task
     }
 
     pub fn report_providers(&self) {
@@ -150,10 +153,27 @@ fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
     cfg.projects.values().chain(cfg.repos.values()).map(PathBuf::from).collect()
 }
 
-fn stop_runner(d: &Daemon) {
+fn stop_runner(d: &Daemon) -> Option<tokio::task::JoinHandle<()>> {
     let old = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    if let Some(old) = old {
-        old.stop();
+    old.map(RunnerHandle::stop)
+}
+
+fn park_stopping(d: &Daemon) {
+    if let Some(task) = stop_runner(d) {
+        *d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    }
+}
+
+fn take_previous(d: &Daemon) -> Option<tokio::task::JoinHandle<()>> {
+    let parked = d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    stop_runner(d).or(parked)
+}
+
+pub async fn wait_stopped(task: tokio::task::JoinHandle<()>) {
+    let abort = task.abort_handle();
+    if tokio::time::timeout(STOP_WAIT, task).await.is_err() {
+        tracing::warn!("the previous runner did not stop in time");
+        abort.abort();
     }
 }
 
@@ -163,7 +183,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
     let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
     let url = ws_url(&server)?;
-    stop_runner(d);
+    let previous = take_previous(d);
     let info = CoreRunnerInfo {
         state: RunnerState::Connecting,
         server: Some(server.clone()),
@@ -175,9 +195,15 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     };
     let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });
     let (stop_tx, stop_rx) = watch::channel(false);
-    let handle = RunnerHandle { shared: shared.clone(), stop: stop_tx };
+    let (d2, shared2) = (d.clone(), shared.clone());
+    let task = tokio::spawn(async move {
+        if let Some(previous) = previous {
+            wait_stopped(previous).await;
+        }
+        client::run(d2, shared2, stop_rx, client::Connection { url, server, token }).await;
+    });
+    let handle = RunnerHandle { shared, stop: stop_tx, task };
     *d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
-    tokio::spawn(client::run(d.clone(), shared, stop_rx, client::Connection { url, server, token }));
     Ok(info)
 }
 
@@ -268,13 +294,13 @@ pub fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInf
     if enable {
         start(d)
     } else {
-        stop_runner(d);
+        park_stopping(d);
         Ok(d.runner_info())
     }
 }
 
 pub fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
-    stop_runner(d);
+    park_stopping(d);
     let mut cfg = RunnerConfig::load(&d.paths);
     cfg.enabled = false;
     if forget {

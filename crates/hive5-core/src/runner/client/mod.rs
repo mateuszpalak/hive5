@@ -3,6 +3,7 @@ mod cleanup;
 mod events;
 mod jobs;
 mod live;
+mod replay;
 mod server;
 mod session;
 mod ws_queue;
@@ -158,7 +159,10 @@ struct Runner {
     cfg: RunnerConfig,
     runs: RunsFile,
     saver: watch::Sender<Option<RunsFile>>,
-    outbox: Outbox,
+    outbox: Arc<Outbox>,
+    replays: HashMap<String, replay::Replay>,
+    replay_generation: u64,
+    replay_tx: Option<mpsc::UnboundedSender<replay::ReplayDone>>,
     protocol: u32,
     ws_tx: Option<ws_queue::WsTx>,
     pending_text: HashMap<String, (String, Instant)>,
@@ -194,7 +198,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             return;
         }
     };
-    let runs = RunsFile::load(&runs_path);
+    let mut runs = RunsFile::load(&runs_path);
+    let caught_up = runs.catch_up_with(&outbox);
     let mut labels = Labels::new();
     labels.insert("hive.source".into(), "runner".into());
     let from = if runs.cursor > 0 && runs.cursor <= d.bus.head_seq() { Some(runs.cursor) } else { None };
@@ -212,13 +217,16 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         conn,
         runs,
         saver,
-        outbox,
+        outbox: Arc::new(outbox),
+        replays: HashMap::new(),
+        replay_generation: 0,
+        replay_tx: None,
         protocol: RUNNER_PROTOCOL,
         ws_tx: None,
         pending_text: HashMap::new(),
         starting: HashMap::new(),
         start_tx,
-        dirty: false,
+        dirty: caught_up,
         lazy_dirty: false,
         saved_at: Instant::now(),
         local_sessions: false,
@@ -344,15 +352,6 @@ impl Runner {
     fn send(&self, msg: &Value) {
         if let Some(tx) = &self.ws_tx {
             let _ = tx.send(Message::Text(msg.to_string().into()));
-        }
-    }
-
-    async fn replay(&self, run_id: &str, last: u64) {
-        let Some(tx) = self.ws_tx.clone() else { return };
-        for m in self.outbox.entries_after(run_id, last) {
-            if !tx.send_paced(Message::Text(m.to_string().into())).await {
-                return;
-            }
         }
     }
 

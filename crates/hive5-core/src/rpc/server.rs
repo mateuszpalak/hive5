@@ -198,7 +198,10 @@ where
             }
             continue;
         }
-        let Ok(permit) = in_flight.clone().acquire_owned().await else { break };
+        let Ok(permit) = in_flight.clone().try_acquire_owned() else {
+            conn.respond_error(&id, &RpcError::limit(ErrorReason::QueueFull, format!("At most {MAX_IN_FLIGHT} requests run at once on one connection")));
+            continue;
+        };
         let d2 = d.clone();
         let c2 = conn.clone();
         tokio::spawn(async move {
