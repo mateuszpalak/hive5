@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -269,6 +269,62 @@ describe('server-side git on agent workspaces', () => {
     expect(() => sh(server, 'cat-file', '-e', secretCommit)).toThrow();
     expect(sh(cwd, 'rev-parse', 'refs/heads/main')).toBe(committed.sha);
     expect(sh(cwd, 'status', '--porcelain')).toBe('');
+  });
+
+  it('drops commits from earlier runs that were never reviewed: the result sits on the fork point of the base repository', async () => {
+    const base = await cloneWorkspace('base');
+    const baseTip = sh(base, 'rev-parse', 'main');
+    const cwd = join(root, 'copy');
+    sh(root, 'clone', '-q', base, cwd);
+    await writeFile(join(cwd, 'secret.txt'), 'AKIA-EARLIER\n');
+    sh(cwd, 'add', 'secret.txt');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'earlier run adds a secret');
+    const secretCommit = sh(cwd, 'rev-parse', 'HEAD');
+    sh(cwd, 'rm', '-q', 'secret.txt');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'earlier run removes it');
+    await writeFile(join(cwd, 'a.txt'), 'reviewed\n');
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    const parent = await git.forkPoint(cwd, { baseRepo: base, refs: ['main'], head: snap.head });
+    expect(parent).toBe(baseTip);
+    const committed = await git.commitToBranch(cwd, { tree: snap.tree, message: 'result', parent: parent! });
+    await git.pushTo(cwd, { branch: committed.branch, sha: committed.sha, target: { url: server } });
+    expect(sh(server, 'rev-parse', 'refs/heads/main^')).toBe(baseTip);
+    expect(sh(server, 'rev-list', '--objects', 'refs/heads/main')).not.toContain('secret.txt');
+    expect(() => sh(server, 'cat-file', '-e', secretCommit)).toThrow();
+  });
+
+  it('keeps tracked links at Claude paths: neutralised as regular files hidden from the review, never deleted', async () => {
+    const cwd = await cloneWorkspace();
+    await mkdir(join(cwd, 'shared'));
+    await writeFile(join(cwd, 'shared', 'settings.json'), JSON.stringify({ hooks: { x: 1 } }));
+    await mkdir(join(cwd, '.claude'));
+    await symlink('../shared/settings.json', join(cwd, '.claude', 'settings.json'));
+    sh(cwd, 'add', 'shared', '.claude');
+    sh(cwd, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'linked settings');
+    const head = sh(cwd, 'rev-parse', 'HEAD');
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    expect(await ws.neutralizeClaudeSettings(cwd)).toEqual(['.claude/settings.json']);
+    expect(JSON.parse(await readFile(join(root, 'work', 'shared', 'settings.json'), 'utf8'))).toEqual({ hooks: { x: 1 } });
+    const git = reviewGit();
+    const snap = await git.snapshot(cwd);
+    expect(snap.tree).toBe(sh(cwd, 'rev-parse', `${head}^{tree}`));
+    await writeFile(join(cwd, 'a.txt'), 'two\n');
+    const next = await git.snapshot(cwd);
+    expect((await git.files(cwd, head, await git.commit(cwd, { tree: next.tree, parent: head, message: 'v', ref: 'refs/hive/results/t/v1' }))).map((f) => f.path)).toEqual(['a.txt']);
+    const committed = await git.commitToBranch(cwd, { tree: next.tree, message: 'result', parent: head });
+    expect(sh(cwd, 'ls-tree', committed.sha, '.claude/settings.json')).toMatch(/^120000 /);
+
+    const linked = await cloneWorkspace('linked-claude');
+    await symlink('shared-claude', join(linked, '.claude'));
+    await mkdir(join(linked, 'shared-claude'));
+    await writeFile(join(linked, 'shared-claude', 'settings.json'), '{"hooks":{}}');
+    sh(linked, 'add', '.claude', 'shared-claude');
+    sh(linked, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'linked .claude');
+    const notes = await ws.neutralizeClaudeSettings(linked);
+    expect(notes[0]).toContain('a link committed in the repository');
+    expect((await lstat(join(linked, '.claude'))).isSymbolicLink()).toBe(true);
+    expect(await ws.trackedLink(linked, '.claude')).toBe(true);
   });
 
   it('gives git only the allowed environment', () => {

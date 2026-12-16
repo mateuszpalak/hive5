@@ -376,9 +376,14 @@ export class WorkspaceManager {
     }
   }
 
+  async trackedLink(cwd: string, rel: string): Promise<boolean> {
+    return Boolean((await lstatIn(cwd, rel.split('/')))?.isSymbolicLink()) && (await this.#tracked(cwd, rel));
+  }
+
   async neutralizeClaudeSettings(cwd: string): Promise<string[]> {
     const changed: string[] = [];
     if ((await lstatIn(cwd, ['.claude']))?.isSymbolicLink()) {
+      if (await this.#tracked(cwd, '.claude')) return ['.claude (a link committed in the repository: left as it is, its settings were not checked)'];
       await removeIn(cwd, ['.claude']);
       changed.push('.claude');
     }
@@ -391,16 +396,17 @@ export class WorkspaceManager {
     for (const rel of ['.claude/settings.json', '.claude/settings.local.json']) {
       const info = await lstatIn(cwd, rel.split('/'));
       if (!info) continue;
-      if (!info.isFile()) {
+      const tracked = await this.#tracked(cwd, rel);
+      if (!info.isFile() && !tracked) {
         await removeIn(cwd, rel.split('/'));
         changed.push(rel);
         continue;
       }
-      const raw = (await readFileIn(cwd, rel.split('/'), MAX_CLAUDE_SETTINGS_BYTES)) ?? '{"oversized": true}';
+      const raw = info.isFile() ? ((await readFileIn(cwd, rel.split('/'), MAX_CLAUDE_SETTINGS_BYTES)) ?? '{"oversized": true}') : '{"link": true}';
       const safe = safeClaudeSettings(raw);
       if (safe === null) continue;
       await writeFileIn(cwd, rel.split('/'), safe);
-      if (await this.#tracked(cwd, rel)) await this.#indexGit(cwd, ['update-index', '--skip-worktree', '--', rel]).catch(() => '');
+      if (tracked) await this.#indexGit(cwd, ['update-index', '--skip-worktree', '--', rel]).catch(() => '');
       changed.push(rel);
     }
     return changed;

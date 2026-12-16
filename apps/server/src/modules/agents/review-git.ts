@@ -23,6 +23,7 @@ const SAFE_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-
 const SHA_RE = /^[0-9a-f]{40,64}$/;
 
 export const MAX_DIFF_FILES = 300;
+const HIVE_MANAGED_PATHS = ['.claude', '.claude/skills', '.claude/settings.json', '.claude/settings.local.json', 'CLAUDE.local.md'];
 export const MAX_SNAPSHOT_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_SNAPSHOT_NEW_BYTES = 200 * 1024 * 1024;
 export const MAX_SNAPSHOT_NEW_FILES = 20_000;
@@ -141,7 +142,7 @@ export class ReviewGit {
       const tooLarge = await this.#oversizedPaths(mirror, repo, opts);
       await this.#in(mirror, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...opts, input: ['.', ...tooLarge.map((p) => `:(exclude,literal)${p}`)].join('\0') });
       await this.#refuseNewGitlinks(mirror, head, opts);
-      const hidden = await this.#skipWorktreePaths(mirror, repo);
+      const hidden = [...new Set([...(await this.#skipWorktreePaths(mirror, repo)), ...(await this.#managedLinks(mirror, head))])];
       if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden], opts).catch(() => '');
       const tree = await this.#in(mirror, ['write-tree'], opts);
       return { head, tree };
@@ -181,6 +182,14 @@ export class ReviewGit {
     const fromHead = gitlinks(committed, (e) => (e.startsWith('160000 commit ') ? `${e.split(' ')[2]!.split('\t')[0]} ${e.slice(e.indexOf('\t') + 1)}` : null));
     if ([...fromIndex].some((entry) => !fromHead.has(entry)))
       throw new ReviewGitError('git-failed', 'The working directory contains a nested git repository; Hive5 does not snapshot nested repositories');
+  }
+
+  async #managedLinks(mirror: string, head: string): Promise<string[]> {
+    const out = await this.#in(mirror, ['ls-tree', '-z', head, '--', ...HIVE_MANAGED_PATHS]).catch(() => '');
+    return out
+      .split('\0')
+      .filter((entry) => entry.startsWith('120000 '))
+      .map((entry) => entry.slice(entry.indexOf('\t') + 1));
   }
 
   async #skipWorktreePaths(mirror: string, repo: WorkspaceRepo): Promise<string[]> {
@@ -320,7 +329,7 @@ export class ReviewGit {
 
   async commitToBranch(cwd: string, input: { tree: string; message: string; branch?: string | null; parent?: string }): Promise<{ sha: string; branch: string }> {
     const dev = this.#onDevice(cwd);
-    if (dev) return dev.ask({ op: 'commitToBranch', tree: input.tree, message: input.message });
+    if (dev) return dev.ask({ op: 'commitToBranch', tree: input.tree, message: input.message, ...(input.parent ? { parent: input.parent } : {}) });
     const { repo, mirror, head, branch } = await this.#open(cwd);
     if (!branch || !head) throw new ReviewGitError('git-failed', 'The working directory is not on a branch');
     if (input.branch && branch !== input.branch) throw new ReviewGitError('git-failed', `The working directory is no longer on the branch ${input.branch}`);
@@ -333,13 +342,24 @@ export class ReviewGit {
         input: `${objects}\n`,
         env: { GIT_OBJECT_DIRECTORY: repo.objectsDir, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(mirror, 'objects') },
       });
+      const hidden = await this.#skipWorktreePaths(mirror, repo);
       await writeBranch(repo, branch, sha, head);
-      await this.#in(mirror, ['read-tree', sha], { index: await indexForWrite(repo) });
+      const index = await indexForWrite(repo);
+      await this.#in(mirror, ['read-tree', sha], { index });
+      for (const path of hidden) await this.#in(mirror, ['update-index', '--skip-worktree', '--', path], { workTree: repo.cwd, index }).catch(() => '');
     } catch (err) {
       if (err instanceof WorkspaceGitError) throw new ReviewGitError('git-failed', err.message);
       throw err;
     }
     return { sha, branch };
+  }
+
+  async forkPoint(cwd: string, input: { baseRepo: string; refs: readonly string[]; head: string }): Promise<string | null> {
+    const { repo, mirror } = await this.#open(cwd);
+    const tip = await this.#local.baseTip(input.baseRepo, input.refs);
+    if (!tip) return null;
+    await this.#local.trustBaseObjects(mirror, repo, input.baseRepo);
+    return this.#in(mirror, ['merge-base', tip, input.head]).catch(() => null);
   }
 
   async isAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {

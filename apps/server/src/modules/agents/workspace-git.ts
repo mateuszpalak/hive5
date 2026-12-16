@@ -10,6 +10,7 @@ const MAX_GIT_FILE_BYTES = 64 * 1024;
 const MAX_PACKED_REFS_BYTES = 32 * 1024 * 1024;
 const MAX_ALTERNATE_DEPTH = 5;
 const MAX_CONFIG_BYTES = 256 * 1024;
+const TRUSTED_ALTERNATES = 'hive-trusted-alternates';
 const HIVE_EXCLUDES = ['/.claude/skills/', '/.hive/'];
 const MIRROR_ARGS = ['-c', 'core.attributesFile=/dev/null', '-c', 'core.commitGraph=false', '-c', 'core.multiPackIndex=false', '-c', 'pack.useBitmaps=false'];
 export const ISOLATED_CONFIG_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } as const;
@@ -229,11 +230,30 @@ export class WorkspaceGit {
       await this.#git(['config', 'gc.auto', '0'], tmp, { GIT_DIR: tmp, ...ISOLATED_CONFIG_ENV });
       await rename(tmp, dir).catch(async () => rm(tmp, { recursive: true, force: true }));
     }
-    await writeFile(join(dir, 'objects', 'info', 'alternates'), `${repo.objectsDir}\n`);
+    const trusted = (await readFile(join(dir, 'info', TRUSTED_ALTERNATES), 'utf8').catch(() => '')).split('\n').filter(Boolean);
+    await writeFile(join(dir, 'objects', 'info', 'alternates'), `${[repo.objectsDir, ...trusted].join('\n')}\n`);
     const excludes = (await readGitFile(repo.anchor, [...repo.commonParts, 'info', 'exclude']).catch(() => null)) ?? '';
     await mkdir(join(dir, 'info'), { recursive: true });
     await writeFile(join(dir, 'info', 'exclude'), `${excludes}\n${HIVE_EXCLUDES.join('\n')}\n`);
     return dir;
+  }
+
+  async trustBaseObjects(mirror: string, repo: WorkspaceRepo, baseRepo: string): Promise<void> {
+    const objects = await realpath(join(baseRepo, '.git', 'objects'));
+    const file = join(mirror, 'info', TRUSTED_ALTERNATES);
+    const trusted = new Set((await readFile(file, 'utf8').catch(() => '')).split('\n').filter(Boolean));
+    if (trusted.has(objects)) return;
+    trusted.add(objects);
+    await writeFile(file, `${[...trusted].join('\n')}\n`);
+    await writeFile(join(mirror, 'objects', 'info', 'alternates'), `${[repo.objectsDir, ...trusted].join('\n')}\n`);
+  }
+
+  async baseTip(baseRepo: string, refs: readonly string[]): Promise<string | null> {
+    for (const ref of refs) {
+      const sha = await this.#git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], baseRepo).catch(() => '');
+      if (SHA_RE.test(sha)) return sha;
+    }
+    return null;
   }
 
   async run(mirror: string, args: string[], opts: { workTree?: string; index?: string; env?: Record<string, string>; input?: string } = {}): Promise<string> {

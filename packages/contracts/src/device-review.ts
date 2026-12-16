@@ -28,7 +28,7 @@ export type DeviceReviewOp =
   | { op: 'hasCommit'; sha: string }
   | { op: 'files'; from: string; to: string }
   | { op: 'patches'; from: string; to: string; paths: { path: string; oldPath?: string }[] }
-  | { op: 'commitToBranch'; tree: string; message: string }
+  | { op: 'commitToBranch'; tree: string; message: string; parent?: string }
   | { op: 'push'; branch: string; sha: string; githubRepo: string }
   | { op: 'origin' };
 export type DeviceReviewRequest = DeviceReviewOp & { cwd: string };
