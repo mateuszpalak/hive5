@@ -280,6 +280,29 @@ impl Daemon {
         }
     }
 
+    pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {
+        let group = s.lock().private.plan.uid;
+        let turn = turn.map(|t| t.to_string());
+        let mut path = self.paths.session_run_dir(&s.id).join("attachments");
+        if let Some(t) = &turn {
+            path.push(t);
+        }
+        #[cfg(unix)]
+        {
+            let mut chain = vec![("srun", 0o711), (s.id.as_str(), 0o750), ("attachments", 0o750)];
+            if let Some(t) = &turn {
+                chain.push((t.as_str(), 0o750));
+            }
+            let handle = isolation::open_private_chain(&self.paths.state, &chain, group)?;
+            Ok(crate::agent::input::AttachmentDir { path, group, handle: Some(Arc::new(handle)) })
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::create_dir_all(&path)?;
+            Ok(crate::agent::input::AttachmentDir { path, group, handle: None })
+        }
+    }
+
     #[cfg(unix)]
     pub fn prepare_exchange_dir(&self, id: &str, uid: u32) -> std::io::Result<PathBuf> {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt};

@@ -523,9 +523,10 @@ The file type is detected from the content; HTML/SVG/JS are always downloaded, n
   in the system browser and by runners.
 - **Files** (top menu): a search over files from all accessible conversations, a type filter,
   preview and "Show in conversation". Chat search also finds the content of text files.
-- Agents get the attachments of the message that started them: text in the prompt, images as images
-  (Hive5 Core), other files in the workspace (`.hive/attachments/<run>/`); devices download
-  them through signed links.
+- Agents get the attachments of the message that started them: text in the prompt, images as images,
+  other files in the workspace (`.hive/attachments/<run>/`) for runs on the server; devices download
+  them through signed links and Hive5 Core keeps them in its own folder outside the workspace
+  (`<state>/srun/<session>/attachments/<turn>/`).
 
 ## Semantic search in knowledge
 

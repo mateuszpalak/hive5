@@ -3,18 +3,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use base64::Engine;
 use serde_json::{json, Value};
 
 use super::codex_events::{file_changes, tool_call, CodexMapper};
 use super::driver::{Actor, Driver, Launch, ProcMsg, Turn};
-use super::{input, AgentHandle, TurnStatus};
+use super::{AgentHandle, TurnStatus};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::session::{ApprovalAnswer, Session, SessionState};
 use crate::signal::ProcSignal;
-use crate::types::{AttachmentInput, PermissionMode, SessionKind, TokenUsage, VERSION};
+use crate::types::{PermissionMode, SessionKind, TokenUsage, VERSION};
 
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
@@ -109,6 +108,7 @@ impl Driver for Codex {
     const TITLE: &'static str = "Codex";
     const INTERRUPT_SIGINT_AFTER: Option<Duration> = None;
     const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(10);
+    const SAVES_IMAGES: bool = true;
 
     fn launch(a: &mut Actor<Self>) -> RpcResult<Launch> {
         let (spec, env, plan, cwd) = {
@@ -146,8 +146,8 @@ impl Driver for Codex {
         let _ = a.proc_tx.send(ProcMsg::Write(a.gen, init));
     }
 
-    fn begin_turn(a: &mut Actor<Self>, text: &str, attachments: &[AttachmentInput], number: u32) -> RpcResult<CodexTurn> {
-        let input = a.user_input(text, attachments, number)?;
+    fn begin_turn(a: &mut Actor<Self>, content: Vec<Value>, _number: u32) -> RpcResult<CodexTurn> {
+        let input = codex_input(content);
         a.drv.mapper.reset_turn();
         Ok(CodexTurn { input: Some(input), steers: Vec::new() })
     }
@@ -158,8 +158,8 @@ impl Driver for Codex {
         }
     }
 
-    async fn steer(a: &mut Actor<Self>, text: String, attachments: Vec<AttachmentInput>, turn: u32) -> RpcResult<()> {
-        let input = a.user_input(&text, &attachments, turn)?;
+    async fn steer(a: &mut Actor<Self>, content: Vec<Value>) -> RpcResult<()> {
+        let input = codex_input(content);
         match (a.drv.thread_id.clone(), a.drv.mapper.turn_id.clone()) {
             (Some(thread), Some(turn_id)) if a.drv.ready => {
                 a.request("turn/steer", json!({"threadId": thread, "input": input, "expectedTurnId": turn_id}), Pending::Other);
@@ -202,31 +202,6 @@ impl Driver for Codex {
 }
 
 impl Actor<Codex> {
-    fn user_input(&self, text: &str, attachments: &[AttachmentInput], turn: u32) -> RpcResult<Vec<Value>> {
-        let cwd = PathBuf::from(self.s.lock().info.cwd.clone());
-        let d = self.d.clone();
-        let blocks = input::user_content(text, attachments, &cwd, turn, &|p| d.attachment_allowed(p))?;
-        let mut out = Vec::new();
-        for b in blocks {
-            match b.get("type").and_then(Value::as_str) {
-                Some("text") => out.push(json!({"type": "text", "text": b.get("text").cloned().unwrap_or_default(), "text_elements": []})),
-                Some("image") => {
-                    let data = b.pointer("/source/data").and_then(Value::as_str).unwrap_or("");
-                    let mime = b.pointer("/source/media_type").and_then(Value::as_str).unwrap_or("image/png");
-                    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(data) else { continue };
-                    let dir = cwd.join(".hive/attachments").join(turn.to_string());
-                    std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
-                    let ext = mime.rsplit('/').next().unwrap_or("png");
-                    let path = dir.join(format!("obraz-{}.{ext}", out.len()));
-                    std::fs::write(&path, bytes).map_err(|e| RpcError::internal(format!("Cannot save the attachment: {e}")))?;
-                    out.push(json!({"type": "localImage", "path": path}));
-                }
-                _ => {}
-            }
-        }
-        Ok(out)
-    }
-
     fn send_turn_start(&mut self) {
         let Some(input) = self.turn.as_mut().and_then(|t| t.state.input.take()) else { return };
         let (cwd, mode, model) = {
@@ -477,6 +452,17 @@ impl Actor<Codex> {
     fn answer(&self, id: &Value, result: &Value) {
         let _ = self.proc_tx.send(ProcMsg::Write(self.gen, json!({"id": id, "result": result})));
     }
+}
+
+fn codex_input(blocks: Vec<Value>) -> Vec<Value> {
+    blocks
+        .into_iter()
+        .filter_map(|b| match b.get("type").and_then(Value::as_str) {
+            Some("text") => Some(json!({"type": "text", "text": b.get("text").cloned().unwrap_or_default(), "text_elements": []})),
+            Some("image") => b.get("path").cloned().map(|path| json!({"type": "localImage", "path": path})),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
