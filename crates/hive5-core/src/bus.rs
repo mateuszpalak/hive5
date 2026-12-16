@@ -205,9 +205,9 @@ impl Bus {
         let mut replay = Vec::new();
         let mut g = self.lock();
         if let Some(from) = filter.from_seq {
-            g.journal.check_replay(from).map_err(RpcError::replay_gap)?;
             let mut after = from;
             loop {
+                g.journal.check_replay(after).map_err(RpcError::replay_gap)?;
                 let inner = &*g;
                 let matches = |e: &&Arc<CoreEvent>| filter.matches(e, e.session_id.as_ref().and_then(|id| inner.labels.get(id)));
                 if let Some(tail) = inner.journal.replay_cached(after, matches) {
@@ -222,7 +222,6 @@ impl Bus {
                     Ok(events) => replay.extend(events),
                     Err(crate::journal::SegmentGone) => return Err(RpcError::replay_gap(g.journal.oldest_seq())),
                 }
-                g.journal.check_replay(from).map_err(RpcError::replay_gap)?;
                 after = head;
             }
         }
