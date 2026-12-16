@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitEnv } from '../../../sdk.ts';
 import { ReviewGit, ReviewGitError } from '../review-git.ts';
@@ -369,6 +370,47 @@ describe('server-side git on agent workspaces', () => {
       await rm(join(base, '.git', 'info', 'grafts'), { force: true });
       if (sh(base, 'replace', '-l')) sh(base, 'replace', '-d', tip);
     }
+  });
+
+  it('verifies a kept branch start against history fetched from the repository URL, not against objects in the base repository', async () => {
+    const remote = await cloneWorkspace('remote');
+    const older = sh(remote, 'rev-parse', 'main');
+    sh(remote, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'second');
+    const tip = sh(remote, 'rev-parse', 'main');
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    const project = { id: 'eeeeeeee-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    const task = (n: number) => ({ id: `eeeeeee${n}-8888-8888-8888-888888888888`, number: n });
+    await ws.forTask({ task: task(1), project });
+    const base = join(root, 'data', 'repos', project.id);
+    const tree = sh(base, 'rev-parse', 'main^{tree}');
+    const onTop = sh(base, '-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', tip, '-m', 'agent work');
+    sh(base, 'branch', '-f', 'hive/task-2', onTop);
+    expect((await ws.forTask({ task: task(2), project })).startCommit).toBe(tip);
+    const planted = sh(base, '-c', 'commit.gpgsign=false', 'commit-tree', tree, '-m', 'agent history');
+    const packs = join(base, '.git', 'objects', 'pack');
+    for (const name of (await readdir(packs)).filter((f) => f.endsWith('.pack'))) {
+      const pack = await readFile(join(packs, name));
+      await rm(join(packs, name));
+      await rm(join(packs, name.replace(/\.pack$/, '.idx')));
+      execFileSync('git', ['unpack-objects', '-q'], { cwd: base, env: setupEnv, input: pack });
+    }
+    const loose = join(base, '.git', 'objects', older.slice(0, 2), older.slice(2));
+    const real = await readFile(loose);
+    const body = sh(base, 'cat-file', 'commit', older).replace(/^(tree [0-9a-f]+\n)/, `$1parent ${planted}\n`) + '\n';
+    const forged = deflateSync(Buffer.concat([Buffer.from(`commit ${Buffer.byteLength(body)}\0`), Buffer.from(body)]));
+    const plant = async (content: Buffer) => {
+      await rm(loose, { force: true });
+      await writeFile(loose, content);
+    };
+    await plant(forged);
+    expect(sh(base, 'merge-base', tip, planted)).toBe(planted);
+    sh(base, 'branch', '-f', 'hive/task-3', planted);
+    expect((await ws.forTask({ task: task(3), project })).startCommit).toBeUndefined();
+    sh(base, 'commit-graph', 'write', '--reachable');
+    await plant(real);
+    expect(sh(base, 'merge-base', tip, planted)).toBe(planted);
+    sh(base, 'branch', '-f', 'hive/task-4', planted);
+    expect((await ws.forTask({ task: task(4), project })).startCommit).toBeUndefined();
   });
 
   it('a per-user task copy gets a tip that was fetched by id', async () => {
