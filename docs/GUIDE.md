@@ -279,8 +279,9 @@ git tag v0.1.0 && git push origin v0.1.0      # then publish the draft in the Re
 ```
 
 Required repo secret: `TAURI_SIGNING_PRIVATE_KEY` (the content of `~/.tauri/hive-updater.key`, a key
-generated during setup; the public one is in `tauri.conf.json`) and an empty
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: releases contain signed update packages and
+generated during setup; the public one is in `tauri.conf.json`). A key without a password needs no
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: GitHub stores no empty secret, and an unset one reads as empty.
+Releases contain signed update packages and
 `latest.json`. The app checks for updates on the **configured Hive5 server**
 (`<server>/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}`; the server proxies
 `latest.json` through `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, D23; the "Preview" channel in Settings →
@@ -306,6 +307,63 @@ Release gates: the tag must equal the version in `apps/web/package.json`, `apps/
 pass `codesign --verify`, and after notarization also `spctl --assess` and `stapler validate`.
 A red run = do not publish the draft. The last step attaches `SHA256SUMS.txt` with the hashes of
 all release files.
+
+
+### Release checklist
+
+The steps of a release, as done for 0.1.0. Secrets in GitHub are write-only, so keep a backup of
+every key and password outside GitHub (a password manager): without the updater key no installed
+app accepts another update, and a lost key means a new pair, a new public key in
+`tauri.conf.json` and a manual download for everyone.
+
+**Once per repository:**
+
+1. Updater key: `npx tauri signer generate -w ~/.tauri/hive-updater.key -p "" --ci`, its public
+   key (the content of `hive-updater.key.pub`) into `plugins.updater.pubkey` of `tauri.conf.json`
+   by a pull request, the private key into the secret:
+   `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/hive-updater.key`.
+2. macOS signing (Apple Developer Program, a "Developer ID Application" certificate):
+   - `APPLE_SIGNING_IDENTITY`: the certificate's name, e.g. `Developer ID Application: <name> (<team id>)`
+     (`security find-identity -v -p codesigning`); `APPLE_TEAM_ID`: the team id in brackets;
+     `APPLE_ID`: the Apple Account of the developer team.
+   - `APPLE_CERTIFICATE`: Keychain Access → My Certificates → the certificate (with its private
+     key under it) → Export as `.p12` with a password; `base64 -i devid.p12 | tr -d '\n' | gh secret set APPLE_CERTIFICATE`,
+     the password as `APPLE_CERTIFICATE_PASSWORD`. Delete the `.p12` file afterwards. Keychain
+     writes a legacy `.p12` (RC2): `openssl pkcs12` reads it only with `-legacy`, the macOS
+     runner imports it as it is.
+   - `APPLE_PASSWORD`: an app-specific password (account.apple.com → Sign-In and Security →
+     App-Specific Passwords), not the account password. A `notarytool` keychain profile on your
+     Mac does not reach CI.
+   - Set all six or none: with `APPLE_SIGNING_IDENTITY` but no `APPLE_CERTIFICATE` the macOS build
+     looks for a certificate the runner does not have.
+
+**Every release:**
+
+1. On `main`, before the tag: the same version in `apps/web/package.json`,
+   `apps/desktop/package.json`, `tauri.conf.json` and `src-tauri/Cargo.toml` (and `Cargo.lock`,
+   the Arch `PKGBUILD`), the "What's new" entry (above), a green CI run on that commit.
+2. `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`, then watch the run
+   (`gh run watch <id> --exit-status`).
+3. Check the macOS jobs' "Verify macOS signature and notarization" step: `accepted`,
+   `source=Notarized Developer ID` and "The validate action worked!" for both architectures. A
+   notice "ad-hoc signed build" or a warning "signed but not notarized" means a secret is missing.
+4. If a job fails:
+   - "The job was not acquired by Runner … capacity constraints": no macOS runner was free and the
+     job was cancelled; re-run only the failed jobs (`gh run rerun <id> --failed`).
+   - A bug in the repository (for 0.1.0: the Arch `PKGBUILD`): fix it by a pull request. A re-run
+     builds the tag's old commit, so while the release is still a draft delete it and the tag
+     (`gh release delete vX.Y.Z --yes --cleanup-tag`, `git tag -d vX.Y.Z`) and tag the new `main`.
+     A published release is never retagged: release the next patch version instead.
+5. All jobs green (`SHA256SUMS.txt` is skipped after any failure): install the `.dmg` on a Mac,
+   it must open without a Gatekeeper warning; then publish the draft
+   (`gh release edit vX.Y.Z --draft=false --latest`) and check that
+   `releases/latest/download/latest.json` names the new version.
+6. Headless runners ("Add VPS", `runner.sh`) do not use this release: they download the static
+   musl binaries of `packaging/core/release.sh` (`docs/RUNNER-VPS.md`, "Releasing hive5-core").
+   Run it without `--upload` first (needs Docker), then `--upload-only` for the same files, and
+   check `curl -sL https://hive5.run/download/core/LATEST`.
+7. When `apps/landing` changed since its last deploy: `npm run landing:deploy`; hive5.run serves
+   what was deployed, not what is on `main`.
 
 ## Login in the desktop app
 
