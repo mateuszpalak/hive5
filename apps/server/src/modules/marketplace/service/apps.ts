@@ -1,6 +1,6 @@
 import type { Id, JsonObject } from '@hive/contracts';
 import type { AppContext, ToolDefinition } from '@hive/plugin-sdk';
-import { connectionTestFailed, createPluginKv, HttpError, notFound, sm } from '../../../sdk.ts';
+import { appFetch, connectionTestFailed, createPluginKv, HttpError, notFound, sm } from '../../../sdk.ts';
 import { revealSettings } from '../secrets.ts';
 import type { AppHandle } from '../types.ts';
 import type { MarketplaceDeps } from './deps.ts';
@@ -27,7 +27,7 @@ export function createAppRuntime(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus
       settings: parsed.data as JsonObject,
       log: pluginLog,
       kv: createPluginKv(db, slug, orgId),
-      fetch: globalThis.fetch.bind(globalThis),
+      fetch: appFetch(globalThis.fetch.bind(globalThis)),
       emit: async (event, payload) => {
         await bus.emit('integration.event', { orgId, app: slug, event, payload });
         const automations = ctx.services.optional('appAutomations');

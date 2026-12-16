@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface SentryFrame {
   filename?: string | null;
   absPath?: string | null;
@@ -10,27 +12,28 @@ export interface SentryFrame {
   vars?: Record<string, unknown> | null;
 }
 
-export interface SentryEventEntry {
-  type: string;
-  data: unknown;
-}
+const optional = <S extends z.ZodType>(schema: S) => schema.optional().catch(undefined);
 
-export interface SentryEvent {
-  id?: string;
-  eventID?: string;
-  groupID?: string;
-  title?: string;
-  message?: string;
-  platform?: string;
-  dateCreated?: string;
-  culprit?: string;
-  release?: { version?: string } | string | null;
-  environment?: string;
-  tags?: { key: string; value: string }[];
-  user?: { id?: string; email?: string; username?: string; ip_address?: string } | null;
-  entries?: SentryEventEntry[];
-  contexts?: Record<string, unknown>;
-}
+const sentryEventEntrySchema = z.object({ type: z.string(), data: z.unknown() });
+
+export const sentryEventSchema = z.looseObject({
+  id: optional(z.string()),
+  eventID: optional(z.string()),
+  groupID: optional(z.string()),
+  title: optional(z.string()),
+  message: optional(z.string()),
+  platform: optional(z.string()),
+  dateCreated: optional(z.string()),
+  culprit: optional(z.string()),
+  release: optional(z.union([z.looseObject({ version: optional(z.string()) }), z.string()]).nullable()),
+  environment: optional(z.string()),
+  tags: optional(z.array(z.object({ key: z.string(), value: z.string() }))),
+  user: optional(z.looseObject({ id: optional(z.string()), email: optional(z.string()), username: optional(z.string()), ip_address: optional(z.string()) }).nullable()),
+  entries: optional(z.array(sentryEventEntrySchema)),
+  contexts: optional(z.record(z.string(), z.unknown())),
+});
+export type SentryEvent = z.output<typeof sentryEventSchema>;
+export type SentryEventEntry = z.output<typeof sentryEventEntrySchema>;
 
 export interface FormattedFrame {
   location: string;

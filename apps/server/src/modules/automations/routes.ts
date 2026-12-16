@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jsonObjectSchema, roleAtLeast, type AppsService, type Id, type JsonObject, type OrgRole, errorMessage } from '@hive/contracts';
+import { jsonObjectSchema, roleAtLeast, type AppsService, type AutomationRunRecord, type Id, type OrgRole, errorMessage } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import { isAvailableApp, type IntegrationCatalog } from './integrations.ts';
@@ -61,11 +61,11 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   const admin = { preHandler: auth.requireOrgRole('admin') };
 
   const canSeeRuns = (automation: { ownerId: Id }, userId: Id, role: string) => automation.ownerId === userId || roleAtLeast(role as OrgRole, 'admin');
-  const redact = <T extends { triggerPayload: JsonObject; output: JsonObject | null; steps: unknown[] }>(run: T): T => ({
+  const redact = (run: AutomationRunRecord): AutomationRunRecord => ({
     ...run,
     triggerPayload: {},
     output: null,
-    steps: (run.steps as { output?: unknown }[]).map((st) => ({ ...st, output: null })),
+    steps: run.steps.map((st) => ({ ...st, output: null })),
   });
 
   async function loadInOrg(id: Id, orgId: Id) {

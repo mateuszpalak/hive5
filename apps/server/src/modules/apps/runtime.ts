@@ -1,6 +1,6 @@
 import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { appFetch, badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
 import { errorMessage } from '@hive/contracts';
@@ -32,7 +32,7 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
       settings,
       log: ctx.log.child({ app: slug, orgId }),
       kv: createPluginKv(ctx.db, slug, orgId),
-      fetch: (...args) => fetchImpl(...args),
+      fetch: appFetch(fetchImpl),
       emit: (event, payload) => emit(orgId, slug, event, payload),
     };
   }

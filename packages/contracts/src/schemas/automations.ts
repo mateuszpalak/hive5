@@ -146,7 +146,7 @@ const jsonObject = unvalidatedObject<JsonObject>();
 const ACTION_KINDS = ['run_agent', 'run_workflow', 'create_task', 'post_message'] as const;
 const RUN_STATUSES = ['running', 'succeeded', 'failed', 'no_changes', 'waiting', 'blocked'] as const;
 
-const triggerSchema = conforms<AutomationTriggerDef>()(
+export const automationTriggerWireSchema = conforms<AutomationTriggerDef>()(
   z.discriminatedUnion('kind', [
     z.looseObject({
       kind: z.literal('schedule'),
@@ -164,7 +164,7 @@ const triggerSchema = conforms<AutomationTriggerDef>()(
 const actionId = { id: text.optional() };
 const idBySlug = z.union([idSchema, z.literal('')]);
 
-const actionSchema = conforms<AutomationActionDef>()(
+export const automationActionWireSchema = conforms<AutomationActionDef>()(
   z.discriminatedUnion('kind', [
     z.looseObject({
       ...actionId,
@@ -187,7 +187,7 @@ const actionSchema = conforms<AutomationActionDef>()(
       description: text.optional(),
       priority: tolerantEnum(['none', 'low', 'medium', 'high', 'urgent'], 'none').optional(),
       labels: strings.optional(),
-      startWorkflowId: idSchema.optional(),
+      startWorkflowId: idBySlug.optional(),
       assignee: z.looseObject({ kind: tolerantEnum(['user', 'agent'], 'user'), slugOrId: text }).optional(),
       dedupeKey: text.optional(),
     }),
@@ -203,8 +203,8 @@ export const automationDefSchema = conforms<AutomationDef>()(
     name: text,
     description: text,
     enabled: z.boolean(),
-    trigger: triggerSchema,
-    actions: knownKindArray(actionSchema, 'kind', ACTION_KINDS),
+    trigger: automationTriggerWireSchema,
+    actions: knownKindArray(automationActionWireSchema, 'kind', ACTION_KINDS),
     ownerId: idSchema,
     runWhere: nullableText.optional(),
     createdAt: isoDateSchema,
@@ -245,7 +245,7 @@ export const automationDetailResponseSchema = conforms<{ automation: AutomationD
   z.looseObject({ automation: automationDefSchema, poll: pollViewSchema.nullable() }),
 );
 
-const runStepSchema = conforms<AutomationRunStep>()(
+export const automationRunStepWireSchema = conforms<AutomationRunStep>()(
   z.looseObject({
     index: z.number().int(),
     kind: tolerantEnum(ACTION_KINDS, 'run_agent'),
@@ -274,7 +274,7 @@ const runRecordSchema = conforms<AutomationRunRecord>()(
     triggerKind: tolerantEnum(['schedule', 'webhook', 'event', 'manual', 'poll'], 'manual'),
     triggerEvent: nullableText,
     dedupeKey: nullableText,
-    steps: z.array(runStepSchema),
+    steps: z.array(automationRunStepWireSchema),
     repeatCount: count,
     lastRepeatAt: nullableDate,
   }),

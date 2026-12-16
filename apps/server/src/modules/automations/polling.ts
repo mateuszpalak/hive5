@@ -8,6 +8,8 @@ import type { AutomationsRepo } from './repo.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import type { AutomationDef, PollerStatus, PollTrigger } from './types.ts';
 
+const POLL_TIMEOUT_MS = 60_000;
+
 export type AppPollerDef = AppPoller;
 
 export function pollersOf(plugin: AppPlugin | null | undefined): Record<string, AppPollerDef> {
@@ -363,7 +365,7 @@ export class PollManager {
 
     let result: { events: WebhookEvent[]; cursor: string | null };
     try {
-      result = await found.def.poll(loaded.ctx, { cursor: row.cursor, params, signal: this.#abort.signal });
+      result = await found.def.poll(loaded.ctx, { cursor: row.cursor, params, signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(POLL_TIMEOUT_MS)]) });
     } catch (err) {
       return fail(scrub(errorMessage(err) || String(err)));
     }
