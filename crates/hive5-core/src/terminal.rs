@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,8 +16,9 @@ use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::rpc::conn::{ConnHandle, OUTBOUND_CAP};
 use crate::session::{DetachReason, Session};
+use crate::signal::{signal_group, ProcSignal, StopSignal};
 use crate::store;
-use crate::types::*;
+use crate::types::{CoreScreen, CoreScreenCursor, CoreTerminalInfo, Lifecycle, SessionStatus, TerminalSessionSpec};
 use crate::util::now_iso;
 
 pub const DEFAULT_COLS: u16 = 120;
@@ -27,6 +28,11 @@ const FLUSH_BYTES: usize = 64 * 1024;
 const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 const QUIET_AFTER: Duration = Duration::from_secs(2);
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(5);
+const OUTPUT_QUEUE: usize = 64;
+const INPUT_QUEUE: usize = 64;
+const INPUT_OVERRUN_LIMIT: usize = 1024;
+const INPUT_OVERRUN_BYTES: usize = 8 * 1024 * 1024;
+const CTRL_C: &[u8] = b"\x03";
 
 #[derive(Default)]
 struct TitleCb {
@@ -52,12 +58,108 @@ struct Vt {
 pub struct Terminal {
     s: Arc<Session>,
     master: Mutex<Box<dyn MasterPty + Send>>,
-    writer: Mutex<Box<dyn Write + Send>>,
+    input: InputQueue,
     vt: Mutex<Vt>,
     exited: AtomicBool,
     exit_notify: Notify,
     pid: Option<u32>,
     kill_reason: Mutex<Option<String>>,
+}
+
+struct InputQueue {
+    tx: mpsc::Sender<Vec<u8>>,
+    interrupts: Arc<AtomicU32>,
+    failed: Arc<Mutex<Option<String>>>,
+    pending: Arc<AtomicUsize>,
+    pending_bytes: Arc<AtomicUsize>,
+    overrun: Mutex<bool>,
+    limit: usize,
+    byte_limit: usize,
+}
+
+impl InputQueue {
+    fn spawn(writer: Box<dyn Write + Send>) -> RpcResult<Self> {
+        Self::spawn_with_limit(writer, INPUT_OVERRUN_LIMIT, INPUT_OVERRUN_BYTES)
+    }
+
+    fn spawn_with_limit(mut writer: Box<dyn Write + Send>, limit: usize, byte_limit: usize) -> RpcResult<Self> {
+        let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INPUT_QUEUE);
+        let interrupts = Arc::new(AtomicU32::new(0));
+        let failed = Arc::new(Mutex::new(None));
+        let pending = Arc::new(AtomicUsize::new(0));
+        let pending_bytes = Arc::new(AtomicUsize::new(0));
+        let (urgent_count, error, taken, taken_bytes) = (interrupts.clone(), failed.clone(), pending.clone(), pending_bytes.clone());
+        std::thread::Builder::new()
+            .name("hive-pty-write".into())
+            .spawn(move || {
+                while let Some(data) = rx.blocking_recv() {
+                    let urgent = CTRL_C.repeat(urgent_count.swap(0, Ordering::SeqCst) as usize);
+                    let written = writer.write_all(&urgent).and_then(|()| writer.write_all(&data)).and_then(|()| writer.flush());
+                    if !data.is_empty() {
+                        taken.fetch_sub(1, Ordering::SeqCst);
+                        taken_bytes.fetch_sub(data.len(), Ordering::SeqCst);
+                    }
+                    if let Err(e) = written {
+                        *error.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e.to_string());
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+        Ok(Self { tx, interrupts, failed, pending, pending_bytes, overrun: Mutex::new(false), limit, byte_limit })
+    }
+
+    fn failure(&self) -> RpcError {
+        let reason = self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_else(|| "the writer stopped".into());
+        RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {reason}"))
+    }
+
+    fn overrun_error() -> RpcError {
+        RpcError::limit(ErrorReason::QueueFull, "The terminal does not read its input; attach again to type")
+    }
+
+    async fn write(&self, data: &[u8]) -> RpcResult<()> {
+        if self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some() {
+            return Err(self.failure());
+        }
+        if data.is_empty() {
+            return Ok(());
+        }
+        if !self.admit(data.len()) {
+            return Err(Self::overrun_error());
+        }
+        if self.tx.send(data.to_vec()).await.is_err() {
+            self.pending.fetch_sub(1, Ordering::SeqCst);
+            self.pending_bytes.fetch_sub(data.len(), Ordering::SeqCst);
+            return Err(self.failure());
+        }
+        Ok(())
+    }
+
+    fn admit(&self, len: usize) -> bool {
+        let mut overrun = self.overrun.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *overrun {
+            return false;
+        }
+        let bytes = self.pending_bytes.load(Ordering::SeqCst);
+        if self.pending.load(Ordering::SeqCst) >= self.limit || (bytes > 0 && bytes.saturating_add(len) > self.byte_limit) {
+            *overrun = true;
+            return false;
+        }
+        self.pending.fetch_add(1, Ordering::SeqCst);
+        self.pending_bytes.fetch_add(len, Ordering::SeqCst);
+        drop(overrun);
+        true
+    }
+
+    fn reset_overrun(&self) {
+        *self.overrun.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = false;
+    }
+
+    fn interrupt(&self) {
+        self.interrupts.fetch_add(1, Ordering::SeqCst);
+        let _ = self.tx.try_send(Vec::new());
+    }
 }
 
 pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>) -> Vec<String> {
@@ -70,7 +172,7 @@ pub fn resolve_command(spec: &TerminalSessionSpec, env: &HashMap<String, String>
     vec![env.get("SHELL").filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| "/bin/sh".into())]
 }
 
-pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
+pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     let (argv, env, cwd, cols, rows, scrollback, plan) = {
         let st = s.lock();
         let ti = st.info.terminal.clone().ok_or_else(|| RpcError::internal("missing terminal data"))?;
@@ -79,7 +181,7 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     };
     let program = isolation::resolve_program(&argv[0], env.get("PATH").map(String::as_str))
         .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Program {} not found", argv[0])))?;
-    let mut full = argv.clone();
+    let mut full = argv;
     full[0] = program.to_string_lossy().into_owned();
     let helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
     let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full, &helpers, &env);
@@ -108,10 +210,11 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     }
     let mut reader = pair.master.try_clone_reader().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
     let writer = pair.master.take_writer().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
+    let input = InputQueue::spawn(writer)?;
     let t = Arc::new(Terminal {
         s: s.clone(),
         master: Mutex::new(pair.master),
-        writer: Mutex::new(writer),
+        input,
         vt: Mutex::new(Vt {
             parser: vt100::Parser::new_with_callbacks(rows, cols, scrollback, TitleCb::default()),
             pending: Vec::new(),
@@ -128,7 +231,7 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
         let mut st = s.lock();
         st.info.pid = pid;
     }
-    let (chunk_tx, chunk_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (chunk_tx, chunk_rx) = mpsc::channel::<Vec<u8>>(OUTPUT_QUEUE);
     std::thread::Builder::new()
         .name("hive-pty-read".into())
         .spawn(move || {
@@ -137,7 +240,7 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        if chunk_tx.send(buf[..n].to_vec()).is_err() {
+                        if chunk_tx.blocking_send(buf[..n].to_vec()).is_err() {
                             break;
                         }
                     }
@@ -153,7 +256,7 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
             let v = match r {
                 Ok(st) => match st.signal() {
                     Some(sig) => (None, Some(sig.to_string())),
-                    None => (Some(st.exit_code() as i64), None),
+                    None => (Some(i64::from(st.exit_code())), None),
                 },
                 Err(_) => (None, None),
             };
@@ -164,12 +267,7 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
     Ok(t)
 }
 
-async fn pump(
-    d: Arc<Daemon>,
-    t: Arc<Terminal>,
-    mut chunks: mpsc::UnboundedReceiver<Vec<u8>>,
-    exit_rx: tokio::sync::oneshot::Receiver<(Option<i64>, Option<String>)>,
-) {
+async fn pump(d: Arc<Daemon>, t: Arc<Terminal>, mut chunks: mpsc::Receiver<Vec<u8>>, exit_rx: tokio::sync::oneshot::Receiver<(Option<i64>, Option<String>)>) {
     let mut exit_rx = Some(exit_rx);
     let mut tick = tokio::time::interval(Duration::from_millis(250));
     let mut flush_at: Option<Instant> = None;
@@ -192,7 +290,7 @@ async fn pump(
                 }
                 None => reader_done = true,
             },
-            _ = flush_sleep => { t.flush(); flush_at = None; }
+            () = flush_sleep => { t.flush(); flush_at = None; }
             r = async { match exit_rx.as_mut() { Some(rx) => rx.await, None => std::future::pending().await } }, if exit_rx.is_some() => {
                 exit_rx = None;
                 exit_status = Some(r.unwrap_or((None, None)));
@@ -212,7 +310,7 @@ async fn pump(
                 }
             }
             t.flush();
-            t.on_exit(&d, status.0, status.1);
+            t.on_exit(&d, status.0, status.1.as_deref());
             return;
         }
     }
@@ -220,14 +318,14 @@ async fn pump(
 
 impl Terminal {
     fn push_output(&self, bytes: &[u8]) -> bool {
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         vt.pending.extend_from_slice(bytes);
         vt.last_output = Some(Instant::now());
         vt.pending.len() >= FLUSH_BYTES
     }
 
     fn flush(&self) {
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if vt.pending.is_empty() {
             return;
         }
@@ -242,10 +340,11 @@ impl Terminal {
                 ConnHandle::notification_line("terminal.output", json!({"attachmentId": aid, "sessionId": self.s.id, "outputSeq": seq, "dataBase64": b64}));
             if !conn.send_capped(line, OUTBOUND_CAP) {
                 self.s.remove_attachment(&aid);
-                conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&aid);
+                conn.attachments.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&aid);
                 conn.notify("session.detached", json!({"attachmentId": aid, "sessionId": self.s.id, "reason": DetachReason::Slow}));
             }
         }
+        drop(vt);
     }
 
     fn mark_working(&self, d: &Daemon) {
@@ -253,11 +352,12 @@ impl Terminal {
         if st.info.status != SessionStatus::Working && st.info.lifecycle == Lifecycle::Running {
             d.set_status(&self.s, &mut st, SessionStatus::Working, None);
         }
+        drop(st);
     }
 
     fn housekeeping(&self, d: &Daemon, last_snapshot: &mut Instant) {
         let (quiet, title, dirty) = {
-            let vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+            let vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             (vt.last_output.is_none_or(|t| t.elapsed() >= QUIET_AFTER), vt.parser.callbacks().title.clone(), vt.dirty)
         };
         {
@@ -267,12 +367,13 @@ impl Terminal {
             }
             let current = st.info.terminal.as_ref().and_then(|t| t.title.clone()).unwrap_or_default();
             if current != title {
-                let v = if title.is_empty() { None } else { Some(title.clone()) };
+                let v = if title.is_empty() { None } else { Some(title) };
                 if let Some(ti) = st.info.terminal.as_mut() {
-                    ti.title = v.clone();
+                    ti.title.clone_from(&v);
                 }
                 d.emit(&self.s, &mut st, "terminal.title", json!({"title": v}));
             }
+            drop(st);
         }
         if dirty && last_snapshot.elapsed() >= SNAPSHOT_EVERY {
             *last_snapshot = Instant::now();
@@ -282,7 +383,7 @@ impl Terminal {
 
     fn save_snapshot(&self) {
         let text = {
-            let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+            let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             vt.dirty = false;
             screen_lines(&mut vt.parser, 0).join("\n")
         };
@@ -291,10 +392,10 @@ impl Terminal {
         }
     }
 
-    fn on_exit(&self, d: &Daemon, code: Option<i64>, signal: Option<String>) {
+    fn on_exit(&self, d: &Daemon, code: Option<i64>, signal: Option<&str>) {
         self.exited.store(true, Ordering::SeqCst);
         self.save_snapshot();
-        let reason = self.kill_reason.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let reason = self.kill_reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         {
             let mut st = self.s.lock();
             if let Some(ti) = st.info.terminal.as_mut() {
@@ -306,10 +407,11 @@ impl Terminal {
                 st.info.ended_at = Some(now_iso());
                 d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": code, "signal": signal, "reason": reason}));
                 let ok = code == Some(0) && reason.is_none();
-                let why = reason.clone().or_else(|| signal.clone()).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
+                let why = reason.or_else(|| signal.map(str::to_string)).or_else(|| code.filter(|c| *c != 0).map(|c| format!("code {c}")));
                 d.set_status(&self.s, &mut st, if ok { SessionStatus::Done } else { SessionStatus::Error }, if ok { None } else { why });
             }
             self.s.persist_locked(&st);
+            drop(st);
         }
         self.s.detach_all(DetachReason::Exited);
         d.bus.close_session_file(&self.s.id);
@@ -320,37 +422,48 @@ impl Terminal {
         self.exited.load(Ordering::SeqCst)
     }
 
-    pub fn write(&self, data: &[u8]) -> RpcResult<()> {
+    pub async fn write(&self, data: &[u8]) -> RpcResult<()> {
         if self.is_exited() {
             return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"));
         }
-        let mut w = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {e}")))
+        self.input.write(data).await
+    }
+
+    pub fn reset_input_overrun(&self) {
+        self.input.reset_overrun();
+    }
+
+    pub fn interrupt(&self) {
+        if !self.is_exited() {
+            self.input.interrupt();
+        }
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> RpcResult<()> {
         self.master
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
-        vt.parser.screen_mut().set_size(rows, cols);
+        self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).parser.screen_mut().set_size(rows, cols);
         Ok(())
     }
 
-    pub async fn kill(&self, signal: &str, reason: &str) {
+    pub async fn kill(&self, signal: StopSignal, reason: &str) {
         if self.is_exited() {
             return;
         }
-        *self.kill_reason.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason.to_string());
+        *self.kill_reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reason.to_string());
         let notified = self.exit_notify.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
         if let Some(pid) = self.pid {
-            signal_pty_group(pid, if signal == "KILL" { "KILL" } else { "HUP" });
-            if signal != "KILL" {
-                signal_pty_group(pid, "TERM");
+            match signal {
+                StopSignal::Kill => signal_group(pid, ProcSignal::Kill),
+                StopSignal::Term => {
+                    signal_group(pid, ProcSignal::Hup);
+                    signal_group(pid, ProcSignal::Term);
+                }
             }
         }
         if self.is_exited() {
@@ -358,14 +471,14 @@ impl Terminal {
         }
         if tokio::time::timeout(Duration::from_secs(5), notified.as_mut()).await.is_err() {
             if let Some(pid) = self.pid {
-                signal_pty_group(pid, "KILL");
+                signal_group(pid, ProcSignal::Kill);
             }
             let _ = tokio::time::timeout(Duration::from_secs(2), notified).await;
         }
     }
 
     pub fn screen(&self, scrollback: usize) -> CoreScreen {
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.build_screen(&mut vt, scrollback)
     }
 
@@ -387,26 +500,12 @@ impl Terminal {
 
     pub fn attach_snapshot(&self, register: impl FnOnce()) -> CoreScreen {
         self.flush();
-        let mut vt = self.vt.lock().unwrap_or_else(|e| e.into_inner());
+        let mut vt = self.vt.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let screen = self.build_screen(&mut vt, 0);
         register();
+        drop(vt);
         screen
     }
-}
-
-fn signal_pty_group(pid: u32, sig: &str) {
-    #[cfg(unix)]
-    {
-        use nix::sys::signal::{killpg, Signal};
-        let s = match sig {
-            "KILL" => Signal::SIGKILL,
-            "HUP" => Signal::SIGHUP,
-            _ => Signal::SIGTERM,
-        };
-        let _ = killpg(nix::unistd::Pid::from_raw(pid as i32), s);
-    }
-    #[cfg(not(unix))]
-    let _ = (pid, sig);
 }
 
 fn screen_lines(parser: &mut Parser, scrollback: usize) -> Vec<String> {
@@ -473,6 +572,73 @@ pub fn key_bytes(name: &str) -> Option<&'static [u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct GatedPty {
+        gate: Option<std::sync::mpsc::Receiver<()>>,
+        out: Arc<Mutex<Vec<u8>>>,
+    }
+
+    impl Write for GatedPty {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            if let Some(gate) = self.gate.take() {
+                let _ = gate.recv();
+            }
+            self.out.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn pending_input_bytes_are_bounded_too() {
+        let (open, gate) = std::sync::mpsc::channel();
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let q = Arc::new(InputQueue::spawn_with_limit(Box::new(GatedPty { gate: Some(gate), out: out.clone() }), 1000, 10).unwrap());
+        q.write(&[b'a'; 30]).await.expect("one input larger than the byte limit still goes through alone");
+        q.write(b"b").await.expect_err("more bytes while the large input is pending overrun");
+        q.write(b"c").await.expect_err("and nothing after it gets in");
+        open.send(()).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        q.reset_overrun();
+        q.write(b"d").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut want = vec![b'a'; 30];
+        want.push(b'd');
+        assert_eq!(*out.lock().unwrap(), want);
+    }
+
+    #[tokio::test]
+    async fn input_past_the_overrun_limit_is_refused_until_attach_and_never_has_holes() {
+        let limit = 100;
+        let (open, gate) = std::sync::mpsc::channel();
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let q = Arc::new(InputQueue::spawn_with_limit(Box::new(GatedPty { gate: Some(gate), out: out.clone() }), limit, usize::MAX).unwrap());
+        let mut tasks = Vec::new();
+        for i in 0..limit + 20 {
+            let q = q.clone();
+            let byte = u8::try_from(i % 250).unwrap();
+            tasks.push(tokio::spawn(async move { q.write(&[byte]).await.is_ok() }));
+            tokio::task::yield_now().await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(q.write(b"late").await.is_err(), "nothing after an overrun gets in");
+        open.send(()).unwrap();
+        let mut accepted = Vec::new();
+        for t in tasks {
+            accepted.push(t.await.unwrap());
+        }
+        let first_refused = accepted.iter().position(|ok| !ok).expect("some input was refused");
+        assert!(first_refused <= limit + 1);
+        assert!(accepted[first_refused..].iter().all(|ok| !ok), "no input after a refused one is accepted");
+        q.reset_overrun();
+        q.write(b"!").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let want: Vec<u8> = (0..first_refused).map(|i| u8::try_from(i % 250).unwrap()).chain(*b"!").collect();
+        assert_eq!(*out.lock().unwrap(), want, "delivered input is the accepted prefix, in order, then the input after attach");
+    }
 
     #[test]
     fn screen_with_scrollback() {

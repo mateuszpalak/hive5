@@ -22,7 +22,7 @@ const HARDEN: [&str; 8] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonit
 const SAFE_DIFF: [&str; 5] = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 
 /// One `review.git` request (`op` names it; field names as on the wire).
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ReviewOp {
     /// the worktree as a tree (nothing is written but objects): `{head, tree}`
@@ -52,7 +52,7 @@ pub enum ReviewOp {
     Origin,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PatchPath {
     pub path: String,
@@ -70,7 +70,7 @@ pub enum ReviewFileChangeKind {
 }
 
 /// `ResultFileChange` in `@hive/contracts`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewFileChange {
     pub path: String,
@@ -81,7 +81,7 @@ pub struct ReviewFileChange {
     pub binary: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewPatch {
     pub path: String,
@@ -90,7 +90,7 @@ pub struct ReviewPatch {
 }
 
 /// The answer to a `review.git` request; which fields are set depends on `op` ([`ReviewOp`]).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewGitResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -189,11 +189,11 @@ pub struct Repo {
 }
 
 impl Repo {
-    pub async fn open(cwd: &Path) -> Result<Repo, String> {
+    pub async fn open(cwd: &Path) -> Result<Self, String> {
         if !is_repository(cwd) {
             return Err("The working directory is not a git repository".into());
         }
-        let mut repo = Repo { cwd: cwd.to_path_buf(), env: Vec::new() };
+        let mut repo = Self { cwd: cwd.to_path_buf(), env: Vec::new() };
         let out = repo.run(&["config", "--local", "--name-only", "--get-regexp", r"^filter\..*\.(clean|process)$"], &[]).await.unwrap_or_default();
         let keys: Vec<&str> = out.lines().filter(|l| !l.is_empty() && !l.contains('=') && l.len() < 300).take(50).collect();
         let mut env = vec![("GIT_CONFIG_COUNT".to_string(), keys.len().to_string())];

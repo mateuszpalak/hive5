@@ -109,17 +109,16 @@ pub(super) async fn run(bin: &Path, args: &[OsString], timeout: Duration) -> Com
         (out, err, status)
     })
     .await;
-    match waited {
-        Ok((out, err, status)) => Ok(Output {
+    if let Ok((out, err, status)) = waited {
+        Ok(Output {
             success: status.map_err(|e| CommandError::io(e.to_string()))?.success(),
             stdout: String::from_utf8_lossy(&out).into_owned(),
             stderr: String::from_utf8_lossy(&err).into_owned(),
-        }),
-        Err(_) => {
-            let _ = child.kill().await;
-            let what = args.iter().take(2).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
-            Err(CommandError::timeout(format!("docker {what} did not finish within {} s", timeout.as_secs())))
-        }
+        })
+    } else {
+        let _ = child.kill().await;
+        let what = args.iter().take(2).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        Err(CommandError::timeout(format!("docker {what} did not finish within {} s", timeout.as_secs())))
     }
 }
 

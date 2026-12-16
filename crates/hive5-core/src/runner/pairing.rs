@@ -97,7 +97,7 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
         }
         let v: serde_json::Value = r.json().await?;
         match v.get("status").and_then(|s| s.as_str()) {
-            Some("pending") => continue,
+            Some("pending") => {}
             Some("approved") => {
                 let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("no token in the response"))?;
                 let device_id = v.pointer("/device/id").and_then(|t| t.as_str()).unwrap_or("").to_string();

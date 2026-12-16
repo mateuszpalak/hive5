@@ -95,9 +95,9 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
     match domain {
         Domain::Server => server::handle(d, conn, method, params).map(Some),
         Domain::Session => session::handle(d, conn, method, params).await.map(Some),
-        Domain::Terminal => terminal::handle(d, conn, method, params).map(Some),
+        Domain::Terminal => terminal::handle(d, conn, method, params).await.map(Some),
         Domain::Events => events::handle(d, conn, method, params, id),
-        Domain::Runner => runner::handle(d, method, params).await.map(Some),
+        Domain::Runner => runner::handle(d, method, params).map(Some),
         Domain::Herdr => herdr::handle(d, conn, method, params).await.map(Some),
         Domain::Claude => claude::handle(d, method, params).await.map(Some),
         Domain::Tools => tools::handle(d, method, params).await.map(Some),

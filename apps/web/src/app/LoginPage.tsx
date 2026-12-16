@@ -14,7 +14,7 @@ import { PasswordLoginForm } from './first-run/PasswordLoginForm';
 import { knownSetupToken, savePendingSetupToken } from './first-run/setup-token';
 import { BrandPanel, ServerLine } from './brand/BrandPanel';
 import { brandMessages } from './brand/messages';
-import { LogoTile } from './brand/LogoTile';
+import { AppMark, FlyingBee } from './brand/AppIcon';
 import { shellMessages } from './messages';
 
 function GoogleIcon() {
@@ -120,9 +120,9 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
       <BrandPanel />
       <main className="flex min-w-0 flex-1 flex-col items-center justify-center px-4 py-10">
         <div className="flex w-full max-w-[22.5rem] flex-col gap-3.5">
-          <div className="mb-4 flex items-center gap-2.5 lg:hidden">
-            <LogoTile className="size-8" />
-            <span className="text-base font-semibold">Hive5</span>
+          <div className="mb-2 flex items-center justify-between gap-3 lg:hidden">
+            <AppMark />
+            <FlyingBee className="size-16 shrink-0" />
           </div>
           <h1 className="text-2xl">{needsSetup ? fr('title') : t('login.title')}</h1>
           {platform.isNative ? <ServerLine failed={config.isError} onChange={onChangeServer} /> : <p className="text-muted lg:hidden">{t('login.tagline')}</p>}

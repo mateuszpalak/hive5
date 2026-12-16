@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import type { OnboardingFlowStep } from '@hive/contracts';
 import { Button, cn } from '@/ui';
-import { LogoTile } from '../brand/LogoTile';
+import { AppIcon } from '../brand/AppIcon';
 import { onboardingMessages } from './messages';
 import { progressOf } from './steps';
 
@@ -90,7 +90,7 @@ export function OnboardingHeader({ plan, index, finishing, finishLater }: Header
   const counted = plan.filter((s) => s !== 'welcome' && s !== 'done');
   return (
     <header className="titlebar-pad relative flex h-16 shrink-0 items-center gap-3 px-4 sm:px-8">
-      <LogoTile />
+      <AppIcon />
       <span className="font-semibold">Hive5</span>
       {counted.length > 1 && <PhoneProgress plan={plan} index={index} text={text} />}
       <span className="ml-auto text-muted max-sm:hidden">{counted.length > 1 ? text : null}</span>

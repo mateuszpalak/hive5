@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpUrlSchema } from './external-url.ts';
 
 const uuid = z.string().uuid();
 
@@ -12,7 +13,7 @@ const taskLinkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('message'), channelId: uuid, messageId: uuid }),
   z.object({ kind: z.literal('workflow_run'), runId: uuid }),
   z.object({ kind: z.literal('knowledge'), docId: uuid }),
-  z.object({ kind: z.literal('url'), url: z.string().url().max(2000), title: z.string().max(200).optional() }),
+  z.object({ kind: z.literal('url'), url: httpUrlSchema, title: z.string().max(200).optional() }),
 ]);
 
 const dueAt = z.string().datetime({ offset: true }).nullable();

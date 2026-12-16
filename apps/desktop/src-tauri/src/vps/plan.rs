@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use super::{vps_err, EXIT_CURL_MISSING, EXIT_INSTALLER_UNAVAILABLE, EXIT_SUDO_MISSING, EXIT_SUDO_PASSWORD, MARKER, RUNNER_URL};
 use crate::error::{CommandError, CommandResult, VpsErrorCode};
 use crate::ipc::VpsInstallArgs;
@@ -93,7 +95,7 @@ impl InstallPlan {
     pub fn remote_script(&self) -> String {
         let mut runner_args = format!("--server {}", shell_quote(&self.server_url));
         if let Some(n) = &self.name {
-            runner_args.push_str(&format!(" --name {}", shell_quote(n)));
+            let _ = write!(runner_args, " --name {}", shell_quote(n));
         }
         runner_args.push_str(" --token-stdin");
         if self.install_deps {
@@ -101,9 +103,9 @@ impl InstallPlan {
         }
         let (step, secrets) = if self.tailscale_auth_key.is_some() {
             runner_args.push_str(" --tailscale-auth-key-stdin");
-            ("tailscale", format!("printf '%s{nl}%s{nl}' \"$t\" \"$k\"", nl = NEWLINE_ESCAPE))
+            ("tailscale", format!("printf '%s{NEWLINE_ESCAPE}%s{NEWLINE_ESCAPE}' \"$t\" \"$k\""))
         } else {
-            ("runner", format!("printf '%s{nl}' \"$t\"", nl = NEWLINE_ESCAPE))
+            ("runner", format!("printf '%s{NEWLINE_ESCAPE}' \"$t\""))
         };
         format!(
             "set -eu

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft, MoreHorizontal, Search, Users } from 'lucide-
 import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useOwnPhoneHeader } from '@/shell';
 import { Button, Menu, StatusText } from '@/ui';
 import { ChatProfileLink } from '../components/ProfileLink';
-import { useNotificationMenuItems } from '../components/NotificationMenu';
+import { effectiveLevel, levelIcon, LEVEL_LABELS, useNotificationMenuItems } from '../components/NotificationMenu';
 import { chatComponentMessages } from '../components/messages';
 import { headerMenuItems, usePhoneWidth } from '../header-menu';
 import { showChatProfile } from '../profile-panel';
@@ -104,15 +104,14 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
   useBreadcrumbTail();
   useOwnPhoneHeader();
   const notifications = useNotificationMenuItems(channel);
+  const notifyLabel = chatComponentMessages.t('notify.current', { level: LEVEL_LABELS[effectiveLevel(channel)] });
   const handoff = agentPeer && isMember ? () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) : null;
   const menuItems = headerMenuItems({
     phone,
     search: () => dialogs.setSearching(true),
     ...(direct ? {} : { openDetails: () => dialogs.setDetailsOpen(true) }),
-    ...(hasMembersButton ? { members: () => dialogs.setMembersOpen(true) } : {}),
     ...(handoff ? { handoff } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => dialogs.setLeavingDm(true) } : {}),
-    ...(isMember ? { notifications } : {}),
   });
   const actions = (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -122,16 +121,11 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
           props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
         />
       )}
-      {handoff && (
-        <Button variant="secondary" size="md" className="mr-1.5 max-sm:hidden" onClick={handoff} data-testid="chat-handoff">
-          {t('handoff')}
-        </Button>
-      )}
       {hasMembersButton && (
         <Button
           variant="ghost"
           size="md"
-          className="gap-1 px-1.5 text-muted tabular-nums max-sm:hidden"
+          className="gap-1 px-1.5 text-muted tabular-nums"
           aria-label={t('membersCount', { count: channel.memberCount })}
           title={t('members')}
           aria-haspopup="dialog"
@@ -141,6 +135,17 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
           <Users className="size-4" aria-hidden />
           <span className="text-xs">{channel.memberCount}</span>
         </Button>
+      )}
+      {isMember && (
+        <Menu
+          align="end"
+          items={notifications}
+          trigger={(p) => (
+            <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={notifyLabel} title={notifyLabel} data-testid="chat-notifications">
+              {levelIcon(effectiveLevel(channel))}
+            </Button>
+          )}
+        />
       )}
       <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => dialogs.setSearching(true)}>
         <Search className="size-4" />

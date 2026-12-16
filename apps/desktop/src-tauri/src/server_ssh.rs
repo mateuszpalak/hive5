@@ -398,7 +398,7 @@ mod tests {
             ("ok", Ok(done)) => {
                 assert_eq!(Some(done.server_url), public_url);
                 let token = crate::setup_token_ssh::read_setup_token(&host, None, &known_hosts).await.expect("read the setup token");
-                let sha: String = sha2::Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+                let sha: String = crate::local_server::hex_lower(&sha2::Sha256::digest(token.as_bytes()));
                 std::fs::write(env("HIVE5_E2E_TOKEN_OUT"), sha).unwrap();
             }
             (want, Err(CommandError::Vps { code, message })) if want.starts_with("error:") => {

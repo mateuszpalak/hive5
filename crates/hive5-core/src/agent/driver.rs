@@ -11,21 +11,23 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::{signal_group, AgentHandle, Cmd};
+use super::{AgentHandle, Cmd, TurnStatus};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
 use crate::rpc::framing::{FrameError, LineReader};
 use crate::sandbox::Helpers;
 use crate::session::{QueuedSend, Session, SessionState, MAX_QUEUE};
+use crate::signal::{signal_group, ProcSignal, StopSignal};
 use crate::store;
-use crate::types::*;
+use crate::types::{AttachmentInput, Lifecycle, SendMode, SessionStatus, TokenUsage};
 use crate::util::{now_iso, tail_utf8};
 
 const STDERR_RING: usize = 64 * 1024;
 const LOG_MAX: u64 = 20 * 1024 * 1024;
 const MAX_STDOUT_LINE: usize = 64 * 1024 * 1024;
 const KILL_GRACE: Duration = Duration::from_secs(5);
+const STDOUT_QUEUE: usize = 256;
 
 pub(super) enum ProcMsg {
     Line(u64, String),
@@ -35,7 +37,7 @@ pub(super) enum ProcMsg {
 
 pub(super) struct Proc {
     pub(super) pid: u32,
-    stdin: Option<ChildStdin>,
+    stdin: Option<mpsc::UnboundedSender<String>>,
 }
 
 pub(super) struct Turn<T> {
@@ -95,6 +97,8 @@ pub(super) struct Actor<D: Driver> {
     rx: mpsc::UnboundedReceiver<Cmd>,
     pub(super) proc_tx: mpsc::UnboundedSender<ProcMsg>,
     proc_rx: mpsc::UnboundedReceiver<ProcMsg>,
+    stdout_tx: mpsc::Sender<ProcMsg>,
+    stdout_rx: mpsc::Receiver<ProcMsg>,
     pub(super) proc: Option<Proc>,
     pub(super) gen: u64,
     pub(super) turn: Option<Turn<D::TurnState>>,
@@ -118,12 +122,15 @@ impl<D: Driver> Actor<D> {
     pub(super) fn new(d: Arc<Daemon>, s: Arc<Session>, drv: D) -> (Self, AgentHandle) {
         let (tx, rx) = mpsc::unbounded_channel();
         let (proc_tx, proc_rx) = mpsc::unbounded_channel();
-        let actor = Actor {
+        let (stdout_tx, stdout_rx) = mpsc::channel(STDOUT_QUEUE);
+        let actor = Self {
             d,
             s,
             rx,
             proc_tx,
             proc_rx,
+            stdout_tx,
+            stdout_rx,
             proc: None,
             gen: 0,
             turn: None,
@@ -153,7 +160,8 @@ impl<D: Driver> Actor<D> {
                     None => break,
                 },
                 Some(msg) = self.proc_rx.recv() => self.on_proc(msg).await,
-                _ = sleep_until_opt(deadline) => self.on_deadline(),
+                Some(msg) = self.stdout_rx.recv() => self.on_proc(msg).await,
+                () = sleep_until_opt(deadline) => self.on_deadline(),
             }
             if matches!(self.stopping, Stopping::Kill | Stopping::Shutdown) && self.proc.is_none() {
                 break;
@@ -182,7 +190,7 @@ impl<D: Driver> Actor<D> {
         if self.force_kill_at.is_some_and(|t| t <= now) {
             self.force_kill_at = None;
             if let Some(p) = &self.proc {
-                signal_group(p.pid, "KILL");
+                signal_group(p.pid, ProcSignal::Kill);
             }
         }
         if self.idle_at.is_some_and(|t| t <= now) {
@@ -191,7 +199,7 @@ impl<D: Driver> Actor<D> {
             if self.turn.is_none() && self.proc.is_some() && queue_empty && self.stopping == Stopping::No {
                 tracing::debug!(session = %self.s.id, "idle timeout: suspending {}", D::NAME);
                 self.stopping = Stopping::Idle;
-                self.stop_process("TERM");
+                self.stop_process(ProcSignal::Term);
             }
         }
         let pid = self.proc.as_ref().map(|p| p.pid);
@@ -202,7 +210,7 @@ impl<D: Driver> Actor<D> {
                 if now >= at + after {
                     t.sigint_sent = true;
                     if let Some(pid) = pid {
-                        signal_group(pid, "INT");
+                        signal_group(pid, ProcSignal::Int);
                     }
                 }
             }
@@ -210,7 +218,7 @@ impl<D: Driver> Actor<D> {
                 if now >= at + D::INTERRUPT_KILL_AFTER {
                     t.interrupt_at = None;
                     if let Some(pid) = pid {
-                        signal_group(pid, "KILL");
+                        signal_group(pid, ProcSignal::Kill);
                     }
                 }
             }
@@ -229,7 +237,7 @@ impl<D: Driver> Actor<D> {
         match cmd {
             Cmd::StartTurn { text, mode, attachments, reply } => {
                 let r = if self.turn.is_some() {
-                    self.enqueue(QueuedSend { text, mode: SendMode::Queue, attachments }, false).map(|_| 0)
+                    self.enqueue(QueuedSend { text, mode: SendMode::Queue, attachments }, false).map(|()| 0)
                 } else {
                     self.start_turn(text, &mode, attachments).await
                 };
@@ -244,7 +252,7 @@ impl<D: Driver> Actor<D> {
                 let _ = reply.send(());
             }
             Cmd::Kill { signal, reply } => {
-                self.kill(signal).await;
+                self.kill(signal);
                 if self.proc.is_some() {
                     self.waiters.push(reply);
                 } else {
@@ -270,7 +278,7 @@ impl<D: Driver> Actor<D> {
                 }
                 self.s.persist_locked(&st);
             }
-            self.stop_process("TERM");
+            self.stop_process(ProcSignal::Term);
             self.waiters.push(reply);
         } else {
             let _ = reply.send(());
@@ -305,7 +313,7 @@ impl<D: Driver> Actor<D> {
         }
     }
 
-    fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
+    fn enqueue(&self, q: QueuedSend, front: bool) -> RpcResult<()> {
         let mut st = self.s.lock();
         if st.private.queue.len() >= MAX_QUEUE {
             return Err(RpcError::limit(ErrorReason::QueueFull, "The message queue is full (max. 32)"));
@@ -315,17 +323,18 @@ impl<D: Driver> Actor<D> {
         } else {
             st.private.queue.push_back(q);
         }
-        let n = st.private.queue.len() as u32;
+        let n = u32::try_from(st.private.queue.len()).unwrap_or(u32::MAX);
         if let Some(a) = st.info.agent.as_mut() {
             a.queued = n;
         }
         self.s.persist_locked(&st);
+        drop(st);
         Ok(())
     }
 
     async fn start_turn(&mut self, text: String, mode: &str, attachments: Vec<AttachmentInput>) -> RpcResult<u32> {
         self.idle_at = None;
-        let number = self.s.lock().info.agent.as_ref().map(|a| a.turns + 1).unwrap_or(1);
+        let number = self.s.lock().info.agent.as_ref().map_or(1, |a| a.turns + 1);
         let state = D::begin_turn(self, &text, &attachments, number)?;
         {
             let mut st = self.s.lock();
@@ -337,12 +346,13 @@ impl<D: Driver> Actor<D> {
             self.d.emit(&self.s, &mut st, "agent.turn.started", json!({"turn": number, "input": text, "mode": mode}));
             self.d.set_status(&self.s, &mut st, SessionStatus::Working, None);
             self.s.persist_locked(&st);
+            drop(st);
         }
         self.turn = Some(Turn { number, interrupt_at: None, sigint_sent: false, state });
         let spawned = self.proc.is_none();
         if spawned {
             if let Err(e) = self.spawn(true) {
-                self.finish_turn("failed", None, Some(e.message.clone()));
+                self.finish_turn(TurnStatus::Failed, None, Some(e.message));
                 return Ok(number);
             }
         }
@@ -350,18 +360,18 @@ impl<D: Driver> Actor<D> {
         Ok(number)
     }
 
-    pub(super) async fn write_line(&mut self, line: &str) {
+    pub(super) fn write_line(&mut self, line: &str) {
         let Some(p) = self.proc.as_mut() else { return };
-        let Some(stdin) = p.stdin.as_mut() else { return };
-        if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+        let Some(stdin) = p.stdin.as_ref() else { return };
+        if stdin.send(line.to_string()).is_err() {
             tracing::warn!(session = %self.s.id, "writing to {} stdin failed", D::NAME);
         }
     }
 
-    pub(super) async fn write_json(&mut self, msg: &Value) {
+    pub(super) fn write_json(&mut self, msg: &Value) {
         let mut line = msg.to_string();
         line.push('\n');
-        self.write_line(&line).await;
+        self.write_line(&line);
     }
 
     async fn interrupt(&mut self) {
@@ -377,13 +387,13 @@ impl<D: Driver> Actor<D> {
             self.s.persist_locked(&st);
         }
         if self.proc.is_none() {
-            self.finish_turn("cancelled", None, Some("Cancelled".into()));
+            self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
             return;
         }
         D::interrupt_process(self).await;
     }
 
-    async fn kill(&mut self, signal: &'static str) {
+    fn kill(&mut self, signal: StopSignal) {
         if self.stopping == Stopping::Kill {
             return;
         }
@@ -398,24 +408,24 @@ impl<D: Driver> Actor<D> {
             }
         }
         if self.turn.is_some() {
-            self.finish_turn("cancelled", None, Some("Session ended".into()));
+            self.finish_turn(TurnStatus::Cancelled, None, Some("Session ended".into()));
         }
         {
             let mut st = self.s.lock();
             if st.info.lifecycle != Lifecycle::Exited {
                 self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Exited);
                 st.info.ended_at = Some(now_iso());
-                self.d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal, "reason": "killed"}));
+                self.d.emit(&self.s, &mut st, "session.exited", json!({"exitCode": null, "signal": signal.as_str(), "reason": "killed"}));
                 if matches!(st.info.status, SessionStatus::Working | SessionStatus::Blocked) {
                     self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("killed".into()));
                 }
             }
             self.s.persist_locked(&st);
         }
-        self.stop_process(signal);
+        self.stop_process(signal.into());
     }
 
-    pub(super) fn stop_process(&mut self, signal: &str) {
+    pub(super) fn stop_process(&mut self, signal: ProcSignal) {
         if let Some(p) = self.proc.as_mut() {
             p.stdin = None;
             signal_group(p.pid, signal);
@@ -427,19 +437,18 @@ impl<D: Driver> Actor<D> {
         match msg {
             ProcMsg::Line(gen, line) if gen == self.gen => D::on_line(self, &line).await,
             ProcMsg::Exit(gen, code, signal) if gen == self.gen => self.on_exit(code, signal).await,
-            ProcMsg::Write(gen, msg) if gen == self.gen => self.write_json(&msg).await,
+            ProcMsg::Write(gen, msg) if gen == self.gen => self.write_json(&msg),
             _ => {}
         }
     }
 
     pub(super) fn stderr_tail(&self) -> String {
-        let ring = self.stderr.lock().unwrap_or_else(|e| e.into_inner());
-        let bytes: Vec<u8> = ring.iter().copied().collect();
+        let bytes: Vec<u8> = self.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().copied().collect();
         tail_utf8(&bytes, 2000)
     }
 
     pub(super) fn clear_stderr(&self) {
-        self.stderr.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     }
 
     async fn on_exit(&mut self, code: Option<i32>, signal: Option<String>) {
@@ -473,7 +482,7 @@ impl<D: Driver> Actor<D> {
         let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
         if self.turn.is_some() {
             if interrupted {
-                self.finish_turn("cancelled", None, Some("Cancelled".into()));
+                self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
             } else {
                 let code_s = code.map(|c| c.to_string()).or(signal).unwrap_or_else(|| "?".into());
                 let tail = self.stderr_tail();
@@ -483,7 +492,7 @@ impl<D: Driver> Actor<D> {
                     msg.push_str(": ");
                     msg.push_str(&last_lines.join("\n"));
                 }
-                self.finish_turn("failed", None, Some(msg));
+                self.finish_turn(TurnStatus::Failed, None, Some(msg));
             }
         } else if code.is_some_and(|c| c != 0) || signal.is_some() {
             let mut st = self.s.lock();
@@ -493,7 +502,7 @@ impl<D: Driver> Actor<D> {
         }
     }
 
-    pub(super) fn finish_turn(&mut self, status: &str, result: Option<String>, error: Option<String>) {
+    pub(super) fn finish_turn(&mut self, status: TurnStatus, result: Option<&str>, error: Option<String>) {
         let Some(t) = self.turn.take() else { return };
         let usage = D::turn_usage(self, &t);
         let next = {
@@ -502,10 +511,10 @@ impl<D: Driver> Actor<D> {
             let session_id = D::session_id(self, &st);
             if let Some(a) = st.info.agent.as_mut() {
                 a.turn_in_progress = false;
-                a.last_result = result.clone();
-                a.last_error = error.clone();
+                a.last_result = result.map(str::to_string);
+                a.last_error.clone_from(&error);
                 if usage.is_some() {
-                    a.usage = usage.clone();
+                    a.usage.clone_from(&usage);
                 }
             }
             st.private.current_input = None;
@@ -513,25 +522,22 @@ impl<D: Driver> Actor<D> {
                 &self.s,
                 &mut st,
                 "agent.turn.finished",
-                json!({"turn": t.number, "status": status, "result": result, "error": error, "usage": usage, "claudeSessionId": session_id}),
+                json!({"turn": t.number, "status": status.as_str(), "result": result, "error": error, "usage": usage, "claudeSessionId": session_id}),
             );
-            let next = if status == "interrupted" || self.stopping == Stopping::Kill || st.info.lifecycle == Lifecycle::Exited {
-                None
-            } else {
-                st.private.queue.pop_front()
-            };
-            let n = st.private.queue.len() as u32;
+            let next = if self.stopping == Stopping::Kill || st.info.lifecycle == Lifecycle::Exited { None } else { st.private.queue.pop_front() };
+            let n = u32::try_from(st.private.queue.len()).unwrap_or(u32::MAX);
             if let Some(a) = st.info.agent.as_mut() {
                 a.queued = n;
             }
             if next.is_none() && st.info.lifecycle != Lifecycle::Exited {
                 match status {
-                    "succeeded" => self.d.set_status(&self.s, &mut st, SessionStatus::Done, None),
-                    "cancelled" => self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("interrupted".into())),
-                    _ => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error.clone()),
+                    TurnStatus::Succeeded => self.d.set_status(&self.s, &mut st, SessionStatus::Done, None),
+                    TurnStatus::Cancelled => self.d.set_status(&self.s, &mut st, SessionStatus::Idle, Some("interrupted".into())),
+                    TurnStatus::Failed => self.d.set_status(&self.s, &mut st, SessionStatus::Error, error),
                 }
             }
             self.s.persist_locked(&st);
+            drop(st);
             next
         };
         D::after_finish(self);
@@ -573,11 +579,11 @@ impl<D: Driver> Actor<D> {
         self.gen += 1;
         let gen = self.gen;
         let pid = child.id().unwrap_or(0);
-        let stdin = child.stdin.take();
+        let stdin = child.stdin.take().map(|w| spawn_stdin_writer(w, self.s.id.clone(), D::NAME));
         let log_path = dir.join(format!("{}.ndjson", D::NAME));
-        let reader = spawn_stdout_reader(child.stdout.take(), log_path, self.proc_tx.clone(), gen, D::NAME);
+        let reader = spawn_stdout_reader(child.stdout.take(), log_path, self.stdout_tx.clone(), gen, D::NAME);
         let err_task = spawn_stderr_reader(child.stderr.take(), dir.join("stderr.log"), self.stderr.clone());
-        spawn_exit_watch(child, reader, err_task, self.proc_tx.clone(), gen);
+        spawn_exit_watch(child, reader, err_task, self.stdout_tx.clone(), gen);
         self.proc = Some(Proc { pid, stdin });
         {
             let mut st = self.s.lock();
@@ -586,13 +592,27 @@ impl<D: Driver> Actor<D> {
                 self.d.set_lifecycle(&self.s, &mut st, Lifecycle::Running);
             }
             self.s.persist_locked(&st);
+            drop(st);
         }
         D::after_spawn(self);
         Ok(())
     }
 }
 
-fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc::UnboundedSender<ProcMsg>, gen: u64, name: &'static str) -> JoinHandle<()> {
+fn spawn_stdin_writer(mut stdin: ChildStdin, session: String, name: &'static str) -> mpsc::UnboundedSender<String> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        while let Some(line) = rx.recv().await {
+            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+                tracing::warn!(session = %session, "writing to {name} stdin failed");
+                return;
+            }
+        }
+    });
+    tx
+}
+
+fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc::Sender<ProcMsg>, gen: u64, name: &'static str) -> JoinHandle<()> {
     tokio::spawn(async move {
         let Some(out) = stdout else { return };
         let mut lines = LineReader::new(BufReader::new(out), MAX_STDOUT_LINE);
@@ -604,7 +624,7 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
                     let text = String::from_utf8_lossy(&l).into_owned();
                     if let Some(f) = log.as_mut() {
                         use std::io::Write;
-                        let _ = f.write_all(text.as_bytes()).and_then(|_| f.write_all(b"\n"));
+                        let _ = f.write_all(text.as_bytes()).and_then(|()| f.write_all(b"\n"));
                         written += text.len() as u64 + 1;
                         if written > 1024 * 1024 {
                             written = 0;
@@ -613,13 +633,12 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
                             }
                         }
                     }
-                    if tx.send(ProcMsg::Line(gen, text)).is_err() {
+                    if tx.send(ProcMsg::Line(gen, text)).await.is_err() {
                         return;
                     }
                 }
-                Ok(None) => return,
+                Ok(None) | Err(FrameError::Io(_)) => return,
                 Err(FrameError::TooLong(_)) => tracing::warn!("{name} stdout line too long, skipped"),
-                Err(FrameError::Io(_)) => return,
             }
         }
     })
@@ -638,18 +657,19 @@ fn spawn_stderr_reader(stderr: Option<ChildStderr>, err_path: PathBuf, ring: Arc
                         use std::io::Write;
                         let _ = f.write_all(&buf[..n]);
                     }
-                    let mut r = ring.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut r = ring.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     r.extend(&buf[..n]);
                     while r.len() > STDERR_RING {
                         r.pop_front();
                     }
+                    drop(r);
                 }
             }
         }
     })
 }
 
-fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHandle<()>, tx: mpsc::UnboundedSender<ProcMsg>, gen: u64) {
+fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHandle<()>, tx: mpsc::Sender<ProcMsg>, gen: u64) {
     tokio::spawn(async move {
         let _ = reader.await;
         let status = child.wait().await;
@@ -668,6 +688,6 @@ fn spawn_exit_watch(mut child: Child, reader: JoinHandle<()>, err_task: JoinHand
             }
             Err(_) => (None, None),
         };
-        let _ = tx.send(ProcMsg::Exit(gen, code, signal));
+        let _ = tx.send(ProcMsg::Exit(gen, code, signal)).await;
     });
 }
