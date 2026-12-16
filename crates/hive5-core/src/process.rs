@@ -327,6 +327,7 @@ async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<Ready>) -> i3
             return exit::RUNTIME;
         }
     };
+    crate::runner::load_project_roots(&d);
     d.load_sessions().await;
     let listener = match crate::rpc::server::bind(&args.paths.socket, &d.cfg.allow_uids, &args.paths.state) {
         Ok(l) => l,

@@ -146,9 +146,33 @@ pub fn readable_path(path: &str) -> RpcResult<PathBuf> {
     Ok(canon)
 }
 
+fn state_spellings(state: &Path) -> Vec<PathBuf> {
+    let mut out = vec![state.to_path_buf()];
+    out.extend(std::fs::canonicalize(state));
+    let mut prefix = PathBuf::new();
+    for part in state.components() {
+        prefix.push(part);
+        if let (Some(parent), Some(name)) = (prefix.parent(), prefix.file_name()) {
+            if let Ok(parent) = std::fs::canonicalize(parent) {
+                out.push(parent.join(name));
+            }
+        }
+    }
+    out
+}
+
 pub fn exposes_state(extra: &Path, state: &Path) -> bool {
-    let state = std::fs::canonicalize(state).unwrap_or_else(|_| state.to_path_buf());
-    state.starts_with(extra)
+    state_spellings(state).iter().any(|spelling| spelling.starts_with(extra))
+}
+
+pub fn refuse_state_holder(path: &Path, state: &Path, what: &str) -> RpcResult<()> {
+    if exposes_state(path, state) {
+        return Err(RpcError::invalid_params(format!(
+            "The {what} {} holds the Hive5 Core state directory (device token, other sessions) and cannot be given to a session",
+            path.display()
+        )));
+    }
+    Ok(())
 }
 
 pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
@@ -1128,6 +1152,20 @@ mod tests {
         assert!(exposes_state(&data, &data.join("state")));
         assert!(exposes_state(&data, &data));
         assert!(!exposes_state(&data.join("other"), &data.join("state")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_state_dir_behind_a_symlinked_component_still_counts_as_held() {
+        let home = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(elsewhere.path().join("state/hive5")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), home.path().join(".local")).unwrap();
+        let configured = home.path().join(".local/state/hive5");
+        assert!(exposes_state(home.path(), &configured), "the home folder holds the configured state path");
+        assert!(exposes_state(&home.path().join(".local"), &configured));
+        assert!(exposes_state(elsewhere.path(), &configured), "the resolved location holds it too");
+        assert!(!exposes_state(&home.path().join("project"), &configured));
     }
 
     #[test]

@@ -156,6 +156,10 @@ impl RunnerHandle {
     }
 }
 
+pub fn load_project_roots(d: &Daemon) {
+    d.set_extra_roots(project_roots(&RunnerConfig::load(&d.paths)));
+}
+
 fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
     cfg.projects.values().chain(cfg.repos.values()).map(PathBuf::from).collect()
 }
