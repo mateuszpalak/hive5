@@ -50,8 +50,13 @@ export const MAX_QUOTE_LINES = 60;
 export const MAX_QUOTE_CHARS = 6_000;
 
 const lineNo = z.number().int().min(1).max(10_000_000);
+export function isRepoRelativePath(path: string): boolean {
+  if (path.startsWith('/') || path.startsWith(':') || path.includes('\0')) return false;
+  return !path.split(/[\\/]/).some((segment) => segment === '..');
+}
+
 const anchorFields = {
-  path: z.string().min(1).max(4096),
+  path: z.string().min(1).max(4096).refine(isRepoRelativePath, 'The path must be inside the repository'),
   side: z.enum(['old', 'new']),
   start: lineNo,
   end: lineNo,

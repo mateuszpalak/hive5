@@ -248,6 +248,68 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(next.versions.map((v) => v.files.map((f) => f.path))).toEqual([['src/new.ts']]);
   });
 
+  it('runs only one of two concurrent merges of the same review', async () => {
+    const agent = await createAgent();
+    const run = await runOnTask(agent, newTask(83), write('src/twice.ts', 'export const twice = 1;\n'));
+    const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run}/review`, owner.token)).body.review;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    const results = await Promise.all([1, 2].map(() => api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 })));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const merged = results.find((r) => r.status === 200)!.body.review.merge!.commitSha!;
+    expect(git(['rev-parse', 'hive/task-83'], repo)).toBe(merged);
+    expect(git(['rev-parse', 'hive/task-83^'], repo)).toBe(git(['rev-parse', 'main'], repo));
+    const [audit] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE action = 'agent.result.merged' AND target = ${review.id}`;
+    expect(audit?.n).toBe(1);
+  });
+
+  it('refuses a revise while a merge holds the review and never reports a merge it did not record', async () => {
+    const agent = await createAgent();
+    const run = await runOnTask(agent, newTask(84), write('src/race.ts', 'export const race = 1;\n'));
+    const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run}/review`, owner.token)).body.review;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    await t.db`UPDATE agent_result_reviews SET status = 'merging' WHERE id = ${review.id}`;
+    expect((await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review.status).toBe('accepted');
+    expect((await api('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 1, feedback: 'Rename it' })).status).toBe(409);
+    const busy = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
+    expect(busy.status).toBe(409);
+    expect(busy.body.error.message).toBe('A merge of this result is in progress');
+    await t.db`UPDATE agent_result_reviews SET status = 'accepted' WHERE id = ${review.id}`;
+
+    const [merge, revise] = await Promise.all([
+      api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 }),
+      api<{ runId?: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 1, feedback: 'Rename it' }),
+    ]);
+    const [row] = await t.db<{ status: string; mergeSha: string | null }[]>`SELECT status, merge_sha FROM agent_result_reviews WHERE id = ${review.id}`;
+    const [audit] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE action = 'agent.result.merged' AND target = ${review.id}`;
+    if (merge.status === 200) {
+      expect(revise.status).toBe(409);
+      expect(row).toMatchObject({ status: 'merged', mergeSha: merge.body.review.merge!.commitSha });
+      expect(audit?.n).toBe(1);
+    } else {
+      expect(merge.status).toBe(409);
+      expect(revise.status).toBe(201);
+      expect(row?.mergeSha).toBeNull();
+      expect(audit?.n).toBe(0);
+      await finish(revise.body.runId!);
+    }
+  });
+
+  it('takes over a stale merge claim and reuses the commit an interrupted merge already made', async () => {
+    const agent = await createAgent();
+    const run = await runOnTask(agent, newTask(85), write('src/again.ts', 'export const again = 1;\n'));
+    const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run}/review`, owner.token)).body.review;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    const first = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
+    expect(first.status).toBe(200);
+    const sha = first.body.review.merge!.commitSha!;
+    await t.db`UPDATE agent_result_reviews SET status = 'merging', merged_at = NULL, merged_by = NULL, updated_at = now() - interval '11 minutes' WHERE id = ${review.id}`;
+    await new Promise((r) => setTimeout(r, 1100));
+    const again = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
+    expect(again.status).toBe(200);
+    expect(again.body.review.merge!.commitSha).toBe(sha);
+    expect(git(['rev-parse', 'hive/task-85'], repo)).toBe(sha);
+  });
+
   it('hands the review back when the revision changes nothing and resumes the session of the same account', async () => {
     const agent = await createAgent();
     const task = newTask(8);
