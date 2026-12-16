@@ -305,7 +305,8 @@ mod tests {
             assert!(is_app_url(&url(ok), None), "{ok}");
         }
         assert!(is_app_url(&url("http://127.0.0.1:5173/settings"), Some(&dev)));
-        for no in ["tauri://evil.example", "http://127.0.0.1:5173/", "https://hive.example.com:10000/", "http://tauri.localhost.evil.example/", "about:config"] {
+        for no in ["tauri://evil.example", "http://127.0.0.1:5173/", "https://hive.example.com:10000/", "http://tauri.localhost.evil.example/", "about:config"]
+        {
             assert!(!is_app_url(&url(no), None), "{no}");
         }
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), Some(&dev)));
