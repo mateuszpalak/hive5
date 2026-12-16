@@ -1,5 +1,5 @@
 import type { JsonObject } from '@hive/contracts';
-import type { AppPoller } from './extensions.ts';
+import type { AppPoller } from '@hive/plugin-sdk';
 import type { LinearSettings } from './settings.ts';
 import { clientFor } from './tools.ts';
 import type { LinearIssueSnapshot } from './types.ts';

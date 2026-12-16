@@ -1,7 +1,7 @@
 import type { Actor, Id, Project } from '@hive/contracts';
 import { DEFAULT_TASK_BOARD_NAME, errorMessage } from '@hive/contracts';
 import type { Queryable, ServerLocale } from '../../../sdk.ts';
-import { badRequest, HttpError, notFound, projectArchived, sm, renderServerMessage } from '../../../sdk.ts';
+import { badRequest, HttpError, isUniqueViolation, notFound, pgConstraintName, projectArchived, sm, renderServerMessage } from '../../../sdk.ts';
 import { BOARD_SLUG_RE, boardSlugFromName, defaultColumns, MAX_BOARDS, normalizeColumns, POSITION_STEP, statusOnBoard } from '../board.ts';
 import { BOARD_COLS, COLUMN_COLS, rowToBoard, rowToColumn, type BoardRow, type ColumnRow } from '../repo.ts';
 import type { TaskBoard, TaskColumn } from '../types.ts';
@@ -154,9 +154,8 @@ function cleanBoardInput(input: BoardInput): { name?: string; slug?: string; des
 }
 
 function slugConflict(err: unknown): never {
-  const e = err as { code?: string; constraint_name?: string };
-  if (e.code === '23505' && e.constraint_name === 'task_boards_linear_team') throw new HttpError(409, 'conflict', sm('linearTeamAlreadyAssignedAnotherBoard'));
-  if (e.code === '23505') throw new HttpError(409, 'conflict', sm('boardIdentifierAlreadyExistsProject'));
+  if (isUniqueViolation(err) && pgConstraintName(err) === 'task_boards_linear_team') throw new HttpError(409, 'conflict', sm('linearTeamAlreadyAssignedAnotherBoard'));
+  if (isUniqueViolation(err)) throw new HttpError(409, 'conflict', sm('boardIdentifierAlreadyExistsProject'));
   throw err;
 }
 

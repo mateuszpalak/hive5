@@ -1,5 +1,6 @@
 import type { Id } from '@hive/contracts';
 import type { Db, Logger } from '../../../sdk.ts';
+import { pgErrorCode, PG_FOREIGN_KEY_VIOLATION } from '../../../sdk.ts';
 import { chunkDocument, chunkMemory, type Chunk } from './chunking.ts';
 import { ModelUnavailableError, toSqlVector, type Embedder } from './embedder.ts';
 
@@ -66,7 +67,7 @@ async function store(db: Db, indexKey: string, source: Source, chunks: Chunk[], 
     });
     return true;
   } catch (err) {
-    if ((err as { code?: string }).code === '23503') return false;
+    if (pgErrorCode(err) === PG_FOREIGN_KEY_VIOLATION) return false;
     throw err;
   }
 }

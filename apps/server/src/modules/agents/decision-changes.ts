@@ -18,7 +18,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { badRequest, conflict, forbidden, HttpError, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, isUniqueViolation, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { canActOnDecision } from './decision-report.ts';
 import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-report.ts';
@@ -479,10 +479,6 @@ function alreadyChanged(d: AgentDecision, supersededFrom: Id | null): HttpError 
   const details: AgentDecisionChangeConflict = { decisionId: supersededFrom ?? d.id, status: supersededFrom ? 'superseded' : d.status, change: d.change, supersededBy: supersededFrom ? d.id : null };
   const message = d.change ? sm('decisionAlreadyChanged', { name: d.change.by?.name ?? 'someone' }) : sm('decisionSuperseded');
   return new HttpError(409, 'decision_already_changed', message, details);
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return Boolean(err && typeof err === 'object' && (err as { code?: unknown }).code === '23505');
 }
 
 export function registerDecisionChangeRoutes(ctx: ModuleContext, changes: DecisionChanges): void {

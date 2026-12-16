@@ -28,11 +28,13 @@ export interface ClaudeProviderDeps {
   now?: () => number;
 }
 
-async function* idleInput(signal: AbortSignal): AsyncIterable<never> {
-  await new Promise<void>((resolve) => {
-    if (signal.aborted) resolve();
-    else signal.addEventListener('abort', () => resolve(), { once: true });
+function idleInput(signal: AbortSignal): AsyncIterable<never> {
+  const ended = new Promise<IteratorResult<never>>((resolve) => {
+    const done = () => resolve({ done: true, value: undefined });
+    if (signal.aborted) done();
+    else signal.addEventListener('abort', done, { once: true });
   });
+  return { [Symbol.asyncIterator]: () => ({ next: () => ended }) };
 }
 
 export function sdkUsageReader(query: QueryFn, timeoutMs = 30_000) {
