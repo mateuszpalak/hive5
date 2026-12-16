@@ -4,6 +4,7 @@ export const SERVER_MESSAGES_REVIEWS_EN = {
   reviewVersionOutdated: 'The decision is about version v{version}, but the latest is v{latest}; refresh the review',
   versionAlreadyOnBranch: 'This version is already saved on the branch',
   couldNotReadChanges: 'Could not read the changes',
+  mergeInProgress: 'A merge of this result is in progress',
   mergeNotRecorded: 'The result was committed as {commit}, but the review changed in the meantime; refresh it',
   agentRevisingWait: 'The agent is revising this version; wait for the new version',
   versionAlreadyAccepted: 'Version v{version} is already accepted',
