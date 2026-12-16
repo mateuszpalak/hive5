@@ -110,7 +110,7 @@ class Device {
   readonly asked: DeviceReviewRequest[] = [];
   evil = false;
   ws!: WebSocket;
-  async connect(token: string, features: string[] = ['seq', 'resume', 'approvals', 'steer', 'repo_paths', 'result_snapshots']): Promise<void> {
+  async connect(token: string, features: string[] = ['seq', 'resume', 'approvals', 'steer', 'repo_paths', 'result_snapshots', 'review_parent']): Promise<void> {
     this.ws = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${token}` } });
     this.ws.on('message', (raw) => {
       const msg = JSON.parse(raw.toString()) as RunnerServerMessage;
@@ -288,6 +288,55 @@ describe('result reviews of device runs (PLQ-572)', () => {
     } finally {
       legacyDaemon = false;
       git(['reset', '-q', '--hard', 'HEAD~1'], repo);
+      await dev.close();
+    }
+  });
+
+  it('saves a later result on the previous merged result, never on unreviewed commits made after it', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const initial = git(['rev-parse', 'HEAD'], repo);
+    const mergeVersion = async (runId: string): Promise<string> => {
+      const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+      expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+      const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
+      expect(merged.status).toBe(200);
+      return merged.body.review.merge!.commitSha!;
+    };
+    try {
+      const first = await mergeVersion(await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'one.ts'), 'export const one = 1;\n'), { project: plainProjectId }));
+      await writeFile(join(repo, 'secret.txt'), 'AKIA-AFTER-MERGE\n');
+      git(['add', 'secret.txt'], repo);
+      git(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed secret'], repo);
+      const secret = git(['rev-parse', 'HEAD'], repo);
+      git(['rm', '-q', 'secret.txt'], repo);
+      git(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed removal'], repo);
+      const second = await mergeVersion(await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'two.ts'), 'export const two = 2;\n'), { project: plainProjectId }));
+      expect(git(['rev-parse', `${second}^`], repo)).toBe(first);
+      expect(() => git(['merge-base', '--is-ancestor', secret, second], repo)).toThrow();
+    } finally {
+      git(['reset', '-q', '--hard', initial], repo);
+      await dev.close();
+    }
+  });
+
+  it('asks an older device to update before saving a result, without asking it to commit', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token, ['seq', 'resume', 'approvals', 'steer', 'repo_paths', 'result_snapshots']);
+    const head = git(['rev-parse', 'HEAD'], repo);
+    try {
+      const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'README.md'), 'hello from an older core\n'), { project: plainProjectId });
+      const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+      expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+      const merged = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
+      expect(merged.status).toBe(409);
+      expect(merged.body.error.message).toContain('Update Hive5 Core on this device');
+      expect(dev.asked.some((a) => a.op === 'commitToBranch')).toBe(false);
+      expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
+    } finally {
+      git(['checkout', '-q', '--', 'README.md'], repo);
       await dev.close();
     }
   });

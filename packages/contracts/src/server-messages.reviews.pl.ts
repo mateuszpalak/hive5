@@ -12,5 +12,6 @@ export const SERVER_MESSAGES_REVIEWS_PL: ServerTranslation<typeof SERVER_MESSAGE
   agentWorkingInDirectory: 'Agent pracuje teraz w tym katalogu roboczym; poczekaj, aż skończy',
   workingDirectoryChanged: 'Pliki w katalogu roboczym zmieniły się od przyjętej wersji; poproś agenta o nową wersję albo cofnij zmiany',
   workingDirectoryNotOnReview: 'Katalog roboczy nie jest już na gałęzi {branch} tej recenzji albo jego historia nie zaczyna się tam, gdzie recenzja; wróć na nią albo poproś agenta o nową wersję',
+  deviceCoreNeedsUpdateForMerge: 'Zaktualizuj Hive5 Core na tym urządzeniu: ta wersja nie zapisze bezpiecznie przejrzanego wyniku na gałęzi',
   resultHasUnreviewedChanges: 'Wynik zawierałby też zmiany, których nikt nie przejrzał; wypchnij gałąź samodzielnie albo rozpocznij nową recenzję',
 };

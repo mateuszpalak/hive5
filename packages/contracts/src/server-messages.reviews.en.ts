@@ -11,5 +11,6 @@ export const SERVER_MESSAGES_REVIEWS_EN = {
   agentWorkingInDirectory: 'The agent is working in this working directory now; wait until it finishes',
   workingDirectoryChanged: 'The files in the working directory changed since the accepted version; ask the agent for a new version or revert the changes',
   workingDirectoryNotOnReview: 'The working directory left the branch {branch} of this review or rewrote its history; switch back or ask the agent for a new version',
+  deviceCoreNeedsUpdateForMerge: 'Update Hive5 Core on this device: its version cannot save a reviewed result on the branch safely',
   resultHasUnreviewedChanges: 'The result would also carry changes that were never reviewed; push the branch yourself or start a new review',
 } as const satisfies ServerMessageCatalog;

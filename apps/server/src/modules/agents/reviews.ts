@@ -531,6 +531,8 @@ export class ResultReviews {
     if (active) refuse(sm('agentWorkingInDirectory'));
     if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryTaskNoLongerExists'));
     const device = parseDeviceWorkspace(row.workspace) !== null;
+    const where = parseDeviceWorkspace(row.workspace);
+    if (where && !this.#ctx.services.optional('runners')?.supportsFeature(where.deviceId, 'review_parent')) refuse(sm('deviceCoreNeedsUpdateForMerge'));
     const merged = await this.#locks.run(row.workspace, async () => {
       const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
         throw reviewGitHttpError(err);
@@ -568,9 +570,10 @@ export class ResultReviews {
       ORDER BY merged_at DESC LIMIT 1`;
     const candidates: string[] = [];
     if (device) {
-      const first = await db<{ baseSha: string }[]>`
-        SELECT base_sha FROM agent_result_reviews WHERE workspace = ${row.workspace} AND branch = ${row.branch} AND id <> ${row.id} ORDER BY created_at ASC LIMIT 1`;
-      candidates.push(`${row.baseSha}^`, ...merged.map((m) => m.mergeSha), ...first.map((f) => `${f.baseSha}^`));
+      const [first] = await db<{ baseSha: string }[]>`
+        SELECT base_sha FROM agent_result_reviews WHERE workspace = ${row.workspace} AND branch = ${row.branch} ORDER BY created_at ASC LIMIT 1`;
+      candidates.push(...merged.map((m) => m.mergeSha), `${(first ?? row).baseSha}^`);
+      if (!merged.length) candidates.push(`${row.baseSha}^`);
     } else {
       const [start] = await db<{ startCommit: string }[]>`SELECT start_commit FROM agent_workspace_starts WHERE workspace = ${row.workspace}`;
       candidates.push(...merged.map((m) => m.mergeSha), ...(start ? [start.startCommit] : []));
