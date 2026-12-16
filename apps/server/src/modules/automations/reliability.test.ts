@@ -507,6 +507,51 @@ describe('polling without a public webhook URL', () => {
     expect(row!.enabled).toBe(false);
   });
 
+  it('a poll that is running when its automation is turned off or edited fires nothing and keeps the stored cursor', async () => {
+    const a = await createAutomation({
+      name: 'Odpytywanie w trakcie zmiany',
+      trigger: { kind: 'poll', source: 'github', event: 'pull_request.opened', intervalSeconds: 600 },
+      actions: [{ kind: 'post_message', channelId, body: 'Changed #{{pr.number}}' }],
+    });
+    pulls = [pr(10, '2026-11-25T10:00:00Z')];
+    expect((await api<{ ok: boolean }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true });
+    const pollerOf = async () => (await t.db<{ cursor: string | null; leasedUntil: Date | null }[]>`SELECT cursor, leased_until FROM automation_pollers WHERE automation_id = ${a.id}`)[0]!;
+    const baseline = (await pollerOf()).cursor;
+    expect(baseline).toBeTruthy();
+
+    const during = async (change: () => Promise<unknown>) => {
+      let changed = false;
+      vi.stubGlobal('fetch', async () => {
+        if (!changed) {
+          changed = true;
+          await change();
+        }
+        return new Response(JSON.stringify([pr(12, '2026-11-26T10:00:00Z'), pr(11, '2026-11-25T12:00:00Z')]), { status: 200, headers: { 'content-type': 'application/json' } });
+      });
+      posted.length = 0;
+      const res = await api<{ ok: boolean; fired: number }>('POST', `/api/automations/${a.id}/poll`);
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await engine().idle();
+      return res.body;
+    };
+
+    const off = await during(() => t.db`UPDATE automation_pollers SET enabled = false WHERE automation_id = ${a.id}`.then(() => t.db`UPDATE automations SET enabled = false WHERE id = ${a.id}`));
+    expect(off).toMatchObject({ ok: false, fired: 0 });
+    expect(posted.filter((p) => p.body.startsWith('Changed'))).toEqual([]);
+    expect(await pollerOf()).toEqual({ cursor: baseline, leasedUntil: null });
+
+    await t.db`UPDATE automation_pollers SET enabled = true WHERE automation_id = ${a.id}`;
+    await t.db`UPDATE automations SET enabled = true WHERE id = ${a.id}`;
+    const edited = await during(() => t.db`UPDATE automation_pollers SET poller = 'pull_request.closed', cursor = NULL WHERE automation_id = ${a.id}`);
+    expect(edited).toMatchObject({ ok: false, fired: 0 });
+    expect(posted.filter((p) => p.body.startsWith('Changed'))).toEqual([]);
+    expect(await pollerOf()).toEqual({ cursor: null, leasedUntil: null });
+
+    await t.db`UPDATE automation_pollers SET poller = 'pull_request.opened' WHERE automation_id = ${a.id}`;
+    expect((await api<{ ok: boolean }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true });
+    await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
+  });
+
   it('turning polling off keeps the cursor and stops the jobs', async () => {
     const off = await api<{ integration: IntegrationSummary }>('PUT', '/api/automations/integrations/github/polling', owner.token, { enabled: false });
     expect(off.body.integration.delivery).toMatchObject({ mode: 'webhook', polling: { enabled: false } });
