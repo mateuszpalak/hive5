@@ -27,7 +27,7 @@ import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
 import { pushAccepted } from './review-push.ts';
 import type { AgentRunDetails } from './types.ts';
-import type { WorkspaceInfo } from './workspace.ts';
+import { WorkspaceManager, type WorkspaceInfo } from './workspace.ts';
 
 export interface ReviseRequest {
   agentId: Id;
@@ -531,8 +531,9 @@ export class ResultReviews {
       const branch = await this.#git.branchOf(row.workspace);
       if (!row.branch || branch !== row.branch) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
       if (!device && !(await this.#git.isAncestor(row.workspace, `${row.baseSha}^`, now.head).catch(() => false))) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
+      const parent = (await this.#trustedParent(row, now.head, device)) ?? refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
-      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch, ...(device ? {} : { parent: `${row.baseSha}^` }) }).catch((err: unknown) => {
+      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch, parent }).catch((err: unknown) => {
         throw reviewGitHttpError(err);
       });
       const outcome = await pushAccepted(this.#ctx, this.#git, row, commit, latest.runId);
@@ -545,6 +546,36 @@ export class ResultReviews {
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.merged', target: reviewId, data: { version, commit: merged.sha, pushed: merged.pushed } });
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;
+  }
+
+  async #trustedParent(row: ReviewRow, head: string, device: boolean): Promise<string | null> {
+    const { db } = this.#ctx;
+    const [previous] = await db<{ mergeSha: string }[]>`
+      SELECT merge_sha FROM agent_result_reviews
+      WHERE workspace = ${row.workspace} AND merge_branch = ${row.branch} AND status = 'merged' AND merge_sha IS NOT NULL AND id <> ${row.id}
+      ORDER BY merged_at DESC LIMIT 1`;
+    if (device) {
+      if (previous) return previous.mergeSha;
+      const [first] = await db<{ baseSha: string }[]>`
+        SELECT base_sha FROM agent_result_reviews WHERE workspace = ${row.workspace} ORDER BY created_at ASC LIMIT 1`;
+      return `${first?.baseSha ?? row.baseSha}^`;
+    }
+    if (previous && (await this.#git.isAncestor(row.workspace, previous.mergeSha, head).catch(() => false))) return previous.mergeSha;
+    const base = await this.#baseOf(row);
+    return base ? this.#git.forkPoint(row.workspace, { baseRepo: base.path, refs: base.refs, head }).catch(() => null) : null;
+  }
+
+  async #baseOf(row: ReviewRow): Promise<{ path: string; refs: string[] } | null> {
+    const project = row.projectId ? await this.#ctx.identity.getProject(row.projectId).catch(() => null) : null;
+    if (!project) return null;
+    const [run] = await this.#ctx.db<{ repoId: string | null }[]>`
+      SELECT coalesce(repo_id::text, context ->> 'repoId') AS repo_id FROM agent_runs WHERE cwd = ${row.workspace} ORDER BY started_at DESC LIMIT 1`;
+    const stored = run?.repoId ? await this.#ctx.identity.getProjectRepo(run.repoId).catch(() => null) : null;
+    const repoRecord = stored && stored.projectId === project.id ? stored : null;
+    const path = new WorkspaceManager({ dataDir: this.#ctx.config.dataDir }).baseRepoPath(project, repoRecord);
+    if (!path) return null;
+    const defaultBranch = repoRecord?.defaultBranch ?? project.settings.defaultBranch;
+    return { path, refs: [...(defaultBranch ? [`origin/${defaultBranch}`, defaultBranch] : []), 'origin/HEAD', 'HEAD'] };
   }
 
   async #emit(reviewId: Id): Promise<void> {

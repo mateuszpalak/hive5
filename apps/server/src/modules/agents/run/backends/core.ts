@@ -12,7 +12,7 @@ import { runMcpUrls } from '../../run-mcp.ts';
 import type { LiveRun, RunIO } from '../../runner.ts';
 import { activeCoreRuns, pendingExternalApprovals, type CoreRunRow } from '../../runtime-repo.ts';
 import { coreIsolation, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from '../../sandbox-policy.ts';
-import { materializeSkills, prepareSkillsPlugin, resolveSkills } from '../../skills.ts';
+import { materializeSkills, prepareSkillsPlugin, resolveSkills, SKILLS_BLOCKED_NOTE, skillsDirBlocked } from '../../skills.ts';
 import { RUNNER_SERVER, type AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
 import type { BuiltRunTools } from '../tools.ts';
@@ -53,7 +53,9 @@ async function prepareCoreSession(d: RunBackendDeps, { live, agent, options, io 
   if (stripped.length) io.emit({ type: 'thinking', text: `Skipped the Claude Code settings from the repository: ${stripped.join(', ')}` });
 
   const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
-  const skills = await materializeSkills(workspace.cwd, found);
+  const skillsBlocked = await skillsDirBlocked((rel) => d.workspaces.trackedLink(workspace.cwd, rel)).catch(() => false);
+  if (skillsBlocked && found.length) io.emit({ type: 'thinking', text: SKILLS_BLOCKED_NOTE });
+  const skills = skillsBlocked ? [] : await materializeSkills(workspace.cwd, found);
   if (missing.length) io.emit({ type: 'thinking', text: `Unavailable skills: ${missing.join(', ')}` });
 
   const set = await d.tools.build(live, agent, io, { actingUserId: options.actingUserId, context: options.context });

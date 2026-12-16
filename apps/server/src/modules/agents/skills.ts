@@ -132,6 +132,12 @@ const MAX_OWN_SKILL_BYTES = 256 * 1024;
 
 const notLink = (from: string): boolean => !lstatSync(from).isSymbolicLink();
 
+export const SKILLS_BLOCKED_NOTE = 'Skills were not installed: .claude or .claude/skills is a link committed in the repository, which Hive5 leaves as it is';
+
+export async function skillsDirBlocked(isTrackedLink: (rel: string) => Promise<boolean>): Promise<boolean> {
+  return (await isTrackedLink('.claude')) || (await isTrackedLink(SKILLS_DIR));
+}
+
 export async function materializeSkills(cwd: string, sources: SkillSource[]): Promise<MaterializedSkill[]> {
   const root = await realDirIn(cwd, SKILLS_DIR.split('/'), { replaceLinks: true });
   const wanted = new Set(sources.map((s) => s.slug));
