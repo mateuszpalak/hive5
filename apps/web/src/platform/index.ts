@@ -1,4 +1,4 @@
-import { SETUP_TOKEN_PREFIX } from '@hive/contracts';
+import { isOpenableExternalUrl, SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
@@ -417,6 +417,7 @@ class Platform {
 
   async openExternal(url: string): Promise<void> {
     if (!this.isNative) {
+      if (!isOpenableExternalUrl(url)) throw new Error('Only http, https and mailto links can be opened');
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }

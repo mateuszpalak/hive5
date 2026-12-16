@@ -1,4 +1,4 @@
-import type { Actor, CreateTaskInput, Id, JsonObject, RunProvenance, Task, TaskUpdateOrigin, UpdateTaskInput } from '@hive/contracts';
+import { isHttpUrl, type Actor, type CreateTaskInput, type Id, type JsonObject, type RunProvenance, type Task, type TaskLink, type TaskUpdateOrigin, type UpdateTaskInput } from '@hive/contracts';
 import type { Queryable } from '../../../sdk.ts';
 import { badRequest, notFound, projectArchived, sm } from '../../../sdk.ts';
 import { positionAt, renumbered, statusOnBoard } from '../board.ts';
@@ -7,6 +7,10 @@ import type { MoveTaskInput, TaskActivityKind, TaskColumn, TaskFilter } from '..
 import type { TaskActivityLog } from './activity.ts';
 import type { TaskBoardStore } from './boards.ts';
 import type { TasksDeps } from './deps.ts';
+
+function safeLinks(links: readonly TaskLink[]): TaskLink[] {
+  return links.filter((l) => l.kind !== 'url' || isHttpUrl(l.url));
+}
 
 export interface UpdateOptions {
   origin?: TaskUpdateOrigin;
@@ -206,9 +210,9 @@ export function createTaskCreation(deps: TasksDeps, parts: TaskCreationParts) {
           cleanLabels(input.labels ?? []),
           source.kind,
           source.externalId ?? null,
-          source.url ?? null,
+          source.url && isHttpUrl(source.url) ? source.url : null,
           input.context ?? {},
-          input.links ?? [],
+          safeLinks(input.links ?? []),
           position,
           createdBy.kind,
           createdBy.id,
@@ -364,7 +368,7 @@ export function createTaskUpdates(deps: TasksDeps, parts: TaskUpdateParts) {
         }
       }
       if (patch.links !== undefined && JSON.stringify(patch.links) !== JSON.stringify(previous.links)) {
-        sets['links'] = patch.links;
+        sets['links'] = safeLinks(patch.links);
         changes.push('links');
         edited.push('links');
       }
