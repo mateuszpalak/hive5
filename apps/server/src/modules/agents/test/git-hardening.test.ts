@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitEnv } from '../../../sdk.ts';
-import { ReviewGit, ReviewGitError } from '../review-git.ts';
+import { gitQuote, ReviewGit, ReviewGitError } from '../review-git.ts';
 import { defaultGit, originUrlOf, WorkspaceManager, type GitRunner } from '../workspace.ts';
 
 const setupEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' };
@@ -97,6 +97,17 @@ describe('server-side git on agent workspaces', () => {
     expect((await git.files(cwd, head, to)).some((f) => f.path === 'zz-last.ts')).toBe(false);
     expect((await git.pathHunks(cwd, head, to, 'zz-last.ts'))?.flatMap((h) => h.lines.map((l) => l.text))).toEqual(['export const last = 1;']);
     for (const path of ['src', 'src/', '.', '*', 'src/f000']) expect(await git.pathHunks(cwd, head, to, path)).toEqual([]);
+  });
+
+  it('quotes file names the way git prints them', async () => {
+    const cwd = await cloneWorkspace('quoting');
+    const names = ['plain.ts', 'sp ace.ts', 'a"b.ts', 'back\\slash', 'tab\tname', 'new\nline', 'bell\x07', 'esc\x1b', 'del\x7f', 'zażółć.ts'];
+    for (const name of names) await writeFile(join(cwd, name), 'x\n');
+    sh(cwd, 'add', '-A');
+    const listed = sh(cwd, '-c', 'core.quotePath=false', 'ls-files').split('\n');
+    expect(names.map((n) => gitQuote(n)).sort()).toEqual(listed.filter((l) => l !== 'a.txt').sort());
+    expect(gitQuote('a"b.ts')).toBe('"a\\"b.ts"');
+    expect(gitQuote('esc\x1b')).toBe('"esc\\033"');
   });
 
   it('passes file names to git as literal paths, never as globs', async () => {

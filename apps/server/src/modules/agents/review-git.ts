@@ -37,9 +37,28 @@ export interface WorktreeSnapshot {
 
 const literalPathspec = (path: string): string => `:(literal)${path}`;
 
+const C_ESCAPES: Readonly<Record<string, string>> = { '\x07': 'a', '\b': 'b', '\t': 't', '\n': 'n', '\v': 'v', '\f': 'f', '\r': 'r', '"': '"', '\\': '\\' };
+
+export function gitQuote(name: string): string {
+  let quoted = false;
+  let out = '';
+  for (const ch of name) {
+    const code = ch.charCodeAt(0);
+    const letter = C_ESCAPES[ch];
+    if (letter !== undefined) out += `\\${letter}`;
+    else if (code < 0x20 || code === 0x7f) out += `\\${code.toString(8).padStart(3, '0')}`;
+    else {
+      out += ch;
+      continue;
+    }
+    quoted = true;
+  }
+  return quoted ? `"${out}"` : name;
+}
+
 function patchIsOnlyFor(patch: string, path: string): boolean {
   const headers = patch.split('\n').filter((line) => line.startsWith('diff --git '));
-  return headers.length === 1 && headers[0] === `diff --git a/${path} b/${path}`;
+  return headers.length === 1 && headers[0] === `diff --git ${gitQuote(`a/${path}`)} ${gitQuote(`b/${path}`)}`;
 }
 
 export class ReviewGitError extends Error {

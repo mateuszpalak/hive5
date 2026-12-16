@@ -361,6 +361,12 @@ describe('result reviews of device runs (PLQ-572)', () => {
       const comment = (path: string) => api('POST', `/api/agents/runs/${runId}/comments`, owner.token, { path, side: 'new', start: 1, end: 1, body: 'x' });
       expect((await comment('src')).status).toBe(400);
       expect((await comment('src/quoted.ts')).status).toBe(201);
+      await writeFile(join(repo, 'src', 'a"b.ts'), 'export const quote = 1;\n');
+      await writeFile(join(repo, 'src', 'tab\tname.ts'), 'export const tab = 1;\n');
+      const odd = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'quoted.ts'), 'export const quoted = 2;\n'), { project: plainProjectId });
+      for (const path of ['src/a"b.ts', 'src/tab\tname.ts']) {
+        expect((await api('POST', `/api/agents/runs/${odd}/comments`, owner.token, { path, side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(201);
+      }
     } finally {
       git(['checkout', '-q', '--', '.'], repo);
       git(['clean', '-qfd'], repo);
