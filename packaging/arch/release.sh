@@ -41,7 +41,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 main_checkout=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
 dist=${HIVE5_DIST:-$(dirname "$main_checkout")/hive-dist}
-# shellcheck source=packaging/github-release.sh
+# shellcheck disable=SC1091
 source "$repo/packaging/github-release.sh"
 
 upload=0

@@ -51,7 +51,7 @@ main_checkout=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-comm
 dist=${HIVE5_DIST:-$(dirname "$main_checkout")/hive-dist}/core
 docker=${DOCKER:-docker}
 archs=${HIVE5_CORE_ARCHS:-x86_64 aarch64}
-# shellcheck source=packaging/github-release.sh
+# shellcheck disable=SC1091
 source "$repo/packaging/github-release.sh"
 
 upload=0
