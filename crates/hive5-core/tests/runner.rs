@@ -1428,3 +1428,79 @@ async fn private_retention_without_a_window_and_for_older_servers() {
     assert!(d.state.join("scratch").join("a1").join("y.md").is_file(), "the agent's folder as before");
     assert!(!d.state.join("scratch").join("private").exists());
 }
+
+async fn accept_attachment_request(server: &Server) -> tokio::net::TcpStream {
+    let (tcp, _) = tokio::time::timeout(T, server.listener.accept()).await.expect("attachment download").unwrap();
+    let mut head = [0u8; 64];
+    let n = tokio::time::timeout(T, tcp.peek(&mut head)).await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&head[..n]).starts_with("GET /api/chat/attachments/"), "{:?}", String::from_utf8_lossy(&head[..n]));
+    tcp
+}
+
+async fn answer(mut tcp: tokio::net::TcpStream, status: &str, body: &str) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut buf = vec![0u8; 4096];
+    let _ = tcp.read(&mut buf).await;
+    let reply = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    tcp.write_all(reply.as_bytes()).await.unwrap();
+    let _ = tcp.shutdown().await;
+}
+
+async fn start_held_on_its_attachment(d: &TestDaemon, server: &Server) -> (hive5_core::client::Client, String, tokio::net::TcpStream, Ws) {
+    let c = configure(d, server, json!({})).await;
+    let (mut ws, _) = handshake(server, 2).await;
+    let run = uuid();
+    let mut j = job(&run, "slow:30", None, "full", server.port);
+    j["attachments"] = json!([{"name": "note.txt", "mimeType": "text/plain", "url": "/api/chat/attachments/a1/note.txt?exp=1&sig=abc"}]);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let held = accept_attachment_request(server).await;
+    (c, run, held, ws)
+}
+
+async fn restart_runner(c: &mut hive5_core::client::Client, d: &TestDaemon, server: &Server, old: Ws) -> (Ws, Value) {
+    drop(old);
+    let repo = d.path("repo");
+    c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "projects": {"p1": repo}})).await.unwrap();
+    handshake(server, 2).await
+}
+
+#[tokio::test]
+async fn a_start_abandoned_in_the_next_runner_is_stopped_when_it_finishes() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut c, run, held, ws) = start_held_on_its_attachment(&d, &server).await;
+    let (mut ws, hello) = restart_runner(&mut c, &d, &server, ws).await;
+    assert!(hello["activeRuns"].as_array().unwrap().iter().any(|r| r["runId"] == run.as_str()), "{hello}");
+    send(&mut ws, json!({"t": "run.resume", "runId": run, "action": "abandon", "lastSeq": 0})).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    answer(held, "200 OK", "hello").await;
+    let mut seen = false;
+    let mut exited = false;
+    for _ in 0..200 {
+        let l = c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap();
+        let sessions = l["sessions"].as_array().unwrap();
+        seen |= !sessions.is_empty();
+        if seen && sessions.iter().all(|s| s["lifecycle"] == "exited") {
+            exited = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(seen, "the old runner's start created the session");
+    assert!(exited, "the session of a run abandoned by the next runner is stopped");
+}
+
+#[tokio::test]
+async fn a_start_that_fails_after_its_runner_stopped_is_finished_by_the_next_runner() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut c, run, held, ws) = start_held_on_its_attachment(&d, &server).await;
+    let (mut ws, hello) = restart_runner(&mut c, &d, &server, ws).await;
+    assert!(hello["activeRuns"].as_array().unwrap().iter().any(|r| r["runId"] == run.as_str()), "{hello}");
+    answer(held, "404 Not Found", "").await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.rejected" && m["runId"] == run.as_str()).await;
+    let rejected = msgs.last().unwrap();
+    assert_eq!(rejected["code"], "invalid_job", "{rejected}");
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["activeRuns"], 0);
+}

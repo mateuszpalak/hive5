@@ -84,6 +84,7 @@ impl Runner {
             }
         }
         self.send(&mine);
+        self.finish_failed_starts();
         self.shared.set_state(RunnerState::Online, None);
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();

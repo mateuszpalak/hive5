@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::attachments::{download, download_client};
-use super::cleanup::{add_worktree, StoppingGuard};
+use super::cleanup::add_worktree;
 use super::{Job, JobRepo, Runner, StartDone};
 use crate::agent::input::sanitize_name;
 use crate::daemon::Daemon;
@@ -14,7 +14,6 @@ use crate::runner::outbox::RunState;
 use crate::types::{AgentSessionSpec, AttachmentInput, IsolationOptions, Labels, Lifecycle, SessionStartParams};
 
 const MAX_RESUME_WINDOW_MS: u64 = 8 * 24 * 3_600_000;
-const ABANDONED_TOMBSTONES: usize = 1024;
 
 fn github_slug(url: &str) -> Option<String> {
     let url = url.trim();
@@ -84,21 +83,18 @@ fn mapped_path(
 impl Runner {
     pub(super) fn abandon(&mut self, run_id: &str) {
         if let Some(r) = self.runs.runs.remove(run_id) {
-            if self.starting.contains_key(run_id) {
-                if let Some(flag) = self.start_abandoned.get(run_id) {
-                    flag.store(true, std::sync::atomic::Ordering::SeqCst);
-                }
-                self.remember_abandoned(run_id, r.idempotency_key.clone());
-                self.abandoned_starts.insert(run_id.to_string(), r);
+            let (key, private, path) = (r.idempotency_key.clone(), r.private, r.project_path.clone());
+            if self.registry.abandon_start(run_id, r.clone()) {
+                self.registry.tombstone(run_id, key);
             } else if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
-                if alive || r.private {
-                    let d = self.d.clone();
-                    let busy = StoppingGuard::hold(&self.stopping_paths, run_id, r.project_path.as_deref());
-                    tokio::spawn(async move {
-                        let _ = d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
-                        drop(busy);
-                    });
+                if alive || private {
+                    self.kill_in_background(sid, private, path.as_deref());
+                }
+            } else {
+                self.registry.tombstone(run_id, key);
+                for sid in self.sessions_of_run(run_id) {
+                    self.kill_in_background(sid, private, path.as_deref());
                 }
             }
         }
@@ -208,46 +204,75 @@ impl Runner {
         let tx = self.start_tx.clone();
         let server = self.conn.server.clone();
         let token = self.conn.token.clone();
-        let abandoned = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.start_abandoned.insert(job.run_id.clone(), abandoned.clone());
+        let registry = self.registry.clone();
+        registry.begin_start(&job.run_id, private, project_path.clone());
         tokio::spawn(async move {
             let cwd = match run_cwd(cwd, worktree.as_ref(), resumed.is_some()).await {
                 Ok(cwd) => cwd,
                 Err(e) => {
-                    let _ = tx.send(StartDone { run_id: job.run_id.clone(), result: Err(("internal", e)), snapshot: None });
+                    let done = StartDone { run_id: job.run_id.clone(), result: Err(("internal", e)), snapshot: None };
+                    if let Err(unsent) = tx.send(done) {
+                        finish_orphan_start(&d, &registry, unsent.0).await;
+                    }
                     return;
                 }
             };
             let snap = if snapshot { snapshot_before(&cwd, &job.run_id).await } else { None };
             let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
             if let Err(unsent) = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap }) {
-                if let (Ok((sid, _)), true) = (unsent.0.result, abandoned.load(std::sync::atomic::Ordering::SeqCst)) {
-                    tracing::info!(run = %job.run_id, "runner: a run abandoned while it started finished starting after the runner stopped; stopping its session");
-                    let _ = d.kill(&sid, crate::signal::StopSignal::Term, private).await;
-                }
+                finish_orphan_start(&d, &registry, unsent.0).await;
             }
         });
     }
 
     fn path_busy(&self, path: &str) -> bool {
-        let busy = |r: &RunState| !r.finished && r.project_path.as_deref() == Some(path);
-        self.runs.runs.values().any(busy)
-            || self.abandoned_starts.values().any(busy)
-            || self.stopping_paths.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().any(|p| p == path)
-    }
-
-    fn remember_abandoned(&mut self, run_id: &str, key: Option<String>) {
-        if self.abandoned_tombstones.len() >= ABANDONED_TOMBSTONES {
-            self.abandoned_tombstones.pop_front();
-        }
-        self.abandoned_tombstones.push_back((run_id.to_string(), key));
+        self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path)) || self.registry.path_busy(path)
     }
 
     fn was_abandoned(&self, job: &Job) -> bool {
-        let key = job.idempotency_key.as_deref().filter(|k| !k.is_empty());
-        self.abandoned_starts.contains_key(&job.run_id)
-            || (self.starting.contains_key(&job.run_id) && !self.runs.runs.contains_key(&job.run_id))
-            || self.abandoned_tombstones.iter().any(|(id, k)| *id == job.run_id || (key.is_some() && k.as_deref() == key))
+        (self.starting.contains_key(&job.run_id) && !self.runs.runs.contains_key(&job.run_id))
+            || self.registry.is_tombstoned(&job.run_id, job.idempotency_key.as_deref())
+    }
+
+    pub(super) fn sessions_of_run(&self, run_id: &str) -> Vec<String> {
+        self.d
+            .all_sessions()
+            .into_iter()
+            .filter(|s| {
+                let st = s.lock();
+                st.info.lifecycle != Lifecycle::Exited && st.info.labels.get("hive.runId").map(String::as_str) == Some(run_id)
+            })
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    pub(super) fn kill_in_background(&self, sid: String, private: bool, path: Option<&str>) {
+        if !self.registry.begin_kill(&sid) {
+            return;
+        }
+        let (d, registry) = (self.d.clone(), self.registry.clone());
+        let busy = registry.hold_path(path);
+        tokio::spawn(async move {
+            let _ = d.kill(&sid, crate::signal::StopSignal::Term, private).await;
+            registry.end_kill(&sid);
+            drop(busy);
+        });
+    }
+
+    pub(super) fn finish_failed_starts(&mut self) {
+        if self.ws_tx.is_none() {
+            return;
+        }
+        let runs = &self.runs.runs;
+        for (run_id, code, message) in self.registry.take_failed_starts(|id| runs.contains_key(id)) {
+            tracing::info!(run = %run_id, "runner: a run whose start failed under a previous runner is finished");
+            self.cleanup_run(&run_id, None, false);
+            self.runs.runs.remove(&run_id);
+            self.outbox.remove(&run_id);
+            self.dirty = true;
+            self.update_active();
+            self.reject(&run_id, &code, &message);
+        }
     }
 
     fn admit(&self, job: &Job) -> bool {
@@ -265,7 +290,7 @@ impl Runner {
             return false;
         }
         if let Some(key) = job.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
-            if self.runs.runs.values().chain(self.abandoned_starts.values()).any(|r| r.idempotency_key.as_deref() == Some(key)) {
+            if self.runs.runs.values().any(|r| r.idempotency_key.as_deref() == Some(key)) {
                 self.reject(run_id, "duplicate", "A job with this key has already been accepted");
                 return false;
             }
@@ -333,10 +358,9 @@ impl Runner {
 
     pub(super) fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
-        self.start_abandoned.remove(&done.run_id);
-        let abandoned = self.abandoned_starts.remove(&done.run_id);
-        let was_abandoned = abandoned.is_some();
-        if let Some(r) = abandoned {
+        let entry = self.registry.finish_start(&done.run_id).unwrap_or_default();
+        let was_abandoned = entry.abandoned;
+        if let Some(r) = entry.state.filter(|_| was_abandoned) {
             self.runs.runs.insert(done.run_id.clone(), r);
         }
         match done.result {
@@ -373,6 +397,22 @@ impl Runner {
                 if !was_abandoned {
                     self.reject(&done.run_id, code, &message);
                 }
+            }
+        }
+    }
+}
+
+async fn finish_orphan_start(d: &Arc<Daemon>, registry: &crate::runner::registry::RunRegistry, done: StartDone) {
+    let entry = registry.finish_start(&done.run_id).unwrap_or_default();
+    match done.result {
+        Ok((sid, _)) if entry.abandoned => {
+            tracing::info!(run = %done.run_id, "runner: a run abandoned while it started finished starting after its runner stopped; stopping its session");
+            let _ = d.kill(&sid, crate::signal::StopSignal::Term, entry.private).await;
+        }
+        Ok(_) => {}
+        Err((code, message)) => {
+            if !entry.abandoned {
+                registry.record_failed_start(&done.run_id, code, &message);
             }
         }
     }

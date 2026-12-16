@@ -34,7 +34,15 @@ impl Runner {
     fn run_of(&self, ev: &CoreEvent) -> Option<String> {
         let sid = ev.session_id.as_deref()?;
         let s = self.d.get(sid).ok()?;
-        let run_id = s.lock().info.labels.get("hive.runId").cloned()?;
+        let (run_id, alive) = {
+            let st = s.lock();
+            (st.info.labels.get("hive.runId").cloned()?, st.info.lifecycle != crate::types::Lifecycle::Exited)
+        };
+        if alive && !self.runs.runs.contains_key(&run_id) && !self.starting.contains_key(&run_id) && self.registry.is_tombstoned(&run_id, None) {
+            tracing::info!(run = %run_id, session = %sid, "runner: stopping a session of an abandoned run");
+            self.kill_in_background(sid.to_string(), false, None);
+            return None;
+        }
         self.runs.runs.get(&run_id).filter(|r| !r.finished).map(|_| run_id)
     }
 

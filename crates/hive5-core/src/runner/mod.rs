@@ -1,6 +1,7 @@
 pub mod client;
 pub mod outbox;
 pub mod pairing;
+pub mod registry;
 pub mod sandbox;
 
 use std::collections::BTreeMap;
