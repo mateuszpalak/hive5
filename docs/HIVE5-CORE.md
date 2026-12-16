@@ -685,14 +685,20 @@ still resolve to the stored folder. Under a bubblewrap that has `--bind-fd` (pro
 0.11.1 has it) the daemon opens every bound folder right after these checks with an `O_PATH`,
 `O_NOFOLLOW` walk from `/`, checks the opened handle, and binds the handle (`--bind-fd` /
 `--ro-bind-fd`, which bubblewrap closes after mounting), so a folder swapped between the check
-and the mount is never what the sandbox gets; an older bubblewrap binds by path. Only the
-handles that the bubblewrap command line names are passed to the child; any other is closed before
-the spawn, so no open folder handle reaches the sandbox. A folder that is both readable and
+and the mount is never what the sandbox gets; an older bubblewrap binds by path. The list of
+mounts is computed once per spawn and drives both the pinning and the command line, so a folder
+that appears after it is never bound, and a session folder (cwd, readable, writable, checked
+config folder) without an open handle fails the spawn instead of falling back to a path bind. Only
+the handles that the bubblewrap command line names are passed to the child; any other is closed
+before the spawn, so no open folder handle reaches the sandbox. Every other descriptor the daemon
+creates is close-on-exec (the launcher's readiness pipe included). A folder that is both readable and
 writable is bound once, writable. Daemon-owned binds inside the state directory (exchange dir,
 approval socket) keep their path binds; any other bind that was not checked and pinned is left out.
 With a dropped uid every readable and writable path and config folder must be reachable by that
 uid (search permission on each parent folder and read, or read and write, permission on the
-folder, judged by owner, primary group and mode bits), since the daemon opens them as root.
+folder, judged by owner, primary group and mode bits), since the daemon opens them as root. A
+path or parent folder that carries a POSIX access ACL (`system.posix_acl_access`) is refused for
+a dropped uid, since the mode bits alone do not decide access there.
 Seatbelt checks the resolved path in the kernel. Terminals start their process once, at `session.start`.
 
 ### 9.2 Environment (never inherit server secrets)

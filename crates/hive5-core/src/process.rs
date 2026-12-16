@@ -213,12 +213,28 @@ fn take_over(paths: &Paths, lock: &File) -> TakeOver {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn readiness_pipe() -> nix::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn readiness_pipe() -> nix::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    use nix::fcntl::{fcntl, FcntlArg, FdFlag};
+    use std::os::fd::AsRawFd;
+    let (r, w) = nix::unistd::pipe()?;
+    for fd in [&r, &w] {
+        fcntl(fd.as_raw_fd(), FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC))?;
+    }
+    Ok((r, w))
+}
+
 #[cfg(unix)]
 fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
     use nix::unistd::{fork, setsid, ForkResult};
     use std::io::Read;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-    let (r, w) = nix::unistd::pipe().map_err(|_| exit::RUNTIME)?;
+    let (r, w) = readiness_pipe().map_err(|_| exit::RUNTIME)?;
     // SAFETY: no threads have been started yet (no runtime), so fork is safe.
     match unsafe { fork() } {
         Err(_) => Err(exit::RUNTIME),
@@ -427,6 +443,18 @@ fn spawn_signals(d: Arc<Daemon>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_readiness_pipe_is_not_inherited_by_children() {
+        use nix::fcntl::{fcntl, FcntlArg, FdFlag};
+        use std::os::fd::AsRawFd;
+        let (r, w) = readiness_pipe().unwrap();
+        for fd in [&r, &w] {
+            let flags = FdFlag::from_bits_truncate(fcntl(fd.as_raw_fd(), FcntlArg::F_GETFD).unwrap());
+            assert!(flags.contains(FdFlag::FD_CLOEXEC), "descriptor {} is closed on exec", fd.as_raw_fd());
+        }
+    }
 
     #[test]
     fn versions() {

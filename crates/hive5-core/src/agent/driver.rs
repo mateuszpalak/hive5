@@ -581,13 +581,17 @@ impl<D: Driver> Actor<D> {
         } else {
             binds
         };
-        let mut pinned = if pinning {
-            let targets = isolation::pin_targets(&plan, &cwd, &ro, &binds, &argv, &helpers, &checked_binds);
-            isolation::Pinned::open(&targets).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open the session folders: {e}")))?
+        let (mut pinned, pins) = if pinning {
+            let mounts = isolation::session_mounts(&plan, &cwd, &ro, &binds, &argv, &helpers);
+            let (mut pins, targets) = isolation::MountPins::new(mounts, &isolation::pin_candidates(&plan, &cwd, &checked_binds));
+            let pinned = isolation::Pinned::open(&targets)
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open the session folders: {e}")))?;
+            pins.fds = pinned.sources();
+            (pinned, Some(pins))
         } else {
-            isolation::Pinned::default()
+            (isolation::Pinned::default(), None)
         };
-        let (argv, used) = isolation::sandbox_argv_pinned(&plan, &cwd, &ro, &binds, &argv, &helpers, &env, &pinned.sources());
+        let (argv, used) = isolation::sandbox_argv_pinned(&plan, &cwd, &ro, &binds, &argv, &helpers, &env, pins.as_ref())?;
         pinned.retain_used(&used);
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
