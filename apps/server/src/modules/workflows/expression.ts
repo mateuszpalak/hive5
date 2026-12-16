@@ -1,3 +1,5 @@
+import { isRecord } from '@hive/contracts';
+
 export type ExprValue = unknown;
 
 export class ExpressionError extends Error {
@@ -106,7 +108,7 @@ const BINARY_PRECEDENCE: Record<string, number> = {
 };
 
 const FUNCTIONS: Record<string, (...args: ExprValue[]) => ExprValue> = {
-  len: (v) => (typeof v === 'string' || Array.isArray(v) ? v.length : isPlainObject(v) ? Object.keys(v).length : 0),
+  len: (v) => (typeof v === 'string' || Array.isArray(v) ? v.length : isRecord(v) ? Object.keys(v).length : 0),
   lower: (v) => toStr(v).toLowerCase(),
   upper: (v) => toStr(v).toUpperCase(),
   trim: (v) => toStr(v).trim(),
@@ -306,10 +308,6 @@ export function checkExpression(src: string): string | null {
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 export function getMember(target: unknown, key: unknown): unknown {
   if (target === null || target === undefined) return undefined;
   if (typeof key === 'number' || (typeof key === 'string' && /^\d+$/.test(key))) {
@@ -322,7 +320,7 @@ export function getMember(target: unknown, key: unknown): unknown {
   if (FORBIDDEN_KEYS.has(k)) return undefined;
   if (Array.isArray(target) && k === 'length') return target.length;
   if (typeof target === 'string' && k === 'length') return target.length;
-  if (isPlainObject(target) && Object.hasOwn(target, k)) return target[k];
+  if (isRecord(target) && Object.hasOwn(target, k)) return target[k];
   return undefined;
 }
 
@@ -334,7 +332,7 @@ export function resolvePath(scope: Record<string, unknown>, path: string): unkno
 
 export function truthy(v: unknown): boolean {
   if (Array.isArray(v)) return v.length > 0;
-  if (isPlainObject(v)) return Object.keys(v).length > 0;
+  if (isRecord(v)) return Object.keys(v).length > 0;
   return Boolean(v);
 }
 
@@ -342,7 +340,7 @@ function isEmpty(v: unknown): boolean {
   if (v === undefined || v === null) return true;
   if (typeof v === 'string') return v.trim() === '';
   if (Array.isArray(v)) return v.length === 0;
-  if (isPlainObject(v)) return Object.keys(v).length === 0;
+  if (isRecord(v)) return Object.keys(v).length === 0;
   return false;
 }
 
@@ -367,7 +365,7 @@ function looseEquals(a: unknown, b: unknown): boolean {
 function containsOp(haystack: unknown, needle: unknown): boolean {
   if (Array.isArray(haystack)) return haystack.some((h) => looseEquals(h, needle));
   if (typeof haystack === 'string') return haystack.toLowerCase().includes(toStr(needle).toLowerCase());
-  if (isPlainObject(haystack)) return typeof needle === 'string' && Object.hasOwn(haystack, needle);
+  if (isRecord(haystack)) return typeof needle === 'string' && Object.hasOwn(haystack, needle);
   return false;
 }
 

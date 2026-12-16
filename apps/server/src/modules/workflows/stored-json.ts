@@ -1,4 +1,4 @@
-import { jsonObjectSchema, parseFindings, type Actor, type Id, type JsonObject, type ReviewerChoice, type ReviewerResult, type WorkflowRunRevision } from '@hive/contracts';
+import { jsonObjectSchema, parseFindings, type Actor, type Id, type JsonObject, type ReviewerChoice, type ReviewerResult, type WorkflowRunRevision, isRecord } from '@hive/contracts';
 import { z } from 'zod';
 import type { JsonColumnLog } from '../../sdk.ts';
 import { decodeJsonArray, decodeJsonColumn } from '../../sdk.ts';
@@ -29,8 +29,6 @@ export function revisionOfRow(row: { id?: Id; revisionOf: Id | null; fromNode: s
     comment: info.comment ?? null,
   };
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const reviewerChoiceSchema = z.custom<ReviewerChoice>(
   (v) =>

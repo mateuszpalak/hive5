@@ -5,7 +5,7 @@ import { workflowsMessages } from '../messages';
 import type { CatalogAction } from '../types';
 import { ArtifactFields, num, Section, str, VariablesHelp, type FormProps } from './form-parts';
 import { useSyncedDraft } from './use-synced-draft';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, isJsonObject } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -97,12 +97,7 @@ export function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
         {action && !action.installed && <Badge tone="warning">{tr('theAppIsNotInstalled', { app: action.app })}</Badge>}
       </Section>
       <Section title={tr('parameters')}>
-        <ParamsEditor
-          action={action}
-          value={(config['params'] && typeof config['params'] === 'object' && !Array.isArray(config['params']) ? config['params'] : {}) as JsonObject}
-          onChange={(v) => set('params', v)}
-          nodeIds={nodeIds}
-        />
+        <ParamsEditor action={action} value={isJsonObject(config['params']) ? config['params'] : {}} onChange={(v) => set('params', v)} nodeIds={nodeIds} />
       </Section>
       <Section title={tr('advanced')}>
         <Field label={tr('retriesOnError')}>

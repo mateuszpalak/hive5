@@ -1,8 +1,9 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { extraDeciders, levelsOf, memberMaps } from './gates.ts';
 import * as store from './store.ts';
 import type { RunRow, WorkflowRunView } from './types.ts';
+import { isJsonObject } from '@hive/contracts';
 
 export async function isRunParticipant(ctx: ModuleContext, run: RunRow, userId: Id): Promise<boolean> {
   if ((run.startedByKind === 'user' && run.startedById === userId) || run.actingUserId === userId) return true;
@@ -25,7 +26,7 @@ export async function isRunParticipant(ctx: ModuleContext, run: RunRow, userId: 
 
 export function restrictRunView(view: WorkflowRunView, opts: { showError: boolean }): WorkflowRunView {
   const task = view.context['task'];
-  const t = task && typeof task === 'object' && !Array.isArray(task) ? (task as JsonObject) : null;
+  const t = isJsonObject(task) ? task : null;
   return {
     ...view,
     context: t ? { task: { id: t['id'] ?? null, number: t['number'] ?? null, title: t['title'] ?? null } } : {},
