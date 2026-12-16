@@ -596,7 +596,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   srun/<id>/hooks/state.json          # guard hook state: the only folder of the exchange dir the session may write
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
-  runner/outbox/<runId>.ndjson        # unacked runner messages (§10.4)
+  runner/outbox/<runId>.<n>.ndjson    # unacked runner messages, 4 MiB segments (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
   scratch/<agentId>/                  # runner working folder of runs without a project
   scratch/private/<channelId>/<agentId>/  # the same for a DM / group DM conversation (PLQ-595, §10.3)
@@ -1522,7 +1522,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
-| `run.ack {runId, seq}` | drop outbox entries ≤ seq |
+| `run.ack {runId, seq}` | drop outbox entries ≤ seq (whole acknowledged segments are deleted) |
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
 | `device.settings {integrations: {herdr: {export, import}}, herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17); `integrations.<tool>` wins, the top-level `herdr` is what servers older than PLQ-543 send (§17.9) |
 | `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}`: recent text of a herdr pane (§17), or the screen of an Orca terminal for an `orca:` id (§17.9), or the end of a Rex block's text for a `rex:` id (§17.10) |
@@ -1618,8 +1618,29 @@ starts a new session. Runs outside private conversations keep the retention of �
 ### 10.4 Reconnect & resume
 
 - Outbox: every `run.*` message the runner sends with a seq is appended to
-  `runner/outbox/<runId>.ndjson` before sending; `run.ack` truncates it. The server acks at least
+  `runner/outbox/<runId>.<n>.ndjson` before sending; `run.ack` drops it (below). The server acks at least
   every 50 messages / 1 s and always after `run.done`.
+- Outbox layout and size (PLQ-759): a run's outbox is a series of segment files
+  `runner/outbox/<runId>.<n>.ndjson` (a new one every 4 MiB; an outbox of an older version,
+  `<runId>.ndjson`, is taken over as segment 0). `run.ack` deletes the segments whose entries are
+  all acknowledged, so an ack costs at most a file deletion and nothing is rewritten. At most
+  64 MiB of unacknowledged entries are queued per run (counted over the segments that still hold
+  unacknowledged entries). Past that, `run.event` entries are no longer queued, except `status`,
+  `done`, `error`, `approval_request`, `approval_auto`, `guard`, `usage`, `rate_limit` and
+  `user_message`; `run.done` and every other message type are always queued. A dropped event is
+  still sent live when the connection is up and no resend of that run is running; during a
+  resend it is neither queued nor sent. The first dropped event of an episode is replaced by one
+  `run.event {type: "thinking"}` notice (with that event's seq) saying events were dropped there,
+  so a resumed transcript shows the gap with the existing event types (no protocol change); the
+  episode ends with the first droppable event queued again below the limit (kept entries do not
+  end it), and a restart inside an episode does not add a second notice. At startup the saved ack
+  point of each run (`runs.json`) is applied to its outbox, so acknowledged segments are deleted
+  and do not count toward the limit; a run's outbox is read from disk only for the runs listed
+  there or once it is appended to, and a removed run is not read back by a resend still running. The resend reads the segments after the server's last seq (older segments
+  are skipped by their last seq) in batches of at most 4 MiB on the blocking pool, and the startup
+  catch-up takes each segment's last seq from its tail; when a resend ends while newer entries
+  were queued, another resend round sends them. Removing a run deletes all its segments and any
+  stray file of it.
 - Disconnect: the runner keeps sessions running and buffers. Reconnect with exponential backoff
   (1 s → 30 s, ±20 % jitter). Close codes: `4401` unauthorized / `4403` revoked → state
   `unauthorized|revoked`, stop reconnecting, kill nothing (the user decides); `4409` replaced →

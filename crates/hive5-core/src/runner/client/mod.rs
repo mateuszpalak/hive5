@@ -192,17 +192,25 @@ struct Runner {
 
 const LIVE_OWNER: &str = "runner";
 
+async fn load_runs(dir: PathBuf) -> Result<(RunsFile, Outbox, bool), String> {
+    tokio::task::spawn_blocking(move || {
+        let outbox = Outbox::open(&dir.join("outbox")).map_err(|e| format!("Cannot open the runner queue: {e}"))?;
+        let mut runs = RunsFile::load(&dir.join("runs.json"));
+        let caught_up = runs.catch_up_with(&outbox);
+        Ok((runs, outbox, caught_up))
+    })
+    .await
+    .map_err(|e| format!("Cannot read the runner queue: {e}"))?
+}
+
 pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection, saver: watch::Sender<Option<RunsFile>>) {
-    let runs_path = d.paths.runner_dir().join("runs.json");
-    let outbox = match Outbox::open(&d.paths.runner_dir().join("outbox")) {
-        Ok(o) => o,
+    let (runs, outbox, caught_up) = match load_runs(d.paths.runner_dir()).await {
+        Ok(loaded) => loaded,
         Err(e) => {
-            shared.set_state(RunnerState::Offline, Some(format!("Cannot open the runner queue: {e}")));
+            shared.set_state(RunnerState::Offline, Some(e));
             return;
         }
     };
-    let mut runs = RunsFile::load(&runs_path);
-    let caught_up = runs.catch_up_with(&outbox);
     let mut labels = Labels::new();
     labels.insert("hive.source".into(), "runner".into());
     let from = if runs.cursor > 0 && runs.cursor <= d.bus.head_seq() { Some(runs.cursor) } else { None };
