@@ -1034,8 +1034,12 @@ pub fn seatbelt_spec(
         push(&mut read_only, canonical(parent));
     }
     let mut writable = Vec::new();
+    let mut files = Vec::new();
     for w in binds.iter().chain(plan.writable.iter()).chain(std::iter::once(&cwd.to_path_buf())) {
         push(&mut writable, canonical(w));
+        if w.is_file() || (!w.exists() && helpers.file_binds.contains(w)) {
+            push(&mut files, canonical(w));
+        }
     }
     push(&mut writable, canonical(Path::new("/tmp")));
     if let Some(t) = env.get("TMPDIR").filter(|t| !t.is_empty()).map(|t| canonical(Path::new(t))) {
@@ -1054,7 +1058,7 @@ pub fn seatbelt_spec(
     } else {
         Vec::new()
     };
-    Spec { deny_read: deny, read_only, writable, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
+    Spec { deny_read: deny, read_only, writable, files, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
@@ -1854,6 +1858,30 @@ mod tests {
         let e = recheck_binds(&state, &[linked.join(".claude")], &[], None, None, true).unwrap_err();
         assert!(e.message.contains("state directory"), "a missing entry that resolves into the state dir is refused: {}", e.message);
         assert!(recheck_binds(&state, &[state.join("scratch/a1/.claude")], &[], None, None, true).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_default_folder_gets_only_its_subpath_under_seatbelt() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path().canonicalize().unwrap();
+        let repo = h.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { file_binds: vec![h.join(".claude.json")], ..Default::default() };
+        let binds = vec![h.join(".codex"), h.join(".claude"), h.join(".claude.json")];
+        let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[], &helpers, &BTreeMap::new());
+        assert_eq!(spec.files, vec![h.join(".claude.json")], "only the marked config file gets its sibling names");
+        let (profile, _) = crate::seatbelt::profile(&spec);
+        let w = profile.lines().find(|l| l.starts_with("(allow file-write*")).unwrap();
+        let codex = h.join(".codex").to_string_lossy().replace('.', "\\.");
+        assert!(!w.contains(&format!("#\"^{codex}")), "no name that merely starts with ~/.codex (such as ~/.codexrc) is writable: {w}");
+        for r in w.split("(regex #\"").skip(1) {
+            assert!(r.split('"').next().is_some_and(|r| r.ends_with('$')), "{w}");
+        }
+        std::fs::write(h.join(".codex"), "").unwrap();
+        let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[], &crate::sandbox::Helpers::default(), &BTreeMap::new());
+        assert_eq!(spec.files, vec![h.join(".codex")], "an existing regular file keeps its sibling names");
     }
 
     #[cfg(unix)]
