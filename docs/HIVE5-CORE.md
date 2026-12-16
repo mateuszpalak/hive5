@@ -763,8 +763,10 @@ atomic writes go through a fresh temp file (`O_CREAT|O_EXCL|O_NOFOLLOW`, mode se
 handle) renamed into place, and mode changes go through an `O_NOFOLLOW` handle. Reads from the session
 store (`events.ndjson` for transcripts and reconstruction, `screen.txt`) accept only a regular,
 daemon-owned file without group or other access, opened with `O_NOFOLLOW` and read up to a bound
-(1 GiB, 16 MiB); anything else is ignored and moved aside as `<name>.untrusted` with a warning,
-and links in the session store are never loaded. Sessions of older
+(1 GiB, 16 MiB; a larger file is read from its end, so the newest events count); anything else is
+ignored and moved aside as `<name>.untrusted` with a warning, and links in the session store are
+never loaded. The event log is appended to only after the same check on the open handle; an
+untrusted one is moved aside and a fresh `0600` file is started. Sessions of older
 versions keep working: the exchange files are written again at every process start, and their old
 copies in `sessions/<id>` are no longer used (the guard state of a running guard starts fresh).
 Known limit: a run-as session whose socket path does not fit `sun_path` gets a socket in the
