@@ -71,8 +71,10 @@ fn link_is_untrusted(e: io::Error, path: &Path) -> io::Error {
     }
 }
 
-pub fn read_private_text(path: &Path, max: u64) -> io::Result<String> {
-    use std::io::{Read, Seek};
+pub type Tail = io::BufReader<io::Take<File>>;
+
+pub fn open_private_tail(path: &Path, max: u64) -> io::Result<Tail> {
+    use std::io::{BufRead, Read, Seek};
     #[cfg(unix)]
     let mut file = {
         let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).map_err(|e| link_is_untrusted(e, path))?;
@@ -87,13 +89,18 @@ pub fn read_private_text(path: &Path, max: u64) -> io::Result<String> {
         tracing::warn!(path = %path.display(), size = len, kept = max, "session file larger than the read limit, only its end is read");
         file.seek(io::SeekFrom::Start(len - max - 1))?;
     }
-    let want = if truncated { max + 1 } else { max };
-    let mut bytes = Vec::with_capacity(usize::try_from(len.min(want)).unwrap_or(0));
-    file.take(want).read_to_end(&mut bytes)?;
+    let mut reader = io::BufReader::new(file.take(if truncated { max + 1 } else { max }));
     if truncated {
-        let start = bytes.iter().position(|b| *b == b'\n').map_or(bytes.len(), |i| i + 1);
-        bytes.drain(..start);
+        reader.skip_until(b'\n')?;
     }
+    Ok(reader)
+}
+
+pub fn read_private_text(path: &Path, max: u64) -> io::Result<String> {
+    use std::io::Read;
+    let mut reader = open_private_tail(path, max)?;
+    let mut bytes = Vec::with_capacity(usize::try_from(reader.get_ref().limit()).unwrap_or(0).min(1 << 20));
+    reader.read_to_end(&mut bytes)?;
     Ok(String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
 }
 
@@ -116,18 +123,34 @@ pub fn open_private_append(path: &Path) -> io::Result<File> {
     open_append(path, 0o600)
 }
 
-pub fn read_store_text(dir: &Path, name: &str, max: u64) -> String {
+pub fn open_store_tail(dir: &Path, name: &str, max: u64) -> Option<Tail> {
     let path = dir.join(name);
-    match read_private_text(&path, max) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+    match open_private_tail(&path, max) {
+        Ok(tail) => Some(tail),
+        Err(e) => {
+            untrusted_store_file(dir, name, &e);
+            None
+        }
+    }
+}
+
+fn untrusted_store_file(dir: &Path, name: &str, e: &io::Error) {
+    let path = dir.join(name);
+    match e.kind() {
+        io::ErrorKind::NotFound => {}
+        io::ErrorKind::InvalidData => {
             tracing::warn!(path = %path.display(), error = %e, "untrusted session file ignored and moved aside");
             let _ = fs::rename(&path, dir.join(format!("{name}.untrusted")));
-            String::new()
         }
+        _ => tracing::warn!(path = %path.display(), error = %e, "session file could not be read"),
+    }
+}
+
+pub fn read_store_text(dir: &Path, name: &str, max: u64) -> String {
+    match read_private_text(&dir.join(name), max) {
+        Ok(text) => text,
         Err(e) => {
-            tracing::warn!(path = %path.display(), error = %e, "session file could not be read");
+            untrusted_store_file(dir, name, &e);
             String::new()
         }
     }
