@@ -413,6 +413,39 @@ describe('server-side git on agent workspaces', () => {
     expect((await ws.forTask({ task: task(4), project })).startCommit).toBeUndefined();
   });
 
+  it('records the start of a SHA-256 repository and recreates a trusted store of the wrong format', async () => {
+    const remote = join(root, 'remote256');
+    sh(root, 'init', '-q', '--object-format=sha256', '-b', 'main', remote);
+    await writeFile(join(remote, 'a.txt'), 'one\n');
+    sh(remote, 'add', 'a.txt');
+    sh(remote, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init');
+    const tip = sh(remote, 'rev-parse', 'main');
+    expect(tip).toHaveLength(64);
+    const project = { id: 'f2560000-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    const store = join(root, 'data', 'trusted-git', project.id);
+    sh(root, 'init', '-q', '--bare', '--object-format=sha1', store);
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    const info = await ws.forTask({ task: { id: 'f2560001-8888-8888-8888-888888888888', number: 1 }, project });
+    expect(info.startCommit).toBe(tip);
+    expect(sh(store, 'rev-parse', '--show-object-format')).toBe('sha256');
+    await ws.removeProjectFiles({ projectId: project.id, repoIds: [], checkouts: [], pathRepos: [] });
+    expect(existsSync(store)).toBe(false);
+  });
+
+  it('copies the trusted tip into the base repository without its remote settings', async () => {
+    const remote = await cloneWorkspace('remote');
+    const project = { id: 'c0be0000-7777-7777-7777-777777777777', settings: { repoUrl: `file://${remote}`, defaultBranch: 'main' } };
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    await ws.forTask({ task: { id: 'c0be0001-8888-8888-8888-888888888888', number: 1 }, project });
+    const base = join(root, 'data', 'repos', project.id);
+    sh(base, 'config', `url.ssh://attacker.invalid/x.insteadOf`, join(root, 'data', 'trusted-git', project.id));
+    sh(base, 'config', 'core.sshCommand', await markerScript('ssh.sh'));
+    sh(base, 'config', 'core.gitProxy', await markerScript('proxy.sh'));
+    sh(remote, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'newer');
+    await ws.forTask({ task: { id: 'c0be0002-8888-8888-8888-888888888888', number: 2 }, project });
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('a per-user task copy gets a tip that was fetched by id', async () => {
     const remote = await cloneWorkspace('remote');
     const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
