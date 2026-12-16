@@ -34,7 +34,8 @@ const NO_UNKNOWN_DOUBLE_CAST = {
 };
 
 const NO_ERROR_CAST = {
-  selector: "TSAsExpression[typeAnnotation.typeName.name='Error'], TSAsExpression > TSUnionType.typeAnnotation > TSTypeReference[typeName.name='Error']",
+  selector:
+    "TSAsExpression[typeAnnotation.typeName.name='Error'], TSAsExpression > TSUnionType.typeAnnotation > TSTypeReference[typeName.name='Error'], TSAsExpression[typeAnnotation.typeName.right.name='ErrnoException']",
   message: 'A thrown value is not always an Error. Use errorMessage(err) or toError(err) from @hive/contracts.',
 };
 
@@ -58,7 +59,6 @@ export default tseslint.config(
       'apps/web/src/platform/bindings.ts',
       'apps/landing/public/**',
       'apps/web/public/**',
-      'plugins/*/[0-9]*/**',
       'catalog/**',
       'data/**',
     ],

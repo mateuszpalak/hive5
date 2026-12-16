@@ -1,5 +1,5 @@
 import { approvalRisk, roleAtLeast, type HiveEventType, type Id, type StopRuleRef, type WsServerMessage } from '@hive/contracts';
-import type { Db, EventBus, ModuleContext } from '../../sdk.ts';
+import type { Db, EventBus, Logger, ModuleContext } from '../../sdk.ts';
 import { runChannelId, runParticipants } from './access.ts';
 import { decideApprovalRow, getRun, insertApproval } from './repo.ts';
 import type { AgentApproval } from './types.ts';
@@ -18,6 +18,9 @@ export interface RefuseWhenUnanswered {
   agentMessage: string;
   onRefused?: (approval: AgentApproval) => Promise<void> | void;
 }
+
+export const APPROVAL_REFUSE_RETRY_MS = 15_000;
+export const APPROVAL_REFUSE_MAX_RETRIES = 5;
 
 export const approvalClock = {
   now: (): number => Date.now(),
@@ -65,10 +68,12 @@ export class ApprovalCenter {
   readonly #bus: EventBus;
   readonly #waiters = new Map<Id, Waiter>();
   readonly #audience: ApprovalAudienceResolver;
+  readonly #log: Pick<Logger, 'warn' | 'error'> | null;
 
-  constructor(db: Db, bus: EventBus, audience?: ApprovalAudienceResolver) {
+  constructor(db: Db, bus: EventBus, audience?: ApprovalAudienceResolver, log?: Pick<Logger, 'warn' | 'error'>) {
     this.#db = db;
     this.#bus = bus;
+    this.#log = log ?? null;
     this.#audience = audience ?? ((a) => Promise.resolve({ full: [a.actingUserId], redacted: [] }));
   }
 
@@ -138,11 +143,18 @@ export class ApprovalCenter {
   #armRefusal(id: Id, refuse: RefuseWhenUnanswered | null | undefined): void {
     const w = this.#waiters.get(id);
     if (!w || !refuse) return;
-    w.stopTimer = approvalClock.schedule(refuse.at - approvalClock.now(), () => void this.#refuseUnanswered(id, refuse));
+    w.stopTimer = approvalClock.schedule(refuse.at - approvalClock.now(), () => void this.#refuseUnanswered(id, w, refuse));
   }
 
-  async #refuseUnanswered(id: Id, refuse: RefuseWhenUnanswered): Promise<void> {
-    const row = await decideApprovalRow(this.#db, id, { status: 'rejected', decidedBy: null, comment: refuse.comment }).catch(() => null);
+  async #refuseUnanswered(id: Id, w: Waiter, refuse: RefuseWhenUnanswered, attempt = 0): Promise<void> {
+    if (this.#waiters.get(id) !== w) return;
+    let row: AgentApproval | null;
+    try {
+      row = await decideApprovalRow(this.#db, id, { status: 'rejected', decidedBy: null, comment: refuse.comment });
+    } catch (err) {
+      this.#retryRefusal(id, w, refuse, attempt, err);
+      return;
+    }
     if (!row) return;
     try {
       await refuse.onRefused?.(row);
@@ -150,6 +162,16 @@ export class ApprovalCenter {
       this.#settle(row, { agentMessage: refuse.agentMessage });
       await this.#announce('agent.approval.decided', row);
     }
+  }
+
+  #retryRefusal(id: Id, w: Waiter, refuse: RefuseWhenUnanswered, attempt: number, err: unknown): void {
+    if (this.#waiters.get(id) !== w) return;
+    if (attempt >= APPROVAL_REFUSE_MAX_RETRIES) {
+      this.#log?.error({ err, approvalId: id, attempts: attempt + 1 }, 'could not refuse an unanswered approval; it stays open for a person');
+      return;
+    }
+    this.#log?.warn({ err, approvalId: id, attempt: attempt + 1 }, 'refusing an unanswered approval failed; retrying');
+    w.stopTimer = approvalClock.schedule(APPROVAL_REFUSE_RETRY_MS, () => void this.#refuseUnanswered(id, w, refuse, attempt + 1));
   }
 
   async decide(id: Id, input: { userId: Id; decision: 'approve' | 'reject'; comment?: string | null }): Promise<AgentApproval | null> {

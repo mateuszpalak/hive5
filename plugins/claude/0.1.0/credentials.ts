@@ -16,11 +16,15 @@ interface StoredOauth {
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length > 0 ? v : undefined);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+function errnoCode(err: unknown): string | null {
+  return err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : null;
+}
+
 async function readJson(path: string): Promise<{ ok: true; value: unknown } | { ok: false; missing: boolean; denied: boolean }> {
   try {
     return { ok: true, value: JSON.parse(await readFile(path, 'utf8')) as unknown };
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+    const code = errnoCode(err);
     return { ok: false, missing: code === 'ENOENT', denied: code === 'EACCES' || code === 'EPERM' };
   }
 }
