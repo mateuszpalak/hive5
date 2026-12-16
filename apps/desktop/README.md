@@ -34,8 +34,9 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
   `/opt/homebrew/bin` … so GUI launches find `claude`. Folders that agent sessions can write
   (`~/.claude`, so the old `~/.claude/local` install too, `~/.config/claude`, `~/.codex`, the
   daemon state dir) are left out of that PATH, and a `claude` or `hive5-core` found on PATH is run
-  only when it lies outside them and it and its folder belong to the user or root and are not
-  group or world writable (symlinks resolved first, PLQ-761). A binary in such a folder works only
+  only when it lies outside them and it and every folder above it (and above the link) belong to
+  the user or root, are not world writable and are group writable only for the user's own private
+  group (symlinks resolved first, PLQ-761). A binary in such a folder works only
   when named explicitly (`HIVE_CLAUDE_BIN`, `HIVE5_CORE_BIN`).
 - Tauri commands (`src/commands.rs`, PLQ-423) are typed with `tauri-specta`: one command per
   intent (`core_info`, `core_start`, `core_stop`, one `core_session_*` / `core_terminal_*` /

@@ -205,15 +205,20 @@ fn clone_input_is_checked_before_the_daemon_sees_it() {
 #[cfg(unix)]
 #[test]
 fn host_binaries_must_be_closed_and_outside_session_folders() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = temp_dir("trusted");
-    let dir = std::fs::canonicalize(&dir).unwrap();
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("target/trusted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     let bin = dir.join("bin");
     let claude_home = dir.join(".claude").join("local");
-    for d in [&dir, &bin, &dir.join(".claude"), &claude_home] {
+    let versions = dir.join("share").join("claude").join("versions");
+    for d in [&bin, &claude_home, &versions] {
         std::fs::create_dir_all(d).unwrap();
+    }
+    for d in [&dir, &bin, &dir.join(".claude"), &claude_home, &dir.join("share"), &dir.join("share").join("claude"), &versions] {
         std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    let dir = std::fs::canonicalize(&dir).unwrap();
+    let (bin, claude_home, versions) = (dir.join("bin"), dir.join(".claude").join("local"), dir.join("share").join("claude").join("versions"));
     let write = |p: &Path, mode: u32| {
         std::fs::write(p, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
@@ -228,9 +233,20 @@ fn host_binaries_must_be_closed_and_outside_session_folders() {
     let link = bin.join("claude-link");
     std::os::unix::fs::symlink(&planted, &link).unwrap();
     assert!(trusted_binary(&link, &untrusted).is_err(), "a link into ~/.claude is resolved first");
-    let shared = bin.join("shared");
-    write(&shared, 0o775);
-    assert!(trusted_binary(&shared, &untrusted).is_err(), "group writable");
+    let real = versions.join("2.1.0");
+    write(&real, 0o755);
+    let installed = bin.join("claude-installed");
+    std::os::unix::fs::symlink(&real, &installed).unwrap();
+    assert_eq!(trusted_binary(&installed, &untrusted), Ok(real), "the installer's link to a version");
+    let group = bin.join("group-writable");
+    write(&group, 0o775);
+    let meta = std::fs::metadata(&group).unwrap();
+    assert_eq!(trusted_binary(&group, &untrusted).is_ok(), super::paths_private_group(meta.uid(), meta.gid()), "0775 only with the owner's private group");
+    let world = bin.join("world-writable");
+    write(&world, 0o777);
+    assert!(trusted_binary(&world, &untrusted).is_err(), "world writable");
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(trusted_binary(&good, &untrusted).is_err(), "a world-writable folder");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

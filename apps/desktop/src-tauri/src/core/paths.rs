@@ -68,16 +68,47 @@ fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
 }
 
 #[cfg(unix)]
+fn account_line(file: &str, field: usize, value: u32) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(file).ok()?;
+    text.lines().map(|l| l.split(':').map(String::from).collect::<Vec<_>>()).find(|f| f.get(field).and_then(|v| v.parse::<u32>().ok()) == Some(value))
+}
+
+#[cfg(unix)]
+fn private_group_of(owner: u32, gid: u32) -> bool {
+    let Some(user) = account_line("/etc/passwd", 2, owner) else { return false };
+    if user.get(3).and_then(|g| g.parse::<u32>().ok()) != Some(gid) {
+        return false;
+    }
+    let Some(group) = account_line("/etc/group", 2, gid) else { return false };
+    let name = user.first().map_or("", String::as_str);
+    group.get(3).map_or("", String::as_str).split(',').filter(|m| !m.is_empty()).all(|m| m == name)
+}
+
+#[cfg(all(unix, test))]
+pub fn paths_private_group(owner: u32, gid: u32) -> bool {
+    private_group_of(owner, gid)
+}
+
+#[cfg(unix)]
 fn closed_to_others(path: &Path, owners: &[u32]) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if !owners.contains(&meta.uid()) {
         return Err(format!("{} belongs to another user", path.display()));
     }
-    if meta.mode() & 0o022 != 0 {
-        return Err(format!("{} can be changed by other users", path.display()));
+    if meta.mode() & 0o002 != 0 {
+        return Err(format!("{} can be changed by every user", path.display()));
+    }
+    if meta.mode() & 0o020 != 0 && !private_group_of(meta.uid(), meta.gid()) {
+        return Err(format!("{} can be changed by a shared group", path.display()));
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn closed_chain(dir: &Path, owners: &[u32]) -> Result<(), String> {
+    let real = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    real.ancestors().try_for_each(|d| closed_to_others(d, owners))
 }
 
 pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
@@ -88,10 +119,10 @@ pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, Str
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let user = std::fs::metadata(home_dir()).map_or(0, |m| m.uid());
-        closed_to_others(&real, &[user, 0])?;
-        if let Some(parent) = real.parent() {
-            closed_to_others(parent, &[user, 0])?;
+        let owners = [std::fs::metadata(home_dir()).map_or(0, |m| m.uid()), 0];
+        closed_to_others(&real, &owners)?;
+        for dir in [real.parent(), path.parent()].into_iter().flatten() {
+            closed_chain(dir, &owners)?;
         }
     }
     Ok(real)

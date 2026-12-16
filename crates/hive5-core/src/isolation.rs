@@ -571,6 +571,17 @@ pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], sta
 }
 
 #[cfg(unix)]
+fn private_group_of(owner: u32, gid: u32) -> bool {
+    use nix::unistd::{Gid, Group, Uid, User};
+    let Ok(Some(user)) = User::from_uid(Uid::from_raw(owner)) else { return false };
+    if user.gid.as_raw() != gid {
+        return false;
+    }
+    let Ok(Some(group)) = Group::from_gid(Gid::from_raw(gid)) else { return false };
+    group.mem.iter().all(|m| *m == user.name)
+}
+
+#[cfg(unix)]
 fn owned_and_closed(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -578,10 +589,19 @@ fn owned_and_closed(path: &Path) -> Result<(), String> {
     if meta.uid() != euid && meta.uid() != 0 {
         return Err(format!("{} belongs to another user", path.display()));
     }
-    if meta.mode() & 0o022 != 0 {
-        return Err(format!("{} can be changed by other users (group or world writable)", path.display()));
+    if meta.mode() & 0o002 != 0 {
+        return Err(format!("{} can be changed by every user (world writable)", path.display()));
+    }
+    if meta.mode() & 0o020 != 0 && !private_group_of(meta.uid(), meta.gid()) {
+        return Err(format!("{} can be changed by other users (writable by a shared group)", path.display()));
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn closed_chain(dir: &Path) -> Result<(), String> {
+    let real = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    real.ancestors().try_for_each(owned_and_closed)
 }
 
 pub fn trusted_host_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
@@ -595,8 +615,8 @@ pub fn trusted_host_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf
     #[cfg(unix)]
     {
         owned_and_closed(&canon)?;
-        if let Some(parent) = canon.parent() {
-            owned_and_closed(parent)?;
+        for dir in [canon.parent(), path.parent()].into_iter().flatten() {
+            closed_chain(dir)?;
         }
     }
     Ok(canon)
@@ -1474,7 +1494,7 @@ mod tests {
     #[test]
     fn host_binaries_are_trusted_only_outside_session_writable_folders_and_when_closed() {
         use std::os::unix::fs::PermissionsExt;
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         let root = root.path().canonicalize().unwrap();
         let home = root.join("home");
         let bin = root.join("bin");
@@ -1500,10 +1520,36 @@ mod tests {
         let link = bin.join("claude-link");
         std::os::unix::fs::symlink(&planted, &link).unwrap();
         assert!(trusted_host_binary(&link, &untrusted).is_err(), "a link into ~/.claude is followed first");
-        let open = bin.join("open");
-        write(&open, 0o775);
-        assert!(trusted_host_binary(&open, &untrusted).unwrap_err().contains("group or world writable"));
+        let me = nix::unistd::getuid().as_raw();
+        let mine = nix::unistd::getgid().as_raw();
+        let group_writable = bin.join("group-writable");
+        write(&group_writable, 0o775);
+        if private_group_of(me, mine) {
+            assert!(trusted_host_binary(&group_writable, &untrusted).is_ok(), "0775 with the user's own private group (umask 0002)");
+        } else {
+            assert!(trusted_host_binary(&group_writable, &untrusted).unwrap_err().contains("shared group"));
+        }
+        let shared = nix::unistd::getgroups().unwrap().into_iter().map(nix::unistd::Gid::as_raw).find(|g| *g != mine && !private_group_of(me, *g));
+        if let Some(shared) = shared {
+            std::os::unix::fs::chown(&group_writable, None, Some(shared)).unwrap();
+            std::fs::set_permissions(&group_writable, std::fs::Permissions::from_mode(0o775)).unwrap();
+            assert!(trusted_host_binary(&group_writable, &untrusted).unwrap_err().contains("shared group"), "writable by a group with other members");
+        }
+        let world = bin.join("world-writable");
+        write(&world, 0o777);
+        assert!(trusted_host_binary(&world, &untrusted).unwrap_err().contains("world writable"));
+        let versions = root.join("share/claude/versions");
+        std::fs::create_dir_all(&versions).unwrap();
+        for d in [root.join("share"), root.join("share/claude"), versions.clone()] {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let real = versions.join("2.1.0");
+        write(&real, 0o755);
+        let installed = bin.join("claude-installed");
+        std::os::unix::fs::symlink(&real, &installed).unwrap();
+        assert_eq!(trusted_host_binary(&installed, &untrusted), Ok(real), "the installer's link to an accepted version is accepted");
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(trusted_host_binary(&installed, &untrusted).is_err(), "the folder holding the link counts too");
         assert!(trusted_host_binary(&good, &untrusted).is_err(), "a world-writable folder is refused");
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path_var = format!("{}:{}", local.display(), bin.display());

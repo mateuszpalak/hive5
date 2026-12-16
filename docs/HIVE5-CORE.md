@@ -394,9 +394,12 @@ claude -p --verbose
 - Host-run CLIs found on PATH (`claude` and `codex` for sessions, logins, status checks and the
   judge; `rex` and `orca` unless their path is configured) are run only when, symlinks resolved,
   they lie outside the folders agent sessions can write (`~/.claude`, `~/.claude.json`,
-  `~/.config/claude`, `~/.codex`, the workspace roots, the state dir) and the binary and its
-  folder belong to the daemon's user or root and are not group or world writable; a refused copy
-  is skipped for the next one on PATH (PLQ-761). An explicitly configured path (`claudePath`,
+  `~/.config/claude`, `~/.codex`, the workspace roots, the state dir) and the binary and every
+  folder above it (and above the link, for a link such as `~/.local/bin/claude` →
+  `~/.local/share/claude/versions/<v>`) belong to the daemon's user or root and are not world
+  writable, and group writable only when the group is the owner's own private group (no other
+  members, the usual umask 0002 layout); a refused copy is skipped for the next one on PATH and
+  the resolved binary is what runs (PLQ-761). An explicitly configured path (`claudePath`,
   `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's choice and is
   used as given; that is the only way to use a binary in such a folder, for example the old
   `~/.claude/local` install.
