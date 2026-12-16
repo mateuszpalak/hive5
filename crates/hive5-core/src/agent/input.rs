@@ -59,7 +59,13 @@ fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> Rpc
     }
     let not_a_file = || RpcError::invalid_params(format!("Attachment {} is not a file or is too large (max. 25 MiB)", a.name));
     let max = u64::try_from(MAX_ATTACHMENT).unwrap_or(u64::MAX);
-    crate::util::read_regular_file_capped(&canon, max).map_err(|_| not_a_file())?.ok_or_else(not_a_file)
+    let (bytes, opened) = crate::util::read_regular_file_with_meta(&canon, max).map_err(|_| not_a_file())?.ok_or_else(not_a_file)?;
+    let still_there = std::fs::canonicalize(p).ok().filter(|again| *again == canon && allowed(again));
+    let now = still_there.and_then(|again| std::fs::symlink_metadata(again).ok());
+    if !now.is_some_and(|now| crate::util::same_file(&now, &opened)) {
+        return Err(RpcError::cwd_forbidden(format!("Attachment {path} changed while it was read")));
+    }
+    Ok(bytes)
 }
 
 pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, turn: u32, allowed: &dyn Fn(&Path) -> bool) -> RpcResult<Vec<Value>> {
