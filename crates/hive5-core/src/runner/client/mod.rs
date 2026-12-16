@@ -1,5 +1,6 @@
 mod attachments;
 mod cleanup;
+mod control;
 mod events;
 mod jobs;
 mod live;
@@ -168,6 +169,8 @@ struct Runner {
     pending_text: HashMap<String, (String, Instant)>,
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
     abandoned_starts: HashMap<String, crate::runner::outbox::RunState>,
+    stopping_paths: Arc<std::sync::Mutex<HashMap<String, String>>>,
+    controls: mpsc::UnboundedSender<control::Control>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
     lazy_dirty: bool,
@@ -212,6 +215,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     let (start_tx, mut start_rx) = mpsc::unbounded_channel();
     let mut r = Runner {
         cfg: RunnerConfig::load(&d.paths),
+        controls: control::spawn_control_worker(d.clone()),
         d,
         shared,
         conn,
@@ -226,6 +230,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         pending_text: HashMap::new(),
         starting: HashMap::new(),
         abandoned_starts: HashMap::new(),
+        stopping_paths: Arc::default(),
         start_tx,
         dirty: caught_up,
         lazy_dirty: false,

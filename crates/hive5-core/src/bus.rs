@@ -216,10 +216,14 @@ impl Bus {
                 }
                 let (head, paths, labels) = (inner.journal.head_seq(), inner.journal.segments_after(after), inner.labels.clone());
                 drop(g);
-                replay.extend(crate::journal::read_events(&paths, after, head, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id)))));
-                after = head;
+                let read = crate::journal::read_events(&paths, after, head, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id))));
                 g = self.lock();
-                g.journal.check_replay(after).map_err(RpcError::replay_gap)?;
+                match read {
+                    Ok(events) => replay.extend(events),
+                    Err(crate::journal::SegmentGone) => return Err(RpcError::replay_gap(g.journal.oldest_seq())),
+                }
+                g.journal.check_replay(from).map_err(RpcError::replay_gap)?;
+                after = head;
             }
         }
         let head = g.journal.head_seq();
@@ -355,6 +359,21 @@ mod tests {
         assert_eq!(overflow["params"]["lastSeq"].as_u64().unwrap(), sent.last().copied().unwrap_or(0));
         assert!(sent.len() < 11, "the replay stopped at the cap: {sent:?}");
         assert_eq!(lines.last().unwrap()["method"], "events.overflow", "no live event after the overflow");
+    }
+
+    #[test]
+    fn a_segment_removed_under_a_replay_is_a_replay_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = JournalOptions { segment_size: 3, cache_size: 2, ..JournalOptions::default() };
+        let b = Bus::open(&dir.path().join("journal"), dir.path().join("sessions"), opts).unwrap();
+        for _ in 0..10 {
+            b.publish(None, "x", json!({}));
+        }
+        let middle = dir.path().join("journal").join(format!("{:012}.ndjson", 4));
+        std::fs::remove_file(&middle).unwrap();
+        let (conn, _rx) = ConnHandle::new("c1".into(), None);
+        let err = b.subscribe_conn(&conn, &json!(1), EventFilter { from_seq: Some(0), ..Default::default() }).err().expect("a hole is reported");
+        assert_eq!(err.reason, ErrorReason::ReplayGap);
     }
 
     #[test]

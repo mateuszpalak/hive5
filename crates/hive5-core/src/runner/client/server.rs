@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
+use super::control::Control;
 use super::{Job, Runner};
 use crate::daemon::ApproveParams;
 use crate::error::{ErrorReason, RpcError};
 use crate::runner::RunnerConfig;
-use crate::types::{SendMode, SessionSendParams};
 
 fn device_settings_for(msg: &Value, tool: &str) -> Option<crate::workspace::IntegrationSettings> {
     let parse = |v: &Value| serde_json::from_value::<crate::workspace::IntegrationSettings>(v.clone()).ok();
@@ -30,23 +30,16 @@ impl Runner {
                 }
             },
             "run.steer" => {
-                if let Some(sid) = session_of(self) {
+                if let Some(session_id) = session_of(self) {
                     let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-                    let d = self.d.clone();
-                    tokio::spawn(async move {
-                        if let Err(e) = d.send(SessionSendParams { session_id: sid, text, mode: Some(SendMode::Steer), attachments: None, enter: None }).await {
-                            tracing::warn!(error = %e, run = %run_id, "steer failed");
-                        }
-                    });
+                    let _ = self.controls.send(Control::Steer { run_id: run_id.clone(), session_id, text });
                 }
             }
             "run.release" => self.release_kept(&run_id),
             "run.interrupt" => {
-                if let Some(sid) = session_of(self) {
-                    let (d, reason) = (self.d.clone(), v.get("reason").and_then(Value::as_str).map(str::to_string));
-                    tokio::spawn(async move {
-                        let _ = d.interrupt(&sid, reason).await;
-                    });
+                if let Some(session_id) = session_of(self) {
+                    let reason = v.get("reason").and_then(Value::as_str).map(str::to_string);
+                    let _ = self.controls.send(Control::Interrupt { session_id, reason });
                 }
             }
             "run.approval.decision" => {
