@@ -199,9 +199,19 @@ fn check_path(p: &str) -> Result<(), String> {
     }
 }
 
+const ECHOED_CONTENT: [&str; 2] = ["bad shallow line", "invalid shallow line"];
+
+fn without_echoed_content(s: &str) -> String {
+    s.lines()
+        .map(|line| ECHOED_CONTENT.iter().find_map(|marker| line.find(marker).map(|i| &line[..i + marker.len()])).unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn clean_error(s: &str) -> String {
+    let redacted = without_echoed_content(s);
     let mut out = String::new();
-    let mut rest = s.trim();
+    let mut rest = redacted.trim();
     while let Some(i) = rest.find("://") {
         let (head, tail) = rest.split_at(i + 3);
         out.push_str(head);
@@ -290,6 +300,7 @@ async fn read_capped(mut from: impl tokio::io::AsyncRead + Unpin, cap: usize, st
 }
 
 const MAX_EXCLUDE_BYTES: u64 = 1024 * 1024;
+const MAX_SHALLOW_BYTES: u64 = 16 * 1024 * 1024;
 
 static SCRATCH_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -310,22 +321,43 @@ fn new_scratch(root: &Path, kind: &str) -> Result<ScratchDir, String> {
 }
 
 fn read_exclude(from: &Path) -> Option<Vec<u8>> {
-    use std::io::Read;
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = options.open(from).ok()?;
-    let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAX_EXCLUDE_BYTES {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_EXCLUDE_BYTES + 1).read_to_end(&mut bytes).ok()?;
-    (bytes.len() as u64 <= MAX_EXCLUDE_BYTES).then_some(bytes)
+    crate::util::read_regular_file_capped(from, MAX_EXCLUDE_BYTES).ok().flatten()
+}
+
+fn create_new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path)?.write_all(bytes)
+}
+
+fn valid_shallow(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok_and(|text| text.lines().all(is_sha))
+}
+
+async fn off_runtime<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let task = tokio::task::spawn_blocking(work);
+    tokio::time::timeout(GIT_TIMEOUT, task).await.map_err(|_| "Preparing the push took too long".to_string())?.map_err(|e| e.to_string())?
+}
+
+async fn checked_shallow(common: PathBuf) -> Result<Option<Vec<u8>>, String> {
+    off_runtime(move || match crate::util::read_regular_file_capped(&common.join("shallow"), MAX_SHALLOW_BYTES) {
+        Ok(Some(bytes)) if valid_shallow(&bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err("The repository's shallow file cannot be read safely: push the branch yourself".to_string()),
+    })
+    .await
+}
+
+async fn prepare_push_dir(common: PathBuf, scratch: PathBuf, shallow: Option<Vec<u8>>) -> Result<(), String> {
+    off_runtime(move || {
+        let alternates = format!("{}\n", common.join("objects").display());
+        create_new_file(&scratch.join("objects").join("info").join("alternates"), alternates.as_bytes())
+            .map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        if let Some(bytes) = shallow {
+            create_new_file(&scratch.join("shallow"), &bytes).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 async fn copy_exclude(from: PathBuf, to: PathBuf) {
@@ -508,11 +540,12 @@ impl Repo {
     }
 
     async fn push_isolated(&self, scratch_root: &Path, url: &str, branch: &str, sha: &str) -> Result<(), String> {
+        let common = PathBuf::from(self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &[]).await?);
+        let shallow = checked_shallow(common.clone()).await?;
         let head = self.run(&["rev-parse", "--verify", &format!("refs/heads/{branch}^{{commit}}")], &[]).await?;
         if head != sha {
             return Err("The branch moved after the version was accepted: push it yourself".into());
         }
-        let common = PathBuf::from(self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &[]).await?);
         let prepare = |e: std::io::Error| format!("Cannot prepare the push: {e}");
         crate::store::ensure_owned_private_dir(scratch_root).map_err(prepare)?;
         let scratch = ScratchDir(scratch_root.join(format!("push-{}", crate::util::uuid())));
@@ -520,11 +553,8 @@ impl Repo {
         let git_dir = format!("--git-dir={}", scratch.0.display());
         let isolated = Self { cwd: scratch.0.clone(), env: Vec::new() };
         isolated.run(&[&git_dir, "init", "-q", "--bare", "--template="], &[]).await?;
-        let alternates = format!("{}\n", common.join("objects").display());
-        std::fs::write(scratch.0.join("objects").join("info").join("alternates"), alternates).map_err(|e| format!("Cannot prepare the push: {e}"))?;
-        if common.join("shallow").is_file() {
-            std::fs::copy(common.join("shallow"), scratch.0.join("shallow")).map_err(|e| format!("Cannot prepare the push: {e}"))?;
-        }
+        std::fs::create_dir_all(scratch.0.join("objects").join("info")).map_err(prepare)?;
+        prepare_push_dir(common, scratch.0.clone(), shallow).await?;
         let spec = format!("{sha}:refs/heads/{branch}");
         let args = [&git_dir, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "push", "--", url, &spec];
         isolated.capped(&args, &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
@@ -899,6 +929,29 @@ mod tests {
         assert!(page.len() < paths.len(), "a page stops before {MAX_PAGE_BYTES} bytes");
         let carried: usize = page.iter().map(|x| x.patch.as_ref().map_or(0, String::len)).sum();
         assert!(carried <= MAX_PAGE_BYTES);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_push_refuses_a_shallow_file_it_cannot_read_safely() {
+        let dir = repo();
+        let p = dir.path();
+        let head = sh(p, &["rev-parse", "HEAD"]);
+        let shallow = p.join(".git").join("shallow");
+        let push = || ReviewOp::Push { branch: "main".into(), sha: head.clone(), github_repo: "acme/shop".into() };
+        nix::unistd::mkfifo(&shallow, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        let e = tokio::time::timeout(Duration::from_secs(20), execute(p, push())).await.expect("a FIFO does not hang the push").unwrap_err();
+        assert!(e.contains("shallow file cannot be read safely"), "{e}");
+        std::fs::remove_file(&shallow).unwrap();
+        let secret = p.join("secret.txt");
+        std::fs::write(&secret, "top-secret-line\n").unwrap();
+        std::os::unix::fs::symlink(&secret, &shallow).unwrap();
+        let e = execute(p, push()).await.unwrap_err();
+        assert!(e.contains("shallow file cannot be read safely") && !e.contains("top-secret"), "{e}");
+        std::fs::remove_file(&shallow).unwrap();
+        std::fs::write(&shallow, "top-secret-line\n").unwrap();
+        let e = execute(p, push()).await.unwrap_err();
+        assert!(!e.contains("top-secret"), "a shallow file that is not a list of commits never reaches the error: {e}");
     }
 
     #[tokio::test]
