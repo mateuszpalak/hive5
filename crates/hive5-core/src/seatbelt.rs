@@ -16,6 +16,8 @@ pub struct Spec {
     pub read_only: Vec<PathBuf>,
     pub writable: Vec<PathBuf>,
     pub files: Vec<PathBuf>,
+    pub sockets: Vec<PathBuf>,
+    pub socket_dirs: Vec<PathBuf>,
     pub network: Network,
     pub mcp_ports: Vec<u16>,
     pub keychain_home: Option<PathBuf>,
@@ -82,6 +84,8 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
         read_only: vec![PathBuf::from("/usr/bin")],
         writable: vec![tmp.clone(), tmp.join(".hive5-core-probe.json")],
         files: vec![tmp.join(".hive5-core-probe.json")],
+        sockets: vec![tmp.join(".hive5-core-probe.sock")],
+        socket_dirs: vec![tmp.join(".hive5-core-probe")],
         network: Network::Direct,
         mcp_ports: vec![],
         keychain_home: None,
@@ -146,16 +150,20 @@ fn sibling_regex(path: &Path) -> Option<String> {
 /// The SBPL profile and its `-D` parameters.
 pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
     let mut params: Vec<(String, String)> = Vec::new();
-    let mut param = |prefix: &str, i: usize, p: &Path| {
+    let mut filter = |kind: &str, prefix: &str, i: usize, p: &Path| {
         let key = format!("{prefix}_{i}");
         params.push((key.clone(), p.to_string_lossy().into_owned()));
-        format!("(subpath (param \"{key}\"))")
+        format!("({kind} (param \"{key}\"))")
     };
-    let deny: Vec<String> = spec.deny_read.iter().enumerate().map(|(i, p)| param("DENY", i, p)).collect();
-    let read: Vec<String> = spec.read_only.iter().enumerate().map(|(i, p)| param("READ", i, p)).collect();
-    let write: Vec<String> = spec.writable.iter().enumerate().map(|(i, p)| param("WRITE", i, p)).collect();
-    let keychain =
-        spec.keychain_home.as_ref().map(|h| (param("KEYCHAIN", 0, &h.join("Library/Keychains")), h.join("Library/Preferences/com.apple.security.plist")));
+    let deny: Vec<String> = spec.deny_read.iter().enumerate().map(|(i, p)| filter("subpath", "DENY", i, p)).collect();
+    let read: Vec<String> = spec.read_only.iter().enumerate().map(|(i, p)| filter("subpath", "READ", i, p)).collect();
+    let write: Vec<String> = spec.writable.iter().enumerate().map(|(i, p)| filter("subpath", "WRITE", i, p)).collect();
+    let socket_dirs: Vec<String> = spec.socket_dirs.iter().enumerate().map(|(i, p)| filter("subpath", "SOCKDIR", i, p)).collect();
+    let sockets: Vec<String> = spec.sockets.iter().enumerate().map(|(i, p)| filter("literal", "SOCK", i, p)).collect();
+    let keychain = spec
+        .keychain_home
+        .as_ref()
+        .map(|h| (filter("subpath", "KEYCHAIN", 0, &h.join("Library/Keychains")), h.join("Library/Preferences/com.apple.security.plist")));
     if let Some((_, plist)) = &keychain {
         params.push(("SECURITY_PLIST".into(), plist.to_string_lossy().into_owned()));
     }
@@ -197,7 +205,7 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         }
         line(&format!("(deny file-read-data file-read-xattr (require-all (require-any {}) {}))", deny.join(" "), except.join(" ")));
     }
-    let mut writes: Vec<String> = write.clone();
+    let mut writes: Vec<String> = write;
     for w in &spec.files {
         if let Some(r) = sibling_regex(w) {
             writes.push(format!("(regex {r})"));
@@ -213,12 +221,19 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         line("(allow file-read* (literal (param \"SECURITY_PLIST\")))");
     }
 
-    line("; network");
-    if !write.is_empty() {
-        line(&format!("(allow network-outbound network-bind network-inbound {})", write.join(" ")));
+    line("; network: unix sockets only the session's own ones (never the user's tmux, ssh-agent or docker sockets)");
+    if !sockets.is_empty() {
+        line(&format!("(allow network-outbound {})", sockets.join(" ")));
+    }
+    if !socket_dirs.is_empty() {
+        line(&format!("(allow network-outbound network-bind network-inbound {})", socket_dirs.join(" ")));
     }
     match spec.network {
-        Network::Direct => line("(allow network*)"),
+        Network::Direct => {
+            line("(allow network-outbound (remote ip \"*:*\"))");
+            line("(allow network-bind network-inbound (local ip \"*:*\"))");
+            line("(allow network-outbound (literal \"/private/var/run/mDNSResponder\"))");
+        }
         Network::Proxy(port) => {
             line("(allow network-bind network-inbound (local ip \"localhost:*\"))");
             if let Some(port) = port {
@@ -243,6 +258,8 @@ mod tests {
             read_only: vec!["/Users/me/.local/bin".into()],
             writable: vec!["/Users/me/src/repo".into(), "/Users/me/.claude.json".into(), "/Users/me/.codex".into()],
             files: vec!["/Users/me/.claude.json".into()],
+            sockets: vec!["/private/var/folders/ab/T/hive5-core-501/abc.sock".into()],
+            socket_dirs: vec!["/state/srun/s_1/tmp".into()],
             network: Network::Proxy(Some(52011)),
             mcp_ports: vec![],
             keychain_home: Some("/Users/me".into()),
@@ -301,7 +318,9 @@ mod tests {
     fn network_modes() {
         let rules = |network| profile(&Spec { network, ..spec() }).0;
         let direct = rules(Network::Direct);
-        assert!(direct.contains("(allow network*)"));
+        assert!(!direct.contains("(allow network*)"), "direct mode is the IP network, not every socket");
+        assert!(direct.contains("(allow network-outbound (remote ip \"*:*\"))"));
+        assert!(direct.contains("(allow network-outbound (literal \"/private/var/run/mDNSResponder\"))"), "name resolution");
         assert!(direct.contains("com.apple.dnssd.service") && direct.contains("com.apple.networkd"));
 
         let proxy = rules(Network::Proxy(Some(52011)));
@@ -324,8 +343,15 @@ mod tests {
             assert!(!closed.contains("com.apple.networkd") && !closed.contains("com.apple.dnssd.service"));
             assert!(closed.contains("(local ip \"localhost:*\")"));
         }
-        let s = rules(Network::None);
-        assert!(s.contains("(allow network-outbound network-bind network-inbound (subpath (param \"WRITE_0\"))"));
+        for mode in [Network::None, Network::Direct, Network::Proxy(Some(52011))] {
+            let (s, params) = profile(&Spec { network: mode, ..spec() });
+            let net: Vec<&str> = s.lines().filter(|l| l.contains("network-")).collect();
+            assert!(net.iter().all(|l| !l.contains("WRITE_")), "no unix socket rule over the writable folders: {net:?}");
+            assert!(s.contains("(allow network-outbound (literal (param \"SOCK_0\")))"), "{s}");
+            assert!(s.contains("(allow network-outbound network-bind network-inbound (subpath (param \"SOCKDIR_0\")))"), "{s}");
+            assert_eq!(params.iter().find(|(k, _)| k == "SOCK_0").unwrap().1, "/private/var/folders/ab/T/hive5-core-501/abc.sock");
+            assert!(!s.contains("/private/tmp") && !params.iter().any(|(_, v)| v.starts_with("/private/tmp") || v == "/tmp"), "{params:?}");
+        }
     }
 
     #[test]
@@ -399,8 +425,16 @@ mod tests {
         assert_eq!(nets, vec![Network::Direct, Network::Proxy(Some(9)), Network::Proxy(None), Network::None]);
         assert_eq!(specs[0].keychain_home.as_deref(), Some(Path::new("/Users/me")));
         let all: String = specs.iter().map(|s| profile(s).0).collect();
-        for needle in ["(deny file-read-data", "(allow file-write*", "(regex #", "com.apple.SecurityServer", "(remote ip \"localhost:9\")", "(allow network*)"]
-        {
+        for needle in [
+            "(deny file-read-data",
+            "(allow file-write*",
+            "(regex #",
+            "com.apple.SecurityServer",
+            "(remote ip \"localhost:9\")",
+            "(remote ip \"*:*\")",
+            "(literal (param \"SOCK_0\"))",
+            "(subpath (param \"SOCKDIR_0\"))",
+        ] {
             assert!(all.contains(needle), "{needle}");
         }
     }

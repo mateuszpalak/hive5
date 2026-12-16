@@ -292,6 +292,31 @@ impl Daemon {
         Ok(self.exchange_dir(s))
     }
 
+    pub fn seatbelt_private_tmp(
+        &self,
+        s: &Session,
+        plan: &isolation::Plan,
+        env: &mut std::collections::BTreeMap<String, String>,
+        helpers: &mut crate::sandbox::Helpers,
+    ) -> RpcResult<()> {
+        if plan.seatbelt.is_none() || plan.bwrap.is_some() {
+            return Ok(());
+        }
+        let dir = self.paths.session_run_dir(&s.id).join("tmp");
+        #[cfg(unix)]
+        {
+            let mode = if plan.uid.is_some() { 0o770 } else { 0o700 };
+            isolation::open_private_chain(&self.paths.state, &[("srun", 0o711), (s.id.as_str(), 0o750), ("tmp", mode)], plan.uid)
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session temp folder: {e}")))?;
+        }
+        let value = dir.to_string_lossy().into_owned();
+        for key in ["TMPDIR", "TMP", "TEMP"] {
+            env.insert(key.into(), value.clone());
+        }
+        helpers.private_tmp = Some(dir);
+        Ok(())
+    }
+
     pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {
         let group = s.lock().private.plan.uid;
         let turn = turn.map(|t| t.to_string());

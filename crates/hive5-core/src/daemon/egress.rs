@@ -75,6 +75,7 @@ impl Daemon {
             state_dir: Some(self.paths.state.clone()),
             keychain: false,
             file_binds: Vec::new(),
+            private_tmp: None,
         }
     }
 
