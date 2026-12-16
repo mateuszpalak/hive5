@@ -1023,41 +1023,111 @@ pub fn seatbelt_config_binds(checked: Vec<(PathBuf, PathBuf)>, explicit: &[PathB
     Ok(out)
 }
 
-pub fn remove_tree_forcefully(root: &Path) -> std::io::Result<()> {
-    unlock_tree(root);
+const MAX_UNLOCK_DEPTH: u32 = 256;
+
+pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use nix::fcntl::OFlag;
+        let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+        if let Ok(raw) = nix::fcntl::open(root, flags, nix::sys::stat::Mode::empty()) {
+            unlock_dir(&owned_fd(raw), owner, 0);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = owner;
     std::fs::remove_dir_all(root)
 }
 
-fn unlock_tree(path: &Path) {
-    let Ok(meta) = std::fs::symlink_metadata(path) else { return };
-    clear_flags(path);
-    if !meta.is_dir() {
-        return;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Err(e) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(meta.permissions().mode() | 0o700)) {
-            tracing::warn!(path = %path.display(), error = %e, "cannot reopen a session folder for removal");
+#[cfg(unix)]
+fn unlock_dir(dir: &std::os::fd::OwnedFd, owner: u32, depth: u32) {
+    use nix::fcntl::{AtFlags, OFlag};
+    use nix::sys::stat::{fchmod, fstat, fstatat, Mode, SFlag};
+    use std::os::fd::AsRawFd;
+    let Ok(st) = fstat(dir.as_raw_fd()) else { return };
+    if st.st_uid == owner {
+        clear_flags(dir);
+        if let Err(e) = fchmod(dir.as_raw_fd(), Mode::from_bits_truncate(0o700)) {
+            tracing::warn!(error = %e, "cannot reopen a session folder for removal");
         }
     }
-    for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-        unlock_tree(&entry.path());
+    if depth >= MAX_UNLOCK_DEPTH {
+        return;
     }
+    let Ok(mut listing) = nix::dir::Dir::openat(Some(dir.as_raw_fd()), ".", OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()) else {
+        return;
+    };
+    let names: Vec<std::ffi::CString> =
+        listing.iter().flatten().map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect();
+    for name in names {
+        let Ok(st) = fstatat(Some(dir.as_raw_fd()), name.as_c_str(), AtFlags::AT_SYMLINK_NOFOLLOW) else { continue };
+        let kind = SFlag::from_bits_truncate(st.st_mode) & SFlag::S_IFMT;
+        if kind == SFlag::S_IFDIR {
+            if let Some(child) = open_child_dir(dir, name.as_c_str(), (st.st_uid == owner).then_some(owner)) {
+                unlock_dir(&child, owner, depth + 1);
+            }
+        } else if kind == SFlag::S_IFREG && st.st_uid == owner && st.st_nlink == 1 {
+            let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+            if let Ok(raw) = nix::fcntl::openat(Some(dir.as_raw_fd()), name.as_c_str(), flags, Mode::empty()) {
+                clear_flags(&owned_fd(raw));
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn open_child_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: Option<u32>) -> Option<std::os::fd::OwnedFd> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    match nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()) {
+        Ok(raw) => Some(owned_fd(raw)),
+        Err(nix::errno::Errno::EACCES) => owner.and_then(|o| reopen_locked_dir(dir, name, o)),
+        Err(_) => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn reopen_locked_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: u32) -> Option<std::os::fd::OwnedFd> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let flags = OFlag::O_PATH | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let handle = owned_fd(nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()).ok()?);
+    if nix::sys::stat::fstat(handle.as_raw_fd()).ok()?.st_uid != owner {
+        return None;
+    }
+    let by_handle = format!("/proc/self/fd/{}", handle.as_raw_fd());
+    nix::sys::stat::fchmodat(None, by_handle.as_str(), Mode::from_bits_truncate(0o700), nix::sys::stat::FchmodatFlags::FollowSymlink).ok()?;
+    let reopened = nix::fcntl::open(by_handle.as_str(), OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC, Mode::empty()).ok()?;
+    Some(owned_fd(reopened))
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn reopen_locked_dir(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, owner: u32) -> Option<std::os::fd::OwnedFd> {
+    use nix::fcntl::{AtFlags, OFlag};
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    if nix::sys::stat::fstatat(Some(dir.as_raw_fd()), name, AtFlags::AT_SYMLINK_NOFOLLOW).ok()?.st_uid != owner {
+        return None;
+    }
+    nix::sys::stat::fchmodat(Some(dir.as_raw_fd()), name, Mode::from_bits_truncate(0o700), nix::sys::stat::FchmodatFlags::NoFollowSymlink).ok()?;
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::empty()).ok().map(owned_fd)
 }
 
 #[cfg(target_os = "macos")]
-fn clear_flags(path: &Path) {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };
-    // SAFETY: c_path is NUL-terminated and lchflags does not keep the pointer.
-    if unsafe { libc::lchflags(c_path.as_ptr(), 0) } != 0 {
-        tracing::warn!(path = %path.display(), error = %std::io::Error::last_os_error(), "cannot clear the file flags of a session file");
+fn clear_flags(fd: &std::os::fd::OwnedFd) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: fchflags only reads the descriptor number, which stays open for the call.
+    if unsafe { libc::fchflags(fd.as_raw_fd(), 0) } != 0 {
+        tracing::warn!(error = %std::io::Error::last_os_error(), "cannot clear the file flags of a session entry");
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn clear_flags(_path: &Path) {}
+#[cfg(all(unix, not(target_os = "macos")))]
+fn clear_flags(_fd: &std::os::fd::OwnedFd) {}
 
 pub fn seatbelt_spec(
     plan: &Plan,
@@ -2206,7 +2276,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_locked_down_session_folder_is_still_removed() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let me = nix::unistd::geteuid().as_raw();
         let dir = tempfile::tempdir().unwrap();
         let tmp = dir.path().join("t/abc");
         let locked = tmp.join("locked/deeper");
@@ -2214,8 +2285,20 @@ mod tests {
         std::fs::write(locked.join("f"), "x").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
         std::fs::set_permissions(tmp.join("locked"), std::fs::Permissions::from_mode(0o500)).unwrap();
-        remove_tree_forcefully(&tmp).unwrap();
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::os::unix::fs::symlink(&outside, tmp.join("swapped")).unwrap();
+        let precious = dir.path().join("precious");
+        std::fs::write(&precious, "keep").unwrap();
+        std::fs::set_permissions(&precious, std::fs::Permissions::from_mode(0o444)).unwrap();
+        std::fs::hard_link(&precious, tmp.join("hard")).unwrap();
+        remove_tree_forcefully(&tmp, me).unwrap();
         assert!(!tmp.exists());
+        assert_eq!(std::fs::metadata(&outside).unwrap().mode() & 0o777, 0o555, "a link in place of a folder is never followed");
+        assert_eq!(std::fs::metadata(&precious).unwrap().mode() & 0o777, 0o444, "a hard-linked outside file keeps its mode");
+        assert_eq!(std::fs::read_to_string(&precious).unwrap(), "keep");
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     #[cfg(unix)]

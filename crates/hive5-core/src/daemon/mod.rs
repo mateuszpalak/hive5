@@ -480,7 +480,8 @@ impl Daemon {
         if remove {
             let dirs = self.unregister_removed(&s);
             let id = s.id.clone();
-            if let Err(e) = tokio::task::spawn_blocking(move || remove_dirs(&id, &dirs)).await {
+            let owner = session_owner(&s);
+            if let Err(e) = tokio::task::spawn_blocking(move || remove_dirs(&id, &dirs, owner)).await {
                 tracing::warn!(session = %s.id, error = %e, "removing session dirs failed");
             }
             return Ok(None);
@@ -491,7 +492,7 @@ impl Daemon {
 
     fn remove_session(&self, s: &Arc<Session>) {
         let dirs = self.unregister_removed(s);
-        remove_dirs(&s.id, &dirs);
+        remove_dirs(&s.id, &dirs, session_owner(s));
     }
 
     fn unregister_removed(&self, s: &Arc<Session>) -> Vec<PathBuf> {
@@ -791,13 +792,21 @@ pub struct ReadParams {
     pub scrollback_lines: Option<usize>,
 }
 
-fn remove_dirs(session: &str, dirs: &[PathBuf]) {
+fn session_owner(s: &Session) -> u32 {
+    let uid = s.lock().private.plan.uid;
+    #[cfg(unix)]
+    return uid.unwrap_or_else(|| nix::unistd::geteuid().as_raw());
+    #[cfg(not(unix))]
+    uid.unwrap_or(0)
+}
+
+fn remove_dirs(session: &str, dirs: &[PathBuf], owner: u32) {
     let Some((dir, rest)) = dirs.split_first() else { return };
     if let Err(e) = std::fs::remove_dir_all(dir) {
         tracing::warn!(session = %session, error = %e, "removing session dir failed");
     }
     for extra in rest.iter().filter(|d| std::fs::symlink_metadata(d).is_ok()) {
-        if let Err(e) = isolation::remove_tree_forcefully(extra) {
+        if let Err(e) = isolation::remove_tree_forcefully(extra, owner) {
             tracing::warn!(session = %session, path = %extra.display(), error = %e, "removing a session folder failed");
         }
     }
