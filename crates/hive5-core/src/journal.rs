@@ -242,11 +242,15 @@ pub fn read_events_chunked(
     after: u64,
     upto: u64,
     mut pred: impl FnMut(&CoreEvent) -> bool,
-    mut sink: impl FnMut(Vec<Arc<CoreEvent>>),
+    mut sink: impl FnMut(Vec<Arc<CoreEvent>>) -> bool,
 ) -> Result<(), SegmentGone> {
     for path in paths {
         match read_segment(path) {
-            Ok((events, _)) => sink(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new).collect()),
+            Ok((events, _)) => {
+                if !sink(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new).collect()) {
+                    return Ok(());
+                }
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(SegmentGone),
             Err(e) => tracing::warn!(error = %e, path = %path.display(), "journal segment could not be read"),
         }
@@ -292,7 +296,11 @@ mod tests {
             return Ok(cached);
         }
         let mut out = Vec::new();
-        read_events_chunked(&j.segments_after(from_seq), from_seq, j.head_seq(), pred, |chunk| out.extend(chunk)).map_err(|SegmentGone| j.oldest_seq())?;
+        read_events_chunked(&j.segments_after(from_seq), from_seq, j.head_seq(), pred, |chunk| {
+            out.extend(chunk);
+            true
+        })
+        .map_err(|SegmentGone| j.oldest_seq())?;
         Ok(out)
     }
 

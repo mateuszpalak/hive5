@@ -317,7 +317,11 @@ Lifecycle changes are also reported through `session.status` (with unchanged `st
   connection) during the replay cancels it: sending stops at the next event (at most one event
   already in flight may still follow the unsubscribe answer) and no `events.overflow` is sent for
   a subscription that is gone. A connection's buffer is capped like its outbound queue;
-  past the cap the subscription ends with `events.overflow {lastSeq}` after the replay. The
+  past the cap the subscription ends with `events.overflow {lastSeq}` after the replay. The disk
+  replay itself is collected only up to the same cap (serialized event bytes, PLQ-758): the read
+  stops there, the answer reports what was collected in `replayed`, those events are sent and the
+  subscription ends with `events.overflow {lastSeq}` (the last event delivered), so the client
+  resumes from there. The
   response (`headSeq` = `H`, `replayed`) still comes before any event. An internal subscriber (the
   runner) gets the replay one segment at a time instead of after the whole range is collected
   (memory still grows with an unread backlog).
@@ -443,6 +447,7 @@ The Rust mapper mirrors `plugins/claude/0.1.0/sdk-events.ts`:
 | `stream_event` → `content_block_delta` / `text_delta` | `agent.event {text_delta}` |
 | `assistant` content: text / thinking / tool_use | `agent.event {message}` (full text), `{thinking}`, `{tool_use {id,name,input}}`; `assistant.error` codes → a readable `{error}` (same table as `ASSISTANT_ERRORS`) |
 | `user` content `tool_result` | `agent.event {tool_result {id, output (text-flattened), isError}}` |
+| tool sizes (PLQ-758) | as in the Codex mapper: a `tool_result` output and every string inside a `tool_use` input longer than 20 000 chars are cut to 20 000 chars plus `\n… (truncated)` |
 | `rate_limit_event` | `agent.event {rate_limit {limits: ProviderLimits}}` (windows `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`; utilization 0..1 → percent; `resetsAt` epoch s → ISO), merged per session |
 | `result` | `agent.event {usage}` then `agent.turn.finished` (`success` → succeeded + `result`; `error_max_turns` → "The agent exceeded the maximum number of steps."; other → failed + reason) |
 | frames with `parent_tool_use_id` (subagents) | dropped (summarised by the parent's tool_result) |

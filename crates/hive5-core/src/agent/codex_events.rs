@@ -14,11 +14,20 @@ fn n(v: &Value, k: &str) -> f64 {
     v.get(k).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-fn clip(text: &str) -> String {
+pub(super) fn clip(text: &str) -> String {
     if text.chars().count() > MAX_OUTPUT {
         format!("{}\n… (truncated)", truncate_chars(text, MAX_OUTPUT))
     } else {
         text.to_string()
+    }
+}
+
+pub(super) fn clip_strings(value: Value) -> Value {
+    match value {
+        Value::String(s) if s.chars().count() > MAX_OUTPUT => Value::String(clip(&s)),
+        Value::Array(items) => Value::Array(items.into_iter().map(clip_strings).collect()),
+        Value::Object(map) => Value::Object(map.into_iter().map(|(k, v)| (k, clip_strings(v))).collect()),
+        other => other,
     }
 }
 
