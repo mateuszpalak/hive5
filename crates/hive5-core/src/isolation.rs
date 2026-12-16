@@ -1876,7 +1876,7 @@ pub fn open_private_chain(root: &Path, chain: &[(&str, u32)], group: Option<u32>
     let mut fd = owned_fd(nix::fcntl::open(root, root_flags, Mode::empty()).map_err(std::io::Error::from)?);
     check_owned_dir(&fd, &root.display().to_string())?;
     for (name, mode) in chain {
-        match nix::sys::stat::mkdirat(Some(fd.as_raw_fd()), *name, Mode::from_bits_truncate(*mode)) {
+        match nix::sys::stat::mkdirat(Some(fd.as_raw_fd()), *name, Mode::from_bits_truncate(*mode as _)) {
             Ok(()) | Err(nix::errno::Errno::EEXIST) => {}
             Err(e) => return Err(e.into()),
         }
@@ -1885,7 +1885,7 @@ pub fn open_private_chain(root: &Path, chain: &[(&str, u32)], group: Option<u32>
         if let Some(gid) = group.filter(|_| *mode != 0o711) {
             nix::unistd::fchown(next.as_raw_fd(), None, Some(nix::unistd::Gid::from_raw(gid))).map_err(std::io::Error::from)?;
         }
-        nix::sys::stat::fchmod(next.as_raw_fd(), Mode::from_bits_truncate(*mode)).map_err(std::io::Error::from)?;
+        nix::sys::stat::fchmod(next.as_raw_fd(), Mode::from_bits_truncate(*mode as _)).map_err(std::io::Error::from)?;
         fd = next;
     }
     Ok(fd)
@@ -1898,11 +1898,11 @@ pub fn create_file_at(dir: &std::os::fd::OwnedFd, name: &str, bytes: &[u8], mode
     use std::io::Write;
     use std::os::fd::AsRawFd;
     let flags = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    let fd = owned_fd(nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::from_bits_truncate(mode)).map_err(std::io::Error::from)?);
+    let fd = owned_fd(nix::fcntl::openat(Some(dir.as_raw_fd()), name, flags, Mode::from_bits_truncate(mode as _)).map_err(std::io::Error::from)?);
     if let Some(gid) = group {
         nix::unistd::fchown(fd.as_raw_fd(), None, Some(nix::unistd::Gid::from_raw(gid))).map_err(std::io::Error::from)?;
     }
-    nix::sys::stat::fchmod(fd.as_raw_fd(), Mode::from_bits_truncate(mode)).map_err(std::io::Error::from)?;
+    nix::sys::stat::fchmod(fd.as_raw_fd(), Mode::from_bits_truncate(mode as _)).map_err(std::io::Error::from)?;
     std::fs::File::from(fd).write_all(bytes)
 }
 
