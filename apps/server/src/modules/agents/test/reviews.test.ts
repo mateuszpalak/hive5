@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import {
   type TasksService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { reviewMirrorDir } from '../workspace-git.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { parseHunks, ReviewGit } from '../review-git.ts';
 import { isReviewStarter, pullRequestUrl, revisionContext, revisionPrompt } from '../reviews.ts';
@@ -151,7 +152,9 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
     expect(git(['status', '--porcelain'], cwd)).toContain('src/new.ts');
     expect(git(['rev-parse', 'hive/task-7'], repo)).toBe(git(['rev-parse', 'main'], repo));
-    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${review.id}`], repo).split('\n')).toEqual([`refs/hive/results/${review.id}/base`, `refs/hive/results/${review.id}/v1`]);
+    const mirror = reviewMirrorDir(join(t.config.dataDir, 'review-git'), await realpath(cwd));
+    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${review.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${review.id}/base`, `refs/hive/results/${review.id}/v1`]);
+    expect(git(['for-each-ref', '--format=%(refname)', 'refs/hive'], repo)).toBe('');
 
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${review.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);

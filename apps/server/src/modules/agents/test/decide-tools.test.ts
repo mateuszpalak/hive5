@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_FLOW_BUDGET, type AgentDecision, type AuthTokenResponse, type HiveEventMap, type Id, type RunDecisionsResponse, type Task, type TasksService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { reviewMirrorDir } from '../workspace-git.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 let t: TestApp;
@@ -163,9 +164,11 @@ describe('PLQ-561 part 2: the tools decide in "Decide and report"', () => {
     const [review] = await t.db<{ id: Id }[]>`SELECT id FROM agent_result_reviews WHERE workspace = ${cwd}`;
     expect(d.checkpoint).toEqual({ turn: 1, worktreeRef: ref, reviewId: review!.id, version: 1 });
     expect(recorded[0]!.decision.checkpoint.worktreeRef).toBe(ref);
-    expect(git(['show', `${ref}:src/new.ts`], cwd)).toBe('export const n = 1;');
-    expect(git(['rev-parse', `${ref}^`], cwd)).toBe(headBefore);
-    expect(git(['branch', '--contains', ref], cwd)).toBe('');
+    const mirror = reviewMirrorDir(join(t.config.dataDir, 'review-git'), await realpath(cwd));
+    expect(git(['show', `${ref}:src/new.ts`], mirror)).toBe('export const n = 1;');
+    expect(git(['rev-parse', `${ref}^`], mirror)).toBe(headBefore);
+    expect(() => git(['rev-parse', '--verify', '--quiet', ref], cwd)).toThrow();
+    expect(git(['branch', '--contains', ref], mirror)).toBe('');
     expect(git(['rev-parse', 'HEAD'], cwd)).toBe(headBefore);
     expect(git(['status', '--porcelain'], cwd)).toBe(statusBefore);
   });

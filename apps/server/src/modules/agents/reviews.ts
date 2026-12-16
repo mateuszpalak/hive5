@@ -18,6 +18,7 @@ import {
   type ResultVersionStatus,
   type RunSnapshot,
   deviceWorkspace,
+  parseDeviceWorkspace,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
 import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
@@ -25,7 +26,7 @@ import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
 import type { AgentRunDetails } from './types.ts';
-import type { WorkspaceInfo } from './workspace.ts';
+import { projectRepoSource, repoSource, type GitHubAccess, type WorkspaceInfo } from './workspace.ts';
 
 export interface ReviseRequest {
   agentId: Id;
@@ -531,18 +532,20 @@ export class ResultReviews {
       if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
       const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message });
-      const origin = await this.#git.originUrl(row.workspace);
+      const github = row.projectId
+        ? await this.#ctx.services
+            .optional('github')
+            ?.access(orgId, row.projectId)
+            .catch(() => null)
+        : null;
+      const device = parseDeviceWorkspace(row.workspace) !== null;
+      const origin = device ? await this.#git.originUrl(row.workspace) : await this.#pushUrl(row.workspace, row.projectId, github ?? {});
       let pushed = false;
       let pushError: string | null = null;
       if (origin) {
-        const github = row.projectId
-          ? await this.#ctx.services
-              .optional('github')
-              ?.access(orgId, row.projectId)
-              .catch(() => null)
-          : null;
         try {
-          await this.#git.push(row.workspace, commit.branch, github?.token ? { HIVE_GIT_TOKEN: github.token } : {});
+          if (device) await this.#git.push(row.workspace, commit.branch);
+          else await this.#git.pushTo(row.workspace, { branch: commit.branch, sha: commit.sha, target: { url: origin, token: github?.token ?? null } });
           pushed = true;
         } catch (err) {
           pushError = `Could not push the branch: ${(err instanceof Error ? err.message : String(err)).replace(/https:\/\/[^@\s]+@/g, 'https://').slice(0, MAX_PUSH_ERROR)}`;
@@ -557,6 +560,17 @@ export class ResultReviews {
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.merged', target: reviewId, data: { version, commit: merged.sha, pushed: merged.pushed } });
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;
+  }
+
+  async #pushUrl(workspace: string, projectId: Id | null, github: GitHubAccess): Promise<string | null> {
+    const [run] = await this.#ctx.db<{ repoId: string | null }[]>`
+      SELECT coalesce(repo_id::text, context ->> 'repoId') AS repo_id FROM agent_runs WHERE cwd = ${workspace} ORDER BY started_at DESC LIMIT 1`;
+    const project = projectId ? await this.#ctx.identity.getProject(projectId).catch(() => null) : null;
+    if (!project) return null;
+    const stored = run?.repoId ? await this.#ctx.identity.getProjectRepo(run.repoId).catch(() => null) : null;
+    const src = stored && stored.projectId === project.id ? projectRepoSource(stored) : repoSource(project, github);
+    if (!src) return null;
+    return src.kind === 'url' ? src.url : null;
   }
 
   async #emit(reviewId: Id): Promise<void> {

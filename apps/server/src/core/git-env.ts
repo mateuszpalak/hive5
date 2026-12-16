@@ -11,7 +11,8 @@ export const HARDENED_GIT_ARGS: readonly string[] = [
   'protocol.ext.allow=never',
 ];
 
-const PASSED_ENV = /^(PATH|HOME|LANG|LANGUAGE|TZ|TMPDIR|SSH_AUTH_SOCK|LC_[A-Z_]+)$/;
+const PASSED_ENV =
+  /^(PATH|HOME|LANG|LANGUAGE|TZ|TMPDIR|SSH_AUTH_SOCK|LC_[A-Z_]+|HTTPS_PROXY|HTTP_PROXY|NO_PROXY|ALL_PROXY|https_proxy|http_proxy|no_proxy|all_proxy|GIT_SSL_CAINFO|SSL_CERT_FILE|SSL_CERT_DIR|GIT_SSH_COMMAND|GIT_SSH|XDG_CONFIG_HOME)$/;
 
 export function gitEnv(extra: Readonly<Record<string, string>> = {}, source: Readonly<Record<string, string | undefined>> = { ...process.env }): Record<string, string> {
   const env: Record<string, string> = {};

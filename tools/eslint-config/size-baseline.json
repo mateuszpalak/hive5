@@ -71,7 +71,7 @@
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
     "functions": {
-      "createWorktreeCleanups": 265
+      "createWorktreeCleanups": 254
     }
   },
   "apps/server/src/modules/automations/routes.ts": {
