@@ -48,8 +48,8 @@ pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std:
     check_socket_path(&path).map_err(std::io::Error::other)?;
     let exchange = d.exchange_dir(s);
     if let Some(parent) = path.parent() {
-        if parent == exchange.as_path() && uid.is_some() {
-            std::fs::create_dir_all(parent)?;
+        if parent == exchange.as_path() {
+            d.ready_exchange_dir(s)?;
         } else {
             crate::store::ensure_owned_private_dir(parent)?;
         }

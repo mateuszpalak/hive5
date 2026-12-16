@@ -143,7 +143,7 @@ error instead of truncating.
   /tmp/x.sock` never chmods `/tmp`).
 - There is **no TCP listener**. Remote access is only the runner's outbound WebSocket (§10).
 - Per agent session the daemon also creates a **permission socket** in the session's exchange dir
-  (§9.3; `<state>/sessions/<id>/permission.sock` without run-as, Windows: a per-session pipe). It is
+  (§9.3; `<state>/srun/<id>/permission.sock`, Windows: a per-session pipe). It is
   owned by the daemon (run-as: group = the session uid's group, `0660`), accepts exactly one method,
   `permission.request`, and can only *ask*: approving is impossible from inside a session. When the
   path would not fit `sun_path`, a short name in a fallback dir is used. A fallback dir (e.g.
@@ -386,7 +386,7 @@ claude -p --verbose
   { "mcpServers": {
       "hive":      { "type": "http", "url": "https://…/mcp/run", "headers": { "Authorization": "Bearer hive_run_…" } },
       "hive5_core": { "type": "stdio", "command": "<abs path of this hive5-core binary>",
-                     "args": ["mcp-permission", "--socket", "<state>/sessions/<id>/permission.sock"] },
+                     "args": ["mcp-permission", "--socket", "<state>/srun/<id>/permission.sock"] },
       "…": "spec.mcpServers (validated: no name 'hive5_core')"
   } }
   ```
@@ -571,9 +571,10 @@ daemons: the in-process provider plugin `plugins/codex`).
   journal/seq                         # last seq (fsync'd every 100 events and on shutdown)
   sessions/<id>/session.json          # CoreSession + private fields (spec, queue, isolation options, claudeSessionId), daemon-only
   sessions/<id>/events.ndjson         # this session's persisted events (transcript source)
-  sessions/<id>/claude.ndjson         # raw stdout (rotated at 20 MiB, 2 files)
-  sessions/<id>/stderr.log  screen.txt  [mcp.json  prompt.txt  permission.sock: sessions without run-as]
-  srun/<id>/mcp.json prompt.txt permission.sock   # run-as sessions: exchange dir (root:<uid group> 0750, files 0640)
+  sessions/<id>/screen.txt            # terminal screen (sessions/<id>/ is never handed to a session)
+  srun/<id>/mcp.json prompt.txt settings.json guards.json permission.sock egress.sock  # exchange dir of every session (PLQ-754; run-as: root:<uid group> 0750, files 0640)
+  srun/<id>/claude.ndjson stderr.log  # raw stdout (rotated at 20 MiB, 2 files) and stderr, written by the daemon
+  srun/<id>/hooks/state.json          # guard hook state: the only folder of the exchange dir the session may write
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.ndjson        # unacked runner messages (§10.4)
@@ -695,8 +696,10 @@ config folder) without an open handle fails the spawn instead of falling back to
 the handles that the bubblewrap command line names are passed to the child; any other is closed
 before the spawn, so no open folder handle reaches the sandbox. Every other descriptor the daemon
 creates is close-on-exec (the launcher's readiness pipe included). A folder that is both readable and
-writable is bound once, writable. The session's exchange folder and the approval socket (or its
-folder) are the only binds the daemon makes by path without these checks; every config bind is
+writable is bound once, writable. The session's exchange folder (`srun/<id>`, read-only), its
+`hooks/` folder and the session's own approval socket file are the only binds the daemon makes by
+path without these checks (daemon-owned folders the agent cannot write: the state dir, or a
+private short-socket folder, PLQ-754); every config bind is
 checked, pinned and required like the other session folders, and under bind-fd pinning one that
 is missing at the check is left out. Without pinning (Seatbelt, an older bubblewrap, no sandbox) a
 missing default entry (`~/.claude`, `~/.claude.json`, `~/.codex` …) stays in the list so the CLI
@@ -738,7 +741,9 @@ then for the child: `setgroups([])`, `setgid(uid)`, `setuid(uid)`, `umask(0007)`
 (traversable, not listable); `sessions/`, the journal and `uids.json` stay daemon-only.
 
 What the session process reads lives in its **exchange dir** `srun/<id>` (owner root, group = the
-uid's private group, `0750`): `mcp.json` and the prompt file (`0640`, root-owned) and the permission
+uid's private group, `0750`; PLQ-754: every session has one, without run-as it is daemon-owned
+`0750` with the daemon's group, and the session store `sessions/<id>` is never bound into a
+sandbox): `mcp.json` and the prompt file (`0640`, root-owned) and the permission
 socket (`0660`). The uid can read and connect but never replace anything there. The session dir
 with `session.json` is **never** handed to the uid: `session.json` holds the env and the isolation
 options, so on every load the daemon checks it is a regular file owned by its euid with mode `0600`
@@ -775,12 +780,35 @@ startup as the daemon user and, for run-as sessions, once per uid with the same 
 no-new-privs as the session, because inside docker root may create namespaces while session uids
 cannot): `hive5-core sandbox-exec --seccomp <profile> -- bwrap --seccomp <fd> --die-with-parent
 --unshare-all [--share-net] --new-session --proc /proc --dev /dev --tmpfs /tmp --ro-bind /usr /usr
-<the /etc entries below> (+ /bin /lib* symlinks) --bind <cwd> <cwd> --bind <claudeConfigDir> <same>
---bind <session dir> <same> [--bind writablePaths] [--bind <egress socket> /run/hive5-core/egress.sock]
+<the /etc entries below> (+ /bin /lib* symlinks) --ro-bind <exchange dir> <same> --bind <cwd> <cwd>
+--bind <claudeConfigDir> <same> --bind <exchange dir>/hooks <same> --bind <permission socket> <same>
+[--bind writablePaths] [--bind <egress socket> /run/hive5-core/egress.sock]
 --chdir <cwd> -- [hive5-core egress-bridge … --] claude …` (seccomp filter and egress bridge:
 §9.8). `--share-net` (the host network) only in network mode `direct` (the default, unchanged);
 `network: false` / `{mode: 'none'}` drop it (no network at all), `{mode: 'proxy'}` drops it and
 reaches the egress proxy through the bridge (§9.8, PLQ-551).
+
+The exchange dir is bound **read-only** (PLQ-754): the session reads `mcp.json`, the prompt and
+hook settings there but cannot replace them or plant links. Only `hooks/` (the guard hook's state)
+and the session's own permission socket are writable binds; the socket is bound as a file, never
+its folder, because a long state path puts it in a short-socket folder shared with other
+sessions' sockets. The session store `sessions/<id>` (`session.json`, events) is never bound.
+The daemon writes its own files without following links: logs are opened with `O_NOFOLLOW`,
+atomic writes go through a fresh temp file (`O_CREAT|O_EXCL|O_NOFOLLOW`, mode set on the open
+handle) renamed into place, and mode changes go through an `O_NOFOLLOW` handle. Reads from the session
+store (`events.ndjson` for transcripts and reconstruction, `screen.txt`) accept only a regular,
+daemon-owned file without group or other access, opened with `O_NOFOLLOW` and read up to a bound
+(1 GiB, 16 MiB; a larger file is read from its end, so the newest events count); anything else is
+ignored and moved aside as `<name>.untrusted` with a warning, and links in the session store are
+never loaded. The event log is appended to only after the same check on the open handle (opened
+with `O_NOFOLLOW|O_NONBLOCK`, so a planted FIFO can never block the daemon); an untrusted one is
+moved aside and a fresh `0600` file is started. Logs refuse anything but a regular file. Sessions of older
+versions keep working: the exchange files are written again at every process start, and their old
+copies in `sessions/<id>` are no longer used (the guard state of a running guard starts fresh).
+Known limit: a run-as session whose socket path does not fit `sun_path` gets a socket in the
+daemon's `0700` short-socket folder, which the dropped uid may be unable to traverse,
+so its approvals can fail; keep the state path short enough
+for `srun/<id>/permission.sock` on run-as hosts.
 
 **`/etc` is narrowed** (PLQ-551, `ETC_BINDS` in `src/isolation.rs`): only what programs need to
 start and talk to the network, each entry read-only and skipped when missing; a symlink stays a
@@ -1054,8 +1082,8 @@ network: { mode: 'proxy', allow?, includeDefaults?, mcpOrigins?: string[] }  // 
   PLQ-555 policy (tools reachable only outside a sandbox), for the default restriction it keeps the
   direct network and says so in the transcript.
 
-**Listeners.** Every proxy listens on a unix socket `<exchange dir>/egress.sock` (the session dir,
-or `srun/<id>` for a run-as session; mode `0600`, or `0660` with the session uid's group; a short
+**Listeners.** Every proxy listens on a unix socket `<exchange dir>/egress.sock` (`srun/<id>`;
+mode `0600`, or `0660` with the session uid's group; a short
 path as for `permission.sock` when `sun_path` is too small). A session **without bwrap** shares
 the host network namespace and `HTTP(S)_PROXY` / `ALL_PROXY` need a `host:port` that the CLIs
 (Claude Code, Codex, git, npm, curl, pip) understand, so its proxy also listens on an ephemeral
@@ -1305,7 +1333,7 @@ the uid before `sandbox-exec` runs; rlimits apply as before (no cgroups on macOS
 | processes | `process-exec`, `process-fork`; `signal` and `process-info*` only for processes of the same sandbox; `sysctl-read`, POSIX semaphores and shared memory, `pseudo-tty`, ioctl on the terminal devices |
 | reads | everything is readable (`/System`, `/usr`, `/Library`, `/opt/homebrew`, `/Applications` …: the macOS counterpart of bwrap's read-only system binds), **except file contents and directory listings below** `/Users` (every home and `/Users/Shared`), `/Volumes` (external and network volumes), the session's `HOME` and the daemon's state dir (other sessions' `session.json`). Inside those, the session's own paths below stay readable. File metadata (`stat`) stays allowed so that paths resolve; names and sizes are not secret here, contents are |
 | read-only inside them | the program's directory and its resolved target's directory (e.g. `~/.local/bin`, `~/.local/share/claude/versions`), the hive5-core binary's directory |
-| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the session / exchange dir, the session's permission socket (the socket itself: its dir may be the shared short-socket dir with other sessions' sockets), `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`), `/private/tmp` and the per-user temp dir behind `TMPDIR` (`/private/var/folders/…/`, whose `T` and `C` hold the temp and cache dirs). A file entry such as `~/.claude.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the default `~/.claude.json` (marked by the driver while it is missing); every other entry, a missing default folder such as `~/.codex` included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
+| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, the session's permission socket (the socket itself: its dir may be the shared short-socket dir with other sessions' sockets), `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`), `/private/tmp` and the per-user temp dir behind `TMPDIR` (`/private/var/folders/…/`, whose `T` and `C` hold the temp and cache dirs). A file entry such as `~/.claude.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the default `~/.claude.json` (marked by the driver while it is missing); every other entry, a missing default folder such as `~/.codex` included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
 | unix sockets | connect / bind only inside the read-write paths (permission relay, egress socket) |
 | network `direct` | `network*` (the host network as it is, unchanged default) |
 | network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge) and, PLQ-560, to `localhost:<port>` of each MCP origin on `NO_PROXY` (Hive5's tools on `127.0.0.1`; other MCP origins go through the proxy). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed), MCP ports included |

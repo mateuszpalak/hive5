@@ -187,9 +187,10 @@ async fn socket_permissions() {
     assert_eq!(std::fs::metadata(d.socket.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
     let mut c = d.client().await;
     let sid = start_agent(&mut c, &d, json!({"permissionMode": "ask_first"})).await;
-    let sdir = d.state.join("sessions").join(&sid);
+    let store = d.state.join("sessions").join(&sid);
+    let sdir = d.state.join("srun").join(&sid);
     assert_eq!(std::fs::metadata(sdir.join("mcp.json")).unwrap().permissions().mode() & 0o777, 0o600);
-    assert_eq!(std::fs::metadata(sdir.join("session.json")).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::metadata(store.join("session.json")).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::metadata(sdir.join("permission.sock")).unwrap().permissions().mode() & 0o777, 0o600);
     let s = tokio::net::UnixStream::connect(sdir.join("permission.sock")).await.unwrap();
     let (r, mut w) = s.into_split();
