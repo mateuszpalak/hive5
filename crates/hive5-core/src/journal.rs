@@ -229,26 +229,12 @@ impl Journal {
             .map(|(_, s)| s.path.clone())
             .collect()
     }
-
-    pub fn replay(&self, from_seq: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, u64> {
-        self.check_replay(from_seq)?;
-        if let Some(cached) = self.replay_cached(from_seq, |e| pred(e)) {
-            return Ok(cached);
-        }
-        read_events(&self.segments_after(from_seq), from_seq, self.seq, pred).map_err(|SegmentGone| self.oldest_seq())
-    }
 }
 
 impl Drop for Journal {
     fn drop(&mut self) {
         let _ = self.sync();
     }
-}
-
-pub fn read_events(paths: &[PathBuf], after: u64, upto: u64, pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, SegmentGone> {
-    let mut out = Vec::new();
-    read_events_chunked(paths, after, upto, pred, |chunk| out.extend(chunk))?;
-    Ok(out)
 }
 
 pub fn read_events_chunked(
@@ -300,6 +286,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn replay_all(j: &Journal, from_seq: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, u64> {
+        j.check_replay(from_seq)?;
+        if let Some(cached) = j.replay_cached(from_seq, |e| pred(e)) {
+            return Ok(cached);
+        }
+        let mut out = Vec::new();
+        read_events_chunked(&j.segments_after(from_seq), from_seq, j.head_seq(), pred, |chunk| out.extend(chunk)).map_err(|SegmentGone| j.oldest_seq())?;
+        Ok(out)
+    }
+
     fn opts(segment: u64, max: u64, cache: usize) -> JournalOptions {
         JournalOptions { segment_size: segment, max_events: max, max_age: Duration::from_secs(3600), cache_size: cache }
     }
@@ -313,11 +309,11 @@ mod tests {
                 let e = j.append(Some("s1"), "agent.event", json!({"i": i})).unwrap();
                 assert_eq!(e.seq, i + 1);
             }
-            let all = j.replay(0, |_| true).unwrap();
+            let all = replay_all(&j, 0, |_| true).unwrap();
             assert_eq!(all.iter().map(|e| e.seq).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5, 6, 7]);
-            let tail = j.replay(5, |_| true).unwrap();
+            let tail = replay_all(&j, 5, |_| true).unwrap();
             assert_eq!(tail.iter().map(|e| e.seq).collect::<Vec<_>>(), vec![6, 7]);
-            let filtered = j.replay(0, |e| e.data["i"].as_u64().unwrap() % 2 == 0).unwrap();
+            let filtered = replay_all(&j, 0, |e| e.data["i"].as_u64().unwrap() % 2 == 0).unwrap();
             assert_eq!(filtered.len(), 4);
         }
         let last = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ndjson")).max().unwrap();
@@ -328,7 +324,7 @@ mod tests {
         assert_eq!(j.head_seq(), 7);
         let e = j.append(None, "server.stopping", json!({})).unwrap();
         assert_eq!(e.seq, 8);
-        assert_eq!(j.replay(6, |_| true).unwrap().len(), 2);
+        assert_eq!(replay_all(&j, 6, |_| true).unwrap().len(), 2);
     }
 
     #[test]
@@ -349,7 +345,7 @@ mod tests {
         drop(j);
         let j = Journal::open(dir.path(), opts(100, 1000, 1)).unwrap();
         assert_eq!(j.head_seq(), 6);
-        let seqs: Vec<u64> = j.replay(0, |_| true).unwrap().iter().map(|e| e.seq).collect();
+        let seqs: Vec<u64> = replay_all(&j, 0, |_| true).unwrap().iter().map(|e| e.seq).collect();
         assert_eq!(seqs, vec![1, 2, 3, 5, 6], "events after the torn line survive a restart");
     }
 
@@ -362,9 +358,9 @@ mod tests {
         }
         let oldest = j.oldest_seq();
         assert!(oldest > 1, "old segments dropped, oldest={oldest}");
-        assert_eq!(j.replay(0, |_| true).unwrap_err(), oldest);
-        assert!(j.replay(oldest - 1, |_| true).is_ok());
-        assert_eq!(j.replay(10, |_| true).unwrap().len(), 0);
+        assert_eq!(replay_all(&j, 0, |_| true).unwrap_err(), oldest);
+        assert!(replay_all(&j, oldest - 1, |_| true).is_ok());
+        assert_eq!(replay_all(&j, 10, |_| true).unwrap().len(), 0);
     }
 
     #[test]
@@ -373,8 +369,8 @@ mod tests {
         fs::write(dir.path().join("seq"), "41\n").unwrap();
         let mut j = Journal::open(dir.path(), opts(10, 100, 10)).unwrap();
         assert_eq!(j.oldest_seq(), 42);
-        assert!(j.replay(41, |_| true).unwrap().is_empty());
-        assert_eq!(j.replay(3, |_| true).unwrap_err(), 42);
+        assert!(replay_all(&j, 41, |_| true).unwrap().is_empty());
+        assert_eq!(replay_all(&j, 3, |_| true).unwrap_err(), 42);
         assert_eq!(j.append(None, "x", json!({})).unwrap().seq, 42);
     }
 }
