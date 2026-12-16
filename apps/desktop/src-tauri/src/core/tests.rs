@@ -201,3 +201,74 @@ fn clone_input_is_checked_before_the_daemon_sees_it() {
         assert!(checked_branch(bad).is_err(), "{bad}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn host_binaries_must_be_closed_and_outside_session_folders() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("target/trusted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let dir = std::fs::canonicalize(&base).unwrap();
+    let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    let write = |p: &Path, m: u32| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "#!/bin/sh\n").unwrap();
+        mode(p, m);
+    };
+    let brew = dir.join("opt").join("homebrew").join("bin");
+    let good = brew.join("claude");
+    write(&good, 0o755);
+    mode(&brew, 0o775);
+    let untrusted = vec![dir.join(".claude")];
+    assert_eq!(trusted_binary(&good, &untrusted), Ok(good.clone()), "a group-writable Homebrew-like folder");
+    let planted = dir.join(".claude").join("local").join("claude");
+    write(&planted, 0o755);
+    assert!(trusted_binary(&planted, &untrusted).unwrap_err().contains("HIVE_CLAUDE_BIN"));
+    let link = brew.join("claude-link");
+    std::os::unix::fs::symlink(&planted, &link).unwrap();
+    assert!(trusted_binary(&link, &untrusted).is_err(), "a link into ~/.claude");
+    let real = dir.join("share").join("claude").join("versions").join("2.1.0");
+    write(&real, 0o755);
+    let hop = dir.join(".claude").join("hop");
+    std::os::unix::fs::symlink(&real, &hop).unwrap();
+    let via_hop = brew.join("claude-hop");
+    std::os::unix::fs::symlink(&hop, &via_hop).unwrap();
+    assert!(trusted_binary(&via_hop, &untrusted).is_err(), "an intermediate hop in ~/.claude");
+    let installed = brew.join("claude-installed");
+    std::os::unix::fs::symlink("../../../share/claude/versions/2.1.0", &installed).unwrap();
+    assert_eq!(trusted_binary(&installed, &untrusted), Ok(installed.clone()), "the link is what runs");
+    let store = dir.join("store");
+    write(&store.join("tool"), 0o755);
+    mode(&store, 0o1777);
+    assert!(trusted_binary(&store.join("tool"), &untrusted).is_ok(), "a sticky folder with an owned entry");
+    let open = dir.join("open");
+    write(&open.join("tool"), 0o755);
+    mode(&open, 0o777);
+    assert!(trusted_binary(&open.join("tool"), &untrusted).is_err(), "a world-writable folder");
+    let world = brew.join("world");
+    write(&world, 0o777);
+    assert!(trusted_binary(&world, &untrusted).is_err(), "a world-writable file");
+    let shims = dir.join("share").join("mise").join("shims");
+    std::fs::create_dir_all(&shims).unwrap();
+    std::os::unix::fs::symlink(&real, shims.join("claude")).unwrap();
+    assert!(trusted_binary(&shims.join("claude"), &untrusted).unwrap_err().contains("shim"), "a version-manager shim");
+    mode(&open, 0o755);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_daemon_path_leaves_out_session_writable_folders() {
+    let path = augmented_path();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let untrusted = session_writable_dirs();
+    assert!(path.split(sep).all(|p| !in_session_writable_dir(Path::new(p), &untrusted)), "{path}");
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    assert!(
+        !in_session_writable_dir(&home.join(".local").join("bin").join("claude"), std::slice::from_ref(&home)),
+        "D125: the program folders stay trusted under a writable HOME"
+    );
+    assert!(in_session_writable_dir(&home.join("proj").join("claude"), std::slice::from_ref(&home)));
+    assert!(in_session_writable_dir(&home.join(".claude").join("local").join("claude"), &[home.clone(), home.join(".claude")]));
+    assert!(path.split(sep).all(|p| Path::new(p).is_absolute()), "no relative entry: {path}");
+}

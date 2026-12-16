@@ -40,7 +40,7 @@ pub fn default_socket_path() -> PathBuf {
 
 fn extra_bin_dirs() -> Vec<PathBuf> {
     let h = home_dir();
-    let mut v = vec![h.join(".local").join("bin"), h.join(".claude").join("local"), h.join(".npm-global").join("bin"), h.join(".bun").join("bin")];
+    let mut v = vec![h.join(".local").join("bin"), h.join(".npm-global").join("bin"), h.join(".bun").join("bin")];
     if cfg!(target_os = "macos") {
         v.push(PathBuf::from("/opt/homebrew/bin"));
     }
@@ -55,10 +55,128 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
     v
 }
 
+pub fn session_writable_dirs() -> Vec<PathBuf> {
+    let h = home_dir();
+    let state = default_state_dir();
+    let mut dirs = vec![h.join(".claude"), h.join(".claude.json"), h.join(".config").join("claude"), h.join(".codex"), state.clone()];
+    dirs.extend(["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"].map(PathBuf::from));
+    dirs.extend(env_nonempty("TMPDIR").map(PathBuf::from));
+    dirs.extend(daemon_session_roots(&state));
+    let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).collect();
+    dirs.extend(resolved);
+    dirs
+}
+
+fn daemon_session_roots(state: &Path) -> Vec<PathBuf> {
+    let read = |name: &str| std::fs::read(state.join(name)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
+    let config = read("config.json");
+    let runner = read("runner.json");
+    let mut out: Vec<PathBuf> = config["workspaceRoots"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).map(PathBuf::from).collect();
+    if config["workspaceRoots"].as_array().map_or(true, Vec::is_empty) {
+        out.push(home_dir());
+    }
+    for key in ["projects", "repos"] {
+        out.extend(runner[key].as_object().into_iter().flatten().filter_map(|(_, v)| v.as_str()).map(PathBuf::from));
+    }
+    out.extend(runner["cloneRoot"].as_str().map(PathBuf::from));
+    out
+}
+
+pub fn program_dirs() -> &'static [PathBuf] {
+    static DIRS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    DIRS.get_or_init(|| {
+        let h = home_dir();
+        let mut dirs = vec![h.join(".local").join("bin"), h.join(".local").join("share"), h.join("bin")];
+        let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).filter(|d| !dirs.contains(d)).collect();
+        dirs.extend(resolved);
+        dirs
+    })
+}
+
+pub fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
+    let kept = program_dirs();
+    untrusted.iter().any(|d| path.starts_with(d) && !kept.iter().any(|p| p.starts_with(d) && p != d && (path.starts_with(p) || p.starts_with(path))))
+}
+
+#[cfg(unix)]
+fn check_hop(path: &Path, untrusted: &[PathBuf], owners: &[u32], hops: u32) -> Result<PathBuf, String> {
+    use std::os::unix::fs::MetadataExt;
+    if hops > 40 || !path.is_absolute() {
+        return Err(format!("{} cannot be resolved safely", path.display()));
+    }
+    let mut seen = PathBuf::from("/");
+    let parts: Vec<_> = path.components().skip(1).collect();
+    for (i, part) in parts.iter().enumerate() {
+        let entry = match part {
+            std::path::Component::ParentDir => {
+                seen.pop();
+                continue;
+            }
+            std::path::Component::Normal(n) => seen.join(n),
+            _ => continue,
+        };
+        if in_session_writable_dir(&entry, untrusted) {
+            return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", entry.display()));
+        }
+        let here = std::fs::symlink_metadata(&entry).map_err(|e| format!("{}: {e}", entry.display()))?;
+        let above = std::fs::metadata(&seen).map_err(|e| format!("{}: {e}", seen.display()))?;
+        let last = i + 1 == parts.len();
+        if !owners.contains(&here.uid()) {
+            return Err(format!("{} belongs to another user", entry.display()));
+        }
+        if above.mode() & 0o1002 == 0o002 || (last && !here.file_type().is_symlink() && here.mode() & 0o002 != 0) {
+            return Err(format!("{} can be changed by every user", entry.display()));
+        }
+        if here.file_type().is_symlink() {
+            let target = std::fs::read_link(&entry).map_err(|e| format!("{}: {e}", entry.display()))?;
+            let mut next = if target.is_absolute() { target } else { seen.join(target) };
+            for rest in &parts[i + 1..] {
+                next.push(rest);
+            }
+            return check_hop(&next, untrusted, owners, hops + 1);
+        }
+        seen = entry;
+    }
+    Ok(seen)
+}
+
+fn is_shim_launcher(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| ["mise", "asdf", "rtx"].contains(&n)) || path.iter().any(|c| c == "shims")
+}
+
+pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
+    if in_session_writable_dir(path, untrusted) {
+        return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let owners = [std::fs::metadata(home_dir()).map_or(0, |m| m.uid()), 0];
+        let last = check_hop(path, untrusted, &owners, 0)?;
+        if is_shim_launcher(path) || is_shim_launcher(&last) {
+            return Err(format!("{} is a version-manager shim, whose configuration agent sessions can change; set HIVE_CLAUDE_BIN to use it", path.display()));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if in_session_writable_dir(&real, untrusted) {
+            return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", path.display()));
+        }
+    }
+    Ok(path.to_path_buf())
+}
+
 pub fn augmented_path() -> String {
     let sep = if cfg!(windows) { ";" } else { ":" };
-    let mut parts: Vec<String> = std::env::var("PATH").unwrap_or_default().split(sep).filter(|s| !s.is_empty()).map(String::from).collect();
-    for d in extra_bin_dirs() {
+    let untrusted = session_writable_dirs();
+    let mut parts: Vec<String> = std::env::var("PATH")
+        .unwrap_or_default()
+        .split(sep)
+        .filter(|s| Path::new(s).is_absolute() && !in_session_writable_dir(Path::new(s), &untrusted))
+        .map(String::from)
+        .collect();
+    for d in extra_bin_dirs().into_iter().filter(|d| !in_session_writable_dir(d, &untrusted)) {
         let s = d.to_string_lossy().into_owned();
         if !parts.contains(&s) {
             parts.push(s);
@@ -70,11 +188,16 @@ pub fn augmented_path() -> String {
 fn find_on_path(name: &str) -> Option<PathBuf> {
     let sep = if cfg!(windows) { ';' } else { ':' };
     let exts: Vec<&str> = if cfg!(windows) { vec![".exe", ".cmd", ".bat", ""] } else { vec![""] };
-    for dir in augmented_path().split(sep) {
+    let untrusted = session_writable_dirs();
+    for dir in augmented_path().split(sep).filter(|d| Path::new(d).is_absolute()) {
         for ext in &exts {
             let p = Path::new(dir).join(format!("{name}{ext}"));
-            if p.is_file() {
-                return Some(p);
+            if !p.is_file() {
+                continue;
+            }
+            match trusted_binary(&p, &untrusted) {
+                Ok(_) => return Some(p),
+                Err(e) => log::warn!("skipping {name} candidate: {e}"),
             }
         }
     }

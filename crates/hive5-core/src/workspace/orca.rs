@@ -243,6 +243,7 @@ pub struct OrcaEnv {
     pub path_var: Option<std::ffi::OsString>,
     pub home: Option<PathBuf>,
     pub user_data: Option<PathBuf>,
+    pub untrusted: crate::isolation::BinRoots,
 }
 
 impl OrcaEnv {
@@ -252,7 +253,18 @@ impl OrcaEnv {
             path_var: std::env::var_os("PATH"),
             home: std::env::var_os("HOME").map(PathBuf::from),
             user_data: std::env::var_os("ORCA_USER_DATA_PATH").map(PathBuf::from),
+            untrusted: crate::isolation::untrusted_bin_roots(
+                std::env::var_os("HOME").map(PathBuf::from).as_deref(),
+                &[],
+                None,
+                &crate::isolation::process_tmpdir(),
+            ),
         }
+    }
+
+    pub fn untrusted(mut self, roots: crate::isolation::BinRoots) -> Self {
+        self.untrusted = roots;
+        self
     }
 
     pub fn candidates(&self) -> Vec<PathBuf> {
@@ -274,7 +286,10 @@ impl OrcaEnv {
     }
 
     pub fn locate(&self) -> Option<PathBuf> {
-        self.candidates().into_iter().find(|p| crate::isolation::is_executable(p))
+        if self.configured.is_some() {
+            return self.candidates().into_iter().find(|p| crate::isolation::is_executable(p));
+        }
+        crate::isolation::first_trusted(self.candidates(), &self.untrusted)
     }
 }
 
@@ -408,7 +423,7 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
 }
 
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
-    let orca = OrcaWorkspace::new(OrcaEnv::from_process(d.cfg.orca_path.as_deref())).with_export(AttachCommand::of(&d));
+    let orca = OrcaWorkspace::new(OrcaEnv::from_process(d.cfg.orca_path.as_deref()).untrusted(d.untrusted_bin_roots())).with_export(AttachCommand::of(&d));
     adapter::run_import(&d, &d.orca, orca, LABEL_NO_EXPORT, TICK, OrcaWorkspace::version).await;
 }
 
@@ -524,9 +539,21 @@ mod tests {
 
     #[test]
     fn the_configured_path_wins_and_is_the_only_candidate() {
-        let env = OrcaEnv { configured: Some("/opt/orca".into()), path_var: Some("/usr/bin".into()), home: Some("/home/u".into()), user_data: None };
+        let env = OrcaEnv {
+            configured: Some("/opt/orca".into()),
+            path_var: Some("/usr/bin".into()),
+            home: Some("/home/u".into()),
+            user_data: None,
+            untrusted: crate::isolation::BinRoots::default(),
+        };
         assert_eq!(env.candidates(), vec![PathBuf::from("/opt/orca")]);
-        let env = OrcaEnv { configured: None, path_var: Some("/a:/b".into()), home: Some("/home/u".into()), user_data: Some("/data".into()) };
+        let env = OrcaEnv {
+            configured: None,
+            path_var: Some("/a:/b".into()),
+            home: Some("/home/u".into()),
+            user_data: Some("/data".into()),
+            untrusted: crate::isolation::BinRoots::default(),
+        };
         assert_eq!(
             env.candidates(),
             vec![PathBuf::from("/a/orca"), PathBuf::from("/b/orca"), PathBuf::from("/data/cli/bin/orca"), PathBuf::from("/home/u/.orca/cli/bin/orca")]

@@ -31,7 +31,15 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 - On start the app reuses a running daemon (same or newer version) or spawns `hive5-core daemon
   --runner` (it detaches and keeps running after the app quits unless "Keep running in the background after closing
   the app" is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
-  `~/.claude/local`, `/opt/homebrew/bin` … so GUI launches find `claude`.
+  `/opt/homebrew/bin` … so GUI launches find `claude`. Folders that agent sessions can write
+  (`~/.claude`, so the old `~/.claude/local` install too, `~/.config/claude`, `~/.codex`, the temp
+  folders, the daemon state dir, the daemon's `workspaceRoots` (all of `HOME` when none are set, except the program folders
+  `~/.local/bin`, `~/.local/share` and `~/bin`, which every sandbox keeps read-only, D125)
+  and the runner's mapped projects, repos and clone root) are left out of that PATH, as are relative
+  entries. A `claude` or `hive5-core` found on PATH is run only when every hop of it (links
+  followed one at a time) stays outside those folders, belongs to the user or root and passes no
+  world-writable folder that is not sticky (PLQ-761). The link itself is what runs. A binary in
+  such a folder works only when named explicitly (`HIVE_CLAUDE_BIN`, `HIVE5_CORE_BIN`).
 - Tauri commands (`src/commands.rs`, PLQ-423) are typed with `tauri-specta`: one command per
   intent (`core_info`, `core_start`, `core_stop`, one `core_session_*` / `core_terminal_*` /
   `core_herdr_*` command per daemon method the UI uses, no generic daemon passthrough),

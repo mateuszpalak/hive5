@@ -194,6 +194,130 @@ pub fn inside_state(path: &Path, state: &Path) -> bool {
     !inside.is_empty() && !inside.iter().any(|rel| session_folder_in_state(rel))
 }
 
+pub fn protection_layers(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Vec<(Vec<PathBuf>, PathBuf)> {
+    let mut out: Vec<(Vec<PathBuf>, PathBuf)> = Vec::new();
+    for p in protected {
+        let Some(root) = writable_roots.iter().filter(|r| p.starts_with(r) && p != *r).max_by_key(|r| r.components().count()) else { continue };
+        if out.iter().any(|(_, q)| q == p) {
+            continue;
+        }
+        let mut between: Vec<PathBuf> = p.ancestors().skip(1).take_while(|a| *a != root.as_path()).map(Path::to_path_buf).collect();
+        between.reverse();
+        out.push((between, p.clone()));
+    }
+    out
+}
+
+fn symlinked_program_dir(protected: &[PathBuf], writable_roots: &[PathBuf]) -> Option<PathBuf> {
+    protected
+        .iter()
+        .find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) && writable_roots.iter().any(|r| p.starts_with(r) && *p != r))
+        .cloned()
+}
+
+#[cfg(unix)]
+fn create_program_dir(root: &Path, dir: &Path) -> bool {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    use std::os::fd::AsRawFd;
+    let Ok(rel) = dir.strip_prefix(root) else { return false };
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let Ok(raw) = nix::fcntl::open(root, flags, Mode::empty()) else { return false };
+    let mut fd = owned_fd(raw);
+    for part in rel {
+        match nix::sys::stat::mkdirat(Some(fd.as_raw_fd()), part, Mode::from_bits_truncate(0o755)) {
+            Ok(()) | Err(nix::errno::Errno::EEXIST) => {}
+            Err(_) => return false,
+        }
+        let Ok(next) = nix::fcntl::openat(Some(fd.as_raw_fd()), part, flags, Mode::empty()) else { return false };
+        fd = owned_fd(next);
+    }
+    true
+}
+
+#[cfg(not(unix))]
+fn create_program_dir(_root: &Path, _dir: &Path) -> bool {
+    false
+}
+
+fn protect_program_dirs(protected: &[PathBuf], writable_roots: &[PathBuf]) -> RpcResult<Vec<String>> {
+    if let Some(link) = symlinked_program_dir(protected, writable_roots) {
+        return Err(RpcError::spawn_failed(
+            ErrorReason::SpawnError,
+            format!(
+                "{} is a link, and bubblewrap cannot keep a linked program folder read-only inside the session's writable folders (D125): start the session in a project folder or make it a real folder",
+                link.display()
+            ),
+        ));
+    }
+    let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    for (_, p) in protection_layers(protected, writable_roots) {
+        let root = writable_roots.iter().filter(|r| p.starts_with(r)).max_by_key(|r| r.components().count());
+        if let Some(root) = root.filter(|_| std::fs::symlink_metadata(&p).is_err()) {
+            if !create_program_dir(root, &p) {
+                tracing::warn!(path = %p.display(), "cannot create a program folder to keep it read-only");
+            }
+        }
+    }
+    let layers: Vec<(Vec<PathBuf>, PathBuf)> =
+        protection_layers(protected, writable_roots).into_iter().filter(|(between, p)| is_dir(p) && between.iter().all(|a| is_dir(a))).collect();
+    let mut nodes: Vec<PathBuf> = Vec::new();
+    for a in layers.iter().flat_map(|(between, _)| between) {
+        if !nodes.contains(a) {
+            nodes.push(a.clone());
+        }
+    }
+    nodes.sort_by_key(|a| a.components().count());
+    let mut args = Vec::new();
+    for a in nodes {
+        let a = a.to_string_lossy().into_owned();
+        args.extend(["--bind".into(), a.clone(), a]);
+    }
+    for (_, p) in layers {
+        let p = p.to_string_lossy().into_owned();
+        args.extend(["--ro-bind".into(), p.clone(), p]);
+    }
+    Ok(args)
+}
+
+pub fn refuse_unprotected_codex(plan: &Plan, cwd: &Path, home: Option<&Path>) -> RpcResult<()> {
+    let Some(home) = home.filter(|_| plan.codex_own_sandbox) else { return Ok(()) };
+    let kept = protected_program_dirs(home);
+    for path in std::iter::once(cwd).chain(plan.writable.iter().map(PathBuf::as_path)) {
+        if let Some(p) = kept.iter().find(|p| p.starts_with(path)) {
+            return Err(RpcError::invalid_params(format!(
+                "Codex runs in its own macOS sandbox here, which would leave {} writable; the folder {} holds it, so start Codex in a project folder (D125)",
+                p.display(),
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn host_home_from(home: Option<&str>) -> Option<PathBuf> {
+    home.filter(|h| !h.is_empty() && *h != "/").map(PathBuf::from)
+}
+
+const SHIM_LAUNCHERS: &[&str] = &["mise", "asdf", "rtx"];
+
+pub fn is_shim_launcher(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| SHIM_LAUNCHERS.contains(&n)) || path.iter().any(|c| c == "shims")
+}
+
+pub fn refuse_protected_path(path: &Path, home: Option<&Path>, what: &str) -> RpcResult<()> {
+    let Some(home) = home else { return Ok(()) };
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    match protected_program_dirs(home).into_iter().find(|p| path.starts_with(p) || real.starts_with(p)) {
+        Some(p) => Err(RpcError::invalid_params(format!(
+            "The {what} {} lies in {}, a program folder that sessions keep read-only so the programs there stay trusted (D125)",
+            path.display(),
+            p.display()
+        ))),
+        None => Ok(()),
+    }
+}
+
 pub fn refuse_state_path(path: &Path, state: &Path, what: &str) -> RpcResult<()> {
     if exposes_state(path, state) {
         return Err(RpcError::invalid_params(format!(
@@ -554,6 +678,151 @@ pub fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostProgram {
+    NotFound,
+    Refused(String),
+}
+
+pub fn protected_program_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![home.join(".local/bin"), home.join(".local/share"), home.join("bin")];
+    let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).filter(|d| !dirs.contains(d)).collect();
+    dirs.extend(resolved);
+    dirs
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BinRoots {
+    pub untrusted: Vec<PathBuf>,
+    pub protected: Vec<PathBuf>,
+}
+
+impl BinRoots {
+    pub fn refuses(&self, path: &Path) -> bool {
+        self.untrusted.iter().any(|root| {
+            path.starts_with(root) && !self.protected.iter().any(|p| p.starts_with(root) && p != root && (path.starts_with(p) || p.starts_with(path)))
+        })
+    }
+}
+
+pub fn untrusted_bin_roots(home: Option<&Path>, workspace_roots: &[PathBuf], state: Option<&Path>, extra: &[PathBuf]) -> BinRoots {
+    let mut roots: Vec<PathBuf> =
+        home.into_iter().flat_map(|h| [h.join(".claude"), h.join(".claude.json"), h.join(".config/claude"), h.join(".codex")]).collect();
+    roots.extend(["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"].map(PathBuf::from));
+    roots.extend(workspace_roots.iter().cloned());
+    roots.extend(state.map(Path::to_path_buf));
+    roots.extend(extra.iter().cloned());
+    let resolved: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
+    roots.extend(resolved);
+    BinRoots { untrusted: roots, protected: home.map(protected_program_dirs).unwrap_or_default() }
+}
+
+const MAX_LINK_HOPS: u32 = 40;
+
+pub fn process_tmpdir() -> Vec<PathBuf> {
+    std::env::var_os("TMPDIR").filter(|t| !t.is_empty()).map(PathBuf::from).into_iter().collect()
+}
+
+fn refused_folder(path: &Path) -> String {
+    format!(
+        "{} lies in a folder that agent sessions can write, so it is not run outside the sandbox; to use it anyway set its path explicitly in the configuration (claudePath, codexPath, rexPath, orcaPath)",
+        path.display()
+    )
+}
+
+#[cfg(unix)]
+fn walk_checked(path: &Path, roots: &BinRoots, owners: &[u32]) -> Result<PathBuf, String> {
+    use std::os::unix::fs::MetadataExt;
+    if !path.is_absolute() {
+        return Err(format!("{} is not an absolute path", path.display()));
+    }
+    let push =
+        |stack: &mut Vec<std::ffi::OsString>, p: &Path| stack.extend(p.iter().filter(|c| *c != "/" && *c != ".").map(std::ffi::OsStr::to_os_string).rev());
+    let mut pending = Vec::new();
+    push(&mut pending, path);
+    let mut current = PathBuf::from("/");
+    let mut hops = 0;
+    while let Some(name) = pending.pop() {
+        if name == ".." {
+            current.pop();
+            continue;
+        }
+        let next = current.join(&name);
+        if roots.refuses(&next) {
+            return Err(refused_folder(&next));
+        }
+        let meta = std::fs::symlink_metadata(&next).map_err(|e| format!("{}: {e}", next.display()))?;
+        if !owners.contains(&meta.uid()) {
+            return Err(format!("{} belongs to another user", next.display()));
+        }
+        let folder = std::fs::metadata(&current).map_err(|e| format!("{}: {e}", current.display()))?;
+        if folder.mode() & 0o002 != 0 && folder.mode() & 0o1000 == 0 {
+            return Err(format!("{} can be changed by every user (world writable)", current.display()));
+        }
+        if meta.file_type().is_symlink() {
+            hops += 1;
+            if hops > MAX_LINK_HOPS {
+                return Err(format!("{} has too many links", path.display()));
+            }
+            let target = std::fs::read_link(&next).map_err(|e| format!("{}: {e}", next.display()))?;
+            if target.is_absolute() {
+                current = PathBuf::from("/");
+            }
+            push(&mut pending, &target);
+            continue;
+        }
+        if pending.is_empty() && meta.mode() & 0o002 != 0 {
+            return Err(format!("{} can be changed by every user (world writable)", next.display()));
+        }
+        current = next;
+    }
+    Ok(current)
+}
+
+pub fn trusted_host_binary(path: &Path, roots: &BinRoots) -> Result<PathBuf, String> {
+    if roots.refuses(path) {
+        return Err(refused_folder(path));
+    }
+    #[cfg(unix)]
+    {
+        let last = walk_checked(path, roots, &[nix::unistd::geteuid().as_raw(), 0])?;
+        if is_shim_launcher(path) || is_shim_launcher(&last) {
+            return Err(format!(
+                "{} is a version-manager shim, whose configuration agent sessions can change; set its path explicitly in the configuration (claudePath, codexPath, rexPath, orcaPath) to use it",
+                path.display()
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if roots.refuses(&real) {
+            return Err(refused_folder(path));
+        }
+    }
+    Ok(path.to_path_buf())
+}
+
+pub fn first_trusted(candidates: impl IntoIterator<Item = PathBuf>, roots: &BinRoots) -> Option<PathBuf> {
+    candidates.into_iter().find(|p| is_executable(p) && trusted_host_binary(p, roots).is_ok())
+}
+
+pub fn resolve_host_program(prog: &str, path_var: Option<&str>, roots: &BinRoots) -> Result<PathBuf, HostProgram> {
+    if is_path(prog) {
+        let p = PathBuf::from(prog);
+        return if is_executable(&p) { Ok(p) } else { Err(HostProgram::NotFound) };
+    }
+    let mut refused = None;
+    for dir in std::env::split_paths(path_var.ok_or(HostProgram::NotFound)?).filter(|d| d.is_absolute()) {
+        let Some(candidate) = which_in(&dir.to_string_lossy(), prog) else { continue };
+        match trusted_host_binary(&candidate, roots) {
+            Ok(p) => return Ok(p),
+            Err(e) => refused = refused.or(Some(e)),
+        }
+    }
+    Err(refused.map_or(HostProgram::NotFound, HostProgram::Refused))
+}
+
 /// Resolve a program name against a PATH value (absolute / relative paths are checked as-is). On
 /// Windows a name without an extension also matches `<name>.com/.exe/.bat/.cmd`.
 pub fn resolve_program(prog: &str, path_var: Option<&str>) -> Option<PathBuf> {
@@ -888,8 +1157,8 @@ pub fn sandbox_argv(
     argv: &[String],
     helpers: &crate::sandbox::Helpers,
     env: &BTreeMap<String, String>,
-) -> Vec<String> {
-    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, None).unwrap_or_default().0
+) -> RpcResult<Vec<String>> {
+    sandbox_argv_pinned(plan, cwd, ro, binds, argv, helpers, env, None).map(|(a, _)| a)
 }
 
 #[derive(Debug, Default)]
@@ -1234,7 +1503,39 @@ pub fn seatbelt_spec(
     } else {
         Vec::new()
     };
-    Spec { deny_read: deny, read_only, writable, files, sockets, socket_dirs, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
+    let canonical_writable: Vec<PathBuf> = writable.clone();
+    let protected_canonical: Vec<PathBuf> = helpers.protected.iter().map(|p| canonical(p)).collect();
+    let mut protected = Vec::new();
+    let mut protected_nodes = Vec::new();
+    for (between, p) in protection_layers(&protected_canonical, &canonical_writable) {
+        push(&mut protected, p);
+        for a in between {
+            push(&mut protected_nodes, a);
+        }
+    }
+    for link in helpers.protected.iter().filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())) {
+        let (Some(parent), Some(name)) = (link.parent(), link.file_name()) else { continue };
+        let entry = canonical(parent).join(name);
+        if let Some((between, _)) = protection_layers(std::slice::from_ref(&entry), &canonical_writable).into_iter().next() {
+            push(&mut protected_nodes, entry);
+            for a in between {
+                push(&mut protected_nodes, a);
+            }
+        }
+    }
+    Spec {
+        deny_read: deny,
+        read_only,
+        writable,
+        files,
+        sockets,
+        socket_dirs,
+        protected,
+        protected_nodes,
+        network,
+        mcp_ports,
+        keychain_home: if helpers.keychain { home } else { None },
+    }
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
@@ -1289,8 +1590,11 @@ fn bwrap_argv_pinned(
         a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
     }
     if let Some((dest, writable)) = last {
+        mounts.push((dest.clone(), writable));
         bind_args(&mut a, writable, &dest, pins, &mut used)?;
     }
+    let writable_roots: Vec<PathBuf> = mounts.into_iter().filter(|(_, w)| *w).map(|(d, _)| d).collect();
+    a.extend(protect_program_dirs(&helpers.protected, &writable_roots)?);
     a.extend(["--chdir".into(), cwd.to_string_lossy().into_owned(), "--".into()]);
     if let Some((exe, _)) = bridge {
         a.extend([
@@ -1580,6 +1884,194 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn host_binaries_are_trusted_only_outside_session_writable_folders_and_when_closed() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        let write = |p: &Path, m: u32| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "#!/bin/sh\n").unwrap();
+            mode(p, m);
+        };
+        let home = root.join("home");
+        let untrusted = untrusted_bin_roots(Some(&home), &[], Some(&root.join("state")), &[]);
+        let brew = root.join("opt/homebrew/bin");
+        let good = brew.join("claude");
+        write(&good, 0o755);
+        mode(&brew, 0o775);
+        assert_eq!(trusted_host_binary(&good, &untrusted), Ok(good.clone()), "a group-writable Homebrew-like folder is fine");
+        let planted = home.join(".claude/local/claude");
+        write(&planted, 0o755);
+        assert!(trusted_host_binary(&planted, &untrusted).unwrap_err().contains("claudePath"));
+        let link = brew.join("claude-link");
+        std::os::unix::fs::symlink(&planted, &link).unwrap();
+        assert!(trusted_host_binary(&link, &untrusted).is_err(), "a link into ~/.claude");
+        let real = root.join("share/claude/versions/2.1.0");
+        write(&real, 0o755);
+        let hop = home.join(".claude/hop");
+        std::os::unix::fs::symlink(&real, &hop).unwrap();
+        let via_hop = brew.join("claude-hop");
+        std::os::unix::fs::symlink(&hop, &via_hop).unwrap();
+        assert!(trusted_host_binary(&via_hop, &untrusted).is_err(), "an intermediate hop in a session-writable folder");
+        let installed = brew.join("claude-installed");
+        std::os::unix::fs::symlink("../../../share/claude/versions/2.1.0", &installed).unwrap();
+        assert_eq!(trusted_host_binary(&installed, &untrusted), Ok(installed.clone()), "the link itself is what runs");
+        let sticky = root.join("store");
+        write(&sticky.join("tool"), 0o755);
+        mode(&sticky, 0o1777);
+        assert!(trusted_host_binary(&sticky.join("tool"), &untrusted).is_ok(), "a sticky folder with an owned entry");
+        let open = root.join("open");
+        write(&open.join("tool"), 0o755);
+        mode(&open, 0o777);
+        assert!(trusted_host_binary(&open.join("tool"), &untrusted).unwrap_err().contains("world writable"));
+        let world = brew.join("world");
+        write(&world, 0o777);
+        assert!(trusted_host_binary(&world, &untrusted).unwrap_err().contains("world writable"));
+        let path_var = format!("relative/bin:{}:{}", home.join(".claude/local").display(), brew.display());
+        assert_eq!(resolve_host_program("claude", Some(&path_var), &untrusted), Ok(good), "a planted copy earlier on PATH is skipped");
+        assert!(matches!(resolve_host_program("claude", Some(&home.join(".claude/local").to_string_lossy()), &untrusted), Err(HostProgram::Refused(_))));
+        assert_eq!(resolve_host_program("nothing-here", Some(&path_var), &untrusted), Err(HostProgram::NotFound));
+        assert_eq!(
+            resolve_host_program(&planted.to_string_lossy(), None, &untrusted),
+            Ok(planted.clone()),
+            "an explicitly configured path is the operator's choice"
+        );
+        assert!(untrusted.untrusted.iter().any(|r| r == Path::new("/tmp")), "temp folders count as session-writable");
+    }
+
+    fn fake_home() -> (tempfile::TempDir, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let home = dir.path().canonicalize().unwrap().join("home");
+        let real = home.join(".local/share/claude/versions/2.1.0");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        std::fs::create_dir_all(home.join("proj")).unwrap();
+        std::fs::write(&real, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("../share/claude/versions/2.1.0", home.join(".local/bin/claude")).unwrap();
+        (dir, home)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn program_folders_stay_trusted_when_home_is_a_workspace_root() {
+        let (_dir, home) = fake_home();
+        let roots = untrusted_bin_roots(Some(&home), std::slice::from_ref(&home), None, &[]);
+        let claude = home.join(".local/bin/claude");
+        assert_eq!(trusted_host_binary(&claude, &roots), Ok(claude.clone()), "D125: ~/.local/bin is read-only in every sandbox");
+        std::fs::copy(home.join(".local/share/claude/versions/2.1.0"), home.join("proj/claude")).unwrap();
+        assert!(trusted_host_binary(&home.join("proj/claude"), &roots).is_err(), "the rest of HOME is still session-writable");
+        std::os::unix::fs::symlink(home.join("proj/claude"), home.join(".local/bin/via-proj")).unwrap();
+        assert!(trusted_host_binary(&home.join(".local/bin/via-proj"), &roots).is_err(), "a link out of the program folder is followed and refused");
+        for refused in [home.join(".local/bin"), home.join(".local/bin/sub"), home.join(".local/share/x"), home.join("bin")] {
+            assert!(refuse_protected_path(&refused, Some(&home), "working directory").is_err(), "{}", refused.display());
+        }
+        assert!(refuse_protected_path(&home.join("proj"), Some(&home), "working directory").is_ok());
+        assert!(refuse_protected_path(&home, Some(&home), "working directory").is_ok(), "HOME itself is allowed, its program folders are kept read-only");
+    }
+
+    #[test]
+    fn host_home_is_none_for_root_or_empty() {
+        assert_eq!(host_home_from(Some("/")), None);
+        assert_eq!(host_home_from(Some("")), None);
+        assert_eq!(host_home_from(None), None);
+        assert_eq!(host_home_from(Some("/home/u")), Some(PathBuf::from("/home/u")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn version_manager_shims_are_not_trusted() {
+        let (_dir, home) = fake_home();
+        let roots = untrusted_bin_roots(Some(&home), std::slice::from_ref(&home), None, &[]);
+        let shims = home.join(".local/share/mise/shims");
+        std::fs::create_dir_all(&shims).unwrap();
+        std::os::unix::fs::symlink(home.join(".local/share/claude/versions/2.1.0"), shims.join("claude")).unwrap();
+        assert!(trusted_host_binary(&shims.join("claude"), &roots).unwrap_err().contains("version-manager shim"));
+        std::fs::copy(home.join(".local/share/claude/versions/2.1.0"), home.join(".local/bin/mise")).unwrap();
+        std::os::unix::fs::symlink("mise", home.join(".local/bin/node")).unwrap();
+        assert!(trusted_host_binary(&home.join(".local/bin/node"), &roots).is_err(), "a link to the mise launcher");
+        assert!(is_shim_launcher(Path::new("/opt/asdf")) && is_shim_launcher(Path::new("/x/shims/node")) && !is_shim_launcher(Path::new("/usr/bin/node")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_program_folder_is_refused_under_bwrap_and_denied_under_seatbelt() {
+        let (_dir, home) = fake_home();
+        let dotfiles = home.join("dotfiles/bin");
+        std::fs::create_dir_all(&dotfiles).unwrap();
+        std::fs::remove_dir(home.join("bin")).ok();
+        std::os::unix::fs::symlink(&dotfiles, home.join("bin")).unwrap();
+        let protected = protected_program_dirs(&home);
+        let plan = Plan { bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { protected, ..Default::default() };
+        let argv: Vec<String> = vec!["/usr/bin/env".into()];
+        let e = sandbox_argv(&plan, &home, &[], &[], &argv, &helpers, &BTreeMap::new()).unwrap_err();
+        assert!(e.message.contains("is a link") && e.message.contains("D125"), "{}", e.message);
+        assert!(sandbox_argv(&plan, &home.join("proj"), &[], &[], &argv, &helpers, &BTreeMap::new()).is_ok(), "a project cwd does not contain the link");
+        let mac = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let spec = seatbelt_spec(&mac, &home, &[], &[], &[], &helpers, &BTreeMap::new());
+        assert!(spec.protected_nodes.contains(&home.join("bin")), "the link entry itself is denied: {spec:?}");
+    }
+
+    #[test]
+    fn codex_in_its_own_sandbox_never_runs_in_a_folder_holding_program_folders() {
+        let home = PathBuf::from("/home/u");
+        let plan = Plan { codex_own_sandbox: true, ..Default::default() };
+        let e = refuse_unprotected_codex(&plan, &home, Some(&home)).unwrap_err();
+        assert!(e.message.contains("D125"), "{}", e.message);
+        assert!(refuse_unprotected_codex(&plan, &home.join("proj"), Some(&home)).is_ok());
+        let writable = Plan { codex_own_sandbox: true, writable: vec![home.join(".local")], ..Default::default() };
+        assert!(refuse_unprotected_codex(&writable, &home.join("proj"), Some(&home)).is_err());
+        assert!(refuse_unprotected_codex(&Plan::default(), &home, Some(&home)).is_ok(), "our own sandboxes keep the folders read-only");
+    }
+
+    #[test]
+    fn bwrap_keeps_program_folders_read_only_inside_a_writable_home() {
+        let home = PathBuf::from("/home/u");
+        let layers = protection_layers(&protected_program_dirs(&home), std::slice::from_ref(&home));
+        assert_eq!(layers[0], (vec![home.join(".local")], home.join(".local/bin")));
+        assert_eq!(layers[2], (vec![], home.join("bin")));
+        assert!(
+            protection_layers(&protected_program_dirs(&home), &[home.join("proj")]).is_empty(),
+            "nothing to do when the program folders are outside every writable bind"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_session_in_home_cannot_change_the_program_folders() {
+        let caps = Caps::probe();
+        let Some(bwrap) = caps.bwrap.clone() else { return };
+        let (_dir, home) = fake_home();
+        assert!(!home.join("bin").exists());
+        let plan = Plan { bwrap: Some(bwrap), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { protected: protected_program_dirs(&home), ..Default::default() };
+        let script = "touch proj/ok && (touch .local/bin/planted 2>/dev/null && echo planted-bin); (mv .local .moved 2>/dev/null && echo moved-local); (rm .local/bin/claude 2>/dev/null && echo removed); (touch bin/planted 2>/dev/null && echo planted-home-bin); echo done";
+        let argv: Vec<String> = vec!["/bin/sh".into(), "-c".into(), script.into()];
+        let a = bwrap_argv(&plan, &home, &[], &[], &argv, &helpers);
+        let out = tokio::process::Command::new(&a[0]).args(&a[1..]).output().await.unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(text.trim(), "done", "{text} {}", String::from_utf8_lossy(&out.stderr));
+        assert!(home.join("proj/ok").exists(), "the rest of HOME stays writable");
+        assert!(!home.join(".local/bin/planted").exists() && home.join(".local/bin/claude").exists() && home.join(".local").is_dir());
+        assert!(home.join("bin").is_dir() && !home.join("bin/planted").exists(), "a missing ~/bin is created and kept read-only");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_relative_path_entry_is_never_searched() {
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let name = dir.path().file_name().unwrap().to_string_lossy().into_owned();
+        let tool = dir.path().join("relative-tool");
+        std::fs::write(&tool, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&tool, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755)).unwrap();
+        assert_eq!(resolve_host_program("relative-tool", Some(&name), &BinRoots::default()), Err(HostProgram::NotFound));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_private_chain_refuses_a_swapped_in_link_and_writes_only_new_files() {
         let state = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
@@ -1705,7 +2197,7 @@ mod tests {
         let d = data.to_string_lossy().into_owned();
         let p = plan(&caps, &cfg, Some(&o(vec![&d])), &[], true, |_| Ok(1)).unwrap();
         assert_eq!(p.readable, vec![data.clone()]);
-        let argv = sandbox_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new());
+        let argv = sandbox_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()], &Default::default(), &BTreeMap::new()).unwrap();
         assert!(argv.windows(3).any(|w| w == ["--ro-bind", d.as_str(), d.as_str()]), "{argv:?}");
         for bad in ["relative", "/", "/nonexistent/hive5"] {
             assert!(plan(&caps, &cfg, Some(&o(vec![bad])), &[], true, |_| Ok(1)).is_err(), "{bad}");
@@ -2471,12 +2963,12 @@ mod tests {
         assert_eq!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &helpers, &env).mcp_ports, vec![8787, 3000]);
         assert!(seatbelt_spec(&mcp, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env).mcp_ports.is_empty(), "no proxy: nothing");
 
-        let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env);
+        let a = sandbox_argv(&plan, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env).unwrap();
         assert_eq!(a[..2], ["/usr/bin/sandbox-exec".to_string(), "-p".to_string()]);
         assert!(a.contains(&format!("-DWRITE_0={}", h.join("Library/Application Support/hive5-core/sessions/s_1").display())));
         assert_eq!(a[a.len() - 2..], ["--".to_string(), "/usr/bin/env".to_string()]);
         let none = Plan::default();
-        assert_eq!(sandbox_argv(&none, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env), vec!["/usr/bin/env".to_string()]);
+        assert_eq!(sandbox_argv(&none, &repo, &[], &binds, &["/usr/bin/env".into()], &helpers, &env).unwrap(), vec!["/usr/bin/env".to_string()]);
     }
 
     #[cfg(unix)]

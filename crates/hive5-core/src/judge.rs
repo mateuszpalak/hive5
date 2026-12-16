@@ -16,6 +16,8 @@ use crate::isolation;
 use crate::rpc::framing::{FrameError, LineReader};
 use crate::util::{tail_utf8, truncate_chars, uuid};
 
+const JUDGE_SETTINGS: &str = r#"{"disableAllHooks":true}"#;
+
 pub const MAX_SYSTEM_CHARS: usize = 32_000;
 pub const MAX_PROMPT_CHARS: usize = 200_000;
 pub const MAX_OUTPUT_CHARS: usize = 100_000;
@@ -174,8 +176,10 @@ pub async fn run(d: &Arc<Daemon>, p: JudgeParams) -> RpcResult<JudgeResult> {
     }
     let _slot = Slot::take().ok_or_else(|| RpcError::limit(ErrorReason::MaxSessions, "Too many judge jobs at once on this device"))?;
     let program = d.cfg.claude_program();
-    let resolved = isolation::resolve_program(&program, d.daemon_env.get("PATH").map(String::as_str))
-        .ok_or_else(|| RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it"))?;
+    let resolved = d.host_program(&program).map_err(|e| match e {
+        isolation::HostProgram::NotFound => RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it"),
+        isolation::HostProgram::Refused(m) => RpcError::spawn_failed(ErrorReason::SpawnError, m),
+    })?;
     let dir = d.paths.state.join("judge").join(uuid());
     crate::store::ensure_private_dir(&dir).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the judge folder: {e}")))?;
     let out = turn(d, &resolved, &dir, &p, timeout).await;
@@ -207,7 +211,9 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
         "--mcp-config".into(),
         mcp.to_string_lossy().into_owned(),
         "--setting-sources".into(),
-        "user".into(),
+        "project".into(),
+        "--settings".into(),
+        JUDGE_SETTINGS.into(),
         "--system-prompt-file".into(),
         system.to_string_lossy().into_owned(),
     ];
