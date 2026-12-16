@@ -313,7 +313,10 @@ Lifecycle changes are also reported through `session.status` (with unchanged `st
   and the replay are sent to the connection, still without the lock while the subscription keeps
   buffering, and only then, under the lock, the buffered events (all after `H`) are sent and the
   subscription switches to live. No event is lost or repeated, and the lock is held only for the
-  buffered events, never for the disk read or the replay itself. A connection's buffer is capped like its outbound queue;
+  buffered events, never for the disk read or the replay itself. An `events.unsubscribe` (or a closed
+  connection) during the replay cancels it: sending stops at the next event (at most one event
+  already in flight may still follow the unsubscribe answer) and no `events.overflow` is sent for
+  a subscription that is gone. A connection's buffer is capped like its outbound queue;
   past the cap the subscription ends with `events.overflow {lastSeq}` after the replay. The
   response (`headSeq` = `H`, `replayed`) still comes before any event. An internal subscriber (the
   runner) gets the replay one segment at a time instead of after the whole range is collected

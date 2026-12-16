@@ -31,6 +31,21 @@ struct Pending {
     events: std::collections::VecDeque<Arc<CoreEvent>>,
     bytes: usize,
     overflowed: bool,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Sub {
+    fn cancel(&self) {
+        if let Some(p) = &self.pending {
+            p.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
+
+enum Sent {
+    All,
+    Full,
+    Cancelled,
 }
 
 enum ReplayStart {
@@ -108,7 +123,13 @@ fn read_disk(paths: &[PathBuf], from: u64, head: u64, filter: &EventFilter, labe
 }
 
 fn end_overflowed(g: &mut Inner, conn: &ConnHandle, subscription_id: &str, last: u64) {
-    g.subs.remove(subscription_id);
+    if g.subs.remove(subscription_id).is_none() || conn.is_closed() {
+        return;
+    }
+    notify_overflow(conn, subscription_id, last);
+}
+
+fn notify_overflow(conn: &ConnHandle, subscription_id: &str, last: u64) {
     tracing::warn!(conn = %conn.id, subscription = %subscription_id, "subscription overflow during replay");
     conn.notify("events.overflow", json!({"subscriptionId": subscription_id, "lastSeq": last}));
 }
@@ -116,7 +137,7 @@ fn end_overflowed(g: &mut Inner, conn: &ConnHandle, subscription_id: &str, last:
 enum ConnStart<'a> {
     Gone,
     Locked { replay: Vec<Arc<CoreEvent>>, head: u64, guard: std::sync::MutexGuard<'a, Inner> },
-    Replaying { replay: Vec<Arc<CoreEvent>>, head: u64 },
+    Replaying { replay: Vec<Arc<CoreEvent>>, head: u64, cancel: Arc<std::sync::atomic::AtomicBool> },
 }
 
 struct Syncer {
@@ -315,7 +336,9 @@ impl Bus {
             }
             ReplayStart::Disk { head, paths, labels } => (head, paths, labels),
         };
-        let sub = Sub { filter: filter.clone(), target: Target::Conn(conn.clone()), last_sent: head, pending: Some(Pending::default()) };
+        let pending = Pending::default();
+        let cancel = pending.cancel.clone();
+        let sub = Sub { filter: filter.clone(), target: Target::Conn(conn.clone()), last_sent: head, pending: Some(pending) };
         g.subs.insert(subscription_id.to_string(), sub);
         drop(g);
         let mut replay = Vec::new();
@@ -333,18 +356,28 @@ impl Bus {
             g.subs.remove(subscription_id);
             return Ok(ConnStart::Gone);
         }
-        Ok(ConnStart::Replaying { replay, head })
+        Ok(ConnStart::Replaying { replay, head, cancel })
     }
 
-    fn send_events<'e>(&self, conn: &ConnHandle, subscription_id: &str, events: impl IntoIterator<Item = &'e Arc<CoreEvent>>, last: &mut u64) -> bool {
+    fn send_events<'e>(
+        &self,
+        conn: &ConnHandle,
+        subscription_id: &str,
+        events: impl IntoIterator<Item = &'e Arc<CoreEvent>>,
+        last: &mut u64,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Sent {
         for e in events {
+            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::SeqCst)) {
+                return Sent::Cancelled;
+            }
             let line = ConnHandle::notification_line("event", json!({"subscriptionId": subscription_id, "event": &**e}));
             if !conn.send_capped(line, self.cap) {
-                return false;
+                return Sent::Full;
             }
             *last = e.seq;
         }
-        true
+        Sent::All
     }
 
     pub fn subscribe_conn(&self, conn: &Arc<ConnHandle>, request_id: &Value, filter: EventFilter) -> RpcResult<SubscribeOutcome> {
@@ -354,26 +387,30 @@ impl Bus {
         let (replay, head, mut g) = match self.conn_replay(conn, &subscription_id, from_seq, &filter)? {
             ConnStart::Gone => return Ok(SubscribeOutcome { subscription_id, head_seq: 0, replayed: 0 }),
             ConnStart::Locked { replay, head, guard } => (replay, head, guard),
-            ConnStart::Replaying { replay, head } => {
+            ConnStart::Replaying { replay, head, cancel } => {
                 let outcome = SubscribeOutcome { subscription_id: subscription_id.clone(), head_seq: head, replayed: replay.len() };
                 conn.respond(request_id, json!({"subscriptionId": subscription_id, "headSeq": head, "replayed": replay.len()}));
                 let mut last = from_seq.unwrap_or(head);
                 let sent = {
                     #[cfg(test)]
                     let _phase = ProbePhase::enter(&self.probe.sending);
-                    self.send_events(conn, &subscription_id, &replay, &mut last)
+                    self.send_events(conn, &subscription_id, &replay, &mut last, Some(&cancel))
                 };
                 let mut g = self.lock();
-                if !sent {
-                    end_overflowed(&mut g, conn, &subscription_id, last);
-                    return Ok(outcome);
+                match sent {
+                    Sent::All => {}
+                    Sent::Cancelled => return Ok(outcome),
+                    Sent::Full => {
+                        end_overflowed(&mut g, conn, &subscription_id, last);
+                        return Ok(outcome);
+                    }
                 }
                 if !g.subs.contains_key(&subscription_id) || conn.is_closed() {
                     g.subs.remove(&subscription_id);
                     return Ok(outcome);
                 }
                 let pending = g.subs.get_mut(&subscription_id).and_then(|s| s.pending.take()).unwrap_or_default();
-                if pending.overflowed || !self.send_events(conn, &subscription_id, &pending.events, &mut last) {
+                if pending.overflowed || !matches!(self.send_events(conn, &subscription_id, &pending.events, &mut last, None), Sent::All) {
                     end_overflowed(&mut g, conn, &subscription_id, last);
                     return Ok(outcome);
                 }
@@ -387,8 +424,8 @@ impl Bus {
         let outcome = SubscribeOutcome { subscription_id: subscription_id.clone(), head_seq: head, replayed: replay.len() };
         conn.respond(request_id, json!({"subscriptionId": subscription_id, "headSeq": head, "replayed": replay.len()}));
         let mut last = from_seq.unwrap_or(head);
-        if !self.send_events(conn, &subscription_id, &replay, &mut last) {
-            end_overflowed(&mut g, conn, &subscription_id, last);
+        if !matches!(self.send_events(conn, &subscription_id, &replay, &mut last, None), Sent::All) {
+            notify_overflow(conn, &subscription_id, last);
             return Ok(outcome);
         }
         let sub = Sub { filter, target: Target::Conn(conn.clone()), last_sent: last.max(head), pending: None };
@@ -453,13 +490,21 @@ impl Bus {
             (Some(sub), Some(c)) => matches!(&sub.target, Target::Conn(conn) if conn.id == c),
         };
         if owned {
-            g.subs.remove(id);
+            if let Some(sub) = g.subs.remove(id) {
+                sub.cancel();
+            }
         }
         owned
     }
 
     pub fn drop_conn(&self, conn_id: &str) {
-        self.lock().subs.retain(|_, s| !matches!(&s.target, Target::Conn(c) if c.id == conn_id));
+        self.lock().subs.retain(|_, s| {
+            let keep = !matches!(&s.target, Target::Conn(c) if c.id == conn_id);
+            if !keep {
+                s.cancel();
+            }
+            keep
+        });
     }
 
     pub fn sync(&self) {
@@ -675,6 +720,42 @@ mod tests {
         let notice = lines.iter().find(|l| l["method"] == "events.overflow").expect("an overflow notice");
         assert_eq!(notice["params"]["lastSeq"], first);
         assert!(b.lock().subs.is_empty(), "the overflowed subscription is not live");
+    }
+
+    #[test]
+    fn an_unsubscribe_during_a_disk_replay_stops_it_without_an_overflow_notice() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = spilled_bus(dir.path(), OUTBOUND_CAP);
+        let (conn, mut rx) = ConnHandle::new("c1".into(), None);
+        let lines = std::thread::scope(|scope| {
+            let sub = scope.spawn(|| b.subscribe_conn(&conn, &json!(5), EventFilter { from_seq: Some(0), ..Default::default() }).unwrap());
+            let mut lines = Vec::new();
+            loop {
+                match rx.try_recv() {
+                    Ok(Outbound::Line(l)) => {
+                        let v: Value = serde_json::from_str(&l).unwrap();
+                        let answer = v["id"] == 5;
+                        let id = v["result"]["subscriptionId"].as_str().map(str::to_string);
+                        lines.push(v);
+                        if answer {
+                            assert!(b.unsubscribe(&id.unwrap(), Some("c1")), "the replaying subscription can be cancelled");
+                            break;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => std::thread::yield_now(),
+                }
+            }
+            sub.join().unwrap();
+            lines.extend(drain(&mut rx));
+            lines
+        });
+        assert!(!lines.iter().any(|l| l["method"] == "events.overflow"), "a cancelled subscription gets no overflow notice");
+        let events = lines.iter().filter(|l| l["method"] == "event").count();
+        assert!(events < 20_000, "the replay stopped early: {events} events sent");
+        assert!(b.lock().subs.is_empty());
+        b.publish(None, "agent.event", json!({}));
+        assert!(drain(&mut rx).is_empty(), "nothing after the unsubscribe");
     }
 
     #[test]
