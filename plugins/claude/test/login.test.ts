@@ -115,19 +115,16 @@ describe('claude provider login flow (fake CLI)', () => {
 });
 
 describe('login start failures', () => {
-  it('turns a spawn failure into a start_failed login error', async () => {
+  it('reports a Claude CLI that cannot be started as start_failed without the server path', async () => {
     const root = await mkdtemp(join(tmpdir(), 'hive-claude-spawn-'));
-    const launcher = {
-      ...pipeLauncher(),
-      spawn: () => {
-        throw new Error('spawn EACCES');
-      },
-    };
-    const manager = new ClaudeLoginManager({ bin: () => FAKE, launcher, log, promptTimeoutMs: 5000, exitTimeoutMs: 5000 });
+    const missing = join(root, 'no-such-dir', 'claude');
+    const manager = new ClaudeLoginManager({ bin: () => missing, launcher: pipeLauncher(), log, promptTimeoutMs: 5000, exitTimeoutMs: 5000 });
     try {
       const err: unknown = await manager.start('u', join(root, 'claude')).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(LoginError);
-      expect(err).toMatchObject({ code: 'start_failed', message: 'Could not start the Claude login: spawn EACCES' });
+      expect(err).toMatchObject({ code: 'start_failed' });
+      expect(err instanceof Error && err.message).toMatch(/^Could not start the Claude login: .*ENOENT/);
+      expect(err instanceof Error && err.message).not.toContain(root);
     } finally {
       await manager.dispose();
       await rm(root, { recursive: true, force: true });

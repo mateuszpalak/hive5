@@ -140,6 +140,16 @@ describe('Codex provider with a fake app-server', () => {
     expect(err).toBeInstanceOf(ProviderError);
     expect(err).toMatchObject({ code: 'start_failed' });
     expect(err instanceof Error && err.message).toMatch(/^Could not start the Codex login: /);
+    expect(err instanceof Error && err.message).not.toContain(dir);
+  });
+
+  it('does not show the server data path when the login folder cannot be created', async () => {
+    const blocker = join(dir, 'blocker');
+    writeFileSync(blocker, '');
+    const err: unknown = await provider()
+      .login.start({ ...ctx, configDir: join(blocker, 'home') })
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'start_failed', message: 'Could not prepare the Codex login folder on the server.' });
   });
 
   it('signs in with a device code and waits for the confirmation', async () => {
