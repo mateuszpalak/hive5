@@ -31,6 +31,7 @@ const TICK: Duration = Duration::from_secs(2);
 const PROBE_EVERY: Duration = Duration::from_secs(30);
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
+const MAX_REPLY_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const HC_GENERATION: u64 = 1;
 
 pub fn hc_space_id() -> String {
@@ -300,7 +301,7 @@ pub(crate) fn error_text(method: &str, e: &Value) -> String {
 
 #[cfg(unix)]
 async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value) -> Result<Value, String> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncWriteExt, BufReader};
     let stream = tokio::net::UnixStream::connect(socket).await.map_err(|e| format!("herdr unavailable ({}): {e}", socket.display()))?;
     let (r, mut w) = stream.into_split();
     let n = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -315,15 +316,15 @@ async fn call_socket(socket: &Path, flavor: Flavor, method: &str, params: Value)
     line.push('\n');
     w.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
     w.flush().await.map_err(|e| e.to_string())?;
-    let mut lines = BufReader::new(r).lines();
+    let mut lines = crate::rpc::framing::LineReader::new(BufReader::new(r), MAX_REPLY_BYTES);
     loop {
-        let Some(l) = lines.next_line().await.map_err(|e| e.to_string())? else {
-            return Err(format!("herdr closed the connection ({method})"));
+        let l = match lines.next_line().await {
+            Ok(Some(l)) => l,
+            Ok(None) => return Err(format!("herdr closed the connection ({method})")),
+            Err(crate::rpc::framing::FrameError::TooLong(_)) => return Err("herdr reply too large".into()),
+            Err(crate::rpc::framing::FrameError::Io(e)) => return Err(e.to_string()),
         };
-        if l.len() > 8 * 1024 * 1024 {
-            return Err("herdr reply too large".into());
-        }
-        let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
+        let Ok(v) = serde_json::from_slice::<Value>(&l) else { continue };
         if v.get("id") != Some(&id) {
             continue;
         }

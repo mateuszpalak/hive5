@@ -191,7 +191,7 @@ pub fn start_if_enabled(d: &Arc<Daemon>) {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigureParams {
     pub server: String,
@@ -203,6 +203,21 @@ pub struct ConfigureParams {
     pub max_concurrent_runs: Option<u32>,
     pub device_id: Option<String>,
     pub name: Option<String>,
+}
+
+impl std::fmt::Debug for ConfigureParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigureParams")
+            .field("server", &self.server)
+            .field("device_token", &"<redacted>")
+            .field("projects", &self.projects)
+            .field("repos", &self.repos)
+            .field("enable", &self.enable)
+            .field("max_concurrent_runs", &self.max_concurrent_runs)
+            .field("device_id", &self.device_id)
+            .field("name", &self.name)
+            .finish()
+    }
 }
 
 fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<()> {

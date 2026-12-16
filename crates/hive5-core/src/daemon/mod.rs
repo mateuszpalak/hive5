@@ -78,7 +78,7 @@ impl Daemon {
             store::set_mode(&paths.state, 0o711)?;
             for d in [paths.homes(), paths.session_runs()] {
                 std::fs::create_dir_all(&d)?;
-                let _ = nix::unistd::chown(&d, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
+                nix::unistd::chown(&d, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0))).map_err(std::io::Error::from)?;
                 store::set_mode(&d, 0o711)?;
             }
         }

@@ -865,7 +865,9 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
         let kind = SFlag::from_bits_truncate(est.st_mode & SFlag::S_IFMT.bits());
         if kind == SFlag::S_IFLNK {
             if est.st_uid != uid || est.st_gid != gid {
-                let _ = fchownat(Some(fd), name.as_c_str(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)), AtFlags::AT_SYMLINK_NOFOLLOW);
+                if let Err(e) = fchownat(Some(fd), name.as_c_str(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)), AtFlags::AT_SYMLINK_NOFOLLOW) {
+                    tracing::warn!(name = ?name, error = %e, "isolation: cannot hand over a symlink");
+                }
             }
         } else if kind == SFlag::S_IFDIR {
             let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
@@ -883,10 +885,14 @@ fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: u
             let user_bits = fst.st_mode as u32 & 0o700;
             let want = user_bits | (user_bits >> 3);
             if fst.st_uid != uid || fst.st_gid != gid {
-                let _ = fchown(file.as_raw_fd(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)));
+                if let Err(e) = fchown(file.as_raw_fd(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid))) {
+                    tracing::warn!(name = ?name, error = %e, "isolation: cannot change the owner of a file");
+                }
             }
             if (fst.st_mode as u32 & 0o7777) != want {
-                let _ = fchmod(file.as_raw_fd(), Mode::from_bits_truncate(want as _));
+                if let Err(e) = fchmod(file.as_raw_fd(), Mode::from_bits_truncate(want as _)) {
+                    tracing::warn!(name = ?name, error = %e, "isolation: cannot change the mode of a file");
+                }
             }
         }
     }

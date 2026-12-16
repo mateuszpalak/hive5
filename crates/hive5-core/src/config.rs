@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use anyhow::Context;
 use serde::{Deserialize, Serialize};
 
 use crate::types::SandboxMode;
@@ -96,9 +97,9 @@ impl Default for Config {
 impl Config {
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| anyhow::anyhow!("invalid config file {}: {e}", path.display())),
+            Ok(bytes) => serde_json::from_slice(&bytes).with_context(|| format!("invalid config file {}", path.display())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(anyhow::Error::new(e).context(format!("cannot read config file {}", path.display()))),
         }
     }
 

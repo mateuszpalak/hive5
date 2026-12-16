@@ -8,11 +8,34 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, Mutex};
 
 use super::{Method, CLIENT_NAME, CONNECTION_LOST, MAX_LINE, PROTOCOL};
 use crate::error::{CommandError, CommandResult};
+
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<bool> {
+    buf.clear();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            return Ok(!buf.is_empty());
+        }
+        let (chunk, done) = match available.iter().position(|b| *b == b'\n') {
+            Some(pos) => (&available[..=pos], true),
+            None => (available, false),
+        };
+        let n = chunk.len();
+        if buf.len() + n > max {
+            return Ok(false);
+        }
+        buf.extend_from_slice(chunk);
+        reader.consume(n);
+        if done {
+            return Ok(true);
+        }
+    }
+}
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<CommandResult<Value>>>>>;
 
@@ -101,15 +124,13 @@ pub(super) async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, Stri
         let app = app.clone();
         async move {
             let mut lines = BufReader::with_capacity(64 * 1024, reader);
-            let mut buf = String::new();
+            let mut buf = Vec::new();
             loop {
-                buf.clear();
-                match lines.read_line(&mut buf).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) if n > MAX_LINE => break,
-                    Ok(_) => {}
+                match read_bounded_line(&mut lines, &mut buf, MAX_LINE).await {
+                    Ok(true) => {}
+                    Ok(false) | Err(_) => break,
                 }
-                let Ok(msg) = serde_json::from_str::<Value>(buf.trim_end()) else { continue };
+                let Ok(msg) = serde_json::from_slice::<Value>(buf.trim_ascii_end()) else { continue };
                 match msg.get("id").and_then(Value::as_u64) {
                     Some(id) if msg.get("method").is_none() => {
                         let waiting = pending.lock().await.remove(&id);

@@ -7,12 +7,13 @@ use std::time::{Duration, Instant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
+use crate::rpc::framing::{FrameError, LineReader};
 use crate::util::{tail_utf8, truncate_chars, uuid};
 
 pub const MAX_SYSTEM_CHARS: usize = 32_000;
@@ -241,20 +242,21 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
         stdin.write_all(&line).await.map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot send the prompt: {e}")))?;
         stdin.flush().await.map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot send the prompt: {e}")))?;
         let mut answer = Answer::default();
-        let mut reader = BufReader::new(stdout);
+        let mut reader = LineReader::new(BufReader::new(stdout), MAX_STDOUT_BYTES);
         let mut read = 0usize;
-        let mut buf = String::new();
         loop {
-            buf.clear();
-            let n = reader.read_line(&mut buf).await.map_err(|e| RpcError::internal(format!("Reading the answer failed: {e}")))?;
-            if n == 0 {
-                break;
-            }
-            read += n;
+            let bytes = match reader.next_line().await {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => break,
+                Err(FrameError::TooLong(_)) => return Err(RpcError::internal("The answer is too long")),
+                Err(FrameError::Io(e)) => return Err(RpcError::internal(format!("Reading the answer failed: {e}"))),
+            };
+            read = read.saturating_add(bytes.len() + 1);
             if read > MAX_STDOUT_BYTES {
                 return Err(RpcError::internal("The answer is too long"));
             }
-            answer.line(buf.trim_end());
+            let text = String::from_utf8(bytes).map_err(|e| RpcError::internal(format!("Reading the answer failed: {e}")))?;
+            answer.line(text.trim_end());
             if answer.finished {
                 break;
             }
