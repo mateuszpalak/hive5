@@ -24,6 +24,8 @@ impl Daemon {
         let unavailable = |m: String| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot start the egress proxy: {m}"));
         let allow = crate::egress::Allowlist::parse(&allow).map_err(unavailable)?;
         #[cfg(unix)]
+        self.ready_exchange_dir(s).map_err(|e| unavailable(e.to_string()))?;
+        #[cfg(unix)]
         let socket = Some(crate::permission::session_socket_path(self, s, "egress.sock", "egress.sock"));
         #[cfg(not(unix))]
         let socket: Option<PathBuf> = None;

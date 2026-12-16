@@ -79,7 +79,7 @@ impl Daemon {
         let cfg = opts.config;
         #[cfg(unix)]
         if nix::unistd::geteuid().is_root() && cfg.isolation.run_as.enabled {
-            store::set_mode(&paths.state, 0o711)?;
+            std::fs::set_permissions(&paths.state, std::os::unix::fs::PermissionsExt::from_mode(0o711))?;
             for d in [paths.homes(), paths.session_runs()] {
                 std::fs::create_dir_all(&d)?;
                 nix::unistd::chown(&d, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0))).map_err(std::io::Error::from)?;
@@ -273,11 +273,23 @@ impl Daemon {
     }
 
     pub fn exchange_dir(&self, s: &Session) -> PathBuf {
-        if s.lock().private.plan.uid.is_some() {
-            self.paths.session_run_dir(&s.id)
-        } else {
-            s.dir.clone()
+        self.paths.session_run_dir(&s.id)
+    }
+
+    pub fn ready_exchange_dir(&self, s: &Session) -> std::io::Result<PathBuf> {
+        let uid = s.lock().private.plan.uid;
+        #[cfg(unix)]
+        if let Some(uid) = uid {
+            return self.prepare_exchange_dir(&s.id, uid);
         }
+        #[cfg(unix)]
+        isolation::open_private_chain(&self.paths.state, &[("srun", 0o711), (s.id.as_str(), 0o750)], None)?;
+        #[cfg(not(unix))]
+        {
+            let _ = uid;
+            std::fs::create_dir_all(self.exchange_dir(s))?;
+        }
+        Ok(self.exchange_dir(s))
     }
 
     pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {

@@ -49,7 +49,7 @@ async fn proxy_mode_sets_the_proxy_variables_and_reports_refusals() {
     let addr = https.strip_prefix("http://127.0.0.1:").map_or_else(|| panic!("HTTPS_PROXY = {https}"), |p| format!("127.0.0.1:{p}"));
     assert_eq!(ask(&mut c, &sid, "env:ALL_PROXY").await, format!("socks5h://{addr}"));
     assert_eq!(ask(&mut c, &sid, "env:NO_PROXY").await, "localhost,127.0.0.1,::1");
-    assert!(std::fs::read_dir(d.state.join("sessions").join(&sid)).unwrap().flatten().any(|e| e.file_name() == "egress.sock"));
+    assert!(std::fs::read_dir(d.state.join("srun").join(&sid)).unwrap().flatten().any(|e| e.file_name() == "egress.sock"));
 
     let r = roundtrip(&addr, b"CONNECT exfil.example:443 HTTP/1.1\r\nHost: exfil.example:443\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{r}");
@@ -86,7 +86,7 @@ async fn default_and_direct_sessions_get_no_proxy() {
         let r =
             c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "isolation": isolation, "agent": {"permissionMode": "full"}})).await.unwrap();
         let sid = r["session"]["id"].as_str().unwrap().to_string();
-        assert!(!std::fs::read_dir(d.state.join("sessions").join(&sid)).unwrap().flatten().any(|e| e.file_name() == "egress.sock"));
+        assert!(!std::fs::read_dir(d.state.join("srun").join(&sid)).unwrap().flatten().any(|e| e.file_name() == "egress.sock"));
         let all = ask(&mut c, &sid, "env:ALL_PROXY").await;
         assert!(!all.starts_with("socks5h://127.0.0.1:"), "{isolation}: ALL_PROXY = {all}");
     }

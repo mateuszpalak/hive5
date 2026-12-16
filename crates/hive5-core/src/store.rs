@@ -54,29 +54,44 @@ pub fn is_trusted_private_file(path: &Path) -> bool {
 
 pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)]
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    {
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?;
+        file.set_permissions(fs::Permissions::from_mode(mode))?;
+    }
     #[cfg(not(unix))]
     let _ = (path, mode);
     Ok(())
 }
 
+static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn temp_sibling(path: &Path) -> std::path::PathBuf {
+    let n = TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    path.with_file_name(format!("{name}.{}.{n}.tmp", std::process::id()))
+}
+
 pub fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
-    let tmp = path.with_extension(format!("{}tmp", path.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default()));
-    {
-        let mut opts = OpenOptions::new();
-        opts.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        opts.mode(mode);
-        let mut f = opts.open(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
+    let tmp = temp_sibling(path);
+    let written = write_new_file(&tmp, bytes, mode).and_then(|()| fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
     }
+    written
+}
+
+fn write_new_file(tmp: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))?;
+    opts.mode(mode).custom_flags(libc::O_NOFOLLOW);
+    let mut f = opts.open(tmp)?;
+    #[cfg(unix)]
+    f.set_permissions(fs::Permissions::from_mode(mode))?;
     #[cfg(not(unix))]
     let _ = mode;
-    fs::rename(&tmp, path)?;
-    Ok(())
+    f.write_all(bytes)?;
+    f.sync_all()
 }
 
 pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T, mode: u32) -> io::Result<()> {
@@ -97,7 +112,7 @@ pub fn open_append(path: &Path, mode: u32) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.append(true).create(true);
     #[cfg(unix)]
-    opts.mode(mode);
+    opts.mode(mode).custom_flags(libc::O_NOFOLLOW);
     #[cfg(not(unix))]
     let _ = mode;
     opts.open(path)
@@ -124,6 +139,33 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[cfg(unix)]
+    #[test]
+    fn writes_never_follow_a_planted_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim");
+        fs::write(&victim, "keep").unwrap();
+        fs::set_permissions(&victim, fs::Permissions::from_mode(0o644)).unwrap();
+        let log = dir.path().join("claude.ndjson");
+        std::os::unix::fs::symlink(&victim, &log).unwrap();
+        assert!(open_append(&log, 0o600).is_err(), "an append log that is a link is refused");
+        let target = dir.path().join("session.json");
+        std::os::unix::fs::symlink(&victim, &target).unwrap();
+        write_atomic(&target, b"new", 0o600).unwrap();
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep", "a planted link is replaced, not written through");
+        let planted = temp_sibling(&target);
+        std::os::unix::fs::symlink(&victim, &planted).unwrap();
+        assert!(write_new_file(&planted, b"newer", 0o600).is_err(), "a temp name that is a link is never opened");
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
+        assert!(fs::symlink_metadata(&target).unwrap().file_type().is_file());
+        let hooks = dir.path().join("hooks");
+        std::os::unix::fs::symlink(&victim, &hooks).unwrap();
+        assert!(set_mode(&hooks, 0o700).is_err(), "a mode change on a link is refused");
+        assert_eq!(fs::metadata(&victim).unwrap().permissions().mode() & 0o777, 0o644);
+        set_mode(dir.path(), 0o700).unwrap();
+    }
+
     #[test]
     fn atomic_json_roundtrip_and_mode() {
         let dir = tempfile::tempdir().unwrap();
@@ -134,7 +176,7 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
         assert!(read_json::<serde_json::Value>(&dir.path().join("missing.json")).unwrap().is_none());
-        assert!(!dir.path().join("a.json.tmp").exists());
+        assert!(fs::read_dir(dir.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")));
     }
 
     #[test]

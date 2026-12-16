@@ -236,7 +236,10 @@ impl Actor<Claude> {
         isolation::require_dropped_uid(&self.d.caps, &plan, crate::types::SessionKind::Agent)?;
         let program = self.d.cfg.claude_program();
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(Claude::not_found)?;
-        let dir = self.d.exchange_dir(&self.s);
+        let dir = self
+            .d
+            .ready_exchange_dir(&self.s)
+            .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session exchange directory: {e}")))?;
         let mcp_path = self.write_mcp_config(&spec, &plan, &dir)?;
         let mut args = base_args(model, &spec, &plan, &dir)?;
         self.drv.resumed = false;
@@ -262,10 +265,10 @@ impl Actor<Claude> {
 
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(args);
-        let binds = self.binds(&spec, &plan, &env, &dir);
+        let binds = exchange_binds(&self.drv.permission_socket, &dir).into_iter().chain(config_binds(&spec, &env)).collect();
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
         helpers.keychain = true;
-        Ok(Launch { argv, binds, helpers, plan, env, cwd, dir })
+        Ok(Launch { argv, read_only: vec![dir.clone()], binds, helpers, plan, env, cwd, dir })
     }
 
     fn write_mcp_config(&self, spec: &AgentSessionSpec, plan: &Plan, dir: &Path) -> RpcResult<PathBuf> {
@@ -299,26 +302,17 @@ impl Actor<Claude> {
         args.extend(["--settings".into(), files.settings.to_string_lossy().into_owned()]);
         Ok(())
     }
+}
 
-    fn binds(&self, spec: &AgentSessionSpec, plan: &Plan, env: &std::collections::BTreeMap<String, String>, dir: &Path) -> Vec<PathBuf> {
-        let socket = &self.drv.permission_socket;
-        let mut binds = vec![dir.to_path_buf()];
-        if let Some(sock_dir) = socket.parent().filter(|p| !dir.starts_with(p) && *p != dir) {
-            if plan.seatbelt.is_some() {
-                binds.push(socket.clone());
-            } else {
-                binds.push(sock_dir.to_path_buf());
-            }
-        }
-        if let Some(c) = &spec.claude_config_dir {
-            binds.push(PathBuf::from(c));
-        } else if let Some(home) = env.get("HOME") {
-            for p in [".claude", ".claude.json", ".config/claude"] {
-                binds.push(PathBuf::from(home).join(p));
-            }
-        }
-        binds
+fn exchange_binds(socket: &Path, dir: &Path) -> Vec<PathBuf> {
+    vec![dir.join("hooks"), socket.to_path_buf()]
+}
+
+fn config_binds(spec: &AgentSessionSpec, env: &std::collections::BTreeMap<String, String>) -> Vec<PathBuf> {
+    if let Some(c) = &spec.claude_config_dir {
+        return vec![PathBuf::from(c)];
     }
+    env.get("HOME").map(|home| [".claude", ".claude.json", ".config/claude"].map(|p| PathBuf::from(home).join(p)).to_vec()).unwrap_or_default()
 }
 
 fn base_args(model: Option<String>, spec: &AgentSessionSpec, plan: &Plan, dir: &Path) -> RpcResult<Vec<String>> {
@@ -374,7 +368,17 @@ fn prepare_hooks_dir(dir: &Path, uid: Option<u32>) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::resume_missing;
+    use super::{exchange_binds, resume_missing};
+    use std::path::Path;
+
+    #[test]
+    fn only_the_own_socket_and_hooks_folder_are_writable() {
+        let shared = Path::new("/run/user/1000/hive5-core/p");
+        let dir = Path::new("/state/srun/s_1");
+        let binds = exchange_binds(&shared.join("abc.sock"), dir);
+        assert_eq!(binds, vec![dir.join("hooks"), shared.join("abc.sock")]);
+        assert!(!binds.iter().any(|b| b == shared || b == dir), "neither the shared socket folder nor the exchange folder is writable");
+    }
 
     #[test]
     fn detects_a_session_the_cli_cannot_resume() {

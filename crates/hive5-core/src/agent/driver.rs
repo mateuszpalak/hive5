@@ -57,6 +57,7 @@ pub(super) enum Stopping {
 
 pub(super) struct Launch {
     pub(super) argv: Vec<String>,
+    pub(super) read_only: Vec<PathBuf>,
     pub(super) binds: Vec<PathBuf>,
     pub(super) helpers: Helpers,
     pub(super) plan: Plan,
@@ -564,9 +565,9 @@ impl<D: Driver> Actor<D> {
     }
 
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
-        let Launch { argv, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
+        let Launch { argv, read_only, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
         let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
-        let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain([attachments.path]).collect();
+        let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain(read_only).chain([attachments.path]).collect();
         let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);
         let cg = self.d.caps.cgroup.prepare(plan.cgroup.as_ref(), &self.s.id, argv, &env)?;
         let argv = cg.argv;
