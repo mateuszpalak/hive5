@@ -52,29 +52,66 @@ pub fn is_trusted_private_file(path: &Path) -> bool {
     path.is_file()
 }
 
+#[cfg(unix)]
+fn check_private(file: &File, path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    if !meta.file_type().is_file() || meta.uid() != nix::unistd::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} is not a private file of the daemon", path.display())));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn link_is_untrusted(e: io::Error, path: &Path) -> io::Error {
+    if e.raw_os_error() == Some(libc::ELOOP) {
+        io::Error::new(io::ErrorKind::InvalidData, format!("{} is a link", path.display()))
+    } else {
+        e
+    }
+}
+
 pub fn read_private_text(path: &Path, max: u64) -> io::Result<String> {
-    use std::io::Read;
+    use std::io::{Read, Seek};
     #[cfg(unix)]
-    let file = {
-        use std::os::unix::fs::MetadataExt;
-        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).map_err(|e| {
-            if e.raw_os_error() == Some(libc::ELOOP) {
-                io::Error::new(io::ErrorKind::InvalidData, format!("{} is a link", path.display()))
-            } else {
-                e
-            }
-        })?;
-        let meta = file.metadata()?;
-        if !meta.file_type().is_file() || meta.uid() != nix::unistd::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} is not a private file of the daemon", path.display())));
-        }
+    let mut file = {
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).map_err(|e| link_is_untrusted(e, path))?;
+        check_private(&file, path)?;
         file
     };
     #[cfg(not(unix))]
-    let file = File::open(path)?;
-    let mut bytes = Vec::new();
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    let truncated = len > max;
+    if truncated {
+        tracing::warn!(path = %path.display(), size = len, kept = max, "session file larger than the read limit, only its end is read");
+        file.seek(io::SeekFrom::Start(len - max))?;
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(len.min(max)).unwrap_or(0));
     file.take(max).read_to_end(&mut bytes)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    if truncated {
+        let start = bytes.iter().position(|b| *b == b'\n').map_or(bytes.len(), |i| i + 1);
+        bytes.drain(..start);
+    }
+    Ok(String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+}
+
+pub fn open_private_append(path: &Path) -> io::Result<File> {
+    #[cfg(unix)]
+    {
+        let opened = open_append(path, 0o600).map_err(|e| link_is_untrusted(e, path)).and_then(|f| check_private(&f, path).map(|()| f));
+        match opened {
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                tracing::warn!(path = %path.display(), error = %e, "untrusted session file moved aside, a fresh one is started");
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                fs::rename(path, path.with_file_name(format!("{name}.untrusted")))?;
+                OpenOptions::new().append(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(path)
+            }
+            other => other,
+        }
+    }
+    #[cfg(not(unix))]
+    open_append(path, 0o600)
 }
 
 pub fn read_store_text(dir: &Path, name: &str, max: u64) -> String {
@@ -197,8 +234,32 @@ mod tests {
         fs::write(&open, "x").unwrap();
         fs::set_permissions(&open, fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(read_store_text(dir.path(), "screen.txt", 1024), "", "a file others may write is not trusted");
-        assert_eq!(read_private_text(&other, 3).unwrap(), "sec", "reads are bounded");
+        fs::write(&other, "one\ntwo\nthree\n").unwrap();
+        assert_eq!(read_private_text(&other, 9).unwrap(), "three\n", "an oversized file is read from its end, without the cut first line");
+        assert_eq!(read_private_text(&other, 64).unwrap(), "one\ntwo\nthree\n");
         assert_eq!(read_store_text(dir.path(), "missing", 1024), "");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn appending_to_a_session_file_never_reuses_an_untrusted_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let victim = dir.path().join("victim");
+        fs::write(&victim, "keep").unwrap();
+        fs::set_permissions(&victim, fs::Permissions::from_mode(0o600)).unwrap();
+        let events = dir.path().join("events.ndjson");
+        std::os::unix::fs::symlink(&victim, &events).unwrap();
+        open_private_append(&events).unwrap().write_all(b"e1\n").unwrap();
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep");
+        assert!(fs::symlink_metadata(dir.path().join("events.ndjson.untrusted")).unwrap().file_type().is_symlink());
+        let meta = fs::symlink_metadata(&events).unwrap();
+        assert!(meta.file_type().is_file() && meta.permissions().mode() & 0o777 == 0o600);
+        fs::set_permissions(&events, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::remove_file(dir.path().join("events.ndjson.untrusted")).unwrap();
+        open_private_append(&events).unwrap().write_all(b"e2\n").unwrap();
+        assert_eq!(fs::read_to_string(&events).unwrap(), "e2\n", "a widened file is moved aside, not appended to");
+        open_private_append(&events).unwrap().write_all(b"e3\n").unwrap();
+        assert_eq!(fs::read_to_string(&events).unwrap(), "e2\ne3\n", "a trusted file is appended to");
     }
 
     #[cfg(unix)]
