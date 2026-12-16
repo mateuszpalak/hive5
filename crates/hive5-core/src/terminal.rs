@@ -21,6 +21,7 @@ use crate::store;
 use crate::types::{CoreScreen, CoreScreenCursor, CoreTerminalInfo, Lifecycle, SessionStatus, TerminalSessionSpec};
 use crate::util::now_iso;
 
+const MAX_SCREEN_FILE: u64 = 16 << 20;
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 32;
 pub const DEFAULT_SCROLLBACK: usize = 5000;
@@ -184,7 +185,7 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     let mut full = argv;
     full[0] = program.to_string_lossy().into_owned();
     let helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
-    let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full, &helpers, &env);
+    let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], &[], &full, &helpers, &env);
     let cg = d.caps.cgroup.prepare(plan.cgroup.as_ref(), &s.id, full, &env)?;
     let full = cg.argv;
     let pty = portable_pty::native_pty_system();
@@ -528,7 +529,7 @@ fn screen_lines(parser: &mut Parser, scrollback: usize) -> Vec<String> {
 }
 
 pub fn saved_screen(dir: &Path, ti: &CoreTerminalInfo) -> CoreScreen {
-    let text = std::fs::read_to_string(dir.join("screen.txt")).unwrap_or_default();
+    let text = store::read_store_text(dir, "screen.txt", MAX_SCREEN_FILE);
     CoreScreen {
         cols: ti.cols,
         rows: ti.rows,
@@ -571,6 +572,17 @@ pub fn key_bytes(name: &str) -> Option<&'static [u8]> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_screen_file_is_not_shown() {
+        let root = tempfile::tempdir().unwrap();
+        let secret = root.path().join("secret");
+        crate::store::write_atomic(&secret, b"top secret", 0o600).unwrap();
+        std::os::unix::fs::symlink(&secret, root.path().join("screen.txt")).unwrap();
+        let ti = CoreTerminalInfo { command: vec!["sh".into()], cols: 80, rows: 24, title: None, exit_code: None, controller: None };
+        assert!(super::saved_screen(root.path(), &ti).lines.is_empty());
+    }
+
     use super::*;
 
     struct GatedPty {

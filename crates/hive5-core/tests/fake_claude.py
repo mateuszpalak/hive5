@@ -486,6 +486,26 @@ def run_turn(msg):
         say(reply)
         result(reply)
         return
+    if text.startswith("trywrite:"):
+        try:
+            with open(text[9:], "a") as f:
+                f.write("x")
+            reply = "written"
+        except OSError:
+            reply = "refused"
+        say(reply)
+        result(reply)
+        return
+    if text.startswith("trylink:"):
+        link, _, target = text[8:].partition(" ")
+        try:
+            os.symlink(target, link)
+            reply = "linked"
+        except OSError:
+            reply = "refused"
+        say(reply)
+        result(reply)
+        return
     if text.startswith("env:"):
         reply = os.environ.get(text[4:], "<unset>")
         say(reply)

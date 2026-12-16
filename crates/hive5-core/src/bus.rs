@@ -146,7 +146,7 @@ impl Bus {
             if !inner.files.contains_key(id) {
                 let dir = self.sessions_dir.join(id);
                 if dir.exists() {
-                    if let Ok(f) = store::open_append(&dir.join("events.ndjson"), 0o600) {
+                    if let Ok(f) = store::open_private_append(&dir.join("events.ndjson")) {
                         inner.files.insert(id.to_string(), f);
                     }
                 }

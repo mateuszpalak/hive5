@@ -422,6 +422,7 @@ async fn kill_and_remove() {
     assert!(r["session"].is_null());
     wait_event(&mut c, T, |e| is(e, "session.removed", &sid)).await;
     assert!(!d.state.join("sessions").join(&sid).exists());
+    assert!(!d.state.join("srun").join(&sid).exists(), "the exchange folder goes with the session");
     let e = rpc_err(c.call("session.get", json!({"sessionId": sid})).await);
     assert_eq!(e.reason, ErrorReason::SessionNotFound);
 }
@@ -589,6 +590,53 @@ async fn bwrap_sandbox_hides_the_host() {
     c2.call("session.approve", json!({"sessionId": sid, "requestId": req["data"]["approval"]["requestId"], "decision": "allow"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
     assert_eq!(fin["data"]["result"], "allowed");
+}
+
+#[tokio::test]
+async fn a_bwrap_agent_cannot_touch_its_session_store_or_other_sessions() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    let st = c.call("server.status", json!({})).await.unwrap();
+    if st["isolation"]["sandbox"] != "bwrap" {
+        eprintln!("skipped: bwrap unavailable");
+        return;
+    }
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let body = json!({"kind": "agent", "cwd": d.workspace, "isolation": {"sandbox": "bwrap", "required": true}, "agent": {"permissionMode": "full"}});
+    let other = c.call("session.start", body.clone()).await.unwrap()["session"]["id"].as_str().unwrap().to_string();
+    let sid = c.call("session.start", body).await.unwrap()["session"]["id"].as_str().unwrap().to_string();
+    let mut ask = async |text: String| {
+        c.call("session.send", json!({"sessionId": sid, "text": text})).await.unwrap();
+        wait_event(&mut c, T, finished(&sid)).await["data"]["result"].as_str().unwrap().to_string()
+    };
+    let store = d.state.join("sessions").join(&sid);
+    let exchange = d.state.join("srun").join(&sid);
+    assert!(store.join("session.json").exists() && exchange.join("mcp.json").exists());
+    assert_eq!(ask(format!("trywrite:{}", store.join("session.json").display())).await, "refused");
+    assert_eq!(ask(format!("trywrite:{}", exchange.join("mcp.json").display())).await, "refused", "the exchange folder is read-only");
+    assert_eq!(ask(format!("trylink:{} /etc/passwd", exchange.join("planted").display())).await, "refused");
+    assert_eq!(ask(format!("exists:{}", exchange.join("mcp.json").display())).await, "yes");
+    assert_eq!(ask(format!("exists:{}", d.state.join("srun").join(&other).display())).await, "no", "other sessions are invisible");
+    assert_eq!(ask(format!("exists:{}", d.state.join("sessions").display())).await, "no");
+    assert!(!exchange.join("planted").exists());
+}
+
+#[tokio::test]
+async fn an_agent_without_a_dropped_uid_exchanges_files_outside_its_session_store() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let sid = start_agent(&mut c, &d, json!({"prompt": "hi", "permissionMode": "full"})).await;
+    wait_event(&mut c, T, finished(&sid)).await;
+    let exchange = d.state.join("srun").join(&sid);
+    let store = d.state.join("sessions").join(&sid);
+    for f in ["mcp.json", "claude.ndjson"] {
+        assert!(exchange.join(f).exists(), "{f} is in the exchange folder");
+        assert!(!store.join(f).exists(), "{f} is not in the session store");
+    }
+    let argv = d.fake_invocations().into_iter().find_map(|e| e.get("argv").cloned()).unwrap();
+    let mcp = argv.as_array().unwrap().windows(2).find(|w| w[0] == "--mcp-config").map(|w| w[1].as_str().unwrap().to_string()).unwrap();
+    assert_eq!(std::path::Path::new(&mcp), exchange.join("mcp.json"));
 }
 
 #[tokio::test]
