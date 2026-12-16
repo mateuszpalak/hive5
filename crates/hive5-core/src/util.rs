@@ -1,6 +1,25 @@
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
 
+pub fn read_regular_file_capped(path: &std::path::Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > max {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
+    Ok((u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= max).then_some(bytes))
+}
+
 pub fn now_iso() -> String {
     iso(OffsetDateTime::now_utc())
 }
@@ -81,6 +100,23 @@ pub fn tail_utf8(bytes: &[u8], max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn capped_reads_refuse_links_fifos_devices_and_big_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ok");
+        std::fs::write(&file, "hello").unwrap();
+        assert_eq!(read_regular_file_capped(&file, 5).unwrap().as_deref(), Some(&b"hello"[..]));
+        assert_eq!(read_regular_file_capped(&file, 4).unwrap(), None, "over the cap");
+        let link = dir.path().join("zero");
+        std::os::unix::fs::symlink("/dev/zero", &link).unwrap();
+        assert!(read_regular_file_capped(&link, 64).is_err(), "a symlink is not followed");
+        assert_eq!(read_regular_file_capped(std::path::Path::new("/dev/zero"), 64).unwrap(), None, "a device is not a file");
+        let fifo = dir.path().join("fifo");
+        nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        assert_eq!(read_regular_file_capped(&fifo, 64).unwrap(), None, "a FIFO neither blocks nor counts as a file");
+    }
 
     #[test]
     fn iso_format_matches_js() {

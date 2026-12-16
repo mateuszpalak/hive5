@@ -57,11 +57,9 @@ fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> Rpc
     if !allowed(&canon) {
         return Err(RpcError::cwd_forbidden(format!("Attachment {path} is outside the allowed directories")));
     }
-    let meta = std::fs::metadata(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))?;
-    if !meta.is_file() || !usize::try_from(meta.len()).is_ok_and(|n| n <= MAX_ATTACHMENT) {
-        return Err(RpcError::invalid_params(format!("Attachment {} is not a file or is too large (max. 25 MiB)", a.name)));
-    }
-    std::fs::read(&canon).map_err(|e| RpcError::invalid_params(e.to_string()))
+    let not_a_file = || RpcError::invalid_params(format!("Attachment {} is not a file or is too large (max. 25 MiB)", a.name));
+    let max = u64::try_from(MAX_ATTACHMENT).unwrap_or(u64::MAX);
+    crate::util::read_regular_file_capped(&canon, max).map_err(|_| not_a_file())?.ok_or_else(not_a_file)
 }
 
 pub fn user_content(text: &str, attachments: &[AttachmentInput], cwd: &Path, turn: u32, allowed: &dyn Fn(&Path) -> bool) -> RpcResult<Vec<Value>> {
@@ -162,6 +160,20 @@ mod tests {
         let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(f.to_string_lossy().into()), data_base64: None }];
         assert_eq!(user_content("t", &a, ws.path(), 1, &|_| false).unwrap_err().reason, ErrorReason::CwdForbidden);
         assert!(user_content("t", &a, ws.path(), 1, &|_| true).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_or_device_link_attachment_is_refused_without_blocking() {
+        let ws = tempfile::tempdir().unwrap();
+        let fifo = ws.path().join("pipe.txt");
+        nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        let zero = ws.path().join("zero.txt");
+        std::os::unix::fs::symlink("/dev/zero", &zero).unwrap();
+        for p in [&fifo, &zero] {
+            let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(p.to_string_lossy().into()), data_base64: None }];
+            assert!(user_content("t", &a, ws.path(), 1, &|_| true).is_err(), "{} is refused", p.display());
+        }
     }
 
     #[test]
