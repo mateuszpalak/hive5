@@ -1611,11 +1611,11 @@ run's own device can report it. A failing snapshot only logs a warning (the run 
 | `updateRef` | `ref`, `sha` | `{}` |
 | `deleteRef` | `ref` | `{}` |
 | `branch` | | `{branch?}` (absent when HEAD is detached) |
-| `tree` | `commit` | `{tree}` |
+| `tree` | `commit` | `{tree}` of a commit id, optionally followed by `^` (its parent) |
 | `hasCommit` | `sha` | `{exists}` |
 | `files` | `from, to` | `{files}` (`ResultFileChange`, at most 300) |
 | `patches` | `from, to, paths [{path, oldPath?}]` (1–300) | `{patches [{path, patch \| null}]}`: a prefix of `paths` in order, at most 640 KiB of serialized patch text (the server's websocket takes 1 MiB a message); a file over 256 KiB has `patch: null` (too large). The server asks again for the rest, up to its 2 MB total |
-| `commitToBranch` | `tree, message, parent?` | `{sha, branch}`: the accepted version becomes the next commit of the checked-out branch, the index follows. With `parent` (a commit id, optionally followed by `^`; it must be an ancestor of `HEAD`, PLQ-747) the commit sits on that trusted point instead of `HEAD`, so commits nobody reviewed are not kept on the branch and never pushed |
+| `commitToBranch` | `tree, message, parent?` | `{sha, branch, parent}`: the accepted version becomes the next commit of the checked-out branch, the index follows. With `parent` (a commit id, optionally followed by `^`; it must be an ancestor of `HEAD`, PLQ-747) the commit sits on that trusted point instead of `HEAD`, so commits nobody reviewed are not kept on the branch and never pushed. The answer names the `parent` it used; the server refuses the merge when it is missing (an older daemon) or is not the one it asked for |
 | `push` | `branch, sha, githubRepo` | `{}`: the accepted commit `sha` (the server's `commitToBranch` answer) to `refs/heads/<branch>` of `https://github.com/<githubRepo>.git` (`owner/name` from the server's repository record), with the person's own git credentials (the server's GitHub token never goes to the device). Refused when the checked-out branch is another one or no longer points at `sha` ("the branch moved"), and for a `githubRepo` that is not an `owner/name` |
 | `origin` | | `{url?}` without credentials (display only: the repository's config is the agent's to write) |
 

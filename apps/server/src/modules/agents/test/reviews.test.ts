@@ -223,6 +223,17 @@ describe('result review: versions, accept gate, revise, commit', () => {
     git(['checkout', '-q', 'hive/task-7'], cwd);
     git(['branch', '-q', '-D', 'elsewhere'], cwd);
 
+    const [start] = await t.db<{ startCommit: string }[]>`SELECT start_commit FROM agent_workspace_starts WHERE workspace = ${cwd}`;
+    expect(start?.startCommit).toBe(git(['rev-parse', 'main'], repo));
+    const otherTree = git(['commit-tree', git(['rev-parse', 'HEAD:src'], repo), '-m', 'unrelated'], repo);
+    await t.db`UPDATE agent_workspace_starts SET start_commit = ${otherTree} WHERE workspace = ${cwd}`;
+    const unreviewed = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
+    expect(unreviewed.status).toBe(409);
+    expect(unreviewed.body.error.message).toContain('never reviewed');
+    await t.db`DELETE FROM agent_workspace_starts WHERE workspace = ${cwd}`;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
+    await t.db`INSERT INTO agent_workspace_starts (workspace, org_id, branch, start_commit) VALUES (${cwd}, ${orgId}, 'hive/task-7', ${start!.startCommit})`;
+
     const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
     expect(merged.status).toBe(200);
     expect(merged.body.review).toMatchObject({ status: 'merged', canDecide: false, merge: { branch: 'hive/task-7', pushed: false, pullRequestUrl: null, by: { id: owner.user.id } } });

@@ -327,7 +327,7 @@ export class ReviewGit {
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 
-  async commitToBranch(cwd: string, input: { tree: string; message: string; branch?: string | null; parent?: string }): Promise<{ sha: string; branch: string }> {
+  async commitToBranch(cwd: string, input: { tree: string; message: string; branch?: string | null; parent?: string }): Promise<{ sha: string; branch: string; parent?: string }> {
     const dev = this.#onDevice(cwd);
     if (dev) return dev.ask({ op: 'commitToBranch', tree: input.tree, message: input.message, ...(input.parent ? { parent: input.parent } : {}) });
     const { repo, mirror, head, branch } = await this.#open(cwd);
@@ -351,15 +351,7 @@ export class ReviewGit {
       if (err instanceof WorkspaceGitError) throw new ReviewGitError('git-failed', err.message);
       throw err;
     }
-    return { sha, branch };
-  }
-
-  async forkPoint(cwd: string, input: { baseRepo: string; refs: readonly string[]; head: string }): Promise<string | null> {
-    const { repo, mirror } = await this.#open(cwd);
-    const tip = await this.#local.baseTip(input.baseRepo, input.refs);
-    if (!tip) return null;
-    await this.#local.trustBaseObjects(mirror, repo, input.baseRepo);
-    return this.#in(mirror, ['merge-base', tip, input.head]).catch(() => null);
+    return { sha, branch, parent };
   }
 
   async isAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
