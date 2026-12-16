@@ -29,8 +29,11 @@ fn github_slug(url: &str) -> Option<String> {
     Some(format!("{owner}/{name}").to_lowercase())
 }
 
+const MAX_CONFIG_BYTES: u64 = 64 * 1024;
+
 fn origin_url(path: &str) -> Option<String> {
-    let config = std::fs::read_to_string(std::path::Path::new(path).join(".git").join("config")).ok()?;
+    let bytes = crate::util::read_regular_file_capped(&std::path::Path::new(path).join(".git").join("config"), MAX_CONFIG_BYTES).ok()??;
+    let config = String::from_utf8(bytes).ok()?;
     let mut in_origin = false;
     for line in config.lines() {
         let line = line.trim();
@@ -554,10 +557,29 @@ fn rpc_message(e: &RpcError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{github_slug, job_allowed_tools, job_isolation, mapped_path, session_idempotency_key};
+    use super::{github_slug, job_allowed_tools, job_isolation, mapped_path, origin_url, session_idempotency_key};
     use crate::runner::client::{Job, JobRepo};
     use serde_json::json;
     use std::collections::BTreeMap;
+
+    #[cfg(unix)]
+    #[test]
+    fn origin_url_skips_a_fifo_a_device_link_and_a_huge_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = dir.path().join(".git");
+        std::fs::create_dir_all(&git).unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        std::fs::write(git.join("config"), "[remote \"origin\"]\n\turl = git@github.com:acme/shop.git\n").unwrap();
+        assert_eq!(origin_url(&path).as_deref(), Some("git@github.com:acme/shop.git"));
+        std::fs::write(git.join("config"), format!("[remote \"origin\"]\n\turl = x\n{}", "#".repeat(70 * 1024))).unwrap();
+        assert_eq!(origin_url(&path), None, "a config over 64 KiB is skipped");
+        std::fs::remove_file(git.join("config")).unwrap();
+        nix::unistd::mkfifo(&git.join("config"), nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        assert_eq!(origin_url(&path), None, "a FIFO does not block");
+        std::fs::remove_file(git.join("config")).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", git.join("config")).unwrap();
+        assert_eq!(origin_url(&path), None, "a link to a device is not followed");
+    }
 
     fn repo(id: &str, primary: bool) -> JobRepo {
         JobRepo { id: id.into(), project_id: Some("p1".into()), name: Some(format!("Repo {id}")), slug: None, github_repo: None, primary }

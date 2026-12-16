@@ -199,9 +199,58 @@ fn check_path(p: &str) -> Result<(), String> {
     }
 }
 
+fn git_command_of<'a>(args: &[&'a str]) -> &'a str {
+    let mut it = args.iter().copied();
+    while let Some(a) = it.next() {
+        if a == "-c" {
+            it.next();
+        } else if !a.starts_with('-') {
+            return a;
+        }
+    }
+    "command"
+}
+
+fn push_failure(stderr: &str, code: Option<i32>) -> String {
+    let has = |phrases: &[&str]| phrases.iter().any(|p| stderr.contains(p));
+    if has(&[
+        "Authentication failed",
+        "could not read Username",
+        "Permission denied (publickey",
+        "Permission denied, please try again",
+        "Permission to ",
+        "returned error: 403",
+        "returned error: 401",
+    ]) {
+        "the remote refused the credentials".into()
+    } else if has(&["[remote rejected]"]) {
+        "the remote refused the update (branch protection or a server hook)".into()
+    } else if has(&["non-fast-forward", "[rejected]", "fetch first"]) {
+        "the remote rejected the push (the branch there has other commits)".into()
+    } else if has(&["Could not resolve host", "unable to access", "Connection refused", "timed out", "Could not read from remote repository"]) {
+        "the remote could not be reached".into()
+    } else {
+        format!("git push failed (exit code {})", code.map_or_else(|| "none".to_string(), |c| c.to_string()))
+    }
+}
+
+fn literal_pathspec(path: &str) -> String {
+    format!(":(literal){path}")
+}
+
+const ECHOED_CONTENT: [&str; 2] = ["bad shallow line", "invalid shallow line"];
+
+fn without_echoed_content(s: &str) -> String {
+    s.lines()
+        .map(|line| ECHOED_CONTENT.iter().find_map(|marker| line.find(marker).map(|i| &line[..i + marker.len()])).unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn clean_error(s: &str) -> String {
+    let redacted = without_echoed_content(s);
     let mut out = String::new();
-    let mut rest = s.trim();
+    let mut rest = redacted.trim();
     while let Some(i) = rest.find("://") {
         let (head, tail) = rest.split_at(i + 3);
         out.push_str(head);
@@ -290,6 +339,7 @@ async fn read_capped(mut from: impl tokio::io::AsyncRead + Unpin, cap: usize, st
 }
 
 const MAX_EXCLUDE_BYTES: u64 = 1024 * 1024;
+const MAX_SHALLOW_BYTES: u64 = 16 * 1024 * 1024;
 
 static SCRATCH_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -310,22 +360,43 @@ fn new_scratch(root: &Path, kind: &str) -> Result<ScratchDir, String> {
 }
 
 fn read_exclude(from: &Path) -> Option<Vec<u8>> {
-    use std::io::Read;
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = options.open(from).ok()?;
-    let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAX_EXCLUDE_BYTES {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_EXCLUDE_BYTES + 1).read_to_end(&mut bytes).ok()?;
-    (bytes.len() as u64 <= MAX_EXCLUDE_BYTES).then_some(bytes)
+    crate::util::read_regular_file_capped(from, MAX_EXCLUDE_BYTES).ok().flatten()
+}
+
+fn create_new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path)?.write_all(bytes)
+}
+
+fn valid_shallow(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok_and(|text| text.lines().all(is_sha))
+}
+
+async fn off_runtime<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let task = tokio::task::spawn_blocking(work);
+    tokio::time::timeout(GIT_TIMEOUT, task).await.map_err(|_| "Preparing the push took too long".to_string())?.map_err(|e| e.to_string())?
+}
+
+async fn checked_shallow(common: PathBuf) -> Result<Option<Vec<u8>>, String> {
+    off_runtime(move || match crate::util::read_regular_file_capped(&common.join("shallow"), MAX_SHALLOW_BYTES) {
+        Ok(Some(bytes)) if valid_shallow(&bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err("The repository's shallow file cannot be read safely: push the branch yourself".to_string()),
+    })
+    .await
+}
+
+async fn prepare_push_dir(common: PathBuf, scratch: PathBuf, shallow: Option<Vec<u8>>) -> Result<(), String> {
+    off_runtime(move || {
+        let alternates = format!("{}\n", common.join("objects").display());
+        create_new_file(&scratch.join("objects").join("info").join("alternates"), alternates.as_bytes())
+            .map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        if let Some(bytes) = shallow {
+            create_new_file(&scratch.join("shallow"), &bytes).map_err(|e| format!("Cannot prepare the push: {e}"))?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 async fn copy_exclude(from: PathBuf, to: PathBuf) {
@@ -397,7 +468,11 @@ impl Repo {
         ] {
             cmd.env_remove(k);
         }
-        cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
+        cmd.env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("LC_ALL", "C")
+            .env("GIT_GRAFT_FILE", "/dev/null")
+            .env("GIT_NO_REPLACE_OBJECTS", "1");
         for (k, v) in &self.env {
             cmd.env(k, v);
         }
@@ -425,8 +500,9 @@ impl Repo {
         let done = self.exec(args, env, cap, timeout).await?;
         let Some(out) = done.out else { return Ok(None) };
         if done.code != Some(0) {
-            let msg = clean_error(&done.err);
-            return Err(if msg.is_empty() { format!("git {} failed", args.first().copied().unwrap_or("")) } else { msg });
+            let command = git_command_of(args);
+            tracing::debug!(command, code = ?done.code, stderr = %clean_error(&done.err), "review git: git failed");
+            return Err(format!("git {command} could not read or update the repository"));
         }
         Ok(Some(out))
     }
@@ -472,8 +548,9 @@ impl Repo {
         iso.run(&["read-tree", &head], &index).await?;
         iso.run(&["add", "-A", "--", "."], &index).await?;
         if !hidden.is_empty() {
+            let literal: Vec<String> = hidden.iter().map(|p| literal_pathspec(p)).collect();
             let mut args = vec!["reset", "-q", head.as_str(), "--"];
-            args.extend(hidden.iter().map(String::as_str));
+            args.extend(literal.iter().map(String::as_str));
             let _ = iso.run(&args, &index).await;
         }
         let tree = iso.run(&["write-tree"], &index).await?;
@@ -508,11 +585,12 @@ impl Repo {
     }
 
     async fn push_isolated(&self, scratch_root: &Path, url: &str, branch: &str, sha: &str) -> Result<(), String> {
+        let common = PathBuf::from(self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &[]).await?);
+        let shallow = checked_shallow(common.clone()).await?;
         let head = self.run(&["rev-parse", "--verify", &format!("refs/heads/{branch}^{{commit}}")], &[]).await?;
         if head != sha {
             return Err("The branch moved after the version was accepted: push it yourself".into());
         }
-        let common = PathBuf::from(self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &[]).await?);
         let prepare = |e: std::io::Error| format!("Cannot prepare the push: {e}");
         crate::store::ensure_owned_private_dir(scratch_root).map_err(prepare)?;
         let scratch = ScratchDir(scratch_root.join(format!("push-{}", crate::util::uuid())));
@@ -520,15 +598,16 @@ impl Repo {
         let git_dir = format!("--git-dir={}", scratch.0.display());
         let isolated = Self { cwd: scratch.0.clone(), env: Vec::new() };
         isolated.run(&[&git_dir, "init", "-q", "--bare", "--template="], &[]).await?;
-        let alternates = format!("{}\n", common.join("objects").display());
-        std::fs::write(scratch.0.join("objects").join("info").join("alternates"), alternates).map_err(|e| format!("Cannot prepare the push: {e}"))?;
-        if common.join("shallow").is_file() {
-            std::fs::copy(common.join("shallow"), scratch.0.join("shallow")).map_err(|e| format!("Cannot prepare the push: {e}"))?;
-        }
+        std::fs::create_dir_all(scratch.0.join("objects").join("info")).map_err(prepare)?;
+        prepare_push_dir(common, scratch.0.clone(), shallow).await?;
         let spec = format!("{sha}:refs/heads/{branch}");
         let args = [&git_dir, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "push", "--", url, &spec];
-        isolated.capped(&args, &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
-        Ok(())
+        let done = isolated.exec(&args, &[], MAX_OUTPUT_BYTES, PUSH_TIMEOUT).await?;
+        if done.code == Some(0) {
+            return Ok(());
+        }
+        tracing::debug!(code = ?done.code, stderr = %clean_error(&done.err), "review git: push failed");
+        Err(push_failure(&done.err, done.code))
     }
 
     async fn branch(&self) -> Option<String> {
@@ -561,10 +640,12 @@ impl Repo {
         for p in paths {
             let mut args: Vec<&str> = SAFE_DIFF.to_vec();
             args.extend(["-U3", from, to, "--"]);
-            if let Some(o) = &p.old_path {
+            let old = p.old_path.as_deref().map(literal_pathspec);
+            let new = literal_pathspec(&p.path);
+            if let Some(o) = &old {
                 args.push(o);
             }
-            args.push(&p.path);
+            args.push(&new);
             let raw = self.capped(&args, &[], MAX_FILE_PATCH_BYTES, GIT_TIMEOUT).await.unwrap_or(Some(String::new()));
             let patch = raw.filter(|s| s.len() <= MAX_FILE_PATCH_BYTES).filter(|s| serde_json::to_string(s).map_or(0, |j| j.len()) <= 2 * MAX_FILE_PATCH_BYTES);
             let size = patch.as_ref().map_or(0, |s| serde_json::to_string(s).map_or(0, |j| j.len())) + p.path.len() + 32;
@@ -899,6 +980,102 @@ mod tests {
         assert!(page.len() < paths.len(), "a page stops before {MAX_PAGE_BYTES} bytes");
         let carried: usize = page.iter().map(|x| x.patch.as_ref().map_or(0, String::len)).sum();
         assert!(carried <= MAX_PAGE_BYTES);
+    }
+
+    #[tokio::test]
+    async fn review_paths_are_literal_not_globs() {
+        let dir = repo();
+        let p = dir.path();
+        let base = sh(p, &["rev-parse", "HEAD"]);
+        std::fs::write(p.join("ab.ts"), "glob twin\n").unwrap();
+        std::fs::write(p.join("a[b].ts"), "literal\n").unwrap();
+        let (_, tree) = snapshot(p).await.unwrap();
+        let v1 = execute(p, ReviewOp::Commit { tree, parent: base.clone(), message: "v1".into(), r#ref: "refs/hive/results/r1/v1".into() })
+            .await
+            .unwrap()
+            .sha
+            .unwrap();
+        let paths = vec![PatchPath { path: "a[b].ts".into(), old_path: None }];
+        let patches = execute(p, ReviewOp::Patches { from: base.clone(), to: v1, paths }).await.unwrap().patches.unwrap();
+        let patch = patches[0].patch.clone().unwrap();
+        assert!(patch.contains("a[b].ts") && !patch.contains("ab.ts"), "{patch}");
+
+        let hidden = dir.path().join("[a]x.ts");
+        std::fs::write(&hidden, "hidden\n").unwrap();
+        sh(p, &["add", "[a]x.ts"]);
+        sh(p, &["commit", "-q", "-m", "hidden file"]);
+        sh(p, &["update-index", "--skip-worktree", "[a]x.ts"]);
+        std::fs::write(&hidden, "local change\n").unwrap();
+        std::fs::write(p.join("ax.ts"), "new twin\n").unwrap();
+        let (head, tree) = snapshot(p).await.unwrap();
+        let files = sh(p, &["ls-tree", "-r", "--name-only", &tree]);
+        assert!(files.lines().any(|f| f == "ax.ts"), "a file matching the hidden path as a glob is not reset: {files}");
+        assert_eq!(sh(p, &["show", &format!("{tree}:[a]x.ts")]), sh(p, &["show", &format!("{head}:[a]x.ts")]), "the hidden file keeps HEAD's version");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn git_errors_never_carry_repository_file_content() {
+        let dir = repo();
+        let p = dir.path();
+        let secret = p.join("secret.txt");
+        std::fs::write(&secret, "top-secret-line\n").unwrap();
+        std::os::unix::fs::symlink(&secret, p.join(".git").join("packed-refs")).unwrap();
+        std::os::unix::fs::symlink(&secret, p.join(".git").join("objects").join("info").join("alternates")).unwrap();
+        std::fs::create_dir_all(p.join(".git").join("info")).unwrap();
+        std::os::unix::fs::symlink(&secret, p.join(".git").join("info").join("grafts")).unwrap();
+        let ops = vec![
+            ReviewOp::Snapshot,
+            ReviewOp::Branch,
+            ReviewOp::Tree { commit: "a".repeat(40) },
+            ReviewOp::Files { from: "a".repeat(40), to: "b".repeat(40) },
+            ReviewOp::UpdateRef { r#ref: "refs/hive/results/r1/v1".into(), sha: "c".repeat(40) },
+            ReviewOp::Push { branch: "main".into(), sha: "d".repeat(40), github_repo: "acme/shop".into() },
+        ];
+        for op in ops {
+            if let Err(e) = execute(p, op).await {
+                assert!(!e.contains("top-secret"), "{e}");
+            }
+        }
+        assert!(!push_failure("fatal: unexpected line in .git/packed-refs: top-secret-line", Some(128)).contains("top-secret"));
+        assert_eq!(push_failure(" ! [rejected] main -> main (fetch first)", Some(1)), "the remote rejected the push (the branch there has other commits)");
+        assert_eq!(
+            push_failure(" ! [remote rejected] main -> main (protected branch hook declined)", Some(1)),
+            "the remote refused the update (branch protection or a server hook)"
+        );
+        assert_eq!(push_failure("fatal: could not open 'objects/pack/x': Permission denied", Some(128)), "git push failed (exit code 128)");
+        assert_eq!(push_failure("remote: Permission to acme/shop.git denied to bot.", Some(128)), "the remote refused the credentials");
+        assert_eq!(
+            push_failure("git@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.", Some(128)),
+            "the remote refused the credentials"
+        );
+        assert_eq!(
+            push_failure("ERROR: Permission to a/b.git denied to c.\nfatal: Could not read from remote repository.", Some(128)),
+            "the remote refused the credentials"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_push_refuses_a_shallow_file_it_cannot_read_safely() {
+        let dir = repo();
+        let p = dir.path();
+        let head = sh(p, &["rev-parse", "HEAD"]);
+        let shallow = p.join(".git").join("shallow");
+        let push = || ReviewOp::Push { branch: "main".into(), sha: head.clone(), github_repo: "acme/shop".into() };
+        nix::unistd::mkfifo(&shallow, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+        let e = tokio::time::timeout(Duration::from_secs(20), execute(p, push())).await.expect("a FIFO does not hang the push").unwrap_err();
+        assert!(e.contains("shallow file cannot be read safely"), "{e}");
+        std::fs::remove_file(&shallow).unwrap();
+        let secret = p.join("secret.txt");
+        std::fs::write(&secret, "top-secret-line\n").unwrap();
+        std::os::unix::fs::symlink(&secret, &shallow).unwrap();
+        let e = execute(p, push()).await.unwrap_err();
+        assert!(e.contains("shallow file cannot be read safely") && !e.contains("top-secret"), "{e}");
+        std::fs::remove_file(&shallow).unwrap();
+        std::fs::write(&shallow, "top-secret-line\n").unwrap();
+        let e = execute(p, push()).await.unwrap_err();
+        assert!(!e.contains("top-secret"), "a shallow file that is not a list of commits never reaches the error: {e}");
     }
 
     #[tokio::test]
