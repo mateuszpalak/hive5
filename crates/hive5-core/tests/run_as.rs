@@ -72,7 +72,7 @@ async fn run_as_session_reaches_its_files_and_approvals() {
     assert_eq!(std::fs::metadata(d.state.join("homes").join(uid.to_string())).unwrap().uid(), uid);
     assert_eq!(std::fs::metadata(&cfg_dir).unwrap().uid(), uid);
     let inv = d.fake_invocations();
-    assert_eq!(inv[0]["uid"].as_u64(), Some(uid as u64), "{inv:?}");
+    assert_eq!(inv[0]["uid"].as_u64(), Some(u64::from(uid)), "{inv:?}");
 
     let cred = cfg_dir.join(".credentials.json");
     std::fs::write(&cred, "{}").unwrap();

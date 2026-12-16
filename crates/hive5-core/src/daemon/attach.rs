@@ -25,7 +25,7 @@ impl Daemon {
                     }
                     let cur = cur.to_string();
                     drop(st);
-                    self.take_over(&s, &cur);
+                    Self::take_over(&s, &cur);
                     st = s.lock();
                 }
                 if let Some(t) = st.info.terminal.as_mut() {
@@ -56,7 +56,7 @@ impl Daemon {
         Ok(json!({"attachmentId": attachment_id, "session": s.snapshot(), "screen": screen}))
     }
 
-    fn take_over(&self, s: &Arc<Session>, previous_conn: &str) {
+    fn take_over(s: &Arc<Session>, previous_conn: &str) {
         let list = s.live_attachments();
         for (aid, c, m) in list {
             if c.id == previous_conn && m == AttachMode::Control {
@@ -107,7 +107,7 @@ impl Daemon {
         }
     }
 
-    fn check_controller(&self, s: &Session, conn_id: Option<&str>) -> RpcResult<()> {
+    fn check_controller(s: &Session, conn_id: Option<&str>) -> RpcResult<()> {
         let st = s.lock();
         let Some(t) = &st.info.terminal else {
             return Err(RpcError::invalid_state(ErrorReason::NotTerminal, "This is not a terminal session"));
@@ -126,14 +126,14 @@ impl Daemon {
 
     pub fn terminal_input(&self, conn_id: Option<&str>, id: &str, data: &[u8]) -> RpcResult<()> {
         let s = self.get(id)?;
-        self.check_controller(&s, conn_id)?;
+        Self::check_controller(&s, conn_id)?;
         let t = self.terminal(id).ok_or_else(|| RpcError::invalid_state(ErrorReason::SessionExited, "The terminal has exited"))?;
         t.write(data)
     }
 
     pub fn terminal_resize(&self, conn_id: Option<&str>, id: &str, cols: u16, rows: u16) -> RpcResult<()> {
         let s = self.get(id)?;
-        self.check_controller(&s, conn_id)?;
+        Self::check_controller(&s, conn_id)?;
         if !(2..=1000).contains(&cols) || !(2..=500).contains(&rows) {
             return Err(RpcError::invalid_params("Invalid terminal size"));
         }

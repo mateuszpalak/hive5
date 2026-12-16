@@ -282,7 +282,7 @@ mod tests {
         match (expect.split_once(':'), result) {
             (Some(("sha256", want)), Ok(token)) => {
                 assert!(valid_setup_token(&token));
-                let got: String = sha2::Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+                let got: String = crate::local_server::hex_lower(&sha2::Sha256::digest(token.as_bytes()));
                 assert_eq!(got, want, "the token read over ssh is the server's");
             }
             (Some(("error", want)), Err(CommandError::Vps { code, message })) => {

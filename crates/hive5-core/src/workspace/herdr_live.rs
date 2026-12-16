@@ -314,7 +314,7 @@ impl LiveHub {
 
     pub fn detach(&self, owner: &str, id: &str) -> Result<(), RpcError> {
         let mut map = self.lock();
-        if !map.get(id).is_some_and(|e| e.owner == owner) {
+        if map.get(id).is_none_or(|e| e.owner != owner) {
             return Err(unknown_attachment());
         }
         if let Some(e) = map.remove(id) {

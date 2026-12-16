@@ -415,7 +415,7 @@ pub fn check_mcp_origins(plan: &Plan, servers: Option<&BTreeMap<String, serde_js
 
 pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
     let taken = |p: u16| plan.mcp_origins.iter().any(|o| o.is_no_proxy_loopback() && o.port == p);
-    (crate::sandbox::SANDBOX_PROXY_PORT..).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
+    (crate::sandbox::SANDBOX_PROXY_PORT..=u16::MAX).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
 }
 
 pub fn plan(
@@ -795,7 +795,7 @@ fn set_limits(l: &IsolationLimits) -> std::io::Result<()> {
     fn set(res: RlimitResource, v: u64) -> std::io::Result<()> {
         let lim = libc::rlimit { rlim_cur: v as libc::rlim_t, rlim_max: v as libc::rlim_t };
         // SAFETY: plain syscall with a valid pointer.
-        if unsafe { libc::setrlimit(res, &lim) } != 0 {
+        if unsafe { libc::setrlimit(res, &raw const lim) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
         Ok(())

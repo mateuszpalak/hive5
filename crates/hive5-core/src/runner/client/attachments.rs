@@ -49,7 +49,7 @@ pub(super) async fn download(client: &reqwest::Client, server: &str, token: &str
         }
     }
     if let Some(want) = a.sha256.as_deref().filter(|s| !s.is_empty()) {
-        let got = hex(&Sha256::digest(&bytes));
+        let got = crate::util::hex_lower(&Sha256::digest(&bytes));
         if !got.eq_ignore_ascii_case(want) {
             anyhow::bail!("the checksum does not match");
         }
@@ -62,10 +62,6 @@ pub(super) async fn download(client: &reqwest::Client, server: &str, token: &str
     }
     crate::store::write_private(&path, &bytes)?;
     Ok(path)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

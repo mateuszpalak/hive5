@@ -62,15 +62,16 @@ impl Runner {
             }
             "run.ack" => {
                 let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
-                let mut forget = false;
-                if let Some(r) = self.runs.runs.get_mut(&run_id) {
+                let forget = if let Some(r) = self.runs.runs.get_mut(&run_id) {
                     if seq > r.acked {
                         r.acked = seq;
                         let _ = self.outbox.ack(&run_id, seq);
                         self.dirty = true;
                     }
-                    forget = r.finished && r.done_seq.is_some_and(|d| r.acked >= d);
-                }
+                    r.finished && r.done_seq.is_some_and(|d| r.acked >= d)
+                } else {
+                    false
+                };
                 if forget {
                     self.runs.runs.remove(&run_id);
                     self.outbox.remove(&run_id);

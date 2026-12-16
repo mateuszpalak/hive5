@@ -795,7 +795,15 @@ async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
         json!({"type": "assistant", "cwd": cwd, "timestamp": "2026-11-01T10:00:02.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Gotowe."}]}}),
     ];
     let file = project.join(format!("{id}.jsonl"));
-    std::fs::write(&file, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+    std::fs::write(
+        &file,
+        lines.iter().fold(String::new(), |mut out, l| {
+            out.push_str(&l.to_string());
+            out.push('\n');
+            out
+        }),
+    )
+    .unwrap();
     let before = std::fs::read(&file).unwrap();
 
     let server = Server::new().await;
@@ -1148,7 +1156,7 @@ async fn result_snapshots_on_the_device() {
     let done = review(&mut ws, "r5", json!({"op": "commitToBranch", "cwd": cwd, "tree": tree, "message": "Agent: result v1 (accepted by Ola)"})).await;
     assert_eq!(done["result"]["branch"], "main");
     assert_eq!(git_in(&repo, &["rev-parse", "HEAD"]), done["result"]["sha"].as_str().unwrap());
-    assert!(git_in(&repo, &["status", "--porcelain"]).is_empty());
+    assert_eq!(git_in(&repo, &["status", "--porcelain"]), "");
 
     let other = d.path("other");
     std::fs::create_dir_all(&other).unwrap();
@@ -1184,7 +1192,7 @@ async fn no_snapshot_for_older_servers() {
         let v: Value = serde_json::from_str(&t).unwrap();
         assert_ne!(v["t"], "review.git.result", "{v}");
     }
-    assert!(git_in(&repo, &["for-each-ref", "refs/hive"]).is_empty());
+    assert_eq!(git_in(&repo, &["for-each-ref", "refs/hive"]), "");
 }
 
 async fn wait_until(what: &str, mut f: impl FnMut() -> bool) {

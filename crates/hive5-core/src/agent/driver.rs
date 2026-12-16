@@ -153,7 +153,7 @@ impl<D: Driver> Actor<D> {
                     None => break,
                 },
                 Some(msg) = self.proc_rx.recv() => self.on_proc(msg).await,
-                _ = sleep_until_opt(deadline) => self.on_deadline(),
+                () = sleep_until_opt(deadline) => self.on_deadline(),
             }
             if matches!(self.stopping, Stopping::Kill | Stopping::Shutdown) && self.proc.is_none() {
                 break;
@@ -229,7 +229,7 @@ impl<D: Driver> Actor<D> {
         match cmd {
             Cmd::StartTurn { text, mode, attachments, reply } => {
                 let r = if self.turn.is_some() {
-                    self.enqueue(QueuedSend { text, mode: SendMode::Queue, attachments }, false).map(|_| 0)
+                    self.enqueue(QueuedSend { text, mode: SendMode::Queue, attachments }, false).map(|()| 0)
                 } else {
                     self.start_turn(text, &mode, attachments).await
                 };
@@ -607,7 +607,7 @@ fn spawn_stdout_reader(stdout: Option<ChildStdout>, log_path: PathBuf, tx: mpsc:
                     let text = String::from_utf8_lossy(&l).into_owned();
                     if let Some(f) = log.as_mut() {
                         use std::io::Write;
-                        let _ = f.write_all(text.as_bytes()).and_then(|_| f.write_all(b"\n"));
+                        let _ = f.write_all(text.as_bytes()).and_then(|()| f.write_all(b"\n"));
                         written += text.len() as u64 + 1;
                         if written > 1024 * 1024 {
                             written = 0;
