@@ -9,6 +9,12 @@ export const HARDENED_GIT_ARGS: readonly string[] = [
   'core.quotePath=false',
   '-c',
   'protocol.ext.allow=never',
+  '-c',
+  'core.commitGraph=false',
+  '-c',
+  'core.multiPackIndex=false',
+  '-c',
+  'advice.graftFileDeprecated=false',
 ];
 
 const HISTORY_AS_STORED = { GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null' } as const;
