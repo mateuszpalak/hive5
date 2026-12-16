@@ -35,7 +35,7 @@ pub enum ReviewOp {
     DeleteRef { r#ref: String },
     /// the checked-out branch: `{branch}` (absent when HEAD is detached)
     Branch,
-    /// the tree of a commit: `{tree}`
+    /// the tree of a commit (a commit id, optionally followed by `^`): `{tree}`
     Tree { commit: String },
     /// is the commit here: `{exists}`
     HasCommit { sha: String },
@@ -117,6 +117,8 @@ pub struct ReviewGitResult {
     pub patches: Option<Vec<ReviewPatch>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -520,7 +522,7 @@ pub async fn execute(cwd: &Path, op: ReviewOp, scratch_root: &Path) -> Result<Re
         }
         ReviewOp::Branch => out.branch = repo.branch().await,
         ReviewOp::Tree { commit } => {
-            check_sha(&commit, "commit")?;
+            check_parent(&commit).map_err(|_| "Invalid commit".to_string())?;
             out.tree = Some(repo.run(&["rev-parse", &format!("{commit}^{{tree}}")], &[]).await?);
         }
         ReviewOp::HasCommit { sha } => {
@@ -559,6 +561,7 @@ pub async fn execute(cwd: &Path, op: ReviewOp, scratch_root: &Path) -> Result<Re
             repo.run(&["reset", "-q"], &[]).await?;
             out.sha = Some(sha);
             out.branch = Some(branch);
+            out.parent = Some(base);
         }
         ReviewOp::Push { branch, sha, github_repo } => {
             check_sha(&sha, "commit")?;
@@ -820,8 +823,11 @@ mod tests {
         let foreign = sh(stranger.path(), &["rev-parse", "HEAD"]);
         assert!(execute(p, commit(&foreign)).await.is_err(), "a commit that is not in the history is refused");
         let done = execute(p, commit(&base)).await.unwrap();
+        assert_eq!(done.parent.as_deref(), Some(base.as_str()), "the answer names the parent it used");
         let sha = done.sha.unwrap();
         assert_eq!(sh(p, &["rev-parse", &format!("{sha}^")]), base);
+        let parent_tree = execute(p, ReviewOp::Tree { commit: format!("{sha}^") }).await.unwrap().tree.unwrap();
+        assert_eq!(parent_tree, sh(p, &["rev-parse", &format!("{base}^{{tree}}")]));
         let reached = Command::new("git").args(["merge-base", "--is-ancestor", &secret, &sha]).current_dir(p).status().unwrap();
         assert_eq!(reached.code(), Some(1), "the secret commit is not in the history of the result");
         assert!(sh(p, &["status", "--porcelain"]).is_empty());

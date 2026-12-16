@@ -57,7 +57,7 @@ export const deviceReviewResultSchemas = {
       .max(DEVICE_REVIEW_LIMITS.files)
       .refine((list) => list.reduce((n, p) => n + (p.patch?.length ?? 0), 0) <= DEVICE_REVIEW_LIMITS.pageBytes, 'patch page too large'),
   }),
-  commitToBranch: z.object({ sha, branch: z.string().min(1).max(255) }),
+  commitToBranch: z.object({ sha, branch: z.string().min(1).max(255), parent: sha.optional() }),
   push: z.object({}),
   origin: z.object({ url: z.string().max(2048).optional() }),
 } as const satisfies Record<DeviceReviewOp['op'], z.ZodType>;

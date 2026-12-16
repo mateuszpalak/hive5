@@ -30,6 +30,7 @@ export interface WorkspaceInfo {
   note?: string;
   env?: Record<string, string>;
   repoId?: Id;
+  startCommit?: string;
 }
 
 export type GitRunner = (args: string[], cwd: string, env?: Record<string, string>, input?: string) => Promise<string>;
@@ -243,9 +244,11 @@ export class WorkspaceManager {
         () => true,
         () => false,
       );
+      const baseCommit = await this.#git(['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`], repo);
+      const startCommit = branchExists ? await this.#git(['merge-base', baseCommit, `refs/heads/${branch}`], repo) : baseCommit;
       await this.#git(branchExists ? ['worktree', 'add', cwd, branch] : ['worktree', 'add', '-b', branch, cwd, base], repo);
       await this.#excludeHiveFiles(repo);
-      return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
+      return { cwd, kind: 'worktree', branch, startCommit, ...(env ? { env } : {}) };
     });
   }
 
@@ -285,9 +288,10 @@ export class WorkspaceManager {
         () => false,
       );
       const start = branchExists ? await this.#git(['rev-parse', `refs/heads/${branch}^{commit}`], repo) : baseCommit;
+      const startCommit = branchExists ? await this.#git(['merge-base', baseCommit, start], repo) : baseCommit;
       await this.#git(['checkout', '-B', branch, start], cwd);
       await this.#excludeHiveFiles(cwd);
-      return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
+      return { cwd, kind: 'worktree', branch, startCommit, ...(env ? { env } : {}) };
     });
   }
 

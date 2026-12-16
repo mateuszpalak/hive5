@@ -237,10 +237,10 @@
     "lines": 603
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 842
+    "lines": 834
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 869
+    "lines": 861
   },
   "packages/contracts/src/shell-analysis.ts": {
     "lines": 909,

@@ -57,6 +57,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 }
 
 const local = new ReviewGit();
+let legacyDaemon = false;
 const deviceMirror = (cwd: string): string => reviewMirrorDir(join(tmpdir(), 'hive-review-git'), realpathSync(cwd));
 
 async function answer(req: DeviceReviewRequest): Promise<unknown> {
@@ -89,8 +90,11 @@ async function answer(req: DeviceReviewRequest): Promise<unknown> {
           patch: git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '-U3', req.from, req.to, '--', ...(p.oldPath ? [p.oldPath] : []), p.path], deviceMirror(cwd)),
         })),
       };
-    case 'commitToBranch':
-      return local.commitToBranch(cwd, req);
+    case 'commitToBranch': {
+      if (!legacyDaemon) return local.commitToBranch(cwd, req);
+      const { sha, branch } = await local.commitToBranch(cwd, { tree: req.tree, message: req.message });
+      return { sha, branch };
+    }
     case 'push':
       git(['push', '-q', 'origin', `refs/heads/${req.branch}:refs/heads/${req.branch}`], cwd);
       return {};
@@ -259,6 +263,33 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(push).toEqual({ op: 'push', branch: 'main', sha: merged.body.review.merge!.commitSha, githubRepo: 'acme/shop', cwd: repo });
     expect(dev.asked.some((a) => a.op === 'origin')).toBe(false);
     await dev.close();
+  });
+
+  it('refuses the merge when an older device ignores the trusted parent', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const runId = await deviceRun(
+      dev,
+      agent,
+      async () => {
+        await writeFile(join(repo, 'README.md'), 'hello from an old daemon\n');
+      },
+      { project: plainProjectId },
+    );
+    const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
+    expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    legacyDaemon = true;
+    try {
+      const merged = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
+      expect(merged.status).toBe(409);
+      expect(merged.body.error.message).toContain('never reviewed');
+      expect(dev.asked.some((a) => a.op === 'push')).toBe(false);
+    } finally {
+      legacyDaemon = false;
+      git(['reset', '-q', '--hard', 'HEAD~1'], repo);
+      await dev.close();
+    }
   });
 
   it('does not ask the device to push a repository that is not on GitHub', async () => {

@@ -271,7 +271,7 @@ describe('server-side git on agent workspaces', () => {
     expect(sh(cwd, 'status', '--porcelain')).toBe('');
   });
 
-  it('drops commits from earlier runs that were never reviewed: the result sits on the fork point of the base repository', async () => {
+  it('drops commits from earlier runs that were never reviewed: the result sits on the recorded workspace start', async () => {
     const base = await cloneWorkspace('base');
     const baseTip = sh(base, 'rev-parse', 'main');
     const cwd = join(root, 'copy');
@@ -285,9 +285,8 @@ describe('server-side git on agent workspaces', () => {
     await writeFile(join(cwd, 'a.txt'), 'reviewed\n');
     const git = reviewGit();
     const snap = await git.snapshot(cwd);
-    const parent = await git.forkPoint(cwd, { baseRepo: base, refs: ['main'], head: snap.head });
-    expect(parent).toBe(baseTip);
-    const committed = await git.commitToBranch(cwd, { tree: snap.tree, message: 'result', parent: parent! });
+    const committed = await git.commitToBranch(cwd, { tree: snap.tree, message: 'result', parent: baseTip });
+    expect(committed.parent).toBe(baseTip);
     await git.pushTo(cwd, { branch: committed.branch, sha: committed.sha, target: { url: server } });
     expect(sh(server, 'rev-parse', 'refs/heads/main^')).toBe(baseTip);
     expect(sh(server, 'rev-list', '--objects', 'refs/heads/main')).not.toContain('secret.txt');

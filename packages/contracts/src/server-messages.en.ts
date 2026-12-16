@@ -1,5 +1,6 @@
 import type { ServerMessageCatalog } from './server-messages.ts';
 import { SERVER_MESSAGES_MARKETPLACE_EN } from './server-messages.marketplace.en.ts';
+import { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
 
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
@@ -396,6 +397,7 @@ export const SERVER_MESSAGES_EN = {
   automationJsonInvalidJson: 'automation.json: invalid JSON',
   channelTemplateNeedsSettingsChanneltemplate: 'A channel template needs settings (channelTemplate)',
   ...SERVER_MESSAGES_MARKETPLACE_EN,
+  ...SERVER_MESSAGES_REVIEWS_EN,
   deviceNotFound: 'Device not found',
   deviceSettingsChangedOwner: 'The device settings are changed by its owner',
   onlyDeviceOwnerSeesLocalSessions: 'Only the device owner sees local sessions',
@@ -591,16 +593,6 @@ export const SERVER_MESSAGES_EN = {
   runnerInstallServerUrlInvalid: 'The server URL cannot be used in the install command. Use https://host[:port][/path] (or http:// on a private network).',
   workflowProjectDiffersFromTask: 'This workflow is assigned to a different project than the task',
   runProjectMustBeTaskProject: 'The run project must be the task project',
-  reviewVersionOutdated: 'The decision is about version v{version}, but the latest is v{latest}; refresh the review',
-  versionAlreadyOnBranch: 'This version is already saved on the branch',
-  agentRevisingWait: 'The agent is revising this version; wait for the new version',
-  versionAlreadyAccepted: 'Version v{version} is already accepted',
-  reviewChangedRefresh: 'The review changed in the meantime; refresh it',
-  agentAlreadyRevising: 'The agent is already revising this version',
-  acceptLatestFirst: 'First accept the latest version ("Accept this version"); only an accepted result can be saved on the branch',
-  agentWorkingInDirectory: 'The agent is working in this working directory now; wait until it finishes',
-  workingDirectoryChanged: 'The files in the working directory changed since the accepted version; ask the agent for a new version or revert the changes',
-  workingDirectoryNotOnReview: 'The working directory left the branch {branch} of this review or rewrote its history; switch back or ask the agent for a new version',
   noAccessDeviceRemoved: 'You have no access to this device (or it was removed).',
   channelTtlRange: 'The inactivity time must be from {min} to {max} days',
   badRequest: 'Bad request',
