@@ -4,6 +4,7 @@ import type { CanvasDocument, Id } from '@hive/contracts';
 import { Button, Dialog, Field, Input, Select, toast } from '@/ui';
 import { usePublish } from './api';
 import { canvasMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = canvasMessages;
 
@@ -31,7 +32,7 @@ export function PublishDialog({ open, onClose, channelId, canvas, defaultTitle }
             action: { label: t('publish.open'), onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) },
           });
         },
-        onError: (err) => toast.error(t('publish.failed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('publish.failed'), { description: errorMessage(err) }),
       },
     );
 

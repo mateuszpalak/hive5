@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TAILSCALE_DEVICES_MAX } from '@hive/contracts';
+import { TAILSCALE_DEVICES_MAX, errorMessage } from '@hive/contracts';
 import { scopesAllowAuthKeys, scopesAllowDevices, TailscaleApiError, TailscaleClient, toTailscaleDevice } from '../client.ts';
 
 const oauth = { kind: 'oauth' as const, clientId: 'kClient1CNTRL', clientSecret: 'tskey-client-kClient1CNTRL-secretsecret' };
@@ -65,7 +65,7 @@ describe('TailscaleClient', () => {
       const err = await client.listDevices('org:1', { kind: 'api_key', apiKey: 'tskey-api-kKey1CNTRL-secretsecret' }, '-').catch((e: unknown) => e);
       expect(err).toBeInstanceOf(TailscaleApiError);
       expect((err as TailscaleApiError).failure).toBe(failure);
-      expect(String((err as Error).message)).not.toContain('secret');
+      expect(String(errorMessage(err))).not.toContain('secret');
     }
   });
 

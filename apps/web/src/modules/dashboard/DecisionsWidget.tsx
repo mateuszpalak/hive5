@@ -19,7 +19,7 @@ import {
   Waypoints,
   XCircle,
 } from 'lucide-react';
-import { riskFromRef, type ApprovalRisk, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
+import { riskFromRef, type ApprovalRisk, type DashboardActivityItem, type DashboardDecision, errorMessage } from '@hive/contracts';
 import { api, ModuleSlot } from '@/shell';
 import { Badge, Button, cn, HoldButton, Menu, RiskChips, toast, type MenuItem } from '@/ui';
 import { homeMessages } from './home.messages';
@@ -129,7 +129,7 @@ function useDecide(d: DashboardDecision) {
       toast.success(action === 'reject' || action === 'decline' ? t('rejected') : action === 'stop' ? t('decisions.stopped') : t('decisionSaved'));
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
-    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
   });
 }
 
@@ -232,7 +232,7 @@ function FailedRunRow({ r }: { r: FailedRun }) {
       toast.success(t('decisions.retried'));
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
-    onError: (err) => toast.error(t('decisions.retryFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('decisions.retryFailed'), { description: errorMessage(err) }),
   });
   const connect = r.next === 'connect-claude';
   const menu: MenuItem[] = [

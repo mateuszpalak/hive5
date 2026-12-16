@@ -12,6 +12,7 @@ import {
   type AutonomySetting,
   type AutonomyView,
   type Id,
+  errorMessage,
 } from '@hive/contracts';
 import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
@@ -59,7 +60,7 @@ function useSetAutonomy() {
   return useMutation({
     mutationFn: (body: { scope: AutonomySetting['scope']; scopeId: Id; level: AutonomyLevel | null; forEveryone?: boolean }) => api.put('/api/agents/autonomy', body, autonomyUpdateResponseSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: autonomyKeys.all }),
-    onError: (err) => toast.error(t('autonomy.changeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('autonomy.changeFailed'), { description: errorMessage(err) }),
   });
 }
 

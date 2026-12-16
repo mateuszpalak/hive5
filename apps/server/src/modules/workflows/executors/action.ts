@@ -6,7 +6,8 @@ import type { ActionCheckResult, RunRow } from '../types.ts';
 import { BUILTIN_ACTIONS } from './builtin-actions.ts';
 import type { ExecContext, Executor } from './context.ts';
 import { artifactSpec } from './output.ts';
-import { errMsg, num, s, sleep } from './util.ts';
+import { num, s, sleep } from './util.ts';
+import { errorMessage } from '@hive/contracts';
 
 async function runAppAction(ec: ExecContext, action: string, params: JsonObject): Promise<JsonObject> {
   const marketplace = ec.ctx.services.optional('marketplace');
@@ -37,7 +38,7 @@ export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: stri
   try {
     return await checker.check(handle.context, params, key);
   } catch (err) {
-    return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${errMsg(err)}` };
+    return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${errorMessage(err)}` };
   }
 }
 
@@ -48,7 +49,7 @@ export async function checkActionEffect(ctx: ModuleContext, run: RunRow, action:
     try {
       return await builtin.check(ctx, run, params, key);
     } catch (err) {
-      return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${errMsg(err)}` };
+      return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${errorMessage(err)}` };
     }
   }
   return checkAppAction(ctx, run.orgId, action, params, key);
@@ -108,7 +109,7 @@ export const actionExecutor: Executor = async (ec) => {
       const output = await runAppAction(ec, action, params);
       return { status: 'succeeded', output: await withArtifact(ec, output) };
     } catch (err) {
-      lastError = errMsg(err);
+      lastError = errorMessage(err);
       ec.log(`Action error: ${lastError}`);
     }
   }

@@ -7,6 +7,7 @@ import { runnerKeys, useDeviceRepos, useLocalCore, useProjects } from './api';
 import { canClone, CloneControls, useRepoClones } from './CloneRepo';
 import { runnersMessages } from './messages';
 import { devicePathGroups, pathPatch, type DeviceMapping, type DevicePathRow } from './repo-paths';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = runnersMessages;
 
@@ -35,7 +36,7 @@ export function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; ena
       toast.success(path ? t('paths.saved') : t('paths.removed'));
       void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
     } catch (err) {
-      toast.error(t('saveFailed'), { description: (err as Error).message });
+      toast.error(t('saveFailed'), { description: errorMessage(err) });
     } finally {
       setSaving(null);
     }

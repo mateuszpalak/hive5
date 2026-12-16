@@ -14,6 +14,7 @@ import { ActionCard, AddActionMenu } from './editor/ActionCard';
 import { FilterEditor } from './editor/FilterEditor';
 import { FieldErrorText, SectionHeading } from './editor/parts';
 import { TriggerSection } from './editor/TriggerFields';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = automationsMessages;
 const { t: tp } = automationPageMessages;
@@ -196,7 +197,7 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
       guard.allowLeave();
       void navigate({ to: '/automations/$automationId', params: { automationId: saved.id } });
     } catch (err) {
-      const message = err instanceof ApiError ? formatApiError(err) : (err as Error).message;
+      const message = err instanceof ApiError ? formatApiError(err) : errorMessage(err);
       setServerError(message);
       toast.error(tr('couldNotSave'), { description: message });
     }

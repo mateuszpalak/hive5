@@ -1,5 +1,5 @@
 import type { AppsService, AutomationPollState, Id, IsoDate, JsonObject } from '@hive/contracts';
-import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from '@hive/contracts';
+import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS, errorMessage } from '@hive/contracts';
 import type { AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
@@ -365,7 +365,7 @@ export class PollManager {
     try {
       result = await found.def.poll(loaded.ctx, { cursor: row.cursor, params, signal: this.#abort.signal });
     } catch (err) {
-      return fail(scrub((err as Error)?.message || String(err)));
+      return fail(scrub(errorMessage(err) || String(err)));
     }
 
     let fired = 0;

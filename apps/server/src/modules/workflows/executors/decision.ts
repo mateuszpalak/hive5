@@ -9,6 +9,7 @@ import {
   type ChoiceKey,
   type Id,
   type JsonObject,
+  errorMessage,
 } from '@hive/contracts';
 import { toStr } from '../expression.ts';
 import { decisionOptions, type DecisionOption } from '../graph.ts';
@@ -18,7 +19,7 @@ import type { ExecContext, Executor } from './context.ts';
 import { describeEvent, extractJsonBlock } from './output.ts';
 import { encodeRunnerHold, stepRunner } from './runner-hold.ts';
 import { agentStepAuthority, stepLongFlow } from './step-setup.ts';
-import { errMsg, s } from './util.ts';
+import { s } from './util.ts';
 
 export interface DecisionRecommendation {
   key: ChoiceKey;
@@ -156,6 +157,6 @@ export const decisionExecutor: Executor = async (ec) => {
       output: { ...base, ...withRec, choice: chosen.key, choiceLabel: chosen.label, edgeId: chosen.edgeId, decidedBy: 'agent', reason: rec.reason, agentDecisionId: decision.id },
     };
   } catch (err) {
-    return waitForPerson(`The decision could not be recorded (${errMsg(err)}): waiting for a person to choose`, withRec);
+    return waitForPerson(`The decision could not be recorded (${errorMessage(err)}): waiting for a person to choose`, withRec);
   }
 };

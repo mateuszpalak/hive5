@@ -34,6 +34,7 @@ import {
 } from './logic';
 import type { ExposedAgentView } from './types';
 import { a2aMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = a2aMessages;
 
@@ -71,7 +72,7 @@ function PublishedAgents() {
         onSuccess: ({ agent }) => {
           if ('enabled' in patch) toast.success(agent.published ? t('published.success', { name: agent.name }) : t('published.withdrawn', { name: agent.name }));
         },
-        onError: (err) => toast.error(exposureErrorTitle(a.name, patch), { description: (err as Error).message }),
+        onError: (err) => toast.error(exposureErrorTitle(a.name, patch), { description: errorMessage(err) }),
       },
     );
 
@@ -291,7 +292,7 @@ function RemoteAgents() {
                     refresh.mutate(a.id, {
                       onSuccess: ({ remoteAgent }) =>
                         remoteAgent.status === 'ok' ? toast.success(t('remote.refreshed')) : toast.warning(STATUS_TEXT[remoteAgent.status], { description: remoteAgent.statusMessage ?? undefined }),
-                      onError: (err) => toast.error(t('remote.refreshFailed'), { description: (err as Error).message }),
+                      onError: (err) => toast.error(t('remote.refreshFailed'), { description: errorMessage(err) }),
                     })
                   }
                 >
@@ -309,7 +310,7 @@ function RemoteAgents() {
                       checked={a.enabled}
                       label={t('remote.enabled')}
                       disabled={update.isPending}
-                      onChange={(enabled) => update.mutate({ id: a.id, enabled }, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) })}
+                      onChange={(enabled) => update.mutate({ id: a.id, enabled }, { onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }) })}
                     />
                   </>
                 )}
@@ -336,7 +337,7 @@ function RemoteAgents() {
               toast.success(t('remote.deleted'));
               setDeleting(null);
             },
-            onError: (err) => toast.error(t('remote.deleteFailed'), { description: (err as Error).message }),
+            onError: (err) => toast.error(t('remote.deleteFailed'), { description: errorMessage(err) }),
           })
         }
       />
@@ -371,7 +372,7 @@ function RemoteAgentDialog({ agent, onClose }: { agent?: RemoteAgent; onClose: (
             else toast.warning(t('remote.savedBut', { status: STATUS_TEXT[remoteAgent.status] }), { description: remoteAgent.statusMessage ?? undefined });
             onClose();
           },
-          onError: (e) => toast.error(t('saveFailed'), { description: (e as Error).message }),
+          onError: (e) => toast.error(t('saveFailed'), { description: errorMessage(e) }),
         },
       );
       return;
@@ -381,7 +382,7 @@ function RemoteAgentDialog({ agent, onClose }: { agent?: RemoteAgent; onClose: (
         toast.success(t('remote.added', { name: remoteAgent.name, slug: remoteAgent.slug }));
         onClose();
       },
-      onError: (e) => toast.error(t('remote.addFailed'), { description: (e as Error).message }),
+      onError: (e) => toast.error(t('remote.addFailed'), { description: errorMessage(e) }),
     });
   };
 
@@ -469,7 +470,7 @@ function TestDialog({ agent, onClose }: { agent: RemoteAgent; onClose: () => voi
             icon={<Play className="size-4" />}
             loading={test.isPending}
             disabled={!text.trim()}
-            onClick={() => test.mutate({ id: agent.id, text: text.trim() }, { onError: (e) => toast.error(t('test.failed'), { description: (e as Error).message }) })}
+            onClick={() => test.mutate({ id: agent.id, text: text.trim() }, { onError: (e) => toast.error(t('test.failed'), { description: errorMessage(e) }) })}
           >
             {t('test.send')}
           </Button>

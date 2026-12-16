@@ -3,6 +3,7 @@ import { DeviceWaitNotice, HandoffButton, useServerAgents } from '@/shell';
 import { Button, cn, toast } from '@/ui';
 import { useRunnerAction, useRunnerDevices } from '../api';
 import { runMessages } from '../run.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = runMessages;
 
@@ -36,7 +37,7 @@ export function WaitingForRunner({
       { runId, action: a },
       {
         onSuccess: () => toast.success(a === 'resume' ? t('runner.resumed') : t('runner.moved')),
-        onError: (err) => toast.error(a === 'resume' ? t('runner.resumeFailed') : t('runner.moveFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(a === 'resume' ? t('runner.resumeFailed') : t('runner.moveFailed'), { description: errorMessage(err) }),
       },
     );
   return (

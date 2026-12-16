@@ -33,6 +33,11 @@ const NO_UNKNOWN_DOUBLE_CAST = {
   message: '`as unknown as` hides a type mismatch. Parse the value with a schema or fix the types (D92).',
 };
 
+const NO_ERROR_CAST = {
+  selector: "TSAsExpression[typeAnnotation.typeName.name='Error']",
+  message: 'A thrown value is not always an Error. Use errorMessage(err) or toError(err) from @hive/contracts.',
+};
+
 const TYPE_AWARE_RULES = {
   '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
   '@typescript-eslint/no-floating-promises': 'error',
@@ -228,7 +233,7 @@ export default tseslint.config(
     plugins: { hive },
     rules: {
       'hive/size-limit': ['error', { maxFileLines: MAX_FILE_LINES, maxFunctionLines: MAX_FUNCTION_LINES }],
-      'no-restricted-syntax': ['error', NO_UNKNOWN_DOUBLE_CAST],
+      'no-restricted-syntax': ['error', NO_UNKNOWN_DOUBLE_CAST, NO_ERROR_CAST],
     },
   },
   {
@@ -237,7 +242,7 @@ export default tseslint.config(
     plugins: { hive },
     rules: {
       'hive/size-limit': ['error', { maxFileLines: MAX_FILE_LINES, maxFunctionLines: MAX_COMPONENT_LINES }],
-      'no-restricted-syntax': ['error', NO_UNKNOWN_DOUBLE_CAST],
+      'no-restricted-syntax': ['error', NO_UNKNOWN_DOUBLE_CAST, NO_ERROR_CAST],
     },
   },
   {

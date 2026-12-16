@@ -1,5 +1,5 @@
 import type { Actor, Id, Project } from '@hive/contracts';
-import { DEFAULT_TASK_BOARD_NAME } from '@hive/contracts';
+import { DEFAULT_TASK_BOARD_NAME, errorMessage } from '@hive/contracts';
 import type { Queryable, ServerLocale } from '../../../sdk.ts';
 import { badRequest, HttpError, notFound, projectArchived, sm, renderServerMessage } from '../../../sdk.ts';
 import { BOARD_SLUG_RE, boardSlugFromName, defaultColumns, MAX_BOARDS, normalizeColumns, POSITION_STEP, statusOnBoard } from '../board.ts';
@@ -280,7 +280,7 @@ export function createTaskBoardLayout(
     try {
       specs = normalizeColumns(input);
     } catch (err) {
-      throw badRequest((err as Error).message);
+      throw badRequest(errorMessage(err));
     }
     const columns = await db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_columns:${board.id}`}))`;

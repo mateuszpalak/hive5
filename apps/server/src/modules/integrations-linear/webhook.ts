@@ -1,4 +1,4 @@
-import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload, type JsonObject, type Task, type TaskUpdateOrigin } from '@hive/contracts';
+import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload, type JsonObject, type Task, type TaskUpdateOrigin, errorMessage } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { applyParsed } from './apply.ts';
 import { moduleOff } from './plugin.ts';
@@ -76,6 +76,6 @@ export async function pushStatus(d: LinearDeps, { task, changes, origin }: TaskU
     }
     await d.sync().recordActivity(task, SYSTEM, 'linear_pushed', { stateName: state.name });
   } catch (err) {
-    await d.sync().recordActivity(task, SYSTEM, 'linear_push_failed', { error: (err as Error).message.slice(0, 500) });
+    await d.sync().recordActivity(task, SYSTEM, 'linear_push_failed', { error: errorMessage(err).slice(0, 500) });
   }
 }

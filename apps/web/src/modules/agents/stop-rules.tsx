@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
-import { stopRuleResponseSchema, stopRulesListingSchema, parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo } from '@hive/contracts';
+import { stopRuleResponseSchema, stopRulesListingSchema, parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, errorMessage } from '@hive/contracts';
 import { api, ProjectOverrideRow, SettingsPageAction, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -43,7 +43,7 @@ function useRemoveStopRule() {
       toast.success(t('stop.removed'));
       void qc.invalidateQueries({ queryKey: stopRuleKeys.all });
     },
-    onError: (err) => toast.error(t('stop.removeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('stop.removeFailed'), { description: errorMessage(err) }),
   });
 }
 
@@ -118,7 +118,7 @@ function AddStopRuleDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [projectId, setProjectId] = useState('');
   const [touched, setTouched] = useState(false);
   const parsed = pattern.trim() ? parseStopPattern(pattern) : null;
-  const patternError = touched && parsed && !parsed.ok ? parsed.reason : add.error ? (add.error as Error).message : undefined;
+  const patternError = touched && parsed && !parsed.ok ? parsed.reason : add.error ? errorMessage(add.error) : undefined;
 
   const close = () => {
     onClose();

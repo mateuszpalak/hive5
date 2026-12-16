@@ -30,10 +30,6 @@ export function clock(): string {
   return new Date().toISOString().slice(11, 19);
 }
 
-export function errMsg(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 export class EngineCore {
   readonly ctx: ModuleContext;
   readonly locks = createKeyedLock<Id>();

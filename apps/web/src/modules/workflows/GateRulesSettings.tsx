@@ -8,6 +8,7 @@ import { useCatalog, useDeleteProjectGateRules, useGateRules, useSaveGateRules }
 import { formFromRules, ROLE_OPTIONS, rulesFromForm, rulesSummary, type RuleForm } from './gate-logic';
 import type { GateRulesRow } from './types';
 import { workflowsMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = workflowsMessages;
 
@@ -115,7 +116,7 @@ function RuleSetEditor({
       await save.mutateAsync({ projectId, rules });
       toast.success(t('gateRulesSaved'), { description: title });
     } catch (err) {
-      toast.error(t('couldNotSaveTheRules'), { description: (err as Error).message });
+      toast.error(t('couldNotSaveTheRules'), { description: errorMessage(err) });
     }
   };
   const well = (

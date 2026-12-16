@@ -1,4 +1,4 @@
-import { projectResponseSchema, projectsResponseSchema } from '@hive/contracts';
+import { projectResponseSchema, projectsResponseSchema, errorMessage } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Trash2 } from 'lucide-react';
@@ -28,7 +28,7 @@ export function useSetProjectArchived(onDone?: () => void) {
       else toast.success(t('edit.restored', { name: project.name }));
       onDone?.();
     },
-    onError: (err) => toast.error(t('edit.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('edit.failed'), { description: errorMessage(err) }),
   });
 }
 
@@ -62,7 +62,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: Project | n
       toast.success(t('delete.done', { name: p.name }));
       onClose();
     },
-    onError: (err) => toast.error(t('delete.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('delete.failed'), { description: errorMessage(err) }),
   });
   if (!project) return null;
   const confirmed = deleteConfirmed(project, typed);

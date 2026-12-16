@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Hash, KeyRound, Plus, Trash2 } from 'lucide-react';
-import { DEFAULT_DECISION_TOKEN_DAYS, type DecisionTokenInfo } from '@hive/contracts';
+import { DEFAULT_DECISION_TOKEN_DAYS, type DecisionTokenInfo, errorMessage } from '@hive/contracts';
 import { formatDate, formatDateTime, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, toast } from '@/ui';
 import { chatApi } from '../api';
@@ -46,7 +46,7 @@ export function DecisionTokensCard() {
       setName('');
       refresh();
     },
-    onError: (err) => toast.error(tr('createFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('createFailed'), { description: errorMessage(err) }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => chatApi.revokeDecisionToken(id),
@@ -54,7 +54,7 @@ export function DecisionTokensCard() {
       setRevoking(null);
       refresh();
     },
-    onError: (err) => toast.error(tr('revokeFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('revokeFailed'), { description: errorMessage(err) }),
   });
 
   const snippet = created ? decisionTokenSnippet(window.location.origin, created) : '';

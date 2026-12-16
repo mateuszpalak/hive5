@@ -4,6 +4,7 @@ import { platform, useServerCapability, type LocalHerdrStatus } from '@/shell';
 import { Switch, toast } from '@/ui';
 import { useSetHerdr } from './api';
 import { herdrMessages } from './herdr.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = herdrMessages;
 
@@ -59,7 +60,7 @@ export function HerdrToggles({ device, here }: { device: Device; here: boolean }
 
   const save = (next: DeviceHerdrSettings) => {
     const done = () => toast.success(next.export || next.import ? t('settings.saved') : t('settings.off'));
-    const failed = (err: unknown) => toast.error(t('saveFailed'), { description: (err as Error).message });
+    const failed = (err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) });
     if (serverSupports) {
       setHerdr.mutate(
         { id: device.id, herdr: next },

@@ -7,6 +7,7 @@ import {
   type LocalLiveAttachRequest,
   type LocalLiveEndReason,
   type LocalSession,
+  toError,
 } from '@hive/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, lazyRecord, useFeature, useSession, useWsEvent, type IslandNotice } from '@/shell';
@@ -131,7 +132,7 @@ export class InputQueue {
           await this.#send(chunk);
         } catch (err) {
           this.#pending = '';
-          this.#onError(err as Error);
+          this.#onError(toError(err));
         }
       }
     } finally {

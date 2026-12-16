@@ -11,6 +11,7 @@ import { MarketplaceRulesDialog } from './MarketplaceRulesDialog';
 import { copiedSlugs } from './marketplace-rules';
 import { KnowledgeTabPage, TabSection } from './TabPage';
 import { tabsMessages } from './tabs.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = knowledgeMessages;
 const { t: tt } = tabsMessages;
@@ -149,7 +150,7 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
   const isAdmin = hasRole('admin');
   const toggle = (id: string, enabled: boolean) => {
     const disabled = rules.filter((r) => (r.id === id ? !enabled : !r.enabled)).map((r) => r.id);
-    setDisabled.mutate(disabled, { onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) });
+    setDisabled.mutate(disabled, { onError: (err) => toast.error(tr('couldNotChange'), { description: errorMessage(err) }) });
   };
   return (
     <TabSection

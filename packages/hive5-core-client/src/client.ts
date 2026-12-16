@@ -10,6 +10,7 @@ import {
   type CoreClientRequirements,
   type CoreCompatibility,
   type CoreContract,
+  toError,
 } from '@hive/contracts';
 import { encodeLine, LineTooLongError, NdjsonDecoder } from './ndjson.ts';
 import {
@@ -364,7 +365,7 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
         const sub = this.#subs.get(p.subscriptionId);
         if (sub && !sub.closed) {
           this.#subs.delete(sub.id);
-          void this.#resubscribe(sub).catch((err) => this.emit('error', err as Error));
+          void this.#resubscribe(sub).catch((err) => this.emit('error', toError(err)));
         }
         break;
       }
@@ -395,7 +396,7 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     try {
       sub.onEvent(event);
     } catch (err) {
-      this.emit('error', err as Error);
+      this.emit('error', toError(err));
     }
   }
 

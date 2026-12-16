@@ -1,4 +1,4 @@
-import { apiTokenCreatedSchema, apiTokensResponseSchema, orgMembersResponseSchema } from '@hive/contracts';
+import { apiTokenCreatedSchema, apiTokensResponseSchema, orgMembersResponseSchema, errorMessage } from '@hive/contracts';
 import { createContext, useContext, useId, useState, type ComponentType } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Globe, KeyRound, Plus, RotateCcw, Trash2, User as UserIcon, Users, UserPlus } from 'lucide-react';
@@ -70,7 +70,7 @@ function ProfilePanel() {
       <ListSection title={t('setup.title')}>
         <ListGroup>
           <ListRow
-            onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error((err as Error).message))}
+            onClick={() => void updateSettings(reopenOnboardingFlowPatch()).catch((err: unknown) => toast.error(errorMessage(err)))}
             leading={<RotateCcw className="text-muted" aria-hidden />}
             title={t('setup.rerun')}
             description={t('setup.rerunHint')}
@@ -210,7 +210,7 @@ function TokensPanel() {
             if (name.trim()) create.mutate();
           }}
         >
-          <Field label={t('tokens.name')} error={create.isError ? (create.error as Error).message : undefined}>
+          <Field label={t('tokens.name')} error={create.isError ? errorMessage(create.error) : undefined}>
             {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('tokens.namePlaceholder')} maxLength={80} data-autofocus />}
           </Field>
         </form>

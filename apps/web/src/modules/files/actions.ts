@@ -3,6 +3,7 @@ import { apiUrl, platform } from '@/shell';
 import { toast } from '@/ui';
 import { filesApi } from './api';
 import { filesMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 export async function download(a: Attachment) {
   try {
@@ -18,7 +19,7 @@ export async function download(a: Attachment) {
     link.click();
     link.remove();
   } catch (err) {
-    toast.error(filesMessages.t('downloadFailed'), { description: (err as Error).message });
+    toast.error(filesMessages.t('downloadFailed'), { description: errorMessage(err) });
   }
 }
 
@@ -27,6 +28,6 @@ export async function openOriginal(a: Attachment) {
     if (platform.isNative) await platform.openExternal((await filesApi.link(a.id, {})).url);
     else window.open(apiUrl(a.url), '_blank', 'noopener,noreferrer');
   } catch (err) {
-    toast.error(filesMessages.t('openFailed'), { description: (err as Error).message });
+    toast.error(filesMessages.t('openFailed'), { description: errorMessage(err) });
   }
 }

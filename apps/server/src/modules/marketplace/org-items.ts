@@ -1,7 +1,7 @@
 import semver from 'semver';
 import { z } from 'zod';
 import type { Id, Installation, JsonObject, OrgRole } from '@hive/contracts';
-import { roleAtLeast, toJsonObject } from '@hive/contracts';
+import { roleAtLeast, toJsonObject, errorMessage } from '@hive/contracts';
 import { channelTemplateSpecSchema } from '@hive/contracts';
 import { dependencyRefSchema, semverSchema, slugSchema } from '@hive/plugin-sdk';
 import { safeParseCatalogManifest, type CatalogManifest } from './channel-template.ts';
@@ -193,7 +193,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ca
   try {
     await validateContent(parsed.data, async (p) => files[p] ?? null);
   } catch (err) {
-    throw badRequest((err as Error).message);
+    throw badRequest(errorMessage(err));
   }
   return { manifest: parsed.data, raw, files, sha256: hashFiles(files) };
 }

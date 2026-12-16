@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Bot, Laptop, Plug, Sparkles, Trash2 } from 'lucide-react';
-import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, type AgentGuardSettings, isGuideAgent } from '@hive/contracts';
+import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, type AgentGuardSettings, isGuideAgent, errorMessage } from '@hive/contracts';
 import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
 import { ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
@@ -188,7 +188,7 @@ export function AgentForm({
         toast.success(agent ? tr('save.saved') : tr('save.created', { name: saved.name }));
         onSaved(saved);
       },
-      onError: (err) => toast.error(tr('save.failed'), { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('save.failed'), { description: errorMessage(err) }),
     });
   };
 
@@ -378,7 +378,7 @@ export function AgentEditorPage() {
                 guard.allowLeave();
                 void navigate({ to: '/agents' });
               },
-              onError: (err) => toast.error(tr('delete.failed'), { description: (err as Error).message }),
+              onError: (err) => toast.error(tr('delete.failed'), { description: errorMessage(err) }),
             })
           }
         />

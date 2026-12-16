@@ -7,6 +7,7 @@ import { openReminderDialog, useReminderActions, useReminders, useReminderSummar
 import { ReminderRow } from './ReminderRow';
 import { formatRemindAt, relativeTime } from './time';
 import { chatReminderMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatReminderMessages;
 
@@ -55,7 +56,7 @@ export function RemindersPage() {
         {list.isLoading ? (
           <FullPageSpinner />
         ) : list.isError ? (
-          <EmptyState icon={<AlarmClock />} title={tr('page.loadFailed')} description={(list.error as Error).message} />
+          <EmptyState icon={<AlarmClock />} title={tr('page.loadFailed')} description={errorMessage(list.error)} />
         ) : !list.data?.reminders.length ? (
           <ListEmpty title={tr(`empty.${current}`)} className="mt-4" icon={<AlarmClock />}>
             {tr(`empty.${current}Hint`)}

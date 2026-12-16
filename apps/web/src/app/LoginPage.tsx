@@ -1,4 +1,4 @@
-import { authConfigResponseSchema } from '@hive/contracts';
+import { authConfigResponseSchema, errorMessage } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical } from 'lucide-react';
@@ -95,7 +95,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
       await loginWithGoogle();
       if (platform.isNative) await afterLogin();
     } catch (err) {
-      toast.error(t('login.failed'), { description: (err as Error).message });
+      toast.error(t('login.failed'), { description: errorMessage(err) });
     } finally {
       if (platform.isNative) setBusy(null);
     }
@@ -108,7 +108,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
       await devLogin(email, name || undefined);
       await afterLogin();
     } catch (err) {
-      toast.error(t('login.failed'), { description: (err as Error).message });
+      toast.error(t('login.failed'), { description: errorMessage(err) });
     } finally {
       setBusy(null);
     }

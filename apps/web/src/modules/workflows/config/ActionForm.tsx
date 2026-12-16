@@ -5,6 +5,7 @@ import { workflowsMessages } from '../messages';
 import type { CatalogAction } from '../types';
 import { ArtifactFields, num, Section, str, VariablesHelp, type FormProps } from './form-parts';
 import { useSyncedDraft } from './use-synced-draft';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -52,7 +53,7 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
                 setError(null);
                 onChange(v as JsonObject);
               } catch (err) {
-                setError(tr('invalidJson', { message: (err as Error).message }));
+                setError(tr('invalidJson', { message: errorMessage(err) }));
               }
             }}
           />

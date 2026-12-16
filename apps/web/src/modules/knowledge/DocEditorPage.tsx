@@ -10,6 +10,7 @@ import { DocEditorBar } from './DocEditorBar';
 import { DocFields } from './DocEditorFields';
 import { DOC_TYPES, type DocDetail, type ScopeInput } from './types';
 import { knowledgeMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = knowledgeMessages;
 
@@ -124,7 +125,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             toast.error(tr('versionConflict'), { description: err.message });
             setRemoteVersion((v) => v ?? (doc?.version ?? 0) + 1);
           } else {
-            toast.error(tr('couldNotSave'), { description: (err as Error).message });
+            toast.error(tr('couldNotSave'), { description: errorMessage(err) });
           }
         },
       },

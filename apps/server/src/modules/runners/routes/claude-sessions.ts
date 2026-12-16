@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { CLAUDE_SESSION_ID_RE, importClaudeSessionBodySchema, type ClaudeCliSessionsResponse, type ClaudeCliTranscript, type Id, type ImportClaudeSessionResponse } from '@hive/contracts';
+import {
+  CLAUDE_SESSION_ID_RE,
+  importClaudeSessionBodySchema,
+  type ClaudeCliSessionsResponse,
+  type ClaudeCliTranscript,
+  type Id,
+  type ImportClaudeSessionResponse,
+  errorMessage,
+} from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { badRequest, forbidden, sm } from '../../../sdk.ts';
 import type { DeviceRecord } from '../repo.ts';
@@ -25,7 +33,7 @@ export function registerClaudeSessionRoutes(rt: RunnersRuntime): void {
     try {
       return { deviceId: device.id, sessions: await hub.claudeSessions(device.id) };
     } catch (err) {
-      throw badRequest((err as Error).message);
+      throw badRequest(errorMessage(err));
     }
   });
 
@@ -40,7 +48,7 @@ export function registerClaudeSessionRoutes(rt: RunnersRuntime): void {
       try {
         transcript = await hub.claudeTranscript(device.id, sessionId);
       } catch (err) {
-        throw badRequest((err as Error).message);
+        throw badRequest(errorMessage(err));
       }
       if (!transcript.messages.length) throw badRequest(sm('claudeCodeConversationNoMessagesImport'));
       const out = await ctx.services.chat.importClaudeConversation({ orgId, userId, agentId, deviceId: device.id, transcript });

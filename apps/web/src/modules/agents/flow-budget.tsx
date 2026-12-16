@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleSlash, Gauge, Play } from 'lucide-react';
-import { flowBudgetResponseSchema, limitPauseResponseSchema, type FlowBudgetAction, type FlowBudgetHit, type FlowBudgetState, type FlowBudgetStop, type Id, type LimitPause } from '@hive/contracts';
+import {
+  flowBudgetResponseSchema,
+  limitPauseResponseSchema,
+  type FlowBudgetAction,
+  type FlowBudgetHit,
+  type FlowBudgetState,
+  type FlowBudgetStop,
+  type Id,
+  type LimitPause,
+  errorMessage,
+} from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { Badge, Button, cn, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -158,7 +168,7 @@ export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { paus
             toast.success(action === 'continue' ? t('done.continue') : t('done.end'));
             onDecided?.();
           },
-          onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+          onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
         })
       }
     />
@@ -188,7 +198,7 @@ export function FlowBudgetCard({ flow, inChat = false, onDecided }: { flow: Flow
             toast.success(action === 'continue' ? t('done.continue') : t('done.end'));
             onDecided?.();
           },
-          onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+          onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
         })
       }
     />

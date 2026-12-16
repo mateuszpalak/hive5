@@ -13,6 +13,7 @@ import {
   type ContinueRunRequest,
   type Id,
   type RunStatus,
+  errorMessage,
 } from '@hive/contracts';
 import { api, formatDateParts, formatTime, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, cn, ComposerField, Input, Switch, toast } from '@/ui';
@@ -49,7 +50,7 @@ export function useContinueRun() {
       toast.success(t('started'));
       void navigate({ to: '/agents/runs/$runId', params: { runId: out.run.id } });
     },
-    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
   });
 }
 
@@ -157,7 +158,7 @@ function useEndRun(runId: Id) {
       toast.success(t('end.done'));
       void qc.invalidateQueries({ queryKey: continueKeys.preview(runId) });
     },
-    onError: (err) => toast.error(t('end.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('end.failed'), { description: errorMessage(err) }),
   });
 }
 

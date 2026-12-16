@@ -1,4 +1,4 @@
-import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason } from '@hive/contracts';
+import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason, errorMessage } from '@hive/contracts';
 import type { ChatContext } from './settings.ts';
 import { systemI18n, type Chat, type ChatMessage } from './service.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
@@ -517,7 +517,7 @@ export class AgentRunner {
       error = done.error;
       result = done.result;
     } catch (err) {
-      error = (err as Error).message || 'Unknown error';
+      error = errorMessage(err) || 'Unknown error';
     } finally {
       off?.();
       if (timer) clearTimeout(timer);

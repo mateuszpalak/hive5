@@ -7,6 +7,7 @@ import { useApiTokens, useMcpInfo, useTokenMutations } from './api';
 import { KnowledgeTabPage, TabBox } from './TabPage';
 import { formatDateTime } from './labels';
 import { knowledgeMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = knowledgeMessages;
 
@@ -70,7 +71,7 @@ export function McpPage() {
         setFresh(t);
         toast.success(tr('tokenCreated'), { description: tr('copyTheConfigurationBelowThe') });
       },
-      onError: (err) => toast.error(tr('couldNotCreateTheToken'), { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('couldNotCreateTheToken'), { description: errorMessage(err) }),
     });
   };
 
@@ -188,7 +189,7 @@ export function McpPage() {
               setRevoking(null);
               toast.success(tr('tokenRevoked'));
             },
-            onError: (err) => toast.error(tr('couldNotRevoke'), { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('couldNotRevoke'), { description: errorMessage(err) }),
           })
         }
       />

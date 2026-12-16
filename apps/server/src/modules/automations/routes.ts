@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jsonObjectSchema, roleAtLeast, type AppsService, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
+import { jsonObjectSchema, roleAtLeast, type AppsService, type Id, type JsonObject, type OrgRole, errorMessage } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import { isAvailableApp, type IntegrationCatalog } from './integrations.ts';
@@ -105,7 +105,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
     try {
       trigger = scheduleFromPreset(body.preset, { ...(body.cron !== undefined ? { cron: body.cron } : {}), ...(body.timezone ? { timezone: body.timezone } : {}) });
     } catch (err) {
-      return { cron: '', nextRuns: [], error: (err as Error).message };
+      return { cron: '', nextRuns: [], error: errorMessage(err) };
     }
     const error = body.preset.type === 'cron' ? validateSchedule(trigger) : null;
     return { cron: trigger.cron, nextRuns: error ? [] : nextRuns(trigger, 3).map((d) => d.toISOString()), error };

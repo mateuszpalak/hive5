@@ -10,6 +10,7 @@ import {
   type LocalLiveAttachResponse,
   type LocalLiveEndReason,
   type LocalLiveMode,
+  errorMessage,
 } from '@hive/contracts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
 
@@ -96,7 +97,7 @@ export class LiveViews {
     } catch (err) {
       clearTimeout(view.lease);
       this.#views.delete(attachId);
-      throw new HttpError(400, 'bad_request', (err as Error).message);
+      throw new HttpError(400, 'bad_request', errorMessage(err));
     }
     if (view.mode === 'control') {
       await this.#deps.audit({

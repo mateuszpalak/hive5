@@ -72,10 +72,10 @@ function main(): number {
       finalArgs.push('--config', sidecarConfig);
     } catch (err) {
       if (command === 'build') {
-        console.error(`[tauri] ${(err as Error).message}`);
+        console.error(`[tauri] ${err instanceof Error ? err.message : String(err)}`);
         return 1;
       }
-      console.warn(`[tauri] running without the Hive5 Core sidecar: ${(err as Error).message}`);
+      console.warn(`[tauri] running without the Hive5 Core sidecar: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
   const bin = join(repoRoot, 'node_modules/.bin', process.platform === 'win32' ? 'tauri.cmd' : 'tauri');

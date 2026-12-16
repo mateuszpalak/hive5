@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { AGENT_FEEDBACK_REASONS, chatAgentFeedbackResponseSchema, chatAgentRatingsResponseSchema, type AgentFeedbackReason, type AgentFeedbackRating, type Id } from '@hive/contracts';
+import { AGENT_FEEDBACK_REASONS, chatAgentFeedbackResponseSchema, chatAgentRatingsResponseSchema, type AgentFeedbackReason, type AgentFeedbackRating, type Id, errorMessage } from '@hive/contracts';
 import { api } from '@/shell';
 import { Button, cn, Textarea, toast } from '@/ui';
 import type { ChatMessage } from '../types';
@@ -54,7 +54,7 @@ export function useRateAgentReply(m: Pick<ChatMessage, 'id' | 'channelId'>) {
     },
     onError: (err, _input, c) => {
       qc.setQueryData(key, c?.before);
-      toast.error(tr('feedback.saveFailed'), { description: (err as Error).message });
+      toast.error(tr('feedback.saveFailed'), { description: errorMessage(err) });
     },
   });
 }

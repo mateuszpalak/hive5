@@ -7,6 +7,7 @@ import { DeviceSandboxSummary } from './SandboxSettings';
 import { DeviceLoginRow } from './ProviderLogin';
 import { DeviceMaxRuns } from './MaxRuns';
 import { runnersMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = runnersMessages;
 
@@ -32,7 +33,7 @@ export function DeviceRow({ device: d, here, login, onRemove }: { device: Device
   const setMyDevice = useSetMyDevice();
   const setPreferred = useSetPreferredDevice();
   const isPreferred = mine && preferred.data === d.id;
-  const failed = (err: unknown) => toast.error(t('saveFailed'), { description: (err as Error).message });
+  const failed = (err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) });
   const items: MenuItem[] = [
     ...(mine
       ? [

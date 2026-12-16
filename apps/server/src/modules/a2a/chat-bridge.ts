@@ -3,6 +3,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import { a2aOn } from './server.ts';
+import { errorMessage } from '@hive/contracts';
 
 const MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
 const HANDLE_RE = /(^|[^\w@[\]])@([a-z0-9][a-z0-9-]{0,62})(?![\w-]*\]\()/gi;
@@ -73,7 +74,7 @@ export function registerChatBridge(ctx: ModuleContext, remote: RemoteAgents): { 
         orgId: agent.orgId,
         onBehalfOf: userId,
         author: { kind: 'system' },
-        body: `**${agent.name}** · remote A2A agent · error\n\n${(err as Error).message}`,
+        body: `**${agent.name}** · remote A2A agent · error\n\n${errorMessage(err)}`,
         metadata: { a2a: { remoteAgentId: agent.id, remoteAgentSlug: agent.slug, state: 'failed' } },
       });
       return;

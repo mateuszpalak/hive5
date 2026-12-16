@@ -1,4 +1,4 @@
-import { orgInviteResponseSchema, projectResponseSchema, userResponseSchema } from '@hive/contracts';
+import { orgInviteResponseSchema, projectResponseSchema, userResponseSchema, errorMessage } from '@hive/contracts';
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, CircleCheck, Copy, FolderKanban, FolderPlus, Languages, Monitor } from 'lucide-react';
@@ -53,7 +53,7 @@ export function WelcomeStep({ formId, onStatus, next, headingRef }: StepProps) {
         qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, user: res.user } : prev));
       } catch (err) {
         setBusy(false);
-        toast.error(t('saveFailed'), { description: (err as Error).message });
+        toast.error(t('saveFailed'), { description: errorMessage(err) });
         return;
       }
       setBusy(false);
@@ -152,7 +152,7 @@ export function ProjectStep({ formId, onStatus, next, headingRef, again }: StepP
       await qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
       next();
     } catch (err) {
-      toast.error(t('project.failed'), { description: (err as Error).message });
+      toast.error(t('project.failed'), { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -256,7 +256,7 @@ export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
       setEmail('');
       void qc.invalidateQueries({ queryKey: coreKeys.invites(org.id) });
     } catch (err) {
-      toast.error(t('team.failed', { email: email.trim() }), { description: (err as Error).message });
+      toast.error(t('team.failed', { email: email.trim() }), { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -363,7 +363,7 @@ export function DoneActions({ finishing, onFinish }: { finishing: boolean; onFin
       onFinish(`/chat/${channel.id}`);
     } catch (err) {
       setOpening(false);
-      toast.error(t('done.chatFailed'), { description: (err as Error).message });
+      toast.error(t('done.chatFailed'), { description: errorMessage(err) });
     }
   };
 

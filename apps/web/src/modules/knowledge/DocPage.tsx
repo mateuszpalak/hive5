@@ -11,6 +11,7 @@ import { formatDateTime, timeAgo } from './labels';
 import type { DocDetail } from './types';
 import { knowledgeMessages } from './messages';
 import { docMessages } from './doc.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = knowledgeMessages;
 const { t: td } = docMessages;
@@ -178,7 +179,7 @@ export function DocPage() {
               toast.success(t('documentDeleted'));
               void navigate({ to: '/knowledge' });
             },
-            onError: (err) => toast.error(t('couldNotDelete'), { description: (err as Error).message }),
+            onError: (err) => toast.error(t('couldNotDelete'), { description: errorMessage(err) }),
           })
         }
       />

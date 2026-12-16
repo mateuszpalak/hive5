@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type ChannelTemplateView, type CreateChannelFromTemplateBody, type Id } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, type ChannelTemplateView, type CreateChannelFromTemplateBody, type Id, errorMessage } from '@hive/contracts';
 import { useBreadcrumbTail, useFeature, useFeatureState, useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, Field, Input, Markdown, PAGE_WIDTH, PageHeader, Select, Spinner, cn, toast } from '@/ui';
 import { TEMPLATE_TYPE_LABEL } from '../lib';
@@ -70,7 +70,7 @@ export function NewChannelFromTemplate({
   );
 
   if (templates.isLoading) return <Spinner className="mx-auto my-10 size-5" />;
-  if (templates.isError) return <EmptyState icon={<LayoutTemplate />} title={tr('couldNotLoadTheTemplates')} description={(templates.error as Error).message} />;
+  if (templates.isError) return <EmptyState icon={<LayoutTemplate />} title={tr('couldNotLoadTheTemplates')} description={errorMessage(templates.error)} />;
   if (selected) return <TemplateForm key={selected.slug} template={selected} onBack={() => setSlug(null)} actions={actions} cancel={cancel} {...(onDone ? { onDone } : {})} />;
   return (
     <>
@@ -194,7 +194,7 @@ function TemplateForm({
         if (onDone) onDone(r.channel.id);
         else void navigate({ to: '/chat/$channelId', params: { channelId: r.channel.id } });
       },
-      onError: (err) => toast.error(tr('couldNotCreateTheChannel'), { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('couldNotCreateTheChannel'), { description: errorMessage(err) }),
     });
   };
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
-import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type LongFlowSettingsInput, type WorkflowGraph, type WorkflowLongFlowDefault } from '@hive/contracts';
+import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type LongFlowSettingsInput, type WorkflowGraph, type WorkflowLongFlowDefault, errorMessage } from '@hive/contracts';
 import { checkDecideAndReport, DecideAndReportFields, decideAndReportMessages, useServerCapability, useSession, type DecideAndReportDraft } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { useProjectTasks, useStartRun } from './api';
@@ -151,7 +151,7 @@ export function StartRunDialog({
       onClose();
       void navigate({ to: '/workflows/runs/$runId', params: { runId: run.id } });
     } catch (err) {
-      toast.error(tr('couldNotStart'), { description: (err as Error).message });
+      toast.error(tr('couldNotStart'), { description: errorMessage(err) });
     }
   };
 
