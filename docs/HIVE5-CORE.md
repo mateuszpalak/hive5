@@ -333,7 +333,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `session.approve {sessionId, requestId, decision, message?, updatedInput?, decidedBy?}` | answer an `approval.requested` (§6.4). Twice → `already_decided` |
 | `session.ack {sessionId}` | done/error → idle |
 | `session.update {sessionId, name?, labels?}` | rename / set or remove (`null`) labels; emits `session.updated` |
-| `terminal.input {sessionId, data? \| dataBase64?, keys?}` | raw input (controller only, or anyone when nobody controls); `keys` like `Enter`, `C-c`, `Up`, `Tab`, `Esc`, `C-d`, `Backspace`; input waits until the terminal takes it and is never dropped; when more than 1024 inputs are pending the terminal is marked overrun and that input and every later one answer `-32004 queue_full` until the next `session.attach` to the terminal, so nothing typed after a refused input is delivered |
+| `terminal.input {sessionId, data? \| dataBase64?, keys?}` | raw input (controller only, or anyone when nobody controls); `keys` like `Enter`, `C-c`, `Up`, `Tab`, `Esc`, `C-d`, `Backspace`; input waits until the terminal takes it and is never dropped; when 1024 inputs or more than 8 MiB of input are pending (one larger input alone is accepted) the terminal is marked overrun and that input and every later one answer `-32004 queue_full` until a client takes control with `session.attach {mode: "control"}` (an observer attaching does not clear it), so nothing typed after a refused input is delivered |
 | `terminal.resize {sessionId, cols, rows}` | resize the PTY (controller) |
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |

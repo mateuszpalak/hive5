@@ -131,7 +131,7 @@ impl Runner {
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
                 () = overflow.notified() => break Outcome::Reconnect(Some("The server does not take messages fast enough".into())),
                 _ = stop.changed() => {
-                    if *stop.borrow() {
+                    if super::stopping(stop) {
                         let _ = tx.send(Message::Close(None));
                         break Outcome::Stop(RunnerState::Disabled, None);
                     }

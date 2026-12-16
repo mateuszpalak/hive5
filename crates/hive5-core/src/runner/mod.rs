@@ -124,6 +124,7 @@ pub struct RunnerHandle {
 pub struct StoppedRunner {
     task: tokio::task::JoinHandle<()>,
     saver: tokio::task::JoinHandle<()>,
+    previous: tokio::task::JoinHandle<()>,
 }
 
 impl RunnerHandle {
@@ -164,30 +165,32 @@ fn stop_runner(d: &Daemon) -> Option<StoppedRunner> {
 }
 
 fn park_stopping(d: &Daemon) {
-    if let Some(task) = stop_runner(d) {
-        *d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    if let Some(stopped) = stop_runner(d) {
+        d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(stopped);
     }
 }
 
-fn take_previous(d: &Daemon) -> Vec<StoppedRunner> {
-    let parked = d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    stop_runner(d).into_iter().chain(parked).collect()
+fn take_parked(d: &Daemon) -> Vec<StoppedRunner> {
+    std::mem::take(&mut *d.runner_stopping.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
 }
 
 pub async fn wait_stopped(stopped: StoppedRunner) {
-    let StoppedRunner { mut task, saver } = stopped;
+    let StoppedRunner { mut task, saver, previous } = stopped;
     if tokio::time::timeout(STOP_WAIT, &mut task).await.is_err() {
         tracing::warn!("the previous runner did not stop in time");
         task.abort();
         let _ = task.await;
     }
-    if let Err(e) = saver.await {
-        tracing::warn!(error = %e, "runner runs.json writer failed");
+    for (what, handle) in [("writer", saver), ("previous runner", previous)] {
+        if let Err(e) = handle.await {
+            tracing::warn!(error = %e, "runner {what} failed");
+        }
     }
 }
 
 pub async fn wait_all_stopped(d: &Daemon) {
-    for stopped in take_previous(d) {
+    let current = stop_runner(d);
+    for stopped in current.into_iter().chain(take_parked(d)) {
         wait_stopped(stopped).await;
     }
 }
@@ -198,7 +201,6 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
     let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
     let url = ws_url(&server)?;
-    let previous = take_previous(d);
     let info = CoreRunnerInfo {
         state: RunnerState::Connecting,
         server: Some(server.clone()),
@@ -211,15 +213,22 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });
     let (stop_tx, stop_rx) = watch::channel(false);
     let (saver_tx, saver) = client::spawn_runs_saver(d.paths.runner_dir().join("runs.json"));
-    let (d2, shared2) = (d.clone(), shared.clone());
-    let task = tokio::spawn(async move {
-        for stopped in previous {
+    let mut slot = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let older: Vec<StoppedRunner> = slot.take().map(RunnerHandle::stop).into_iter().chain(take_parked(d)).collect();
+    let (stopped_tx, stopped_rx) = tokio::sync::oneshot::channel::<()>();
+    let previous = tokio::spawn(async move {
+        for stopped in older {
             wait_stopped(stopped).await;
         }
+        drop(stopped_tx);
+    });
+    let (d2, shared2) = (d.clone(), shared.clone());
+    let task = tokio::spawn(async move {
+        let _ = stopped_rx.await;
         client::run(d2, shared2, stop_rx, client::Connection { url, server, token }, saver_tx).await;
     });
-    let handle = RunnerHandle { shared, stop: stop_tx, stopped: StoppedRunner { task, saver } };
-    *d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
+    *slot = Some(RunnerHandle { shared, stop: stop_tx, stopped: StoppedRunner { task, saver, previous } });
+    drop(slot);
     Ok(info)
 }
 

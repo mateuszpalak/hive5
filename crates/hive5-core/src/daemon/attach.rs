@@ -16,7 +16,7 @@ impl Daemon {
         let attachment_id = short_id("a_");
         let terminal = self.terminal(id);
         if mode == AttachMode::Control {
-            if let Some(_t) = &terminal {
+            if let Some(t) = &terminal {
                 let mut st = s.lock();
                 let current = st.info.terminal.as_ref().and_then(|t| t.controller.clone());
                 if let Some(cur) = current.as_deref().filter(|c| *c != conn.id) {
@@ -34,10 +34,10 @@ impl Daemon {
                 let cid = conn.id.clone();
                 self.emit(&s, &mut st, "terminal.control", json!({"controller": cid}));
                 drop(st);
+                t.reset_input_overrun();
             }
         }
         let screen = if let Some(t) = &terminal {
-            t.reset_input_overrun();
             Some(t.attach_snapshot(|| {
                 conn.attachments
                     .lock()

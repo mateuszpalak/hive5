@@ -144,3 +144,27 @@ async fn terminal_exit_code_kill_and_restart() {
     let s = c.call("session.read", json!({"sessionId": failing, "format": "screen"})).await.unwrap();
     assert!(s["screen"]["lines"].as_array().unwrap().iter().any(|l| l == "bye"), "{s}");
 }
+
+#[tokio::test]
+async fn only_taking_control_clears_an_input_overrun() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    let command = ["/bin/sh", "-c", "stty raw -echo; sleep 30"];
+    let r = c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": command, "cols": 80, "rows": 10}})).await.unwrap();
+    let sid = r["session"]["id"].as_str().unwrap().to_string();
+    c.call("session.attach", json!({"sessionId": sid, "mode": "control"})).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let chunk = base64::engine::general_purpose::STANDARD.encode(vec![b'x'; 5 * 1024 * 1024]);
+    c.call("terminal.input", json!({"sessionId": sid, "dataBase64": chunk})).await.unwrap();
+    let e = rpc_err(c.call("terminal.input", json!({"sessionId": sid, "dataBase64": chunk})).await);
+    assert_eq!(e.reason, ErrorReason::QueueFull);
+    let e = rpc_err(c.call("terminal.input", json!({"sessionId": sid, "data": "y"})).await);
+    assert_eq!(e.reason, ErrorReason::QueueFull, "nothing after a refused input gets in");
+    let mut c2 = d.client().await;
+    c2.call("session.attach", json!({"sessionId": sid, "mode": "observe"})).await.unwrap();
+    let e = rpc_err(c.call("terminal.input", json!({"sessionId": sid, "data": "y"})).await);
+    assert_eq!(e.reason, ErrorReason::QueueFull, "an observer does not clear the overrun");
+    c.call("session.attach", json!({"sessionId": sid, "mode": "control"})).await.unwrap();
+    c.call("terminal.input", json!({"sessionId": sid, "data": "y"})).await.unwrap();
+    c.call("session.kill", json!({"sessionId": sid, "signal": "KILL", "remove": true})).await.unwrap();
+}
