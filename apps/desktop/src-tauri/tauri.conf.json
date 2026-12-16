@@ -87,7 +87,7 @@
       "mobile": []
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI4QzkyRTVFNTlDN0I4NzgKUldSNHVNZFpYaTdKdUVJT1RCaFRnbkpWQmlFenFtVThnTTlaYmNIdU9DUW9kSlp5NjJ3ckN6dmgK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcyRUQ0QUEwRjU1MTk2N0QKUldSOWxsSDFvRXJ0Y3VSYzZwR0Yyazg2dWxsUjM4dlVPN3JQWFB2WFVaMnVqRkhVOGVNOXdFYU0K",
       "endpoints": [],
       "windows": {
         "installMode": "passive"
