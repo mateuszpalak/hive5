@@ -38,7 +38,8 @@ pub(super) async fn handle(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str
         "session.kill" => kill(d, params).await,
         "session.read" => {
             let p: ReadParams = parse(params)?;
-            d.read(&p)
+            let d = d.clone();
+            tokio::task::spawn_blocking(move || d.read(&p)).await.map_err(|e| RpcError::internal(format!("session.read failed: {e}")))?
         }
         "session.attach" => attach(d, conn, params),
         "session.detach" => detach(d, conn, params),
