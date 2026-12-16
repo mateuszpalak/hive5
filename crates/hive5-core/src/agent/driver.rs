@@ -571,7 +571,8 @@ impl<D: Driver> Actor<D> {
     }
 
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
-        let Launch { argv, read_only, daemon_binds, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
+        let Launch { argv, read_only, daemon_binds, binds, mut helpers, plan, mut env, cwd, dir } = D::launch(self)?;
+        self.d.seatbelt_private_tmp(&self.s, &plan, &mut env, &mut helpers)?;
         isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
         let session_user = plan.uid.zip(plan.gid);
         let own_home = plan.uid.map(|uid| self.d.paths.homes().join(uid.to_string()));

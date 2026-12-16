@@ -998,6 +998,19 @@ fn bwrap_user_mounts(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf],
     entries
 }
 
+fn is_socket(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        std::fs::metadata(path).is_ok_and(|m| m.file_type().is_socket())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 pub fn seatbelt_spec(
     plan: &Plan,
     cwd: &Path,
@@ -1035,16 +1048,24 @@ pub fn seatbelt_spec(
     }
     let mut writable = Vec::new();
     let mut files = Vec::new();
+    let mut sockets = Vec::new();
     for w in binds.iter().chain(plan.writable.iter()).chain(std::iter::once(&cwd.to_path_buf())) {
+        if is_socket(w) {
+            push(&mut sockets, canonical(w));
+            continue;
+        }
         push(&mut writable, canonical(w));
         if w.is_file() || (!w.exists() && helpers.file_binds.contains(w)) {
             push(&mut files, canonical(w));
         }
     }
-    push(&mut writable, canonical(Path::new("/tmp")));
-    if let Some(t) = env.get("TMPDIR").filter(|t| !t.is_empty()).map(|t| canonical(Path::new(t))) {
-        let per_user = t.starts_with("/private/var/folders") && t.file_name().is_some_and(|n| n == "T");
-        push(&mut writable, if per_user { t.parent().map(Path::to_path_buf).unwrap_or(t) } else { t });
+    if let Some(sock) = &helpers.egress_socket {
+        push(&mut sockets, canonical(sock));
+    }
+    let mut socket_dirs = Vec::new();
+    if let Some(tmp) = &helpers.private_tmp {
+        push(&mut writable, canonical(tmp));
+        push(&mut socket_dirs, canonical(tmp));
     }
     let network = if plan.egress.is_some() {
         Network::Proxy(helpers.egress_port)
@@ -1058,7 +1079,7 @@ pub fn seatbelt_spec(
     } else {
         Vec::new()
     };
-    Spec { deny_read: deny, read_only, writable, files, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
+    Spec { deny_read: deny, read_only, writable, files, sockets, socket_dirs, network, mcp_ports, keychain_home: if helpers.keychain { home } else { None } }
 }
 
 pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String], helpers: &crate::sandbox::Helpers) -> Vec<String> {
@@ -2114,6 +2135,22 @@ mod tests {
         assert!(b.bwrap.is_some() && !b.codex_own_sandbox);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_bound_socket_is_connectable_only_as_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = crate::seatbelt::canonical(dir.path());
+        let sock = root.join("permission.sock");
+        let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let hooks = root.join("hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let spec = seatbelt_spec(&plan, &root, &[], &[hooks.clone(), sock.clone()], &[], &Default::default(), &BTreeMap::new());
+        assert_eq!(spec.sockets, vec![sock.clone()]);
+        assert!(!spec.writable.contains(&sock) && spec.writable.contains(&hooks));
+        assert!(spec.socket_dirs.is_empty(), "no socket folder without a private temp folder");
+    }
+
     #[test]
     fn seatbelt_spec_mirrors_the_bwrap_binds() {
         use crate::seatbelt::{canonical, Network};
@@ -2128,11 +2165,13 @@ mod tests {
             .map(|(k, v)| (k.to_string(), v))
             .collect();
         let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), network: true, egress: Some(vec!["example.com".into()]), ..Default::default() };
+        let private_tmp = state.join("srun/s_1/tmp");
         let helpers = crate::sandbox::Helpers {
             exe: Some("/Applications/Hive5.app/Contents/MacOS/hive5-core".into()),
             egress_port: Some(52011),
             state_dir: Some(state.clone()),
             keychain: true,
+            private_tmp: Some(private_tmp.clone()),
             ..Default::default()
         };
         let session_dir = state.join("sessions/s_1");
@@ -2142,9 +2181,13 @@ mod tests {
         for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state] {
             assert!(spec.deny_read.contains(&d), "{d:?} must be unreadable: {spec:?}");
         }
-        for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), canonical(tmp.path()), canonical(Path::new("/tmp"))] {
+        for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), private_tmp.clone()] {
             assert!(spec.writable.contains(&w), "{w:?} must be writable: {spec:?}");
         }
+        for not in [canonical(tmp.path()), canonical(Path::new("/tmp"))] {
+            assert!(!spec.writable.contains(&not), "{not:?} is the user's shared temp folder: {spec:?}");
+        }
+        assert_eq!(spec.socket_dirs, vec![private_tmp]);
         assert!(spec.read_only.contains(&h.join(".local/bin")));
         assert!(spec.read_only.contains(&PathBuf::from("/Applications/Hive5.app/Contents/MacOS")));
         assert!(!spec.writable.contains(&h) && !spec.read_only.contains(&h), "never the whole home");
