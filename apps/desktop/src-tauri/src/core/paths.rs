@@ -87,9 +87,16 @@ pub fn program_dirs() -> &'static [PathBuf] {
     DIRS.get_or_init(|| {
         let h = home_dir();
         let mut dirs = vec![h.join(".local").join("bin"), h.join(".local").join("share"), h.join("bin")];
-        let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).filter(|d| !dirs.contains(d)).collect();
+        let resolved: Vec<PathBuf> = dirs.iter().map(|d| resolved_spelling(d)).filter(|d| !dirs.contains(d)).collect();
         dirs.extend(resolved);
         dirs
+    })
+}
+
+fn resolved_spelling(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if parent != path => resolved_spelling(parent).join(name),
+        _ => path.to_path_buf(),
     })
 }
 
