@@ -955,7 +955,8 @@ pub fn open_private_chain(root: &Path, chain: &[(&str, u32)], group: Option<u32>
     use nix::sys::stat::Mode;
     use std::os::fd::AsRawFd;
     let dir_flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
-    let mut fd = owned_fd(nix::fcntl::open(root, dir_flags, Mode::empty()).map_err(std::io::Error::from)?);
+    let root_flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC;
+    let mut fd = owned_fd(nix::fcntl::open(root, root_flags, Mode::empty()).map_err(std::io::Error::from)?);
     check_owned_dir(&fd, &root.display().to_string())?;
     for (name, mode) in chain {
         match nix::sys::stat::mkdirat(Some(fd.as_raw_fd()), *name, Mode::from_bits_truncate(*mode)) {
@@ -1008,6 +1009,18 @@ mod tests {
         create_file_at(&dir, "fresh", b"payload", 0o640, None).unwrap();
         assert_eq!(std::fs::read(state.path().join("srun/s1/attachments/fresh")).unwrap(), b"payload");
         assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0, "nothing was created outside");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_state_dir_reached_through_a_link_still_works() {
+        let real = tempfile::tempdir().unwrap();
+        let holder = tempfile::tempdir().unwrap();
+        let linked = holder.path().join("state");
+        std::os::unix::fs::symlink(real.path(), &linked).unwrap();
+        let dir = open_private_chain(&linked, &[("srun", 0o711), ("s1", 0o750)], None).unwrap();
+        create_file_at(&dir, "a.txt", b"ok", 0o640, None).unwrap();
+        assert_eq!(std::fs::read(real.path().join("srun/s1/a.txt")).unwrap(), b"ok");
     }
 
     #[test]
