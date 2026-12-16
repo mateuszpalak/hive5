@@ -189,7 +189,7 @@ struct Runner {
 
 const LIVE_OWNER: &str = "runner";
 
-pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection) {
+pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection, saver: watch::Sender<Option<RunsFile>>) {
     let runs_path = d.paths.runner_dir().join("runs.json");
     let outbox = match Outbox::open(&d.paths.runner_dir().join("outbox")) {
         Ok(o) => o,
@@ -209,7 +209,6 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         .or_else(|_| d.bus.subscribe_internal(EventFilter { labels: Some(labels), ..Default::default() }));
     let Ok((sub_id, mut bus_rx)) = sub else { return };
     let (start_tx, mut start_rx) = mpsc::unbounded_channel();
-    let (saver, saver_task) = spawn_runs_saver(runs_path);
     let mut r = Runner {
         cfg: RunnerConfig::load(&d.paths),
         d,
@@ -266,7 +265,11 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         }
         r.shared.set_state(RunnerState::Connecting, None);
         r.cfg = RunnerConfig::load(&r.d.paths);
-        let outcome = match connect(&r.conn).await {
+        let connected = tokio::select! {
+            c = connect(&r.conn) => c,
+            _ = stop.changed() => Err(ConnectError::Other("Stopping".into())),
+        };
+        let outcome = match connected {
             Ok(ws) => {
                 backoff = Duration::from_secs(1);
                 r.session(ws, &mut bus_rx, &mut start_rx, &mut stop).await
@@ -302,26 +305,18 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     r.save();
     r.d.bus.unsubscribe(&sub_id, None);
     r.shared.set_state(RunnerState::Disabled, None);
-    drop(r);
-    if let Err(e) = saver_task.await {
-        tracing::warn!(error = %e, "runner runs.json writer failed");
-    }
 }
 
-fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>>, tokio::task::JoinHandle<()>) {
+pub(crate) fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>>, tokio::task::JoinHandle<()>) {
     let (tx, mut rx) = watch::channel::<Option<RunsFile>>(None);
     let task = tokio::spawn(async move {
-        loop {
-            let closed = rx.changed().await.is_err();
+        while rx.changed().await.is_ok() {
             let snapshot = rx.borrow_and_update().clone();
             if let Some(snapshot) = snapshot {
                 let path = path.clone();
                 if let Err(e) = tokio::task::spawn_blocking(move || snapshot.save(&path)).await {
                     tracing::warn!(error = %e, "runner runs.json write task failed");
                 }
-            }
-            if closed {
-                break;
             }
         }
     });

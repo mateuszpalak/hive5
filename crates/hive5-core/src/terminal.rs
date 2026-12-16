@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ const QUIET_AFTER: Duration = Duration::from_secs(2);
 const SNAPSHOT_EVERY: Duration = Duration::from_secs(5);
 const OUTPUT_QUEUE: usize = 64;
 const INPUT_QUEUE: usize = 64;
-const INPUT_WAIT: Duration = Duration::from_secs(2);
+const INPUT_OVERRUN_LIMIT: usize = 1024;
 const CTRL_C: &[u8] = b"\x03";
 
 #[derive(Default)]
@@ -69,20 +69,31 @@ struct InputQueue {
     tx: mpsc::Sender<Vec<u8>>,
     interrupts: Arc<AtomicU32>,
     failed: Arc<Mutex<Option<String>>>,
+    pending: Arc<AtomicUsize>,
+    overrun: Mutex<bool>,
+    limit: usize,
 }
 
 impl InputQueue {
-    fn spawn(mut writer: Box<dyn Write + Send>) -> RpcResult<Self> {
+    fn spawn(writer: Box<dyn Write + Send>) -> RpcResult<Self> {
+        Self::spawn_with_limit(writer, INPUT_OVERRUN_LIMIT)
+    }
+
+    fn spawn_with_limit(mut writer: Box<dyn Write + Send>, limit: usize) -> RpcResult<Self> {
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(INPUT_QUEUE);
         let interrupts = Arc::new(AtomicU32::new(0));
         let failed = Arc::new(Mutex::new(None));
-        let (pending, error) = (interrupts.clone(), failed.clone());
+        let pending = Arc::new(AtomicUsize::new(0));
+        let (urgent_count, error, taken) = (interrupts.clone(), failed.clone(), pending.clone());
         std::thread::Builder::new()
             .name("hive-pty-write".into())
             .spawn(move || {
                 while let Some(data) = rx.blocking_recv() {
-                    let urgent = CTRL_C.repeat(pending.swap(0, Ordering::SeqCst) as usize);
+                    let urgent = CTRL_C.repeat(urgent_count.swap(0, Ordering::SeqCst) as usize);
                     let written = writer.write_all(&urgent).and_then(|()| writer.write_all(&data)).and_then(|()| writer.flush());
+                    if !data.is_empty() {
+                        taken.fetch_sub(1, Ordering::SeqCst);
+                    }
                     if let Err(e) = written {
                         *error.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e.to_string());
                         break;
@@ -90,7 +101,7 @@ impl InputQueue {
                 }
             })
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        Ok(Self { tx, interrupts, failed })
+        Ok(Self { tx, interrupts, failed, pending, overrun: Mutex::new(false), limit })
     }
 
     fn failure(&self) -> RpcError {
@@ -98,14 +109,43 @@ impl InputQueue {
         RpcError::invalid_state(ErrorReason::SessionExited, format!("Cannot write to the terminal: {reason}"))
     }
 
+    fn overrun_error() -> RpcError {
+        RpcError::limit(ErrorReason::QueueFull, "The terminal does not read its input; attach again to type")
+    }
+
     async fn write(&self, data: &[u8]) -> RpcResult<()> {
         if self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some() {
             return Err(self.failure());
         }
-        match tokio::time::timeout(INPUT_WAIT, self.tx.send(data.to_vec())).await {
-            Ok(sent) => sent.map_err(|_| self.failure()),
-            Err(_) => Err(RpcError::limit(ErrorReason::QueueFull, "The terminal does not read its input")),
+        if data.is_empty() {
+            return Ok(());
         }
+        if !self.admit() {
+            return Err(Self::overrun_error());
+        }
+        if self.tx.send(data.to_vec()).await.is_err() {
+            self.pending.fetch_sub(1, Ordering::SeqCst);
+            return Err(self.failure());
+        }
+        Ok(())
+    }
+
+    fn admit(&self) -> bool {
+        let mut overrun = self.overrun.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *overrun {
+            return false;
+        }
+        if self.pending.fetch_add(1, Ordering::SeqCst) >= self.limit {
+            self.pending.fetch_sub(1, Ordering::SeqCst);
+            *overrun = true;
+            return false;
+        }
+        drop(overrun);
+        true
+    }
+
+    fn reset_overrun(&self) {
+        *self.overrun.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = false;
     }
 
     fn interrupt(&self) {
@@ -381,6 +421,10 @@ impl Terminal {
         self.input.write(data).await
     }
 
+    pub fn reset_input_overrun(&self) {
+        self.input.reset_overrun();
+    }
+
     pub fn interrupt(&self) {
         if !self.is_exited() {
             self.input.interrupt();
@@ -520,6 +564,55 @@ pub fn key_bytes(name: &str) -> Option<&'static [u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct GatedPty {
+        gate: Option<std::sync::mpsc::Receiver<()>>,
+        out: Arc<Mutex<Vec<u8>>>,
+    }
+
+    impl Write for GatedPty {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            if let Some(gate) = self.gate.take() {
+                let _ = gate.recv();
+            }
+            self.out.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn input_past_the_overrun_limit_is_refused_until_attach_and_never_has_holes() {
+        let limit = 100;
+        let (open, gate) = std::sync::mpsc::channel();
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let q = Arc::new(InputQueue::spawn_with_limit(Box::new(GatedPty { gate: Some(gate), out: out.clone() }), limit).unwrap());
+        let mut tasks = Vec::new();
+        for i in 0..limit + 20 {
+            let q = q.clone();
+            let byte = u8::try_from(i % 250).unwrap();
+            tasks.push(tokio::spawn(async move { q.write(&[byte]).await.is_ok() }));
+            tokio::task::yield_now().await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(q.write(b"late").await.is_err(), "nothing after an overrun gets in");
+        open.send(()).unwrap();
+        let mut accepted = Vec::new();
+        for t in tasks {
+            accepted.push(t.await.unwrap());
+        }
+        let first_refused = accepted.iter().position(|ok| !ok).expect("some input was refused");
+        assert!(first_refused <= limit + 1);
+        assert!(accepted[first_refused..].iter().all(|ok| !ok), "no input after a refused one is accepted");
+        q.reset_overrun();
+        q.write(b"!").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let want: Vec<u8> = (0..first_refused).map(|i| u8::try_from(i % 250).unwrap()).chain(*b"!").collect();
+        assert_eq!(*out.lock().unwrap(), want, "delivered input is the accepted prefix, in order, then the input after attach");
+    }
 
     #[test]
     fn screen_with_scrollback() {

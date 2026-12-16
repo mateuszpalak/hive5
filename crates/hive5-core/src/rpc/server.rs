@@ -15,6 +15,7 @@ use crate::types::MAX_LINE_BYTES;
 use crate::util::short_id;
 
 const MAX_IN_FLIGHT: usize = 256;
+const UNLIMITED_METHODS: &[&str] = &["terminal.input", "session.send", "session.interrupt", "session.kill"];
 
 #[cfg(unix)]
 pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Result<tokio::net::UnixListener> {
@@ -198,7 +199,11 @@ where
             }
             continue;
         }
-        let Ok(permit) = in_flight.clone().try_acquire_owned() else {
+        let permit = if UNLIMITED_METHODS.contains(&method.as_str()) {
+            None
+        } else if let Ok(permit) = in_flight.clone().try_acquire_owned() {
+            Some(permit)
+        } else {
             conn.respond_error(&id, &RpcError::limit(ErrorReason::QueueFull, format!("At most {MAX_IN_FLIGHT} requests run at once on one connection")));
             continue;
         };

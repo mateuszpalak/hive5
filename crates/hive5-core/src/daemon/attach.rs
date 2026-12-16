@@ -37,6 +37,7 @@ impl Daemon {
             }
         }
         let screen = if let Some(t) = &terminal {
+            t.reset_input_overrun();
             Some(t.attach_snapshot(|| {
                 conn.attachments
                     .lock()

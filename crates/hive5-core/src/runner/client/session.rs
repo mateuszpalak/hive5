@@ -40,7 +40,7 @@ impl Runner {
         let (sink, mut stream) = ws.split();
         let (tx, writer) = super::ws_queue::spawn_writer(sink, super::ws_queue::WS_QUEUE_CAP);
         let overflow = tx.overflow();
-        let hello = tokio::time::timeout(HELLO_TIMEOUT, async {
+        let greeting = tokio::time::timeout(HELLO_TIMEOUT, async {
             while let Some(m) = stream.next().await {
                 match m {
                     Ok(Message::Text(t)) => {
@@ -56,8 +56,11 @@ impl Runner {
                 }
             }
             Err(None)
-        })
-        .await;
+        });
+        let hello = tokio::select! {
+            h = greeting => h,
+            _ = stop.changed() => Ok(Err(None)),
+        };
         let hello = match hello {
             Ok(Ok(v)) => v,
             Ok(Err(Some((code, reason)))) => {
