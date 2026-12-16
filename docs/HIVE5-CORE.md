@@ -800,8 +800,9 @@ store (`events.ndjson` for transcripts and reconstruction, `screen.txt`) accept 
 daemon-owned file without group or other access, opened with `O_NOFOLLOW` and read up to a bound
 (1 GiB, 16 MiB; a larger file is read from its end, so the newest events count); anything else is
 ignored and moved aside as `<name>.untrusted` with a warning, and links in the session store are
-never loaded. The event log is appended to only after the same check on the open handle; an
-untrusted one is moved aside and a fresh `0600` file is started. Sessions of older
+never loaded. The event log is appended to only after the same check on the open handle (opened
+with `O_NOFOLLOW|O_NONBLOCK`, so a planted FIFO can never block the daemon); an untrusted one is
+moved aside and a fresh `0600` file is started. Logs refuse anything but a regular file. Sessions of older
 versions keep working: the exchange files are written again at every process start, and their old
 copies in `sessions/<id>` are no longer used (the guard state of a running guard starts fresh).
 Known limit: a run-as session whose socket path does not fit `sun_path` gets a socket in the
