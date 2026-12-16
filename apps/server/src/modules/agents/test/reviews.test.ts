@@ -216,6 +216,13 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
     await writeFile(join(cwd, 'README.md'), 'hello\n');
 
+    git(['checkout', '-q', '-b', 'elsewhere'], cwd);
+    const otherBranch = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
+    expect(otherBranch.status).toBe(409);
+    expect(otherBranch.body.error.message).toContain('left the branch hive/task-7');
+    git(['checkout', '-q', 'hive/task-7'], cwd);
+    git(['branch', '-q', '-D', 'elsewhere'], cwd);
+
     const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
     expect(merged.status).toBe(200);
     expect(merged.body.review).toMatchObject({ status: 'merged', canDecide: false, merge: { branch: 'hive/task-7', pushed: false, pullRequestUrl: null, by: { id: owner.user.id } } });

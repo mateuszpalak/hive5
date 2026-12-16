@@ -525,20 +525,25 @@ export class ResultReviews {
     const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
     if (active) refuse(sm('agentWorkingInDirectory'));
     if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryTaskNoLongerExists'));
+    const device = parseDeviceWorkspace(row.workspace) !== null;
     const merged = await this.#locks.run(row.workspace, async () => {
       const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
         throw reviewGitHttpError(err);
       });
       if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
+      const branch = await this.#git.branchOf(row.workspace);
+      if (!row.branch || branch !== row.branch) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
+      if (!device && !(await this.#git.isAncestor(row.workspace, `${row.baseSha}^`, now.head).catch(() => false))) refuse(sm('workingDirectoryNotOnReview', { branch: row.branch ?? '?' }));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
-      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message });
+      const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message, branch: row.branch }).catch((err: unknown) => {
+        throw reviewGitHttpError(err);
+      });
       const github = row.projectId
         ? await this.#ctx.services
             .optional('github')
             ?.access(orgId, row.projectId)
             .catch(() => null)
         : null;
-      const device = parseDeviceWorkspace(row.workspace) !== null;
       const origin = device ? await this.#git.originUrl(row.workspace) : await this.#pushUrl(row.workspace, row.projectId, github ?? {});
       let pushed = false;
       let pushError: string | null = null;

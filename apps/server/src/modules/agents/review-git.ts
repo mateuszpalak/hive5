@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { lstat, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import {
   parseDeviceWorkspace,
   type DeviceReviewOp,
@@ -16,13 +16,16 @@ import {
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { defaultGit, githubAuthEnv, type GitRunner } from './workspace.ts';
-import { readHead, WorkspaceGit, WorkspaceGitError, writeBranch, type CommonDirTrust, type WorkspaceRepo } from './workspace-git.ts';
+import { indexForWrite, packDirForWrite, readHead, WorkspaceGit, WorkspaceGitError, writeBranch, type CommonDirTrust, type WorkspaceRepo } from './workspace-git.ts';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'Hive5', GIT_AUTHOR_EMAIL: 'hive5@localhost', GIT_COMMITTER_NAME: 'Hive5', GIT_COMMITTER_EMAIL: 'hive5@localhost' } as const;
 const SAFE_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M'] as const;
 const SHA_RE = /^[0-9a-f]{40,64}$/;
 
 export const MAX_DIFF_FILES = 300;
+export const MAX_SNAPSHOT_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_SNAPSHOT_NEW_BYTES = 200 * 1024 * 1024;
+export const MAX_SNAPSHOT_NEW_FILES = 20_000;
 export const MAX_FILE_PATCH_BYTES = 256 * 1024;
 export const MAX_TOTAL_PATCH_BYTES = 2 * 1024 * 1024;
 
@@ -59,14 +62,20 @@ export function deviceReviewer(ctx: Pick<ModuleContext, 'services'>): DeviceRevi
 }
 
 export function trustedCommonDirs(ctx: Pick<ModuleContext, 'db' | 'config'>): CommonDirTrust {
-  return async (commonDir) => {
-    const repos = await realpath(join(ctx.config.dataDir, 'repos')).catch(() => null);
-    if (repos && commonDir.startsWith(repos + sep)) return true;
-    const rows = await ctx.db<{ path: string | null }[]>`
-      SELECT source AS path FROM project_repos WHERE source_kind = 'path'
-      UNION SELECT settings ->> 'repoPath' AS path FROM projects WHERE settings ? 'repoPath'`;
-    for (const { path } of rows) {
-      if (path && (await realpath(join(path, '.git')).catch(() => null)) === commonDir) return true;
+  return async (commonDir, workspace) => {
+    const rows = await ctx.db<{ path: string | null; managed: string | null }[]>`
+      WITH projects_of_workspace AS (
+        SELECT DISTINCT coalesce(r.project_id, (r.context ->> 'projectId')::uuid) AS project_id FROM agent_runs r WHERE r.cwd = ${workspace}
+      )
+      SELECT CASE WHEN pr.source_kind = 'path' THEN pr.source END AS path, pr.id::text AS managed
+        FROM project_repos pr WHERE pr.project_id IN (SELECT project_id FROM projects_of_workspace)
+      UNION ALL
+      SELECT p.settings ->> 'repoPath' AS path, p.id::text AS managed
+        FROM projects p WHERE p.id IN (SELECT project_id FROM projects_of_workspace)`;
+    const reposRoot = join(ctx.config.dataDir, 'repos');
+    for (const { path, managed } of rows) {
+      const candidates = [path ? join(path, '.git') : null, managed ? join(reposRoot, managed, '.git') : null];
+      for (const candidate of candidates) if (candidate && (await realpath(candidate).catch(() => null)) === commonDir) return true;
     }
     return false;
   };
@@ -129,7 +138,9 @@ export class ReviewGit {
     const opts = { workTree: repo.cwd, index };
     try {
       await this.#in(mirror, ['read-tree', head], opts);
-      await this.#in(mirror, ['add', '-A', '--', '.'], opts);
+      const tooLarge = await this.#oversizedPaths(mirror, repo, opts);
+      await this.#in(mirror, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { ...opts, input: ['.', ...tooLarge.map((p) => `:(exclude,literal)${p}`)].join('\0') });
+      await this.#refuseNewGitlinks(mirror, head, opts);
       const hidden = await this.#skipWorktreePaths(mirror, repo);
       if (hidden.length) await this.#in(mirror, ['reset', '-q', head, '--', ...hidden], opts).catch(() => '');
       const tree = await this.#in(mirror, ['write-tree'], opts);
@@ -139,8 +150,41 @@ export class ReviewGit {
     }
   }
 
+  async #oversizedPaths(mirror: string, repo: WorkspaceRepo, opts: { workTree: string; index: string }): Promise<string[]> {
+    const list = async (args: string[]) => (await this.#in(mirror, ['ls-files', '-z', ...args], opts)).split('\0').filter(Boolean);
+    const [tracked, untracked] = await Promise.all([list([]), list(['-o', '--exclude-standard'])]);
+    if (untracked.length > MAX_SNAPSHOT_NEW_FILES)
+      throw new ReviewGitError('git-failed', `The working directory has more than ${MAX_SNAPSHOT_NEW_FILES} new files; add them to .gitignore or commit fewer at once`);
+    const skipped: string[] = [];
+    let added = 0;
+    for (const [path, isNew] of [...tracked.map((p) => [p, false] as const), ...untracked.map((p) => [p, true] as const)]) {
+      const info = await lstat(join(repo.cwd, path)).catch(() => null);
+      if (!info?.isFile()) continue;
+      if (info.size > MAX_SNAPSHOT_FILE_BYTES) skipped.push(path);
+      else if (isNew) added += info.size;
+    }
+    if (added > MAX_SNAPSHOT_NEW_BYTES) throw new ReviewGitError('git-failed', 'The new files in the working directory are too large for a review snapshot; add build output to .gitignore');
+    return skipped;
+  }
+
+  async #refuseNewGitlinks(mirror: string, head: string, opts: { workTree: string; index: string }): Promise<void> {
+    const gitlinks = (raw: string, pick: (entry: string) => string | null) =>
+      new Set(
+        raw
+          .split('\0')
+          .filter(Boolean)
+          .map(pick)
+          .filter((e): e is string => e !== null),
+      );
+    const [indexed, committed] = await Promise.all([this.#in(mirror, ['ls-files', '-s', '-z'], opts), this.#in(mirror, ['ls-tree', '-r', '-z', head])]);
+    const fromIndex = gitlinks(indexed, (e) => (e.startsWith('160000 ') ? `${e.split(' ')[1]} ${e.slice(e.indexOf('\t') + 1)}` : null));
+    const fromHead = gitlinks(committed, (e) => (e.startsWith('160000 commit ') ? `${e.split(' ')[2]!.split('\t')[0]} ${e.slice(e.indexOf('\t') + 1)}` : null));
+    if ([...fromIndex].some((entry) => !fromHead.has(entry)))
+      throw new ReviewGitError('git-failed', 'The working directory contains a nested git repository; Hive5 does not snapshot nested repositories');
+  }
+
   async #skipWorktreePaths(mirror: string, repo: WorkspaceRepo): Promise<string[]> {
-    const index = join(repo.gitDir, 'index');
+    const index = await indexForWrite(repo);
     if (!existsSync(index)) return [];
     const out = await this.#in(mirror, ['ls-files', '-v', '-z'], { workTree: repo.cwd, index }).catch(() => '');
     return out
@@ -274,24 +318,26 @@ export class ReviewGit {
     return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
   }
 
-  async commitToBranch(cwd: string, input: { tree: string; message: string }): Promise<{ sha: string; branch: string }> {
+  async commitToBranch(cwd: string, input: { tree: string; message: string; branch?: string | null }): Promise<{ sha: string; branch: string }> {
     const dev = this.#onDevice(cwd);
-    if (dev) return dev.ask({ op: 'commitToBranch', ...input });
+    if (dev) return dev.ask({ op: 'commitToBranch', tree: input.tree, message: input.message });
     const { repo, mirror, head, branch } = await this.#open(cwd);
     if (!branch || !head) throw new ReviewGitError('git-failed', 'The working directory is not on a branch');
+    if (input.branch && branch !== input.branch) throw new ReviewGitError('git-failed', `The working directory is no longer on the branch ${input.branch}`);
     const sha = await this.#in(mirror, ['commit-tree', input.tree, '-p', head, '-m', input.message], { env: IDENTITY });
-    const objects = await this.#in(mirror, ['rev-list', '--objects', sha, '--not', head]);
-    await this.#in(mirror, ['pack-objects', '-q', await packBase(repo)], {
-      input: `${objects}\n`,
-      env: { GIT_OBJECT_DIRECTORY: repo.objectsDir, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(mirror, 'objects') },
-    });
     try {
+      const objects = await this.#in(mirror, ['rev-list', '--objects', sha, '--not', head]);
+      const packDir = await packDirForWrite(repo);
+      await this.#in(mirror, ['pack-objects', '-q', join(packDir, 'pack')], {
+        input: `${objects}\n`,
+        env: { GIT_OBJECT_DIRECTORY: repo.objectsDir, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(mirror, 'objects') },
+      });
       await writeBranch(repo, branch, sha, head);
+      await this.#in(mirror, ['read-tree', sha], { index: await indexForWrite(repo) });
     } catch (err) {
       if (err instanceof WorkspaceGitError) throw new ReviewGitError('git-failed', err.message);
       throw err;
     }
-    await this.#in(mirror, ['read-tree', sha], { index: join(repo.gitDir, 'index') });
     return { sha, branch };
   }
 
@@ -309,6 +355,7 @@ export class ReviewGit {
   }
 
   async pushTo(cwd: string, input: { branch: string; sha: string; target: PushTarget }): Promise<void> {
+    if (!/^(?!-)[\w./-]{1,200}$/.test(input.branch) || input.branch.includes('..')) throw new ReviewGitError('git-failed', 'Invalid branch name');
     if (this.#onDevice(cwd)) throw new ReviewGitError('git-failed', 'Push from a device goes through the device');
     const { mirror } = await this.#open(cwd);
     const env = input.target.url.startsWith('https://github.com/') ? githubAuthEnv(input.target.token) : {};
@@ -330,13 +377,6 @@ export class ReviewGit {
       );
     return null;
   }
-}
-
-async function packBase(repo: WorkspaceRepo): Promise<string> {
-  const dir = join(repo.objectsDir, 'pack');
-  const info = await lstat(dir).catch(() => null);
-  if (!info?.isDirectory()) throw new ReviewGitError('git-failed', 'The workspace object store has no plain pack directory');
-  return join(dir, 'pack');
 }
 
 function parseNameStatus(raw: string): Map<string, { change: ResultFileChangeKind; oldPath: string | null }> {

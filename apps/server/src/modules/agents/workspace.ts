@@ -4,9 +4,23 @@ import { appendFile, lstat, mkdir, readFile, realpath, rm, writeFile } from 'nod
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
 import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS } from '../../sdk.ts';
-import { readHead, readRef, WorkspaceGit } from './workspace-git.ts';
+import { indexForWrite, readHead, readRef, WorkspaceGit, type CommonDirTrust } from './workspace-git.ts';
 
 const GIT_MAX_STDERR_BYTES = 64 * 1024;
+const BASE_FETCH_ARGS = [
+  '-c',
+  'remote.origin.uploadpack=git-upload-pack',
+  '-c',
+  'core.sshCommand=ssh',
+  '-c',
+  'credential.helper=',
+  '-c',
+  'protocol.file.allow=never',
+  '-c',
+  'core.gitProxy=',
+  '-c',
+  'http.proxy=',
+];
 const MAX_CONFIG_READ_BYTES = 256 * 1024;
 
 export interface WorkspaceInfo {
@@ -117,23 +131,24 @@ export class WorkspaceManager {
 
   readonly #mirrorsRoot: string;
 
-  constructor(opts: { dataDir: string; git?: GitRunner }) {
+  readonly #trustCommonDir: CommonDirTrust;
+
+  constructor(opts: { dataDir: string; git?: GitRunner; trustCommonDir?: CommonDirTrust }) {
     this.root = join(opts.dataDir, 'workspaces');
     this.reposRoot = join(opts.dataDir, 'repos');
     this.#mirrorsRoot = join(opts.dataDir, 'review-git');
     this.#git = opts.git ?? defaultGit;
+    this.#trustCommonDir =
+      opts.trustCommonDir ??
+      (async (commonDir: string) => {
+        const repos = await realpath(this.reposRoot).catch(() => null);
+        return repos !== null && commonDir.startsWith(repos + sep);
+      });
   }
 
-  #workspaceGit(trust: 'clone-only' | { repo: string } | 'managed-repos'): WorkspaceGit {
+  #workspaceGit(trust: 'clone-only' | { repo: string } | 'known-repos'): WorkspaceGit {
     const trustCommonDir =
-      trust === 'clone-only'
-        ? null
-        : trust === 'managed-repos'
-          ? async (commonDir: string) => {
-              const repos = await realpath(this.reposRoot).catch(() => null);
-              return repos !== null && commonDir.startsWith(repos + sep);
-            }
-          : async (commonDir: string) => (await realpath(join(trust.repo, '.git')).catch(() => null)) === commonDir;
+      trust === 'clone-only' ? null : trust === 'known-repos' ? this.#trustCommonDir : async (commonDir: string) => (await realpath(join(trust.repo, '.git')).catch(() => null)) === commonDir;
     return new WorkspaceGit({ root: this.#mirrorsRoot, git: this.#git, trustCommonDir });
   }
 
@@ -173,7 +188,7 @@ export class WorkspaceManager {
     }
     return this.#locks.run(dir, async () => {
       if (existsSync(join(dir, '.git'))) {
-        await this.#git(['fetch', '--prune', 'origin'], dir, auth).catch(() => '');
+        await this.#git([...BASE_FETCH_ARGS, 'fetch', '--prune', 'origin'], dir, auth).catch(() => '');
       } else {
         await mkdir(this.reposRoot, { recursive: true });
         await this.#git(['clone', '--no-tags', src.url, dir], this.reposRoot, auth);
@@ -303,6 +318,7 @@ export class WorkspaceManager {
     for (const dir of new Set(input.checkouts)) {
       const rel = relative(this.root, resolve(dir));
       if (!CHECKOUT_PATH.test(rel.split(sep).join('/'))) continue;
+      await this.#workspaceGit('clone-only').removeMirror(join(this.root, rel));
       await rm(join(this.root, rel), { recursive: true, force: true });
     }
     for (const id of new Set([...input.repoIds, input.projectId])) {
@@ -319,6 +335,7 @@ export class WorkspaceManager {
     const cwd = resolve(input.cwd);
     const work = async () => {
       if (!existsSync(cwd)) return;
+      await this.#workspaceGit('clone-only').removeMirror(cwd);
       const dotGit = await lstat(join(cwd, '.git')).catch(() => null);
       if (dotGit?.isFile()) {
         if (!repo) throw new Error('The base repository of the worktree is unknown');
@@ -384,11 +401,11 @@ export class WorkspaceManager {
   }
 
   async #indexGit(cwd: string, args: string[]): Promise<string> {
-    const local = this.#workspaceGit('managed-repos');
+    const local = this.#workspaceGit('known-repos');
     const copy = await local.resolve(cwd);
     const head = await readHead(copy).catch(() => null);
     const mirror = await local.mirror(copy, head?.sha?.length === 64 ? 'sha256' : 'sha1');
-    return local.run(mirror, args, { workTree: copy.cwd, index: join(copy.gitDir, 'index') });
+    return local.run(mirror, args, { workTree: copy.cwd, index: await indexForWrite(copy) });
   }
 
   async #baseRef(repo: string, defaultBranch: string | undefined): Promise<string> {
