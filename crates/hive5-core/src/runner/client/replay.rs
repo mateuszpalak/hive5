@@ -29,7 +29,8 @@ impl Drop for Replay {
 async fn replay_outbox(outbox: Arc<Outbox>, tx: WsTx, run_id: String, generation: u64, last: u64, done: mpsc::UnboundedSender<ReplayDone>) {
     let mut sent = last;
     let ok = 'replay: loop {
-        let batch = outbox.entries_after(&run_id, sent);
+        let (reader, run) = (outbox.clone(), run_id.clone());
+        let Ok(batch) = tokio::task::spawn_blocking(move || reader.entries_after(&run, sent)).await else { break false };
         if batch.is_empty() {
             break true;
         }
@@ -63,10 +64,8 @@ impl Runner {
             return;
         }
         self.replays.remove(&run_id);
-        if ok {
-            for m in self.outbox.entries_after(&run_id, sent) {
-                self.send(&m);
-            }
+        if ok && self.outbox.last_appended(&run_id).is_some_and(|last| last > sent) {
+            self.start_replay(&run_id, sent);
         }
     }
 

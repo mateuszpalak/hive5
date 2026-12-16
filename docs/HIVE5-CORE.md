@@ -1615,6 +1615,15 @@ starts a new session. Runs outside private conversations keep the retention of �
 - Outbox: every `run.*` message the runner sends with a seq is appended to
   `runner/outbox/<runId>.ndjson` before sending; `run.ack` truncates it. The server acks at least
   every 50 messages / 1 s and always after `run.done`.
+- Outbox size (PLQ-759): one run's outbox holds at most 64 MiB of unacknowledged messages. Past
+  that, `run.event` entries are no longer queued for resending (they are still sent live while
+  connected), except `status`, `done`, `error`, `approval_request`, `approval_auto` and `guard`;
+  `run.done` and every other message type is always queued. The first dropped event is replaced
+  by one `run.event {type: "thinking"}` notice (with that event's seq) saying events were dropped
+  there, so a resumed transcript shows the gap with the existing event types (no protocol change).
+  Queuing resumes once acks shrink the outbox below the limit. The outbox is read line by line
+  off the runtime threads (resend and the startup catch-up, whose last seq comes from the file's
+  tail); when a resend ends while newer entries were queued, another resend round sends them.
 - Disconnect: the runner keeps sessions running and buffers. Reconnect with exponential backoff
   (1 s → 30 s, ±20 % jitter). Close codes: `4401` unauthorized / `4403` revoked → state
   `unauthorized|revoked`, stop reconnecting, kill nothing (the user decides); `4409` replaced →
