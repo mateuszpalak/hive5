@@ -11,6 +11,7 @@ import { MemberPicker } from './MemberPicker';
 import { InvitedChips } from './InvitedChips';
 import { TtlField } from './TtlField';
 import { chatDialogMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatDialogMessages;
 
@@ -80,7 +81,7 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
       onClose();
       void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });
     },
-    onError: (err) => toast.error(tr('create.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('create.failed'), { description: errorMessage(err) }),
   });
 
   const clean = normalizeName(name.trim());

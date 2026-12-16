@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
-import { payerBlockReason, type AgentRunSandbox, type Device } from '@hive/contracts';
+import { payerBlockReason, type AgentRunSandbox, type Device, errorMessage } from '@hive/contracts';
 import { api } from '@/shell';
 import { NoSandboxBadge, SandboxBadge, useServerSandbox } from './ServerSandbox';
 import { cn, ComposerField, toast } from '@/ui';
@@ -109,7 +109,7 @@ export function SteerBox({ runId, className }: { runId: string; className?: stri
       setText('');
       toast.success(tr('steer.sent'));
     } catch (err) {
-      toast.error(tr('steer.failed'), { description: (err as Error).message });
+      toast.error(tr('steer.failed'), { description: errorMessage(err) });
     } finally {
       setSending(false);
     }

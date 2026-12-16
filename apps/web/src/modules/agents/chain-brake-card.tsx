@@ -6,6 +6,7 @@ import { AgentStateCard, Badge, Button, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { guardMessages } from './guard.messages';
 import { useDecideBrake } from './limit-guard';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = guardMessages;
 
@@ -73,7 +74,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
           toast.success(action === 'continue' ? t('chain.continuedToast', { count: brake.grant }) : t('chain.stoppedToast'));
           onDecided?.();
         },
-        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: errorMessage(err) }),
       },
     );
 

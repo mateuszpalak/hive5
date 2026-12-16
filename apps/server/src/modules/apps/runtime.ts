@@ -1,8 +1,9 @@
 import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { badRequest, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { appFetch, badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
+import { errorMessage } from '@hive/contracts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,7 +32,7 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
       settings,
       log: ctx.log.child({ app: slug, orgId }),
       kv: createPluginKv(ctx.db, slug, orgId),
-      fetch: (...args) => fetchImpl(...args),
+      fetch: appFetch(fetchImpl),
       emit: (event, payload) => emit(orgId, slug, event, payload),
     };
   }
@@ -53,7 +54,7 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
     try {
       return await plugin.testConnection(appContext(orgId, slug, parsed.data as JsonObject));
     } catch (err) {
-      return { ok: false, message: (err as Error).message };
+      return connectionTestFailed(err, ctx.log, { slug, orgId });
     }
   }
 
@@ -103,7 +104,7 @@ export function createIntegrationActions(runtime: Pick<IntegrationRuntime, 'load
               return await tool.handler(input, callCtx);
             } catch (err) {
               ctx.log.warn({ err, tool: tool.name }, 'tool failed');
-              return { content: `Error of the tool ${tool.name} (${slug}): ${(err as Error).message}`, isError: true };
+              return { content: `Error of the tool ${tool.name} (${slug}): ${errorMessage(err)}`, isError: true };
             }
           },
         });
@@ -131,7 +132,7 @@ export function createIntegrationActions(runtime: Pick<IntegrationRuntime, 'load
     try {
       return await check.check(loaded.ctx, input, idempotencyKey);
     } catch (err) {
-      return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${(err as Error).message}` };
+      return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${errorMessage(err)}` };
     }
   }
 

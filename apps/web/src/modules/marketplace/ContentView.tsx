@@ -1,15 +1,19 @@
-import { Bot, CalendarClock, CircleDot, Flag, GitBranch, Hand, ListTodo, MessageSquare, Play, ShieldCheck, TriangleAlert, Webhook, Wrench, Zap } from 'lucide-react';
+import { Bot, CalendarClock, CircleDot, Flag, GitBranch, Hand, ListTodo, MessageSquare, Play, RefreshCw, ShieldCheck, Signpost, TriangleAlert, Webhook, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { Badge, ListSection, Markdown, cn } from '@/ui';
-import { channelTemplateSpecSchema } from '@hive/contracts';
+import { channelTemplateSpecSchema, type AutomationActionDef, type AutomationTriggerDef, type WorkflowNodeKind } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { KIND_META, TEMPLATE_TYPE_LABEL } from './lib';
 import { ttlLabel } from './templates/NewChannelFromTemplate';
 import type { CatalogItemDetail } from './types';
 import { marketplaceMessages } from './messages';
+import { contentMessages } from './content.messages';
+
+type AutomationActionKind = AutomationActionDef['kind'];
 
 const { t: tr } = marketplaceMessages;
+const { t: tc } = contentMessages;
 
 export function stripFrontmatter(text: string): { meta: Record<string, string>; body: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
@@ -68,17 +72,23 @@ const agentSectionSchema = z.object({
   permissions: z.string().optional().catch(undefined),
 });
 
-function nodeMeta(kind: string, icon: ReactNode, tone: string): { readonly label: string; readonly icon: ReactNode; readonly tone: string } {
+interface NodeMeta {
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly tone: string;
+}
+
+function nodeMeta(kind: WorkflowNodeKind, icon: ReactNode, tone: string): NodeMeta {
   return {
     get label() {
-      return tr(`node.${kind as 'start'}`);
+      return tc(`node.${kind}`);
     },
     icon,
     tone,
   };
 }
 
-const NODE_META: Record<string, { readonly label: string; readonly icon: ReactNode; readonly tone: string }> = {
+const NODE_META_BY_KIND = {
   start: nodeMeta('start', <Play />, 'text-success'),
   end: nodeMeta('end', <Flag />, 'text-muted'),
   agent: nodeMeta('agent', <CircleDot />, 'text-info'),
@@ -86,9 +96,12 @@ const NODE_META: Record<string, { readonly label: string; readonly icon: ReactNo
   condition: nodeMeta('condition', <GitBranch />, 'text-muted'),
   action: nodeMeta('action', <Wrench />, 'text-info'),
   human_task: nodeMeta('human_task', <Hand />, 'text-accent'),
-};
+  decision: nodeMeta('decision', <Signpost />, 'text-info'),
+} satisfies Record<WorkflowNodeKind, NodeMeta>;
 
-const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tr(`approvers.${k}`));
+const isNodeKind = (kind: string): kind is WorkflowNodeKind => Object.hasOwn(NODE_META_BY_KIND, kind);
+
+const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tc(`approvers.${k}`));
 
 function Details({ children }: { children: ReactNode }) {
   return <dl className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill text-sm">{children}</dl>;
@@ -114,7 +127,7 @@ export function WorkflowSteps({ json }: { json: string }) {
   return (
     <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
       {nodes.map((n) => {
-        const meta = NODE_META[n.type] ?? NODE_META['action']!;
+        const meta = NODE_META_BY_KIND[isNodeKind(n.type) ? n.type : 'action'];
         const branches = graph.edges.filter((e) => e.source === n.id && e.condition && e.condition !== 'approved' && e.condition !== 'true');
         return (
           <li key={n.id} className={STEP_ROW}>
@@ -130,7 +143,7 @@ export function WorkflowSteps({ json }: { json: string }) {
               </div>
               {n.type === 'approval' && (
                 <p className="mt-1 text-sm text-muted">
-                  {tr('approves', { who: typeof n.data['approvers'] === 'string' ? (APPROVERS[n.data['approvers']] ?? n.data['approvers']) : tr('approvers.selected') })}{' '}
+                  {tr('approves', { who: typeof n.data['approvers'] === 'string' ? (APPROVERS[n.data['approvers']] ?? n.data['approvers']) : tc('approvers.selected') })}{' '}
                   {String(n.data['criteria'] ?? '')}
                 </p>
               )}
@@ -147,9 +160,11 @@ export function WorkflowSteps({ json }: { json: string }) {
   );
 }
 
-const TRIGGER_ICON: Readonly<Record<string, ReactNode>> = { schedule: <CalendarClock />, webhook: <Webhook />, event: <Zap /> };
-const ACTION_ICON: Readonly<Record<string, ReactNode>> = { run_agent: <Bot />, run_workflow: <GitBranch />, create_task: <ListTodo />, post_message: <MessageSquare /> };
-const ACTION_LABEL: Readonly<Record<string, string>> = lazyRecord(['run_agent', 'run_workflow', 'create_task', 'post_message'] as const, (k) => tr(`actionKind.${k}`));
+const TRIGGER_ICON = { schedule: <CalendarClock />, webhook: <Webhook />, event: <Zap />, poll: <RefreshCw /> } satisfies Record<AutomationTriggerDef['kind'], ReactNode>;
+const ACTION_ICON = { run_agent: <Bot />, run_workflow: <GitBranch />, create_task: <ListTodo />, post_message: <MessageSquare /> } satisfies Record<AutomationActionKind, ReactNode>;
+const isTriggerKind = (kind: string): kind is keyof typeof TRIGGER_ICON => Object.hasOwn(TRIGGER_ICON, kind);
+const isActionKind = (kind: string): kind is AutomationActionKind => Object.hasOwn(ACTION_ICON, kind);
+const ACTION_LABEL = lazyRecord(Object.keys(ACTION_ICON).filter(isActionKind), (k) => tc(`actionKind.${k}`));
 
 export function AutomationSummary({ json }: { json: string }) {
   const a = parseCatalogJson(json, automationPreviewSchema);
@@ -166,7 +181,7 @@ export function AutomationSummary({ json }: { json: string }) {
       <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
         <li className={cn(STEP_ROW, 'items-center')}>
           <span aria-hidden className={cn(STEP_ICON, 'text-muted')}>
-            {TRIGGER_ICON[t.kind] ?? <Zap />}
+            {isTriggerKind(t.kind) ? TRIGGER_ICON[t.kind] : <Zap />}
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted">{tr('trigger')}</p>
@@ -176,12 +191,12 @@ export function AutomationSummary({ json }: { json: string }) {
         {a.actions.map((act, i) => (
           <li key={i} className={STEP_ROW}>
             <span aria-hidden className={cn(STEP_ICON, 'text-muted')}>
-              {ACTION_ICON[act.kind] ?? <Wrench />}
+              {isActionKind(act.kind) ? ACTION_ICON[act.kind] : <Wrench />}
             </span>
             <div className="min-w-0 flex-1 py-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">
-                  {i + 1}. {ACTION_LABEL[act.kind] ?? act.kind}
+                  {i + 1}. {isActionKind(act.kind) ? ACTION_LABEL[act.kind] : act.kind}
                 </span>
                 {typeof act['agentSlug'] === 'string' && <Badge>{act['agentSlug']}</Badge>}
                 {typeof act['workflowSlug'] === 'string' && <Badge>{act['workflowSlug']}</Badge>}

@@ -4,7 +4,7 @@ import type { ChatService, CreateTaskInput, Id, Message, PostMessageInput, Start
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { CATCH_UP_GRACE_MS, missedTicks, ticksToRun } from './catchup.ts';
 import { automationsInternals } from './index.ts';
-import { backoffSeconds, clampInterval, publicSettings, scrubSecrets } from './polling.ts';
+import { backoffSeconds, clampInterval, PollersRepo, publicSettings, scrubSecrets } from './polling.ts';
 import { renderDeep } from './template.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary, ScheduleTrigger } from './types.ts';
 
@@ -336,6 +336,54 @@ const pr = (n: number, created: string, sha = `sha${n}`) => ({
   closed_at: null,
 });
 
+describe('poll claims', () => {
+  const repoAndRow = async (source: string) => {
+    const repo = new PollersRepo(t.db);
+    const row = await repo.upsertIntegration({ orgId, source, poller: 'items', enabled: true, intervalSeconds: 60 });
+    await t.db`UPDATE automation_pollers SET next_poll_at = now() - interval '1 second' WHERE id = ${row.id}`;
+    return { repo, row };
+  };
+  const stored = async (id: Id) =>
+    (await t.db<{ cursor: string | null; failures: number; leasedUntil: Date | null }[]>`SELECT cursor, failures, leased_until FROM automation_pollers WHERE id = ${id}`)[0]!;
+
+  it('a delayed tick does not poll or write back a row another tick re-claimed after its lease ran out', async () => {
+    const { repo, row } = await repoAndRow('stale-claim');
+    try {
+      const first = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
+      expect(first).toBeDefined();
+      expect(await repo.claimIdle(row.id)).toBe('leased');
+      await t.db`UPDATE automation_pollers SET leased_until = now() - interval '1 second' WHERE id = ${row.id}`;
+      const second = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
+      const current = await repo.renewClaim(second);
+      expect(current).not.toBeNull();
+      expect(await repo.renewClaim(first)).toBeNull();
+      expect(await repo.finish(current!, { ok: true, cursor: 'newer', fired: 0 })).not.toBeNull();
+      expect(await repo.finish(first, { ok: true, cursor: 'older', fired: 0 })).toBeNull();
+      expect(await repo.finish(first, { ok: false, error: 'late failure' })).toBeNull();
+      expect(await stored(row.id)).toMatchObject({ cursor: 'newer', failures: 0, leasedUntil: null });
+    } finally {
+      await t.db`DELETE FROM automation_pollers WHERE id = ${row.id}`;
+    }
+  });
+
+  it('saving the settings during a poll keeps the poll results, and Poll now works right after', async () => {
+    const { repo, row } = await repoAndRow('save-during-poll');
+    try {
+      const claimed = (await repo.claimDue(50)).find((r) => r.id === row.id)!;
+      await repo.upsertIntegration({ orgId, source: 'save-during-poll', poller: 'items', enabled: true, intervalSeconds: 120 });
+      const renewed = await repo.renewClaim(claimed);
+      expect(renewed).not.toBeNull();
+      await repo.upsertIntegration({ orgId, source: 'save-during-poll', poller: 'items', enabled: false, intervalSeconds: 120 });
+      await repo.upsertIntegration({ orgId, source: 'save-during-poll', poller: 'items', enabled: true, intervalSeconds: 120 });
+      const finished = await repo.finish(renewed!, { ok: true, cursor: 'after-save', fired: 1 });
+      expect(finished).toMatchObject({ cursor: 'after-save', intervalSeconds: 120, leasedUntil: null });
+      expect(await repo.claimIdle(row.id)).toMatchObject({ id: row.id });
+    } finally {
+      await t.db`DELETE FROM automation_pollers WHERE id = ${row.id}`;
+    }
+  });
+});
+
 describe('polling without a public webhook URL', () => {
   let pulls: unknown[] = [];
   let reviewer: AutomationDef;
@@ -457,6 +505,71 @@ describe('polling without a public webhook URL', () => {
     await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
     const [row] = await t.db<{ enabled: boolean }[]>`SELECT enabled FROM automation_pollers WHERE automation_id = ${a.id}`;
     expect(row!.enabled).toBe(false);
+  });
+
+  it('a poll that is running when its automation is turned off or edited fires nothing and keeps the stored cursor', async () => {
+    const a = await createAutomation({
+      name: 'Odpytywanie w trakcie zmiany',
+      trigger: { kind: 'poll', source: 'github', event: 'pull_request.opened', intervalSeconds: 600 },
+      actions: [{ kind: 'post_message', channelId, body: 'Changed #{{pr.number}}' }],
+    });
+    pulls = [pr(10, '2026-11-25T10:00:00Z')];
+    expect((await api<{ ok: boolean }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true });
+    const pollerOf = async () => (await t.db<{ cursor: string | null; leasedUntil: Date | null }[]>`SELECT cursor, leased_until FROM automation_pollers WHERE automation_id = ${a.id}`)[0]!;
+    const baseline = (await pollerOf()).cursor;
+    expect(baseline).toBeTruthy();
+
+    const during = async (change: () => Promise<unknown>) => {
+      let changed = false;
+      vi.stubGlobal('fetch', async () => {
+        if (!changed) {
+          changed = true;
+          await change();
+        }
+        return new Response(JSON.stringify([pr(12, '2026-11-26T10:00:00Z'), pr(11, '2026-11-25T12:00:00Z')]), { status: 200, headers: { 'content-type': 'application/json' } });
+      });
+      posted.length = 0;
+      const res = await api<{ ok: boolean; fired: number }>('POST', `/api/automations/${a.id}/poll`);
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify(pulls), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await engine().idle();
+      return res.body;
+    };
+
+    const off = await during(() => t.db`UPDATE automation_pollers SET enabled = false WHERE automation_id = ${a.id}`.then(() => t.db`UPDATE automations SET enabled = false WHERE id = ${a.id}`));
+    expect(off).toMatchObject({ ok: false, fired: 0 });
+    expect(posted.filter((p) => p.body.startsWith('Changed'))).toEqual([]);
+    expect(await pollerOf()).toEqual({ cursor: baseline, leasedUntil: null });
+
+    await t.db`UPDATE automation_pollers SET enabled = true WHERE automation_id = ${a.id}`;
+    await t.db`UPDATE automations SET enabled = true WHERE id = ${a.id}`;
+    const edited = await during(() => t.db`UPDATE automation_pollers SET poller = 'pull_request.closed', cursor = NULL WHERE automation_id = ${a.id}`);
+    expect(edited).toMatchObject({ ok: false, fired: 0 });
+    expect(posted.filter((p) => p.body.startsWith('Changed'))).toEqual([]);
+    expect(await pollerOf()).toEqual({ cursor: null, leasedUntil: null });
+
+    await t.db`UPDATE automation_pollers SET poller = 'pull_request.opened' WHERE automation_id = ${a.id}`;
+    expect((await api<{ ok: boolean }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true });
+    await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
+  });
+
+  it('polls and advances the cursor when a trigger param key contains a double underscore', async () => {
+    const a = await createAutomation({
+      name: 'Params with __',
+      trigger: { kind: 'poll', source: 'github', event: 'pull_request.opened', intervalSeconds: 600, params: { label__name: 'bug', nested: { deep__key: 1 } } },
+      actions: [{ kind: 'post_message', channelId, body: 'Underscored #{{pr.number}}' }],
+    });
+    const cursorOf = async () => (await t.db<{ cursor: string | null; leasedUntil: Date | null }[]>`SELECT cursor, leased_until FROM automation_pollers WHERE automation_id = ${a.id}`)[0]!;
+    pulls = [pr(20, '2026-11-27T10:00:00Z')];
+    expect((await api<{ ok: boolean }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true });
+    const baseline = await cursorOf();
+    expect(baseline).toMatchObject({ leasedUntil: null });
+    expect(baseline.cursor).toBeTruthy();
+    pulls = [pr(21, '2026-11-28T10:00:00Z'), pr(20, '2026-11-27T10:00:00Z')];
+    expect((await api<{ ok: boolean; fired: number }>('POST', `/api/automations/${a.id}/poll`)).body).toMatchObject({ ok: true, fired: 1 });
+    const after = await cursorOf();
+    expect(after.leasedUntil).toBeNull();
+    expect(after.cursor).not.toBe(baseline.cursor);
+    await api('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false });
   });
 
   it('turning polling off keeps the cursor and stops the jobs', async () => {

@@ -1,15 +1,20 @@
+import { mkdir } from 'node:fs/promises';
 import type { ProviderLoginStart } from '@hive/contracts';
-import type { PluginLogger, ProviderUserContext } from '@hive/plugin-sdk';
+import { ProviderError, safeErrorText, type PluginLogger, type ProviderErrorCode, type ProviderUserContext } from '@hive/plugin-sdk';
 import { openPeer } from './account.ts';
 import { asRec, redact, type AppServerPeer } from './rpc.ts';
 
-export class LoginError extends Error {
+export class LoginError extends ProviderError {
   override name = 'LoginError';
-  readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
+  constructor(code: ProviderErrorCode, message: string) {
+    super(code, message);
   }
+}
+
+const START_FAILURE_MAX_CHARS = 300;
+
+function startFailed(err: unknown): LoginError {
+  return new LoginError('start_failed', `Could not start the Codex login: ${safeErrorText(err, START_FAILURE_MAX_CHARS)}`);
 }
 
 interface PendingLogin {
@@ -47,6 +52,9 @@ export class CodexLoginManager {
     const outcome = new Promise<{ success: boolean; error: string | null }>((r) => (settle = r));
     let loginId: string | null = null;
     const early: { loginId: string | null; success: boolean; error: string | null }[] = [];
+    await mkdir(ctx.configDir, { recursive: true, mode: 0o700 }).catch(() => {
+      throw new LoginError('start_failed', 'Could not prepare the Codex login folder on the server.');
+    });
     const peer = await openPeer(this.#bin(), ctx, {
       onNotification: (n) => {
         if (n.method !== 'account/login/completed') return;
@@ -56,13 +64,15 @@ export class CodexLoginManager {
         else if (ev.loginId === null || ev.loginId === loginId) settle(ev);
       },
       onExit: () => settle({ success: false, error: 'The Codex login process ended.' }),
+    }).catch((err: unknown) => {
+      throw err instanceof ProviderError ? err : startFailed(err);
     });
     let res: Record<string, unknown>;
     try {
       res = asRec(await peer.request('account/login/start', { type: 'chatgptDeviceCode' }, 30_000));
     } catch (err) {
       await peer.kill();
-      throw new LoginError('start_failed', `Could not start the Codex login: ${redact(err instanceof Error ? err.message : String(err)).slice(0, 300)}`);
+      throw startFailed(err);
     }
     const url = typeof res['verificationUrl'] === 'string' ? res['verificationUrl'] : null;
     const userCode = typeof res['userCode'] === 'string' ? res['userCode'] : null;

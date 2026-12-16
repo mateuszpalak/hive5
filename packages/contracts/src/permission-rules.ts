@@ -3,8 +3,8 @@ import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 
-export type PermissionRuleKind = 'bash_exact' | 'bash_prefix' | 'edit_path' | 'write_path' | 'mcp_tool' | 'web_domain';
-export const PERMISSION_RULE_KINDS = ['bash_exact', 'bash_prefix', 'edit_path', 'write_path', 'mcp_tool', 'web_domain'] as const satisfies readonly PermissionRuleKind[];
+export type PermissionRuleKind = (typeof PERMISSION_RULE_KINDS)[number];
+export const PERMISSION_RULE_KINDS = ['bash_exact', 'bash_prefix', 'edit_path', 'write_path', 'mcp_tool', 'web_domain'] as const;
 
 export type PermissionRuleScope = 'agent' | 'project';
 

@@ -2,7 +2,7 @@ import { createProjectRepoBodySchema, updateProjectRepoBodySchema, type Project,
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
-import { notFound } from '../errors.ts';
+import { notFound, parseRequest } from '../errors.ts';
 import type { ProjectRepos, RepoChange } from '../project-repos.ts';
 import { routeParams } from '../route-params.ts';
 import { idParams, uuid, type CoreRoutesDeps } from './deps.ts';
@@ -37,7 +37,7 @@ export function registerProjectRepoRoutes(app: FastifyInstance, deps: CoreRoutes
   app.post('/api/projects/:id/repos', { preHandler: auth.requireUser }, async (req, reply) => {
     const user = auth.user(req);
     const project = await projectFor(req, user.id, 'admin');
-    const body = createProjectRepoBodySchema.parse(req.body);
+    const body = parseRequest(createProjectRepoBodySchema, req.body);
     const change = await projectRepos.create(project, body);
     await writeAudit(db, {
       orgId: project.orgId,
@@ -55,7 +55,7 @@ export function registerProjectRepoRoutes(app: FastifyInstance, deps: CoreRoutes
     const user = auth.user(req);
     const project = await projectFor(req, user.id, 'admin');
     const { repoId } = routeParams(req, repoIdParams);
-    const body = updateProjectRepoBodySchema.parse(req.body);
+    const body = parseRequest(updateProjectRepoBodySchema, req.body);
     const change = await projectRepos.update(project, repoId, body);
     await writeAudit(db, {
       orgId: project.orgId,

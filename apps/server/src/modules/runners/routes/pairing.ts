@@ -8,7 +8,7 @@ import {
   type PairingPollResponse,
   type PairingStartResponse,
 } from '@hive/contracts';
-import { badRequest, hmac, notFound, randomToken, sm, type SecretBox } from '../../../sdk.ts';
+import { badRequest, hmac, notFound, randomToken, sm, type SecretBox, parseRequest } from '../../../sdk.ts';
 import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, PairingsRepo, type PairingRow } from '../pairing.ts';
 import { DevicesRepo } from '../repo.ts';
 import type { RunnersRuntime } from '../runtime.ts';
@@ -35,7 +35,7 @@ export function registerPairingRoutes(rt: RunnersRuntime, box: SecretBox): void 
   const pollHash = (token: string) => hmac(ctx.config.sessionSecret, `pairing:${token}`);
 
   ctx.app.post('/pairings', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<PairingStartResponse> => {
-    const body = pairingStartBodySchema.parse(req.body);
+    const body = parseRequest(pairingStartBodySchema, req.body);
     const pollToken = randomToken(32, 'hive_pair_');
     let row: PairingRow | null = null;
     for (let i = 0; i < 5 && !row; i++) {
@@ -68,7 +68,7 @@ export function registerPairingRoutes(rt: RunnersRuntime, box: SecretBox): void 
   });
 
   ctx.app.get('/pairings/:userCode', member, async (req) => {
-    const { userCode } = codeParams.parse(req.params);
+    const { userCode } = parseRequest(codeParams, req.params);
     const p = await pairings.byCode(userCode);
     if (!p) throw notFound(sm('pairingRequestNotFoundCheckCode'));
     return { pairing: pairingView(p) };
@@ -77,8 +77,8 @@ export function registerPairingRoutes(rt: RunnersRuntime, box: SecretBox): void 
   registerPairingDecisionRoutes(rt, box, pairings);
 
   ctx.app.post('/pairings/:pairingId/poll', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req): Promise<PairingPollResponse> => {
-    const { pairingId } = z.object({ pairingId: z.string().uuid() }).parse(req.params);
-    const { pollToken } = pairingPollBodySchema.parse(req.body);
+    const { pairingId } = parseRequest(z.object({ pairingId: z.string().uuid() }), req.params);
+    const { pollToken } = parseRequest(pairingPollBodySchema, req.body);
     const p = await pairings.get(pairingId);
     if (!p || p.pollTokenHash !== pollHash(pollToken)) throw notFound(sm('pairingNotFound'));
     switch (p.status) {
@@ -104,7 +104,7 @@ function registerPairingDecisionRoutes(rt: RunnersRuntime, box: SecretBox, pairi
   ctx.app.post('/pairings/approve', { ...member, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const body = pairingApproveBodySchema.parse(req.body);
+    const body = parseRequest(pairingApproveBodySchema, req.body);
     const p = await pairings.byCode(body.userCode);
     if (!p) throw notFound(sm('pairingRequestNotFoundCheckCode'));
     if (p.status !== 'pending') throw badRequest(p.status === 'expired' ? sm('pairingCodeExpired') : sm('pairingRequestAlreadyDecided'));
@@ -133,7 +133,7 @@ function registerPairingDecisionRoutes(rt: RunnersRuntime, box: SecretBox, pairi
   ctx.app.post('/pairings/deny', { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
-    const { userCode } = codeParams.parse(req.body);
+    const { userCode } = parseRequest(codeParams, req.body);
     const p = await pairings.byCode(userCode);
     if (!p) throw notFound(sm('pairingRequestNotFoundCheckCode'));
     if (!(await pairings.deny(p.id, user.id))) throw badRequest(sm('pairingRequestAlreadyDecided'));

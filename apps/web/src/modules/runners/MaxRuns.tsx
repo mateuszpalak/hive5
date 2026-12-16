@@ -3,6 +3,7 @@ import type { Device } from '@hive/contracts';
 import { Field, Select, toast } from '@/ui';
 import { useSetDeviceMaxRuns } from './api';
 import { runnersMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = runnersMessages;
 
@@ -30,7 +31,7 @@ export function MaxRunsSetting({ label, current, save, saved, note }: MaxRunsSet
       await save(n);
       toast.success(saved(n));
     } catch (err) {
-      toast.error(t('saveFailed'), { description: (err as Error).message });
+      toast.error(t('saveFailed'), { description: errorMessage(err) });
     } finally {
       setSaving(false);
     }

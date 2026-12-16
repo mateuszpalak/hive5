@@ -1,4 +1,4 @@
-import { orgMemberResponseSchema, orgMembersResponseSchema, userResponseSchema } from '@hive/contracts';
+import { orgMemberResponseSchema, orgMembersResponseSchema, userResponseSchema, errorMessage } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { Id, Me, OrgMembersResponse, UpdateProfileBody } from '@hive/contracts';
@@ -45,6 +45,6 @@ export function useStartDm() {
   return useMutation({
     mutationFn: (target: DmMember) => startDm([target]),
     onSuccess: (channel) => void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } }),
-    onError: (err) => toast.error(profileMessages.t('openDmFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(profileMessages.t('openDmFailed'), { description: errorMessage(err) }),
   });
 }

@@ -5,6 +5,7 @@ import { ItemIcon } from './components';
 import { KIND_META, planSummary, pluralElements } from './lib';
 import type { PlanStepView, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = marketplaceMessages;
 
@@ -94,7 +95,7 @@ export function InstallDialog({
         onClose();
         onDone?.();
       },
-      onError: (err) => toast.error(mode === 'install' ? t('couldNotInstall') : t('couldNotUpdate'), { description: (err as Error).message }),
+      onError: (err) => toast.error(mode === 'install' ? t('couldNotInstall') : t('couldNotUpdate'), { description: errorMessage(err) }),
     });
   };
 
@@ -128,7 +129,7 @@ export function InstallDialog({
           <Spinner />
         </div>
       ) : plan.error ? (
-        <div className="rounded-lg border border-danger/40 bg-danger-soft p-3 text-sm text-danger">{(plan.error as Error).message}</div>
+        <div className="rounded-lg border border-danger/40 bg-danger-soft p-3 text-sm text-danger">{errorMessage(plan.error)}</div>
       ) : (
         <PlanList steps={steps} />
       )}

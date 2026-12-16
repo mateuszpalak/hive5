@@ -5,6 +5,7 @@ import type { PublishButtonProps, PublishPayload, VersionBump } from '@/shell';
 import { Button, Dialog, Field, Select, Spinner, Textarea, toast } from '@/ui';
 import { findOrgItem, publishToOrgMarketplace } from './publish';
 import { publishMessages } from './publish.messages';
+import { errorMessage } from '@hive/contracts';
 
 export function PublishButton({ kind, slug, name, build, disabledReason }: PublishButtonProps) {
   const [open, setOpen] = useState(false);
@@ -36,7 +37,7 @@ function PublishDialog({ kind, slug, name, build, onClose }: { kind: PublishPayl
       void qc.invalidateQueries({ queryKey: ['marketplace'] });
       onClose();
     } catch (err) {
-      toast.error(t('failed'), { description: (err as Error).message });
+      toast.error(t('failed'), { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }

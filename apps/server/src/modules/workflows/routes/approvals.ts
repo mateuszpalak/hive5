@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { roleAtLeast } from '@hive/contracts';
-import { badRequest, forbidden, notFound, routeParams, sm } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import * as store from '../store.ts';
 import { nodeParams, uuid, type WorkflowRoutes } from './context.ts';
 
@@ -19,14 +19,14 @@ export function registerApprovalRoutes(rt: WorkflowRoutes): void {
   app.get('/approvals/pending', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const q = z.object({ all: z.coerce.boolean().optional() }).parse(req.query);
+    const q = parseRequest(z.object({ all: z.coerce.boolean().optional() }), req.query);
     const all = q.all === true && (org.role === 'admin' || org.role === 'owner');
     return { approvals: await store.listPendingApprovals(ctx.db, org.id, { userId: user.id, all }) };
   });
 
   app.get('/gates', member, async (req) => {
     const org = auth.org(req);
-    const q = z.object({ taskId: uuid.optional(), repo: z.string().max(200).optional(), number: z.coerce.number().int().min(1).optional() }).parse(req.query);
+    const q = parseRequest(z.object({ taskId: uuid.optional(), repo: z.string().max(200).optional(), number: z.coerce.number().int().min(1).optional() }), req.query);
     if (q.taskId) return { gates: await mod.engine.gateCardsForTask(org.id, q.taskId) };
     if (q.repo && q.number) return { gates: await mod.engine.gateCardsForPullRequest(org.id, q.repo, q.number) };
     throw badRequest(sm('giveTaskidRepoNumber'));
@@ -36,7 +36,7 @@ export function registerApprovalRoutes(rt: WorkflowRoutes): void {
     const { runId, nodeId } = routeParams(req, nodeParams);
     const user = auth.user(req);
     await loadRun(req, runId);
-    const body = decisionBody.parse(req.body);
+    const body = parseRequest(decisionBody, req.body);
     await mod.engine.approveGate({
       runId,
       nodeId,
@@ -52,7 +52,7 @@ export function registerApprovalRoutes(rt: WorkflowRoutes): void {
     const { runId, nodeId } = routeParams(req, nodeParams);
     const user = auth.user(req);
     await loadRun(req, runId);
-    const body = criterionBody.parse(req.body);
+    const body = parseRequest(criterionBody, req.body);
     await mod.engine.setGateCriterion({ runId, nodeId, itemId: body.itemId, checked: body.checked, actingUserId: user.id });
     return runDetail(req, runId);
   });
@@ -62,7 +62,7 @@ export function registerApprovalRoutes(rt: WorkflowRoutes): void {
     const user = auth.user(req);
     const org = auth.org(req);
     await loadRun(req, runId);
-    const body = z.object({ agentId: z.string().uuid(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }).parse(req.body);
+    const body = parseRequest(z.object({ agentId: z.string().uuid(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }), req.body);
     const agent = await ctx.services
       .optional('agents')
       ?.getAgent(body.agentId)

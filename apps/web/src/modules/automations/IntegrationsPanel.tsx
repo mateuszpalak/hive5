@@ -10,6 +10,7 @@ import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows
 import type { IntegrationField, IntegrationSummary } from './types';
 import { automationsMessages } from './messages';
 import { integrationsMessages } from './integrations.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = automationsMessages;
 
@@ -43,7 +44,7 @@ export function IntegrationsPanel() {
   if (integrations.isError)
     return (
       <ListEmpty title={tr('couldNotLoadTheIntegrations')} icon={<Plug />}>
-        {(integrations.error as Error).message}
+        {errorMessage(integrations.error)}
       </ListEmpty>
     );
   const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || compareText(a.name, b.name));
@@ -105,7 +106,7 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
       { slug: i.slug, ...(enabled !== undefined ? { enabled } : {}), settings: patch },
       {
         onSuccess: (r) => toast.success(r.configured ? tr('saved', { name: i.name }) : tr('savedFillInTheRequired', { name: i.name })),
-        onError: (err) => toast.error(tr('couldNotSaveTheSettings', { name: i.name }), { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('couldNotSaveTheSettings', { name: i.name }), { description: errorMessage(err) }),
       },
     );
   }
@@ -249,7 +250,7 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
               setConfirmRemove(false);
               toast.success(tr('disconnected', { name: i.name }));
             },
-            onError: (err) => toast.error(tr('couldNotDisconnect'), { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('couldNotDisconnect'), { description: errorMessage(err) }),
           })
         }
       />
@@ -440,7 +441,7 @@ function SentryProjectsList({ integration: i }: { integration: IntegrationSummar
       { slug: i.slug, settings: { projects: legacy.filter((_, j) => j !== index) } },
       {
         onSuccess: () => toast.success(tr('sentry.olderRemoved')),
-        onError: (err) => toast.error(tr('sentry.couldNotRemoveOlder'), { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('sentry.couldNotRemoveOlder'), { description: errorMessage(err) }),
       },
     );
   }

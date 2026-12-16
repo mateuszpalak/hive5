@@ -9,6 +9,7 @@ import { useDiffComments, useRunWorktree, useSendRunComments, type CommentScope 
 import { AgentComposer, ChatComposerBridge, CommentableDiff, DiffFileList } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
 import { reviewMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = reviewMessages;
 
@@ -123,7 +124,7 @@ export function WorktreePanel({ run, mode, stacked = false, className }: { run: 
                     if (r.mode === 'turn' && r.runId !== run.id) void navigate({ to: '/agents/runs/$runId', params: { runId: r.runId } });
                   })
                   .catch((err: unknown) => {
-                    toast.error(t('wt.sendFailed'), { description: (err as Error).message });
+                    toast.error(t('wt.sendFailed'), { description: errorMessage(err) });
                     throw err;
                   })
               }

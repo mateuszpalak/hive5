@@ -2,7 +2,7 @@ import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 import {
-  isApiErrorCode,
+  toError,
   type ApiErrorCode,
   type Id,
   type ProviderAccountStatus,
@@ -12,7 +12,7 @@ import {
   type ProviderLimitsOrigin,
   type ProvidersService,
 } from '@hive/contracts';
-import type { ProviderManifest, ProviderPlugin, ProviderUserContext } from '@hive/plugin-sdk';
+import { ProviderError, type ProviderErrorCode, type ProviderManifest, type ProviderPlugin, type ProviderUserContext } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
 import { SLUG_RE, type ProviderInfo } from './types.ts';
@@ -46,17 +46,26 @@ export interface ProvidersServiceImpl extends ProvidersService {
   plugin(provider: string): Promise<ProviderPlugin>;
 }
 
-export function providerError(err: unknown, status = 400): HttpError {
-  if (err instanceof HttpError) return err;
-  const e = err as { name?: string; message?: string; code?: string };
-  if (e?.name === 'LimitsUnavailableError') return new HttpError(503, 'limits_unavailable', e.message ?? 'Limits are temporarily unavailable');
-  if (e?.name === 'ClaudeCliMissingError' || e?.name === 'CodexCliMissingError') return new HttpError(503, 'provider_cli_missing', e.message ?? 'The provider CLI is missing');
-  return new HttpError(status, providerErrorCode(e?.code), e?.message || 'Provider error');
-}
+const PROVIDER_API_ERRORS = {
+  limits_unavailable: { code: 'limits_unavailable', status: 503 },
+  cli_missing: { code: 'provider_cli_missing', status: 503 },
+  no_link: { code: 'provider_no_link', status: null },
+  bad_code: { code: 'provider_bad_code', status: null },
+  not_waiting: { code: 'provider_not_waiting', status: null },
+  expired: { code: 'provider_expired', status: null },
+  refused: { code: 'provider_refused', status: null },
+  not_saved: { code: 'provider_not_saved', status: null },
+  start_failed: { code: 'provider_start_failed', status: null },
+  no_login: { code: 'provider_no_login', status: null },
+  not_confirmed: { code: 'provider_not_confirmed', status: null },
+  failed: { code: 'provider_failed', status: null },
+} as const satisfies Record<ProviderErrorCode, { code: ApiErrorCode; status: number | null }>;
 
-function providerErrorCode(code: unknown): ApiErrorCode {
-  const prefixed = typeof code === 'string' ? `provider_${code}` : '';
-  return isApiErrorCode(prefixed) ? prefixed : 'provider_error';
+export function providerError(err: unknown, status = 400): Error {
+  if (err instanceof HttpError) return err;
+  if (!(err instanceof ProviderError)) return toError(err);
+  const known = PROVIDER_API_ERRORS[err.code];
+  return new HttpError(known.status ?? status, known.code, err.message);
 }
 
 const SNAPSHOT_FRESH_MS = 30 * 60_000;

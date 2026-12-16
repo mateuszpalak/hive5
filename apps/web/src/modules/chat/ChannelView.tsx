@@ -26,6 +26,7 @@ import { useChannelCommands } from './channel/use-channel-commands';
 import { useChannelDialogs, useChannelMembership, useDropZone } from './channel/use-channel-ui';
 import { useConversationTabs, type ChatSearch } from './channel/use-conversation-tabs';
 import { useTabShortcuts } from './channel/use-tab-shortcuts';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = chatViewMessages;
 
@@ -113,7 +114,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
         className="h-full"
         icon={<MessageCircle />}
         title={notFound ? t('notFound') : t('conversationLoadFailed')}
-        description={notFound ? t('notFoundHint') : (details.error as Error).message}
+        description={notFound ? t('notFoundHint') : errorMessage(details.error)}
         action={<Button onClick={() => void navigate({ to: '/chat' })}>{t('backToChat')}</Button>}
       />
     );

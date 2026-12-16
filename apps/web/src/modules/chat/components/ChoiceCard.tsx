@@ -10,6 +10,7 @@ import { choiceKeyFromEvent, choiceLock, expiresInLabel, isLastInTimeline, toggl
 import { timeLabel, type NameLookup } from '../format';
 import type { ChatMessage } from '../types';
 import { chatComponentMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatComponentMessages;
 
@@ -65,7 +66,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
       if (res.reply) applyMessage(qc, res.reply);
       onAnswered?.();
     } catch (err) {
-      toast.error(tr('choice.sendFailed'), { description: (err as Error).message });
+      toast.error(tr('choice.sendFailed'), { description: errorMessage(err) });
     } finally {
       setSending(null);
     }

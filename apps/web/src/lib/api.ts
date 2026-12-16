@@ -115,7 +115,7 @@ async function request(method: string, path: string, body: unknown, opts: Reques
       ...(opts.keepalive ? { keepalive: true } : {}),
     });
   } catch (err) {
-    if ((err as Error).name === 'AbortError') throw err;
+    if (err instanceof Error && err.name === 'AbortError') throw err;
     throw await networkError(method, path);
   }
   if (res.status === 204 && !schema) return undefined;

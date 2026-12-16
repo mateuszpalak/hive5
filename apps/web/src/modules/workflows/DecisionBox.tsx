@@ -6,6 +6,7 @@ import { Badge, Button, cn, Input, toast } from '@/ui';
 import { useChooseOption } from './api';
 import { workflowsMessages } from './messages';
 import type { RunDetail, RunStep } from './types';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -72,7 +73,7 @@ export function DecisionBox({ runId, nodeId, step, run, current }: { runId: Id; 
       setPicked(null);
       setComment('');
     } catch (err) {
-      toast.error(tr('couldNotSaveTheDecision'), { description: (err as Error).message });
+      toast.error(tr('couldNotSaveTheDecision'), { description: errorMessage(err) });
     }
   };
   return (

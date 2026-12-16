@@ -7,6 +7,7 @@ import { resolveItemFile } from '../../sdk.ts';
 import { channelTemplateProblems, readVerifiedCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import { automationFileSchema, extraWorkflowDeps, validateSkillMd, workflowFileSchema } from './formats.ts';
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, type CatalogKind } from './kinds.ts';
+import { errorMessage } from '@hive/contracts';
 
 export interface CatalogVersion {
   kind: CatalogKind;
@@ -111,36 +112,48 @@ async function subdirs(dir: string): Promise<string[]> {
   return (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name);
 }
 
+export class ContentInvalidError extends Error {
+  override name = 'ContentInvalidError';
+}
+
+function parseContentJson(entry: string, text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ContentInvalidError(`${entry} is not valid JSON`);
+  }
+}
+
 export async function validateContent(manifest: CatalogManifest, readFileText: (path: string) => Promise<string | null>): Promise<void> {
   if (manifest.kind === 'channel-template') {
     const entry = manifest.channelTemplate.canvas?.entry;
     const problems = channelTemplateProblems(manifest.channelTemplate, entry ? await readFileText(entry) : null);
-    if (problems.length) throw new Error(problems.join('; '));
+    if (problems.length) throw new ContentInvalidError(problems.join('; '));
     return;
   }
   const entry = entryFile(manifest);
   if (!entry || isCodeKind(manifest.kind)) return;
   const text = await readFileText(entry);
-  if (text === null) throw new Error(`Missing file ${entry}`);
+  if (text === null) throw new ContentInvalidError(`Missing file ${entry}`);
   switch (manifest.kind) {
     case 'workflow': {
-      const parsed = workflowFileSchema.safeParse(JSON.parse(text));
-      if (!parsed.success) throw new Error(`${entry}: ${parsed.error.issues.map((i) => i.message).join('; ')}`);
+      const parsed = workflowFileSchema.safeParse(parseContentJson(entry, text));
+      if (!parsed.success) throw new ContentInvalidError(`${entry}: ${parsed.error.issues.map((i) => i.message).join('; ')}`);
       break;
     }
     case 'automation': {
-      const parsed = automationFileSchema.safeParse(JSON.parse(text));
-      if (!parsed.success) throw new Error(`${entry}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+      const parsed = automationFileSchema.safeParse(parseContentJson(entry, text));
+      if (!parsed.success) throw new ContentInvalidError(`${entry}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
       break;
     }
     case 'skill': {
       const res = validateSkillMd(text, manifest.slug);
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) throw new ContentInvalidError(res.error);
       break;
     }
     case 'guideline':
     case 'agent':
-      if (!text.trim()) throw new Error(`${entry} is empty`);
+      if (!text.trim()) throw new ContentInvalidError(`${entry} is empty`);
       break;
   }
 }
@@ -173,7 +186,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
           if (!allowed.includes(manifest.kind)) throw new Error(`kind "${manifest.kind}" does not match the directory ${dirName}/`);
           listings.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: null });
         } catch (err) {
-          errors.push({ dir, error: (err as Error).message });
+          errors.push({ dir, error: errorMessage(err) });
         }
       }
     }
@@ -190,7 +203,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
         if (!isCodeKind(manifest.kind)) throw new Error('a code plugin must have kind app or provider');
         code.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: dir });
       } catch (err) {
-        errors.push({ dir, error: (err as Error).message });
+        errors.push({ dir, error: errorMessage(err) });
       }
     }
   }

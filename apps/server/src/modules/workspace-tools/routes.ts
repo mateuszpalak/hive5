@@ -12,7 +12,7 @@ import {
   type LocalSessionsResponse,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, parseRequest } from '../../sdk.ts';
 import type { LiveSource } from './live.ts';
 import { IMPORT_OFF_MESSAGE, localView, type WorkspaceRuntime } from './runtime.ts';
 
@@ -30,7 +30,7 @@ export function registerLocalSessionRoutes(rt: WorkspaceRuntime): void {
   app.get(`${BASE}/local-sessions`, member, async (req): Promise<LocalSessionsResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { source } = localSessionsQuerySchema.parse(req.query);
+    const { source } = parseRequest(localSessionsQuerySchema, req.query);
     if (!(await rt.workspaceOn(source, org.id, user.id))) return { devices: [] };
     const own = (await devices.ownDevices(org.id, user.id)).filter((d) => d.ownerId === user.id && d.integrations?.[source]?.import);
     return { devices: own.map((d) => localView(devices, d, source)) };
@@ -39,18 +39,14 @@ export function registerLocalSessionRoutes(rt: WorkspaceRuntime): void {
   app.get(`${BASE}/local-sessions/:id/screen`, member, async (req): Promise<LocalSessionScreenResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
-    const { id } = idParams.parse(req.params);
-    const { sessionId, lines, source } = localSessionScreenQuerySchema.parse(req.query);
+    const { id } = parseRequest(idParams, req.params);
+    const { sessionId, lines, source } = parseRequest(localSessionScreenQuerySchema, req.query);
     const d = await rt.loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
     await rt.assertWorkspaceOn(source, org.id, user.id);
     if (!d.integrations?.[source]?.import) throw badRequest(IMPORT_OFF_MESSAGE[source]);
     if (!devices.localSessions(id, source)?.sessions.some((s) => s.id === sessionId)) throw notFound(sm('noSuchSessionMayEnded'));
-    try {
-      return { text: await devices.readLocal(id, sessionId, lines) };
-    } catch (err) {
-      throw badRequest((err as Error).message);
-    }
+    return { text: await devices.readLocal(id, sessionId, lines) };
   });
 
   registerLiveRoutes(rt);
@@ -73,8 +69,8 @@ function registerLiveRoutes(rt: WorkspaceRuntime): void {
   const viewSource = (attachId: string): LiveSource => live.sourceOf(attachId) ?? 'herdr';
 
   app.post(`${BASE}/local-sessions/:id/live`, { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<LocalLiveAttachResponse> => {
-    const { id } = idParams.parse(req.params);
-    const body = localLiveAttachRequestSchema.parse(req.body ?? {});
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(localLiveAttachRequestSchema, req.body ?? {});
     const source = liveSource(body.sessionId);
     const { userId, orgId } = await ownLiveDevice(req, id, source);
     if (!devices.isOnline(id)) throw badRequest(sm('deviceOfflineStartHive5App'));
@@ -87,30 +83,30 @@ function registerLiveRoutes(rt: WorkspaceRuntime): void {
   });
 
   app.post(`${BASE}/local-sessions/:id/live/:attachId/input`, { ...member, config: { rateLimit: { max: 1500, timeWindow: '1 minute' } } }, async (req) => {
-    const { id, attachId } = liveParams.parse(req.params);
-    const { data } = localLiveInputRequestSchema.parse(req.body);
+    const { id, attachId } = parseRequest(liveParams, req.params);
+    const { data } = parseRequest(localLiveInputRequestSchema, req.body);
     const { userId } = await ownLiveDevice(req, id, viewSource(attachId));
     live.input(userId, id, attachId, data);
     return { ok: true };
   });
 
   app.post(`${BASE}/local-sessions/:id/live/:attachId/resize`, { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
-    const { id, attachId } = liveParams.parse(req.params);
-    const { cols, rows } = localLiveResizeRequestSchema.parse(req.body);
+    const { id, attachId } = parseRequest(liveParams, req.params);
+    const { cols, rows } = parseRequest(localLiveResizeRequestSchema, req.body);
     const { userId } = await ownLiveDevice(req, id, viewSource(attachId));
     live.resize(userId, id, attachId, cols, rows);
     return { ok: true };
   });
 
   app.post(`${BASE}/local-sessions/:id/live/:attachId/keepalive`, { ...member, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
-    const { id, attachId } = liveParams.parse(req.params);
+    const { id, attachId } = parseRequest(liveParams, req.params);
     const { userId } = await ownLiveDevice(req, id, viewSource(attachId));
     live.keepalive(userId, id, attachId);
     return { ok: true };
   });
 
   app.delete(`${BASE}/local-sessions/:id/live/:attachId`, member, async (req) => {
-    const { id, attachId } = liveParams.parse(req.params);
+    const { id, attachId } = parseRequest(liveParams, req.params);
     const user = ctx.auth.user(req);
     await rt.loadDevice(ctx.auth.org(req).id, id);
     await live.close(user.id, id, attachId);

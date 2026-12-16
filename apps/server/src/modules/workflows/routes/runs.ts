@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { longFlowSettingsSchema } from '@hive/contracts';
-import { forbidden, routeParams, sm } from '../../../sdk.ts';
+import { forbidden, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { isRunParticipant, restrictRunView } from '../participants.ts';
 import * as store from '../store.ts';
 import { idParams, isAdmin, isRunPrincipal, runParams, uuid, type WorkflowRoutes } from './context.ts';
@@ -29,7 +29,7 @@ export function registerRunRoutes(rt: WorkflowRoutes): void {
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
     const viewerId = auth.user(req).id;
-    const q = listQuery.parse(req.query);
+    const q = parseRequest(listQuery, req.query);
     const rows = await store.listRunRows(ctx.db, {
       orgId: org.id,
       ...(q.workflowId ? { workflowId: q.workflowId } : {}),
@@ -63,7 +63,7 @@ export function registerRunRoutes(rt: WorkflowRoutes): void {
     const { run, role } = await loadRun(req, runId);
     const isStarter = run.startedByKind === 'user' && run.startedById === user.id;
     if (!isStarter && role === 'member') throw forbidden(sm('onlyStarterOrAdminCancels'));
-    const body = z.object({ reason: z.string().max(500).optional() }).parse(req.body ?? {});
+    const body = parseRequest(z.object({ reason: z.string().max(500).optional() }), req.body ?? {});
     await mod.engine.cancelRun({ runId, actingUserId: user.id, ...(body.reason ? { reason: body.reason } : {}) });
     return runDetail(req, runId);
   });
@@ -82,7 +82,7 @@ export function registerRunRoutes(rt: WorkflowRoutes): void {
     const user = auth.user(req);
     const { run } = await loadRun(req, runId);
     if (!(await isRunParticipant(ctx, run, user.id))) throw forbidden(sm('runPrivateParticipantsOnly'));
-    const body = z.object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) }).parse(req.body);
+    const body = parseRequest(z.object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) }), req.body);
     const artifact = await mod.engine.saveArtifact({
       runId,
       stepId: null,
@@ -100,7 +100,7 @@ export function registerRunRoutes(rt: WorkflowRoutes): void {
     const { id } = routeParams(req, idParams);
     const user = auth.user(req);
     const def = await loadDefinition(req, id);
-    const body = startBody.parse(req.body ?? {});
+    const body = parseRequest(startBody, req.body ?? {});
     const run = await mod.engine.startRun({
       workflowId: def.id,
       orgId: def.orgId,

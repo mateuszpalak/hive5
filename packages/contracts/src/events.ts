@@ -33,6 +33,7 @@ import type { CanvasDocument } from './canvas.ts';
 import type { ChannelPinView } from './channel-templates.ts';
 import type { GateRulesCard } from './gates.ts';
 import { modulesOffSchema, type ModuleState } from './org-modules.ts';
+import { isRecord } from './json.ts';
 
 export interface HiveEventMap {
   'presence.changed': { userId: Id; status: PresenceStatus };
@@ -209,10 +210,6 @@ export const wsServerControlMessageSchema = z.discriminatedUnion('t', [
 export type WsServerControlMessage = z.infer<typeof wsServerControlMessageSchema>;
 
 export type WsServerMessage = WsServerControlMessage | WsEventFrame;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 function isBoundedString(v: unknown, min: number, max: number): v is string {
   return typeof v === 'string' && v.length >= min && v.length <= max;

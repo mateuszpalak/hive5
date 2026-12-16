@@ -273,7 +273,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       };
     },
 
-    agentTools: (input) => buildCanvasTools(service, input),
+    agentTools: (input) => buildCanvasTools(service, input, ctx.log),
   };
   return service;
 }

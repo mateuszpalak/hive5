@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate, JsonObject } from './primitives.ts';
 import type { RunProvenance } from './runs.ts';
 import type { WorkflowRunStatus, WorkflowStepStatus } from './workflows.ts';
-import type { RunRunnerBlockReason, RunRunnerDevice, RunRunnerServerMode } from './run-runner.ts';
+import type { RunRunnerDevice, RunRunnerServerMode } from './run-runner.ts';
 import { RUN_RUNNER_BLOCK_REASONS, resolveRunRunner } from './run-runner.ts';
 
 export type RunWhere = 'my-device' | `device:${string}`;
@@ -42,9 +42,9 @@ export type RunnerHold =
     }
   | { state: 'blocked'; reason: RunnerHoldBlockReason; deviceId?: Id | null };
 
-export type RunnerHoldBlockReason = RunRunnerBlockReason | 'timeout';
+export const RUNNER_HOLD_BLOCK_REASONS = [...RUN_RUNNER_BLOCK_REASONS, 'timeout'] as const;
 
-export const RUNNER_HOLD_BLOCK_REASONS = [...RUN_RUNNER_BLOCK_REASONS, 'timeout'] as const satisfies readonly RunnerHoldBlockReason[];
+export type RunnerHoldBlockReason = (typeof RUNNER_HOLD_BLOCK_REASONS)[number];
 
 export const runnerHoldSchema = z.discriminatedUnion('state', [
   z.object({

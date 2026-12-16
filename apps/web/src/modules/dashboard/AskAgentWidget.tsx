@@ -1,4 +1,4 @@
-import { openedDmResponseSchema, openedConversationResponseSchema, sentMessageResponseSchema, agentsResponseSchema } from '@hive/contracts';
+import { openedDmResponseSchema, openedConversationResponseSchema, sentMessageResponseSchema, agentsResponseSchema, errorMessage } from '@hive/contracts';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
@@ -125,8 +125,8 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
       setPlanPicked(false);
       if (settings.askAgentId?.[org.id] !== agent.id) onSave({ askAgentId: { ...settings.askAgentId, [org.id]: agent.id } });
     } catch (err) {
-      patchRun(id, { status: 'failed', note: (err as Error).message });
-      toast.error(t('ask.sendFailed'), { description: (err as Error).message });
+      patchRun(id, { status: 'failed', note: errorMessage(err) });
+      toast.error(t('ask.sendFailed'), { description: errorMessage(err) });
     }
   };
 

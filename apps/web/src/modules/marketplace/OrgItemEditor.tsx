@@ -9,6 +9,7 @@ import { channelTemplateCanvas, guidelineTemplate, isCatalogKind, isEditableKind
 import type { OrgItemEditable, OrgItemInput } from './types';
 import { marketplaceMessages } from './messages';
 import { browseMessages } from './browse.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = marketplaceMessages;
 
@@ -260,7 +261,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
       const saved = await save.mutateAsync({ ...(item ? { id: item.id } : { slug }), kind, data: toInput(kind, state) });
       return saved;
     } catch (err) {
-      toast.error(tr('couldNotSave'), { description: (err as Error).message });
+      toast.error(tr('couldNotSave'), { description: errorMessage(err) });
       return null;
     }
   };
@@ -285,7 +286,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
       guard.allowLeave();
       void navigate({ to: '/marketplace/item/$kind/$slug', params: { kind, slug: published.slug } });
     } catch (err) {
-      toast.error(tr('couldNotPublish'), { description: (err as Error).message });
+      toast.error(tr('couldNotPublish'), { description: errorMessage(err) });
     }
   };
 
@@ -352,7 +353,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
                     { kind, slug: item!.slug, bump: 'minor' },
                     {
                       onSuccess: (draft) => void navigate({ to: '/marketplace/edit/$id', params: { id: draft.id } }),
-                      onError: (err) => toast.error(tr('couldNotCreateAVersion'), { description: (err as Error).message }),
+                      onError: (err) => toast.error(tr('couldNotCreateAVersion'), { description: errorMessage(err) }),
                     },
                   )
                 }
@@ -409,7 +410,7 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
                 guard.allowLeave();
                 void navigate({ to: '/marketplace', search: { tab: 'mine' } });
               },
-              onError: (err) => toast.error(tr('couldNotDelete'), { description: (err as Error).message }),
+              onError: (err) => toast.error(tr('couldNotDelete'), { description: errorMessage(err) }),
             },
           )
         }

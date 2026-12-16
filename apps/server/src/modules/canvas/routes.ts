@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CANVAS_CONFLICT_CODE, canvasPublishBodySchema, canvasRestoreBodySchema, canvasSetBodySchema, type CanvasWriteResult } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError, sm } from '../../sdk.ts';
+import { HttpError, sm, parseRequest } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
 
 export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): void {
@@ -24,15 +24,15 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
   };
 
   app.get('/channels/:channelId', member, async (req) => {
-    const { channelId } = params.parse(req.params);
+    const { channelId } = parseRequest(params, req.params);
     const { user, org } = await context(req);
     await canvas.assertRead(user.id, channelId, org.id);
     return { canvas: await canvas.get(channelId), canWrite: await canvas.canWrite(user.id, channelId) };
   });
 
   app.put('/channels/:channelId', member, async (req) => {
-    const { channelId } = params.parse(req.params);
-    const body = canvasSetBodySchema.parse(req.body);
+    const { channelId } = parseRequest(params, req.params);
+    const body = parseRequest(canvasSetBodySchema, req.body);
     const { user, org } = await context(req);
     await canvas.assertWrite(user.id, channelId, org.id);
     return written(
@@ -41,23 +41,23 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
   });
 
   app.post('/channels/:channelId/append', member, async (req) => {
-    const { channelId } = params.parse(req.params);
-    const body = z.object({ text: z.string().min(1).max(20_000), section: z.string().trim().max(200).nullable().optional() }).parse(req.body);
+    const { channelId } = parseRequest(params, req.params);
+    const body = parseRequest(z.object({ text: z.string().min(1).max(20_000), section: z.string().trim().max(200).nullable().optional() }), req.body);
     const { user, org } = await context(req);
     await canvas.assertWrite(user.id, channelId, org.id);
     return { canvas: await canvas.append(channelId, { text: body.text, section: body.section ?? null }, { kind: 'user', id: user.id }) };
   });
 
   app.get('/channels/:channelId/revisions', member, async (req) => {
-    const { channelId } = params.parse(req.params);
-    const q = z.object({ before: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(200).optional() }).parse(req.query);
+    const { channelId } = parseRequest(params, req.params);
+    const q = parseRequest(z.object({ before: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(200).optional() }), req.query);
     const { user, org } = await context(req);
     await canvas.assertRead(user.id, channelId, org.id);
     return { revisions: await canvas.listRevisions(channelId, { ...(q.before ? { before: q.before } : {}), ...(q.limit ? { limit: q.limit } : {}) }) };
   });
 
   app.get('/channels/:channelId/revisions/:revision', member, async (req) => {
-    const { channelId, revision } = params.extend({ revision: z.coerce.number().int().min(1) }).parse(req.params);
+    const { channelId, revision } = parseRequest(params.extend({ revision: z.coerce.number().int().min(1) }), req.params);
     const { user, org } = await context(req);
     await canvas.assertRead(user.id, channelId, org.id);
     const rev = await canvas.getRevision(channelId, revision);
@@ -66,16 +66,16 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
   });
 
   app.post('/channels/:channelId/restore', member, async (req) => {
-    const { channelId } = params.parse(req.params);
-    const body = canvasRestoreBodySchema.parse(req.body);
+    const { channelId } = parseRequest(params, req.params);
+    const body = parseRequest(canvasRestoreBodySchema, req.body);
     const { user, org } = await context(req);
     await canvas.assertWrite(user.id, channelId, org.id);
     return written(await canvas.restore(channelId, body, { kind: 'user', id: user.id }));
   });
 
   app.post('/channels/:channelId/publish', member, async (req) => {
-    const { channelId } = params.parse(req.params);
-    const body = canvasPublishBodySchema.parse(req.body ?? {});
+    const { channelId } = parseRequest(params, req.params);
+    const body = parseRequest(canvasPublishBodySchema, req.body ?? {});
     const { user, org } = await context(req);
     await canvas.assertRead(user.id, channelId, org.id);
     return canvas.publish(channelId, { ...(body.scope ? { scope: body.scope } : {}), ...(body.title ? { title: body.title } : {}) }, user);

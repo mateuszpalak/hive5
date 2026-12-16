@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ServiceRegistry } from '../../../sdk.ts';
 import { buildHiveTools } from '../tools.ts';
+import { createLogger } from '../../../core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 describe('agent tools of modules turned off', () => {
   const build = (modulesOff?: string[]) =>
     buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
+      log: SILENT_LOG,
       agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u1',

@@ -6,6 +6,7 @@ import { collapseDiff, diffLines, diffStats, type DiffLine } from './diff';
 import { formatDateTime, timeAgo } from './labels';
 import type { DocVersion } from './types';
 import { knowledgeMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = knowledgeMessages;
 
@@ -100,7 +101,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
               setSelected(doc.version);
               toast.success(tr('restoredSavedAsVersion', { version: doc.version }));
             },
-            onError: (err) => toast.error(tr('couldNotRestore'), { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('couldNotRestore'), { description: errorMessage(err) }),
           })
         }
       />

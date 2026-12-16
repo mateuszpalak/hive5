@@ -8,6 +8,7 @@ import { ACTION_LABEL, CATCH_UP_OPTIONS, TRIGGER_LABEL, describeAction, describe
 import type { AutomationDef } from '../types';
 import { automationsMessages } from '../messages';
 import { automationPageMessages } from '../page.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = automationsMessages;
 const { t } = automationPageMessages;
@@ -53,7 +54,7 @@ function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPol
           onClick={() =>
             pollNow.mutate(automation.id, {
               onSuccess: (r) => (r.error ? toast.error(tr('pollingFailed'), { description: r.error }) : toast.success(r.fired ? tr('firedCount', { fired: r.fired }) : tr('noNewItems'))),
-              onError: (err) => toast.error(tr('pollingFailed'), { description: (err as Error).message }),
+              onError: (err) => toast.error(tr('pollingFailed'), { description: errorMessage(err) }),
             })
           }
         >

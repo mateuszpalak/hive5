@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { routeParams } from '../../../sdk.ts';
+import { routeParams, parseRequest } from '../../../sdk.ts';
 import type { TaskRoutes } from './access.ts';
 import { columnsQuery, defined, projectParams, uuid } from './schemas.ts';
 
@@ -8,14 +8,14 @@ export function registerColumnRoutes(rt: TaskRoutes): void {
 
   app.get('/projects/:projectId/columns', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
-    const q = columnsQuery.parse(req.query);
+    const q = parseRequest(columnsQuery, req.query);
     return { columns: await service.listColumns(project.id, q.boardId) };
   });
 
   app.put('/projects/:projectId/columns', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
-    const body = z
-      .object({
+    const body = parseRequest(
+      z.object({
         columns: z
           .array(
             z.object({
@@ -33,9 +33,10 @@ export function registerColumnRoutes(rt: TaskRoutes): void {
           .max(20),
         moveTo: z.string().trim().max(40).optional(),
         boardId: uuid.optional(),
-      })
-      .parse(req.body);
-    const boardId = body.boardId ?? columnsQuery.parse(req.query).boardId;
+      }),
+      req.body,
+    );
+    const boardId = body.boardId ?? parseRequest(columnsQuery, req.query).boardId;
     const columns = await service.setColumns(project.id, body.columns, userActor(req), defined({ moveTo: body.moveTo, boardId }));
     return { columns };
   });

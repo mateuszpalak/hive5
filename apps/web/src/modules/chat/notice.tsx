@@ -12,6 +12,7 @@ import { ChoiceCard } from './components/ChoiceCard';
 import { useChannelSummary, useDirectory, useLookup } from './hooks';
 import { parsePermalink, type ChatPermalink } from './permalink';
 import { chatMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 function chatTarget(notice: IslandNotice): ChatPermalink | null {
   if (!notice.link || typeof window === 'undefined') return null;
@@ -120,7 +121,7 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
       toast.success(who ? t('notice.sentTo', { name: who }) : t('notice.sent'));
       onSent();
     } catch (err) {
-      toast.error(t('notice.sendFailed'), { description: (err as Error).message });
+      toast.error(t('notice.sendFailed'), { description: errorMessage(err) });
     } finally {
       setSending(false);
     }

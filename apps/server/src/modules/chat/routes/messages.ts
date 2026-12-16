@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { messageAttachmentsBodySchema, threadReplyOptionsSchema, type ChatMessagesPage } from '@hive/contracts';
-import { forbidden, notFound, routeParams, sm } from '../../../sdk.ts';
+import { forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { MAX_BODY } from '../service.ts';
 import { idParam, uuid, type ChatRoutes } from './context.ts';
 
@@ -33,7 +33,7 @@ export function registerMessageRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadChannel(user.id, org.id, id);
-    const { conversation, ...q } = listQuery.parse(req.query);
+    const { conversation, ...q } = parseRequest(listQuery, req.query);
     if (conversation) {
       const c = await chat.conversations.get(conversation);
       if (!c || c.channelId !== id) throw notFound(sm('conversationNotFound'));
@@ -47,7 +47,7 @@ export function registerMessageRoutes(rt: ChatRoutes): void {
     const { id } = routeParams(req, idParam);
     const access = await loadChannel(user.id, org.id, id);
     if (!access.canWrite) throw forbidden(access.channel.archivedAt ? sm('channelArchived') : sm('cannotWriteChannel'));
-    const body = postMessageBody.parse(req.body);
+    const body = parseRequest(postMessageBody, req.body);
     const message = await chat.createMessage({
       channelId: id,
       author: { kind: 'user', id: user.id },
@@ -93,7 +93,7 @@ export function registerMessageRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadMessage(user.id, org.id, id);
-    const { thread } = z.object({ thread: z.enum(['0', '1']).default('1') }).parse(req.query);
+    const { thread } = parseRequest(z.object({ thread: z.enum(['0', '1']).default('1') }), req.query);
     return { transcript: await chat.getThreadTranscript({ messageId: id, includeThread: thread === '1' }) };
   });
 
@@ -102,7 +102,7 @@ export function registerMessageRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadMessage(user.id, org.id, id);
-    const { body } = z.object({ body: z.string().max(MAX_BODY) }).parse(req.body);
+    const { body } = parseRequest(z.object({ body: z.string().max(MAX_BODY) }), req.body);
     return { message: await chat.editMessage(user.id, id, body) };
   });
 

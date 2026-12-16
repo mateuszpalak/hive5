@@ -15,6 +15,7 @@ import type { AuthApi } from './auth/guards.ts';
 import type { EventBus } from './bus.ts';
 import type { Db } from './db.ts';
 import { writeAudit } from './audit.ts';
+import { parseRequest } from './errors.ts';
 
 interface Row {
   userId: Id | null;
@@ -46,13 +47,13 @@ export async function registerSidebarLayoutRoutes(app: FastifyInstance, deps: { 
   const { db, auth, bus } = deps;
 
   app.get('/api/sidebar-layouts/:scope', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<{ layout: SidebarLayout }> => {
-    const { scope } = scopeParam.parse(req.params);
+    const { scope } = parseRequest(scopeParam, req.params);
     return { layout: await loadSidebarLayout(db, auth.org(req).id, auth.user(req).id, scope) };
   });
 
   app.patch('/api/sidebar-layouts/:scope', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<{ layout: SidebarLayout }> => {
-    const { scope } = scopeParam.parse(req.params);
-    const body = updateSidebarLayoutBodySchema.parse(req.body);
+    const { scope } = parseRequest(scopeParam, req.params);
+    const body = parseRequest(updateSidebarLayoutBodySchema, req.body);
     const org = auth.org(req);
     const user = auth.user(req);
     const groups = body.groups === undefined ? undefined : body.groups === null ? null : normalizeSidebarGroups(body.groups);
@@ -70,8 +71,8 @@ export async function registerSidebarLayoutRoutes(app: FastifyInstance, deps: { 
   });
 
   app.put('/api/sidebar-layouts/:scope/org-default', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<{ layout: SidebarLayout }> => {
-    const { scope } = scopeParam.parse(req.params);
-    const body = setSidebarOrgDefaultBodySchema.parse(req.body);
+    const { scope } = parseRequest(scopeParam, req.params);
+    const body = parseRequest(setSidebarOrgDefaultBodySchema, req.body);
     const org = auth.org(req);
     const user = auth.user(req);
     if (body.groups === null) {

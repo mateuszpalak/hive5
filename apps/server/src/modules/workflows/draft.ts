@@ -12,6 +12,8 @@ import {
   type WorkflowDraftTrigger,
   type WorkflowGraph,
   type WorkflowNode,
+  errorMessage,
+  isRecord,
 } from '@hive/contracts';
 import type { WorkflowCatalog } from './catalog.ts';
 import { approvalChanges, graphSchema, indexGraph, normalizeGraph, validateGraph } from './graph.ts';
@@ -107,7 +109,6 @@ export function extractJson(text: string): unknown {
 const zodErrors = (err: z.ZodError, prefix: string): string[] => err.issues.slice(0, 20).map((i) => `${[prefix, ...i.path.map(String)].filter(Boolean).join('.') || '(root)'}: ${i.message}`);
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const toJson = (v: unknown): Json => JSON.parse(JSON.stringify(v ?? null)) as Json;
 
 export interface SanitizeResult {
@@ -142,11 +143,11 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
       if (keywords.has(s)) return s;
       return findMember(s)?.id ?? null;
     }
-    if (isObj(v) && v['kind'] === 'user' && typeof v['id'] === 'string') return memberIds.has(v['id']) ? v['id'] : null;
+    if (isRecord(v) && v['kind'] === 'user' && typeof v['id'] === 'string') return memberIds.has(v['id']) ? v['id'] : null;
     return null;
   };
-  const describe = (v: unknown): string => (typeof v === 'string' ? v : isObj(v) ? String(v['name'] ?? v['id'] ?? v['slug'] ?? JSON.stringify(v)) : JSON.stringify(v)).slice(0, 80);
-  const isAgentRef = (v: unknown): boolean => (isObj(v) && v['kind'] === 'agent') || (typeof v === 'string' && (agentIds.has(v.trim()) || !!findAgent(v.trim()) || !!findRemote(v.trim())));
+  const describe = (v: unknown): string => (typeof v === 'string' ? v : isRecord(v) ? String(v['name'] ?? v['id'] ?? v['slug'] ?? JSON.stringify(v)) : JSON.stringify(v)).slice(0, 80);
+  const isAgentRef = (v: unknown): boolean => (isRecord(v) && v['kind'] === 'agent') || (typeof v === 'string' && (agentIds.has(v.trim()) || !!findAgent(v.trim()) || !!findRemote(v.trim())));
 
   const nodes = graph.nodes.map((n): WorkflowNode => {
     const c = n.config;
@@ -162,7 +163,7 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
 
     switch (n.kind) {
       case 'start':
-        copy('inputs', (v) => Array.isArray(v) && v.every((i) => isObj(i) && typeof i['key'] === 'string'));
+        copy('inputs', (v) => Array.isArray(v) && v.every((i) => isRecord(i) && typeof i['key'] === 'string'));
         break;
       case 'end':
         copy('outcome', (v) => v === 'succeeded' || v === 'failed');
@@ -170,7 +171,7 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
         break;
       case 'agent': {
         copy('instruction', isStr);
-        copy('artifact', (v) => isObj(v) && typeof v['name'] === 'string');
+        copy('artifact', (v) => isRecord(v) && typeof v['name'] === 'string');
         copy('retries', isNum);
         copy('timeoutMinutes', isNum);
         const remoteRef = str(c['remoteAgent']) || str(c['remoteAgentId']);
@@ -242,9 +243,9 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
         copy('expression', isStr);
         break;
       case 'action': {
-        copy('params', isObj);
+        copy('params', isRecord);
         copy('retries', isNum);
-        copy('artifact', (v) => isObj(v) && typeof v['name'] === 'string');
+        copy('artifact', (v) => isRecord(v) && typeof v['name'] === 'string');
         const actionName = str(c['action']);
         const action = catalog.actions.find((a) => a.name === actionName);
         if (!actionName) {
@@ -395,7 +396,7 @@ export function checkAnswer(text: string, req: DraftRequest): Checked {
   try {
     raw = extractJson(text);
   } catch (err) {
-    return { ok: false, errors: [(err as Error).message] };
+    return { ok: false, errors: [errorMessage(err)] };
   }
   const out = modelOutputSchema.safeParse(raw);
   if (!out.success) return { ok: false, errors: zodErrors(out.error, '') };

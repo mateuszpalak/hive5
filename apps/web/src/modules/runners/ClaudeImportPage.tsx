@@ -6,6 +6,7 @@ import { compareText, formatRelative, getLocale, useBreadcrumbTail, useServerCap
 import { Button, EmptyState, Field, FullPageSpinner, PageHeader, SearchField, Select, toast } from '@/ui';
 import { useClaudeSessions, useDevices, useImportAgents, useImportClaudeSession } from './api';
 import { runnersMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = runnersMessages;
 
@@ -69,7 +70,7 @@ export function ClaudeImportPage() {
           });
           void navigate({ to: '/chat/$channelId', params: { channelId: r.channelId }, search: { c: r.conversationId } as never });
         },
-        onError: (err) => toast.error(tr('import.failed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('import.failed'), { description: errorMessage(err) }),
       },
     );
   };
@@ -136,7 +137,7 @@ export function ClaudeImportPage() {
             ) : sessions.isLoading ? (
               <FullPageSpinner />
             ) : sessions.isError ? (
-              <EmptyState size="sm" icon={<SquareTerminal />} title={tr('import.readFailed')} description={(sessions.error as Error).message} />
+              <EmptyState size="sm" icon={<SquareTerminal />} title={tr('import.readFailed')} description={errorMessage(sessions.error)} />
             ) : !sessions.data?.sessions.length ? (
               <EmptyState size="sm" icon={<SquareTerminal />} title={tr('import.empty')} description={tr('import.emptyHint')} />
             ) : (

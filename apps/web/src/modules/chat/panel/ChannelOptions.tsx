@@ -9,6 +9,7 @@ import { TtlField } from '../dialogs/TtlField';
 import type { ChannelSummary } from '../types';
 import { kindSentence } from './fields';
 import { chatPanelMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatPanelMessages;
 
@@ -40,7 +41,7 @@ function ChannelSettingsForm({ channel }: { channel: ChannelSummary }) {
       void qc.invalidateQueries({ queryKey: chatKeys.channel(channel.id) });
       toast.success(tr('channel.saved'));
     },
-    onError: (err) => toast.error(tr('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('saveFailed'), { description: errorMessage(err) }),
   });
 
   return (
@@ -97,7 +98,7 @@ export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary
       setConfirm(null);
       toast.success(c.archivedAt ? tr('channel.archived', { name: c.name }) : tr('channel.restored', { name: c.name }));
     },
-    onError: (err) => toast.error(tr('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('failed'), { description: errorMessage(err) }),
   });
   const leave = useMutation({
     mutationFn: () => chatApi.leave(channel.id),
@@ -107,7 +108,7 @@ export function ChannelOptions({ channel, canManage }: { channel: ChannelSummary
       toast.success(tr('channel.left', { name: channel.name }));
       void navigate({ to: '/chat' });
     },
-    onError: (err) => toast.error(tr('leaveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('leaveFailed'), { description: errorMessage(err) }),
   });
 
   const canLeave = channel.isMember && !channel.isDefault;

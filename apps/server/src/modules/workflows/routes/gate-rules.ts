@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { parseCiCheckRef, type Id, type ProjectRepo } from '@hive/contracts';
-import { badRequest, forbidden, notFound, routeParams, sm } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { cleanRuleSet, gateRuleSetSchema } from '../gate-rules.ts';
 import * as store from '../store.ts';
 import { isAdmin, uuid, type WorkflowRoutes } from './context.ts';
@@ -26,7 +26,7 @@ export function registerGateRuleRoutes(rt: WorkflowRoutes): void {
     const org = auth.org(req);
     const user = auth.user(req);
     if (!isAdmin(org.role)) throw forbidden(sm('onlyAdminChangeGateRulesOrganization'));
-    const { rules } = rulesBody.parse(req.body);
+    const { rules } = parseRequest(rulesBody, req.body);
     const clean = cleanRuleSet(rules);
     await assertMembers(org.id, clean.requiredUserIds ?? []);
     await assertCheckRepos(clean.requiredChecks ?? [], await ctx.identity.listOrgRepos(org.id));
@@ -42,7 +42,7 @@ export function registerGateRuleRoutes(rt: WorkflowRoutes): void {
     const { projectId } = routeParams(req, projectParams);
     const project = await ctx.identity.getProject(projectId);
     if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
-    const { rules } = rulesBody.parse(req.body);
+    const { rules } = parseRequest(rulesBody, req.body);
     const clean = cleanRuleSet(rules);
     await assertMembers(org.id, clean.requiredUserIds ?? []);
     await assertCheckRepos(clean.requiredChecks ?? [], await ctx.identity.listProjectRepos(projectId));

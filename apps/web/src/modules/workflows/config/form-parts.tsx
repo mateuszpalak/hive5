@@ -4,6 +4,7 @@ import type { Json, JsonObject } from '@hive/contracts';
 import { Field, Input, Switch, Textarea } from '@/ui';
 import { workflowsMessages } from '../messages';
 import type { Catalog } from '../types';
+import { isJsonObject } from '@hive/contracts';
 
 const { t: tr, rich } = workflowsMessages;
 
@@ -83,7 +84,7 @@ export function TemplateArea({
 
 export function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, v: Json | undefined) => void }) {
   const a = config['artifact'];
-  const obj = a && typeof a === 'object' && !Array.isArray(a) ? (a as JsonObject) : null;
+  const obj = isJsonObject(a) ? a : null;
   const enabled = !!obj || a === true || (typeof a === 'string' && a !== '');
   const name = obj ? str(obj['name']) : typeof a === 'string' ? a : '';
   const title = obj ? str(obj['title']) : '';

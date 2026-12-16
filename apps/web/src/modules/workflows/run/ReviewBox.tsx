@@ -7,6 +7,7 @@ import { useReviewStep } from '../api';
 import { STEP_STATUS_META } from '../meta';
 import { workflowsMessages } from '../messages';
 import type { RunDetail, RunStep } from '../types';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = workflowsMessages;
 
@@ -23,7 +24,7 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
       setComment('');
       setRejecting(false);
     } catch (err) {
-      toast.error(tr('couldNotSaveTheDecision'), { description: (err as Error).message });
+      toast.error(tr('couldNotSaveTheDecision'), { description: errorMessage(err) });
     }
   };
   return (

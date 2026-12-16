@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { CANVAS_MCP_TOOLS, ORG_HEADER, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
-import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm } from '../../sdk.ts';
+import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm, toolErrorText } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
@@ -399,13 +399,6 @@ export const MCP_TOOLS = [
   }),
 ];
 
-export function errorText(err: unknown): string {
-  if (err instanceof HttpError) return err.message;
-  if (err instanceof ServiceUnavailableError) return 'This feature is temporarily unavailable (the module is not running).';
-  if (err instanceof z.ZodError) return `Invalid data: ${err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
-  return 'Server error';
-}
-
 async function moduleOn(t: McpToolContext, moduleId: string): Promise<boolean> {
   return (await t.ctx.services.optional('modules')?.isEnabled(t.orgId, moduleId)) ?? true;
 }
@@ -427,10 +420,7 @@ export function buildMcpServer(t: McpToolContext, version: string, modulesOff: R
         const text = await tool.run(args as never, t);
         return { content: [{ type: 'text', text }] };
       } catch (err) {
-        if (!(err instanceof HttpError) && !(err instanceof ServiceUnavailableError) && !(err instanceof z.ZodError)) {
-          t.ctx.log.error({ err, tool: tool.name }, 'MCP tool failed');
-        }
-        return { content: [{ type: 'text', text: errorText(err) }], isError: true };
+        return { content: [{ type: 'text', text: toolErrorText(err, t.ctx.log, { tool: tool.name }) }], isError: true };
       }
     }) as never);
   }

@@ -7,6 +7,7 @@ import { chatApi, chatKeys, type ReminderWhen } from '../api';
 import type { ChatMessage, ReminderListStatus } from '../types';
 import { formatRemindAt } from './time';
 import { chatReminderMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatReminderMessages;
 
@@ -28,7 +29,7 @@ export function useInvalidateReminders() {
 
 export function useReminderActions() {
   const invalidate = useInvalidateReminders();
-  const onError = (title: string) => (err: unknown) => toast.error(title, { description: (err as Error).message });
+  const onError = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
   const snooze = useMutation({
     mutationFn: ({ id, when }: { id: Id; when: ReminderWhen }) => chatApi.snoozeReminder(id, when),
     onSuccess: (r) => {

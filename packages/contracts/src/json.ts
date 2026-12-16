@@ -16,6 +16,14 @@ export type JsonCompatible<T> = T extends JsonPrimitive
         ? { [K in keyof T]: JsonCompatible<T[K]> }
         : never;
 
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isJsonObject(value: Json | undefined): value is JsonObject {
+  return isRecord(value);
+}
+
 export function toJsonObject<T extends object>(value: T & JsonCompatible<T>): JsonObject {
   return value as JsonObject;
 }

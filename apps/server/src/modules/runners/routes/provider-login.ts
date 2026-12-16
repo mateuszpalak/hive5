@@ -8,7 +8,7 @@ import {
   type Id,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { badRequest, forbidden, sm } from '../../../sdk.ts';
+import { badRequest, forbidden, sm, parseRequest } from '../../../sdk.ts';
 import type { DeviceRecord } from '../repo.ts';
 import type { RunnersRuntime } from '../runtime.ts';
 import { idParams } from './devices.ts';
@@ -29,8 +29,8 @@ export function registerProviderLoginRoutes(rt: RunnersRuntime): void {
   }
 
   ctx.app.post('/devices/:id/provider-login', { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req): Promise<DeviceProviderLoginStartResponse> => {
-    const { id } = idParams.parse(req.params);
-    const { provider } = deviceProviderLoginStartBodySchema.parse(req.body ?? {});
+    const { id } = parseRequest(idParams, req.params);
+    const { provider } = parseRequest(deviceProviderLoginStartBodySchema, req.body ?? {});
     const { device, userId, orgId } = await ownLoginDevice(req, id);
     const step = await hub.loginStart(device.id, userId, provider);
     if (!step.ok) {
@@ -46,8 +46,8 @@ export function registerProviderLoginRoutes(rt: RunnersRuntime): void {
     '/devices/:id/provider-login/:loginId/complete',
     { ...member, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (req): Promise<DeviceProviderLoginCompleteResponse> => {
-      const { id, loginId } = loginParams.parse(req.params);
-      const body = deviceProviderLoginCompleteBodySchema.parse(req.body ?? {});
+      const { id, loginId } = parseRequest(loginParams, req.params);
+      const body = parseRequest(deviceProviderLoginCompleteBodySchema, req.body ?? {});
       const code = normalizeDeviceLoginCode(body.code);
       if (!code) throw badRequest(sm('deviceLoginBadCode'), { reason: 'invalid' });
       const { device, userId, orgId } = await ownLoginDevice(req, id);
@@ -65,7 +65,7 @@ export function registerProviderLoginRoutes(rt: RunnersRuntime): void {
   );
 
   ctx.app.delete('/devices/:id/provider-login/:loginId', member, async (req) => {
-    const { id, loginId } = loginParams.parse(req.params);
+    const { id, loginId } = parseRequest(loginParams, req.params);
     const { device, userId } = await ownLoginDevice(req, id, false);
     return { cancelled: hub.loginCancel(device.id, userId, loginId) };
   });

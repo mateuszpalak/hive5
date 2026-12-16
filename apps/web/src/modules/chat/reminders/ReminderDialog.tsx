@@ -7,6 +7,7 @@ import { previewOf } from './preview';
 import { openReminderDialog, useInvalidateReminders, useReminderDialog } from './hooks';
 import { formatRemindAt, fromLocalInput, presetLabel, presetWhen, QUICK_PRESETS, toLocalInput, userTimeZone, type QuickPreset } from './time';
 import { chatReminderMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatReminderMessages;
 
@@ -52,7 +53,7 @@ export function ReminderDialog() {
       toast.success(tr('willRemind', { when: formatRemindAt(r.remindAt) }), { description: state?.mode === 'snooze' ? tr('dialog.snoozed') : tr('dialog.findIt') });
       close();
     },
-    onError: (err) => toast.error(tr('dialog.saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('dialog.saveFailed'), { description: errorMessage(err) }),
   });
 
   const title = state?.mode === 'snooze' ? tr('dialog.snoozeTitle') : state?.mode === 'note' ? tr('dialog.noteTitle') : tr('dialog.messageTitle');

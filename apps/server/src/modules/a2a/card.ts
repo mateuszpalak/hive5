@@ -8,6 +8,7 @@ export const LEGACY_PROTOCOL_VERSION = '0.3';
 export const SECURITY_SCHEME = 'hiveToken';
 
 import type { AdvertisedSkill } from '@hive/contracts';
+import { errorMessage } from '@hive/contracts';
 export type { AdvertisedSkill };
 
 export interface BuildCardInput {
@@ -156,7 +157,7 @@ export async function fetchRemoteCard(cardUrl: string, fetchImpl: typeof fetch, 
     try {
       res = await fetchImpl(url, { headers: { 'A2A-Version': A2A_PROTOCOL_VERSION, accept: 'application/json' }, ...(signal ? { signal } : {}) });
     } catch (err) {
-      throw new CardFetchError('unreachable', `Cannot connect to ${new URL(url).host}: ${(err as Error).message}`);
+      throw new CardFetchError('unreachable', `Cannot connect to ${new URL(url).host}: ${errorMessage(err)}`);
     }
     if (res.status === 401 || res.status === 403) throw new CardFetchError('auth_failed', `The agent card needs authentication (HTTP ${res.status})`);
     if (!res.ok) throw new CardFetchError(res.status === 404 ? 'invalid_card' : 'unreachable', `Could not get the agent card (HTTP ${res.status})`);
@@ -192,7 +193,7 @@ export function parseRemoteCard(raw: unknown): AgentCard {
     const normalized = resolver.normalizeAgentCard(raw) as unknown;
     card = AgentCard.fromJSON(isSdkCard(normalized) ? AgentCard.toJSON(normalized) : normalized);
   } catch (err) {
-    throw new CardFetchError('invalid_card', `Invalid agent card: ${(err as Error).message}`);
+    throw new CardFetchError('invalid_card', `Invalid agent card: ${errorMessage(err)}`);
   }
   if (!card.name) throw new CardFetchError('invalid_card', 'The agent card has no name');
   if (!card.supportedInterfaces.length) throw new CardFetchError('invalid_card', 'The agent card gives no endpoint address');

@@ -9,6 +9,7 @@ import { formatDateTime, timeAgo } from './labels';
 import { SearchModeNote } from './semantic';
 import type { MemoryItem } from './types';
 import { knowledgeMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = knowledgeMessages;
 const { t: tt } = tabsMessages;
@@ -37,7 +38,7 @@ export function MemoryPage() {
           setTags([]);
           toast.success(t('remembered'));
         },
-        onError: (err) => toast.error(t('couldNotSave'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('couldNotSave'), { description: errorMessage(err) }),
       },
     );
   };
@@ -116,7 +117,7 @@ export function MemoryPage() {
           deleting &&
           remove.mutate(deleting.id, {
             onSuccess: () => setDeleting(null),
-            onError: (err) => toast.error(t('couldNotDelete'), { description: (err as Error).message }),
+            onError: (err) => toast.error(t('couldNotDelete'), { description: errorMessage(err) }),
           })
         }
       />

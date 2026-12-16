@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { COMPANION_SIZES, platform, type CompanionSettings, type CompanionSize } from '@/platform';
 import { Button, ListGroup, ListSection, Select, SettingRow, Switch, toast } from '@/ui';
 import { companionSettingsMessages } from './companion.messages';
+import { errorMessage } from '@hive/contracts';
 
 const KEY = ['platform', 'companion'] as const;
 
@@ -12,7 +13,7 @@ export function GuideCompanionCard() {
   const qc = useQueryClient();
   const sizeId = useId();
   const status = useQuery({ queryKey: KEY, queryFn: () => platform.companion.status() });
-  const fail = (err: unknown) => toast.error(t('failed'), { description: (err as Error).message });
+  const fail = (err: unknown) => toast.error(t('failed'), { description: errorMessage(err) });
   const save = useMutation({
     mutationFn: (next: CompanionSettings) => platform.companion.configure(next),
     onSuccess: (s) => qc.setQueryData(KEY, s),

@@ -11,6 +11,7 @@ import { ProjectPaths } from './ProjectPaths';
 import { DEFAULT_MAX_RUNS, MaxRunsSetting } from './MaxRuns';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
 import { runnersMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t, rich } = runnersMessages;
 
@@ -113,7 +114,7 @@ export function ThisDeviceCard({ devices }: { devices: Device[] }) {
             setUnpairing(false);
             refresh();
           } catch (err) {
-            toast.error(t('this.unpairFailed'), { description: (err as Error).message });
+            toast.error(t('this.unpairFailed'), { description: errorMessage(err) });
           }
         }}
       />
@@ -135,7 +136,7 @@ function PairedSettings({ device, shareDevice, keepRunning, onUnpair }: { device
       else await platform.core.disableRunner(false);
       toast.success(on ? t('this.sharing') : t('this.notSharing'));
     } catch (err) {
-      toast.error(t('changeFailed'), { description: (err as Error).message });
+      toast.error(t('changeFailed'), { description: errorMessage(err) });
     } finally {
       setBusy(false);
       void qc.invalidateQueries({ queryKey: ['runners'] });
@@ -321,7 +322,7 @@ export function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void;
         onClose();
       } catch (err) {
         if (err instanceof PairingCancelled) onClose();
-        else setStep({ kind: 'error', message: (err as Error).message });
+        else setStep({ kind: 'error', message: errorMessage(err) });
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -492,7 +493,7 @@ function TranscriptDialog({ session, onClose }: { session: LocalCoreSession; onC
   return (
     <Dialog open onClose={onClose} title={t('sessions.transcriptOf', { name: session.name ?? t('sessions.agent') })} description={session.cwd} size="xl">
       <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border p-3 text-sm">
-        {text.isLoading ? <Spinner /> : text.error ? <p className="text-danger">{(text.error as Error).message}</p> : <Markdown>{text.data || t('sessions.empty')}</Markdown>}
+        {text.isLoading ? <Spinner /> : text.error ? <p className="text-danger">{errorMessage(text.error)}</p> : <Markdown>{text.data || t('sessions.empty')}</Markdown>}
       </div>
     </Dialog>
   );
@@ -510,7 +511,7 @@ function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStar
     try {
       onStarted(await platform.core.startTerminal({ cwd, cols: 100, rows: 30, name: t('sessions.terminal') }));
     } catch (err) {
-      toast.error(t('terminal.startFailed'), { description: (err as Error).message });
+      toast.error(t('terminal.startFailed'), { description: errorMessage(err) });
     } finally {
       setBusy(false);
     }

@@ -9,6 +9,7 @@ import type { ChannelSummary, ChatMessage } from '../types';
 import { defaultTitle } from './CreateTaskDialog';
 import { TranscriptPreview } from './TranscriptPreview';
 import { chatDialogMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatDialogMessages;
 
@@ -61,7 +62,7 @@ export function SaveKnowledgeDialog({ message, channel, onClose }: { message: Ch
       toast.success(tr('knowledge.saved'), { description: doc.title, action: { label: tr('show'), onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) } });
       onClose();
     },
-    onError: (err) => toast.error(tr('saveFailed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('saveFailed'), { description: errorMessage(err) }),
   });
 
   return (

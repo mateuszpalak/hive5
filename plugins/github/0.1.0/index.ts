@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { defineAppPlugin, defineTool, type ActionDefinition, type AppContext, type AppPlugin, type SettingsField, type ToolDefinition, type WebhookRequest } from '@hive/plugin-sdk';
 import { GitHubClient, GitHubError, type Json } from './client.ts';
+import { anyAnswer, ghCommentSchema, ghCreatedSchema, ghFileSchema, ghPullSchema, ghRepoSchema, ghReviewSchema, ghUserSchema, type GhPull, type GhUser } from './schemas.ts';
 import { hasMarker, withMarker, type ActionCheck, type AppPoller, type ReliableAppPlugin } from './extensions.ts';
 
 type JsonObject = { [key: string]: Json };
@@ -58,33 +59,6 @@ export function verifySignature(secret: string, rawBody: string, header: string 
 function header(req: WebhookRequest, name: string): string | undefined {
   const v = req.headers[name] ?? req.headers[name.toLowerCase()];
   return Array.isArray(v) ? v[0] : v;
-}
-
-interface GhUser {
-  login: string;
-}
-interface GhPull {
-  number: number;
-  title: string;
-  body: string | null;
-  html_url: string;
-  state: string;
-  draft?: boolean;
-  merged?: boolean;
-  user: GhUser | null;
-  head: { ref: string; sha: string };
-  base: { ref: string; sha?: string };
-  additions?: number;
-  deletions?: number;
-  changed_files?: number;
-  commits?: number;
-  mergeable?: boolean | null;
-  labels?: { name: string }[];
-  requested_reviewers?: GhUser[];
-  created_at?: string;
-  updated_at?: string;
-  closed_at?: string | null;
-  merged_at?: string | null;
 }
 
 export function summarizePull(pr: GhPull): JsonObject {
@@ -154,7 +128,7 @@ const actionChecks: Record<string, ActionCheck<GitHubSettings>> = {
     async check(ctx, raw, key) {
       const input = commentInput.parse(raw);
       const repo = resolveRepo(ctx.settings, input);
-      const { items, truncated } = await client(ctx).paginate<{ id: number; html_url: string; body?: string | null }>(`/repos/${repo}/issues/${input.number}/comments`, 20);
+      const { items, truncated } = await client(ctx).paginate(`/repos/${repo}/issues/${input.number}/comments`, ghCommentSchema, 20);
       const found = items.find((c) => hasMarker(c.body, key));
       if (found) return { status: 'found', output: { repo, commentId: found.id, url: found.html_url } };
       if (truncated) return { status: 'unknown', reason: 'The pull request has too many comments to check them automatically' };
@@ -167,7 +141,7 @@ const actionChecks: Record<string, ActionCheck<GitHubSettings>> = {
       const repo = resolveRepo(ctx.settings, input);
       const owner = repo.split('/')[0]!;
       const head = input.head.includes(':') ? input.head : `${owner}:${input.head}`;
-      const pulls = await client(ctx).get<GhPull[]>(`/repos/${repo}/pulls`, { head, state: 'all', per_page: 30 });
+      const pulls = await client(ctx).list(`/repos/${repo}/pulls`, ghPullSchema, { head, state: 'all', per_page: 30 });
       const mine = pulls.find((p) => hasMarker(p.body, key));
       if (mine) return { status: 'found', output: { repo, number: mine.number, url: mine.html_url, head: mine.head.ref, base: mine.base.ref } };
       const open = pulls.find((p) => p.state === 'open');
@@ -194,7 +168,7 @@ const pollers: Record<string, AppPoller<GitHubSettings>> = {
       for (const repo of repos) {
         let pulls: GhPull[];
         try {
-          pulls = await gh.get<GhPull[]>(`/repos/${repo}/pulls`, { state: previous ? 'all' : 'open', sort: 'updated', direction: 'desc', per_page: previous ? 50 : 100 });
+          pulls = await gh.list(`/repos/${repo}/pulls`, ghPullSchema, { state: previous ? 'all' : 'open', sort: 'updated', direction: 'desc', per_page: previous ? 50 : 100 });
         } catch (err) {
           if (err instanceof GitHubError && err.status === 404) throw new Error(`No access to the repository ${repo}`);
           throw err;
@@ -310,7 +284,7 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
       inputSchema: z.object({ repo: repoInput, number: numberInput }),
       async handler(input, call) {
         const repo = resolveRepo(ctx.settings, { repo: input.repo, projectId: call.projectId });
-        const pr = await client(ctx, call.signal).get<GhPull>(`/repos/${repo}/pulls/${input.number}`);
+        const pr = await client(ctx, call.signal).get(`/repos/${repo}/pulls/${input.number}`, ghPullSchema);
         return { content: { repo, ...summarizePull(pr) } };
       },
     }),
@@ -334,9 +308,7 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
       inputSchema: z.object({ repo: repoInput, number: numberInput, includePatch: z.boolean().optional() }),
       async handler(input, call) {
         const repo = resolveRepo(ctx.settings, { repo: input.repo, projectId: call.projectId });
-        const { items, truncated } = await client(ctx, call.signal).paginate<{ filename: string; status: string; additions: number; deletions: number; changes: number; patch?: string; previous_filename?: string }>(
-          `/repos/${repo}/pulls/${input.number}/files`,
-        );
+        const { items, truncated } = await client(ctx, call.signal).paginate(`/repos/${repo}/pulls/${input.number}/files`, ghFileSchema);
         return {
           content: {
             repo,
@@ -361,7 +333,7 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
       inputSchema: z.object({ repo: repoInput, number: numberInput, body: z.string().min(1).max(65_000) }),
       async handler(input, call) {
         const repo = resolveRepo(ctx.settings, { repo: input.repo, projectId: call.projectId });
-        const c = await client(ctx, call.signal).post<{ id: number; html_url: string }>(`/repos/${repo}/issues/${input.number}/comments`, { body: input.body });
+        const c = await client(ctx, call.signal).post(`/repos/${repo}/issues/${input.number}/comments`, { body: input.body }, ghCreatedSchema);
         return { content: { id: c.id, url: c.html_url } };
       },
     }),
@@ -379,7 +351,9 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
       async handler(input, call) {
         const repo = resolveRepo(ctx.settings, { repo: input.repo, projectId: call.projectId });
         if (input.event !== 'APPROVE' && !input.body && !input.comments?.length) throw new Error('A review needs a body or line comments');
-        const review = await client(ctx, call.signal).post<{ id: number; html_url: string; state: string }>(`/repos/${repo}/pulls/${input.number}/reviews`, {
+        const review = await client(ctx, call.signal).post(
+          `/repos/${repo}/pulls/${input.number}/reviews`,
+          {
           event: input.event,
           ...(input.body ? { body: input.body } : {}),
           ...(input.commitId ? { commit_id: input.commitId } : {}),
@@ -394,7 +368,9 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
                 })),
               }
             : {}),
-        });
+          },
+          ghReviewSchema,
+        );
         return { content: { id: review.id, url: review.html_url, state: review.state } };
       },
     }),
@@ -410,17 +386,17 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
       const gh = client(ctx);
       let who: string;
       try {
-        const user = await gh.get<{ login: string }>('/user');
+        const user = await gh.get('/user', ghUserSchema);
         who = `as ${user.login}`;
       } catch {
-        await gh.get('/rate_limit');
+        await gh.get('/rate_limit', anyAnswer);
         who = 'with an app token';
       }
       const repos = [...new Set([ctx.settings.defaultRepo, ...ctx.settings.repos.map((r) => r.repo)].filter(Boolean))];
       const missing: string[] = [];
       for (const repo of repos) {
         try {
-          await gh.get(`/repos/${repo}`);
+          await gh.get(`/repos/${repo}`, anyAnswer);
         } catch {
           missing.push(repo);
         }
@@ -437,7 +413,7 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
         inputSchema: commentInput,
         async run(ctx, input) {
           const repo = resolveRepo(ctx.settings, input);
-          const c = await client(ctx).post<{ id: number; html_url: string }>(`/repos/${repo}/issues/${input.number}/comments`, { body: withMarker(input.body, input.idempotencyKey) });
+          const c = await client(ctx).post(`/repos/${repo}/issues/${input.number}/comments`, { body: withMarker(input.body, input.idempotencyKey) }, ghCreatedSchema);
           return { repo, commentId: c.id, url: c.html_url };
         },
       }),
@@ -447,8 +423,8 @@ export function createGitHubPlugin(): ReliableAppPlugin<GitHubSettings> {
         async run(ctx, input) {
           const repo = resolveRepo(ctx.settings, input);
           const gh = client(ctx);
-          const base = input.base || (await gh.get<{ default_branch: string }>(`/repos/${repo}`)).default_branch;
-          const pr = await gh.post<GhPull>(`/repos/${repo}/pulls`, { title: input.title, head: input.head, base, body: withMarker(input.body ?? '', input.idempotencyKey), draft: input.draft ?? false });
+          const base = input.base || (await gh.get(`/repos/${repo}`, ghRepoSchema)).default_branch;
+          const pr = await gh.post(`/repos/${repo}/pulls`, { title: input.title, head: input.head, base, body: withMarker(input.body ?? '', input.idempotencyKey), draft: input.draft ?? false }, ghPullSchema);
           return { repo, number: pr.number, url: pr.html_url, head: pr.head.ref, base: pr.base.ref };
         },
       }),

@@ -21,7 +21,7 @@ import {
   type MessageChoices,
 } from '@hive/contracts';
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
-import { fail, ok, unavailable, type HiveToolsContext, type ToolDomain, type ToolScope } from './shared.ts';
+import { fail, failWith, ok, unavailable, type HiveToolsContext, type ToolDomain, type ToolScope } from './shared.ts';
 
 interface DecideInput {
   source: AgentDecisionSource;
@@ -34,7 +34,7 @@ interface DecideInput {
 const DECIDE_RULES =
   'In this run you decide on your own ("Decide and report"): give 2-6 options, mark exactly one as recommended, and give a reason. The recommended option is recorded, returned at once and reported to people, who may change it later; continue the work with it. If the choice cannot be undone (deleting data, sending something outside, spending money), set impact "irreversible": then the question waits for a person as usual.';
 
-async function decideAndReport(record: (d: AgentDecisionInput) => Promise<AgentDecision>, input: DecideInput): Promise<ToolResult> {
+async function decideAndReport(c: HiveToolsContext, record: (d: AgentDecisionInput) => Promise<AgentDecision>, input: DecideInput): Promise<ToolResult> {
   const { options } = input;
   const recommended = options.flatMap((o, i) => (o.recommended ? [i] : []));
   const reason = input.reason?.trim() ?? '';
@@ -64,7 +64,7 @@ async function decideAndReport(record: (d: AgentDecisionInput) => Promise<AgentD
       ...(input.context?.trim() ? { context: input.context.slice(0, MAX_AGENT_DECISION_CONTEXT_CHARS) } : {}),
     });
   } catch (err) {
-    return fail(err instanceof Error ? err.message : String(err));
+    return failWith(c, input.source, err);
   }
   return ok({
     status: 'decided',
@@ -126,7 +126,7 @@ function askChoices(s: ToolScope): ToolDefinition {
     handler: async (input) => {
       if (decide && recordDecision && !isIrreversible(input)) {
         const options = input.options as { label: string; description?: string; recommended?: boolean }[];
-        return decideAndReport(recordDecision, { source: 'ask_choices', question: input.question, options, reason: reasonOf(input) });
+        return decideAndReport(c, recordDecision, { source: 'ask_choices', question: input.question, options, reason: reasonOf(input) });
       }
       const chat = c.services.optional('chat');
       if (!chat) return unavailable('chat');
@@ -191,7 +191,7 @@ function requestDecision(s: ToolScope): ToolDefinition {
     }),
     handler: async (input, call) => {
       if (decide && recordDecision && !isIrreversible(input)) {
-        return decideAndReport(recordDecision, { source: 'request_decision', question: input.question, options: input.options, reason: reasonOf(input), context: input.context });
+        return decideAndReport(c, recordDecision, { source: 'request_decision', question: input.question, options: input.options, reason: reasonOf(input), context: input.context });
       }
       const decisions = c.services.optional('chat')?.decisions;
       if (!decisions) return unavailable('chat');
@@ -221,7 +221,7 @@ function requestDecision(s: ToolScope): ToolDefinition {
           expiresAt: new Date(now + seconds * 1000),
         });
       } catch (err) {
-        return fail(err instanceof Error ? err.message : String(err));
+        return failWith(c, 'request_decision', err);
       }
       const final = await decisions.wait(requested.id, { timeoutMs: seconds * 1000 + 1000, ...(call?.signal ? { signal: call.signal } : {}) });
       if (final.status === 'pending') {

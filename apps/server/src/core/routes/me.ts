@@ -13,7 +13,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyInstance } from 'fastify';
 import { writeAudit } from '../audit.ts';
-import { badRequest, notFound } from '../errors.ts';
+import { badRequest, notFound, parseRequest } from '../errors.ts';
 import { routeParams } from '../route-params.ts';
 import { idParams, type CoreRoutesDeps } from './deps.ts';
 
@@ -28,17 +28,17 @@ export function registerMeRoutes(app: FastifyInstance, deps: CoreRoutesDeps): vo
 
   app.patch('/api/me/settings', { preHandler: auth.requireUser }, async (req) => {
     const user = auth.user(req);
-    const patch = updateSettingsBodySchema.parse(req.body);
-    if (patch['pinnedAgents'] != null) pinnedAgentsSchema.parse(patch['pinnedAgents']);
+    const patch = parseRequest(updateSettingsBodySchema, req.body);
+    if (patch['pinnedAgents'] != null) parseRequest(pinnedAgentsSchema, patch['pinnedAgents']);
     if (patch['lastSeenRelease'] !== undefined) {
       if (patch['lastSeenRelease'] === null) delete patch['lastSeenRelease'];
       else {
-        const next = releaseVersionSchema.parse(patch['lastSeenRelease']);
+        const next = parseRequest(releaseVersionSchema, patch['lastSeenRelease']);
         const stored = lastSeenReleaseOf(await identity.getSettings(user.id));
         if (stored && compareReleaseVersions(stored, next) >= 0) delete patch['lastSeenRelease'];
       }
     }
-    if (patch['onboardingFlow'] != null) onboardingFlowSchema.parse(patch['onboardingFlow']);
+    if (patch['onboardingFlow'] != null) parseRequest(onboardingFlowSchema, patch['onboardingFlow']);
     const settings = await identity.updateSettings(user.id, patch);
     await bus.emit('user.settings.changed', { userId: user.id, settings }, { audience: { users: [user.id] } });
     return { settings };
@@ -46,7 +46,7 @@ export function registerMeRoutes(app: FastifyInstance, deps: CoreRoutesDeps): vo
 
   app.patch('/api/me/profile', { preHandler: auth.requireUser }, async (req) => {
     const actor = auth.user(req);
-    const patch = updateProfileBodySchema.parse(req.body);
+    const patch = parseRequest(updateProfileBodySchema, req.body);
     if (Object.keys(patch).length === 0) throw badRequest(sm('noChanges'));
     const user = await identity.updateProfile(actor.id, patch);
     if (!user) throw notFound();
@@ -61,7 +61,7 @@ export function registerMeRoutes(app: FastifyInstance, deps: CoreRoutesDeps): vo
   });
 
   app.post('/api/me/tokens', { preHandler: auth.requireUser }, async (req) => {
-    const { name } = createApiTokenBodySchema.parse(req.body);
+    const { name } = parseRequest(createApiTokenBodySchema, req.body);
     const user = auth.user(req);
     const created = await auth.createApiToken(user.id, name);
     await writeAudit(db, { orgId: null, actor: { kind: 'user', id: user.id }, action: 'token.created', target: created.id, ip: req.ip });

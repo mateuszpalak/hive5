@@ -19,7 +19,7 @@ import {
   type RunProvenance,
 } from '@hive/contracts';
 import type { ModuleContext, ServerLocale } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm, parseRequest } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
@@ -93,11 +93,10 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
   async function withdrawLesson(agent: AgentDetails, userId: Id, memoryId: Id | null): Promise<void> {
     const knowledge = ctx.services.optional('knowledge');
     if (!memoryId || !knowledge) return;
-    const isOwner = agentOwnerId(agent) === userId;
-    const [m] = await db<{ visibility: string; tags: string[] }[]>`SELECT visibility, tags FROM knowledge_memories WHERE id = ${memoryId}`.catch(() => []);
-    if (!m) return;
-    if (!isOwner && !isPendingSuggestion(m)) return;
-    await knowledge.forget({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, memoryId }).catch((err: unknown) => ctx.log.warn({ err }, 'lesson withdraw failed'));
+    const owner = { kind: 'agent' as const, id: agent.id };
+    const m = await knowledge.getMemory({ orgId: agent.orgId, owner, memoryId });
+    if (!m || (agentOwnerId(agent) !== userId && !isPendingSuggestion(m))) return;
+    await knowledge.forget({ orgId: agent.orgId, owner, memoryId }).catch((err: unknown) => ctx.log.warn({ err }, 'lesson withdraw failed'));
   }
 
   async function emitFeedback(agent: AgentDetails, messageId: Id, userId: Id) {
@@ -106,7 +105,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
 
   const feedback = {
     async put(userId: Id, raw: unknown): Promise<AgentFeedbackResult> {
-      const body = agentFeedbackBodySchema.parse(raw);
+      const body = parseRequest(agentFeedbackBodySchema, raw);
       const { message, agent, runId } = await ratedMessage(userId, body.messageId);
       const reasons = body.rating === 'down' ? [...new Set(body.reasons)] : [];
       const comment = body.rating === 'down' ? body.comment : '';
@@ -268,7 +267,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     get: getProposal,
 
     async decide(proposalId: Id, userId: Id, raw: unknown): Promise<AgentInstructionProposal> {
-      const body = decideInstructionProposalBodySchema.parse(raw);
+      const body = parseRequest(decideInstructionProposalBodySchema, raw);
       const p = await getProposal(proposalId);
       if (!p) throw notFound(sm('proposalNotFound'));
       const agent = await repo.getAgent(db, p.agentId);
@@ -356,7 +355,7 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
   const signedIn = { preHandler: auth.requireUser };
 
   async function managedAgent(req: FastifyRequest): Promise<AgentDetails> {
-    const { agentId } = z.object({ agentId: uuid }).parse(req.params);
+    const { agentId } = parseRequest(z.object({ agentId: uuid }), req.params);
     const user = auth.user(req);
     const agent = await repo.getAgent(db, agentId);
     if (!agent || agent.archivedAt) throw notFound(sm('agentNotFound'));
@@ -369,13 +368,13 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
   app.put('/feedback', signedIn, async (req) => ({ feedback: await learning.feedback.put(auth.user(req).id, req.body) }));
 
   app.delete('/feedback/:messageId', signedIn, async (req) => {
-    const { messageId } = z.object({ messageId: uuid }).parse(req.params);
+    const { messageId } = parseRequest(z.object({ messageId: uuid }), req.params);
     await learning.feedback.remove(auth.user(req).id, messageId);
     return { ok: true };
   });
 
   app.get('/feedback/mine', signedIn, async (req) => {
-    const { channelId } = z.object({ channelId: uuid }).parse(req.query);
+    const { channelId } = parseRequest(z.object({ channelId: uuid }), req.query);
     const user = auth.user(req);
     const chat = ctx.services.optional('chat');
     if (!chat || !(await chat.canRead(user.id, channelId))) return { ratings: {} };
@@ -384,18 +383,18 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
 
   app.get('/:agentId/feedback', signedIn, async (req) => {
     const agent = await managedAgent(req);
-    const { days } = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) }).parse(req.query);
+    const { days } = parseRequest(z.object({ days: z.coerce.number().int().min(1).max(366).default(30) }), req.query);
     return learning.feedback.summary(agent, days);
   });
 
   app.get('/:agentId/proposals', signedIn, async (req) => {
     const agent = await managedAgent(req);
-    const { status } = z.object({ status: z.enum(['pending', 'accepted', 'rejected']).optional() }).parse(req.query);
+    const { status } = parseRequest(z.object({ status: z.enum(['pending', 'accepted', 'rejected']).optional() }), req.query);
     return { proposals: await learning.proposals.list(agent.id, status) };
   });
 
   app.get('/proposals/:proposalId', signedIn, async (req) => {
-    const { proposalId } = z.object({ proposalId: uuid }).parse(req.params);
+    const { proposalId } = parseRequest(z.object({ proposalId: uuid }), req.params);
     const user = auth.user(req);
     const p = await learning.proposals.get(proposalId);
     if (!p) throw notFound(sm('proposalNotFound'));
@@ -406,7 +405,7 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
   });
 
   app.post('/proposals/:proposalId/decide', signedIn, async (req) => {
-    const { proposalId } = z.object({ proposalId: uuid }).parse(req.params);
+    const { proposalId } = parseRequest(z.object({ proposalId: uuid }), req.params);
     return { proposal: await learning.proposals.decide(proposalId, auth.user(req).id, req.body ?? {}) };
   });
 }

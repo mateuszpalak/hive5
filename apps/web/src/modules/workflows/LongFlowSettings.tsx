@@ -5,6 +5,7 @@ import { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, type
 import { Badge, Button, Dialog, toast } from '@/ui';
 import { useSetWorkflowLongFlow } from './api';
 import { workflowsMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = workflowsMessages;
 
@@ -52,7 +53,7 @@ export function LongFlowDialog({
       toast.success(draft.on ? tr('longFlow.savedOn') : tr('longFlow.savedOff'));
       onClose();
     } catch (err) {
-      toast.error(tr('couldNotSave'), { description: (err as Error).message });
+      toast.error(tr('couldNotSave'), { description: errorMessage(err) });
     }
   };
   return (

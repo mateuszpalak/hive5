@@ -8,6 +8,9 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { missingSteps } from '../setup-status.ts';
 import { buildHiveTools } from '../tools.ts';
+import { createLogger } from '../../../core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 const base: Omit<OrgSetup, 'missing'> = {
   role: 'owner',
@@ -50,6 +53,7 @@ describe('get_setup_status tool', () => {
   it('is offered when the run can read the setup, and returns hints for the missing steps', async () => {
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
+      log: SILENT_LOG,
       agent: { id: 'agent1', name: 'Guide', orgId: 'org', knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u1',

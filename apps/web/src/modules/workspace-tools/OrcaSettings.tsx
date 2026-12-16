@@ -3,6 +3,7 @@ import { useServerCapability } from '@/shell';
 import { Switch, toast } from '@/ui';
 import { useSetOrcaIntegration } from './api';
 import { orcaMessages } from './orca.messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t } = orcaMessages;
 
@@ -16,7 +17,7 @@ export function OrcaToggle({ device }: { device: Device }) {
       { id: device.id, ...next },
       {
         onSuccess: () => toast.success(on ? t('settings.saved') : t('settings.off')),
-        onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
+        onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
       },
     );
   return (

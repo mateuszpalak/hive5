@@ -5,7 +5,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProviderLoginStart } from '@hive/contracts';
-import type { PluginLogger } from '@hive/plugin-sdk';
+import { ProviderError, safeErrorText, type PluginLogger } from '@hive/plugin-sdk';
 import { claudeEnv, shellQuote, stripTerminalCodes } from './cli.ts';
 
 export const LOGIN_ARGS = ['auth', 'login', '--claudeai'] as const;
@@ -40,13 +40,37 @@ export function defaultLauncher(): LoginLauncher {
   return hasScript && process.platform !== 'win32' ? ptyLauncher() : pipeLauncher();
 }
 
-export class LoginError extends Error {
+export type ClaudeLoginErrorCode = 'no_link' | 'bad_code' | 'not_waiting' | 'expired' | 'refused' | 'not_saved' | 'start_failed';
+
+export class LoginError extends ProviderError {
   override name = 'LoginError';
-  readonly code: 'no_link' | 'bad_code' | 'not_waiting' | 'expired' | 'refused' | 'not_saved';
-  constructor(code: LoginError['code'], message: string) {
-    super(message);
-    this.code = code;
+  constructor(code: ClaudeLoginErrorCode, message: string) {
+    super(code, message);
   }
+}
+
+const START_FAILURE_MAX_CHARS = 300;
+
+const PREPARE_FAILED = 'Could not prepare the Claude login files on the server.';
+
+async function prepareLoginFiles(configDir: string): Promise<{ tmp: string; browser: string; page: string }> {
+  let tmp: string | null = null;
+  try {
+    await mkdir(configDir, { recursive: true, mode: 0o700 });
+    tmp = await mkdtemp(join(tmpdir(), 'hive-claude-login-'));
+    const browser = join(tmp, 'browser.sh');
+    const page = join(tmp, 'page');
+    await writeFile(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> ${shellQuote(page)}\n`, { mode: 0o700 });
+    await chmod(browser, 0o700);
+    return { tmp, browser, page };
+  } catch {
+    if (tmp) await rm(tmp, { recursive: true, force: true }).catch(() => {});
+    throw new LoginError('start_failed', PREPARE_FAILED);
+  }
+}
+
+function startFailed(err: unknown): LoginError {
+  return new LoginError('start_failed', `Could not start the Claude login: ${safeErrorText(err, START_FAILURE_MAX_CHARS)}`);
 }
 
 export function parseLoginPrompt(rawOutput: string): { url: string } | null {
@@ -119,6 +143,7 @@ interface PendingLogin {
   timer: NodeJS.Timeout;
   exited: Promise<number | null>;
   submitted: boolean;
+  spawnError: Error | null;
 }
 
 export interface LoginManagerOptions {
@@ -153,12 +178,7 @@ export class ClaudeLoginManager {
 
   async start(userId: string, configDir: string): Promise<ProviderLoginStart> {
     await this.cancel(userId);
-    await mkdir(configDir, { recursive: true, mode: 0o700 });
-    const tmp = await mkdtemp(join(tmpdir(), 'hive-claude-login-'));
-    const browser = join(tmp, 'browser.sh');
-    const page = join(tmp, 'page');
-    await writeFile(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> ${shellQuote(page)}\n`, { mode: 0o700 });
-    await chmod(browser, 0o700);
+    const { tmp, browser, page } = await prepareLoginFiles(configDir);
 
     const { launcher } = this.#opts;
     const env = claudeEnv(configDir, { BROWSER: browser, TERM: 'xterm-256color', COLUMNS: '500', ...this.#opts.env });
@@ -166,13 +186,17 @@ export class ClaudeLoginManager {
     try {
       child = launcher.spawn({ bin: this.#opts.bin(), args: LOGIN_ARGS, env, cwd: configDir });
     } catch (err) {
-      await rm(tmp, { recursive: true, force: true });
-      throw err;
+      await rm(tmp, { recursive: true, force: true }).catch(() => {});
+      if (err instanceof ProviderError) throw err;
+      throw startFailed(err);
     }
     child.stdin?.on('error', () => {});
     const exited = new Promise<number | null>((resolve) => {
       child.once('exit', (code) => resolve(code));
-      child.once('error', () => resolve(-1));
+      child.on('error', (err) => {
+        pending.spawnError ??= err;
+        resolve(-1);
+      });
     });
 
     const id = randomUUID();
@@ -188,6 +212,7 @@ export class ClaudeLoginManager {
       expiresAt,
       exited,
       submitted: false,
+      spawnError: null,
       timer: setTimeout(() => void this.cancel(userId, id), this.#opts.loginTtlMs),
     };
     pending.timer.unref?.();
@@ -202,6 +227,11 @@ export class ClaudeLoginManager {
     });
 
     const url = await this.#waitForUrl(pending, page);
+    if (!url && pending.spawnError) {
+      const failure = pending.spawnError;
+      await this.cancel(userId, id);
+      throw startFailed(failure);
+    }
     if (!url) {
       const failure = loginFailureMessage(pending.output);
       await this.cancel(userId, id);
@@ -221,12 +251,12 @@ export class ClaudeLoginManager {
     while (Date.now() < deadline) {
       const parsed = parseLoginPrompt(p.output);
       if (parsed) return parsed.url;
-      if (p.child.exitCode !== null || p.child.signalCode !== null) break;
+      if (p.spawnError || p.child.exitCode !== null || p.child.signalCode !== null) break;
       await new Promise((r) => setTimeout(r, 100));
     }
     const parsed = parseLoginPrompt(p.output);
     if (parsed) return parsed.url;
-    if (p.child.exitCode !== null) return null;
+    if (p.spawnError || p.child.exitCode !== null) return null;
     const recorded = await readFile(pageFile, 'utf8').catch(() => '');
     return firstBrowserUrl(recorded);
   }

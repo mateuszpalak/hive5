@@ -9,7 +9,9 @@ export const DEFAULT_WORKTREE_MERGE_CLEANUP: WorktreeMergeCleanup = 'ask';
 export const worktreeCleanupSettingsBodySchema = z.object({ onMerge: worktreeMergeCleanupSchema });
 export type WorktreeCleanupSettingsBody = z.infer<typeof worktreeCleanupSettingsBodySchema>;
 
-export type WorktreeCleanupBlocker = 'dirty' | 'unmerged_commits' | 'active_run';
+export const WORKTREE_CLEANUP_BLOCKERS = ['dirty', 'unmerged_commits', 'active_run'] as const;
+export type WorktreeCleanupBlocker = (typeof WORKTREE_CLEANUP_BLOCKERS)[number];
+export const isWorktreeCleanupBlocker = (value: string): value is WorktreeCleanupBlocker => WORKTREE_CLEANUP_BLOCKERS.some((b) => b === value);
 
 export type WorktreeCleanupStatus = 'pending' | 'removed' | 'kept' | 'failed';
 

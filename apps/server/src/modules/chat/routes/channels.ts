@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, type ChatChannelsResponse } from '@hive/contracts';
-import { badRequest, routeParams, sm } from '../../../sdk.ts';
+import { badRequest, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { idParam, mention, stripUndefined, uuid, type ChatRoutes } from './context.ts';
 
 const createChannelBody = z.object({
@@ -34,14 +34,14 @@ export function registerChannelRoutes(rt: ChatRoutes): void {
   app.get('/channels/browse', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const q = z.object({ q: z.string().max(100).optional(), archived: z.enum(['0', '1']).optional() }).parse(req.query);
+    const q = parseRequest(z.object({ q: z.string().max(100).optional(), archived: z.enum(['0', '1']).optional() }), req.query);
     return { channels: await chat.browseChannels(user.id, org.id, { query: q.q ?? '', includeArchived: q.archived === '1' }) } satisfies ChatChannelsResponse;
   });
 
   app.post('/channels', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const body = createChannelBody.parse(req.body);
+    const body = parseRequest(createChannelBody, req.body);
     const { ttlDays, ...rest } = body;
     const channel = await chat.createChannel({ orgId: org.id, userId: user.id, ...rest, ...(ttlDays !== undefined ? { ttlDays } : {}) });
     reply.code(201);
@@ -61,7 +61,7 @@ export function registerChannelRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadChannel(user.id, org.id, id);
-    const patch = updateChannelBody.parse(req.body);
+    const patch = parseRequest(updateChannelBody, req.body);
     return { channel: await chat.updateChannel(user.id, id, stripUndefined(patch)) };
   });
 
@@ -87,16 +87,17 @@ export function registerChannelRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadChannel(user.id, org.id, id);
-    const { at, conversationId, allTabs } = z
-      .object({ at: z.string().datetime({ offset: true }).optional(), conversationId: uuid.nullable().optional(), allTabs: z.boolean().optional() })
-      .parse(req.body ?? {});
+    const { at, conversationId, allTabs } = parseRequest(
+      z.object({ at: z.string().datetime({ offset: true }).optional(), conversationId: uuid.nullable().optional(), allTabs: z.boolean().optional() }),
+      req.body ?? {},
+    );
     return await chat.markRead(user.id, id, at, conversationId ?? null, allTabs === true);
   });
 
   app.post('/dms', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const { members } = z.object({ members: z.array(mention).min(1).max(8) }).parse(req.body);
+    const { members } = parseRequest(z.object({ members: z.array(mention).min(1).max(8) }), req.body);
     const others = members.filter((m) => !(m.kind === 'user' && m.id === user.id));
     if (others.length === 0) throw badRequest(sm('chooseLeastOnePersonAgent'));
     const valid = await chat.validateMembers(org.id, others);

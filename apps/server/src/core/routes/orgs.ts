@@ -2,7 +2,7 @@ import { updateMemberRoleBodySchema, type OrgMemberResponse, type OrgMembersResp
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
-import { badRequest, conflict, forbidden, notFound } from '../errors.ts';
+import { badRequest, conflict, forbidden, notFound, parseRequest } from '../errors.ts';
 import { routeParams } from '../route-params.ts';
 import { uuid, type CoreRoutesDeps } from './deps.ts';
 
@@ -16,7 +16,7 @@ export function registerOrgRoutes(app: FastifyInstance, deps: CoreRoutesDeps): v
   }));
 
   app.patch('/api/orgs/:orgId', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
-    const { name } = z.object({ name: z.string().trim().min(1).max(120) }).parse(req.body);
+    const { name } = parseRequest(z.object({ name: z.string().trim().min(1).max(120) }), req.body);
     const org = auth.org(req);
     const [row] = await db`UPDATE orgs SET name = ${name} WHERE id = ${org.id} RETURNING id, name, slug, created_at`;
     return { org: row };
@@ -38,7 +38,7 @@ export function registerOrgRoutes(app: FastifyInstance, deps: CoreRoutesDeps): v
     const org = auth.org(req);
     const actor = auth.user(req);
     const { userId } = routeParams(req, userIdParams);
-    const { role } = updateMemberRoleBodySchema.parse(req.body);
+    const { role } = parseRequest(updateMemberRoleBodySchema, req.body);
     const current = await identity.getOrgRole(userId, org.id);
     if (!current) throw notFound(sm('userNotMemberOrganization'));
     if ((role === 'owner' || current === 'owner') && org.role !== 'owner') throw forbidden(sm('onlyOwnerChangeOwnerRole'));

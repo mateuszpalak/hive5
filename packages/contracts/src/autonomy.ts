@@ -2,11 +2,11 @@ import { approvalRisk } from './approval-risk.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import { workspaceRelativePath, type PermissionEnv, type PermissionToolCall } from './permission-rules.ts';
 
-export type AutonomyLevel = 'ask' | 'auto' | 'full';
-export const AUTONOMY_LEVELS = ['ask', 'auto', 'full'] as const satisfies readonly AutonomyLevel[];
+export type AutonomyLevel = (typeof AUTONOMY_LEVELS)[number];
+export const AUTONOMY_LEVELS = ['ask', 'auto', 'full'] as const;
 
-export type AutonomyScope = 'org' | 'project' | 'agent' | 'channel' | 'automation' | 'run';
-export const AUTONOMY_SCOPES = ['org', 'project', 'agent', 'channel', 'automation', 'run'] as const satisfies readonly AutonomyScope[];
+export type AutonomyScope = (typeof AUTONOMY_SCOPES)[number];
+export const AUTONOMY_SCOPES = ['org', 'project', 'agent', 'channel', 'automation', 'run'] as const;
 export const AUTONOMY_SCOPE_ORDER = ['run', 'automation', 'channel', 'agent', 'project', 'org'] as const satisfies readonly AutonomyScope[];
 
 export function autonomyLevelsFor(scope: AutonomyScope): readonly AutonomyLevel[] {

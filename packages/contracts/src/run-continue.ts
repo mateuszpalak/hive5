@@ -3,8 +3,8 @@ import type { Id, IsoDate } from './primitives.ts';
 import type { UserSettings } from './user-settings.ts';
 import type { AgentRunDetails } from './modules.ts';
 
-export type ContinueRunMode = 'revise' | 'same_session' | 'new_session';
-export const CONTINUE_RUN_MODES = ['revise', 'same_session', 'new_session'] as const satisfies readonly ContinueRunMode[];
+export type ContinueRunMode = (typeof CONTINUE_RUN_MODES)[number];
+export const CONTINUE_RUN_MODES = ['revise', 'same_session', 'new_session'] as const;
 
 export const CONTINUABLE_RUN_STATUSES = ['succeeded', 'failed', 'cancelled'] as const;
 
@@ -46,8 +46,8 @@ export interface ReleaseRunResponse {
 
 export const RUN_WAITING_HASH = '#waiting';
 
-export type ResumeWindow = '1h' | '24h' | '7d';
-export const RESUME_WINDOWS = ['1h', '24h', '7d'] as const satisfies readonly ResumeWindow[];
+export type ResumeWindow = (typeof RESUME_WINDOWS)[number];
+export const RESUME_WINDOWS = ['1h', '24h', '7d'] as const;
 export const RESUME_WINDOW_MS: Readonly<Record<ResumeWindow, number>> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 };
 export const DEFAULT_RESUME_WINDOW: ResumeWindow = '24h';
 export type RunEndMode = 'end' | 'wait';

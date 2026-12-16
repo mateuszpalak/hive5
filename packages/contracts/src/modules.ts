@@ -27,9 +27,9 @@ export interface AgentDetails extends Agent {
 
 export type AgentRunRuntime = 'sdk' | 'core' | 'device';
 
-export type AgentRunSandbox = 'none' | 'bwrap' | 'seatbelt';
+export type AgentRunSandbox = (typeof AGENT_RUN_SANDBOXES)[number];
 
-export const AGENT_RUN_SANDBOXES = ['none', 'bwrap', 'seatbelt'] as const satisfies readonly AgentRunSandbox[];
+export const AGENT_RUN_SANDBOXES = ['none', 'bwrap', 'seatbelt'] as const;
 
 export function agentRunSandbox(value: unknown): AgentRunSandbox | null {
   return (AGENT_RUN_SANDBOXES as readonly unknown[]).includes(value) ? (value as AgentRunSandbox) : null;
@@ -167,24 +167,27 @@ export interface TaskComment {
   createdAt: IsoDate;
 }
 
-export type TaskActivityKind =
-  | 'created'
-  | 'updated'
-  | 'status_changed'
-  | 'assigned'
-  | 'priority_changed'
-  | 'labels_changed'
-  | 'commented'
-  | 'agent_run_started'
-  | 'agent_run_finished'
-  | 'workflow_started'
-  | 'workflow_finished'
-  | 'linear_synced'
-  | 'linear_pushed'
-  | 'linear_push_failed'
-  | 'linear_removed'
-  | 'board_changed'
-  | 'repo_changed';
+export const TASK_ACTIVITY_KINDS = [
+  'created',
+  'updated',
+  'status_changed',
+  'assigned',
+  'priority_changed',
+  'labels_changed',
+  'commented',
+  'agent_run_started',
+  'agent_run_finished',
+  'workflow_started',
+  'workflow_finished',
+  'linear_synced',
+  'linear_pushed',
+  'linear_push_failed',
+  'linear_removed',
+  'board_changed',
+  'repo_changed',
+] as const;
+
+export type TaskActivityKind = (typeof TASK_ACTIVITY_KINDS)[number];
 
 export interface TaskActivity {
   id: Id;

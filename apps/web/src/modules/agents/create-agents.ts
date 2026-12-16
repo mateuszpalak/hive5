@@ -1,4 +1,4 @@
-import { agentResponseSchema, openDmResponseSchema } from '@hive/contracts';
+import { agentResponseSchema, openDmResponseSchema, toError } from '@hive/contracts';
 import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -35,7 +35,7 @@ export function useCreateAgents() {
         created.push((await api.post('/api/agents', createBody(entry), agentResponseSchema)).agent);
         setProgress({ done: created.length, total: list.length });
       } catch (err) {
-        error = err as Error;
+        error = toError(err);
         break;
       }
     }

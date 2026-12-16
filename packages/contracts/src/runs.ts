@@ -32,8 +32,8 @@ export interface AgentRunContext {
   [key: string]: unknown;
 }
 
-export type RunTriggerKind = 'user' | 'schedule' | 'webhook' | 'event' | 'agent' | 'workflow';
-export const RUN_TRIGGER_KINDS = ['user', 'schedule', 'webhook', 'event', 'agent', 'workflow'] as const satisfies readonly RunTriggerKind[];
+export type RunTriggerKind = (typeof RUN_TRIGGER_KINDS)[number];
+export const RUN_TRIGGER_KINDS = ['user', 'schedule', 'webhook', 'event', 'agent', 'workflow'] as const;
 
 export interface RunProvenance {
   kind: RunTriggerKind;

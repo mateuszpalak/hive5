@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { notFound, routeParams, sm } from '../../../sdk.ts';
+import { notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { idParam, stripUndefined, type ChatRoutes } from './context.ts';
 
 const conversationTitle = z.string().max(200);
@@ -21,7 +21,7 @@ export function registerConversationRoutes(rt: ChatRoutes): void {
     const user = auth.user(req);
     const { id } = routeParams(req, idParam);
     await loadChannel(user.id, org.id, id);
-    const { title } = z.object({ title: conversationTitle.optional() }).parse(req.body ?? {});
+    const { title } = parseRequest(z.object({ title: conversationTitle.optional() }), req.body ?? {});
     const conversation = await chat.conversations.create(user.id, id, title !== undefined ? { title } : {});
     reply.code(201);
     return { conversation };
@@ -34,7 +34,7 @@ export function registerConversationRoutes(rt: ChatRoutes): void {
     const existing = await chat.conversations.get(id);
     if (!existing) throw notFound(sm('conversationNotFound'));
     await loadChannel(user.id, org.id, existing.channelId);
-    const patch = z.object({ title: conversationTitle.optional(), archived: z.boolean().optional(), hidden: z.boolean().optional() }).parse(req.body ?? {});
+    const patch = parseRequest(z.object({ title: conversationTitle.optional(), archived: z.boolean().optional(), hidden: z.boolean().optional() }), req.body ?? {});
     return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
   });
 

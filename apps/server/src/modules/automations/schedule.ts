@@ -1,5 +1,6 @@
 import { Cron } from 'croner';
 import type { ScheduleTrigger, SchedulePreset } from './types.ts';
+import { errorMessage } from '@hive/contracts';
 
 export const DEFAULT_TIMEZONE = 'Europe/Warsaw';
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -65,7 +66,7 @@ export function validateSchedule(trigger: ScheduleTrigger): string | null {
     if (!next) return 'The schedule never fires';
     return null;
   } catch (err) {
-    return `Invalid cron expression: ${(err as Error).message}`;
+    return `Invalid cron expression: ${errorMessage(err)}`;
   }
 }
 

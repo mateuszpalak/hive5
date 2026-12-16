@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, CheckCircle2, StickyNote } from 'lucide-react';
-import { remindersWidgetResponseSchema, dashboardUsageResponseSchema, type Reminder } from '@hive/contracts';
+import { remindersWidgetResponseSchema, dashboardUsageResponseSchema, type Reminder, errorMessage } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { Button, cn, ListGroup, ListRow, Spinner, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
@@ -46,7 +46,7 @@ export function RemindersWidget() {
       toast.success(a.kind === 'done' ? t('reminders.done') : t('reminders.snoozed'));
       void qc.invalidateQueries({ queryKey: ['dashboard', org.id] });
     },
-    onError: (err) => toast.error(t('failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(t('failed'), { description: errorMessage(err) }),
   });
 
   const due = q.data?.due ?? [];

@@ -5,6 +5,7 @@ import { useSession } from '@/shell';
 import { toast } from '@/ui';
 import { chatApi, chatKeys } from './api';
 import { chatDialogMessages } from './dialogs/messages';
+import { errorMessage } from '@hive/contracts';
 
 export function useOpenDm({ onOpened }: { onOpened?: () => void } = {}) {
   const { org } = useSession();
@@ -17,6 +18,6 @@ export function useOpenDm({ onOpened }: { onOpened?: () => void } = {}) {
       onOpened?.();
       void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });
     },
-    onError: (err) => toast.error(chatDialogMessages.t('dm.failed'), { description: (err as Error).message }),
+    onError: (err) => toast.error(chatDialogMessages.t('dm.failed'), { description: errorMessage(err) }),
   });
 }

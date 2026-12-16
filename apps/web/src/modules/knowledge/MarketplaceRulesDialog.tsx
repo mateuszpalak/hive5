@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollText } from 'lucide-react';
-import { catalogItemResponseSchema, marketplaceInstallResultSchema } from '@hive/contracts';
+import { catalogItemResponseSchema, marketplaceInstallResultSchema, errorMessage } from '@hive/contracts';
 import { api, catalogKeys, queryClient, useCatalogItems, useSession } from '@/shell';
 import { Badge, Button, Dialog, ListEmpty, ListGroup, ListRow, SearchField, Spinner, toast } from '@/ui';
 import { kKeys, useSaveDoc } from './api';
@@ -45,7 +45,7 @@ export function MarketplaceRulesDialog({ open, onClose, target }: { open: boolea
       if (target.kind === 'org') await installForOrg(slug, name);
       else await copyToProject(slug, target.projectId, target.projectName);
     } catch (err) {
-      toast.error(tr('couldNotAddRule'), { description: (err as Error).message });
+      toast.error(tr('couldNotAddRule'), { description: errorMessage(err) });
     } finally {
       setAdding(null);
     }

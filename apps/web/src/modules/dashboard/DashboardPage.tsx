@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Bot, Hand, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, errorMessage } from '@hive/contracts';
 import { AddDeviceCard, useFeature, useSession } from '@/shell';
 import { Button, cn, Dialog, EmptyState, ListGroup, ListRow, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
@@ -56,7 +56,7 @@ export function DashboardPage() {
   );
 
   const saveDash = (patch: Partial<DashboardSettings>) =>
-    void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: (err as Error).message }));
+    void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) }));
 
   const render = (id: WidgetId): ReactNode => {
     if (!data) return null;
@@ -130,7 +130,7 @@ export function DashboardPage() {
                 <Spinner />
               </div>
             ) : q.error ? (
-              <EmptyState icon={<AlertTriangle />} title={t('page.loadFailed')} description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>{t('retry')}</Button>} />
+              <EmptyState icon={<AlertTriangle />} title={t('page.loadFailed')} description={errorMessage(q.error)} action={<Button onClick={() => void q.refetch()}>{t('retry')}</Button>} />
             ) : (
               <DashboardGrid
                 widgets={widgets}

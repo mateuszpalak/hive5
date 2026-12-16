@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Hash, Share2, X } from 'lucide-react';
-import { runShareResponseSchema, runSharesResponseSchema, type AgentRunDetails, type Id, type RunShareRequest, type RunSharesResponse } from '@hive/contracts';
+import { runShareResponseSchema, runSharesResponseSchema, type AgentRunDetails, type Id, type RunShareRequest, type RunSharesResponse, errorMessage } from '@hive/contracts';
 import { api, useOrgMembers, useSession } from '@/shell';
 import { Avatar, Button, Dialog, Field, Select, toast } from '@/ui';
 import { runShareMessages } from './run-share.messages';
@@ -58,7 +58,7 @@ function RunShareDialog({ open, onClose, run, data }: { open: boolean; onClose: 
     .map((m) => ({ id: m.userId, name: m.user.name || m.user.email }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const channelShared = data.channel !== null && data.shares.some((s) => s.channelId === data.channel?.id);
-  const failed = (title: string) => (err: unknown) => toast.error(title, { description: (err as Error).message });
+  const failed = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
 
   return (
     <Dialog

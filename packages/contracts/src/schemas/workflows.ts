@@ -5,7 +5,17 @@ import type { RunProvenance } from '../runs.ts';
 import type { WorkflowLongFlowDefault, WorkflowRunLongFlow } from '../agent-decisions.ts';
 import type { AgentOpinion, ApprovalDecisionEntry, ChecklistItem, GateCard, GateRuleSet, GateRulesResponse, GateRulesRow } from '../gates.ts';
 import type { EdgeStateMap, GraphIssue, WorkflowTemplate, WorkflowVersionInfo } from '../workflow-views.ts';
-import type { WorkflowDefinition, WorkflowGraph, WorkflowNodeKind, WorkflowRun, WorkflowRunRevision, WorkflowRunRevisionRef, WorkflowStep, WorkflowStepReview } from '../workflows.ts';
+import {
+  WORKFLOW_NODE_KINDS,
+  type WorkflowDefinition,
+  type WorkflowGraph,
+  type WorkflowNodeKind,
+  type WorkflowRun,
+  type WorkflowRunRevision,
+  type WorkflowRunRevisionRef,
+  type WorkflowStep,
+  type WorkflowStepReview,
+} from '../workflows.ts';
 import { actorSchema } from '../api-responses.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
 
@@ -152,8 +162,6 @@ const count = z.number().int().nonnegative();
 const json = unvalidatedObject<JsonObject>();
 const graph = unvalidatedObject<WorkflowGraph>();
 
-const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task', 'decision'] as const satisfies readonly WorkflowNodeKind[];
-
 const issueSchema = conforms<GraphIssue>()(z.looseObject({ level: tolerantEnum(['error', 'warning'], 'warning'), message: text, nodeId: text.optional(), edgeId: text.optional() }));
 const issues = z.array(issueSchema);
 
@@ -225,7 +233,7 @@ const stepSchema = conforms<WorkflowRunStep>()(
     id: idSchema,
     runId: idSchema,
     nodeId: text,
-    nodeKind: tolerantEnum(NODE_KINDS, 'action'),
+    nodeKind: tolerantEnum(WORKFLOW_NODE_KINDS, 'action'),
     status: tolerantEnum(['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'], 'pending'),
     attempt: z.number().int(),
     input: json,

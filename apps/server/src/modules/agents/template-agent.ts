@@ -2,6 +2,7 @@ import type { Id, OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { createAgentsService } from './service.ts';
 import { agentCreateExtrasSchema, type AgentDetails } from './types.ts';
+import { parseRequest } from '../../sdk.ts';
 
 export interface AgentCreator {
   orgId: Id;
@@ -20,7 +21,7 @@ async function recordTemplateInstall(ctx: ModuleContext, creator: AgentCreator, 
 }
 
 export async function createAgentFromBody(ctx: ModuleContext, service: ReturnType<typeof createAgentsService>, creator: AgentCreator, body: unknown): Promise<AgentDetails> {
-  const { template, copy } = agentCreateExtrasSchema.parse(body ?? {});
+  const { template, copy } = parseRequest(agentCreateExtrasSchema, body ?? {});
   const agent = await service.createAgent(creator.orgId, body as never, creator.userId, template ? { source: 'custom', sourceSlug: template, copy: copy === true } : undefined);
   if (template) await recordTemplateInstall(ctx, creator, template);
   return agent;

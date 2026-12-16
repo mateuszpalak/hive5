@@ -14,6 +14,9 @@ import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSki
 import { aggregateStatus, viewerStatus } from '../status.ts';
 import { buildHiveTools, canAgentRead } from '../tools.ts';
 import { githubAuthEnv, repoSource, taskBranchName, WorkspaceManager } from '../workspace.ts';
+import { createLogger } from '../../../core/logger.ts';
+
+const SILENT_LOG = createLogger({ level: 'silent' });
 
 describe('status', () => {
   it('maps raw status + seen turn to what a viewer sees', () => {
@@ -391,6 +394,7 @@ describe('hive tools', () => {
   } as unknown as ServiceRegistry;
   const tools = buildHiveTools({
     services,
+    log: SILENT_LOG,
     agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'project', projectId: 'p1' } },
     orgId: 'org',
     actingUserId: 'u1',
@@ -460,6 +464,7 @@ describe('hive tools', () => {
     const inPlace = (channelId: string) =>
       buildHiveTools({
         services,
+        log: SILENT_LOG,
         agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
         orgId: 'org',
         actingUserId: 'u1',
@@ -500,6 +505,7 @@ describe('hive tools', () => {
   it('degrades gracefully without modules', async () => {
     const bare = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
+      log: SILENT_LOG,
       agent: { id: 'a', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u',

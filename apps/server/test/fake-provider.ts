@@ -21,7 +21,7 @@ export function fakeState(): FakeClaudeState {
 
 const SDK = join(import.meta.dirname, '../../../packages/plugin-sdk/src/index.ts');
 
-const SOURCE = `import { defineProviderPlugin } from ${JSON.stringify(SDK)};
+const SOURCE = `import { defineProviderPlugin, ProviderError } from ${JSON.stringify(SDK)};
 const state = () => globalThis.__fakeClaude;
 export default defineProviderPlugin((host) => ({
   id: 'claude',
@@ -30,7 +30,7 @@ export default defineProviderPlugin((host) => ({
   login: {
     start: async (ctx) => ({ loginId: 'login-' + ctx.userId, url: 'https://claude.ai/oauth/authorize?fake', instructions: 'Paste the code', expiresAt: new Date(Date.now() + 600000).toISOString() }),
     complete: async (ctx, input) => {
-      if (input.code !== 'ok#state') throw Object.assign(new Error('The code was refused'), { code: 'refused', name: 'LoginError' });
+      if (input.code !== 'ok#state') throw new ProviderError('refused', 'The code was refused');
       state().connected = true;
       return { provider: 'claude', connected: true, account: { email: 'ala@example.com', plan: 'Max' }, checkedAt: new Date().toISOString() };
     },

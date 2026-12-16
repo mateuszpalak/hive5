@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { redactSecrets } from '@hive/plugin-sdk';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [k: string]: JsonValue };
 type Rec = Record<string, unknown>;
@@ -28,6 +29,8 @@ export class CodexExitedError extends Error {
 }
 
 const MAX_LINE = 16 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_CODE = -32008;
 const STDERR_TAIL = 8 * 1024;
 
 export interface SpawnSpec {
@@ -105,18 +108,15 @@ export class AppServerPeer {
     return `The Codex process exited (${how})${lines ? `: ${lines}` : ''}`;
   }
 
-  request<T = Rec>(method: string, params: unknown, timeoutMs = 0): Promise<T> {
+  request<T = Rec>(method: string, params: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
     if (this.#exited) return Promise.reject(new CodexExitedError(this.exitMessage()));
     const id = this.#nextId++;
     return new Promise<T>((resolve, reject) => {
-      let timer: NodeJS.Timeout | undefined;
-      if (timeoutMs > 0) {
-        timer = setTimeout(() => {
-          this.#pending.delete(id);
-          reject(new CodexRpcError(-32008, `Codex did not answer ${method} within ${Math.round(timeoutMs / 1000)} s`));
-        }, timeoutMs);
-        timer.unref?.();
-      }
+      const timer = setTimeout(() => {
+        this.#pending.delete(id);
+        reject(new CodexRpcError(REQUEST_TIMEOUT_CODE, `Codex did not answer ${method} within ${Math.round(timeoutMs / 1000)} s`));
+      }, timeoutMs);
+      timer.unref?.();
       this.#pending.set(id, {
         resolve: (v) => {
           clearTimeout(timer);
@@ -215,11 +215,6 @@ export class AppServerPeer {
   }
 }
 
-export function redact(value: string): string {
-  return value
-    .replace(/(?:sk-|sess-|eyJ)[A-Za-z0-9._-]{12,}/g, '[hidden]')
-    .replace(/Bearer\s+\S+/gi, 'Bearer [hidden]')
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[e-mail]');
-}
+export const redact = redactSecrets;
 
 export { asRec };

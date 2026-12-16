@@ -3,6 +3,7 @@ import { apiUrl, platform } from '@/shell';
 import { toast } from '@/ui';
 import { chatApi } from '../api';
 import { chatAttachmentMessages } from './messages';
+import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatAttachmentMessages;
 
@@ -21,7 +22,7 @@ export async function downloadAttachment(a: Attachment): Promise<void> {
     link.click();
     link.remove();
   } catch (err) {
-    toast.error(tr('downloadFailed'), { description: (err as Error).message });
+    toast.error(tr('downloadFailed'), { description: errorMessage(err) });
   }
 }
 
@@ -34,7 +35,7 @@ export async function openAttachment(a: Attachment): Promise<void> {
     }
     window.open(apiUrl(a.url), '_blank', 'noopener,noreferrer');
   } catch (err) {
-    toast.error(tr('openFailed'), { description: (err as Error).message });
+    toast.error(tr('openFailed'), { description: errorMessage(err) });
   }
 }
 
