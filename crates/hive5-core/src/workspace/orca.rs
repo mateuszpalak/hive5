@@ -243,7 +243,7 @@ pub struct OrcaEnv {
     pub path_var: Option<std::ffi::OsString>,
     pub home: Option<PathBuf>,
     pub user_data: Option<PathBuf>,
-    pub untrusted: Vec<PathBuf>,
+    pub untrusted: crate::isolation::BinRoots,
 }
 
 impl OrcaEnv {
@@ -262,7 +262,7 @@ impl OrcaEnv {
         }
     }
 
-    pub fn untrusted(mut self, roots: Vec<PathBuf>) -> Self {
+    pub fn untrusted(mut self, roots: crate::isolation::BinRoots) -> Self {
         self.untrusted = roots;
         self
     }
@@ -544,11 +544,16 @@ mod tests {
             path_var: Some("/usr/bin".into()),
             home: Some("/home/u".into()),
             user_data: None,
-            untrusted: vec![],
+            untrusted: crate::isolation::BinRoots::default(),
         };
         assert_eq!(env.candidates(), vec![PathBuf::from("/opt/orca")]);
-        let env =
-            OrcaEnv { configured: None, path_var: Some("/a:/b".into()), home: Some("/home/u".into()), user_data: Some("/data".into()), untrusted: vec![] };
+        let env = OrcaEnv {
+            configured: None,
+            path_var: Some("/a:/b".into()),
+            home: Some("/home/u".into()),
+            user_data: Some("/data".into()),
+            untrusted: crate::isolation::BinRoots::default(),
+        };
         assert_eq!(
             env.candidates(),
             vec![PathBuf::from("/a/orca"), PathBuf::from("/b/orca"), PathBuf::from("/data/cli/bin/orca"), PathBuf::from("/home/u/.orca/cli/bin/orca")]

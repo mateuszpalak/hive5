@@ -75,6 +75,7 @@ impl Daemon {
             state_dir: Some(self.paths.state.clone()),
             keychain: false,
             file_binds: Vec::new(),
+            protected: self.host_home().map(|h| isolation::protected_program_dirs(&h)).unwrap_or_default(),
         }
     }
 

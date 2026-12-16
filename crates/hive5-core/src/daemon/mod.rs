@@ -144,7 +144,11 @@ impl Daemon {
         *self.shutdown_tx.borrow()
     }
 
-    pub fn untrusted_bin_roots(&self) -> Vec<PathBuf> {
+    pub fn host_home(&self) -> Option<PathBuf> {
+        self.daemon_env.get("HOME").filter(|h| !h.is_empty() && h.as_str() != "/").map(PathBuf::from)
+    }
+
+    pub fn untrusted_bin_roots(&self) -> isolation::BinRoots {
         let home = self.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
         let mut extra: Vec<PathBuf> = self.daemon_env.get("TMPDIR").filter(|t| !t.is_empty()).map(PathBuf::from).into_iter().collect();
         extra.extend(self.cfg.isolation.run_as.config_roots.iter().cloned());

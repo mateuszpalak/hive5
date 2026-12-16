@@ -82,8 +82,20 @@ fn daemon_session_roots(state: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
-    untrusted.iter().any(|d| path.starts_with(d))
+pub fn program_dirs() -> &'static [PathBuf] {
+    static DIRS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    DIRS.get_or_init(|| {
+        let h = home_dir();
+        let mut dirs = vec![h.join(".local").join("bin"), h.join(".local").join("share"), h.join("bin")];
+        let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).filter(|d| !dirs.contains(d)).collect();
+        dirs.extend(resolved);
+        dirs
+    })
+}
+
+pub fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
+    let kept = program_dirs();
+    untrusted.iter().any(|d| path.starts_with(d) && !kept.iter().any(|p| p.starts_with(d) && p != d && (path.starts_with(p) || p.starts_with(path))))
 }
 
 #[cfg(unix)]

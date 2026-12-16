@@ -21,6 +21,7 @@ pub struct Helpers {
     pub state_dir: Option<PathBuf>,
     pub keychain: bool,
     pub file_binds: Vec<PathBuf>,
+    pub protected: Vec<PathBuf>,
 }
 
 pub fn sandbox_exec(profile: Profile, argv: &[OsString]) -> u8 {

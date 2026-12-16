@@ -321,7 +321,7 @@ fn ids_in(v: &Value, key: &str, out: &mut Vec<String>, depth: u8) {
 pub struct RexEnv {
     pub configured: Option<PathBuf>,
     pub path_var: Option<std::ffi::OsString>,
-    pub untrusted: Vec<PathBuf>,
+    pub untrusted: crate::isolation::BinRoots,
 }
 
 impl RexEnv {
@@ -334,7 +334,7 @@ impl RexEnv {
         }
     }
 
-    pub fn untrusted(mut self, roots: Vec<PathBuf>) -> Self {
+    pub fn untrusted(mut self, roots: crate::isolation::BinRoots) -> Self {
         self.untrusted = roots;
         self
     }
@@ -822,9 +822,9 @@ mod tests {
 
     #[test]
     fn the_configured_path_wins() {
-        let env = RexEnv { configured: Some("/opt/rex".into()), path_var: Some("/usr/bin".into()), untrusted: vec![] };
+        let env = RexEnv { configured: Some("/opt/rex".into()), path_var: Some("/usr/bin".into()), untrusted: crate::isolation::BinRoots::default() };
         assert_eq!(env.candidates(), vec![PathBuf::from("/opt/rex")]);
-        let env = RexEnv { configured: None, path_var: Some("/a:/b".into()), untrusted: vec![] };
+        let env = RexEnv { configured: None, path_var: Some("/a:/b".into()), untrusted: crate::isolation::BinRoots::default() };
         assert_eq!(env.candidates(), vec![PathBuf::from("/a/rex"), PathBuf::from("/b/rex")]);
         assert_eq!(RexEnv::default().locate(), None);
     }

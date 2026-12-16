@@ -966,3 +966,9 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/agents/`: `workspace-git.ts`, `review-git.ts`, `workspace.ts`, `worktree-cleanup.ts`, `reviews.ts`, `test/git-hardening.test.ts`, `README.md`
 - `apps/server/src/core/`: `git-env.ts`
+
+## D125: Sandboxes keep the user's program folders read-only
+
+- `crates/hive5-core/src/`: `isolation.rs` (`protected_program_dirs`, `BinRoots`, `protection_layers`, `refuse_protected_path`, bwrap and Seatbelt specs), `seatbelt.rs` (deny rules), `daemon/start.rs`, `daemon/load.rs`, `daemon/egress.rs` (`Helpers.protected`), `agent/driver.rs`
+- `apps/desktop/src-tauri/src/core/`: `paths.rs` (`program_dirs`, `in_session_writable_dir`), `tests.rs`
+

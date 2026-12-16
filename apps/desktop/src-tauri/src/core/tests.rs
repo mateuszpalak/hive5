@@ -257,8 +257,14 @@ fn host_binaries_must_be_closed_and_outside_session_folders() {
 fn the_daemon_path_leaves_out_session_writable_folders() {
     let path = augmented_path();
     let sep = if cfg!(windows) { ';' } else { ':' };
-    for d in session_writable_dirs() {
-        assert!(!path.split(sep).any(|p| Path::new(p).starts_with(&d)), "{} in {path}", d.display());
-    }
+    let untrusted = session_writable_dirs();
+    assert!(path.split(sep).all(|p| !in_session_writable_dir(Path::new(p), &untrusted)), "{path}");
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    assert!(
+        !in_session_writable_dir(&home.join(".local").join("bin").join("claude"), std::slice::from_ref(&home)),
+        "D125: the program folders stay trusted under a writable HOME"
+    );
+    assert!(in_session_writable_dir(&home.join("proj").join("claude"), std::slice::from_ref(&home)));
+    assert!(in_session_writable_dir(&home.join(".claude").join("local").join("claude"), &[home.clone(), home.join(".claude")]));
     assert!(path.split(sep).all(|p| Path::new(p).is_absolute()), "no relative entry: {path}");
 }
