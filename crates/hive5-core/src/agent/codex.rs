@@ -122,14 +122,15 @@ impl Driver for Codex {
         let dir = a.d.exchange_dir(&a.s);
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(app_server_args(spec.codex_home.is_some()));
-        let mut binds = vec![dir.clone()];
+        let daemon_binds = vec![dir.clone()];
+        let mut binds = Vec::new();
         if let Some(h) = &spec.codex_home {
             binds.push(PathBuf::from(h));
         } else if let Some(home) = env.get("HOME") {
             binds.push(PathBuf::from(home).join(".codex"));
         }
         let helpers = a.d.sandbox_helpers(&a.s.id, PROFILE);
-        Ok(Launch { argv, binds, helpers, plan, env, cwd, dir })
+        Ok(Launch { argv, daemon_binds, binds, helpers, plan, env, cwd, dir })
     }
 
     fn not_found() -> RpcError {
