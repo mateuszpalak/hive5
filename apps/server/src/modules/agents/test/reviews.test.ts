@@ -262,6 +262,36 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(audit?.n).toBe(1);
   });
 
+  it('refuses a revise while a merge holds the review and never reports a merge it did not record', async () => {
+    const agent = await createAgent();
+    const run = await runOnTask(agent, newTask(84), write('src/race.ts', 'export const race = 1;\n'));
+    const review = (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${run}/review`, owner.token)).body.review;
+    expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    await t.db`UPDATE agent_result_reviews SET status = 'merging' WHERE id = ${review.id}`;
+    expect((await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review.status).toBe('accepted');
+    expect((await api('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 1, feedback: 'Rename it' })).status).toBe(409);
+    expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 })).status).toBe(409);
+    await t.db`UPDATE agent_result_reviews SET status = 'accepted' WHERE id = ${review.id}`;
+
+    const [merge, revise] = await Promise.all([
+      api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 }),
+      api<{ runId?: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 1, feedback: 'Rename it' }),
+    ]);
+    const [row] = await t.db<{ status: string; mergeSha: string | null }[]>`SELECT status, merge_sha FROM agent_result_reviews WHERE id = ${review.id}`;
+    const [audit] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE action = 'agent.result.merged' AND target = ${review.id}`;
+    if (merge.status === 200) {
+      expect(revise.status).toBe(409);
+      expect(row).toMatchObject({ status: 'merged', mergeSha: merge.body.review.merge!.commitSha });
+      expect(audit?.n).toBe(1);
+    } else {
+      expect(merge.status).toBe(409);
+      expect(revise.status).toBe(201);
+      expect(row?.mergeSha).toBeNull();
+      expect(audit?.n).toBe(0);
+      await finish(revise.body.runId!);
+    }
+  });
+
   it('hands the review back when the revision changes nothing and resumes the session of the same account', async () => {
     const agent = await createAgent();
     const task = newTask(8);

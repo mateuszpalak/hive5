@@ -111,7 +111,7 @@ export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
 ];
 
 export interface DashboardSettings {
-  widgets?: { id: DashboardWidgetId; visible: boolean }[];
+  widgets?: { id: string; visible: boolean }[];
   recapSeenAt?: Record<Id, IsoDate>;
   askAgentId?: Record<Id, Id>;
 }

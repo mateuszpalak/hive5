@@ -4,7 +4,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { ArrowDown, ArrowUp, GripVertical, RotateCcw } from 'lucide-react';
 import { useSession } from '@/shell';
 import { Button, cn, Switch, toast } from '@/ui';
-import { dashboardSettingsOf, moveWidget, reorderWidget, resolveWidgets, type ResolvedWidget } from './logic';
+import { dashboardSettingsOf, dashboardWrite, moveWidget, unknownWidgets, reorderWidget, resolveWidgets, type ResolvedWidget } from './logic';
 import { dashboardMessages } from './messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -23,7 +23,7 @@ export function DashboardCustomizePanel() {
   const apply = (next: ResolvedWidget[]) => {
     if (key(next) === key(list)) return;
     setList(next);
-    void updateSettings({ dashboard: { ...dash, widgets: next.map((w) => ({ id: w.id, visible: w.visible })) } }).catch((err: unknown) =>
+    void updateSettings({ dashboard: dashboardWrite(settings, { widgets: [...next.map((w) => ({ id: w.id, visible: w.visible })), ...unknownWidgets(dash)] }) }).catch((err: unknown) =>
       toast.error(t('customize.saveFailed'), { description: errorMessage(err) }),
     );
   };

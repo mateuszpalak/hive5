@@ -11,23 +11,24 @@ describe('dashboard settings on /api/me/settings', () => {
   });
   afterAll(() => t.close());
 
-  it('stores valid dashboard settings, drops unknown widgets and refuses malformed ones', async () => {
+  it('stores valid dashboard settings, keeps keys and widgets of newer clients and refuses malformed ones', async () => {
     const h = t.bearer(user.token);
     const dashboard = {
       widgets: [
         { id: 'limits', visible: false },
-        { id: 'retired', visible: true },
+        { id: 'future', visible: true },
       ],
       askAgentId: { o1: 'a1' },
+      newerKey: { x: 1 },
     };
     const ok = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard } });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().settings.dashboard).toEqual({ widgets: [{ id: 'limits', visible: false }], askAgentId: { o1: 'a1' } });
-    for (const bad of ['all', { widgets: 'all' }, { widgets: [{ id: 'limits' }] }, { askAgentId: { o1: 7 } }, { recapSeenAt: [] }]) {
+    expect(ok.json().settings.dashboard).toEqual(dashboard);
+    for (const bad of ['all', { widgets: 'all' }, { widgets: [{ id: 'limits' }] }, { askAgentId: { o1: 7 } }, { recapSeenAt: [] }, { newerKey: 'x'.repeat(70_000) }]) {
       const res = await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload: { dashboard: bad } });
       expect(res.statusCode).toBe(400);
     }
     const me = await t.app.inject({ url: '/api/me', headers: h });
-    expect(me.json().settings.dashboard).toEqual({ widgets: [{ id: 'limits', visible: false }], askAgentId: { o1: 'a1' } });
+    expect(me.json().settings.dashboard).toEqual(dashboard);
   });
 });

@@ -238,7 +238,7 @@ export class DiffComments {
 
   async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
     const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch((err: unknown) => {
-      if (err instanceof ReviewGitError) throw reviewGitHttpError(err);
+      if (err instanceof ReviewGitError && err.code !== 'git-failed') throw reviewGitHttpError(err);
       this.#ctx.log.warn({ err, path: anchor.path }, 'diff comment: reading the changes failed');
       throw new HttpError(410, 'gone', sm('couldNotReadChanges'));
     });
