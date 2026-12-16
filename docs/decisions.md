@@ -3693,3 +3693,25 @@ follows in code and product), **links**.
   `AppMark`, `FlyingBee`); `ui/mascot-mood.css` gets the `flying` mood; `headerMenuItems` no longer
   takes members or notifications.
 - **Links:** PLQ-742, PLQ-720, D75, D76, D113, D122.
+
+## D124 (2026-12-16) Server git never reads agent-writable config; server runs keep their worktree
+
+- **Context:** PLQ-747, found in the PLQ-743 review. During a server-workspace run the agent can
+  write the workspace `.git` (config, hooks, refs, alternates). The server's own git (result review
+  snapshot, merge commit, push, worktree cleanup) ran in that repository with the full server env, so
+  a planted `core.fsmonitor`, filter or hook ran as the server. The owner decided on 2026-12-16
+  (chat) how far the fix goes for worktree mode.
+- **Decision:**
+  1. Server git on a workspace runs with a server-owned git dir (`<HIVE_DATA_DIR>/review-git/...`),
+     the workspace as work tree and its objects as data only: no workspace config, hooks, system or
+     global config. Paths are walked without symlinks, alternates must stay inside the workspace or
+     the trusted base repository, the merge needs the review branch and descent from the review
+     start, and the push goes to the URL stored for the repository (on a device: the server-given
+     GitHub repository and the accepted sha).
+  2. Server runs keep their own worktree of the project repository (D102). The owner accepts the
+     remaining risk that an agent can change the shared base repository's config, which the server
+     still reads for `fetch` and `worktree add`; those calls get extra `-c` hardening only.
+     Switching server runs to clones was offered and declined.
+- **Consequences:** `agents/workspace-git.ts`, `review-git.ts`, `review-push.ts`, `core/git-env.ts`;
+  the review mirror is deleted with its workspace. PLQ-747 stays open for point 2.
+- **Links:** PLQ-747, D102, D11, D5.
