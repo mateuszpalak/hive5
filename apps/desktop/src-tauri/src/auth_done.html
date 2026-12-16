@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Signed in to Hive5</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111827'/%3E%3Cpolygon points='32,12 52.92,27.2 44.93,51.8 19.07,51.8 11.08,27.2' fill='%23f5a524'/%3E%3Cpolygon points='32,23.66 41.83,30.8 38.08,42.37 25.92,42.37 22.17,30.8' fill='%23111827'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#fafaf9;--card:#ffffff;--ink:#18181b;--muted:#62626a;--line:rgb(0 0 0/.08);--done:#15803d;--honey:#f5a524}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0c;--card:#111113;--ink:#ededef;--muted:#8e8e96;--line:rgb(255 255 255/.08);--done:#3fb37f}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:320px;pointer-events:none;background:radial-gradient(600px 300px at 50% -60px,color-mix(in srgb,var(--honey) 16%,transparent),transparent 70%)}
+main{position:relative;width:100%;max-width:360px;padding:32px 28px;border:1px solid var(--line);border-radius:16px;background:var(--card);text-align:center;box-shadow:0 1px 2px rgb(0 0 0/.04),0 8px 24px rgb(0 0 0/.06)}
+.mark{position:relative;width:56px;height:56px;margin:0 auto 20px}
+.icon{display:block;width:56px;height:56px;border-radius:13px;box-shadow:0 0 0 1px var(--line)}
+.ok{position:absolute;right:-6px;bottom:-6px;display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--done);color:#fff;box-shadow:0 0 0 3px var(--card)}
+.ok svg{width:13px;height:13px}
+h1{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+p{margin:0;color:var(--muted);text-wrap:balance}
+</style>
+</head>
+<body>
+<main>
+<div class="mark"><svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#111827"/><polygon points="32,12 52.92,27.2 44.93,51.8 19.07,51.8 11.08,27.2" fill="url(#g)"/><polygon points="32,23.66 41.83,30.8 38.08,42.37 25.92,42.37 22.17,30.8" fill="#111827"/></svg>
+<span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+<h1>Signed in to Hive5</h1>
+<p>You can close this tab and return to the app.</p>
+</main>
+</body>
+</html>
