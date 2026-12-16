@@ -2,7 +2,9 @@ mod proxy;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-pub use proxy::{proxy_env, BlockReason, Blocked, BoxFuture, Dialer, DirectDialer, EgressProxy, OnBlock, ProxyPolicy, Resolver, SystemResolver};
+pub use proxy::{
+    proxy_env, BlockReason, Blocked, BoxFuture, Dialer, DirectDialer, EgressProxy, OnBlock, ProxyPolicy, Resolver, SystemResolver, DEFAULT_EGRESS_PORTS,
+};
 
 pub const DEFAULT_ALLOWLIST: &[&str] = &[
     "anthropic.com",

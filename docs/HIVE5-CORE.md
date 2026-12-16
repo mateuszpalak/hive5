@@ -653,7 +653,8 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
                             "configRoots": ["/data/users"] },
                  "sandbox": "none", "required": false,
-                 "cgroup": { "mode": "auto", "memoryMb": 4096, "cpuPercent": 200, "maxProcesses": 4096 } },
+                 "cgroup": { "mode": "auto", "memoryMb": 4096, "cpuPercent": 200, "maxProcesses": 4096 },
+                 "egressPorts": [80, 443] },
   "herdr": { "export": false, "import": false }
 }
 ```
@@ -1020,7 +1021,7 @@ network?: boolean | { mode: 'direct' | 'proxy' | 'none'; allow?: string[]; inclu
 |---|---|
 | absent, `true`, `{mode: 'direct'}` | as before: the session's own network access (bwrap keeps `--share-net`). **The default does not change.** |
 | `false`, `{mode: 'none'}` | bwrap drops `--share-net`; without bwrap nothing changes (§9.4) |
-| `{mode: 'proxy', allow?, includeDefaults?}` | a per-session egress proxy; the allowlist is the default list below (unless `includeDefaults: false`) plus `allow`. Under bwrap the session has no host network and reaches the proxy through the egress bridge (§9.8) |
+| `{mode: 'proxy', allow?, includeDefaults?}` | a per-session egress proxy; the allowlist is the default list below (unless `includeDefaults: false`) plus `allow`. Only ports 80 and 443 are reachable on an allowed host (daemon config `isolation.egressPorts`, PLQ-760: `CONNECT github.com:22` is refused by default); the session's own MCP origins keep their port. Under bwrap the session has no host network and reaches the proxy through the egress bridge (§9.8) |
 
 **Allowlist entries** are domain names: `example.com` matches that name only, `*.example.com` every
 subdomain but not the apex. IP literals, `*` and single-label wildcards (`*.com`) are refused with
