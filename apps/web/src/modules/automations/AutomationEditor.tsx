@@ -14,7 +14,7 @@ import { ActionCard, AddActionMenu } from './editor/ActionCard';
 import { FilterEditor } from './editor/FilterEditor';
 import { FieldErrorText, SectionHeading } from './editor/parts';
 import { TriggerSection } from './editor/TriggerFields';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = automationsMessages;
 const { t: tp } = automationPageMessages;
@@ -36,7 +36,7 @@ function EditExisting({ id }: { id: string }) {
       </div>
     );
   }
-  if (!automation.data) return <EmptyState className="h-full" title={tr('automationNotFound')} description={(automation.error as Error | null)?.message} />;
+  if (!automation.data) return <EmptyState className="h-full" title={tr('automationNotFound')} description={optionalErrorMessage(automation.error)} />;
   return <Editor initial={draftFromAutomation(automation.data)} id={id} />;
 }
 

@@ -10,7 +10,7 @@ import { DocEditorBar } from './DocEditorBar';
 import { DocFields } from './DocEditorFields';
 import { DOC_TYPES, type DocDetail, type ScopeInput } from './types';
 import { knowledgeMessages } from './messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t: tr } = knowledgeMessages;
 
@@ -39,7 +39,7 @@ export function DocEditorPage() {
   const detail = useDoc(docId);
   if (docId && detail.isLoading) return <FullPageSpinner />;
   if (docId && (detail.error || !detail.data)) {
-    return <EmptyState className="h-full" title={tr('cannotEditTheDocument')} description={(detail.error as Error | null)?.message ?? tr('theDocumentDoesNotExist')} />;
+    return <EmptyState className="h-full" title={tr('cannotEditTheDocument')} description={optionalErrorMessage(detail.error) ?? tr('theDocumentDoesNotExist')} />;
   }
   if (detail.data && !detail.data.canEdit) {
     return <EmptyState className="h-full" title={tr('noPermission')} description={tr('thisDocumentIsReadOnly')} />;

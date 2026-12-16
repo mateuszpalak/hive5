@@ -5,7 +5,7 @@ import { Badge, Button, Dialog, Field, Input, Spinner, toast } from '@/ui';
 import { useDecidePairing, usePairing } from './api';
 import { formatUserCode } from './pairing';
 import { runnersMessages } from './messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t, rich } = runnersMessages;
 
@@ -80,7 +80,7 @@ export function ApprovePairingDialog({
       {pairing.isLoading ? (
         <Spinner />
       ) : pairing.error || !p ? (
-        <p className="text-sm text-danger">{(pairing.error as Error | null)?.message ?? t('approve.notFound')}</p>
+        <p className="text-sm text-danger">{optionalErrorMessage(pairing.error) ?? t('approve.notFound')}</p>
       ) : !pending ? (
         <p className="text-sm text-muted">{p.status === 'expired' ? t('approve.expired') : t('approve.decided')}</p>
       ) : (

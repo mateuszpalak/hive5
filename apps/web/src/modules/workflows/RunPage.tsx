@@ -16,6 +16,7 @@ import { runMessages } from './run/run-messages';
 import { useRunGraph } from './run/use-run-view';
 import { RunGraph } from './run/RunGraph';
 import { SidePanel } from './run/SidePanel';
+import { optionalErrorMessage } from '@hive/contracts';
 
 export { RevisionLinks, withSettingsLinks } from './run/run-header';
 export { READABLE_ZOOM } from './graph-view';
@@ -34,7 +35,7 @@ export function RunPage() {
     return (
       <EmptyState
         title={tr('runNotFound')}
-        description={(q.error as Error | null)?.message}
+        description={optionalErrorMessage(q.error)}
         action={
           <Link to="/workflows" search={{ tab: 'runs' } as never} className="text-sm underline">
             {tr('backToRuns')}
