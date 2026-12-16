@@ -321,11 +321,22 @@ fn ids_in(v: &Value, key: &str, out: &mut Vec<String>, depth: u8) {
 pub struct RexEnv {
     pub configured: Option<PathBuf>,
     pub path_var: Option<std::ffi::OsString>,
+    pub untrusted: Vec<PathBuf>,
 }
 
 impl RexEnv {
     pub fn from_process(configured: Option<&str>) -> Self {
-        Self { configured: adapter::configured_path(configured), path_var: std::env::var_os("PATH") }
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        Self {
+            configured: adapter::configured_path(configured),
+            path_var: std::env::var_os("PATH"),
+            untrusted: crate::isolation::untrusted_bin_roots(home.as_deref(), &[], None),
+        }
+    }
+
+    pub fn untrusted(mut self, roots: Vec<PathBuf>) -> Self {
+        self.untrusted = roots;
+        self
     }
 
     pub fn candidates(&self) -> Vec<PathBuf> {
@@ -336,7 +347,10 @@ impl RexEnv {
     }
 
     pub fn locate(&self) -> Option<PathBuf> {
-        self.candidates().into_iter().find(|p| crate::isolation::is_executable(p))
+        if self.configured.is_some() {
+            return self.candidates().into_iter().find(|p| crate::isolation::is_executable(p));
+        }
+        crate::isolation::first_trusted(self.candidates(), &self.untrusted)
     }
 }
 
@@ -676,7 +690,7 @@ pub fn effective_settings(paths: &crate::paths::Paths, cfg: &crate::config::Conf
 }
 
 pub async fn run(d: Arc<crate::daemon::Daemon>) {
-    let rex = RexWorkspace::new(RexEnv::from_process(d.cfg.rex_path.as_deref()), Some(AttachCommand::of(&d)));
+    let rex = RexWorkspace::new(RexEnv::from_process(d.cfg.rex_path.as_deref()).untrusted(d.untrusted_bin_roots()), Some(AttachCommand::of(&d)));
     adapter::run_import(&d, &d.rex, rex, LABEL_NO_EXPORT, TICK, RexWorkspace::version).await;
 }
 
@@ -808,9 +822,9 @@ mod tests {
 
     #[test]
     fn the_configured_path_wins() {
-        let env = RexEnv { configured: Some("/opt/rex".into()), path_var: Some("/usr/bin".into()) };
+        let env = RexEnv { configured: Some("/opt/rex".into()), path_var: Some("/usr/bin".into()), untrusted: vec![] };
         assert_eq!(env.candidates(), vec![PathBuf::from("/opt/rex")]);
-        let env = RexEnv { configured: None, path_var: Some("/a:/b".into()) };
+        let env = RexEnv { configured: None, path_var: Some("/a:/b".into()), untrusted: vec![] };
         assert_eq!(env.candidates(), vec![PathBuf::from("/a/rex"), PathBuf::from("/b/rex")]);
         assert_eq!(RexEnv::default().locate(), None);
     }

@@ -179,10 +179,10 @@ impl Runner {
         let (d, tx) = (self.d.clone(), self.ws_tx.clone());
         tokio::spawn(async move {
             let read = if session_id.starts_with("orca:") {
-                let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
+                let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref()).untrusted(d.untrusted_bin_roots());
                 crate::workspace::orca::read(&d.orca, env, &session_id, lines).await
             } else if session_id.starts_with("rex:") {
-                let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref());
+                let env = crate::workspace::rex::RexEnv::from_process(d.cfg.rex_path.as_deref()).untrusted(d.untrusted_bin_roots());
                 crate::workspace::rex::read(&d.rex, env, &session_id, lines).await
             } else {
                 d.herdr.read(&crate::herdr::HerdrEnv::from_process(), &session_id, lines).await
@@ -205,7 +205,7 @@ impl Runner {
         let op = v.get("op").and_then(Value::as_str).unwrap_or("").to_string();
         let (d, tx, v) = (self.d.clone(), self.ws_tx.clone(), v.clone());
         tokio::spawn(async move {
-            let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref());
+            let env = crate::workspace::orca::OrcaEnv::from_process(d.cfg.orca_path.as_deref()).untrusted(d.untrusted_bin_roots());
             let answer = match env.locate() {
                 None => Err(crate::workspace::orca::not_found_message()),
                 Some(program) => match op.as_str() {

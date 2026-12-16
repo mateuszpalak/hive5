@@ -391,6 +391,15 @@ claude -p --verbose
 
 - The executable is `config.claudePath` or `claude` on the session's PATH; missing →
   `-32005 claude_not_found` (message: "Claude Code CLI (claude) not found: install it").
+- Host-run CLIs found on PATH (`claude` and `codex` for sessions, logins, status checks and the
+  judge; `rex` and `orca` unless their path is configured) are run only when, symlinks resolved,
+  they lie outside the folders agent sessions can write (`~/.claude`, `~/.claude.json`,
+  `~/.config/claude`, `~/.codex`, the workspace roots, the state dir) and the binary and its
+  folder belong to the daemon's user or root and are not group or world writable; a refused copy
+  is skipped for the next one on PATH (PLQ-761). An explicitly configured path (`claudePath`,
+  `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's choice and is
+  used as given; that is the only way to use a binary in such a folder, for example the old
+  `~/.claude/local` install.
 - Long system prompts (> 64 KiB) are passed through a file (`--append-system-prompt-file` /
   `--system-prompt-file`, mode 0600 in the session dir).
 - Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only

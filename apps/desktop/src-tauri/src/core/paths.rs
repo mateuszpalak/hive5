@@ -40,7 +40,7 @@ pub fn default_socket_path() -> PathBuf {
 
 fn extra_bin_dirs() -> Vec<PathBuf> {
     let h = home_dir();
-    let mut v = vec![h.join(".local").join("bin"), h.join(".claude").join("local"), h.join(".npm-global").join("bin"), h.join(".bun").join("bin")];
+    let mut v = vec![h.join(".local").join("bin"), h.join(".npm-global").join("bin"), h.join(".bun").join("bin")];
     if cfg!(target_os = "macos") {
         v.push(PathBuf::from("/opt/homebrew/bin"));
     }
@@ -55,9 +55,57 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
     v
 }
 
+pub fn session_writable_dirs() -> Vec<PathBuf> {
+    let h = home_dir();
+    let mut dirs = vec![h.join(".claude"), h.join(".claude.json"), h.join(".config").join("claude"), h.join(".codex"), default_state_dir()];
+    let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).collect();
+    dirs.extend(resolved);
+    dirs
+}
+
+fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
+    untrusted.iter().any(|d| path.starts_with(d))
+}
+
+#[cfg(unix)]
+fn closed_to_others(path: &Path, owners: &[u32]) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !owners.contains(&meta.uid()) {
+        return Err(format!("{} belongs to another user", path.display()));
+    }
+    if meta.mode() & 0o022 != 0 {
+        return Err(format!("{} can be changed by other users", path.display()));
+    }
+    Ok(())
+}
+
+pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
+    let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if in_session_writable_dir(path, untrusted) || in_session_writable_dir(&real, untrusted) {
+        return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let user = std::fs::metadata(home_dir()).map_or(0, |m| m.uid());
+        closed_to_others(&real, &[user, 0])?;
+        if let Some(parent) = real.parent() {
+            closed_to_others(parent, &[user, 0])?;
+        }
+    }
+    Ok(real)
+}
+
 pub fn augmented_path() -> String {
     let sep = if cfg!(windows) { ";" } else { ":" };
-    let mut parts: Vec<String> = std::env::var("PATH").unwrap_or_default().split(sep).filter(|s| !s.is_empty()).map(String::from).collect();
+    let untrusted = session_writable_dirs();
+    let mut parts: Vec<String> = std::env::var("PATH")
+        .unwrap_or_default()
+        .split(sep)
+        .filter(|s| !s.is_empty() && !in_session_writable_dir(Path::new(s), &untrusted))
+        .map(String::from)
+        .collect();
     for d in extra_bin_dirs() {
         let s = d.to_string_lossy().into_owned();
         if !parts.contains(&s) {
@@ -70,11 +118,16 @@ pub fn augmented_path() -> String {
 fn find_on_path(name: &str) -> Option<PathBuf> {
     let sep = if cfg!(windows) { ';' } else { ':' };
     let exts: Vec<&str> = if cfg!(windows) { vec![".exe", ".cmd", ".bat", ""] } else { vec![""] };
+    let untrusted = session_writable_dirs();
     for dir in augmented_path().split(sep) {
         for ext in &exts {
             let p = Path::new(dir).join(format!("{name}{ext}"));
-            if p.is_file() {
-                return Some(p);
+            if !p.is_file() {
+                continue;
+            }
+            match trusted_binary(&p, &untrusted) {
+                Ok(_) => return Some(p),
+                Err(e) => log::warn!("skipping {name} candidate: {e}"),
             }
         }
     }
