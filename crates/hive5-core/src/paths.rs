@@ -68,6 +68,10 @@ impl Paths {
         Self { state: state_dir, socket }
     }
 
+    pub fn review_scratch(&self) -> PathBuf {
+        self.state.join("review-push")
+    }
+
     pub fn sessions(&self) -> PathBuf {
         self.state.join("sessions")
     }
