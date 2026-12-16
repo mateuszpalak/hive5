@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
 import { Sparkles } from 'lucide-react';
-import { workflowVersionResponseSchema, type WorkflowDraftResponse, errorMessage } from '@hive/contracts';
+import { workflowVersionResponseSchema, type WorkflowDraftResponse, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
 import { cn, EmptyState, FullPageSpinner, toast } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -39,7 +39,7 @@ export function WorkflowEditorPage() {
     return (
       <EmptyState
         title={tr('workflowNotFound')}
-        description={(q.error as Error | null)?.message}
+        description={optionalErrorMessage(q.error)}
         action={
           <Link to="/workflows" className="text-sm text-accent-hover underline">
             {tr('backToTheList')}

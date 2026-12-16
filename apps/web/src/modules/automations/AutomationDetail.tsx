@@ -12,7 +12,7 @@ import { RUN_STATUS, automationToCatalogFile, describeTrigger, formatDateTime, t
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
 import { automationPageMessages } from './page.messages';
-import { errorMessage } from '@hive/contracts';
+import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t, rich } = automationsMessages;
 const { t: td } = automationPageMessages;
@@ -49,7 +49,7 @@ export function AutomationDetailPage() {
       <EmptyState
         className="h-full"
         title={t('automationNotFound')}
-        description={(automation.error as Error | null)?.message}
+        description={optionalErrorMessage(automation.error)}
         action={
           <Link to="/automations">
             <Button>{t('backToTheList')}</Button>

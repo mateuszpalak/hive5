@@ -11,6 +11,7 @@ import { closeChatProfile, showChatProfile, useChatProfile } from '../profile-pa
 import { agentRows, existingDm, groupRows, personRows, type PeopleRow } from './people';
 import { chatPeopleMessages } from './messages';
 import { ProfileAside } from './ProfileAside';
+import { optionalErrorMessage } from '@hive/contracts';
 
 const { t } = chatPeopleMessages;
 
@@ -48,7 +49,7 @@ export function PeoplePage() {
       <EmptyState
         icon={<AlertCircle />}
         title={t('loadFailed')}
-        description={((members.error ?? directory.error) as Error | null)?.message}
+        description={optionalErrorMessage(members.error ?? directory.error)}
         action={
           <Button
             variant="outline"

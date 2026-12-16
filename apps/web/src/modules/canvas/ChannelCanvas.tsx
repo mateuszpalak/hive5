@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, BookOpenCheck, FileText, History, Pencil, Save } from 'lucide-react';
-import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id, errorMessage } from '@hive/contracts';
+import { CANVAS_CONFLICT_CODE, CANVAS_MAX_BYTES, type CanvasConflictDetails, type CanvasDocument, type Id, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { ApiError, useWsTopic } from '@/shell';
 import { Badge, Button, buttonClass, ConfirmDialog, EmptyState, Markdown, shortcutTooltip, Spinner, cn, toast } from '@/ui';
 import { canvasApi, useActorName, useCanvas, useStoreCanvas } from './api';
@@ -160,7 +160,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
           <EmptyState
             icon={<FileText />}
             title={disabled ? t('error.disabled') : t('error.load')}
-            description={disabled ? t('error.disabledHint') : (err as Error | null)?.message}
+            description={disabled ? t('error.disabledHint') : optionalErrorMessage(err)}
             action={
               page ? (
                 <Link to="/chat/$channelId" params={{ channelId }} className={buttonClass({ variant: 'neutral' })}>
