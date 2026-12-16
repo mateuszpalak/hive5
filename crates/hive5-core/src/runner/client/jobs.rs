@@ -172,6 +172,9 @@ impl Runner {
                 }
             }
         };
+        if self.cwd_holds_state(&run_id, &cwd) {
+            return;
+        }
         let resumed = if from_claude { None } else { self.take_kept(job.continues_run_id.as_deref(), project_path.as_deref()) };
         let shared = !from_claude && resumed.is_none() && project_path.as_ref().is_some_and(|pp| self.path_busy(pp));
         let worktree = if let Some(wt) = resumed.clone() {
@@ -224,12 +227,18 @@ impl Runner {
                     return;
                 }
             };
-            let snap = if snapshot { snapshot_before(&cwd, &job.run_id).await } else { None };
-            let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
+            let (result, snap) = snapshot_and_start(&d, &job, cwd, &server, &token, snapshot).await;
             if let Err(unsent) = tx.send(StartDone { run_id: job.run_id.clone(), result, snapshot: snap }) {
                 finish_orphan_start(&d, &registry, unsent.0).await;
             }
         });
+    }
+
+    fn cwd_holds_state(&self, run_id: &str, cwd: &std::path::Path) -> bool {
+        let canon = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+        let Err(e) = crate::isolation::refuse_state_holder(&canon, &self.d.paths.state, "working directory") else { return false };
+        self.reject(run_id, "invalid_job", &e.message);
+        true
     }
 
     fn path_busy(&self, path: &str) -> bool {
@@ -448,6 +457,25 @@ async fn run_cwd(cwd: PathBuf, worktree: Option<&PathBuf>, resumed: bool) -> Res
         },
         None => Ok(cwd),
     }
+}
+
+type Started = Result<(String, String), (&'static str, String)>;
+
+async fn snapshot_and_start(
+    d: &Arc<Daemon>,
+    job: &Job,
+    cwd: PathBuf,
+    server: &str,
+    token: &str,
+    snapshot: bool,
+) -> (Started, Option<(String, crate::review_git::StartSnapshot)>) {
+    let snap = if snapshot { snapshot_before(&cwd, &job.run_id).await } else { None };
+    let snapshot_dir = snap.as_ref().map(|_| cwd.clone());
+    let result = start_session_for_job(d, job, cwd, server, token).await;
+    if let (Err(_), Some(dir)) = (&result, &snapshot_dir) {
+        crate::review_git::forget_start_snapshot(dir, &job.run_id).await;
+    }
+    (result, snap)
 }
 
 async fn snapshot_before(cwd: &std::path::Path, run_id: &str) -> Option<(String, crate::review_git::StartSnapshot)> {
