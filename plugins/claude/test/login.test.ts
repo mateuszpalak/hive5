@@ -114,6 +114,27 @@ describe('claude provider login flow (fake CLI)', () => {
   });
 });
 
+describe('login start failures', () => {
+  it('turns a spawn failure into a start_failed login error', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'hive-claude-spawn-'));
+    const launcher = {
+      ...pipeLauncher(),
+      spawn: () => {
+        throw new Error('spawn EACCES');
+      },
+    };
+    const manager = new ClaudeLoginManager({ bin: () => FAKE, launcher, log, promptTimeoutMs: 5000, exitTimeoutMs: 5000 });
+    try {
+      const err: unknown = await manager.start('u', join(root, 'claude')).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(LoginError);
+      expect(err).toMatchObject({ code: 'start_failed', message: 'Could not start the Claude login: spawn EACCES' });
+    } finally {
+      await manager.dispose();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe.runIf(process.platform === 'linux' && existsSync('/usr/bin/script'))('login through a pseudo terminal', () => {
   it('types the code into the PTY', async () => {
     const root = await mkdtemp(join(tmpdir(), 'hive-claude-pty-'));

@@ -387,8 +387,13 @@ async function authorNames(d: MessageDeps, channelId: Id, messages: readonly Cha
   if (userIds.length) {
     for (const u of await d.ctx.db<{ id: Id; name: string }[]>`SELECT id, name FROM users WHERE id = ANY(${userIds}::uuid[])`) names.set(`user:${u.id}`, u.name);
   }
-  const channel = messages.some((m) => m.author.kind === 'agent') ? await d.self.getChannel(channelId) : null;
-  if (channel) for (const a of await d.self.listAgents(channel.orgId)) names.set(`agent:${a.id}`, a.name);
+  const agentIds = [...new Set(messages.flatMap((m) => (m.author.kind === 'agent' ? [m.author.id] : [])))];
+  const agents = agentIds.length ? d.ctx.services.optional('chatAgents') : undefined;
+  if (!agents) return names;
+  const channel = await d.self.getChannel(channelId);
+  for (const agent of await Promise.all(agentIds.map((id) => agents.getAgent(id)))) {
+    if (agent && agent.orgId === channel?.orgId) names.set(`agent:${agent.id}`, agent.name);
+  }
   return names;
 }
 

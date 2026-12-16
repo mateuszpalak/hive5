@@ -10,6 +10,12 @@ export class LoginError extends ProviderError {
   }
 }
 
+const START_FAILURE_MAX_CHARS = 300;
+
+function startFailed(err: unknown): LoginError {
+  return new LoginError('start_failed', `Could not start the Codex login: ${redact(err instanceof Error ? err.message : String(err)).slice(0, START_FAILURE_MAX_CHARS)}`);
+}
+
 interface PendingLogin {
   loginId: string;
   peer: AppServerPeer;
@@ -54,13 +60,15 @@ export class CodexLoginManager {
         else if (ev.loginId === null || ev.loginId === loginId) settle(ev);
       },
       onExit: () => settle({ success: false, error: 'The Codex login process ended.' }),
+    }).catch((err: unknown) => {
+      throw err instanceof ProviderError ? err : startFailed(err);
     });
     let res: Record<string, unknown>;
     try {
       res = asRec(await peer.request('account/login/start', { type: 'chatgptDeviceCode' }, 30_000));
     } catch (err) {
       await peer.kill();
-      throw new LoginError('start_failed', `Could not start the Codex login: ${redact(err instanceof Error ? err.message : String(err)).slice(0, 300)}`);
+      throw startFailed(err);
     }
     const url = typeof res['verificationUrl'] === 'string' ? res['verificationUrl'] : null;
     const userCode = typeof res['userCode'] === 'string' ? res['userCode'] : null;

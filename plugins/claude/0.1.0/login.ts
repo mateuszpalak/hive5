@@ -40,7 +40,7 @@ export function defaultLauncher(): LoginLauncher {
   return hasScript && process.platform !== 'win32' ? ptyLauncher() : pipeLauncher();
 }
 
-export type ClaudeLoginErrorCode = 'no_link' | 'bad_code' | 'not_waiting' | 'expired' | 'refused' | 'not_saved';
+export type ClaudeLoginErrorCode = 'no_link' | 'bad_code' | 'not_waiting' | 'expired' | 'refused' | 'not_saved' | 'start_failed';
 
 export class LoginError extends ProviderError {
   override name = 'LoginError';
@@ -48,6 +48,8 @@ export class LoginError extends ProviderError {
     super(code, message);
   }
 }
+
+const START_FAILURE_MAX_CHARS = 300;
 
 export function parseLoginPrompt(rawOutput: string): { url: string } | null {
   const text = stripTerminalCodes(rawOutput);
@@ -167,7 +169,8 @@ export class ClaudeLoginManager {
       child = launcher.spawn({ bin: this.#opts.bin(), args: LOGIN_ARGS, env, cwd: configDir });
     } catch (err) {
       await rm(tmp, { recursive: true, force: true });
-      throw err;
+      if (err instanceof ProviderError) throw err;
+      throw new LoginError('start_failed', `Could not start the Claude login: ${(err instanceof Error ? err.message : String(err)).slice(0, START_FAILURE_MAX_CHARS)}`);
     }
     child.stdin?.on('error', () => {});
     const exited = new Promise<number | null>((resolve) => {
