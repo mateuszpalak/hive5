@@ -21,8 +21,13 @@ impl Daemon {
         let mut recover: Vec<(Arc<Session>, String)> = Vec::new();
         for entry in entries.flatten() {
             let dir = entry.path();
-            if !dir.is_dir() {
-                continue;
+            match entry.file_type() {
+                Ok(t) if t.is_dir() => {}
+                Ok(t) if t.is_symlink() => {
+                    tracing::warn!(path = %dir.display(), "a link in the session store is not loaded");
+                    continue;
+                }
+                _ => continue,
             }
             let Some(s) = self.load_session_dir(&dir) else { continue };
             let kind = s.lock().info.kind;
@@ -58,6 +63,11 @@ impl Daemon {
     }
 
     fn load_session_dir(&self, dir: &Path) -> Option<Arc<Session>> {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+                tracing::warn!(path = %entry.path().display(), "a link in a session folder is never read");
+            }
+        }
         #[cfg(unix)]
         if self.caps.root {
             let _ = nix::unistd::chown(dir, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
@@ -232,7 +242,7 @@ mod tests {
             json!({"seq":1,"ts":"t1","sessionId":"s_1","type":"session.created","data":{"session":session}}),
             json!({"seq":2,"ts":"t2","sessionId":"s_1","type":"session.status","data":{"status":"working","previous":"idle","reason":null,"lifecycle":"running"}}),
         ];
-        std::fs::write(dir.path().join("events.ndjson"), lines.iter().map(|l| l.to_string() + "\n").collect::<String>()).unwrap();
+        store::write_atomic(&dir.path().join("events.ndjson"), lines.iter().map(|l| l.to_string() + "\n").collect::<String>().as_bytes(), 0o600).unwrap();
         let f = reconstruct_from_events(dir.path()).unwrap();
         assert_eq!(f.session.last_seq, 2);
         assert_eq!(f.session.lifecycle, Lifecycle::Exited);
