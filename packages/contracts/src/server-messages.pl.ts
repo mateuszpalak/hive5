@@ -1,6 +1,7 @@
 import type { SERVER_MESSAGES_EN } from './server-messages.en.ts';
 import type { ServerTranslation } from './server-messages.ts';
 import { SERVER_MESSAGES_MARKETPLACE_PL } from './server-messages.marketplace.pl.ts';
+import { SERVER_MESSAGES_REVIEWS_PL } from './server-messages.reviews.pl.ts';
 
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
   noOrganization: 'Brak organizacji',
@@ -397,6 +398,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   automationJsonInvalidJson: 'automation.json: nieprawidłowy JSON',
   channelTemplateNeedsSettingsChanneltemplate: 'Szablon kanału wymaga ustawień (channelTemplate)',
   ...SERVER_MESSAGES_MARKETPLACE_PL,
+  ...SERVER_MESSAGES_REVIEWS_PL,
   deviceNotFound: 'Nie znaleziono urządzenia',
   deviceSettingsChangedOwner: 'Ustawienia urządzenia zmienia jego właściciel',
   onlyDeviceOwnerSeesLocalSessions: 'Lokalne sesje widzi tylko właściciel urządzenia',
@@ -552,7 +554,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   completeAppSettings: 'Uzupełnij ustawienia aplikacji "{name}": {fields}',
   templateVersionInstalled: 'Zainstalowana jest wersja {installed} szablonu; zaktualizuj ją w marketplace, aby użyć wersji {version}',
   fillIn: 'Uzupełnij: {fields}',
-  couldNotStartAgent: 'Nie udało się uruchomić agenta: {error}',
   workflowHasErrors: 'Workflow ma błędy: {errors}',
   missingRequiredInputs: 'Brak wymaganych danych wejściowych: {inputs}',
   workflowNeedsTask: 'Ten workflow potrzebuje zadania. Uruchom go z zadania.',
@@ -593,15 +594,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   runnerInstallServerUrlInvalid: 'Tego adresu serwera nie da się użyć w komendzie instalacji. Użyj https://host[:port][/ścieżka] (albo http:// w sieci prywatnej).',
   workflowProjectDiffersFromTask: 'Ten workflow jest przypisany do innego projektu niż zadanie',
   runProjectMustBeTaskProject: 'Projekt przebiegu musi być projektem zadania',
-  reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',
-  versionAlreadyOnBranch: 'Ta wersja jest już zapisana na gałęzi',
-  agentRevisingWait: 'Agent poprawia tę wersję; poczekaj na nową wersję',
-  versionAlreadyAccepted: 'Wersja v{version} jest już przyjęta',
-  reviewChangedRefresh: 'Przegląd zmienił się w międzyczasie; odśwież go',
-  agentAlreadyRevising: 'Agent już poprawia tę wersję',
-  acceptLatestFirst: 'Najpierw przyjmij najnowszą wersję ("Przyjmij tę wersję"); na gałęzi można zapisać tylko przyjęty wynik',
-  agentWorkingInDirectory: 'Agent pracuje teraz w tym katalogu roboczym; poczekaj, aż skończy',
-  workingDirectoryChanged: 'Pliki w katalogu roboczym zmieniły się od przyjętej wersji; poproś agenta o nową wersję albo cofnij zmiany',
   noAccessDeviceRemoved: 'Nie masz dostępu do tego urządzenia (lub zostało usunięte).',
   channelTtlRange: 'Czas bezczynności musi wynosić od {min} do {max} dni',
   badRequest: 'Nieprawidłowe żądanie',

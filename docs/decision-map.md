@@ -961,3 +961,8 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `mascot-mood.css` (`flying`)
 - `apps/desktop/src-tauri/src/`: `auth_done.html`, `auth_listener.rs`
 - `apps/web/src/modules/chat/`: `channel/ChannelHeader.tsx`, `header-menu.tsx`, `menus.test.tsx`, `README.md`
+
+## D124: Server git never reads agent-writable config; server runs keep their worktree
+
+- `apps/server/src/modules/agents/`: `workspace-git.ts`, `review-git.ts`, `workspace.ts`, `worktree-cleanup.ts`, `reviews.ts`, `test/git-hardening.test.ts`, `README.md`
+- `apps/server/src/core/`: `git-env.ts`

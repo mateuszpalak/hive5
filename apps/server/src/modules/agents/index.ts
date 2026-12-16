@@ -33,6 +33,7 @@ import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
 import { createAgentsService } from './service.ts';
 import { WorkspaceManager } from './workspace.ts';
+import { trustedCommonDirs } from './review-git.ts';
 import { deleteProjectData } from './project-delete.ts';
 import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
@@ -46,7 +47,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx), ctx.log);
-  const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
+  const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir, trustCommonDir: trustedCommonDirs(ctx) });
   const runtime = ctx.settings.runtime;
   const core =
     !ctx.config.legacyServerRuntime || runtime === 'sdk'

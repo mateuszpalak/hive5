@@ -26,6 +26,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   Stored emoji stay as they are and the UI ignores them.
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
+- **Server-side git on workspaces** (PLQ-747, AGENTS.md §6): reviews never run git in the agent's repository. Snapshots, result commits, diffs, merge commits and pushes run in a server-owned git dir per workspace (`<HIVE_DATA_DIR>/review-git/<hash>`, `workspace-git.ts`, deleted with the workspace) with `GIT_WORK_TREE=<workspace>`, no system or global config, no commit-graph, multi-pack index or bitmaps, the workspace objects as a checked alternate, and paths walked without following symbolic links; `HEAD` and branch refs are read as data; a worktree must link back to itself and belong to a repository of its own project (`trustedCommonDirs`); a merge requires the review branch and history and pushes to the URL stored for the repository, never to the workspace `origin`. Open (owner decision pending): in worktree mode the shared base repository (fetch, `worktree add/remove/prune`) still runs git with its own config, which an agent that can write outside its worktree could change; those calls only get `HARDENED_GIT_ARGS` and, for fetch, fixed upload-pack, ssh, credential and protocol settings. Every git call runs with an allowlisted env (`gitEnv`).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch
   `hive/task-<n>`), `repoId` (PLQ-453, D36: the run's repository; without a task →
   `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's
@@ -589,8 +590,13 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   runner) plus `context.review` and `context.resumeRunId`: `#resumeSession` resumes that run's
   provider session when it ran on the same account. A revision without changes hands the review
   back (`pending`). `merge` needs the accepted latest version, no active run in the worktree and
-  an unchanged tree: it commits the accepted tree on the task branch, resets the index, and pushes
-  the branch when it has an `origin` (`pullRequestUrl` = GitHub's "new pull request" page).
+  an unchanged tree, the review branch checked out and a history that still starts at the review: it commits the accepted tree as ONE commit on the last trusted point of the workspace (server: the previous merged result of this branch, else the commit the server recorded when it created the workspace, `agent_workspace_starts`, migration 298; device: the review's own start, then the previous merged result, then the first review of the branch), and only when that point has exactly the tree the review started from, otherwise 409 "never reviewed"; the device must answer with the parent it used, so no unreviewed agent commit, earlier runs included, leaves the server or the device, and points the review branch at it; links committed in the repository at Claude paths are never deleted (tracked settings links become neutralised files marked skip-worktree, a tracked `.claude` or `.claude/skills` link is left alone and skills are not installed) and snapshots keep them as in `HEAD`; workspace file writes go through `core/safe-fs.ts`, anchored to an open directory (`/proc/self/fd`) on Linux so a link swapped in by a running agent cannot redirect them; a device commits the accepted tree on the task branch, resets the index, and pushes
+  the branch (`review-push.ts`, `pushAccepted`; `pullRequestUrl` = GitHub's "new pull request" page). A server
+  worktree pushes the review branch from the server-owned review git dir to the URL stored for its repository
+  (never the workspace `origin`; path repositories are not pushed); a device is asked to push the accepted `sha` to the GitHub
+  repository of the run's repository record (or the project's / the GitHub integration's), never to
+  a remote read from the device's repository (PLQ-747); without a GitHub repository the merge says
+  to push the branch by hand.
 - **Reads**: `GET /runs/:runId/review`, `GET /reviews/by-runs?ids=` (chat cards, ≤ 50 runs),
   `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=` (computed on demand with
   `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).

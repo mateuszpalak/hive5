@@ -26,6 +26,8 @@ export {
 export { toolErrorText } from './core/tool-errors.ts';
 export { connectionTestFailed } from './core/connection-test.ts';
 export { appFetch } from './core/app-fetch.ts';
+export { gitEnv, HARDENED_GIT_ARGS } from './core/git-env.ts';
+export { lstatIn, readFileIn, realDirIn, removeIn, UnsafePathError, writeFileIn } from './core/safe-fs.ts';
 export { isUniqueViolation, pgConstraintName, pgErrorCode, PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION } from './core/pg-errors.ts';
 export type { ProjectDeleteHandler } from './core/project-deletion.ts';
 export { sm, renderServerMessage, renderLocalizable, serverLocaleOf } from '@hive/contracts';

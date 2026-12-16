@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, lstatSync } from 'node:fs';
+import { cp, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 import { z } from 'zod';
 import { isItemRelativePath, type Id, type MarketplaceService } from '@hive/contracts';
-import { resolveItemFile } from '../../sdk.ts';
+import { lstatIn, readFileIn, realDirIn, removeIn, resolveItemFile, writeFileIn } from '../../sdk.ts';
 
 export const SKILLS_DIR = '.claude/skills';
 const MARKER = '.hive-skill';
@@ -128,27 +128,36 @@ export async function resolveSkills(
   return { found, missing };
 }
 
+const MAX_OWN_SKILL_BYTES = 256 * 1024;
+
+const notLink = (from: string): boolean => !lstatSync(from).isSymbolicLink();
+
+export const SKILLS_BLOCKED_NOTE = 'Skills were not installed: .claude or .claude/skills is a link committed in the repository, which Hive5 leaves as it is';
+
+export async function skillsDirBlocked(isTrackedLink: (rel: string) => Promise<boolean>): Promise<boolean> {
+  return (await isTrackedLink('.claude')) || (await isTrackedLink(SKILLS_DIR));
+}
+
 export async function materializeSkills(cwd: string, sources: SkillSource[]): Promise<MaterializedSkill[]> {
-  const root = join(cwd, SKILLS_DIR);
-  await mkdir(root, { recursive: true });
+  const root = await realDirIn(cwd, SKILLS_DIR.split('/'), { replaceLinks: true });
   const wanted = new Set(sources.map((s) => s.slug));
   for (const entry of await readdir(root, { withFileTypes: true })) {
-    if (entry.isDirectory() && !wanted.has(entry.name) && existsSync(join(root, entry.name, MARKER))) {
-      await rm(join(root, entry.name), { recursive: true, force: true });
+    if (entry.isDirectory() && !wanted.has(entry.name) && (await lstatIn(root, [entry.name, MARKER]))?.isFile()) {
+      await removeIn(root, [entry.name]);
     }
   }
   const out: MaterializedSkill[] = [];
   for (const src of sources) {
     if (!isItemRelativePath(src.entry)) continue;
-    const target = join(root, src.slug);
-    if (existsSync(target) && !existsSync(join(target, MARKER))) {
-      const own = await readFile(join(target, 'SKILL.md'), 'utf8').catch(() => '');
+    const existing = await lstatIn(root, [src.slug]);
+    if (existing?.isDirectory() && !(await lstatIn(root, [src.slug, MARKER]))?.isFile()) {
+      const own = (await readFileIn(root, [src.slug, 'SKILL.md'], MAX_OWN_SKILL_BYTES)) ?? '';
       const { data } = parseFrontmatter(own);
       out.push({ name: data['name'] || src.slug, description: data['description'] || src.description });
       continue;
     }
-    await rm(target, { recursive: true, force: true });
-    await mkdir(target, { recursive: true });
+    await removeIn(root, [src.slug]);
+    const target = await realDirIn(root, [src.slug]);
     if (src.dir) {
       await cp(src.dir, target, { recursive: true, filter: (from) => !from.endsWith('/manifest.json') && !/\/\.[^/]+$/.test(from) });
     }
@@ -156,8 +165,8 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
     const raw = await readFile(entryPath, 'utf8').catch(() => `# ${src.slug}\n`);
     const fixed = ensureSkillFrontmatter(raw, src.slug, src.description);
     if (src.entry !== 'SKILL.md') await rm(entryPath, { force: true });
-    await writeFile(join(target, 'SKILL.md'), fixed.text);
-    await writeFile(join(target, MARKER), JSON.stringify({ slug: src.slug, version: src.version }));
+    await writeFileIn(target, ['SKILL.md'], fixed.text);
+    await writeFileIn(target, [MARKER], JSON.stringify({ slug: src.slug, version: src.version }));
     out.push({ name: fixed.name, description: fixed.description });
   }
   return out;
@@ -166,14 +175,19 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
 export const SKILLS_PLUGIN_DIR = '.hive/claude-plugin';
 
 export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
-  const src = join(cwd, SKILLS_DIR);
-  const dir = join(cwd, SKILLS_PLUGIN_DIR);
-  await rm(dir, { recursive: true, force: true });
-  if (!existsSync(src)) return null;
-  const skills = (await readdir(src, { withFileTypes: true })).filter((e) => e.isDirectory() && existsSync(join(src, e.name, MARKER)) && existsSync(join(src, e.name, 'SKILL.md')));
+  const hive = await realDirIn(cwd, [SKILLS_PLUGIN_DIR.split('/')[0]!], { replaceLinks: true });
+  const pluginName = SKILLS_PLUGIN_DIR.split('/')[1]!;
+  await removeIn(hive, [pluginName]);
+  if (!(await lstatIn(cwd, SKILLS_DIR.split('/')))?.isDirectory()) return null;
+  const src = await realDirIn(cwd, SKILLS_DIR.split('/'));
+  const skills: string[] = [];
+  for (const e of await readdir(src, { withFileTypes: true })) {
+    if (e.isDirectory() && (await lstatIn(src, [e.name, MARKER]))?.isFile() && (await lstatIn(src, [e.name, 'SKILL.md']))?.isFile()) skills.push(e.name);
+  }
   if (!skills.length) return null;
-  await mkdir(join(dir, '.claude-plugin'), { recursive: true });
-  await writeFile(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'hive', version: '1.0.0', description: 'Skills assigned to the agent in Hive5' }, null, 2));
-  for (const e of skills) await cp(join(src, e.name), join(dir, 'skills', e.name), { recursive: true, filter: (from) => !from.endsWith(`/${MARKER}`) });
+  const dir = await realDirIn(hive, [pluginName]);
+  await writeFileIn(dir, ['.claude-plugin', 'plugin.json'], JSON.stringify({ name: 'hive', version: '1.0.0', description: 'Skills assigned to the agent in Hive5' }, null, 2));
+  const skillsDir = await realDirIn(dir, ['skills']);
+  for (const name of skills) await cp(join(src, name), join(skillsDir, name), { recursive: true, filter: (from) => !from.endsWith(`/${MARKER}`) && notLink(from) });
   return dir;
 }

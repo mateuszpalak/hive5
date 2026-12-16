@@ -142,18 +142,8 @@ pub(super) async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -
         std::fs::create_dir_all(parent)?;
     }
     let _ = std::fs::remove_dir_all(wt);
-    let out = tokio::process::Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["worktree", "add", "--detach"])
-        .arg(wt)
-        .arg("HEAD")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .await?;
-    if !out.status.success() {
-        anyhow::bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-    }
+    let git = crate::review_git::Repo::open(repo).await.map_err(anyhow::Error::msg)?;
+    git.git(&["worktree", "add", "--detach", &wt.to_string_lossy(), "HEAD"]).await.map_err(anyhow::Error::msg)?;
     Ok(())
 }
 
@@ -178,17 +168,16 @@ async fn finish_worktree(repo: &std::path::Path, wt: &std::path::Path, run_id: &
 }
 
 async fn remove_worktree(repo: &std::path::Path, wt: &std::path::Path) {
-    let ok = tokio::process::Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(["worktree", "remove", "--force"])
-        .arg(wt)
-        .output()
-        .await
-        .is_ok_and(|o| o.status.success());
-    if !ok {
+    let git = crate::review_git::Repo::open(repo).await;
+    let removed = match &git {
+        Ok(g) => g.git(&["worktree", "remove", "--force", &wt.to_string_lossy()]).await.is_ok(),
+        Err(_) => false,
+    };
+    if !removed {
         let _ = tokio::fs::remove_dir_all(wt).await;
-        let _ = tokio::process::Command::new("git").arg("-C").arg(repo).args(["worktree", "prune"]).output().await;
+        if let Ok(g) = &git {
+            let _ = g.git(&["worktree", "prune"]).await;
+        }
     }
 }
 
@@ -209,6 +198,38 @@ mod tests {
             .unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    async fn smudge_marker_after_worktree_add(plant: impl Fn(&std::path::Path, &str)) -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join(".gitattributes"), "*.txt filter=evil\n").unwrap();
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-q", "-m", "init"]);
+        let marker = dir.path().join("smudge-ran");
+        plant(&repo, &format!("touch '{}'; cat", marker.display()));
+        let wt = dir.path().join("worktrees").join("run-1");
+        add_worktree(&repo, &wt).await.unwrap();
+        marker.exists()
+    }
+
+    #[tokio::test]
+    async fn a_smudge_filter_from_an_included_or_worktree_config_does_not_run() {
+        let included = smudge_marker_after_worktree_add(|repo, cmd| {
+            std::fs::write(repo.join(".git").join("extra.cfg"), format!("[filter \"evil\"]\n\tsmudge = {cmd}\n\trequired = true\n")).unwrap();
+            git(repo, &["config", "include.path", "extra.cfg"]);
+        })
+        .await;
+        assert!(!included, "a filter from include.path did not run");
+        let per_worktree = smudge_marker_after_worktree_add(|repo, cmd| {
+            git(repo, &["config", "extensions.worktreeConfig", "true"]);
+            git(repo, &["config", "--worktree", "filter.evil.smudge", cmd]);
+        })
+        .await;
+        assert!(!per_worktree, "a filter from config.worktree did not run");
     }
 
     #[tokio::test]
