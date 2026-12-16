@@ -210,6 +210,27 @@ pub fn refuse_state_path(path: &Path, state: &Path, what: &str) -> RpcResult<()>
     Ok(())
 }
 
+pub fn recheck_session_paths(roots: &[PathBuf], state: &Path, cwd: &Path, plan: &Plan) -> RpcResult<()> {
+    let moved = |what: &str, path: &Path| {
+        RpcError::spawn_failed(
+            ErrorReason::SpawnError,
+            format!("The {what} {} changed since the session started (it no longer resolves to the same folder): start a new session", path.display()),
+        )
+    };
+    let canon = confine(roots, &cwd.to_string_lossy()).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+    if canon != cwd {
+        return Err(moved("working directory", cwd));
+    }
+    refuse_state_path(&canon, state, "working directory").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+    for extra in plan.readable.iter().chain(plan.writable.iter()) {
+        if std::fs::canonicalize(extra).ok().as_deref() != Some(extra.as_path()) {
+            return Err(moved("extra path", extra));
+        }
+        refuse_state_path(extra, state, "extra path").map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.message))?;
+    }
+    Ok(())
+}
+
 pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
     if !caps.root || plan.uid.is_some() {
         return Ok(());
@@ -1201,6 +1222,32 @@ mod tests {
         assert!(exposes_state(&home.path().join(".local"), &configured));
         assert!(exposes_state(elsewhere.path(), &configured), "the resolved location holds it too");
         assert!(!exposes_state(&home.path().join("project"), &configured));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn paths_are_checked_again_before_a_respawn() {
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        let ws = root.path().join("ws");
+        let extra = root.path().join("extra");
+        for d in [&state, &ws, &extra] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let roots = vec![root.path().canonicalize().unwrap()];
+        let cwd = ws.canonicalize().unwrap();
+        let extra_canon = extra.canonicalize().unwrap();
+        let plan = Plan { readable: vec![extra_canon], ..Default::default() };
+        assert!(recheck_session_paths(&roots, &state, &cwd, &plan).is_ok());
+        std::fs::remove_dir(&extra).unwrap();
+        std::os::unix::fs::symlink(&state, &extra).unwrap();
+        let e = recheck_session_paths(&roots, &state, &cwd, &plan).unwrap_err();
+        assert!(e.message.contains("changed since the session started"), "{}", e.message);
+        std::fs::remove_file(&extra).unwrap();
+        std::fs::create_dir_all(&extra).unwrap();
+        std::fs::remove_dir(&ws).unwrap();
+        std::os::unix::fs::symlink(&state, &ws).unwrap();
+        assert!(recheck_session_paths(&roots, &state, &cwd, &plan).is_err(), "a swapped working directory is refused");
     }
 
     #[test]

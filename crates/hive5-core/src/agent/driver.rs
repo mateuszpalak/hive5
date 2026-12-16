@@ -565,6 +565,7 @@ impl<D: Driver> Actor<D> {
 
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let Launch { argv, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
+        isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
         let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain([attachments.path]).collect();
         let argv = isolation::sandbox_argv(&plan, &cwd, &ro, &binds, &argv, &helpers, &env);

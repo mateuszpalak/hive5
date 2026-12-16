@@ -674,7 +674,10 @@ the exact folders the daemon gives sessions on purpose, and anything below them:
 privacy, D11). A runner job whose folder comes from a Claude Code transcript
 (`cwdSource: claude_session`) gets no exception at all: any folder inside the state directory is
 `run.rejected {invalid_job}`. In short, a path that is, holds or lies inside the state directory
-never reaches a session.
+never reaches a session. The `cwd` and the extra paths are checked again before every agent
+process start (a respawn after an idle suspend or a restart included): if one no longer resolves
+to the same canonical folder (say it was swapped for a symlink) or fails a check above, the turn
+fails and no process starts (PLQ-753). Terminals start their process once, at `session.start`.
 
 ### 9.2 Environment (never inherit server secrets)
 
