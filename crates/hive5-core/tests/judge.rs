@@ -40,6 +40,8 @@ async fn one_tool_less_turn_without_a_workspace() {
     assert!(argv.contains(&"--strict-mcp-config".to_string()));
     assert!(!argv.contains(&"--permission-prompt-tool".to_string()), "{argv:?}");
     assert!(!argv.contains(&"--resume".to_string()));
+    assert_eq!(argv[pos("--setting-sources") + 1], "project", "the judge never loads the agent-writable user settings: {argv:?}");
+    assert_eq!(argv[pos("--settings") + 1], r#"{"disableAllHooks":true}"#);
     let mcp = &argv[pos("--mcp-config") + 1];
     assert!(mcp.starts_with(d.state.join("judge").to_str().unwrap()), "{mcp}");
     let cwd = last["cwd"].as_str().unwrap();

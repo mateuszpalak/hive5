@@ -57,10 +57,29 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
 
 pub fn session_writable_dirs() -> Vec<PathBuf> {
     let h = home_dir();
-    let mut dirs = vec![h.join(".claude"), h.join(".claude.json"), h.join(".config").join("claude"), h.join(".codex"), default_state_dir()];
+    let state = default_state_dir();
+    let mut dirs = vec![h.join(".claude"), h.join(".claude.json"), h.join(".config").join("claude"), h.join(".codex"), state.clone()];
+    dirs.extend(["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"].map(PathBuf::from));
+    dirs.extend(env_nonempty("TMPDIR").map(PathBuf::from));
+    dirs.extend(daemon_session_roots(&state));
     let resolved: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::canonicalize(d).ok()).collect();
     dirs.extend(resolved);
     dirs
+}
+
+fn daemon_session_roots(state: &Path) -> Vec<PathBuf> {
+    let read = |name: &str| std::fs::read(state.join(name)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).unwrap_or_default();
+    let config = read("config.json");
+    let runner = read("runner.json");
+    let mut out: Vec<PathBuf> = config["workspaceRoots"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).map(PathBuf::from).collect();
+    if config["workspaceRoots"].as_array().map_or(true, Vec::is_empty) {
+        out.push(home_dir());
+    }
+    for key in ["projects", "repos"] {
+        out.extend(runner[key].as_object().into_iter().flatten().filter_map(|(_, v)| v.as_str()).map(PathBuf::from));
+    }
+    out.extend(runner["cloneRoot"].as_str().map(PathBuf::from));
+    out
 }
 
 fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
@@ -68,64 +87,65 @@ fn in_session_writable_dir(path: &Path, untrusted: &[PathBuf]) -> bool {
 }
 
 #[cfg(unix)]
-fn account_line(file: &str, field: usize, value: u32) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(file).ok()?;
-    text.lines().map(|l| l.split(':').map(String::from).collect::<Vec<_>>()).find(|f| f.get(field).and_then(|v| v.parse::<u32>().ok()) == Some(value))
-}
-
-#[cfg(unix)]
-fn private_group_of(owner: u32, gid: u32) -> bool {
-    let Some(user) = account_line("/etc/passwd", 2, owner) else { return false };
-    if user.get(3).and_then(|g| g.parse::<u32>().ok()) != Some(gid) {
-        return false;
-    }
-    let Some(group) = account_line("/etc/group", 2, gid) else { return false };
-    let name = user.first().map_or("", String::as_str);
-    group.get(3).map_or("", String::as_str).split(',').filter(|m| !m.is_empty()).all(|m| m == name)
-}
-
-#[cfg(all(unix, test))]
-pub fn paths_private_group(owner: u32, gid: u32) -> bool {
-    private_group_of(owner, gid)
-}
-
-#[cfg(unix)]
-fn closed_to_others(path: &Path, owners: &[u32]) -> Result<(), String> {
+fn check_hop(path: &Path, untrusted: &[PathBuf], owners: &[u32], hops: u32) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !owners.contains(&meta.uid()) {
-        return Err(format!("{} belongs to another user", path.display()));
+    if hops > 40 || !path.is_absolute() {
+        return Err(format!("{} cannot be resolved safely", path.display()));
     }
-    if meta.mode() & 0o002 != 0 {
-        return Err(format!("{} can be changed by every user", path.display()));
-    }
-    if meta.mode() & 0o020 != 0 && !private_group_of(meta.uid(), meta.gid()) {
-        return Err(format!("{} can be changed by a shared group", path.display()));
+    let mut seen = PathBuf::from("/");
+    let parts: Vec<_> = path.components().skip(1).collect();
+    for (i, part) in parts.iter().enumerate() {
+        let entry = match part {
+            std::path::Component::ParentDir => {
+                seen.pop();
+                continue;
+            }
+            std::path::Component::Normal(n) => seen.join(n),
+            _ => continue,
+        };
+        if in_session_writable_dir(&entry, untrusted) {
+            return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", entry.display()));
+        }
+        let here = std::fs::symlink_metadata(&entry).map_err(|e| format!("{}: {e}", entry.display()))?;
+        let above = std::fs::metadata(&seen).map_err(|e| format!("{}: {e}", seen.display()))?;
+        let last = i + 1 == parts.len();
+        if !owners.contains(&here.uid()) {
+            return Err(format!("{} belongs to another user", entry.display()));
+        }
+        if above.mode() & 0o1002 == 0o002 || (last && !here.file_type().is_symlink() && here.mode() & 0o002 != 0) {
+            return Err(format!("{} can be changed by every user", entry.display()));
+        }
+        if here.file_type().is_symlink() {
+            let target = std::fs::read_link(&entry).map_err(|e| format!("{}: {e}", entry.display()))?;
+            let mut next = if target.is_absolute() { target } else { seen.join(target) };
+            for rest in &parts[i + 1..] {
+                next.push(rest);
+            }
+            return check_hop(&next, untrusted, owners, hops + 1);
+        }
+        seen = entry;
     }
     Ok(())
 }
 
-#[cfg(unix)]
-fn closed_chain(dir: &Path, owners: &[u32]) -> Result<(), String> {
-    let real = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    real.ancestors().try_for_each(|d| closed_to_others(d, owners))
-}
-
 pub fn trusted_binary(path: &Path, untrusted: &[PathBuf]) -> Result<PathBuf, String> {
-    let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if in_session_writable_dir(path, untrusted) || in_session_writable_dir(&real, untrusted) {
+    if in_session_writable_dir(path, untrusted) {
         return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", path.display()));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         let owners = [std::fs::metadata(home_dir()).map_or(0, |m| m.uid()), 0];
-        closed_to_others(&real, &owners)?;
-        for dir in [real.parent(), path.parent()].into_iter().flatten() {
-            closed_chain(dir, &owners)?;
+        check_hop(path, untrusted, &owners, 0)?;
+    }
+    #[cfg(not(unix))]
+    {
+        let real = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if in_session_writable_dir(&real, untrusted) {
+            return Err(format!("{} lies in a folder that agent sessions can write; set HIVE_CLAUDE_BIN to use it anyway", path.display()));
         }
     }
-    Ok(real)
+    Ok(path.to_path_buf())
 }
 
 pub fn augmented_path() -> String {
@@ -134,10 +154,10 @@ pub fn augmented_path() -> String {
     let mut parts: Vec<String> = std::env::var("PATH")
         .unwrap_or_default()
         .split(sep)
-        .filter(|s| !s.is_empty() && !in_session_writable_dir(Path::new(s), &untrusted))
+        .filter(|s| Path::new(s).is_absolute() && !in_session_writable_dir(Path::new(s), &untrusted))
         .map(String::from)
         .collect();
-    for d in extra_bin_dirs() {
+    for d in extra_bin_dirs().into_iter().filter(|d| !in_session_writable_dir(d, &untrusted)) {
         let s = d.to_string_lossy().into_owned();
         if !parts.contains(&s) {
             parts.push(s);
@@ -150,7 +170,7 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
     let sep = if cfg!(windows) { ';' } else { ':' };
     let exts: Vec<&str> = if cfg!(windows) { vec![".exe", ".cmd", ".bat", ""] } else { vec![""] };
     let untrusted = session_writable_dirs();
-    for dir in augmented_path().split(sep) {
+    for dir in augmented_path().split(sep).filter(|d| Path::new(d).is_absolute()) {
         for ext in &exts {
             let p = Path::new(dir).join(format!("{name}{ext}"));
             if !p.is_file() {

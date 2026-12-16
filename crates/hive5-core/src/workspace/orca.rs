@@ -253,7 +253,12 @@ impl OrcaEnv {
             path_var: std::env::var_os("PATH"),
             home: std::env::var_os("HOME").map(PathBuf::from),
             user_data: std::env::var_os("ORCA_USER_DATA_PATH").map(PathBuf::from),
-            untrusted: crate::isolation::untrusted_bin_roots(std::env::var_os("HOME").map(PathBuf::from).as_deref(), &[], None),
+            untrusted: crate::isolation::untrusted_bin_roots(
+                std::env::var_os("HOME").map(PathBuf::from).as_deref(),
+                &[],
+                None,
+                &crate::isolation::process_tmpdir(),
+            ),
         }
     }
 

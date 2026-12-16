@@ -32,12 +32,13 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
   --runner` (it detaches and keeps running after the app quits unless "Keep running in the background after closing
   the app" is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
   `/opt/homebrew/bin` … so GUI launches find `claude`. Folders that agent sessions can write
-  (`~/.claude`, so the old `~/.claude/local` install too, `~/.config/claude`, `~/.codex`, the
-  daemon state dir) are left out of that PATH, and a `claude` or `hive5-core` found on PATH is run
-  only when it lies outside them and it and every folder above it (and above the link) belong to
-  the user or root, are not world writable and are group writable only for the user's own private
-  group (symlinks resolved first, PLQ-761). A binary in such a folder works only
-  when named explicitly (`HIVE_CLAUDE_BIN`, `HIVE5_CORE_BIN`).
+  (`~/.claude`, so the old `~/.claude/local` install too, `~/.config/claude`, `~/.codex`, the temp
+  folders, the daemon state dir, the daemon's `workspaceRoots` (all of `HOME` when none are set)
+  and the runner's mapped projects, repos and clone root) are left out of that PATH, as are relative
+  entries. A `claude` or `hive5-core` found on PATH is run only when every hop of it (links
+  followed one at a time) stays outside those folders, belongs to the user or root and passes no
+  world-writable folder that is not sticky (PLQ-761). The link itself is what runs. A binary in
+  such a folder works only when named explicitly (`HIVE_CLAUDE_BIN`, `HIVE5_CORE_BIN`).
 - Tauri commands (`src/commands.rs`, PLQ-423) are typed with `tauri-specta`: one command per
   intent (`core_info`, `core_start`, `core_stop`, one `core_session_*` / `core_terminal_*` /
   `core_herdr_*` command per daemon method the UI uses, no generic daemon passthrough),
