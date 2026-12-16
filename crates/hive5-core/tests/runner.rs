@@ -402,6 +402,33 @@ async fn reconnect_resumes_from_outbox() {
 }
 
 #[tokio::test]
+async fn a_run_abandoned_while_it_starts_does_not_keep_its_session() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    let start = json!({"t": "run.start", "job": job(&run, "slow:30", None, "full", server.port)});
+    let abandon = json!({"t": "run.resume", "runId": run, "action": "abandon", "lastSeq": 0});
+    ws.feed(Message::Text(start.to_string().into())).await.unwrap();
+    ws.feed(Message::Text(abandon.to_string().into())).await.unwrap();
+    ws.flush().await.unwrap();
+    let mut exited = false;
+    for _ in 0..100 {
+        let l = c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap();
+        let sessions = l["sessions"].as_array().unwrap();
+        if !sessions.is_empty() && sessions.iter().all(|s| s["lifecycle"] == "exited") {
+            exited = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(exited, "the session of a run abandoned while starting is stopped");
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["activeRuns"], 0);
+}
+
+#[tokio::test]
 async fn v1_server_fallback() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;

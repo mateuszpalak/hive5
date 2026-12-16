@@ -81,12 +81,17 @@ fn mapped_path(
 }
 
 impl Runner {
-    pub(super) async fn abandon(&mut self, run_id: &str) {
+    pub(super) fn abandon(&mut self, run_id: &str) {
         if let Some(r) = self.runs.runs.remove(run_id) {
-            if let Some(sid) = r.session_id {
+            if self.starting.contains_key(run_id) {
+                self.abandoned_starts.insert(run_id.to_string(), r);
+            } else if let Some(sid) = r.session_id {
                 let alive = self.d.get(&sid).is_ok_and(|s| s.lock().info.lifecycle != Lifecycle::Exited);
                 if alive || r.private {
-                    let _ = self.d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
+                    let d = self.d.clone();
+                    tokio::spawn(async move {
+                        let _ = d.kill(&sid, crate::signal::StopSignal::Term, r.private).await;
+                    });
                 }
             }
         }
@@ -291,7 +296,23 @@ impl Runner {
 
     pub(super) fn on_start_done(&mut self, done: StartDone) {
         let held = self.starting.remove(&done.run_id).unwrap_or_default();
+        let abandoned = self.abandoned_starts.remove(&done.run_id);
+        let was_abandoned = abandoned.is_some();
+        if let Some(r) = abandoned {
+            self.runs.runs.insert(done.run_id.clone(), r);
+        }
         match done.result {
+            Ok((sid, _)) if was_abandoned => {
+                tracing::info!(run = %done.run_id, "runner: the run was abandoned while it started; stopping its session");
+                if let Some(r) = self.runs.runs.get_mut(&done.run_id) {
+                    r.session_id = Some(sid.clone());
+                }
+                self.cleanup_run(&done.run_id, Some(sid), false);
+                self.runs.runs.remove(&done.run_id);
+                self.outbox.remove(&done.run_id);
+                self.dirty = true;
+                self.update_active();
+            }
             Ok((sid, sandbox)) => {
                 if let Some(r) = self.runs.runs.get_mut(&done.run_id) {
                     r.session_id = Some(sid);
@@ -311,7 +332,9 @@ impl Runner {
                 self.outbox.remove(&done.run_id);
                 self.dirty = true;
                 self.update_active();
-                self.reject(&done.run_id, code, &message);
+                if !was_abandoned {
+                    self.reject(&done.run_id, code, &message);
+                }
             }
         }
     }
