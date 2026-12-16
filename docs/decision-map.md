@@ -972,3 +972,6 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/`: `isolation.rs` (`protected_program_dirs`, `BinRoots`, `protection_layers`, `refuse_protected_path`, bwrap and Seatbelt specs), `seatbelt.rs` (deny rules), `daemon/start.rs`, `daemon/load.rs`, `daemon/egress.rs` (`Helpers.protected`), `agent/driver.rs`
 - `apps/desktop/src-tauri/src/core/`: `paths.rs` (`program_dirs`, `in_session_writable_dir`), `tests.rs`
 
+## D126: The public repository carries the full history, rewritten; Hive5 stays Apache-2.0
+
+- no files: the repository history itself and the GitHub repositories `mateuszpalak/hive5` and `mateuszpalak/hive5-private`

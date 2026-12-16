@@ -983,6 +983,7 @@ follows in code and product), **links**.
   and then withdrawn the same day. The repository stays private until the owner decides again; the
   squashed-history plan and the settings checklist above apply only if that happens.
 - **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, PLQ-471, D39.
+- Superseded in part by D126 (the public repository carries the rewritten full history, not a squashed commit).
 
 <a id="d44"></a>
 ## D44 (2026-11-30) One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
@@ -3742,3 +3743,28 @@ follows in code and product), **links**.
   pnpm, mise installs).
 - **Links:** PLQ-761, PLQ-760, D5.
 
+## D126 (2026-12-16) The public repository carries the full history, rewritten; Hive5 stays Apache-2.0
+
+- **Context:** owner decision, 2026-12-16 (chat, no Linear issue: the workspace hit its issue
+  limit). The owner wants to publish the repository with its many commits rather than the single
+  squashed commit D43 planned. A scan of the history found names of inspiration sources (D93) in
+  older file versions and commit messages, the private author e-mail, a real tailnet host name and
+  realistic-looking example addresses. A switch to MIT was analysed and declined: Hive5 stays
+  Apache-2.0 (D39) for its patent licence, contribution terms and trademark clause.
+- **Decision:** supersedes D43 ("squashed history") in part.
+  1. The public repository `mateuszpalak/hive5` carries the full `main` history (1616 commits),
+     rewritten with `git filter-repo`: source names replaced by neutral words, the private author
+     e-mail mapped to the GitHub noreply address, the real tailnet host and example e-mail domains
+     and tailnet names replaced by reserved example names (`*.example`, `example-*.ts.net`). Files
+     on the `check:names` allowlist (applied migrations, `NOTICE`, the herdr-core client) were not
+     changed.
+  2. The rewritten commits are **unsigned**, a one-time exception to `AGENTS.md` §9 ("no unsigned
+     rewrites"); every new commit is signed again.
+  3. The original private repository is kept, renamed `mateuszpalak/hive5-private`; old commit
+     hashes and PR numbers refer to it. Work continues in `mateuszpalak/hive5`.
+  4. The licence stays **Apache-2.0** (D39 unchanged).
+  5. The D43 settings checklist applies before the visibility switch: secret scanning with push
+     protection, Dependabot alerts, private vulnerability reporting and branch protection on `main`.
+- **Consequences:** links to old commit hashes and old PR numbers point to `hive5-private`. The
+  Linear and GitHub Actions settings of the new repository are set up again by the owner.
+- **Links:** D39, D43, D93.
