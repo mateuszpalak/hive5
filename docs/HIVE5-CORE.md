@@ -697,8 +697,11 @@ before the spawn, so no open folder handle reaches the sandbox. Every other desc
 creates is close-on-exec (the launcher's readiness pipe included). A folder that is both readable and
 writable is bound once, writable. The session's exchange folder and the approval socket (or its
 folder) are the only binds the daemon makes by path without these checks; every config bind is
-checked, pinned and required like the other session folders, and one that is missing at the check
-is left out.
+checked, pinned and required like the other session folders, and under bind-fd pinning one that
+is missing at the check is left out. Without pinning (Seatbelt, an older bubblewrap, no sandbox) a
+missing default entry (`~/.claude`, `~/.claude.json`, `~/.codex` …) stays in the list so the CLI
+can create it, once its parent-resolved spelling is checked to lie outside the state directory; a
+dangling link is left out.
 With a dropped uid every readable and writable path and config folder must be reachable by that
 uid (search permission on each parent folder and read, or read and write, permission on the
 folder, judged by owner, primary group and mode bits), since the daemon opens them as root. A
