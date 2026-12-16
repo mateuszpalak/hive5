@@ -41,3 +41,25 @@ async fn sessions_cannot_start_in_a_folder_that_holds_the_state_dir() {
 async fn sandboxed_sessions_cannot_start_in_a_folder_that_holds_the_state_dir() {
     refuses_folders_holding_the_state_dir("auto").await;
 }
+
+#[tokio::test]
+async fn a_persisted_session_whose_cwd_holds_the_state_dir_cannot_relaunch() {
+    let mut d = TestDaemon::start_with(json!({"workspaceRoots": ["/tmp"]})).await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let sid = start_agent(&mut c, &d, json!({"prompt": "hi", "permissionMode": "full"})).await;
+    wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    drop(c);
+    d.crash();
+    let file = d.state.join("sessions").join(&sid).join("session.json");
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    saved["session"]["cwd"] = json!(d.dir.path());
+    std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
+    d.spawn().await;
+    let mut c = d.client().await;
+    let sent = c.call("session.send", json!({"sessionId": sid, "text": "again"})).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let started = d.fake_invocations().iter().filter(|e| e.get("argv").is_some()).count();
+    assert_eq!(started, 1, "the session does not relaunch in a folder holding the state dir: {sent:?}");
+    assert!(d.log().contains("isolation of a persisted session is not available any more"), "{}", d.log());
+}
