@@ -2,10 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { closestCenter, DndContext, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ArrowDown, ArrowUp, GripVertical, RotateCcw } from 'lucide-react';
-import type { DashboardSettings } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, cn, Switch, toast } from '@/ui';
-import { moveWidget, reorderWidget, resolveWidgets, type ResolvedWidget } from './logic';
+import { dashboardSettingsOf, moveWidget, reorderWidget, resolveWidgets, type ResolvedWidget } from './logic';
 import { dashboardMessages } from './messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -14,7 +13,7 @@ const key = (list: ResolvedWidget[]) => list.map((w) => `${w.id}:${w.visible ? 1
 export function DashboardCustomizePanel() {
   const { t } = dashboardMessages.useT();
   const { settings, updateSettings } = useSession();
-  const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
+  const dash = dashboardSettingsOf(settings);
   const saved = resolveWidgets(dash);
   const [list, setList] = useState(saved);
   const [announce, setAnnounce] = useState('');

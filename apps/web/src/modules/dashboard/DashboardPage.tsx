@@ -14,7 +14,7 @@ import { dashboardViewMessages } from './views.messages';
 import { useSpaLinks } from './spa-links';
 
 import { CountersWidget } from './CountersWidget';
-import { failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { dashboardSettingsOf, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
@@ -35,7 +35,7 @@ const when = (iso: string) => relativeTime(iso);
 export function DashboardPage() {
   const { t, rich } = dashboardMessages.useT();
   const { user, settings, updateSettings, project } = useSession();
-  const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
+  const dash = dashboardSettingsOf(settings);
   const projectId = project?.id ?? null;
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);

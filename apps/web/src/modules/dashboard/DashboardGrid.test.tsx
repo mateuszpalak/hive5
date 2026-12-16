@@ -62,6 +62,16 @@ describe('„Dostosuj pulpit” dialog body (PLQ-443, D61)', () => {
     return list.findIndex((w) => w.startsWith(a)) < list.findIndex((w) => w.startsWith(b));
   };
 
+  it('shows the default list when the saved dashboard setting is malformed', () => {
+    session.settings = { dashboard: { widgets: 'not a list', askAgentId: 7 } };
+    render(<DashboardCustomizePanel />);
+    expect(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));
+    const patch = session.updateSettings.mock.calls.at(-1)![0] as { dashboard: DashboardSettings };
+    expect(patch.dashboard.askAgentId).toBeUndefined();
+    expect(savedWidgets()).toContain('limits-');
+  });
+
   it('saves visibility right away, keeping the other dashboard settings', () => {
     setup();
     fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));

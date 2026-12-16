@@ -4,6 +4,7 @@ import type { ServerTranslation } from './server-messages.ts';
 export const SERVER_MESSAGES_REVIEWS_PL: ServerTranslation<typeof SERVER_MESSAGES_REVIEWS_EN> = {
   reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',
   versionAlreadyOnBranch: 'Ta wersja jest już zapisana na gałęzi',
+  couldNotReadChanges: 'Nie udało się odczytać zmian',
   agentRevisingWait: 'Agent poprawia tę wersję; poczekaj na nową wersję',
   versionAlreadyAccepted: 'Wersja v{version} jest już przyjęta',
   reviewChangedRefresh: 'Przegląd zmienił się w międzyczasie; odśwież go',

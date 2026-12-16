@@ -1,4 +1,12 @@
-import { DASHBOARD_WIDGETS, type DashboardActivityItem, type DashboardCounters, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
+import {
+  DASHBOARD_WIDGETS,
+  dashboardSettingsSchema,
+  type DashboardActivityItem,
+  type DashboardCounters,
+  type DashboardDecision,
+  type DashboardSettings,
+  type DashboardWidgetId,
+} from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { dashboardMessages } from './messages';
 
@@ -12,8 +20,13 @@ export const WIDGETS: { id: WidgetId; readonly label: string }[] = DASHBOARD_WID
   },
 }));
 
+export function dashboardSettingsOf(settings: Readonly<Record<string, unknown>>): DashboardSettings {
+  const parsed = dashboardSettingsSchema.safeParse(settings['dashboard'] ?? {});
+  return parsed.success ? parsed.data : {};
+}
+
 export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
-  const saved = (settings?.widgets ?? []) as { id: WidgetId; visible: boolean }[];
+  const saved = settings?.widgets ?? [];
   const known = new Map(WIDGETS.map((w) => [w.id, w.label]));
   const out: ResolvedWidget[] = [];
   for (const w of saved) {

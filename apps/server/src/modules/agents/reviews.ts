@@ -534,6 +534,12 @@ export class ResultReviews {
     const where = parseDeviceWorkspace(row.workspace);
     if (where && !this.#ctx.services.optional('runners')?.supportsFeature(where.deviceId, 'review_parent')) refuse(sm('deviceCoreNeedsUpdateForMerge'));
     const merged = await this.#locks.run(row.workspace, async () => {
+      const current = await this.#reviewRow(db, reviewId);
+      if (current?.status === 'merged') refuse(sm('versionAlreadyOnBranch'));
+      const fresh = await this.#latestVersion(db, reviewId);
+      if (!current || fresh?.id !== latest.id || !canMergeResult({ status: current.status, acceptedVersion: current.acceptedVersion, latestVersion: fresh.version })) {
+        refuse(sm('acceptLatestFirst'));
+      }
       const now = await this.#git.snapshot(row.workspace).catch((err: unknown) => {
         throw reviewGitHttpError(err);
       });
@@ -550,12 +556,12 @@ export class ResultReviews {
       });
       if (!commit.parent || (await this.#git.treeOf(row.workspace, commit.parent).catch(() => null)) !== reviewedTree) unreviewed();
       const outcome = await pushAccepted(this.#ctx, this.#git, row, commit, latest.runId);
+      await db`
+        UPDATE agent_result_reviews SET status = 'merged', merged_at = now(), merged_by = ${actor.id}, merge_sha = ${commit.sha}, merge_branch = ${commit.branch},
+          merge_pushed = ${outcome.pushed}, merge_url = ${outcome.url}, merge_error = ${outcome.pushError}, updated_at = now()
+        WHERE id = ${reviewId} AND status = 'accepted'`;
       return { ...commit, ...outcome };
     });
-    await db`
-      UPDATE agent_result_reviews SET status = 'merged', merged_at = now(), merged_by = ${actor.id}, merge_sha = ${merged.sha}, merge_branch = ${merged.branch},
-        merge_pushed = ${merged.pushed}, merge_url = ${merged.url}, merge_error = ${merged.pushError}, updated_at = now()
-      WHERE id = ${reviewId}`;
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.merged', target: reviewId, data: { version, commit: merged.sha, pushed: merged.pushed } });
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;

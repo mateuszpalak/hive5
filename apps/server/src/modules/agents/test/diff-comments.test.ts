@@ -225,6 +225,17 @@ describe('live worktree changes', () => {
     expect(review.latestVersion).toBe(2);
   });
 
+  it('refuses a comment on a path outside the repository before reading git', async () => {
+    const agent = await createAgent();
+    const run = await runOnTask(agent, newTask(13), write('src/pay.ts', 'export const a = 11;\nexport const b = 2;\n'));
+    for (const path of ['../outside.ts', 'src/../../outside.ts', '/etc/passwd', ':(top)src/pay.ts']) {
+      const res = await api<{ error: { code: string; message: string } }>('POST', `/api/agents/runs/${run}/comments`, owner.token, { path, side: 'new', start: 1, end: 1, body: 'x' });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('validation_failed');
+    }
+    expect((await api('POST', `/api/agents/runs/${run}/comments`, owner.token, { path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(201);
+  });
+
   it('has nothing to show for a run outside a git worktree and refuses comments there', async () => {
     const agent = await createAgent();
     const handle = await t.services.agents.runAgent(agent.id, { prompt: 'hi', actingUserId: owner.user.id, context: {} });

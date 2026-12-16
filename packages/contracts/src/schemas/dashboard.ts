@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import type { UsageTotals } from '../agents-v3.ts';
-import type { ConversationResponse, DashboardActivityItem, DashboardCounters, DashboardData, DashboardDecision, DashboardUsageResponse, RemindersWidgetResponse } from '../dashboard.ts';
+import {
+  DASHBOARD_WIDGETS,
+  type ConversationResponse,
+  type DashboardActivityItem,
+  type DashboardCounters,
+  type DashboardData,
+  type DashboardDecision,
+  type DashboardSettings,
+  type DashboardUsageResponse,
+  type DashboardWidgetId,
+  type RemindersWidgetResponse,
+} from '../dashboard.ts';
 import { INBOX_FILTERS, INBOX_ITEM_KINDS, type InboxCountResponse, type InboxItem, type InboxReplyTarget, type InboxResponse } from '../inbox.ts';
 import type { Id } from '../primitives.ts';
 import type { ProviderLimits } from '../providers.ts';
@@ -216,3 +227,17 @@ export const dashboardUsageResponseSchema = conforms<DashboardUsageResponse>()(
 export const openedDmResponseSchema = conforms<{ channel: { id: Id } }>()(z.looseObject({ channel: z.looseObject({ id: idSchema }) }));
 export const openedConversationResponseSchema = conforms<{ conversation: { id: Id } }>()(z.looseObject({ conversation: z.looseObject({ id: idSchema }) }));
 export const sentMessageResponseSchema = conforms<{ message: { id: Id } }>()(z.looseObject({ message: z.looseObject({ id: idSchema }) }));
+
+const isDashboardWidget = (w: { id: string; visible: boolean }): w is { id: DashboardWidgetId; visible: boolean } => DASHBOARD_WIDGETS.some((d) => d.id === w.id);
+
+export const dashboardSettingsSchema = conforms<DashboardSettings>()(
+  z.object({
+    widgets: z
+      .array(z.object({ id: z.string().max(64), visible: z.boolean() }))
+      .max(100)
+      .transform((list) => list.filter(isDashboardWidget))
+      .optional(),
+    recapSeenAt: z.record(idSchema, isoDateSchema).optional(),
+    askAgentId: z.record(idSchema, idSchema).optional(),
+  }),
+);

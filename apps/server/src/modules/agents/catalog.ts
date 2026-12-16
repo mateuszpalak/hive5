@@ -3,17 +3,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 import { z } from 'zod';
-import type { Id, MarketplaceKind } from '@hive/contracts';
+import type { Id, MarketplaceKind, PickerOption } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-
-export interface PickerOption {
-  slug: string;
-  name: string;
-  description: string;
-  icon: string | null;
-  installed: boolean;
-  version: string | null;
-}
 
 const pickerManifestSchema = z.object({
   name: z.string().optional().catch(undefined),
