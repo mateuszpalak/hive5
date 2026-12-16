@@ -29,7 +29,21 @@ fn github_slug(url: &str) -> Option<String> {
 }
 
 fn origin_url(path: &str) -> Option<String> {
-    crate::review_git::configured_origin(std::path::Path::new(path), "url")
+    let config = std::fs::read_to_string(std::path::Path::new(path).join(".git").join("config")).ok()?;
+    let mut in_origin = false;
+    for line in config.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_origin = line.replace(' ', "") == "[remote\"origin\"]";
+        } else if in_origin {
+            if let Some((key, value)) = line.split_once('=') {
+                if key.trim() == "url" {
+                    return Some(value.trim().to_string());
+                }
+            }
+        }
+    }
+    None
 }
 
 fn mapped_path(

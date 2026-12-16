@@ -241,9 +241,12 @@ export class ReviewGit {
     return { sha, branch };
   }
 
-  async push(cwd: string, branch: string, env: Record<string, string> = {}): Promise<void> {
+  async push(cwd: string, branch: string, env: Record<string, string> = {}, target: { sha: string; githubRepo: string | null } | null = null): Promise<void> {
     const dev = this.#onDevice(cwd);
-    if (dev) return void (await dev.ask({ op: 'push', branch }));
+    if (dev) {
+      if (!target?.githubRepo) throw new ReviewGitError('git-failed', 'This repository is not linked to GitHub: push the branch yourself.');
+      return void (await dev.ask({ op: 'push', branch, sha: target.sha, githubRepo: target.githubRepo }));
+    }
     await this.#git(['push', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], cwd, env);
   }
 

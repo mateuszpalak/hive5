@@ -1826,7 +1826,7 @@
     },
     {
       "name": "review.git",
-      "summary": "A git operation of a result review (§10.8, PLQ-572) in a repository inside the workspace roots: `snapshot` (the worktree as a tree, nothing written but objects), `commit` (a commit of `tree` on `parent` pinned by a hidden ref), `updateRef` / `deleteRef` (only refs/hive/runs|results|decisions/…), `branch`, `tree`, `hasCommit`, `files` (at most 300), `patches` (a prefix of `paths` fitting 640 KiB of serialized patch text, a file over 256 KiB has `patch: null`), `commitToBranch` (the accepted version becomes the next commit of the checked-out branch), `push` (only the checked-out branch, to origin), `origin`. No hooks, fsmonitor, external diff, textconv, signing or repository-defined clean filters run.",
+      "summary": "A git operation of a result review (§10.8, PLQ-572) in a repository inside the workspace roots: `snapshot` (the worktree as a tree, nothing written but objects), `commit` (a commit of `tree` on `parent` pinned by a hidden ref), `updateRef` / `deleteRef` (only refs/hive/runs|results|decisions/…), `branch`, `tree`, `hasCommit`, `files` (at most 300), `patches` (a prefix of `paths` fitting 640 KiB of serialized patch text, a file over 256 KiB has `patch: null`), `commitToBranch` (the accepted version becomes the next commit of the checked-out branch), `push` (the accepted commit `sha` of the checked-out branch to `https://github.com/<githubRepo>.git`; the target comes from the request, never from the repository's config), `origin`. No hooks, fsmonitor, external diff, textconv, signing or repository-defined filters run.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -1938,6 +1938,13 @@
         },
         {
           "name": "branch",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "githubRepo",
           "schema": {
             "type": "string"
           },

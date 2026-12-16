@@ -24,6 +24,7 @@ import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm } from '.
 import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
+import { pushAccepted } from './review-push.ts';
 import type { AgentRunDetails } from './types.ts';
 import type { WorkspaceInfo } from './workspace.ts';
 
@@ -97,7 +98,6 @@ const REVIEW_COLS = `r.id, r.org_id, r.agent_id, a.name AS agent_name, r.task_id
   r.accepted_by, r.accepted_at, r.revision_run_id, r.merged_at, r.merged_by, r.merge_sha, r.merge_branch, r.merge_pushed, r.merge_url, r.merge_error, r.created_at, r.updated_at`;
 const VERSION_COLS = `id, review_id, version, run_id, commit_sha, tree_sha, files, additions, deletions, feedback, feedback_by, status, decided_by, decided_at, created_at`;
 const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
-const MAX_PUSH_ERROR = 300;
 
 export function reviewContextOf(context: AgentRunContext | null | undefined): RunReviewContext | null {
   const value: unknown = context?.['review'];
@@ -124,10 +124,7 @@ export function feedbackSummary(feedback: string, comments: readonly Pick<DiffCo
   return [feedback.trim(), where].filter(Boolean).join('\n\n');
 }
 
-export function pullRequestUrl(origin: string | null, branch: string): string | null {
-  const m = origin ? /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(origin) : null;
-  return m ? `https://github.com/${m[1]}/pull/new/${branch.split('/').map(encodeURIComponent).join('/')}` : null;
-}
+export { pullRequestUrl } from './review-push.ts';
 
 const refuse = (message: Localizable): never => {
   throw conflict(message);
@@ -531,24 +528,8 @@ export class ResultReviews {
       if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
       const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message });
-      const origin = await this.#git.originUrl(row.workspace);
-      let pushed = false;
-      let pushError: string | null = null;
-      if (origin) {
-        const github = row.projectId
-          ? await this.#ctx.services
-              .optional('github')
-              ?.access(orgId, row.projectId)
-              .catch(() => null)
-          : null;
-        try {
-          await this.#git.push(row.workspace, commit.branch, github?.token ? { HIVE_GIT_TOKEN: github.token } : {});
-          pushed = true;
-        } catch (err) {
-          pushError = `Could not push the branch: ${(err instanceof Error ? err.message : String(err)).replace(/https:\/\/[^@\s]+@/g, 'https://').slice(0, MAX_PUSH_ERROR)}`;
-        }
-      }
-      return { ...commit, pushed, pushError, url: pushed ? pullRequestUrl(origin, commit.branch) : null };
+      const outcome = await pushAccepted(this.#ctx, this.#git, row, commit, latest.runId);
+      return { ...commit, ...outcome };
     });
     await db`
       UPDATE agent_result_reviews SET status = 'merged', merged_at = now(), merged_by = ${actor.id}, merge_sha = ${merged.sha}, merge_branch = ${merged.branch},

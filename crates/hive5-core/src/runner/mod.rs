@@ -34,7 +34,6 @@ pub struct RunnerConfig {
     pub name: Option<String>,
     pub projects: BTreeMap<String, String>,
     pub repos: BTreeMap<String, String>,
-    pub remotes: BTreeMap<String, String>,
     pub max_concurrent_runs: Option<u32>,
     pub clone_root: Option<String>,
     pub enabled: bool,
@@ -272,26 +271,7 @@ impl std::fmt::Debug for ConfigureParams {
     }
 }
 
-impl RunnerConfig {
-    pub fn record_remote(&mut self, path: &str) {
-        match crate::review_git::push_url_of(std::path::Path::new(path)) {
-            Some(url) => self.remotes.insert(path.to_string(), url),
-            None => self.remotes.remove(path),
-        };
-    }
-
-    pub fn known_remote(&self, repo: &std::path::Path) -> Option<&str> {
-        self.remotes.get(repo.to_string_lossy().as_ref()).map(String::as_str)
-    }
-
-    fn forget_unmapped_remotes(&mut self) {
-        let mapped: std::collections::BTreeSet<&String> = self.projects.values().chain(self.repos.values()).collect();
-        self.remotes.retain(|path, _| mapped.contains(path));
-    }
-}
-
-fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<Vec<String>> {
-    let mut set = Vec::new();
+fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<()> {
     for (id, path) in patch {
         if id.trim().is_empty() || id.len() > 100 {
             return Err(RpcError::invalid_params(format!("Invalid {what} id")));
@@ -302,16 +282,15 @@ fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Optio
                 if !pb.is_absolute() || !pb.is_dir() {
                     return Err(RpcError::invalid_params(format!("The {what} path does not exist: {path}")));
                 }
-                let canon = std::fs::canonicalize(&pb).unwrap_or(pb).to_string_lossy().into_owned();
-                set.push(canon.clone());
-                map.insert(id, canon);
+                let canon = std::fs::canonicalize(&pb).unwrap_or(pb);
+                map.insert(id, canon.to_string_lossy().into_owned());
             }
             None => {
                 map.remove(&id);
             }
         }
     }
-    Ok(set)
+    Ok(())
 }
 
 pub fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
@@ -321,12 +300,8 @@ pub fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInf
     }
     let mut cfg = RunnerConfig::load(&d.paths);
     cfg.server = Some(p.server.trim().trim_end_matches('/').to_string());
-    let mut set = merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "project")?;
-    set.extend(merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repository")?);
-    for path in &set {
-        cfg.record_remote(path);
-    }
-    cfg.forget_unmapped_remotes();
+    merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "project")?;
+    merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repository")?;
     if let Some(n) = p.max_concurrent_runs {
         cfg.max_concurrent_runs = Some(clamp_max_runs(u64::from(n)));
     }
