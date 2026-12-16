@@ -26,6 +26,7 @@ export {
 export { toolErrorText } from './core/tool-errors.ts';
 export { connectionTestFailed } from './core/connection-test.ts';
 export { appFetch } from './core/app-fetch.ts';
+export { gitEnv, HARDENED_GIT_ARGS } from './core/git-env.ts';
 export type { ProjectDeleteHandler } from './core/project-deletion.ts';
 export { sm, renderServerMessage, renderLocalizable, serverLocaleOf } from '@hive/contracts';
 export type { ServerMessage, ServerLocale, Localizable } from '@hive/contracts';
