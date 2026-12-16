@@ -1,5 +1,6 @@
 export const DOWNLOAD_PREFIX = '/download/';
 export const GITHUB_RELEASES = 'https://github.com/mateuszpalak/hive5/releases/download';
+export const APP_MANIFEST = 'https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json';
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
 const MIN_SEGMENTS = 2;
@@ -7,6 +8,15 @@ const MAX_SEGMENTS = 4;
 const LATEST = 'LATEST';
 const LATEST_MAX_AGE_SECONDS = 60;
 const REDIRECT_MAX_AGE_SECONDS = 86400;
+const APP_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/;
+const APP_FILES: Record<string, (version: string) => string> = {
+  macos: (v) => `Hive5_${v}_aarch64.dmg`,
+  'macos-intel': (v) => `Hive5_${v}_x64.dmg`,
+  windows: (v) => `Hive5_${v}_x64-setup.exe`,
+  'linux-deb': (v) => `Hive5_${v}_amd64.deb`,
+  'linux-rpm': (v) => `Hive5-${v}-1.x86_64.rpm`,
+  'linux-appimage': (v) => `Hive5_${v}_amd64.AppImage`,
+};
 const ARCH_PACKAGE = /^(hive5-[0-9][0-9A-Za-z._+]*-[0-9]+-x86_64)\.pkg\.tar\.zst(\.sha256)?$/;
 
 export type Fetcher = (input: string, init?: RequestInit & { cf?: Record<string, unknown> }) => Promise<Response>;
@@ -63,11 +73,33 @@ async function serveLatest(url: string, head: boolean, fetcher: Fetcher): Promis
   return plain(200, line, head, { 'cache-control': `public, max-age=${LATEST_MAX_AGE_SECONDS}` });
 }
 
+export function appFile(key: string): ((version: string) => string) | null {
+  const [dir, name, ...rest] = key.split('/');
+  if (dir !== 'app' || name === undefined || rest.length > 0 || !Object.hasOwn(APP_FILES, name)) return null;
+  return APP_FILES[name] ?? null;
+}
+
+async function serveApp(file: (version: string) => string, head: boolean, fetcher: Fetcher): Promise<Response> {
+  const upstream = await fetcher(APP_MANIFEST, { redirect: 'follow', cf: { cacheTtl: LATEST_MAX_AGE_SECONDS, cacheEverything: true } });
+  if (upstream.status === 404) return plain(404, 'Not Found', head);
+  if (!upstream.ok) return plain(502, 'Bad Gateway', head);
+  const manifest: unknown = await upstream.json().catch(() => null);
+  const version = typeof manifest === 'object' && manifest !== null && 'version' in manifest ? manifest.version : null;
+  const plainVersion = typeof version === 'string' ? version.replace(/^v/, '') : '';
+  if (!APP_VERSION.test(plainVersion)) return plain(502, 'Bad Gateway', head);
+  return new Response(null, {
+    status: 302,
+    headers: { location: assetUrl({ tag: `v${plainVersion}`, name: file(plainVersion) }), 'cache-control': `public, max-age=${LATEST_MAX_AGE_SECONDS}` },
+  });
+}
+
 export async function serveDownload(request: Request, fetcher: Fetcher): Promise<Response> {
   const head = request.method === 'HEAD';
   if (request.method !== 'GET' && !head) return plain(405, 'Method Not Allowed', false, { allow: 'GET, HEAD' });
 
   const key = downloadKey(new URL(request.url).pathname);
+  const app = key === null ? null : appFile(key);
+  if (app !== null) return serveApp(app, head, fetcher);
   const asset = key === null ? null : releaseAsset(key);
   if (asset === null) return plain(404, 'Not Found', head);
 

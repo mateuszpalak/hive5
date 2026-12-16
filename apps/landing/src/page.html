@@ -206,10 +206,28 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .pun { display: inline-flex; align-items: center; gap: .5rem; height: 2rem; padding: 0 .75rem 0 .3rem; border-radius: 999px; border: 1px solid var(--border-strong); background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 .8125rem/1 var(--font-sans); color: var(--fg); }
 .pun span:first-child { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--selected); font-size: .85rem; }
 
-/* downloads: one quiet panel (macOS / Windows soon, the Linux one-liner, the note) */
+/* downloads: the version for this computer first, the others under "Other versions" (all open without JavaScript) */
 .get { display: grid; gap: .75rem; justify-items: start; }
-.dl { display: flex; flex-wrap: wrap; gap: .5rem; }
-.dl-btn { display: inline-flex; align-items: center; gap: .6rem; min-height: var(--control-field); padding: .4rem .9rem .4rem .7rem; border-radius: var(--r-xl); border: 1px solid var(--border); background: var(--surface-2); color: var(--fg); font: inherit; text-align: left; cursor: not-allowed; }
+.dl { display: grid; gap: .6rem; width: 100%; }
+.dl [hidden] { display: none !important; }
+.dl-pick { display: grid; }
+.dl-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .5rem; }
+.dl-list .dl-linux { grid-column: 1 / -1; }
+.dl-more > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: .45rem; min-height: var(--control-md); width: fit-content; font: 500 .8125rem/1 var(--font-sans); color: var(--muted); border-radius: var(--r-md); }
+.dl-more > summary::-webkit-details-marker { display: none; }
+.dl-more > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--motion-slow) var(--ease-sharp); }
+.dl-more[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.dl-more > summary:hover { color: var(--fg); }
+.dl-more[open] > summary { margin-bottom: .5rem; }
+.dl-pick[hidden] + .dl-more > summary { display: none; }
+.dl-btn { display: flex; align-items: center; gap: .6rem; min-height: var(--control-field); padding: .4rem .9rem .4rem .7rem; border-radius: var(--r-xl); border: 1px solid var(--border); background: var(--surface-2); color: var(--fg); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: border-color var(--motion-normal) var(--ease-sharp), background-color var(--motion-normal) var(--ease-sharp); }
+.dl-btn:hover { border-color: var(--border-strong); }
+.dl-btn.btn-honey { border-color: transparent; justify-content: center; background-color: var(--accent-felt); background-image: var(--felt-nap); background-size: 140px 140px; color: var(--accent-fg); }
+.dl-btn.btn-honey:hover { background-color: var(--accent-felt-hover); }
+.dl-btn.btn-honey small { color: inherit; opacity: .8; }
+.dl-alt { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding-left: .1rem; font: 400 .75rem/1.4 var(--font-sans); color: var(--muted); }
+.dl-alt a { color: var(--fg); text-underline-offset: 2px; }
+.dl-note { font: 400 .75rem/1.45 var(--font-sans); color: var(--muted); text-align: left; }
 .dl-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .dl-btn span { display: grid; gap: .15rem; }
 .dl-btn b { font: 600 .875rem/1.1 var(--font-sans); }
@@ -230,13 +248,11 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .trust span::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--accent); flex: none; }
 /* the hero's panel: the app's floating surface, so the text never depends on the art behind it */
 .hero .get { justify-items: stretch; width: min(100%, 34rem); padding: .75rem; border-radius: var(--r-4xl); border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 24px 48px -24px rgb(0 0 0 / .7); }
-.hero .dl { display: grid; grid-template-columns: 1fr 1fr; }
-.hero .dl-linux { grid-column: 1 / -1; }
 .hero .form-note { text-align: center; }
 .hero .trust { justify-content: center; }
 .hero .trust span { height: 1.75rem; padding: 0 .7rem; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: var(--fg); }
 @media (max-width: 640px) { .hero { min-height: 880px; } .hero .form-note { display: none; } }
-@media (max-width: 380px) { .hero .dl { grid-template-columns: 1fr; } }
+@media (max-width: 380px) { .dl-list { grid-template-columns: 1fr; } }
 
 /* the app window: the app's own planes (darker chrome, flat content), a floating layer so it keeps a shadow */
 .showcase { position: relative; z-index: 3; margin-top: clamp(-7rem, -9vw, -3rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
@@ -435,15 +451,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <h1 data-i18n="hero.title">People and AI agents in&nbsp;one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
         <p class="lead" data-i18n="hero.lead">Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one app for macOS, Windows and Linux.</p>
         <div class="get">
-          <div class="dl" role="group" aria-label="Download the app" data-i18n-aria="aria.dl">
-            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><b>macOS</b><small data-i18n="get.soon">Coming soon</small></span></button>
-            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4.3 10.2 3.2v7.9H2zm9.2-1.2L22 1.6v9.5H11.2zM2 12.1h8.2V20L2 18.9zm9.2 0H22v9.5l-10.8-1.5z"/></svg><span><b>Windows</b><small data-i18n="get.soon">Coming soon</small></span></button>
-            <div class="dl-linux">
-              <div class="dl-linux-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c-2.6 0-4.3 2.1-4.3 5 0 1.3.2 2.2-.6 3.6-1 1.7-2.9 4.2-2.9 7 0 1 .3 1.8.8 2.4-.6.4-1.6.7-1.6 1.5 0 1 1.6 1.2 3.4 1.5 1.3.2 2.2.5 2.9.5.8 0 1.4-.4 1.8-.9h1c.4.5 1 .9 1.8.9.7 0 1.6-.3 2.9-.5 1.8-.3 3.4-.5 3.4-1.5 0-.8-1-1.1-1.6-1.5.5-.6.8-1.4.8-2.4 0-2.8-1.9-5.3-2.9-7-.8-1.4-.6-2.3-.6-3.6 0-2.9-1.7-5-4.3-5zm-1.6 4.2c.5 0 .8.6.8 1.3 0 .3-.1.6-.2.8l-.6-.2c.1-.2.1-.4.1-.6 0-.4-.1-.6-.2-.6s-.3.3-.3.7v.2l-.5-.2v-.2c0-.7.4-1.2.9-1.2zm3.2 0c.6 0 1 .6 1 1.3l-.1.5-.6-.3V7c0-.4-.2-.7-.4-.7s-.4.3-.4.7v.1l-.5-.2c0-.7.4-1.2 1-1.2zM12 8.4c.8 0 2.2.6 2.2 1 0 .3-1.2 1.2-2.2 1.2s-2.2-.9-2.2-1.2c0-.4 1.4-1 2.2-1zm-2.9 3.1c.8.6 1.8 1 2.9 1s2.1-.4 2.9-1c.9 1.5 1.6 3.3 1.6 5 0 2.2-1.9 3.1-4.5 3.1s-4.5-.9-4.5-3.1c0-1.7.7-3.5 1.6-5z"/></svg><span><b>Linux</b><small data-i18n="get.linux">Arch / Omarchy: in the terminal</small></span></div>
-              <div class="dl-cmd"><code>curl -fsSL https://hive5.run/install.sh | sh</code><button class="dl-copy" type="button" data-copy="curl -fsSL https://hive5.run/install.sh | sh" data-i18n="get.copy">Copy</button></div>
-            </div>
-          </div>
-          <p class="form-note" data-i18n="get.note">Linux (Arch) is ready; macOS and Windows apps are on the way.</p>
+          {{downloads}}
+          <p class="form-note" data-i18n="get.note">macOS, Windows and Linux. Free and open source.</p>
         </div>
         <div class="trust">
           <span data-i18n="trust.1">Your server or your laptop</span>
@@ -676,9 +685,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <div class="faq">
         <details><summary data-i18n="q1">Do I need my own API key?</summary><p data-i18n="a1">No. You sign in with your AI provider account and use your own subscription. Today we support Claude (sign in the way you do in Claude Code). More providers are on the way, with OpenAI Codex next. Each provider is a separate marketplace plugin that updates independently of the app. Hive5 shows your limits in settings.</p></details>
         <details><summary data-i18n="q2">Where is my data?</summary><p data-i18n="a2">On your server. You install Hive5 yourself (Docker and Postgres) and the desktop app connects only to it. Code an agent writes locally stays on your device.</p></details>
-        <details><summary data-i18n="q3">Which systems does it run on?</summary><p data-i18n="a3">The desktop app installs on Arch Linux and Omarchy today with one terminal command; macOS, Windows and other Linux distributions are coming, and a mobile app comes later. The server runs anywhere Docker does.</p></details>
+        <details><summary data-i18n="q3">Which systems does it run on?</summary><p data-i18n="a3">The desktop app runs on macOS (Apple Silicon and Intel), Windows 10 and 11, and Linux: one terminal command on Arch Linux and Omarchy, a .deb, .rpm or AppImage elsewhere. A mobile app comes later. The server runs anywhere Docker does.</p></details>
         <details><summary data-i18n="q4">Can I build my own agents?</summary><p data-i18n="a4">Yes. Give agents a role and traits, attach skills, apps and coding guidelines. Publish your own skills, workflows and automations in your organization’s marketplace.</p></details>
-        <details><summary data-i18n="q5">When can I start?</summary><p data-i18n="a5">Hive5 is going open source. You can self-host the server from the GitHub repository (Docker and Postgres), and desktop apps will be available to download here soon.</p></details>
+        <details><summary data-i18n="q5">When can I start?</summary><p data-i18n="a5">Now. Download the desktop app from this page and run the server yourself from the GitHub repository (Docker and Postgres). Hive5 is open source.</p></details>
       </div>
     </div>
   </section>
@@ -690,14 +699,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <p class="eyebrow" data-i18n="end.eyebrow">Open source</p>
         <h2 data-i18n="end.title">Let the agents join your team.</h2>
         <div class="get">
-          <div class="dl" role="group" aria-label="Download the app" data-i18n-aria="aria.dl">
-            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><b>macOS</b><small data-i18n="get.soon">Coming soon</small></span></button>
-            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4.3 10.2 3.2v7.9H2zm9.2-1.2L22 1.6v9.5H11.2zM2 12.1h8.2V20L2 18.9zm9.2 0H22v9.5l-10.8-1.5z"/></svg><span><b>Windows</b><small data-i18n="get.soon">Coming soon</small></span></button>
-            <div class="dl-linux">
-              <div class="dl-linux-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c-2.6 0-4.3 2.1-4.3 5 0 1.3.2 2.2-.6 3.6-1 1.7-2.9 4.2-2.9 7 0 1 .3 1.8.8 2.4-.6.4-1.6.7-1.6 1.5 0 1 1.6 1.2 3.4 1.5 1.3.2 2.2.5 2.9.5.8 0 1.4-.4 1.8-.9h1c.4.5 1 .9 1.8.9.7 0 1.6-.3 2.9-.5 1.8-.3 3.4-.5 3.4-1.5 0-.8-1-1.1-1.6-1.5.5-.6.8-1.4.8-2.4 0-2.8-1.9-5.3-2.9-7-.8-1.4-.6-2.3-.6-3.6 0-2.9-1.7-5-4.3-5zm-1.6 4.2c.5 0 .8.6.8 1.3 0 .3-.1.6-.2.8l-.6-.2c.1-.2.1-.4.1-.6 0-.4-.1-.6-.2-.6s-.3.3-.3.7v.2l-.5-.2v-.2c0-.7.4-1.2.9-1.2zm3.2 0c.6 0 1 .6 1 1.3l-.1.5-.6-.3V7c0-.4-.2-.7-.4-.7s-.4.3-.4.7v.1l-.5-.2c0-.7.4-1.2 1-1.2zM12 8.4c.8 0 2.2.6 2.2 1 0 .3-1.2 1.2-2.2 1.2s-2.2-.9-2.2-1.2c0-.4 1.4-1 2.2-1zm-2.9 3.1c.8.6 1.8 1 2.9 1s2.1-.4 2.9-1c.9 1.5 1.6 3.3 1.6 5 0 2.2-1.9 3.1-4.5 3.1s-4.5-.9-4.5-3.1c0-1.7.7-3.5 1.6-5z"/></svg><span><b>Linux</b><small data-i18n="get.linux">Arch / Omarchy: in the terminal</small></span></div>
-              <div class="dl-cmd"><code>curl -fsSL https://hive5.run/install.sh | sh</code><button class="dl-copy" type="button" data-copy="curl -fsSL https://hive5.run/install.sh | sh" data-i18n="get.copy">Copy</button></div>
-            </div>
-          </div>
+          {{downloads}}
           <a class="btn btn-gh" href="https://github.com/mateuszpalak/hive5" rel="noopener">{{icon:github}}<span data-i18n="get.gh">Open source · self-host from GitHub</span></a>
         </div>
       </div>
@@ -725,25 +727,60 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   var lang = document.documentElement.lang === 'pl' ? 'pl' : 'en';
   var COPIED = { en: 'Copied', pl: 'Skopiowano' };
   // Linux one-liner: copy to the clipboard (falls back to selecting the command for Ctrl+C)
-  document.querySelectorAll('[data-copy]').forEach(function (b) {
-    var timer;
-    var label = b.textContent;
-    b.addEventListener('click', function () {
-      var text = b.getAttribute('data-copy');
-      var done = function () {
-        b.textContent = COPIED[lang];
-        clearTimeout(timer);
-        timer = setTimeout(function () { b.textContent = label; }, 2000);
-      };
-      var select = function () {
-        var code = b.parentNode.querySelector('code');
-        var r = document.createRange(); r.selectNodeContents(code);
-        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, select);
-      else select();
-    });
+  var timers = new WeakMap();
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-copy]');
+    if (!b) return;
+    var text = b.getAttribute('data-copy');
+    if (!b.hasAttribute('data-label')) b.setAttribute('data-label', b.textContent);
+    var done = function () {
+      b.textContent = COPIED[lang];
+      clearTimeout(timers.get(b));
+      timers.set(b, setTimeout(function () { b.textContent = b.getAttribute('data-label'); }, 2000));
+    };
+    var select = function () {
+      var code = b.parentNode.querySelector('code');
+      var r = document.createRange(); r.selectNodeContents(code);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, select);
+    else select();
   });
+
+  var ua = navigator.userAgent;
+  var uad = navigator.userAgentData;
+  var platform = (uad && uad.platform) || '';
+  var touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  var mobile = (uad && uad.mobile) || touchMac || /Android|iPhone|iPad|iPod/.test(ua);
+  var os = mobile ? 'mobile'
+    : /mac/i.test(platform) || /Macintosh/.test(ua) ? 'mac'
+    : /win/i.test(platform) || /Windows/.test(ua) ? 'windows'
+    : /linux|cros/i.test(platform) || /Linux|CrOS/.test(ua) ? 'linux'
+    : '';
+  var pick = function (key) {
+    document.querySelectorAll('[data-dl]').forEach(function (dl) {
+      var item = dl.querySelector('.dl-list [data-os="' + key + '"]');
+      var box = dl.querySelector('[data-dl-pick]');
+      var more = dl.querySelector('[data-dl-more]');
+      dl.querySelectorAll('[data-dl-note]').forEach(function (n) { n.hidden = n.getAttribute('data-dl-note') !== key; });
+      if (key === 'mobile' || !item) return;
+      var main = item.cloneNode(true);
+      if (main.classList.contains('dl-btn')) {
+        main.classList.add('btn-honey');
+        var title = main.querySelector('b');
+        title.textContent = dl.querySelector('[data-dl-for]').textContent + ' ' + title.textContent;
+      }
+      box.querySelectorAll('[data-os]').forEach(function (old) { old.remove(); });
+      box.appendChild(main);
+      box.hidden = false;
+      dl.querySelectorAll('.dl-list [data-os]').forEach(function (el) { el.hidden = el === item; });
+      more.open = false;
+    });
+  };
+  if (os) pick(os);
+  if (os === 'mac' && uad && uad.getHighEntropyValues) {
+    uad.getHighEntropyValues(['architecture']).then(function (v) { if (v.architecture === 'x86') pick('mac-intel'); }, function () {});
+  }
 
 })();
 </script>

@@ -1,6 +1,6 @@
 # Hive5: landing page
 
-A static product page (PL/EN) with download buttons (Linux: the one-line installer; macOS and Windows "coming soon") and a link to the repository, hosted as a Cloudflare Worker with static files (https://hive5.run, www.hive5.run).
+A static product page (PL/EN) with download buttons (the version for the visitor's system first, the others under "Other versions"; Linux: the one-line installer) and a link to the repository, hosted as a Cloudflare Worker with static files (https://hive5.run, www.hive5.run).
 
 - `src/page.html`: content and styles, written in English; elements to translate carry `data-i18n="<key>"` (inner HTML) or `data-i18n-aria="<key>"` (aria-label).
 - `src/i18n/pl.ts`: the Polish translation, one entry per key; a missing key fails the build.
@@ -9,6 +9,7 @@ A static product page (PL/EN) with download buttons (Linux: the one-line install
 - SEO (PLQ-509): per language `<title>`, meta description, `canonical` and `hreflang` alternates (the `SEO` table and `page()` in `build.ts`), JSON-LD (`Organization`, `WebSite`, `SoftwareApplication`), `public/robots.txt`, `public/sitemap.xml` (add a new page there with its alternates), `public/site.webmanifest`; `favicon.ico`, `apple-touch-icon.png` and `icon-{192,512}.png` are copied from the desktop app icons (`apps/desktop/src-tauri/icons`) at build time.
 - `src/worker.ts` + `src/range.ts`: a tiny Worker that runs only for `/video/*` and `/download/*` (`run_worker_first`). For `/video/*` it answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
 - `src/downloads.ts`: `/download/<key>` redirects to a GitHub Releases asset of `mateuszpalak/hive5` (D126), see "Downloads" below.
+- `src/downloads.html`: the download block, used twice in `src/page.html` (`{{downloads}}`). Without JavaScript every version is listed. The script at the end of `page.html` detects the system (`navigator.userAgentData`, else the user agent) and puts its version first as the honey button, the rest under "Other versions"; phones and tablets get the list and a "desktop app" note. A Mac counts as Apple Silicon unless Chromium reports `architecture: x86` (`getHighEntropyValues`): Safari reports "Intel" on every Mac, so the Intel build is one click away under "Other versions". The Windows installer is not code-signed yet, so the Windows note explains the SmartScreen prompt.
 - `public/install.sh`: the desktop installer, served at `https://hive5.run/install.sh` as `text/plain` (`public/_headers`).
 - `public/runner.sh`: the headless runner installer for Linux servers (PLQ-506, `docs/RUNNER-VPS.md`), served at `https://hive5.run/runner.sh`; it downloads `core/…` from `/download/` (below).
 - `public/server.sh`: the server installer for a Linux VPS with Docker (PLQ-525, `docs/SELF-HOSTING.md`), served at `https://hive5.run/server.sh`; it downloads `compose.yml` (below) from the same origin, writes `.env` and starts the stack. `src/installers.test.ts` checks the contract it shares with `compose.yml`.
@@ -54,7 +55,21 @@ node apps/landing/og/render.mjs
 
 ## Downloads
 
-One-command install of the desktop app (PLQ-501; Arch Linux and Omarchy for now):
+Desktop app installers, always of the release GitHub marks Latest: the Worker reads its version from
+`releases/latest/download/latest.json` (edge-cached 60 s) and answers `302` to the file of the tag
+`v<version>`, so the page needs no change for a new release. A missing manifest is `404`, an
+unreadable one or a version that is not plain semver `502`.
+
+| key | asset of `v<version>` |
+|---|---|
+| `app/macos` | `Hive5_<version>_aarch64.dmg` |
+| `app/macos-intel` | `Hive5_<version>_x64.dmg` |
+| `app/windows` | `Hive5_<version>_x64-setup.exe` |
+| `app/linux-deb` | `Hive5_<version>_amd64.deb` |
+| `app/linux-rpm` | `Hive5-<version>-1.x86_64.rpm` |
+| `app/linux-appimage` | `Hive5_<version>_amd64.AppImage` |
+
+One-command install of the desktop app (PLQ-501; Arch Linux and Omarchy):
 
 ```bash
 curl -fsSL https://hive5.run/install.sh | sh
