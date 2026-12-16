@@ -68,9 +68,21 @@ fn attachment_bytes(a: &AttachmentInput, allowed: &dyn Fn(&Path) -> bool) -> Rpc
     Ok(bytes)
 }
 
+#[cfg(unix)]
+pub type DirHandle = std::os::fd::OwnedFd;
+#[cfg(not(unix))]
+pub type DirHandle = ();
+
 pub struct AttachmentDir {
     pub path: PathBuf,
     pub group: Option<u32>,
+    pub handle: Option<std::sync::Arc<DirHandle>>,
+}
+
+impl AttachmentDir {
+    pub fn at(path: PathBuf) -> Self {
+        Self { path, group: None, handle: None }
+    }
 }
 
 const MAX_NAME_TRIES: u32 = 1000;
@@ -99,7 +111,12 @@ fn save_attachment(dir: &AttachmentDir, name: &str, bytes: &[u8]) -> RpcResult<P
     for n in 1..=MAX_NAME_TRIES {
         let candidate = if n == 1 { name.to_string() } else { format!("{n}-{name}") };
         let target = dir.path.join(&candidate);
-        match create_private_file(&target, bytes, dir.group) {
+        let created = match &dir.handle {
+            #[cfg(unix)]
+            Some(handle) => crate::isolation::create_file_at(handle, &candidate, bytes, 0o640, dir.group),
+            _ => create_private_file(&target, bytes, dir.group),
+        };
+        match created {
             Ok(()) => return Ok(target),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(failed(e)),
@@ -191,7 +208,7 @@ mod tests {
                 data_base64: Some(base64::engine::general_purpose::STANDARD.encode("hello")),
             },
         ];
-        let dir = AttachmentDir { path: ws.path().to_path_buf(), group: None };
+        let dir = AttachmentDir::at(ws.path().to_path_buf());
         let blocks = user_content("Look", &atts, Some(&dir), false, &|_| false).unwrap();
         assert_eq!(blocks.len(), 2);
         let text = blocks[0]["text"].as_str().unwrap();
@@ -209,7 +226,7 @@ mod tests {
         let f = ws.path().join("x.txt");
         std::fs::write(&f, "x").unwrap();
         let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(f.to_string_lossy().into()), data_base64: None }];
-        let dir = AttachmentDir { path: ws.path().join("out"), group: None };
+        let dir = AttachmentDir::at(ws.path().join("out"));
         std::fs::create_dir_all(&dir.path).unwrap();
         assert_eq!(user_content("t", &a, Some(&dir), false, &|_| false).unwrap_err().reason, ErrorReason::CwdForbidden);
         assert!(user_content("t", &a, Some(&dir), false, &|_| true).is_ok());
@@ -225,7 +242,7 @@ mod tests {
         std::os::unix::fs::symlink("/dev/zero", &zero).unwrap();
         for p in [&fifo, &zero] {
             let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(p.to_string_lossy().into()), data_base64: None }];
-            let dir = AttachmentDir { path: ws.path().to_path_buf(), group: None };
+            let dir = AttachmentDir::at(ws.path().to_path_buf());
             assert!(user_content("t", &a, Some(&dir), false, &|_| true).is_err(), "{} is refused", p.display());
         }
     }
@@ -237,7 +254,7 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         let victim = outside.path().join(".bashrc");
         std::fs::write(&victim, "original\n").unwrap();
-        let dir = AttachmentDir { path: ws.path().join("turn"), group: None };
+        let dir = AttachmentDir::at(ws.path().join("turn"));
         std::fs::create_dir_all(&dir.path).unwrap();
         std::os::unix::fs::symlink(&victim, dir.path.join("notes.txt")).unwrap();
         std::os::unix::fs::symlink(&victim, dir.path.join("image-0.png")).unwrap();
