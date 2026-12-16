@@ -679,9 +679,12 @@ process start (a respawn after an idle suspend or a restart included): if one no
 to the same canonical folder (say it was swapped for a symlink) or fails a check above, the turn
 fails and no process starts (PLQ-753). Writable paths are also confined again against the current
 `workspaceRoots`, and the config folders the agent gets bound (`claudeConfigDir` / `codexHome`,
-stored canonical at start also without a dropped uid, or the default `~/.claude`, `~/.claude.json`,
-`~/.config/claude`, `~/.codex`) must not resolve to the state directory, and an explicit one must
-still resolve to the stored folder. Under a bubblewrap that has `--bind-fd` (probed with `bwrap --help`;
+stored canonical at start also without a dropped uid and refused at start when it lies anywhere
+inside the state directory, scratch folders included, or the default `~/.claude`,
+`~/.claude.json`, `~/.config/claude`, `~/.codex`) must not lie in or resolve into the state
+directory, and an explicit one must still resolve to the stored folder. The one exception is the
+default config entries in a dropped uid's own home (`<state>/homes/<uid>`): they must still be
+the exact path (no link anywhere on it). Under a bubblewrap that has `--bind-fd` (probed with `bwrap --help`;
 0.11.1 has it) the daemon opens every bound folder right after these checks with an `O_PATH`,
 `O_NOFOLLOW` walk from `/`, checks the opened handle, and binds the handle (`--bind-fd` /
 `--ro-bind-fd`, which bubblewrap closes after mounting), so a folder swapped between the check
@@ -692,8 +695,10 @@ config folder) without an open handle fails the spawn instead of falling back to
 the handles that the bubblewrap command line names are passed to the child; any other is closed
 before the spawn, so no open folder handle reaches the sandbox. Every other descriptor the daemon
 creates is close-on-exec (the launcher's readiness pipe included). A folder that is both readable and
-writable is bound once, writable. Daemon-owned binds inside the state directory (exchange dir,
-approval socket) keep their path binds; any other bind that was not checked and pinned is left out.
+writable is bound once, writable. The session's exchange folder and the approval socket (or its
+folder) are the only binds the daemon makes by path without these checks; every config bind is
+checked, pinned and required like the other session folders, and one that is missing at the check
+is left out.
 With a dropped uid every readable and writable path and config folder must be reachable by that
 uid (search permission on each parent folder and read, or read and write, permission on the
 folder, judged by owner, primary group and mode bits), since the daemon opens them as root. A

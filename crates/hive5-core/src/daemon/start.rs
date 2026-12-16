@@ -115,6 +115,12 @@ impl Daemon {
     fn canonical_config_dir(&self, dir: &str) -> RpcResult<Option<String>> {
         let Ok(canon) = std::fs::canonicalize(dir) else { return Ok(None) };
         isolation::refuse_state_path(&canon, &self.paths.state, "config folder")?;
+        if isolation::inside_state_at_all(&canon, &self.paths.state) || isolation::inside_state_at_all(Path::new(dir), &self.paths.state) {
+            return Err(RpcError::invalid_params_reason(
+                ErrorReason::ConfigDirForbidden,
+                format!("The config folder {dir} lies inside the Hive5 Core state directory and cannot be given to a session"),
+            ));
+        }
         Ok(Some(canon.to_string_lossy().into_owned()))
     }
 
