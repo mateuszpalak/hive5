@@ -1633,8 +1633,11 @@ runs: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`
 own configuration are switched off (`GIT_CONFIG_COUNT`): every `filter.*.clean|smudge|process|required`
 that `git config --includes --show-scope` finds outside the system and global scopes, so filters
 reached through `include.path`, `includeIf` or `config.worktree` are off too; filters from the
-person's global config (git-lfs) stay. Worktrees for parallel runs are added and removed with the
-same hardening.
+person's global config (git-lfs) stay. Every such driver is switched off whatever its name (listed
+with `--null`), and when the listing fails or names more than 4096 drivers the operation is refused
+instead of running with the repository's filters. Worktrees for parallel runs are added and removed
+with the same hardening. Git's stdout and stderr are read at the same time (stderr kept up to
+64 KiB), and `core.safecrlf=false` keeps line-ending warnings out.
 
 `push` never reads a remote from the repository: a planted `origin` / `pushurl`, `url.*.insteadOf`,
 `remote.*.receivepack`, `core.sshCommand` or credential helper there could run a program as the
