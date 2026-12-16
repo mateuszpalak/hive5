@@ -280,6 +280,23 @@ impl Daemon {
         }
     }
 
+    pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {
+        let group = s.lock().private.plan.uid;
+        let runs = self.paths.session_runs();
+        std::fs::create_dir_all(&runs)?;
+        #[cfg(unix)]
+        store::set_mode(&runs, 0o711)?;
+        let mut dir = self.paths.session_run_dir(&s.id);
+        owned_group_dir(&dir, group)?;
+        dir.push("attachments");
+        owned_group_dir(&dir, group)?;
+        if let Some(turn) = turn {
+            dir.push(turn.to_string());
+            owned_group_dir(&dir, group)?;
+        }
+        Ok(crate::agent::input::AttachmentDir { path: dir, group })
+    }
+
     #[cfg(unix)]
     pub fn prepare_exchange_dir(&self, id: &str, uid: u32) -> std::io::Result<PathBuf> {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt};
@@ -726,4 +743,27 @@ fn remove_dirs(session: &str, [dir, run_dir]: &[PathBuf; 2]) {
         tracing::warn!(session = %session, error = %e, "removing session dir failed");
     }
     let _ = std::fs::remove_dir_all(run_dir);
+}
+
+#[cfg(unix)]
+fn owned_group_dir(dir: &Path, group: Option<u32>) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    match std::fs::DirBuilder::new().mode(0o750).create(dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    let meta = std::fs::symlink_metadata(dir)?;
+    if !meta.file_type().is_dir() || meta.uid() != nix::unistd::geteuid().as_raw() {
+        return Err(std::io::Error::other(format!("{} is not a daemon directory", dir.display())));
+    }
+    if let Some(gid) = group {
+        nix::unistd::chown(dir, None, Some(nix::unistd::Gid::from_raw(gid))).map_err(std::io::Error::from)?;
+    }
+    store::set_mode(dir, 0o750)
+}
+
+#[cfg(not(unix))]
+fn owned_group_dir(dir: &Path, _group: Option<u32>) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)
 }

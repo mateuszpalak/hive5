@@ -71,6 +71,32 @@ async fn codex_turn_streams_text_usage_and_limits() {
 }
 
 #[tokio::test]
+async fn codex_gets_images_from_the_daemons_attachment_folder() {
+    use base64::Engine;
+    let d = daemon().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path(".hive/attachments/1")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("victim.png"), d.path(".hive/attachments/1/obraz-0.png")).unwrap();
+    let png = base64::engine::general_purpose::STANDARD.encode([0x89u8, b'P', b'N', b'G']);
+    let sid = start_agent(
+        &mut c,
+        &d,
+        json!({"provider": "codex", "prompt": "Look", "permissionMode": "full", "attachments": [{"name": "a.png", "mimeType": "image/png", "dataBase64": png}]}),
+    )
+    .await;
+    wait_event(&mut c, T, finished(&sid)).await;
+    let inv = d.fake_invocations();
+    let turn = inv.iter().filter_map(|e| e.get("recv")).find(|m| m["method"] == "turn/start").unwrap();
+    let image = turn["params"]["input"].as_array().unwrap().iter().find(|i| i["type"] == "localImage").expect("the image reaches Codex");
+    let path = std::path::PathBuf::from(image["path"].as_str().unwrap());
+    assert_eq!(path, d.state.join("srun").join(&sid).join("attachments").join("1").join("image-0.png"));
+    assert_eq!(std::fs::read(&path).unwrap(), [0x89u8, b'P', b'N', b'G']);
+    assert!(!outside.path().join("victim.png").exists(), "nothing goes through a link planted in the workspace");
+}
+
+#[tokio::test]
 async fn codex_command_waits_for_a_human_approval() {
     let d = daemon().await;
     let mut c = d.client().await;
