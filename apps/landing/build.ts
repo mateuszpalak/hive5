@@ -91,7 +91,8 @@ function translate(html: string, dict: Record<string, string>): string {
   let out = '';
   let at = 0;
   for (let m = open.exec(html); m; m = open.exec(html)) {
-    const [tag, name, key] = m as unknown as [string, string, string];
+    const [tag, name, key] = m;
+    if (name === undefined || key === undefined) continue;
     const start = m.index + tag.length;
     const end = closingTag(html, name, start);
     const value = dict[key];

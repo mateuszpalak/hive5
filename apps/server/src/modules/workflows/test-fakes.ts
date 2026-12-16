@@ -4,6 +4,7 @@ import type {
   AgentDecision,
   AgentDecisionInput,
   FlowBudgetCheck,
+  FlowBudgetState,
   AgentRun,
   AgentRunEvent,
   AgentRunHandle,
@@ -156,14 +157,17 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     };
     if (options.idempotencyKey) this.byKey.set(`${agentId}:${options.idempotencyKey}`, handle);
     options.signal?.addEventListener('abort', () => void handle.cancel(), { once: true });
-    queueMicrotask(async () => {
-      const b: AgentScript = await (this.behaviour[agentId] ?? ((): AgentScript => ({ result: 'ok' })))(options, call);
-      if (b.hang) return;
-      emit({ type: 'tool_use', id: 't1', name: 'search_knowledge', input: {} });
-      emit({ type: 'message', text: `Working on: ${options.prompt.slice(0, 30)}` });
-      if (run.status !== 'running') return;
-      complete({ runId, status: b.status ?? (b.error ? 'failed' : 'succeeded'), result: b.result ?? null, error: b.error ?? null });
-    });
+    queueMicrotask(
+      () =>
+        void (async () => {
+          const b: AgentScript = await (this.behaviour[agentId] ?? ((): AgentScript => ({ result: 'ok' })))(options, call);
+          if (b.hang) return;
+          emit({ type: 'tool_use', id: 't1', name: 'search_knowledge', input: {} });
+          emit({ type: 'message', text: `Working on: ${options.prompt.slice(0, 30)}` });
+          if (run.status !== 'running') return;
+          complete({ runId, status: b.status ?? (b.error ? 'failed' : 'succeeded'), result: b.result ?? null, error: b.error ?? null });
+        })(),
+    );
     return handle;
   }
 
@@ -189,8 +193,24 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   budgetChecks: Parameters<AgentsService['checkFlowBudget']>[0][] = [];
   async checkFlowBudget(input: Parameters<AgentsService['checkFlowBudget']>[0]): Promise<FlowBudgetCheck> {
     this.budgetChecks.push(input);
-    const hits = this.budgetAllowed ? [] : [{ limit: 'runs', used: 50, allowed: 50 }];
-    return { allowed: this.budgetAllowed, flow: { flowId: input.flowId, status: this.budgetAllowed ? 'active' : 'parked', stop: this.budgetAllowed ? null : { hits } } } as unknown as FlowBudgetCheck;
+    const now = new Date().toISOString();
+    const flow: FlowBudgetState = {
+      flowId: input.flowId,
+      orgId: input.orgId,
+      payerId: input.payerId,
+      payerName: null,
+      status: this.budgetAllowed ? 'active' : 'parked',
+      budget: input.budget,
+      startedAt: now,
+      usage: { unreviewedDecisions: 0, runs: 50, windowShares: {}, elapsedHours: 0 },
+      stop: this.budgetAllowed ? null : { hits: [{ limit: 'runs', provider: null, used: 50, allowed: 50 }], grant: 0, at: now },
+      runId: null,
+      pauseId: null,
+      workflowRunId: input.workflowRunId ?? null,
+      decidedBy: null,
+      decidedAt: null,
+    };
+    return this.budgetAllowed ? { allowed: true, flow } : { allowed: false, flow };
   }
 
   decisions: { id: Id; runId: Id; flowId: Id; decision: AgentDecisionInput }[] = [];

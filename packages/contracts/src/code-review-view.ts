@@ -1,4 +1,4 @@
-import type { AuthorModel, ReviewerChoice } from './code-review.ts';
+import { REVIEWER_CHOICE_REASONS, REVIEWER_SKIP_REASONS, reviewerSpecSchema, type AuthorModel, type ReviewerChoice, type ReviewerSkip } from './code-review.ts';
 import { mergeReviews, parseFindings, REVIEW_SEVERITIES, type MergedFinding, type MergedReview, type ReviewerResult, type ReviewSeverity } from './code-review-merge.ts';
 
 export interface ReviewerView {
@@ -69,13 +69,29 @@ function authorsOf(raw: unknown): AuthorModel[] {
   return out;
 }
 
+function skipOf(raw: unknown): ReviewerSkip | null {
+  if (!isObj(raw)) return null;
+  const provider = str(raw['provider'], 40);
+  const why = REVIEWER_SKIP_REASONS.find((r) => r === raw['why']);
+  if (!provider || !why) return null;
+  const window = str(raw['window'], 40);
+  const usedPercent = typeof raw['usedPercent'] === 'number' ? raw['usedPercent'] : null;
+  return { provider, why, ...(window ? { window } : {}), ...(usedPercent !== null ? { usedPercent } : {}) };
+}
+
 function choiceOf(raw: unknown): ReviewerChoice | null {
-  if (!isObj(raw) || !str(raw['provider'], 40) || typeof raw['reason'] !== 'string') return null;
+  if (!isObj(raw)) return null;
+  const provider = str(raw['provider'], 40);
+  const spec = reviewerSpecSchema.safeParse(raw['spec']);
+  const reason = REVIEWER_CHOICE_REASONS.find((r) => r === raw['reason']);
+  if (!provider || !spec.success || !reason) return null;
   return {
-    ...(raw as unknown as ReviewerChoice),
+    spec: spec.data,
+    provider,
     model: str(raw['model'], 80),
+    reason,
     authors: authorsOf(raw['authors']),
-    skipped: Array.isArray(raw['skipped']) ? (raw['skipped'].filter((s) => isObj(s) && typeof s['provider'] === 'string') as ReviewerChoice['skipped']) : [],
+    skipped: Array.isArray(raw['skipped']) ? raw['skipped'].flatMap((s) => skipOf(s) ?? []) : [],
   };
 }
 
