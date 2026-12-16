@@ -184,10 +184,12 @@ jobs:
           releaseBody: |
             Hive5 desktop app ${{ github.ref_name }}.
 
-            - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) or `Hive5_*_x64.dmg` (Intel). The app is not
-              signed with an Apple certificate: on the first launch, right-click → Open
-              (or `xattr -cr /Applications/Hive5.app`).
-            - Windows: `Hive5_*_x64-setup.exe` or `.msi`.
+            Download the version for your system at https://hive5.run, or pick a file below.
+
+            - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) or `Hive5_*_x64.dmg` (Intel), signed with
+              a Developer ID certificate and notarized by Apple.
+            - Windows: `Hive5_*_x64-setup.exe` or `.msi`. The installer is not code-signed yet: if
+              Windows shows "Windows protected your PC", choose More info, then Run anyway.
             - Linux: `.AppImage`, `.deb` or `.rpm`; Arch Linux / Omarchy: `hive5-*-x86_64.pkg.tar.zst`
               (`sudo pacman -U hive5-*.pkg.tar.zst`).
             - Hive5 Core without the app (server / CI as a runner): `hive5-core-<platform>.tar.gz|zip`,
