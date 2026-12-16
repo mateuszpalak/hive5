@@ -59,7 +59,7 @@ pub struct Daemon {
     shutdown_tx: watch::Sender<bool>,
     closed_tx: watch::Sender<bool>,
     pub runner: Mutex<Option<crate::runner::RunnerHandle>>,
-    pub runner_stopping: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    pub runner_stopping: Mutex<Option<crate::runner::StoppedRunner>>,
     pub herdr: crate::herdr::HerdrHub,
     pub herdr_live: Arc<crate::herdr_live::LiveHub>,
     pub orca: crate::workspace::ImportHub,
@@ -671,10 +671,7 @@ impl Daemon {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
         }
-        let runner = self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-        if let Some(r) = runner {
-            crate::runner::wait_stopped(r.stop()).await;
-        }
+        crate::runner::wait_all_stopped(self).await;
         let agents: Vec<AgentHandle> = self.agents.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
         futures_util::future::join_all(agents.iter().map(super::agent::AgentHandle::suspend)).await;
         let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();

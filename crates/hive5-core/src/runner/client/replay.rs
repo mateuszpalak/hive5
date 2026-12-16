@@ -20,6 +20,12 @@ pub(super) struct Replay {
     task: tokio::task::JoinHandle<()>,
 }
 
+impl Drop for Replay {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 async fn replay_outbox(outbox: Arc<Outbox>, tx: WsTx, run_id: String, generation: u64, last: u64, done: mpsc::UnboundedSender<ReplayDone>) {
     let mut sent = last;
     let ok = 'replay: loop {
@@ -44,9 +50,7 @@ impl Runner {
         self.replay_generation += 1;
         let generation = self.replay_generation;
         let task = tokio::spawn(replay_outbox(self.outbox.clone(), tx, run_id.to_string(), generation, last, done));
-        if let Some(old) = self.replays.insert(run_id.to_string(), Replay { generation, task }) {
-            old.task.abort();
-        }
+        self.replays.insert(run_id.to_string(), Replay { generation, task });
     }
 
     pub(super) fn is_replaying(&self, run_id: &str) -> bool {
@@ -67,9 +71,7 @@ impl Runner {
     }
 
     pub(super) fn stop_replays(&mut self) {
-        for (_, r) in self.replays.drain() {
-            r.task.abort();
-        }
+        self.replays.clear();
         self.replay_tx = None;
     }
 }
