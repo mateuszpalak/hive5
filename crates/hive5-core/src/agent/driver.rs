@@ -571,7 +571,8 @@ impl<D: Driver> Actor<D> {
     }
 
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
-        let Launch { argv, read_only, daemon_binds, binds, helpers, plan, env, cwd, dir } = D::launch(self)?;
+        let Launch { argv, read_only, daemon_binds, binds, mut helpers, plan, mut env, cwd, dir } = D::launch(self)?;
+        self.d.seatbelt_private_tmp(&self.s, &plan, &mut env, &mut helpers)?;
         isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
         let home = self.d.host_home();
         for path in std::iter::once(&cwd).chain(plan.writable.iter()) {
@@ -582,7 +583,10 @@ impl<D: Driver> Actor<D> {
         let session_user = plan.uid.zip(plan.gid);
         let own_home = plan.uid.map(|uid| self.d.paths.homes().join(uid.to_string()));
         let pinning = plan.bwrap.is_some() && self.d.caps.bwrap_bind_fd;
-        let checked_binds = isolation::recheck_binds(&self.d.paths.state, &binds, &self.explicit_config_dirs(), session_user, own_home.as_deref(), !pinning)?;
+        let explicit = self.explicit_config_dirs();
+        let checked_binds = isolation::recheck_binds(&self.d.paths.state, &binds, &explicit, session_user, own_home.as_deref(), !pinning)?;
+        let checked_binds =
+            if plan.seatbelt.is_some() && plan.bwrap.is_none() { isolation::seatbelt_config_binds(checked_binds, &explicit)? } else { checked_binds };
         let binds: Vec<PathBuf> = daemon_binds.into_iter().chain(checked_binds.iter().map(|(dest, _)| dest.clone())).collect();
         let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
         let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain(read_only).chain([attachments.path]).collect();

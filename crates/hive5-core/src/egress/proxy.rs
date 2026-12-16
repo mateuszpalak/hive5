@@ -53,13 +53,17 @@ pub const NO_PROXY: &str = "localhost,127.0.0.1,::1";
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BlockReason {
     NotAllowed,
+    PortNotAllowed,
     ForbiddenAddress(&'static str),
 }
+
+pub const DEFAULT_EGRESS_PORTS: &[u16] = &[80, 443];
 
 impl BlockReason {
     pub fn describe(&self) -> String {
         match self {
             Self::NotAllowed => "not on the network allowlist".into(),
+            Self::PortNotAllowed => "the port is not allowed (the egress proxy allows ports 80 and 443 unless isolation.egressPorts says otherwise)".into(),
             Self::ForbiddenAddress(kind) => format!("resolves to a {kind} address"),
         }
     }
@@ -98,6 +102,7 @@ enum Denied {
 pub struct ProxyPolicy {
     allow: Allowlist,
     mcp_origins: Vec<McpOrigin>,
+    ports: Vec<u16>,
     resolver: Arc<dyn Resolver>,
     dialer: Arc<dyn Dialer>,
 }
@@ -108,7 +113,12 @@ impl ProxyPolicy {
     }
 
     pub fn with_network(allow: Allowlist, resolver: Arc<dyn Resolver>, dialer: Arc<dyn Dialer>) -> Self {
-        Self { allow, mcp_origins: Vec::new(), resolver, dialer }
+        Self { allow, mcp_origins: Vec::new(), ports: DEFAULT_EGRESS_PORTS.to_vec(), resolver, dialer }
+    }
+
+    pub fn with_ports(mut self, ports: Vec<u16>) -> Self {
+        self.ports = ports;
+        self
     }
 
     pub fn with_mcp_origins(mut self, origins: Vec<McpOrigin>) -> Self {
@@ -125,6 +135,9 @@ impl ProxyPolicy {
         let pinned = self.mcp_origins.iter().any(|o| o.host == host && o.port == port);
         if !pinned && (host.parse::<IpAddr>().is_ok() || !self.allow.matches(&host)) {
             return Err(blocked(BlockReason::NotAllowed));
+        }
+        if !pinned && !self.ports.contains(&port) {
+            return Err(blocked(BlockReason::PortNotAllowed));
         }
         let addrs = match tokio::time::timeout(RESOLVE_TIMEOUT, self.resolver.resolve(&host, port)).await {
             Ok(Ok(a)) if !a.is_empty() => a,
@@ -701,6 +714,26 @@ mod tests {
         assert_eq!(b.len(), 2, "one report per distinct refusal: {b:?}");
         assert_eq!(b[0], Blocked { host: "evil.example".into(), port: 443, reason: BlockReason::NotAllowed });
         assert_eq!(b[0].message(), "Network: blocked a connection to evil.example:443 (not on the network allowlist).");
+    }
+
+    #[tokio::test]
+    async fn only_the_web_ports_are_open_on_an_allowed_host_by_default() {
+        let f = fixture(&["github.com"], &[("github.com", PUBLIC)]).await;
+        let addr = f.proxy.tcp_addr().unwrap();
+        let r = roundtrip(addr, b"CONNECT github.com:22 HTTP/1.1\r\n\r\n").await;
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{r}");
+        assert!(r.contains("the port is not allowed"), "{r}");
+        assert!(f.dialer.dialed.lock().unwrap().is_empty());
+        assert_eq!(f.blocked.lock().unwrap()[0].reason, BlockReason::PortNotAllowed);
+        let r = roundtrip(addr, b"CONNECT github.com:80 HTTP/1.1\r\n\r\n").await;
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        let up = upstream().await;
+        let dialer = Arc::new(ToUpstream { upstream: up, dialed: Mutex::new(vec![]) });
+        let table: HashMap<String, Vec<IpAddr>> = [("github.com".to_string(), vec![PUBLIC.parse().unwrap()])].into();
+        let policy = ProxyPolicy::with_network(Allowlist::parse(&["github.com"]).unwrap(), Arc::new(FakeResolver(table)), dialer.clone()).with_ports(vec![22]);
+        let proxy = EgressProxy::start(policy, true, None, "test", Arc::new(|_: &Blocked| {})).unwrap();
+        let r = roundtrip(proxy.tcp_addr().unwrap(), b"CONNECT github.com:22 HTTP/1.1\r\n\r\n").await;
+        assert!(r.starts_with("HTTP/1.1 200"), "a configured port is allowed: {r}");
     }
 
     #[tokio::test]
