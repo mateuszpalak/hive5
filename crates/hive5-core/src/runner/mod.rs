@@ -14,7 +14,7 @@ use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::paths::Paths;
 use crate::store;
-use crate::types::CoreRunnerInfo;
+use crate::types::{CoreRunnerInfo, RunnerState};
 use crate::util::now_iso;
 
 pub const RUNNER_PROTOCOL: u32 = 2;
@@ -87,10 +87,10 @@ pub struct RunnerShared {
 }
 
 impl RunnerShared {
-    pub fn set_state(&self, state: &str, error: Option<String>) {
+    pub fn set_state(&self, state: RunnerState, error: Option<String>) {
         let mut i = self.info.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        i.state = state.into();
-        if state == "online" {
+        i.state = state;
+        if state == RunnerState::Online {
             i.connected_at = Some(now_iso());
             i.last_error = None;
         } else {
@@ -165,7 +165,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let url = ws_url(&server)?;
     stop_runner(d);
     let info = CoreRunnerInfo {
-        state: "connecting".into(),
+        state: RunnerState::Connecting,
         server: Some(server.clone()),
         device_id: cfg.device_id.clone(),
         projects: cfg.projects.clone(),

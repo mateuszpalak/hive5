@@ -10,6 +10,7 @@ use super::input;
 use super::mapper::{CliResult, Mapper};
 use super::policy;
 use super::AgentHandle;
+use super::TurnStatus;
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
@@ -179,12 +180,12 @@ impl Actor<Claude> {
         t.state.last = Some(res.clone());
         self.drv.mapper.reset_turn();
         if interrupted {
-            self.finish_turn("cancelled", None, Some("Cancelled".into()));
+            self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
         } else if pending_steers {
         } else if res.ok {
-            self.finish_turn("succeeded", res.result.as_deref(), None);
+            self.finish_turn(TurnStatus::Succeeded, res.result.as_deref(), None);
         } else {
-            self.finish_turn("failed", None, res.error);
+            self.finish_turn(TurnStatus::Failed, None, res.error);
         }
     }
 
@@ -214,7 +215,7 @@ impl Actor<Claude> {
             drop(st);
         }
         if let Err(e) = self.spawn(true) {
-            self.finish_turn("failed", None, Some(e.message));
+            self.finish_turn(TurnStatus::Failed, None, Some(e.message));
             return true;
         }
         let line = input::user_message_line(&content, &uuid, None);

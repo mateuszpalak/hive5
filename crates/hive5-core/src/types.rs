@@ -514,10 +514,22 @@ pub fn labels_match(have: &Labels, want: &Labels) -> bool {
     want.iter().all(|(k, v)| have.get(k) == Some(v))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunnerState {
+    Disabled,
+    Connecting,
+    Online,
+    Offline,
+    Unauthorized,
+    Revoked,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreRunnerInfo {
-    pub state: String,
+    #[schemars(with = "String")]
+    pub state: RunnerState,
     pub server: Option<String>,
     pub device_id: Option<String>,
     pub last_error: Option<String>,
@@ -535,7 +547,7 @@ pub struct CoreRunnerInfo {
 impl CoreRunnerInfo {
     pub fn disabled() -> Self {
         Self {
-            state: "disabled".into(),
+            state: RunnerState::Disabled,
             server: None,
             device_id: None,
             last_error: None,

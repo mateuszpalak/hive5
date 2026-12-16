@@ -14,15 +14,33 @@ use tokio::sync::{mpsc, oneshot};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::session::Session;
+use crate::signal::{signal_group, ProcSignal, StopSignal};
 use crate::types::{AttachmentInput, SendMode};
 
 pub const PROVIDER_CODEX: &str = "codex";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnStatus {
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+impl TurnStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
 
 enum Cmd {
     StartTurn { text: String, mode: String, attachments: Vec<AttachmentInput>, reply: oneshot::Sender<RpcResult<u32>> },
     Send { text: String, mode: SendMode, attachments: Vec<AttachmentInput>, reply: oneshot::Sender<RpcResult<(Option<u32>, bool)>> },
     Interrupt { reply: oneshot::Sender<()> },
-    Kill { signal: &'static str, reply: oneshot::Sender<()> },
+    Kill { signal: StopSignal, reply: oneshot::Sender<()> },
     Suspend { reply: oneshot::Sender<()> },
 }
 
@@ -51,7 +69,7 @@ impl AgentHandle {
         }
     }
 
-    pub async fn kill(&self, signal: &'static str) {
+    pub async fn kill(&self, signal: StopSignal) {
         let (reply, rx) = oneshot::channel();
         if self.tx.send(Cmd::Kill { signal, reply }).is_ok() {
             let _ = rx.await;
@@ -84,26 +102,9 @@ pub fn kill_stale_process(pid: u32) {
         let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
         let text = String::from_utf8_lossy(&cmdline);
         if text.contains("stream-json") && text.contains("mcp__hive5_core__approve") {
-            signal_group(pid, "TERM");
+            signal_group(pid, ProcSignal::Term);
         }
     }
     #[cfg(not(target_os = "linux"))]
     let _ = pid;
-}
-
-fn signal_group(pid: u32, sig: &str) {
-    #[cfg(unix)]
-    {
-        use nix::sys::signal::{killpg, Signal};
-        let s = match sig {
-            "KILL" => Signal::SIGKILL,
-            "INT" => Signal::SIGINT,
-            _ => Signal::SIGTERM,
-        };
-        if let Ok(raw) = i32::try_from(pid) {
-            let _ = killpg(nix::unistd::Pid::from_raw(raw), s);
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = (pid, sig);
 }

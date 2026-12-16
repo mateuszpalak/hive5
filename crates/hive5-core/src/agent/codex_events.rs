@@ -1,5 +1,6 @@
 use serde_json::{json, Map, Value};
 
+use super::TurnStatus;
 use crate::types::{AgentEvent, ProviderLimitWindow, ProviderLimits, TokenUsage};
 use crate::util::{iso_from_epoch_secs, now_iso, saturating_f64_to_u64, truncate_chars};
 
@@ -162,7 +163,7 @@ pub fn turn_error(e: &Value) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnEnd {
-    pub status: &'static str,
+    pub status: TurnStatus,
     pub error: Option<String>,
 }
 
@@ -288,8 +289,8 @@ impl CodexMapper {
                     return Mapped { events, end };
                 }
                 let (status, error) = match s(&turn, "status") {
-                    "completed" => ("succeeded", None),
-                    "interrupted" => ("cancelled", Some("Cancelled".to_string())),
+                    "completed" => (TurnStatus::Succeeded, None),
+                    "interrupted" => (TurnStatus::Cancelled, Some("Cancelled".to_string())),
                     _ => {
                         let e = turn
                             .get("error")
@@ -297,10 +298,10 @@ impl CodexMapper {
                             .map(turn_error)
                             .or_else(|| self.error.clone())
                             .unwrap_or_else(|| "Codex ended the turn with an error.".into());
-                        ("failed", Some(e))
+                        (TurnStatus::Failed, Some(e))
                     }
                 };
-                if status == "failed" {
+                if status == TurnStatus::Failed {
                     if let Some(e) = &error {
                         events.push(AgentEvent::Error { message: e.clone() });
                     }
@@ -338,7 +339,7 @@ mod tests {
         m.map("thread/tokenUsage/updated", &json!({"turnId": "t0", "tokenUsage": {"last": {"inputTokens": 999, "outputTokens": 999}}}));
         m.map("item/completed", &json!({"turnId": "t1", "item": {"type": "agentMessage", "id": "m1", "text": "Gotowe"}}));
         let r = m.map("turn/completed", &json!({"turn": {"id": "t1", "status": "completed"}}));
-        assert_eq!(r.end, Some(TurnEnd { status: "succeeded", error: None }));
+        assert_eq!(r.end, Some(TurnEnd { status: TurnStatus::Succeeded, error: None }));
         assert!(
             matches!(&r.events[0], AgentEvent::Usage { usage } if usage.input_tokens.total_cmp(&60.0).is_eq() && usage.output_tokens.total_cmp(&10.0).is_eq() && usage.cache_read_tokens.is_some_and(|c| c.total_cmp(&40.0).is_eq()))
         );
@@ -350,7 +351,7 @@ mod tests {
         let mut m = CodexMapper::default();
         let r =
             m.map("turn/completed", &json!({"turn": {"id": "t", "status": "failed", "error": {"message": "limit", "codexErrorInfo": "usageLimitExceeded"}}}));
-        assert_eq!(r.end.unwrap().status, "failed");
+        assert_eq!(r.end.unwrap().status, TurnStatus::Failed);
         assert!(matches!(&r.events[0], AgentEvent::Error { message } if message.starts_with("The Codex plan limit")));
         let r =
             m.map("account/rateLimits/updated", &json!({"rateLimits": {"primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": 1800000000}}}));
