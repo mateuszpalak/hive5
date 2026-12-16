@@ -1528,3 +1528,25 @@ async fn a_job_in_a_folder_holding_the_state_dir_is_rejected_before_any_snapshot
 fn sh_git(cwd: &std::path::Path, args: &[&str]) {
     assert!(std::process::Command::new("git").arg("-C").arg(cwd).args(args).status().unwrap().success());
 }
+
+#[tokio::test]
+async fn a_session_in_a_mapped_project_outside_the_workspace_roots_relaunches_after_a_restart() {
+    let mut d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mapped = d.dir.path().join("mapped");
+    std::fs::create_dir_all(&mapped).unwrap();
+    let mut c = configure(&d, &server, json!({"projects": {"p1": mapped}})).await;
+    subscribe(&mut c, json!({})).await;
+    let r = c.call("session.start", json!({"kind": "agent", "cwd": mapped, "agent": {"prompt": "hi", "permissionMode": "full"}})).await.unwrap();
+    let sid = r["session"]["id"].as_str().unwrap().to_string();
+    wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    drop(c);
+    d.crash();
+    d.spawn().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    c.call("session.send", json!({"sessionId": sid, "text": "again"})).await.unwrap();
+    let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    assert_eq!(fin["data"]["status"], "succeeded", "{}", d.log());
+    assert!(!d.log().contains("isolation of a persisted session is not available any more"), "{}", d.log());
+}
