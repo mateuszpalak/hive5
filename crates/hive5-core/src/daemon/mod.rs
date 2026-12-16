@@ -302,17 +302,25 @@ impl Daemon {
         if plan.seatbelt.is_none() || plan.bwrap.is_some() {
             return Ok(());
         }
-        let dir = self.paths.session_run_dir(&s.id).join("tmp");
-        #[cfg(unix)]
-        {
-            let mode = if plan.uid.is_some() { 0o770 } else { 0o700 };
-            isolation::open_private_chain(&self.paths.state, &[("srun", 0o711), (s.id.as_str(), 0o750), ("tmp", mode)], plan.uid)
-                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session temp folder: {e}")))?;
-        }
+        let short = if plan.uid.is_none() { crate::permission::short_private_tmp(self, &s.id) } else { None };
+        let dir = if let Some(dir) = short {
+            dir
+        } else {
+            let dir = self.paths.session_run_dir(&s.id).join("tmp");
+            #[cfg(unix)]
+            {
+                let mode = if plan.uid.is_some() { 0o770 } else { 0o700 };
+                isolation::open_private_chain(&self.paths.state, &[("srun", 0o711), (s.id.as_str(), 0o750), ("tmp", mode)], plan.uid)
+                    .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session temp folder: {e}")))?;
+            }
+            dir
+        };
         let value = dir.to_string_lossy().into_owned();
         for key in ["TMPDIR", "TMP", "TEMP"] {
             env.insert(key.into(), value.clone());
         }
+        env.insert("TMPPREFIX".into(), format!("{value}/zsh"));
+        env.insert("CLANG_MODULE_CACHE_PATH".into(), format!("{value}/clang-module-cache"));
         helpers.private_tmp = Some(dir);
         Ok(())
     }
@@ -486,7 +494,7 @@ impl Daemon {
         remove_dirs(&s.id, &dirs);
     }
 
-    fn unregister_removed(&self, s: &Arc<Session>) -> [PathBuf; 2] {
+    fn unregister_removed(&self, s: &Arc<Session>) -> Vec<PathBuf> {
         self.stop_egress(&s.id);
         {
             let mut st = s.lock();
@@ -496,7 +504,9 @@ impl Daemon {
         self.caps.cgroup.release(&s.id);
         self.unregister(&s.id);
         self.bus.forget_session(&s.id);
-        [s.dir.clone(), self.paths.session_run_dir(&s.id)]
+        let mut dirs = vec![s.dir.clone(), self.paths.session_run_dir(&s.id)];
+        dirs.extend(crate::permission::short_tmp_dirs(self, &s.id));
+        dirs
     }
 
     pub fn approve(&self, p: &ApproveParams) -> RpcResult<CoreSession> {
@@ -781,9 +791,14 @@ pub struct ReadParams {
     pub scrollback_lines: Option<usize>,
 }
 
-fn remove_dirs(session: &str, [dir, run_dir]: &[PathBuf; 2]) {
+fn remove_dirs(session: &str, dirs: &[PathBuf]) {
+    let Some((dir, rest)) = dirs.split_first() else { return };
     if let Err(e) = std::fs::remove_dir_all(dir) {
         tracing::warn!(session = %session, error = %e, "removing session dir failed");
     }
-    let _ = std::fs::remove_dir_all(run_dir);
+    for extra in rest.iter().filter(|d| std::fs::symlink_metadata(d).is_ok()) {
+        if let Err(e) = isolation::remove_tree_forcefully(extra) {
+            tracing::warn!(session = %session, path = %extra.display(), error = %e, "removing a session folder failed");
+        }
+    }
 }
