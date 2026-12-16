@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { errorMessage } from '@hive/contracts';
 import type { LinearIssueSnapshot, LinearPage, LinearState } from './types.ts';
 import { isUuid, parseTeams } from './settings.ts';
 
@@ -118,7 +119,7 @@ export class LinearClient {
         ...(signal ? { signal } : {}),
       });
     } catch (err) {
-      throw new LinearError('network', `No connection to Linear: ${(err as Error).message}`);
+      throw new LinearError('network', `No connection to Linear: ${errorMessage(err)}`);
     }
     const text = await res.text();
     const body = graphqlBodySchema.safeParse(text ? parseJson(text) : undefined);

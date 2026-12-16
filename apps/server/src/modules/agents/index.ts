@@ -45,7 +45,7 @@ const PAUSE_SWEEP_MS = 30_000;
 export async function register(ctx: AgentsContext): Promise<void> {
   let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
-  const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx));
+  const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx), ctx.log);
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
   const runtime = ctx.settings.runtime;
   const core =
