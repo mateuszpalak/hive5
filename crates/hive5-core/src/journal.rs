@@ -245,16 +245,27 @@ impl Drop for Journal {
     }
 }
 
-pub fn read_events(paths: &[PathBuf], after: u64, upto: u64, mut pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, SegmentGone> {
+pub fn read_events(paths: &[PathBuf], after: u64, upto: u64, pred: impl FnMut(&CoreEvent) -> bool) -> Result<Vec<Arc<CoreEvent>>, SegmentGone> {
     let mut out = Vec::new();
+    read_events_chunked(paths, after, upto, pred, |chunk| out.extend(chunk))?;
+    Ok(out)
+}
+
+pub fn read_events_chunked(
+    paths: &[PathBuf],
+    after: u64,
+    upto: u64,
+    mut pred: impl FnMut(&CoreEvent) -> bool,
+    mut sink: impl FnMut(Vec<Arc<CoreEvent>>),
+) -> Result<(), SegmentGone> {
     for path in paths {
         match read_segment(path) {
-            Ok((events, _)) => out.extend(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new)),
+            Ok((events, _)) => sink(events.into_iter().filter(|e| e.seq > after && e.seq <= upto && pred(e)).map(Arc::new).collect()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(SegmentGone),
             Err(e) => tracing::warn!(error = %e, path = %path.display(), "journal segment could not be read"),
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
