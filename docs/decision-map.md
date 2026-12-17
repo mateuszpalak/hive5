@@ -984,3 +984,9 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `LimitMeter.tsx`, `limit-meter.ts`, `messages.ts`
 - `apps/web/src/app/`: `status-bar/format.ts`, `status-bar/StatusBar.tsx`, `status-bar/messages.ts`, `shell/LimitMeters.tsx`, `messages.ts`
 - `apps/web/src/modules/agents/`: `limit-pause-card.tsx`, `guard.messages.ts`
+
+## D129: Devices read the Claude plan limits themselves
+
+- `crates/hive5-core/src/`: `provider_limits.rs`, `runner/client/session.rs`, `runner/mod.rs`, `daemon/mod.rs`, `rpc/methods/runner.rs`, `openrpc/runner.rs`
+- `packages/contracts/src/`: `runner-protocol.ts`, `events.ts`, `providers.ts`; `packages/hive5-core-client/src/protocol.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`, `server-features.ts`; `apps/server/src/modules/agents/`: `device-events.ts`, `providers.ts`

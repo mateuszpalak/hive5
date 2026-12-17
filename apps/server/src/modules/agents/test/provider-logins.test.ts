@@ -190,6 +190,49 @@ describe('without the transitional server mode (default)', () => {
     expect((await api<{ limits: ProviderLimits | null }>('GET', '/api/dashboard', bob.token)).body.limits).toBeNull();
   });
 
+  it('D129: a device reads its own plan limits (feature provider_limits), with a reading time per window', async () => {
+    const { fake, id } = await device(ala, 'Ala limits laptop', ['seq', 'resume', 'provider_status', 'provider_limits']);
+    fake.send({ t: 'device.providers', providers: [{ id: 'claude', loggedIn: true, email: 'ala@limits.example' }] });
+    await waitFor(async () => (await status(ala)).devices?.find((x) => x.deviceId === id)?.account?.email === 'ala@limits.example');
+    const read = '2026-12-17T10:00:00.000Z';
+    fake.send({
+      t: 'device.limits',
+      provider: 'claude',
+      limits: {
+        provider: 'claude',
+        fetchedAt: read,
+        stale: false,
+        windows: [
+          { id: 'five_hour', label: 'Session (5 hours)', usedPercent: 63, resetsAt: '2026-12-17T12:00:00.000Z' },
+          { id: 'seven_day', label: 'Week (all models)', usedPercent: 21, resetsAt: null },
+        ],
+      },
+    });
+    const limits = await waitFor(async () => {
+      const r = await api<{ limits: ProviderLimits }>('GET', `/api/agents/providers/claude/limits?deviceId=${id}`, ala.token);
+      return r.body.limits.windows.some((w) => w.id === 'five_hour' && w.usedPercent === 63) ? r.body.limits : null;
+    });
+    expect(limits).toMatchObject({ fetchedAt: read, origin: { kind: 'device', deviceId: id, deviceName: 'Ala limits laptop' } });
+    expect(limits.windows.map((w) => [w.id, w.usedPercent, w.fetchedAt])).toEqual([
+      ['five_hour', 63, read],
+      ['seven_day', 21, read],
+    ]);
+    await fake.close();
+  });
+
+  it('ignores the limits of a device that did not announce provider_limits', async () => {
+    const { fake, id } = await device(bob, 'Bob old laptop', ['seq', 'resume', 'provider_status']);
+    fake.send({
+      t: 'device.limits',
+      provider: 'claude',
+      limits: { provider: 'claude', fetchedAt: '2026-12-17T10:00:00.000Z', stale: false, windows: [{ id: 'five_hour', label: 'S', usedPercent: 5, resetsAt: null }] },
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const r = await api<{ limits: ProviderLimits }>('GET', `/api/agents/providers/claude/limits?deviceId=${id}`, bob.token);
+    expect(r.body.limits.windows).toEqual([]);
+    await fake.close();
+  });
+
   it("PLQ-619 (D85): limits of different Claude accounts on one person's devices never mix", async () => {
     const providers = t.services.optional('providers')!;
     const signedIn = async (name: string, email: string) => {

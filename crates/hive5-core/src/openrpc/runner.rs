@@ -51,5 +51,12 @@ pub(super) fn methods() -> Vec<Value> {
             obj(&[("requested", s("boolean"))], &["requested"]),
             &[],
         ),
+        method(
+            "providers.limits",
+            "Read this device's Claude plan limits (the data behind `/usage`) and send them to the server (`device.limits`, §10.9) now instead of at the next 5-minute tick (D129). `requested` is false when no runner connection is running; nothing else is sent.",
+            vec![],
+            obj(&[("requested", s("boolean"))], &["requested"]),
+            &[],
+        ),
     ]
 }

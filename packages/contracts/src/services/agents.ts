@@ -75,7 +75,7 @@ export interface ProvidersService {
   logout(userId: Id, provider: string): Promise<void>;
   limits(userId: Id, provider: string, options?: { force?: boolean; deviceId?: Id }): Promise<ProviderLimits>;
   configDir(userId: Id, provider: string): string;
-  recordLimits(userId: Id, provider: string, limits: ProviderLimits, origin?: { runId?: Id }): Promise<void>;
+  recordLimits(userId: Id, provider: string, limits: ProviderLimits, origin?: { runId?: Id; deviceId?: Id }): Promise<void>;
   removeServerLogin(userId: Id, provider: string): Promise<{ removed: boolean }>;
   latestLimits(userIds: Id[], provider: string, scope?: LimitsScope): Promise<Map<Id, ProviderLimits>>;
 }

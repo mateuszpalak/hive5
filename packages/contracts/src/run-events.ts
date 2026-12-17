@@ -31,6 +31,7 @@ export const providerLimitsSchema = z.object({
         label: label,
         usedPercent: z.number().min(0).max(1000).nullable(),
         resetsAt: label.nullable(),
+        fetchedAt: label.optional(),
       }),
     )
     .max(100),

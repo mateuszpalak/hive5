@@ -32,6 +32,7 @@ export interface ProviderLimitWindow {
   label: string;
   usedPercent: number | null;
   resetsAt: IsoDate | null;
+  fetchedAt?: IsoDate;
 }
 
 export interface ProviderLimits {

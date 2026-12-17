@@ -1313,6 +1313,27 @@
       "errors": []
     },
     {
+      "name": "providers.limits",
+      "summary": "Read this device's Claude plan limits (the data behind `/usage`) and send them to the server (`device.limits`, §10.9) now instead of at the next 5-minute tick (D129). `requested` is false when no runner connection is running; nothing else is sent.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "requested": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "requested"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
       "name": "herdr.status",
       "summary": "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.",
       "paramStructure": "by-name",

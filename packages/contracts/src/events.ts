@@ -93,6 +93,7 @@ export interface HiveEventMap {
   'agent.review.changed': { reviewId: Id; orgId: Id; runIds: Id[]; status: ResultReviewStatus; latestVersion: number };
   'agent.chain.continued': { brakeId: Id; orgId: Id; channelId: Id; triggerMessageId: Id; agentIds: Id[] };
   'runner.device.changed': { device: Device };
+  'runner.device.limits': { deviceId: Id; ownerId: Id; provider: string; limits: ProviderLimits };
   'runner.local_sessions.changed': { deviceId: Id; source?: ExternalWorkspaceSource };
   'runner.local_live.output': { attachId: string; seq: number; dataBase64: string };
   'runner.local_live.resized': { attachId: string; cols: number; rows: number };
