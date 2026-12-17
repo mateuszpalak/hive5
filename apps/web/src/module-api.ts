@@ -398,7 +398,7 @@ export interface ModuleProvides {
   AddDeviceCard: ComponentType<{ className?: string }>;
   useServerAgents: () => boolean;
   ServerSandboxWarning: ComponentType<{ target: string | null | undefined; className?: string }>;
-  useAgentList: () => { data: { id: Id; name: string }[] | undefined; isLoading: boolean };
+  useAgentList: () => { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean };
   useProviderConnected: (provider: string) => { connected: boolean | undefined; isLoading: boolean };
   openNewAgent: (req?: NewAgentRequest) => void;
   agentTeamTemplate: (id: string) => { id: string; name: string } | null;

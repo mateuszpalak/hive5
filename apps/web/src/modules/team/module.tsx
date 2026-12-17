@@ -23,12 +23,6 @@ export default defineWebModule({
     {
       path: '/team',
       nav: '/dashboard',
-      view: {
-        id: 'team',
-        get label() {
-          return teamMessages.t('page.title');
-        },
-      },
     },
   ],
   provides: { HandoffButton, HandoffDialog },

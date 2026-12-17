@@ -1,3 +1,3 @@
 import { defineMessages } from '@/shell';
 
-export const dashboardViewMessages = defineMessages('dashboard.views', { needs: 'Needs you', myTasks: 'My tasks' }, { needs: 'Czeka na Ciebie', myTasks: 'Moje zadania' });
+export const dashboardViewMessages = defineMessages('dashboard.views', { needs: 'Needs you' }, { needs: 'Czeka na Ciebie' });

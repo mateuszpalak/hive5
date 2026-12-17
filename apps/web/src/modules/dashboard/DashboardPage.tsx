@@ -74,7 +74,7 @@ export function DashboardPage() {
       case 'counters':
         return <CountersWidget key={id} data={data} shownElsewhere={heroShows} inboxOn={inboxOn} />;
       case 'agents':
-        return <AgentsWidget key={id} data={data} />;
+        return <AgentsWidget key={id} />;
       case 'limits':
         return <LimitsWidget key={id} limits={data.limits} team={data.teamLimits} />;
       case 'activity':
