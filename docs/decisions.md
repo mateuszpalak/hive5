@@ -3761,6 +3761,18 @@ follows in code and product), **links**.
   uploaded to their GitHub release (`--upload-only`); the bucket can be deleted afterwards.
 - **Links:** D23.
 
+## D127 (2026-12-17) Page-level actions use the honey primary button
+
+- **Context:** page header actions ("Invite people", "New automation", "Edit", "Try again", Sign in)
+  used a separate `neutral` button with an `ink` fill, which reads as a plain white button in the
+  dark theme next to the honey primary buttons elsewhere. The owner asked on 2026-12-17 (chat) for
+  them to be honey and for the same kind of buttons to look the same everywhere.
+- **Decision:** the `neutral` button variant is removed. Page-level create and forward actions use
+  `primary` (honey); a back link uses `secondary`.
+- **Consequences:** `docs/DESIGN.md` describes three filled kinds less; every former `neutral` caller
+  is `primary`. Honey stays the brand colour and never a state (D113).
+- **Links:** D113, D119.
+
 ## D130 (2026-12-17) The Home sidebar shows Live instead of My tasks, Agents, Channels and Team and limits
 
 - **Context:** the Home section panel listed My tasks, the agents and the channels, which repeat the

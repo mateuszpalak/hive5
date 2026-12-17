@@ -34,7 +34,7 @@ export function PasswordLoginForm({ onDone }: { onDone: () => Promise<void> | vo
       <Field label={t('password.password')} error={error && <span role="alert">{error}</span>}>
         {(p) => <SecretInput {...p} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
       </Field>
-      <Button type="submit" variant="neutral" size="xl" className="w-full" loading={busy}>
+      <Button type="submit" variant="primary" size="xl" className="w-full" loading={busy}>
         {t('password.submit')}
       </Button>
     </form>
