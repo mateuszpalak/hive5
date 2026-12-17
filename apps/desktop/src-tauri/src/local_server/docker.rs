@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader, Lines};
+use tokio::time::Instant;
 
-use super::{COMPOSE_YML, MAX_OUTPUT, PROBE_TIMEOUT, PROJECT};
+use super::{COMPOSE_YML, MAX_OUTPUT, OUTPUT_GRACE, PROBE_TIMEOUT, PROJECT};
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::LocalServerStatus;
 
@@ -83,7 +84,18 @@ async fn read_bounded<R: AsyncRead + Unpin>(reader: Option<R>) -> Vec<u8> {
     buf
 }
 
-pub(super) async fn run(bin: &Path, args: &[OsString], timeout: Duration) -> CommandResult<Output> {
+pub(super) struct Limits {
+    pub(super) total: Duration,
+    pub(super) idle: Option<Duration>,
+}
+
+impl Limits {
+    pub(super) fn total(total: Duration) -> Self {
+        Self { total, idle: None }
+    }
+}
+
+fn command(bin: &Path, args: &[OsString]) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(bin);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     if let Ok(path) = std::env::join_paths(search_dirs()) {
@@ -102,24 +114,78 @@ pub(super) async fn run(bin: &Path, args: &[OsString], timeout: Duration) -> Com
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = cmd.spawn().map_err(|e| CommandError::io(format!("could not run {}: {e}", bin.display())))?;
-    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    let waited = tokio::time::timeout(timeout, async {
-        let (out, err, status) = tokio::join!(read_bounded(stdout), read_bounded(stderr), child.wait());
-        (out, err, status)
+    cmd
+}
+
+async fn next_line<R: AsyncBufRead + Unpin>(lines: &mut Option<Lines<R>>) -> Option<String> {
+    match lines {
+        Some(l) => l.next_line().await.ok().flatten(),
+        None => std::future::pending().await,
+    }
+}
+
+fn push_bounded(buf: &mut String, line: &str) {
+    if (buf.len() as u64) < MAX_OUTPUT {
+        buf.push_str(line);
+        buf.push('\n');
+    }
+}
+
+fn describe(args: &[OsString]) -> String {
+    args.iter().take(2).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+pub(super) async fn run(bin: &Path, args: &[OsString], timeout: Duration) -> CommandResult<Output> {
+    run_observed(bin, args, &Limits::total(timeout), &mut |_| {}).await
+}
+
+pub(super) async fn run_observed(bin: &Path, args: &[OsString], limits: &Limits, on_line: &mut (dyn FnMut(&str) + Send)) -> CommandResult<Output> {
+    let mut child = command(bin, args).spawn().map_err(|e| CommandError::io(format!("could not run {}: {e}", bin.display())))?;
+    let stdout_task = tokio::spawn(read_bounded(child.stdout.take()));
+    let mut lines = child.stderr.take().map(|s| BufReader::new(s).lines());
+    let mut stderr = String::new();
+    let deadline = Instant::now() + limits.total;
+    let mut last_output = Instant::now();
+    let waited = loop {
+        let wake = limits.idle.map_or(deadline, |idle| (last_output + idle).min(deadline));
+        tokio::select! {
+            line = next_line(&mut lines) => match line {
+                Some(line) => {
+                    last_output = Instant::now();
+                    on_line(&line);
+                    push_bounded(&mut stderr, &line);
+                }
+                None => lines = None,
+            },
+            status = child.wait() => break Ok(status),
+            () = tokio::time::sleep_until(wake) => break Err(Instant::now() < deadline),
+        }
+    };
+    let status = match waited {
+        Ok(status) => status.map_err(|e| CommandError::io(e.to_string()))?,
+        Err(stalled) => {
+            let _ = child.kill().await;
+            stdout_task.abort();
+            let what = describe(args);
+            return Err(CommandError::timeout(if stalled {
+                format!("docker {what} stopped reporting progress for {} s", limits.idle.unwrap_or_default().as_secs())
+            } else {
+                format!("docker {what} did not finish within {} s", limits.total.as_secs())
+            }));
+        }
+    };
+    let _ = tokio::time::timeout(OUTPUT_GRACE, async {
+        while let Some(line) = next_line(&mut lines).await {
+            on_line(&line);
+            push_bounded(&mut stderr, &line);
+        }
     })
     .await;
-    if let Ok((out, err, status)) = waited {
-        Ok(Output {
-            success: status.map_err(|e| CommandError::io(e.to_string()))?.success(),
-            stdout: String::from_utf8_lossy(&out).into_owned(),
-            stderr: String::from_utf8_lossy(&err).into_owned(),
-        })
-    } else {
-        let _ = child.kill().await;
-        let what = args.iter().take(2).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
-        Err(CommandError::timeout(format!("docker {what} did not finish within {} s", timeout.as_secs())))
-    }
+    let stdout = match tokio::time::timeout(OUTPUT_GRACE, stdout_task).await {
+        Ok(Ok(out)) => out,
+        _ => Vec::new(),
+    };
+    Ok(Output { success: status.success(), stdout: String::from_utf8_lossy(&stdout).into_owned(), stderr })
 }
 
 pub(super) fn tail_redacted(text: &str, secrets: &[&str]) -> Option<String> {
@@ -157,6 +223,10 @@ impl Project {
 
     pub(super) async fn compose(&self, rest: &[&str], timeout: Duration) -> CommandResult<Output> {
         run(&self.docker, &self.compose_args(rest), timeout).await
+    }
+
+    pub(super) async fn compose_observed(&self, rest: &[&str], limits: &Limits, on_line: &mut (dyn FnMut(&str) + Send)) -> CommandResult<Output> {
+        run_observed(&self.docker, &self.compose_args(rest), limits, on_line).await
     }
 }
 

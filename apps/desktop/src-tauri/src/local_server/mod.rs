@@ -1,5 +1,6 @@
 mod docker;
 mod env_file;
+mod progress;
 #[cfg(test)]
 pub(crate) use env_file::hex_lower;
 mod status;
@@ -15,6 +16,7 @@ use crate::ipc::LocalServerStatus;
 
 pub use docker::*;
 pub use env_file::*;
+pub use progress::*;
 pub use status::*;
 
 pub const COMPOSE_YML: &str = include_str!("../../../../../deploy/compose.yml");
@@ -30,6 +32,8 @@ const MAX_OUTPUT: u64 = 256 * 1024;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const PS_TIMEOUT: Duration = Duration::from_secs(30);
 const PULL_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+const PULL_IDLE: Duration = Duration::from_secs(5 * 60);
+const OUTPUT_GRACE: Duration = Duration::from_secs(2);
 const UP_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const STOP_TIMEOUT: Duration = Duration::from_secs(150);
 const HEALTH_WAIT: Duration = Duration::from_secs(4 * 60);
@@ -63,12 +67,32 @@ pub async fn status(mgr: &LocalServerManager, dir: &Path) -> LocalServerStatus {
     }
 }
 
-pub async fn start(mgr: &LocalServerManager, dir: &Path) -> CommandResult<LocalServerStatus> {
-    start_project(mgr, dir, PROJECT).await
+pub async fn start(mgr: &LocalServerManager, dir: &Path, progress: ProgressSink<'_>) -> CommandResult<LocalServerStatus> {
+    start_project(mgr, dir, PROJECT, progress).await
 }
 
-pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> CommandResult<LocalServerStatus> {
-    let _op = mgr.op.lock().await;
+async fn pull_images(project: &Project, progress: ProgressSink<'_>) -> CommandResult<Output> {
+    let total = match project.compose(&["config", "--images"], PROBE_TIMEOUT).await {
+        Ok(o) if o.success => u32::try_from(o.stdout.lines().filter(|l| !l.trim().is_empty()).count()).ok(),
+        _ => None,
+    };
+    let mut counter = PullCounter::new(total);
+    progress(counter.progress());
+    let limits = Limits { total: PULL_TIMEOUT, idle: Some(PULL_IDLE) };
+    project
+        .compose_observed(&["pull"], &limits, &mut |line| {
+            if counter.observe(line) {
+                progress(counter.progress());
+            }
+        })
+        .await
+}
+
+pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str, progress: ProgressSink<'_>) -> CommandResult<LocalServerStatus> {
+    let Ok(_op) = mgr.op.try_lock() else {
+        return Err(CommandError::io("the local server is already being started or stopped"));
+    };
+    progress(LocalServerProgress::step(LocalServerStep::CheckingDocker));
     let Some(docker) = find_docker() else { return Ok(LocalServerStatus::DockerMissing) };
     if let Err(status) = check_engine(&docker).await {
         return Ok(status);
@@ -76,6 +100,7 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
     mgr.starting.store(true, Ordering::SeqCst);
     let starting = StartingFlag(&mgr.starting);
 
+    progress(LocalServerProgress::step(LocalServerStep::Preparing));
     create_private_dir(dir)?;
     std::fs::write(dir.join("compose.yml"), COMPOSE_YML).map_err(|e| CommandError::io(format!("could not write compose.yml: {e}")))?;
     let (env, created) = ensure_env(dir, || pick_port(DEFAULT_PORT, port_is_free))?;
@@ -85,8 +110,7 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
     let project = Project { docker, dir: dir.to_path_buf(), name: name.into() };
     let secrets = env.secret_refs();
 
-    let pull = project.compose(&["pull", "--quiet"], PULL_TIMEOUT).await;
-    let pull_error = match pull {
+    let pull_error = match pull_images(&project, progress).await {
         Ok(o) if o.success => None,
         Ok(o) => tail_redacted(&o.stderr, &secrets),
         Err(e) => Some(e.message().to_string()),
@@ -95,15 +119,17 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
         log::warn!("local server: pulling the images failed, trying the local ones: {e}");
     }
 
-    let up = project.compose(&["up", "-d", "--remove-orphans"], UP_TIMEOUT).await?;
+    progress(LocalServerProgress::step(LocalServerStep::StartingContainers));
+    let up = match project.compose(&["up", "-d", "--remove-orphans"], UP_TIMEOUT).await {
+        Ok(up) => up,
+        Err(e) => return Err(with_pull_error(e.message().to_string(), pull_error)),
+    };
     if !up.success {
-        let mut message = tail_redacted(&up.stderr, &secrets).unwrap_or_else(|| "docker compose up failed".into());
-        if let Some(p) = pull_error {
-            message = format!("{message} (pulling the images failed too: {p})");
-        }
-        return Err(CommandError::io(message));
+        let message = tail_redacted(&up.stderr, &secrets).unwrap_or_else(|| "docker compose up failed".into());
+        return Err(with_pull_error(message, pull_error));
     }
 
+    progress(LocalServerProgress::step(LocalServerStep::WaitingForServer));
     let client = http_client()?;
     let deadline = tokio::time::Instant::now() + HEALTH_WAIT;
     while tokio::time::Instant::now() < deadline {
@@ -120,6 +146,13 @@ pub async fn start_project(mgr: &LocalServerManager, dir: &Path, name: &str) -> 
     }
     drop(starting);
     Ok(project_status(&project, &env, false).await)
+}
+
+fn with_pull_error(message: String, pull_error: Option<String>) -> CommandError {
+    CommandError::io(match pull_error {
+        Some(p) => format!("{message} (pulling the images failed too: {p})"),
+        None => message,
+    })
 }
 
 pub async fn stop(mgr: &LocalServerManager, dir: &Path) -> CommandResult<LocalServerStatus> {

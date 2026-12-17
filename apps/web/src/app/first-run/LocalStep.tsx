@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleDashed, CirclePause, ExternalLink, Play, RefreshCw } from 'lucide-react';
-import { platform, type LocalServerStatus } from '@/platform';
-import { Badge, Button, Spinner, type BadgeTone } from '@/ui';
+import { platform, type LocalServerProgress, type LocalServerStatus } from '@/platform';
+import { Badge, Button, type BadgeTone } from '@/ui';
+import { LocalProgress } from './LocalProgress';
 import { firstRunMessages } from './messages';
 import { StepHeader } from './StepHeader';
 import { errorMessage } from '@hive/contracts';
@@ -70,7 +71,24 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
   const status = useQuery({ queryKey: ['first-run', 'local-server'], queryFn: () => platform.localServer.status(), refetchInterval: pollMs, retry: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<LocalServerProgress | null>(null);
   const s = status.data;
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let cancelled = false;
+    platform.localServer
+      .onProgress(setProgress)
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   async function connect(url: string) {
     setBusy(true);
@@ -85,6 +103,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
 
   async function start() {
     setError(null);
+    setProgress(null);
     setBusy(true);
     try {
       const result = await platform.localServer.start();
@@ -128,11 +147,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
       </div>
       {hint && <p className="text-sm">{hint}</p>}
       {detail && <p className="text-xs break-words text-muted">{detail}</p>}
-      {inProgress && (
-        <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4 text-accent" /> {t('local.progress')}
-        </p>
-      )}
+      {inProgress && <LocalProgress progress={busy ? progress : null} />}
       {error && (
         <p role="alert" className="text-sm break-words text-danger">
           {error}

@@ -198,6 +198,26 @@ describe('platform.localServer (PLQ-526)', () => {
     expect(await server.setupToken()).toBe(TOKEN);
   });
 
+  it('passes only well-formed progress events to the handler', async () => {
+    const { PlatformLocalServer, LOCAL_SERVER_PROGRESS_EVENT } = await import('./index');
+    let deliver: (payload: unknown) => void = () => {};
+    const events: string[] = [];
+    const server = new PlatformLocalServer(true, {
+      listen: async (event, handler) => {
+        events.push(event);
+        deliver = handler as (payload: unknown) => void;
+        return () => {};
+      },
+    });
+    const seen: unknown[] = [];
+    await server.onProgress((p) => seen.push(p));
+    deliver({ step: 'pullingImages', done: 1, total: 2 });
+    deliver({ step: 'formatDisk', done: null, total: null });
+    deliver({ step: 'preparing', done: -1, total: null });
+    expect(events).toEqual([LOCAL_SERVER_PROGRESS_EVENT]);
+    expect(seen).toEqual([{ step: 'pullingImages', done: 1, total: 2 }]);
+  });
+
   it('rejects replies of another shape as a protocol error and keeps command errors typed', async () => {
     const { PlatformLocalServer, PlatformCommandError } = await import('./index');
     const server = new PlatformLocalServer(true, {

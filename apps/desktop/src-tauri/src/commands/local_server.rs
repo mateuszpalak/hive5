@@ -28,8 +28,13 @@ pub async fn local_server_status(app: AppHandle) -> CommandResult<LocalServerSta
 pub async fn local_server_start(app: AppHandle) -> CommandResult<LocalServerStatus> {
     #[cfg(desktop)]
     {
+        use tauri::Emitter;
         let dir = crate::local_server::app_dir(&app)?;
-        crate::local_server::start(&app.state::<crate::local_server::LocalServerManager>(), &dir).await
+        let emitter = app.clone();
+        let progress = move |event: crate::local_server::LocalServerProgress| {
+            let _ = emitter.emit(crate::local_server::PROGRESS_EVENT, event);
+        };
+        crate::local_server::start(&app.state::<crate::local_server::LocalServerManager>(), &dir, &progress).await
     }
     #[cfg(mobile)]
     {

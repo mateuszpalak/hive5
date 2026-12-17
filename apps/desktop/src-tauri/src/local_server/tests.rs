@@ -191,7 +191,7 @@ async fn real_docker_start_status_stop() {
     let result = tokio::spawn(async move {
         let (dir, name) = (run_dir, run_name);
         let mgr = LocalServerManager::default();
-        let started = start_project(&mgr, &dir, &name).await.unwrap();
+        let started = start_project(&mgr, &dir, &name, &|p| println!("progress {p:?}")).await.unwrap();
         println!("start -> {started:?}");
         assert_eq!(started, LocalServerStatus::Running { url: env.url(), port: env.port });
         let project = Project { docker: find_docker().unwrap(), dir: dir.clone(), name: name.clone() };
@@ -202,7 +202,7 @@ async fn real_docker_start_status_stop() {
         println!("stop -> {stopped:?}");
         assert_eq!(stopped, LocalServerStatus::Stopped { port: env.port });
         assert_eq!(setup_token(&dir).await.unwrap(), None, "no token while the server does not answer");
-        let again = start_project(&mgr, &dir, &name).await.unwrap();
+        let again = start_project(&mgr, &dir, &name, &|p| println!("progress {p:?}")).await.unwrap();
         println!("start again -> {again:?}");
         assert_eq!(again, LocalServerStatus::Running { url: env.url(), port: env.port });
     })
@@ -212,5 +212,46 @@ async fn real_docker_start_status_stop() {
     let _ = std::fs::remove_dir_all(&dir);
     if let Err(e) = result {
         std::panic::resume_unwind(e.into_panic());
+    }
+}
+
+#[test]
+fn counts_pulled_images_once() {
+    assert_eq!(pulled_service(" hive-server Pulled "), Some("hive-server"));
+    assert_eq!(pulled_service("\u{2714} hive-postgres Pulled"), Some("hive-postgres"));
+    assert_eq!(pulled_service(" hive-postgres Skipped"), Some("hive-postgres"));
+    assert_eq!(pulled_service(" hive-server Pulling"), None);
+    assert_eq!(pulled_service(" 1f2e3d Downloading [==>  ] 1MB/9MB"), None);
+    let mut counter = PullCounter::new(Some(2));
+    assert_eq!(counter.progress(), LocalServerProgress { step: LocalServerStep::PullingImages, done: Some(0), total: Some(2) });
+    assert!(counter.observe(" hive-server Pulled"));
+    assert!(!counter.observe(" hive-server Pulled"));
+    assert!(!counter.observe(" abc Pull complete"));
+    assert!(counter.observe(" hive-postgres Pulled"));
+    assert_eq!(counter.progress().done, Some(2));
+    assert_eq!(PullCounter::new(Some(0)).progress().total, None);
+}
+
+#[tokio::test]
+async fn streams_lines_and_stops_a_stalled_command() {
+    #[cfg(unix)]
+    {
+        let sh = Path::new("/bin/sh");
+        let mut seen = Vec::new();
+        let out = run_observed(sh, &["-c".into(), "echo one >&2; echo two >&2".into()], &Limits::total(Duration::from_secs(20)), &mut |l| {
+            seen.push(l.to_string());
+        })
+        .await
+        .unwrap();
+        assert!(out.success);
+        assert_eq!(seen, ["one", "two"]);
+        let limits = Limits { total: Duration::from_secs(20), idle: Some(Duration::from_millis(300)) };
+        let stalled = run_observed(sh, &["-c".into(), "echo start >&2; sleep 30".into()], &limits, &mut |_| {}).await.unwrap_err();
+        assert!(matches!(stalled, CommandError::Timeout { .. }));
+        assert!(stalled.message().contains("stopped reporting progress"));
+        let started = tokio::time::Instant::now();
+        let detached = run(sh, &["-c".into(), "(sleep 30 &) ; echo ok".into()], Duration::from_secs(20)).await.unwrap();
+        assert!(detached.success);
+        assert!(started.elapsed() < Duration::from_secs(10), "a background child holding the pipes must not keep the call waiting");
     }
 }

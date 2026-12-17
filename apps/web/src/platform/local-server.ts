@@ -1,3 +1,4 @@
+import type { UnlistenFn } from '@tauri-apps/api/event';
 import { z } from 'zod';
 import { SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import type { LocalServerStatus_Serialize } from './bindings';
@@ -34,7 +35,23 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const sameShape: Same<NativeLocalServerStatus, LocalServerStatus_Serialize> = true;
 void sameShape;
 
+export const LOCAL_SERVER_PROGRESS_EVENT = 'local-server://progress';
+
+const count = z.number().int().min(0).nullable();
+
+export const localServerProgressSchema = z.object({
+  step: z.enum(['checkingDocker', 'preparing', 'pullingImages', 'startingContainers', 'waitingForServer']),
+  done: count,
+  total: count,
+});
+
+export type LocalServerProgress = z.infer<typeof localServerProgressSchema>;
+export type LocalServerStep = LocalServerProgress['step'];
+
 type LoadCommands = () => Promise<Partial<DesktopCommands>>;
+type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<UnlistenFn>;
+
+const defaultListen: Listen = async (event, handler) => (await import('@tauri-apps/api/event')).listen(event, (e) => handler(e.payload as never));
 type LocalServerCommand = 'localServerStatus' | 'localServerStart' | 'localServerStop' | 'localServerSetupToken';
 
 function parseReply<T>(schema: z.ZodType<T>, value: unknown, command: string): T {
@@ -46,10 +63,20 @@ function parseReply<T>(schema: z.ZodType<T>, value: unknown, command: string): T
 export class PlatformLocalServer {
   readonly available: boolean;
   readonly #commands: LoadCommands;
+  readonly #listen: Listen;
 
-  constructor(available: boolean, deps: { commands?: LoadCommands } = {}) {
+  constructor(available: boolean, deps: { commands?: LoadCommands; listen?: Listen } = {}) {
     this.available = available;
     this.#commands = deps.commands ?? desktopCommands;
+    this.#listen = deps.listen ?? defaultListen;
+  }
+
+  onProgress(handler: (progress: LocalServerProgress) => void): Promise<UnlistenFn> {
+    if (!this.available) return Promise.resolve(() => {});
+    return this.#listen<unknown>(LOCAL_SERVER_PROGRESS_EVENT, (payload) => {
+      const parsed = localServerProgressSchema.safeParse(payload);
+      if (parsed.success) handler(parsed.data);
+    });
   }
 
   async #call(name: LocalServerCommand): Promise<unknown> {
