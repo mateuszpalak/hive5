@@ -10,6 +10,12 @@ export function remainingPercent(usedPercent: number | null | undefined): number
   return Math.round(Math.min(100, Math.max(0, 100 - usedPercent)));
 }
 
+export function currentUsedPercent(usedPercent: number | null | undefined, resetsAt: string | null | undefined, now = Date.now()): number | null {
+  if (usedPercent == null || !Number.isFinite(usedPercent)) return null;
+  const resetAt = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  return Number.isFinite(resetAt) && resetAt <= now ? 0 : usedPercent;
+}
+
 export function limitLevel(remaining: number | null): LimitLevel {
   if (remaining === null) return 'unknown';
   if (remaining > LIMIT_THRESHOLDS.plenty) return 'plenty';

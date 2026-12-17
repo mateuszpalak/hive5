@@ -17,7 +17,7 @@ afterEach(() => {
 const NOW = Date.parse('2026-11-26T10:00:00Z');
 
 describe('LimitsWidget', () => {
-  it('renders one remaining bar per window', () => {
+  it('renders one used bar per window', () => {
     render(
       <LimitsWidget
         now={NOW}
@@ -34,7 +34,7 @@ describe('LimitsWidget', () => {
       />,
     );
     const bars = screen.getAllByRole('progressbar');
-    expect(bars.map((b) => b.getAttribute('aria-valuenow'))).toEqual(['90', '35']);
+    expect(bars.map((b) => b.getAttribute('aria-valuenow'))).toEqual(['10', '65']);
     expect(screen.getByText('odnowi się za 3 h')).toBeTruthy();
     expect(screen.getByText('Kończy się')).toBeTruthy();
   });
