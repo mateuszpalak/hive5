@@ -106,6 +106,9 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   disconnect) and waits for `judge.result` (job timeout + 5 s; a disconnect or an aborted caller ends
   the wait). No online own device → `no_device`; only older ones → `outdated`. Used by
   `agents.quickJudge` (router, workflow draft, review judge).
+- **plan limits** (D129, HIVE5-CORE.md §10.9): feature `provider_limits`; the device sends
+  `device.limits {provider, limits}` after the hello and every 5 minutes; the hub hands it to the runtime,
+  which emits `runner.device.limits` for the device owner (revoked devices ignored); `agents` stores it.
 - **provider logins** (PLQ-576, D60, HIVE5-CORE.md §10.9, migration 821,
   `test/runners-provider-logins.test.ts`): feature `provider_status`; the device sends
   `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` after the hello and every

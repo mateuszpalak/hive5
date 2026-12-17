@@ -21,6 +21,7 @@ import { createPermissionRules } from './permission-rules.ts';
 import { createStopRules } from './stop-rules.ts';
 import { registerPermissionRuleRoutes, registerStopRuleRoutes } from './permission-rules-routes.ts';
 import { createProvidersService } from './providers.ts';
+import { listenDevices } from './device-events.ts';
 import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
 import { registerReviewRoutes } from './review-routes.ts';
@@ -128,9 +129,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
     if (kind === 'agent') await service.archiveMarketplaceAgents(orgId, slug);
   });
 
-  ctx.bus.on('runner.device.changed', async ({ device }) => {
-    if (device.online && !device.revokedAt) await runs.onDeviceOnline(device);
-  });
+  listenDevices(ctx, providers, runs);
 
   const decisionReport = createDecisionReport(ctx);
   decisionReport.listen();

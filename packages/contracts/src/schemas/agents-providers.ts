@@ -126,7 +126,7 @@ export const providerStatusResponseSchema = conforms<{ status: ProviderAccountSt
 export const providerLimitsWireSchema = conforms<ProviderLimits>()(
   z.looseObject({
     provider: z.string(),
-    windows: z.array(z.looseObject({ id: z.string(), label: z.string(), usedPercent: z.number().nullable(), resetsAt: nullableDate })),
+    windows: z.array(z.looseObject({ id: z.string(), label: z.string(), usedPercent: z.number().nullable(), resetsAt: nullableDate, fetchedAt: isoDateSchema.optional() })),
     fetchedAt: isoDateSchema,
     stale: z.boolean(),
     origin: droppable(unvalidatedObject<ProviderLimitsOrigin>()),

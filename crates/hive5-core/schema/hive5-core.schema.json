@@ -109,6 +109,9 @@
     "providers.report": {
       "$ref": "#/$defs/ProvidersReportResult"
     },
+    "providers.limits": {
+      "$ref": "#/$defs/ProvidersReportResult"
+    },
     "herdr.status": {
       "$ref": "#/$defs/HerdrResult"
     },

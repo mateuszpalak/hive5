@@ -64,6 +64,9 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   next one, only those the viewer may read; partial index `agent_runs_review_task_idx`, migration 251). The batched
   work summaries (`GET /runs/summaries`) add `review` (`reviewLineOfRun`: models, verdict, findings count) for the
   chat card. Findings are parsed from the reviewer's answer with `reviewViewOfRun` (contracts, untrusted text).
+- **Device limit readings** (D129, `device-events.ts`): `runner.device.limits` is stored with
+  `recordLimits(owner, provider, limits, {deviceId})` under the device's account key, each window with its own
+  `fetchedAt`; untrusted, only feeds the meters and the existing limit checks.
 - **Accounts** (PLQ-576, D60, `providers.ts`): the server keeps no provider login. Outside the transitional
   server mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) `providers.status` answers "has an account" from the person's own
   devices (`RunnersService.providerLogins`, the device's `device.providers` report, HIVE5-CORE.md §10.9): a device
