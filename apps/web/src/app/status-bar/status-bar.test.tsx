@@ -35,12 +35,12 @@ describe('status bar settings', () => {
 describe('status bar formatting', () => {
   it('picks the 5-hour and weekly windows and uses the dashboard thresholds', () => {
     const bar = barLimits(limits(28, 85), NOW);
-    expect(bar.map((l) => [l.short, l.left, l.level])).toEqual([
-      ['5 h', 72, 'plenty'],
-      ['Tydzień', 15, 'critical'],
+    expect(bar.map((l) => [l.short, l.used, l.level])).toEqual([
+      ['5 h', 28, 'plenty'],
+      ['Tydzień', 85, 'critical'],
     ]);
     expect(bar[0]!.description).toBe(
-      'Sesja 5 h: zostało 72%, wystarczy, odnowi się za 2 h 30 min (dziś ' +
+      'Sesja 5 h: wykorzystano 28%, wystarczy, odnowi się za 2 h 30 min (dziś ' +
         new Date('2026-11-27T12:30:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) +
         '). Odczyt z ' +
         new Date('2026-11-27T09:59:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }),
@@ -48,7 +48,7 @@ describe('status bar formatting', () => {
     expect(worstLevel(bar.map((l) => l.level))).toBe('critical');
     expect(barLimits(limits(null, 60), NOW)[0]!.level).toBe('unknown');
     expect(barLimits(null)).toEqual([]);
-    expect(barLimits(limits(90, 60), Date.parse('2026-11-27T13:00:00Z'))[0]!.left).toBe(100);
+    expect(barLimits(limits(90, 60), Date.parse('2026-11-27T13:00:00Z'))[0]!.used).toBe(0);
   });
 
   it('counts decisions without messages', () => {
@@ -83,7 +83,7 @@ describe('status bar formatting', () => {
     expect(announcements(base, base)).toEqual([]);
     expect(announcements(base, { ...base, connection: 'offline' })).toEqual(['Utracono połączenie z serwerem Hive5']);
     expect(announcements({ ...base, connection: 'offline' }, base)).toEqual(['Połączenie z serwerem Hive5 przywrócone']);
-    expect(announcements(base, { ...base, limits: { five_hour: 'critical' } }, { five_hour: 'Sesja 5 h' })).toEqual(['Sesja 5 h: zostało mniej niż 20%']);
+    expect(announcements(base, { ...base, limits: { five_hour: 'critical' } }, { five_hour: 'Sesja 5 h' })).toEqual(['Sesja 5 h: wykorzystano ponad 80%']);
     expect(announcements({ connection: null, limits: {}, battery: null }, { ...base, limits: { five_hour: 'critical' } })).toEqual([]);
     expect(announcements(base, { ...base, battery: 'high' })).toEqual(['Niski poziom baterii']);
   });
@@ -162,9 +162,9 @@ describe('<StatusBar>', () => {
     onTestFinished(() => clock.mockRestore());
     renderWith(<StatusBar />);
     const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
-    const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: zostało 72%/ });
+    const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: wykorzystano 28%/ });
     expect(limitsLink.getAttribute('href')).toBe('/settings?tab=ai-accounts');
-    expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('15%');
+    expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('85%');
     expect(within(bar).getByRole('link', { name: /Agenty: 3 agenty pracują, 1 czeka na Ciebie/ })).toBeTruthy();
     const decisions = within(bar).getByRole('link', { name: '1 decyzja czeka na Ciebie' });
     expect(decisions.getAttribute('href')).toBe('/dashboard?tab=inbox');

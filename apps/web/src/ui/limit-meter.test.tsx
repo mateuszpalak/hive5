@@ -30,9 +30,9 @@ describe('currentUsedPercent', () => {
     expect(currentUsedPercent(null, at(-MIN), NOW)).toBeNull();
   });
 
-  it('shows a reset window as full in the meter', () => {
+  it('shows a reset window as unused in the meter', () => {
     render(<LimitMeter label="Session" usedPercent={90} resetsAt={at(-HOUR)} now={NOW} />);
-    expect(screen.getByRole('progressbar', { name: 'Session' }).getAttribute('aria-valuenow')).toBe('100');
+    expect(screen.getByRole('progressbar', { name: 'Session' }).getAttribute('aria-valuenow')).toBe('0');
   });
 });
 
@@ -68,13 +68,13 @@ describe('formatRenewsIn', () => {
 });
 
 describe('LimitMeter', () => {
-  it('shows the remaining share as an accessible progress bar', () => {
+  it('shows the used share as an accessible progress bar', () => {
     render(<LimitMeter label="Sesja (5 godzin)" usedPercent={92.4} resetsAt={at(2 * HOUR)} now={NOW} />);
     const bar = screen.getByRole('progressbar', { name: 'Sesja (5 godzin)' });
-    expect(bar.getAttribute('aria-valuenow')).toBe('8');
-    expect(bar.getAttribute('aria-valuetext')).toContain('Zostało 8%');
+    expect(bar.getAttribute('aria-valuenow')).toBe('92');
+    expect(bar.getAttribute('aria-valuetext')).toContain('Wykorzystano 92%');
     expect(bar.getAttribute('aria-valuetext')).toContain('odnowi się za 2 h');
-    expect(screen.getByText('Zostało 8%')).toBeTruthy();
+    expect(screen.getByText('Wykorzystano 92%')).toBeTruthy();
     expect(screen.getByText('Prawie wyczerpany')).toBeTruthy();
     expect(bar.closest('[data-limit-level]')?.getAttribute('data-limit-level')).toBe('critical');
   });

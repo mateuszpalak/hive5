@@ -276,7 +276,8 @@ agent page with its live avatar) follow the same rules:
   `shadow-ring-honey`; `layout="row"` is the 40 px one-line version whose picked state takes the
   `waiting` ground; `unavailable` dims it (say why on the row).
 - **LimitMeter** (`ui/LimitMeter.tsx`): a 3 px bar on `raised`, honey for the limit, `danger` when it
-  is almost used up; the percentage in mono above it and the reset time under it.
+  is almost used up; the used percentage in mono above it (as on the Claude account page, D128) and
+  the reset time under it. The bar fills with what is used.
 - **Kbd** (`ui/Card.tsx`): mono 10.5 px, `line-strong` border, `rounded-xs`, `muted`. At most one per
   row, and **one per shortcut**: a combo is one key cap ("Ctrl+Shift+K", "⌘⇧K"), never a cap per key
   (`ShortcutKeys` in `app/CommandPalette.tsx` formats it with `formatShortcut`).

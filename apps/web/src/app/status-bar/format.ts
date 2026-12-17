@@ -17,6 +17,7 @@ export interface BarLimit {
   short: string;
   label: string;
   left: number | null;
+  used: number | null;
   level: LimitLevel;
   description: string;
 }
@@ -32,11 +33,11 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
     const level = limitLevel(left);
     const renewsIn = formatRenewsIn(w.resetsAt, now);
     const renewsAt = formatRenewsAt(w.resetsAt, now);
-    const value = left === null ? statusBarMessages.t('limit.unknown') : statusBarMessages.t('limit.left', { percent: left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() });
+    const value = left === null ? statusBarMessages.t('limit.unknown') : statusBarMessages.t('limit.used', { percent: 100 - left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() });
     const renew = renewsIn ? `, ${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}` : '';
     const fetched = limits?.fetchedAt ? new Date(limits.fetchedAt) : null;
     const updated = fetched && Number.isFinite(fetched.getTime()) ? `. ${statusBarMessages.t('limit.updated', { time: formatTime(fetched) })}` : '';
-    return { id: w.id, short: shortLabel(w.id) ?? w.label, label: w.label, left, level, description: `${w.label}: ${value}${renew}${updated}` };
+    return { id: w.id, short: shortLabel(w.id) ?? w.label, label: w.label, left, used: left === null ? null : 100 - left, level, description: `${w.label}: ${value}${renew}${updated}` };
   });
 }
 
