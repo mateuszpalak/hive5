@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isMacUserAgent, windowTopDragTarget } from './macos';
+import { isMacUserAgent, titleBarPressTarget, windowTopDragTarget } from './macos';
 
 function at(el: Element, top: number) {
   el.getBoundingClientRect = () => ({ top, left: 0, right: 0, bottom: top + 48, width: 0, height: 48, x: 0, y: top, toJSON: () => ({}) });
@@ -34,5 +34,17 @@ describe('macOS window chrome', () => {
     expect(windowTopDragTarget(document.querySelector('h2'))).toBeNull();
     at(page, 0);
     expect(windowTopDragTarget(document.querySelector('h1'))).toBe(page);
+  });
+
+  it('drags by any plain surface in the title bar strip, such as the sign-in page', () => {
+    document.body.innerHTML = '<div id="page"><main><h1>Sign in</h1><input /><a href="#">x</a></main><div data-tauri-drag-region></div></div>';
+    const page = document.getElementById('page');
+    expect(titleBarPressTarget(page, 10, 40)).toBe(true);
+    expect(titleBarPressTarget(document.querySelector('h1'), 39, 40)).toBe(true);
+    expect(titleBarPressTarget(document.querySelector('h1'), 40, 40)).toBe(false);
+    expect(titleBarPressTarget(document.querySelector('input'), 10, 40)).toBe(false);
+    expect(titleBarPressTarget(document.querySelector('a'), 10, 40)).toBe(false);
+    expect(titleBarPressTarget(document.querySelector('[data-tauri-drag-region]'), 10, 40)).toBe(false);
+    expect(titleBarPressTarget(page, 10, 0)).toBe(false);
   });
 });
