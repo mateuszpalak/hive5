@@ -24,7 +24,6 @@ import {
   type DeviceSandboxStatus,
   type DeviceProviderLoginErrorCode,
   type DeviceProviderLoginProvider,
-  type DeviceProviderReport,
   type ExternalWorkspaceSource,
   type Id,
   type OrcaHandoffAsk,
@@ -142,6 +141,8 @@ interface DeviceRun {
   cancelled: boolean;
 }
 
+export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' }>;
+
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
   readonly #runs = new Map<Id, DeviceRun>();
@@ -159,7 +160,7 @@ export class RunnerHub {
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
   readonly #onLocalSessions: (deviceId: Id, source: ExternalWorkspaceSource) => void;
-  readonly #onProviders: (deviceId: Id, reports: DeviceProviderReport[]) => void;
+  readonly #onDeviceReport: (deviceId: Id, report: DeviceReport) => void;
   readonly #graceMs: number;
   readonly #orphans: () => RunnerOrphanHandler | null;
   #heartbeat: NodeJS.Timeout | null = null;
@@ -168,14 +169,14 @@ export class RunnerHub {
     log: Logger;
     onStatus: (deviceId: Id, online: boolean) => void;
     onLocalSessions?: (deviceId: Id, source: ExternalWorkspaceSource) => void;
-    onProviders?: (deviceId: Id, reports: DeviceProviderReport[]) => void;
+    onDeviceReport?: (deviceId: Id, report: DeviceReport) => void;
     orphans?: () => RunnerOrphanHandler | null;
     graceMs?: number;
   }) {
     this.#log = opts.log;
     this.#onStatus = opts.onStatus;
     this.#onLocalSessions = opts.onLocalSessions ?? (() => {});
-    this.#onProviders = opts.onProviders ?? (() => {});
+    this.#onDeviceReport = opts.onDeviceReport ?? (() => {});
     this.#orphans = opts.orphans ?? (() => null);
     this.#graceMs = opts.graceMs ?? RUNNER_RESUME_GRACE_MS;
     this.#heartbeat = setInterval(() => {
@@ -645,9 +646,8 @@ export class RunnerHub {
     'config.max_runs.result': (conn, msg) => {
       this.#settlePending(this.#maxRunsAsks, conn, msg.requestId, msg.error, msg.maxConcurrentRuns, 'The device did not report the new limit');
     },
-    'device.providers': (conn, msg) => {
-      if (conn.features.has('provider_status')) this.#onProviders(conn.deviceId, msg.providers);
-    },
+    'device.providers': (conn, msg) => void (conn.features.has('provider_status') && this.#onDeviceReport(conn.deviceId, msg)),
+    'device.limits': (conn, msg) => void (conn.features.has('provider_limits') && this.#onDeviceReport(conn.deviceId, msg)),
     'run.snapshot': (conn, msg) => {
       const run = this.#own(conn, msg.runId);
       if (!run || !conn.features.has('result_snapshots')) return;

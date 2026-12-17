@@ -7,7 +7,7 @@ use super::parse;
 use crate::daemon::Daemon;
 use crate::error::{RpcError, RpcResult};
 
-pub(super) const METHODS: &[&str] = &["runner.status", "runner.configure", "runner.disable", "providers.report"];
+pub(super) const METHODS: &[&str] = &["runner.status", "runner.configure", "runner.disable", "providers.report", "providers.limits"];
 
 pub(super) fn handle(d: &Arc<Daemon>, method: &str, params: Value) -> RpcResult<Value> {
     match method {
@@ -18,6 +18,7 @@ pub(super) fn handle(d: &Arc<Daemon>, method: &str, params: Value) -> RpcResult<
         }
         "runner.disable" => disable(d, params),
         "providers.report" => Ok(json!({"requested": d.report_providers()})),
+        "providers.limits" => Ok(json!({"requested": d.report_limits()})),
         other => Err(RpcError::method_not_found(other)),
     }
 }

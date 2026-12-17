@@ -551,6 +551,7 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
         put(method, runner.clone());
     }
     put("providers.report", g.subschema_for::<ProvidersReportResult>().to_value());
+    put("providers.limits", g.subschema_for::<ProvidersReportResult>().to_value());
     let herdr = g.subschema_for::<HerdrResult>().to_value();
     put("herdr.status", herdr.clone());
     put("herdr.configure", herdr);
@@ -690,7 +691,7 @@ pub fn conform_result(method: &str, result: &Value) -> Result<(), String> {
         }
         "events.subscribe" => round_trip::<EventsSubscribeResult>(method, result),
         "runner.status" | "runner.configure" | "runner.disable" => round_trip::<RunnerResult>(method, result),
-        "providers.report" => round_trip::<ProvidersReportResult>(method, result),
+        "providers.report" | "providers.limits" => round_trip::<ProvidersReportResult>(method, result),
         "herdr.status" | "herdr.configure" => round_trip::<HerdrResult>(method, result),
         "herdr.sessions" => round_trip::<ImportSnapshot>(method, result),
         "herdr.read" => round_trip::<TextResult>(method, result),
