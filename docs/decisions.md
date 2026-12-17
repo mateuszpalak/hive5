@@ -3760,3 +3760,14 @@ follows in code and product), **links**.
   published to R2 before this change are reachable through `hive5.run` only after they are
   uploaded to their GitHub release (`--upload-only`); the bucket can be deleted afterwards.
 - **Links:** D23.
+
+## D130 (2026-12-17) The Home sidebar shows Live instead of My tasks, Agents and Channels
+
+- **Context:** the Home section panel listed My tasks, the agents and the channels, which repeat the
+  Tasks and Chat sections, while the agents working now (Live) sat on the Home page. The owner asked
+  on 2026-12-17 (chat) to remove My tasks, Agents and Channels from the Home menu and move Live there.
+- **Decision:** the Home panel shows Overview, Needs you, Inbox, then Live (agents working or
+  waiting for a person), then due reminders and the limit meters. Live is no longer a block on the
+  Home page.
+- **Consequences:** Chat keeps its agents and channels in its own panel; My tasks stays in Tasks.
+- **Links:** D113.

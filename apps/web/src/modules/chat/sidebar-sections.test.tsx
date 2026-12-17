@@ -53,7 +53,6 @@ vi.mock('@/shell', async () => {
 });
 
 import { ChannelsSection, DirectMessagesSection, UnreadSection } from './Sidebar';
-import { HomeChannelsSection } from './home-blocks';
 
 const ch = (name: string, patch: Partial<ChannelSummary> = {}): Partial<ChannelSummary> => ({
   id: name,
@@ -104,15 +103,6 @@ describe('chat sidebar sections', () => {
     expect(screen.getAllByText('Bartek')).toHaveLength(1);
     expect(screen.getByText('Bartek').closest('button')?.textContent).toContain('2');
     expect(screen.getByText('Cezary')).toBeTruthy();
-  });
-
-  it('Home keeps a channel with unread messages in its Channels block (PLQ-719)', () => {
-    channels = [...Array.from({ length: 8 }, (_, i) => ch(`kanal-${i}`)), ch('zzz-auto', { unread: 3 })];
-    render(<HomeChannelsSection />);
-    const row = screen.getByText('zzz-auto').closest('button');
-    expect(row?.textContent).toContain('3');
-    expect(screen.getByText('zzz-auto').parentElement?.className).toContain('font-medium');
-    expect(screen.queryByText('kanal-7')).toBeNull();
   });
 
   it('keeps an unread channel visible past the „+N więcej” cut', () => {

@@ -124,10 +124,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
   (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
   Knowledge's Documents tree; Chat's conversation filters, text pills with a quiet count, stay above
-  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip), Inbox and
-  My tasks (quiet count); it also lists the agents (waiting and working ones first, then the Guide,
-  then pinned or recent ones) and the channels (a channel with unread messages stays in the list,
-  bold with a quiet count, and is never cut by "+N more"), then due reminders, and ends with the
+  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip) and Inbox;
+  then Live lists the agents working or waiting for a person right now (a dot and a word, D130;
+  the Home page no longer repeats it), then due reminders, and ends with the
   5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the
   workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
   on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
