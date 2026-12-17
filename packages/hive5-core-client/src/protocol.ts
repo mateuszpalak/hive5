@@ -452,6 +452,7 @@ export interface CoreMethods {
   'runner.configure': { params: RunnerConfigureParams; result: { runner: CoreRunnerInfo } };
   'runner.disable': { params: { forget?: boolean } | undefined; result: { runner: CoreRunnerInfo } };
   'providers.report': { params: undefined; result: { requested: boolean } };
+  'providers.limits': { params: undefined; result: { requested: boolean } };
 
   'herdr.status': { params: undefined; result: { herdr: CoreHerdrStatus } };
   'herdr.sessions': { params: undefined; result: CoreHerdrSessions };

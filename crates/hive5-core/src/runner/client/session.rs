@@ -98,6 +98,7 @@ impl Runner {
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
         let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
+        let mut limits = tokio::time::interval(crate::provider_limits::REPORT_EVERY);
         let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
         let shared = self.shared.clone();
         let outcome = loop {
@@ -127,6 +128,8 @@ impl Runner {
                 _ = sweep.tick() => self.sweep_kept(),
                 _ = providers.tick(), if self.provider_status => self.report_providers(),
                 () = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
+                _ = limits.tick(), if self.provider_limits => self.report_limits(),
+                () = shared.report_limits.notified(), if self.provider_limits => self.report_limits(),
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
@@ -165,6 +168,7 @@ impl Runner {
         self.orca_handoff = server_has("orca_handoff");
         self.result_snapshots = server_has("result_snapshots");
         self.provider_status = server_has("provider_status");
+        self.provider_limits = server_has("provider_limits");
         self.provider_login = server_has("provider_login");
         self.resume_window = server_has("resume_window");
         self.private_retention = server_has("private_retention");
@@ -203,6 +207,7 @@ impl Runner {
                 "judge",
                 "result_snapshots",
                 "provider_status",
+                "provider_limits",
                 "provider_login",
                 "resume_window",
                 "private_retention",
@@ -222,6 +227,15 @@ impl Runner {
         let (d, tx) = (self.d.clone(), self.ws_tx.clone());
         tokio::spawn(async move {
             if let (Some(msg), Some(tx)) = (crate::provider_status::report(&d).await, tx) {
+                let _ = tx.send(Message::Text(msg.to_string().into()));
+            }
+        });
+    }
+
+    fn report_limits(&self) {
+        let (d, tx) = (self.d.clone(), self.ws_tx.clone());
+        tokio::spawn(async move {
+            if let (Some(msg), Some(tx)) = (crate::provider_limits::report(&d).await, tx) {
                 let _ = tx.send(Message::Text(msg.to_string().into()));
             }
         });

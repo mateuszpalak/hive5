@@ -3760,3 +3760,23 @@ follows in code and product), **links**.
   published to R2 before this change are reachable through `hive5.run` only after they are
   uploaded to their GitHub release (`--upload-only`); the bucket can be deleted afterwards.
 - **Links:** D23.
+
+## D129 (2026-12-17) Devices read the Claude plan limits themselves
+
+- **Context:** outside the transitional server mode the server reads no limits (D60): the meters
+  moved only when a Hive5 run on a device reported a `rate_limit` event, one window at a time, so
+  usage on claude.ai or in another Claude Code session showed up late and the numbers differed
+  from the Claude account page (PR #24). The owner decided on 2026-12-17 (chat) that devices read
+  the limits themselves, like the server does.
+- **Decision:** a connected runner with feature `provider_limits` reads the Claude plan limits on the
+  device right after the hello and every 5 minutes (the `get_usage` control request of the Claude
+  Code CLI, the data behind `/usage`; no prompt, nothing billed) and sends `device.limits`
+  (HIVE5-CORE.md §10.9). The local method `providers.limits` asks for a reading at once. The server
+  stores it as the device account's snapshot with a reading time per window (`fetchedAt` on each
+  window).
+- **Consequences:** `crates/hive5-core/src/provider_limits.rs`, the runner session tick,
+  `packages/contracts/src/runner-protocol.ts`, the runners hub and runtime (`runner.device.limits`),
+  `apps/server/src/modules/agents/device-events.ts` and `recordLimits`. The reading is untrusted
+  and grants nothing; it only feeds the meters and the limit checks that already used device run
+  readings (D9 unchanged). A daemon running as root reads nothing (§9.3).
+- **Links:** D9, D60, D128.

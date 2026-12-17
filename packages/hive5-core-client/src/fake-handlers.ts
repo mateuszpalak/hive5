@@ -119,6 +119,7 @@ export const FAKE_METHODS = {
   'runner.configure': configureRunner,
   'runner.disable': disableRunner,
   'providers.report': (st) => ({ result: { requested: st.runner.state !== 'disabled' } }),
+  'providers.limits': (st) => ({ result: { requested: st.runner.state !== 'disabled' } }),
   'herdr.status': unsupported('herdr.status'),
   'herdr.sessions': unsupported('herdr.sessions'),
   'herdr.read': unsupported('herdr.read'),

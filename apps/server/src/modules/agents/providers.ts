@@ -121,8 +121,8 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     return row.runner === 'server' ? { kind: 'server' } : null;
   }
 
-  async function accountOfRun(userId: Id, provider: string, runId: Id | undefined): Promise<{ key: string; origin?: ProviderLimitsOrigin }> {
-    const runner = await runnerOf(runId);
+  async function accountOfReading(userId: Id, provider: string, from: { runId?: Id; deviceId?: Id } | undefined): Promise<{ key: string; origin?: ProviderLimitsOrigin }> {
+    const runner = from?.deviceId ? { kind: 'device' as const, deviceId: from.deviceId } : await runnerOf(from?.runId);
     if (!runner) return { key: 'unknown' };
     if (runner.kind === 'server') return { key: 'server', origin: { kind: 'server' } };
     const account = await accountOfDevice(userId, provider, runner.deviceId);
@@ -352,10 +352,10 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       }
     },
     async recordLimits(userId, provider, pushed, from) {
-      const { key, origin } = await accountOfRun(userId, provider, from?.runId);
+      const { key, origin } = await accountOfReading(userId, provider, from);
       const [prevRow] = (await snapshotRows([userId], provider)).filter((r) => r.accountKey === key);
       const byId = new Map((prevRow?.limits.windows ?? []).map((w) => [w.id, w]));
-      for (const w of pushed.windows) byId.set(w.id, w);
+      for (const w of pushed.windows) byId.set(w.id, { ...w, fetchedAt: w.fetchedAt ?? pushed.fetchedAt });
       const merged: ProviderLimits = {
         provider,
         windows: [...byId.values()],

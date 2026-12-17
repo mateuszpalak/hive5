@@ -21,6 +21,7 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'judge',
   'result_snapshots',
   'provider_status',
+  'provider_limits',
   'provider_login',
   'resume_window',
   'private_retention',

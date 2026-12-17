@@ -23,6 +23,7 @@ pub mod permission;
 #[allow(unsafe_code)]
 pub mod process;
 pub mod protocol;
+pub mod provider_limits;
 pub mod provider_login;
 pub mod provider_status;
 pub mod repo_clone;

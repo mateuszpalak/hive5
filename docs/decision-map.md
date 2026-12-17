@@ -978,3 +978,9 @@ a decision, add or move the path here.
 - `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
 - `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
 - `docs/RUNNER-VPS.md`
+
+## D129: Devices read the Claude plan limits themselves
+
+- `crates/hive5-core/src/`: `provider_limits.rs`, `runner/client/session.rs`, `runner/mod.rs`, `daemon/mod.rs`, `rpc/methods/runner.rs`, `openrpc/runner.rs`
+- `packages/contracts/src/`: `runner-protocol.ts`, `events.ts`, `providers.ts`; `packages/hive5-core-client/src/protocol.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`, `server-features.ts`; `apps/server/src/modules/agents/`: `device-events.ts`, `providers.ts`

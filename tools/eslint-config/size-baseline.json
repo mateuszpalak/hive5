@@ -31,7 +31,7 @@
   },
   "apps/server/src/modules/agents/index.ts": {
     "functions": {
-      "register": 163
+      "register": 161
     }
   },
   "apps/server/src/modules/agents/learning.ts": {
@@ -116,7 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 872
+    "lines": 871
   },
   "apps/server/src/modules/workflows/dashboard.ts": {
     "functions": {
