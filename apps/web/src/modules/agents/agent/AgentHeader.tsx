@@ -44,7 +44,7 @@ function Actions({ agent, canManage, busy, onToggle }: { agent: AgentDetails; ca
         disabledReason={agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined}
         build={() => agentPublishPayload(agent)}
       />
-      <Button variant="neutral" icon={<Pencil className="size-3.5" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
+      <Button variant="primary" icon={<Pencil className="size-3.5" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
         <span className="hidden sm:inline">{tr('edit')}</span>
         <span className="sr-only sm:hidden">{tr('edit')}</span>
       </Button>
