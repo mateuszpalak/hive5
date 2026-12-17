@@ -163,7 +163,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
             description={disabled ? t('error.disabledHint') : optionalErrorMessage(err)}
             action={
               page ? (
-                <Link to="/chat/$channelId" params={{ channelId }} className={buttonClass({ variant: 'neutral' })}>
+                <Link to="/chat/$channelId" params={{ channelId }} className={buttonClass({ variant: 'primary' })}>
                   {t('backToChannel')}
                 </Link>
               ) : undefined

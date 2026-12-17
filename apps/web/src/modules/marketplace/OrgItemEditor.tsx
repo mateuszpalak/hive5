@@ -202,7 +202,7 @@ function NoEditor({ kind }: { kind: string }) {
               {browseMessages.t('newAgentInAgents')}
             </Button>
           )}
-          <Button variant={kind === 'agent' ? 'secondary' : 'neutral'} icon={<ArrowLeft className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
+          <Button variant="secondary" icon={<ArrowLeft className="size-4" />} onClick={() => void navigate({ to: '/marketplace' })}>
             {tr('backToTheMarketplace')}
           </Button>
         </>
