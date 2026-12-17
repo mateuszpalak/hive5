@@ -978,3 +978,9 @@ a decision, add or move the path here.
 - `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
 - `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
 - `docs/RUNNER-VPS.md`
+
+## D128: Limit meters show the used share, like the Claude account page
+
+- `apps/web/src/ui/`: `LimitMeter.tsx`, `limit-meter.ts`, `messages.ts`
+- `apps/web/src/app/`: `status-bar/format.ts`, `status-bar/StatusBar.tsx`, `status-bar/messages.ts`, `shell/LimitMeters.tsx`, `messages.ts`
+- `apps/web/src/modules/agents/`: `limit-pause-card.tsx`, `guard.messages.ts`
