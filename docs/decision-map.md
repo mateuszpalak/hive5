@@ -979,6 +979,12 @@ a decision, add or move the path here.
 - `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
 - `docs/RUNNER-VPS.md`
 
+## D128: Limit meters show the used share, like the Claude account page
+
+- `apps/web/src/ui/`: `LimitMeter.tsx`, `limit-meter.ts`, `messages.ts`
+- `apps/web/src/app/`: `status-bar/format.ts`, `status-bar/StatusBar.tsx`, `status-bar/messages.ts`, `shell/LimitMeters.tsx`, `messages.ts`
+- `apps/web/src/modules/agents/`: `limit-pause-card.tsx`, `guard.messages.ts`
+
 ## D129: Devices read the Claude plan limits themselves
 
 - `crates/hive5-core/src/`: `provider_limits.rs`, `runner/client/session.rs`, `runner/mod.rs`, `daemon/mod.rs`, `rpc/methods/runner.rs`, `openrpc/runner.rs`

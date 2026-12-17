@@ -3773,6 +3773,20 @@ follows in code and product), **links**.
   is `primary`. Honey stays the brand colour and never a state (D113).
 - **Links:** D113, D119.
 
+## D128 (2026-12-17) Limit meters show the used share, like the Claude account page
+
+- **Context:** the owner saw different numbers in Hive5 than on the Claude account page
+  (PR #24). Hive5 showed how much of a window was left; claude.ai shows how much is used. The owner
+  decided on 2026-12-17 (chat) to show the used share.
+- **Decision:** every limit meter, tooltip, status bar item and pause line shows "N% used"
+  ("Wykorzystano N%") and the bar fills with the used share. A window whose reset time has passed
+  counts as unused until a new reading arrives. Levels and thresholds stay the same (critical
+  above 80 % used).
+- **Consequences:** `apps/web/src/ui/LimitMeter.tsx`, `apps/web/src/ui/limit-meter.ts`, the status
+  bar (`app/status-bar`), the shell meters (`app/shell/LimitMeters.tsx`) and the limit pause line
+  (`modules/agents/limit-pause-card.tsx`). Team aggregates that say "most free" keep the free share.
+- **Links:** D9.
+
 ## D129 (2026-12-17) Devices read the Claude plan limits themselves
 
 - **Context:** outside the transitional server mode the server reads no limits (D60): the meters
