@@ -26,7 +26,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, var(--bg, #0f0e0c), transparent 9%, transparent 80%, var(--bg, #0f0e0c));
+  background: linear-gradient(to bottom, var(--bg, #0b0b0c), transparent 9%, transparent 80%, var(--bg, #0b0b0c));
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-media video {

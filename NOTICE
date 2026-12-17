@@ -31,7 +31,9 @@ Bundled fonts
   Open Font License, Version 1.1. Bundled into the web app from the npm
   packages @fontsource-variable/inter and @fontsource-variable/jetbrains-mono;
   the licence texts ship as apps/web/public/fonts/OFL-inter.txt and
-  apps/web/public/fonts/OFL-jetbrains-mono.txt. Unmodified.
+  apps/web/public/fonts/OFL-jetbrains-mono.txt. Unmodified. The landing page
+  self-hosts the same latin and latin-ext files in apps/landing/public/fonts,
+  with the same licence texts next to them.
 
 Third-party dependencies
 ------------------------

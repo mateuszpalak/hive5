@@ -23,7 +23,10 @@ const glyphs: Record<string, string> = {
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
 const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
-const PREVIEW_FONTS: [string, string, string][] = [['Nunito', 'nunito-v3.602-latin.woff2', '200 1000']];
+const PREVIEW_FONTS: [string, string, string][] = [
+  ['Inter', 'inter-v5.3.2-latin.woff2', '100 900'],
+  ['JetBrains Mono', 'jetbrains-mono-v5.3.1-latin.woff2', '100 800'],
+];
 const inlineImages = (html: string) =>
   html
     .replace(/<link rel="preload"[^>]*>\n?/g, '')
@@ -186,7 +189,7 @@ function page(body: string, lang: Lang): string {
     `<link rel="alternate" hreflang="pl" href="${ORIGIN}/pl/">`,
     `<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`,
     ...openGraph(lang),
-    '<meta name="theme-color" content="#0f0e0c">',
+    '<meta name="theme-color" content="#0b0b0c">',
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     '<link rel="icon" href="/favicon.ico" sizes="32x32">',
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',

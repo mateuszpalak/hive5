@@ -10,7 +10,7 @@
 /video/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-# Self-hosted fonts (PLQ-518, D73). The file names carry the font version (nunito-v3.602-...),
+# Self-hosted fonts (PLQ-518, D73). The file names carry the font version (inter-v5.3.2-..., nunito-v3.602-...),
 # a font update gets a new name, so a year and immutable.
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable

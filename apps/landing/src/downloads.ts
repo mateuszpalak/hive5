@@ -1,5 +1,6 @@
 export const DOWNLOAD_PREFIX = '/download/';
 export const GITHUB_RELEASES = 'https://github.com/mateuszpalak/hive5/releases/download';
+export const VERSION_PATH = '/download/version';
 export const APP_MANIFEST = 'https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json';
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
@@ -79,17 +80,35 @@ export function appFile(key: string): ((version: string) => string) | null {
   return APP_FILES[name] ?? null;
 }
 
-async function serveApp(file: (version: string) => string, head: boolean, fetcher: Fetcher): Promise<Response> {
+type AppVersion = { version: string } | { status: 404 | 502 };
+
+async function appVersion(fetcher: Fetcher): Promise<AppVersion> {
   const upstream = await fetcher(APP_MANIFEST, { redirect: 'follow', cf: { cacheTtl: LATEST_MAX_AGE_SECONDS, cacheEverything: true } });
-  if (upstream.status === 404) return plain(404, 'Not Found', head);
-  if (!upstream.ok) return plain(502, 'Bad Gateway', head);
+  if (upstream.status === 404) return { status: 404 };
+  if (!upstream.ok) return { status: 502 };
   const manifest: unknown = await upstream.json().catch(() => null);
   const version = typeof manifest === 'object' && manifest !== null && 'version' in manifest ? manifest.version : null;
   const plainVersion = typeof version === 'string' ? version.replace(/^v/, '') : '';
-  if (!APP_VERSION.test(plainVersion)) return plain(502, 'Bad Gateway', head);
+  return APP_VERSION.test(plainVersion) ? { version: plainVersion } : { status: 502 };
+}
+
+const STATUS_TEXT = { 404: 'Not Found', 502: 'Bad Gateway' } as const;
+
+async function serveApp(file: (version: string) => string, head: boolean, fetcher: Fetcher): Promise<Response> {
+  const app = await appVersion(fetcher);
+  if ('status' in app) return plain(app.status, STATUS_TEXT[app.status], head);
   return new Response(null, {
     status: 302,
-    headers: { location: assetUrl({ tag: `v${plainVersion}`, name: file(plainVersion) }), 'cache-control': `public, max-age=${LATEST_MAX_AGE_SECONDS}` },
+    headers: { location: assetUrl({ tag: `v${app.version}`, name: file(app.version) }), 'cache-control': `public, max-age=${LATEST_MAX_AGE_SECONDS}` },
+  });
+}
+
+async function serveVersion(head: boolean, fetcher: Fetcher): Promise<Response> {
+  const app = await appVersion(fetcher);
+  if ('status' in app) return plain(app.status, STATUS_TEXT[app.status], head);
+  return new Response(head ? null : JSON.stringify({ version: app.version }), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${LATEST_MAX_AGE_SECONDS}`, 'x-content-type-options': 'nosniff' },
   });
 }
 
@@ -97,7 +116,9 @@ export async function serveDownload(request: Request, fetcher: Fetcher): Promise
   const head = request.method === 'HEAD';
   if (request.method !== 'GET' && !head) return plain(405, 'Method Not Allowed', false, { allow: 'GET, HEAD' });
 
-  const key = downloadKey(new URL(request.url).pathname);
+  const pathname = new URL(request.url).pathname;
+  if (pathname === VERSION_PATH) return serveVersion(head, fetcher);
+  const key = downloadKey(pathname);
   const app = key === null ? null : appFile(key);
   if (app !== null) return serveApp(app, head, fetcher);
   const asset = key === null ? null : releaseAsset(key);

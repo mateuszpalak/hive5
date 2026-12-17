@@ -990,3 +990,8 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/`: `provider_limits.rs`, `runner/client/session.rs`, `runner/mod.rs`, `daemon/mod.rs`, `rpc/methods/runner.rs`, `openrpc/runner.rs`
 - `packages/contracts/src/`: `runner-protocol.ts`, `events.ts`, `providers.ts`; `packages/hive5-core-client/src/protocol.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`, `server-features.ts`; `apps/server/src/modules/agents/`: `device-events.ts`, `providers.ts`
+
+## D131: The landing page shows the current app and uses the v2 design system
+
+- `apps/landing/`: `src/page.html`, `src/downloads.html`, `src/downloads.ts`, `src/downloads.test.ts`, `src/i18n/pl.ts`, `src/hero-video.css`, `build.ts`, `README.md`
+- `apps/landing/public/`: `fonts/` (Inter, JetBrains Mono and their OFL files), `site.webmanifest`, `_headers`

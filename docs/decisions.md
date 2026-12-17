@@ -2117,6 +2117,7 @@ follows in code and product), **links**.
   `public/img/og.jpg`) uses Nunito. A change of the app's dark palette or density is copied to the
   landing page by hand (`apps/landing/README.md`, "Design").
 - **Links:** D47, D49, D68, D69, D70, D71.
+- Superseded in part by D131 (type and tokens: the v2 design system, Inter and JetBrains Mono).
 
 <a id="d74"></a>
 ## D74 (2026-12-05) Members install from the Marketplace and create their own items
@@ -3818,3 +3819,30 @@ follows in code and product), **links**.
   Home page.
 - **Consequences:** Chat keeps its agents and channels in its own panel; My tasks stays in Tasks.
 - **Links:** D113.
+
+<a id="d131"></a>
+## D131 (2026-12-18) The landing page shows the current app and uses the v2 design system
+
+- **Context:** the owner asked on 2026-12-18 (chat, no Linear issue: Linear free limit) for the
+  landing page to show the app as it looks now, to say which version is available to download, and
+  for its styles to be closer to the app. The app moved to the v2 design system (D113: Inter and
+  JetBrains Mono, cool neutrals, honey as the only brand colour, the rail plus section panel shell,
+  plush bees for agents, D122), while the landing page still followed D68 / D73 (system UI face,
+  Nunito for brand moments, the warm graphite palette) and showed the old single-sidebar shell.
+- **Decision:**
+  - The landing page mirrors the app's **v2 dark tokens** (D113) as plain CSS variables in
+    `src/page.html`, with the app's older names as aliases; dark only (D47 stays).
+  - **Type as in D113:** Inter for text and headlines, JetBrains Mono for commands and numbers, the
+    app's own font files, self-hosted and loaded after the hero poster (LCP) with a metric-matched
+    fallback, as in D73. Nunito is no longer used by the page.
+  - The **app window** is a hand-built mock of the current shell: rail, section panel with the
+    agents' plush avatars, top bar, the conversation, limit meters with "N% used" (D128) and the
+    status bar. A gate in chat is a summary with "Open and decide" (D17). No emoji (D113).
+  - The **download block** shows the version of the release GitHub marks Latest, read from
+    `/download/version` (the Worker's edge-cached `latest.json` read, D126); without JavaScript or
+    on any error the line stays hidden, never a guessed number.
+- **Consequences:** supersedes D73's type and token rules (D68 face, Nunito); its contrast rules and
+  "content, art and flow stay" stay. `apps/landing/README.md` ("Design", "Fonts", "Downloads"),
+  `NOTICE` (the landing ships the Inter and JetBrains Mono files too). The link preview card
+  (`og/card.html`, `public/img/og.jpg`) still uses Nunito until it is re-rendered.
+- **Links:** D17, D47, D73, D113, D119, D122, D126, D128.
