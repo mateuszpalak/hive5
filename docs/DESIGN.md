@@ -251,8 +251,8 @@ agent page with its live avatar) follow the same rules:
 - **Button** (`ui/Button.tsx`): `primary` (the landing page's felt honey: `honey-felt` fill with the
   `felt-nap` texture, a dashed inner stitch, the `shadow-honey-felt` inner highlight and a pressed
   inset on active, `on-honey` text, D119; the one action that moves work
-  forward, at most one per card or dialog; approvals hold for about 600 ms with `HoldButton`),
-  `neutral` (`ink` fill: page-level create actions in the top bar such as New, Sign in), `secondary`
+  forward, at most one per card or dialog, and the page-level create action such as New, Invite
+  people, Sign in, D127; approvals hold for about 600 ms with `HoldButton`), `secondary`
   (the default: `line-strong` outline, every other action), `ghost` (`muted` text: Later, Cancel in
   dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 6,
   12 px medium label (13 at `lg`, 14 at `xl`). Destructive actions live in the "…" menu with a
@@ -292,7 +292,7 @@ agent page with its live avatar) follow the same rules:
   action.
 - **ErrorState** (`ui/ErrorState.tsx`): the empty pattern with a `danger` icon. It says what failed
   ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
-  one `subtle` mono line, and one way forward: "Try again" (`neutral`).
+  one `subtle` mono line, and one way forward: "Try again" (`primary`).
 - **Loading** (`ui/Skeleton.tsx`): `SkeletonList` draws `raised` / `selected` bars in the shape of the
   rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). A spinner
   stays for a button in flight and for a whole-app gate.
@@ -529,7 +529,7 @@ buzzing wings, still under `prefers-reduced-motion`).
   title. The title is
   `text-2xl`. In the desktop app a line under the title names the server in mono with a status dot
   and "change". Google comes first (secondary, full width), then "or with e-mail" and the password form,
-  whose submit is the neutral (ink) button; the first admin account form replaces both on a server
+  whose submit is the primary (honey) button; the first admin account form replaces both on a server
   without accounts. Errors are danger text under the form, never a toast.
 - **First run** (desktop app, before a server is chosen): the app icon, "Welcome to Hive5" in
   `text-3xl` (`text-2xl` on phones) and one muted line, then the three paths as radio cards (`Choice`,

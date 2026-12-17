@@ -41,7 +41,7 @@ export function ChannelWelcome({ vm, conversationId, onInvite }: { vm: ChannelVi
       action={
         canInvite ? (
           <>
-            <Button variant="neutral" onClick={onInvite}>
+            <Button variant="primary" onClick={onInvite}>
               {t('welcome.invite')}
             </Button>
             <Button variant="secondary" onClick={onInvite}>

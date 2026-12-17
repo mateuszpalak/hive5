@@ -87,7 +87,7 @@ function ToolbarActions(props: ToolbarProps) {
         </Button>
       )}
       {!props.isDraft && <SavedWorkflowActions {...props} />}
-      <Button variant="neutral" size="sm" icon={<Save className="size-4" />} disabled={!props.dirty} loading={props.saving} onClick={props.onSave} title={shortcutTooltip(tr('save'), 'mod+s')}>
+      <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!props.dirty} loading={props.saving} onClick={props.onSave} title={shortcutTooltip(tr('save'), 'mod+s')}>
         {tr('save')}
       </Button>
     </>
