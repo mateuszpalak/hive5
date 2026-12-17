@@ -356,6 +356,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |
 | `providers.report` → `{requested}` | send `device.providers` (§10.9) now instead of at the next 15-minute tick (PLQ-587); `requested: false` when no runner connection is running |
+| `providers.limits` → `{requested}` | read the Claude plan limits and send `device.limits` (§10.9) now instead of at the next 5-minute tick (D129); `requested: false` when no runner connection is running |
 | `herdr.status` / `herdr.sessions` / `herdr.read {sessionId, lines?}` / `herdr.configure {export?, import?}` | herdr integration (§17) |
 | `herdr.attach {sessionId, mode?, cols?, rows?, keepSize?}` / `herdr.input {attachmentId, data? \| dataBase64? \| keys?}` / `herdr.resize {attachmentId, cols, rows}` / `herdr.detach {attachmentId}` | live view of / typing into an imported herdr session (§17.8, capability `herdr-live`); output as `terminal.output`, the end as `session.detached` (`lost` = herdr went away) |
 | `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
@@ -1591,6 +1592,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `approval.requested {approval}` | `run.approval.request {runId, seq, requestId, tool, input, title, detail}` (the server creates the `AgentApproval`, emits `approval_request` itself and sets the run `blocked`) |
 | session accepted in a mapped repository (feature `result_snapshots`) | `run.snapshot {runId, cwd, commit, head, branch}` right after `run.accepted` (§10.8) |
 | connected, then every 15 minutes (feature `provider_status`) | `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` (§10.9) |
+| connected, then every 5 minutes (feature `provider_limits`) | `device.limits {provider, limits: {provider, windows: [{id, label, usedPercent, resetsAt}], fetchedAt, stale}}` (§10.9) |
 | `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered; PLQ-436: the server waits for "Continue")}`; the session is then killed (state kept for the transcript) |
 
 `job.provider = "codex"` starts the session with `agent.provider: "codex"` (§6.7) and the device
@@ -1880,6 +1882,24 @@ device of the payer that reports `loggedIn: true` counts, and so does a device t
 (a runner older than PLQ-576; it checks its own login when a run starts there). The report is
 untrusted: it only decides whether a run is offered "Hand off…" up front instead of failing on the
 device, and never grants anything.
+
+**Plan limits (D129).** When both sides announce feature `provider_limits`, the runner also reads
+the Claude plan limits on the device, right after the hello and every 5 minutes while connected,
+and sends
+
+`device.limits {provider: "claude", limits: {provider, windows: [{id, label, usedPercent, resetsAt}], fetchedAt, stale: false}}`
+
+It runs `claude -p --input-format stream-json --output-format stream-json --verbose
+--setting-sources ""` in the daemon user's clean environment (§9.2), writes the control requests
+`initialize` and `get_usage` (`skip_behaviors: true`), and takes the `control_response` to
+`get_usage`: the same data `/usage` shows, read from the claude.ai usage endpoint (`utilization`
+0-100, `resets_at` ISO 8601). Windows: `five_hour`, `seven_day`, `seven_day_opus`,
+`seven_day_sonnet`. It sends no prompt, so no model call is made and nothing is billed. At most
+30 s; on an error, a missing CLI, an account without plan limits or a daemon running as root
+nothing is sent. The local method `providers.limits` (§4) makes a connected runner read and send
+at once. The server stores the reading as the device account's limits snapshot (the same one run
+`rate_limit` events update), with a reading time per window. Like the logins report it is
+untrusted and only feeds the meters and the limit checks that already use device run readings.
 
 ### 10.10 Provider login from Hive5 (PLQ-589, D64 f1 step 4a, D60)
 

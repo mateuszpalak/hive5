@@ -701,6 +701,16 @@ impl Daemon {
         }
     }
 
+    pub fn report_limits(&self) -> bool {
+        match self.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+            Some(r) => {
+                r.report_limits();
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn features(&self) -> Vec<&'static str> {
         let mut f = vec!["agent", "terminal", "approvals", "replay", "runner", "herdr", "codex"];
         if self.cfg.isolation.run_as.enabled && self.caps.root {

@@ -86,6 +86,7 @@ pub fn ws_url(server: &str) -> RpcResult<String> {
 pub struct RunnerShared {
     pub info: Mutex<CoreRunnerInfo>,
     pub report_providers: tokio::sync::Notify,
+    pub report_limits: tokio::sync::Notify,
 }
 
 impl RunnerShared {
@@ -140,6 +141,10 @@ impl RunnerHandle {
 
     pub fn report_providers(&self) {
         self.shared.report_providers.notify_one();
+    }
+
+    pub fn report_limits(&self) {
+        self.shared.report_limits.notify_one();
     }
 
     pub fn info_from_disk(paths: &Paths) -> CoreRunnerInfo {
@@ -215,7 +220,8 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
         max_concurrent_runs: cfg.max_runs(),
         ..CoreRunnerInfo::disabled()
     };
-    let shared = Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new() });
+    let shared =
+        Arc::new(RunnerShared { info: Mutex::new(info.clone()), report_providers: tokio::sync::Notify::new(), report_limits: tokio::sync::Notify::new() });
     let (stop_tx, stop_rx) = watch::channel(false);
     let (saver_tx, saver) = client::spawn_runs_saver(d.paths.runner_dir().join("runs.json"));
     let mut slot = d.runner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

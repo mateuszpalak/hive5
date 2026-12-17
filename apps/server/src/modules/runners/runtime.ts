@@ -110,8 +110,19 @@ function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: 
         .then((d) => (d ? ctx.bus.emit('runner.local_sessions.changed', { deviceId, source }, { audience: { users: [d.ownerId] } }) : undefined))
         .catch((err) => ctx.log.warn({ err, deviceId }, 'local sessions broadcast failed'));
     },
-    onProviders: (deviceId, reports) => {
-      void repo.setProviderLogins(deviceId, reports).catch((err) => ctx.log.warn({ err, deviceId }, 'storing the device provider logins failed'));
+    onDeviceReport: (deviceId, report) => {
+      if (report.t === 'device.providers') {
+        void repo.setProviderLogins(deviceId, report.providers).catch((err) => ctx.log.warn({ err, deviceId }, 'storing the device provider logins failed'));
+        return;
+      }
+      void repo
+        .get(deviceId)
+        .then((d) =>
+          d && !d.revokedAt
+            ? ctx.bus.emit('runner.device.limits', { deviceId, ownerId: d.ownerId, provider: report.provider, limits: report.limits }, { audience: { users: [d.ownerId] } })
+            : undefined,
+        )
+        .catch((err) => ctx.log.warn({ err, deviceId }, 'forwarding the device limits failed'));
     },
     orphans: () => {
       const port = ctx.services.optional('runOrphans');
