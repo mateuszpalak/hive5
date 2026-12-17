@@ -41,7 +41,7 @@ export function ErrorState({ title, description, error, onRetry, retrying, secon
           (onRetry || secondary) && (
             <>
               {onRetry && (
-                <Button variant="neutral" icon={<RotateCw className="size-3.5" />} loading={retrying} onClick={onRetry}>
+                <Button variant="primary" icon={<RotateCw className="size-3.5" />} loading={retrying} onClick={onRetry}>
                   {t('error.retry')}
                 </Button>
               )}

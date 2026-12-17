@@ -89,7 +89,7 @@ export function AutomationsPage() {
                   </Button>
                 </Link>
               )}
-              <Button variant="neutral" icon={<Plus className="size-4" />} onClick={newAutomation}>
+              <Button variant="primary" icon={<Plus className="size-4" />} onClick={newAutomation}>
                 {tr('newAutomation')}
               </Button>
             </>

@@ -2,12 +2,11 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cn } from './cn';
 import { Spinner } from './Spinner';
 
-export type ButtonVariant = 'primary' | 'neutral' | 'secondary' | 'outline' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl' | 'icon' | 'icon-sm';
 
 const variants: Record<ButtonVariant, string> = {
   primary: 'btn-primary',
-  neutral: 'bg-ink text-bg hover:bg-ink/88',
   secondary: 'border border-line-strong bg-transparent text-ink hover:bg-selected',
   outline: 'border border-line-strong bg-transparent text-ink hover:bg-selected',
   ghost: 'text-muted hover:bg-selected hover:text-ink',
