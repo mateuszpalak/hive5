@@ -3761,13 +3761,14 @@ follows in code and product), **links**.
   uploaded to their GitHub release (`--upload-only`); the bucket can be deleted afterwards.
 - **Links:** D23.
 
-## D130 (2026-12-17) The Home sidebar shows Live instead of My tasks, Agents and Channels
+## D130 (2026-12-17) The Home sidebar shows Live instead of My tasks, Agents, Channels and Team and limits
 
 - **Context:** the Home section panel listed My tasks, the agents and the channels, which repeat the
   Tasks and Chat sections, while the agents working now (Live) sat on the Home page. The owner asked
-  on 2026-12-17 (chat) to remove My tasks, Agents and Channels from the Home menu and move Live there.
+  on 2026-12-17 (chat) to remove My tasks, Agents, Channels and Team and limits from the Home menu and move Live there.
 - **Decision:** the Home panel shows Overview, Needs you, Inbox, then Live (agents working or
-  waiting for a person), then due reminders and the limit meters. Live is no longer a block on the
+  waiting for a person, each with its plush avatar, D122), then due reminders and the limit meters.
+  Team and limits is no longer a Home view; `/team` stays reachable from the limit meters and Settings. Live is no longer a block on the
   Home page.
 - **Consequences:** Chat keeps its agents and channels in its own panel; My tasks stays in Tasks.
 - **Links:** D113.
