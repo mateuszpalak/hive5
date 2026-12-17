@@ -114,7 +114,7 @@ function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>;
         limits.map((l) => (
           <span key={l.id} data-limit-level={l.level} className="inline-flex items-center gap-1">
             <span>{l.short}</span>
-            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.left === null ? statusBarMessages.t('limits.leftUnknown') : `${l.left}%`}</span>
+            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.used === null ? statusBarMessages.t('limits.leftUnknown') : `${l.used}%`}</span>
           </span>
         ))
       )}

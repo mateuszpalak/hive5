@@ -2,7 +2,7 @@ import { AlertTriangle, CircleCheck, CircleHelp, OctagonAlert } from 'lucide-rea
 import type { ReactNode } from 'react';
 import { cn } from './cn';
 import { uiMessages } from './messages';
-import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
+import { currentUsedPercent, formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 
 const FILL: Record<LimitLevel, string> = {
   plenty: 'bg-honey',
@@ -32,14 +32,15 @@ export interface LimitMeterProps {
 }
 
 export function LimitMeter({ label, usedPercent, resetsAt, now, className }: LimitMeterProps) {
-  const left = remainingPercent(usedPercent);
+  const left = remainingPercent(currentUsedPercent(usedPercent, resetsAt, now));
   const level = limitLevel(left);
+  const used = left === null ? null : 100 - left;
   const renewsIn = formatRenewsIn(resetsAt, now);
   const renewsAt = formatRenewsAt(resetsAt, now);
   const { t } = uiMessages;
-  const value = left === null ? t('limit.unknown') : t('limit.left', { percent: left });
+  const value = used === null ? t('limit.unknown') : t('limit.used', { percent: used });
   const valueText = [
-    left === null ? t('limit.unknownLimit') : t('limit.leftLevel', { percent: left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() }),
+    used === null ? t('limit.unknownLimit') : t('limit.usedLevel', { percent: used, level: LIMIT_LEVEL_LABEL[level].toLowerCase() }),
     renewsIn && `${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}`,
   ]
     .filter(Boolean)
@@ -58,13 +59,13 @@ export function LimitMeter({ label, usedPercent, resetsAt, now, className }: Lim
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={left ?? undefined}
+        aria-valuenow={used ?? undefined}
         aria-valuetext={valueText}
         className="h-[3px] overflow-hidden rounded-[2px] bg-raised"
       >
         <div
           className={cn('h-full rounded-[2px] transition-[width] duration-500 ease-out motion-reduce:transition-none', FILL[level])}
-          style={{ width: `${left === null ? 0 : left > 0 ? Math.max(left, 2) : 0}%` }}
+          style={{ width: `${used === null ? 0 : used > 0 ? Math.max(used, 2) : 0}%` }}
         />
       </div>
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted tabular-nums">

@@ -56,11 +56,11 @@ const RESTART_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof Circl
 };
 
 export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt' | 'windowLabel'>, now = Date.now()): string {
-  const left = Math.max(0, 100 - pause.usedPercent);
+  const used = Math.min(100, Math.max(0, pause.usedPercent));
   const at = formatRenewsAt(pause.resetsAt, now);
   const inText = formatRenewsIn(pause.resetsAt, now);
   return [
-    t('pause.left', { window: pause.windowLabel, left }),
+    t('pause.used', { window: pause.windowLabel, used }),
     at ? `${t('pause.renews', { at })}${inText ? t('pause.renewsIn', { in: inText.replace(/^(odnowi się|renews) /, '') }) : ''}` : t('pause.renewsUnknown'),
   ].join(' · ');
 }

@@ -104,8 +104,8 @@ afterEach(() => {
 
 describe('limit guard helpers', () => {
   it('describes what is left of the window and when it renews', () => {
-    expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): zostało 4% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
-    expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): zostało 4% · czas odnowienia nieznany');
+    expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): wykorzystano 96% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
+    expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): wykorzystano 96% · czas odnowienia nieznany');
     expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h Claude (próg 15%) · 6 z 6 przebiegów');
     expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h Claude: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
     expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit Claude: nieznane · 6 z 6 przebiegów');
@@ -210,7 +210,7 @@ describe('LimitPauseCard', () => {
     const restart: LimitPause = { ...pause, reason: 'restart', windowId: 'restart', windowLabel: 'Restart', usedPercent: 0, resetsAt: null };
     const { rerender } = wrap(<LimitPauseCard pause={restart} inChat />);
     expect(screen.getByText('Przerwane przez restart')).toBeTruthy();
-    expect(screen.queryByText(/zostało/)).toBeNull();
+    expect(screen.queryByText(/wykorzystano/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zleć wykonanie…' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Wznów po odnowieniu' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj' }));
