@@ -16,6 +16,17 @@ export function windowTopDragTarget(target: EventTarget | null): HTMLElement | n
   return header;
 }
 
+export function titleBarPressTarget(target: EventTarget | null, clientY: number, titleBarHeight: number): boolean {
+  if (clientY < 0 || clientY >= titleBarHeight) return false;
+  if (!(target instanceof Element) || target.closest(INTERACTIVE) || target.closest('[role="dialog"]')) return false;
+  return !target.closest(`[${DRAG_ATTR}]`);
+}
+
+function titleBarHeight(root: HTMLElement): number {
+  const value = Number.parseFloat(getComputedStyle(root).getPropertyValue('--titlebar-height'));
+  return Number.isFinite(value) ? value : 0;
+}
+
 let installed = false;
 
 export function installMacWindowChrome(): void {
@@ -24,18 +35,24 @@ export function installMacWindowChrome(): void {
   const root = document.documentElement;
   root.dataset['platform'] = 'macos';
 
+  const currentWindow = import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow());
+
   window.addEventListener(
     'mousedown',
     (e) => {
       if (e.button !== 0) return;
       const header = windowTopDragTarget(e.target);
-      if (header && !header.hasAttribute(DRAG_ATTR)) header.setAttribute(DRAG_ATTR, 'deep');
+      if (header) {
+        if (!header.hasAttribute(DRAG_ATTR)) header.setAttribute(DRAG_ATTR, 'deep');
+        return;
+      }
+      if (e.detail > 1 || root.hasAttribute('data-fullscreen')) return;
+      if (titleBarPressTarget(e.target, e.clientY, titleBarHeight(root))) void currentWindow.then((win) => win.startDragging()).catch(() => {});
     },
     true,
   );
 
-  void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
-    const win = getCurrentWindow();
+  void currentWindow.then(async (win) => {
     const syncTheme = () => {
       const pref = getTheme();
       void win.setTheme(pref === 'system' ? null : pref).catch(() => {});
