@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { dashboardMessages } from './messages';
 import { fetchDashboard } from './fetch';
 import { InboxBell } from './InboxBell';
+import { LiveSidebarBlock } from './LiveSidebarBlock';
 import { useDashboardViews } from './views';
 
 export default defineWebModule({
@@ -21,6 +22,7 @@ export default defineWebModule({
       useViews: useDashboardViews,
     },
   ],
+  sidebarSections: [{ id: 'dashboard.home.live', nav: '/dashboard', order: 10, component: LiveSidebarBlock }],
   slots: {
     'shell.topbar.end': [{ id: 'dashboard.inbox-bell', order: 10, component: InboxBell }],
   },

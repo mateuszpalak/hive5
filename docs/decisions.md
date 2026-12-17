@@ -3806,3 +3806,15 @@ follows in code and product), **links**.
   and grants nothing; it only feeds the meters and the limit checks that already used device run
   readings (D9 unchanged). A daemon running as root reads nothing (§9.3).
 - **Links:** D9, D60, D128.
+
+## D130 (2026-12-17) The Home sidebar shows Live instead of My tasks, Agents, Channels and Team and limits
+
+- **Context:** the Home section panel listed My tasks, the agents and the channels, which repeat the
+  Tasks and Chat sections, while the agents working now (Live) sat on the Home page. The owner asked
+  on 2026-12-17 (chat) to remove My tasks, Agents, Channels and Team and limits from the Home menu and move Live there.
+- **Decision:** the Home panel shows Overview, Needs you, Inbox, then Live (agents working or
+  waiting for a person, each with its plush avatar, D122), then due reminders and the limit meters.
+  Team and limits is no longer a Home view; `/team` stays reachable from the limit meters and Settings. Live is no longer a block on the
+  Home page.
+- **Consequences:** Chat keeps its agents and channels in its own panel; My tasks stays in Tasks.
+- **Links:** D113.
