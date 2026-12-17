@@ -13,8 +13,8 @@ import { platformMessages } from './messages';
 export { PlatformCore, runnerStateLabel } from './core';
 export { COMPANION_SIZES, PlatformCompanion, companionWindow } from './companion';
 export type { CompanionLook, CompanionSettings, CompanionSize, CompanionWindow } from './companion';
-export { LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
-export type { LocalServerState, LocalServerStatus, NativeLocalServerStatus } from './local-server';
+export { LOCAL_SERVER_PROGRESS_EVENT, LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerProgressSchema, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
+export type { LocalServerProgress, LocalServerState, LocalServerStatus, LocalServerStep, NativeLocalServerStatus } from './local-server';
 export {
   PlatformVps,
   VPS_ERROR_CODES,

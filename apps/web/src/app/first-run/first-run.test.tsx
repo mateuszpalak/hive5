@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { platform, type LocalServerStatus } from '@/platform';
+import { platform, type LocalServerProgress, type LocalServerStatus } from '@/platform';
 import { FirstRunPage } from '../FirstRunPage';
 import { LoginPage } from '../LoginPage';
 import { VPS_INSTALL_COMMAND } from './VpsStep';
@@ -110,6 +110,25 @@ describe('first-run wizard (PLQ-527)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(start).toHaveBeenCalledOnce();
     expect(save).toHaveBeenCalledWith(LOCAL_URL);
+  });
+
+  it('local: start shows the current step and a progress bar from the native progress events', async () => {
+    setLocalAvailable(true);
+    vi.spyOn(platform.localServer, 'status').mockResolvedValue({ state: 'notSetUp' });
+    let emit: (p: LocalServerProgress) => void = () => {};
+    vi.spyOn(platform.localServer, 'onProgress').mockImplementation(async (handler) => {
+      emit = handler;
+      return () => {};
+    });
+    vi.spyOn(platform.localServer, 'start').mockImplementation(() => new Promise(() => {}));
+    wrap(<FirstRunPage onDone={vi.fn()} pollMs={50} />);
+    fireEvent.click(screen.getByRole('radio', { name: /Postaw na tym komputerze/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Uruchom serwer' }));
+    act(() => emit({ step: 'pullingImages', done: 1, total: 2 }));
+    const bar = await screen.findByRole('progressbar');
+    await waitFor(() => expect(bar.getAttribute('aria-valuenow')).toBe('40'));
+    expect(screen.getByTestId('local-server-progress').textContent).toContain('Krok 3 z 5: Pobieram obrazy');
+    expect(screen.getByTestId('local-server-progress').textContent).toContain('obrazy: 1 z 2');
   });
 
   it('local: Docker missing shows the chip and an install link, no Start', async () => {
