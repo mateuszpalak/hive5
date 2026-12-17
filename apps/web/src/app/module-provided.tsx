@@ -84,11 +84,11 @@ export function ServerSandboxWarning(props: { target: string | null | undefined;
 }
 
 const noAgents = { data: undefined, isLoading: false } as const;
-function useNoAgents(): { data: { id: Id; name: string }[] | undefined; isLoading: boolean } {
+function useNoAgents(): { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean } {
   return noAgents;
 }
 
-export function useAgentList(): { data: { id: Id; name: string; builtIn?: boolean }[] | undefined; isLoading: boolean } {
+export function useAgentList(): { data: { id: Id; name: string; slug: string; avatar: string | null; builtIn?: boolean }[] | undefined; isLoading: boolean } {
   const useImpl = provided('useAgentList') ?? useNoAgents;
   const value = useImpl();
   return useProviderOff('useAgentList') ? noAgents : value;

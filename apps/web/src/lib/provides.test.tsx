@@ -91,7 +91,7 @@ describe('contributions of a module switched off in the org (PLQ-639, D86)', () 
         paletteSources: [source],
         onboardingFacts: { agents: async () => [] },
       },
-      { id: 'agents', provides: { useAgentList: () => ({ data: [{ id: 'a1', name: 'Ala' }], isLoading: false }) } },
+      { id: 'agents', provides: { useAgentList: () => ({ data: [{ id: 'a1', name: 'Ala', slug: 'ala', avatar: null }], isLoading: false }) } },
     ]);
     expect(providerOf('HandoffButton')).toBe('team');
     expect(paletteSourceModule(source)).toBe('team');
