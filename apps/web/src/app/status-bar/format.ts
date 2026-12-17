@@ -1,8 +1,8 @@
 import type { DashboardData, DashboardDecisionKind, ProviderLimits, ProviderLimitWindow } from '@hive/contracts';
-import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
+import { currentUsedPercent, formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
 import type { HostMetrics } from '@/platform';
 import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/server-contract';
-import { formatNumber, lazyRecord } from '@/lib/i18n';
+import { formatNumber, formatTime, lazyRecord } from '@/lib/i18n';
 import { statusBarMessages } from './messages';
 
 export function plural(n: number, one: string, few: string, many: string): string {
@@ -28,13 +28,15 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
   const preferred = ['five_hour', 'seven_day'].map((id) => windows.find((w) => w.id === id)).filter((w): w is ProviderLimitWindow => !!w);
   const picked = preferred.length ? preferred : windows.slice(0, 2);
   return picked.map((w) => {
-    const left = remainingPercent(w.usedPercent);
+    const left = remainingPercent(currentUsedPercent(w.usedPercent, w.resetsAt, now));
     const level = limitLevel(left);
     const renewsIn = formatRenewsIn(w.resetsAt, now);
     const renewsAt = formatRenewsAt(w.resetsAt, now);
     const value = left === null ? statusBarMessages.t('limit.unknown') : statusBarMessages.t('limit.left', { percent: left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() });
     const renew = renewsIn ? `, ${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}` : '';
-    return { id: w.id, short: shortLabel(w.id) ?? w.label, label: w.label, left, level, description: `${w.label}: ${value}${renew}` };
+    const fetched = limits?.fetchedAt ? new Date(limits.fetchedAt) : null;
+    const updated = fetched && Number.isFinite(fetched.getTime()) ? `. ${statusBarMessages.t('limit.updated', { time: formatTime(fetched) })}` : '';
+    return { id: w.id, short: shortLabel(w.id) ?? w.label, label: w.label, left, level, description: `${w.label}: ${value}${renew}${updated}` };
   });
 }
 

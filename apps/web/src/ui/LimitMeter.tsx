@@ -2,7 +2,7 @@ import { AlertTriangle, CircleCheck, CircleHelp, OctagonAlert } from 'lucide-rea
 import type { ReactNode } from 'react';
 import { cn } from './cn';
 import { uiMessages } from './messages';
-import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
+import { currentUsedPercent, formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 
 const FILL: Record<LimitLevel, string> = {
   plenty: 'bg-honey',
@@ -32,7 +32,7 @@ export interface LimitMeterProps {
 }
 
 export function LimitMeter({ label, usedPercent, resetsAt, now, className }: LimitMeterProps) {
-  const left = remainingPercent(usedPercent);
+  const left = remainingPercent(currentUsedPercent(usedPercent, resetsAt, now));
   const level = limitLevel(left);
   const renewsIn = formatRenewsIn(resetsAt, now);
   const renewsAt = formatRenewsAt(resetsAt, now);

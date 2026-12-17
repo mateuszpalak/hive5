@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, type DashboardData, type ProviderLimits } from '@hive/contracts';
@@ -40,11 +40,15 @@ describe('status bar formatting', () => {
       ['Tydzień', 15, 'critical'],
     ]);
     expect(bar[0]!.description).toBe(
-      'Sesja 5 h: zostało 72%, wystarczy, odnowi się za 2 h 30 min (dziś ' + new Date('2026-11-27T12:30:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + ')',
+      'Sesja 5 h: zostało 72%, wystarczy, odnowi się za 2 h 30 min (dziś ' +
+        new Date('2026-11-27T12:30:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) +
+        '). Odczyt z ' +
+        new Date('2026-11-27T09:59:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }),
     );
     expect(worstLevel(bar.map((l) => l.level))).toBe('critical');
     expect(barLimits(limits(null, 60), NOW)[0]!.level).toBe('unknown');
     expect(barLimits(null)).toEqual([]);
+    expect(barLimits(limits(90, 60), Date.parse('2026-11-27T13:00:00Z'))[0]!.left).toBe(100);
   });
 
   it('counts decisions without messages', () => {
@@ -154,6 +158,8 @@ describe('<StatusBar>', () => {
   afterEach(cleanup);
 
   it('shows limits, agents, decisions and connection in the browser (no computer load)', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    onTestFinished(() => clock.mockRestore());
     renderWith(<StatusBar />);
     const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
     const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: zostało 72%/ });
