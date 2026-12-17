@@ -121,7 +121,7 @@ export function PeoplePage() {
             canInvite &&
             !loading &&
             all.people.length > 0 && (
-              <Button variant="neutral" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
+              <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
                 <span className="max-sm:sr-only">{t('invite')}</span>
               </Button>
             )

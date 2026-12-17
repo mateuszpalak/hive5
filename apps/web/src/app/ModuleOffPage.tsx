@@ -46,7 +46,7 @@ export function ModuleOffPage({ moduleId }: { moduleId: string }) {
         <>
           {admin && (
             <Link to="/settings" search={{ tab: 'modules' } as never}>
-              <Button variant="neutral">{t('offPage.settings')}</Button>
+              <Button variant="primary">{t('offPage.settings')}</Button>
             </Link>
           )}
           <Link to="/">

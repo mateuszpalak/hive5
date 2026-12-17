@@ -72,7 +72,7 @@ export function CanvasPage() {
         action={
           <>
             {!orgOff && (
-              <Link to="/settings" className={buttonClass({ variant: 'neutral' })}>
+              <Link to="/settings" className={buttonClass({ variant: 'primary' })}>
                 {t('goToSettings')}
               </Link>
             )}
