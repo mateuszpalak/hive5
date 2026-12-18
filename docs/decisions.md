@@ -1871,6 +1871,7 @@ follows in code and product), **links**.
 - **Links:** PLQ-604, PLQ-606 to PLQ-610, D9, D10, D11, D14, D17, D21, D28, D36;
   `docs/ARCHITECTURE.md` "Who reads a run", `apps/server/src/modules/agents/README.md`,
   `apps/server/src/modules/workflows/README.md`.
+- Superseded in part by D132 (Workflows has no page-level project switch).
 
 <a id="d67"></a>
 ## D67 (2026-12-04) Continue a finished run: a new linked run, the caller pays; "End by itself" or "Wait for me"
@@ -3854,6 +3855,23 @@ follows in code and product), **links**.
   `OFL-nunito.txt` are removed from `apps/landing/public/fonts` (and from the name-check allowlist).
 - **Links:** D17, D47, D73, D113, D119, D122, D126, D128.
 
+<a id="d132"></a>
+## D132 (2026-12-18) Workflows and Project rules follow the top bar project without a page picker
+
+- **Context:** the owner, 2026-12-18 (PLQ-784): the project is chosen once in the top bar, so the
+  "Project: X" select next to the search on Workflows (Definitions and Runs) and on Knowledge →
+  Project rules is redundant. The top bar already selects only the project (D36, D76).
+- **Decision:**
+  - Workflows Definitions and Runs show the top bar project (definitions without a project stay
+    listed, as before); with "All projects" in the top bar they show every workflow and run. The
+    page has no project select of its own.
+  - Knowledge → Project rules shows the rules of the top bar project; with no current project it
+    shows the "Pick a project" state that points at the top bar.
+- **Consequences:** supersedes D66 e2 in part: Workflows no longer offers its own "All projects" /
+  "No project" switch (runs without a project are seen under "All projects", as in D76). Automations
+  keep their filter until the owner says otherwise.
+- **Links:** D36, D66, D76; PLQ-784.
+
 ## D133 (2026-12-18) Chat messages stay out of the Inbox
 
 - **Context:** the owner asked on 2026-12-18 (PLQ-782) to drop chat and DM messages from the Inbox:
@@ -3871,4 +3889,3 @@ follows in code and product), **links**.
 - **Consequences:** the Inbox counter (D62) and the bell (D108) no longer count chat messages. A
   reminder on a message and a draft still open their conversation in the Inbox details panel.
 - **PRs:** PLQ-782.
-

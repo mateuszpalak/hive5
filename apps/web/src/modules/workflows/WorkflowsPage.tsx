@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, History, ListChecks, Plus, ShieldCheck, Workflow } from 'lucide-react';
-import { ProjectScopeSelect, useProjectScope, useSession } from '@/shell';
+import { useProjectScope, useSession } from '@/shell';
 import { Button, cn, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Select, Spinner } from '@/ui';
 import { useCatalog, usePendingApprovals, useWorkflows } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
@@ -153,10 +153,9 @@ function ApprovalsTab() {
   );
 }
 
-function RunsFilters({ scope, status, onStatus }: { scope: ReturnType<typeof useProjectScope>; status: string; onStatus: (s: string) => void }) {
+function RunsFilters({ status, onStatus }: { status: string; onStatus: (s: string) => void }) {
   return (
     <>
-      <ProjectScopeSelect state={scope} />
       <Select aria-label={tr('filterStatus')} data-filter-active={!!status || undefined} className="w-auto" value={status} onChange={(e) => onStatus(e.target.value)}>
         <option value="">{tr('allStatuses')}</option>
         <option value="active">{tr('active')}</option>
@@ -194,10 +193,8 @@ export function WorkflowsPage() {
           { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
         ]}
       />
-      {tab === 'workflows' && !!workflows.data?.length && (
-        <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} filters={<ProjectScopeSelect state={scope} />} />
-      )}
-      {tab === 'runs' && <SectionToolbar filters={<RunsFilters scope={scope} status={status} onStatus={setStatus} />} />}
+      {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
+      {tab === 'runs' && <SectionToolbar filters={<RunsFilters status={status} onStatus={setStatus} />} />}
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-1 pb-6 sm:px-6">
         {tab === 'workflows' && <DefinitionsTab query={query} scope={scope} onNew={() => setCreating(true)} onRun={setRunning} />}
         {tab === 'runs' && <RunsList filter={{ ...(status ? { status } : {}), ...(scope.query ? { projectId: scope.query } : {}) }} />}

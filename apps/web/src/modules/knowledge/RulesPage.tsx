@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
 import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
-import { Badge, Button, Collapse, EmptyState, ListEmpty, Markdown, Select, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, Collapse, EmptyState, ListEmpty, Markdown, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { timeAgo } from './labels';
 import type { DocSummary } from './types';
@@ -16,35 +16,17 @@ import { errorMessage } from '@hive/contracts';
 const { t: tr } = knowledgeMessages;
 const { t: tt } = tabsMessages;
 
-function ProjectPicker({ value, onChange, className }: { value: string | null; onChange: (id: string) => void; className?: string }) {
-  const { projects } = useSession();
-  if (projects.length === 0) return null;
-  return (
-    <Select aria-label={tr('project')} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={cn('w-auto max-w-56', className)}>
-      {!value && <option value="">{tr('pickAProject')}</option>}
-      {projects.map((p) => (
-        <option key={p.id} value={p.id}>
-          {tr('project2', { name: p.name })}
-        </option>
-      ))}
-    </Select>
-  );
-}
-
 export function RulesPage() {
   const { projects, project: current, org } = useSession();
-  const [picked, setPicked] = useState<string | null>(null);
-  const effective = [picked, current?.id].find((id): id is string => !!id && projects.some((p) => p.id === id)) ?? null;
+  const effective = current && projects.some((p) => p.id === current.id) ? current.id : null;
   const project = projects.find((p) => p.id === effective) ?? null;
   const rules = useRules(effective);
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   useWsEvent('knowledge.rules.changed', () => void queryClient.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'rules'] }));
 
-  const picker = <ProjectPicker value={effective} onChange={setPicked} />;
-
   return (
-    <KnowledgeTabPage section="rules" title={tr('projectRules')} description={project ? tr('theRulesOfTheOrganization', { name: project.name }) : tr('theRulesOfTheOrganization2')} aside={picker}>
+    <KnowledgeTabPage section="rules" title={tr('projectRules')} description={project ? tr('theRulesOfTheOrganization', { name: project.name }) : tr('theRulesOfTheOrganization2')}>
       {!effective ? (
         projects.length === 0 ? (
           <EmptyState icon={<FolderKanban />} title={tr('noProjects')} description={tr('createAProjectInSettings')} />
