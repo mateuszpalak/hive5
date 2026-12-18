@@ -59,6 +59,7 @@ const langSwitch = (lang: Lang) =>
 
 function render(lang: Lang = 'en'): string {
   const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
+  const appIcon = `data:image/svg+xml;base64,${readFileSync(join(root, 'public/favicon.svg')).toString('base64')}`;
   return readFileSync(join(root, 'src/page.html'), 'utf8')
     .replace('{{hero:css}}', () => part('hero-video.css'))
     .replace('{{hero:js}}', () => part('hero-video.js'))
@@ -75,6 +76,7 @@ function render(lang: Lang = 'en'): string {
       return g;
     })
     .replace(/\{\{asset:bee\}\}/g, bee)
+    .replace(/\{\{asset:appicon\}\}/g, appIcon)
     .replace('{{lang:switch}}', () => langSwitch(lang));
 }
 

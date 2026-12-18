@@ -3834,7 +3834,12 @@ follows in code and product), **links**.
     `src/page.html`, with the app's older names as aliases; dark only (D47 stays).
   - **Type as in D113:** Inter for text and headlines, JetBrains Mono for commands and numbers, the
     app's own font files, self-hosted and loaded after the hero poster (LCP) with a metric-matched
-    fallback, as in D73. Nunito is no longer used by the page.
+    fallback, as in D73. Nunito is dropped from the landing page entirely: the link preview card
+    (`og/card.html` rendered to `public/img/og.jpg`) uses Inter too (owner, 2026-12-18).
+  - The landing **header** matches the app header (D122): the app icon and "Hive5" instead of the
+    pentagon and the honey "5"; the footer and the link preview card use the same lockup (owner,
+    2026-12-18).
+  - The mock keeps the **Chat view** (owner, 2026-12-18: not the Home view).
   - The **app window** is a hand-built mock of the current shell: rail, section panel with the
     agents' plush avatars, top bar, the conversation, limit meters with "N% used" (D128) and the
     status bar. A gate in chat is a summary with "Open and decide" (D17). No emoji (D113).
@@ -3843,6 +3848,6 @@ follows in code and product), **links**.
     on any error the line stays hidden, never a guessed number.
 - **Consequences:** supersedes D73's type and token rules (D68 face, Nunito); its contrast rules and
   "content, art and flow stay" stay. `apps/landing/README.md` ("Design", "Fonts", "Downloads"),
-  `NOTICE` (the landing ships the Inter and JetBrains Mono files too). The link preview card
-  (`og/card.html`, `public/img/og.jpg`) still uses Nunito until it is re-rendered.
+  `NOTICE` (the landing ships the Inter and JetBrains Mono files too). The Nunito files and
+  `OFL-nunito.txt` are removed from `apps/landing/public/fonts` (and from the name-check allowlist).
 - **Links:** D17, D47, D73, D113, D119, D122, D126, D128.

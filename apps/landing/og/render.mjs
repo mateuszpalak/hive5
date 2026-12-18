@@ -11,7 +11,10 @@ const H = 630;
 const QUALITY = 82;
 const LIMIT = 300 * 1024;
 
-const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+const browser = await chromium
+  .launch()
+  .catch(() => chromium.launch({ channel: 'chrome' }))
+  .catch(() => chromium.launch({ channel: 'msedge' }));
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   await page.goto(pathToFileURL(join(here, 'card.html')).href, { waitUntil: 'networkidle' });
@@ -21,7 +24,7 @@ try {
     if (img && !img.complete) await new Promise((r) => img.addEventListener('load', r, { once: true }));
   });
   const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));
-  for (const family of ['Nunito']) {
+  for (const family of ['Inter']) {
     if (!fonts.some((f) => f.includes(family))) throw new Error(`${family} did not load (see public/fonts)`);
   }
   await page.screenshot({ path: out, type: 'jpeg', quality: QUALITY, clip: { x: 0, y: 0, width: W, height: H } });

@@ -33,7 +33,6 @@ export const ALLOWED = new Set([
   'CODE_OF_CONDUCT.md',
   'LICENSE',
   'NOTICE',
-  'apps/landing/public/fonts/OFL-nunito.txt',
   'apps/server/src/modules/chat/migrations/106_chat_conversations.sql',
   'apps/web/src/modules/marketplace/logos/LOGOS.md',
   'crates/hive5-core/src/workspace/herdr_live.rs',

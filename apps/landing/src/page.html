@@ -175,9 +175,9 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 /* header */
 .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-faint); }
 .top .wrap { display: flex; align-items: center; gap: 1rem; height: 3.5rem; }
-.brand { display: flex; align-items: center; gap: .5rem; text-decoration: none; font: 650 1.1875rem/1 var(--font-display); letter-spacing: -.025em; color: var(--fg); }
-.brand svg { width: 26px; height: 26px; }
-.brand b { color: var(--accent); font-weight: 650; }
+.brand { display: flex; align-items: center; gap: .5rem; text-decoration: none; font: 600 1.0625rem/1 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
+/* the app header: the app icon and Hive5 (D122) */
+.brand .app-icon { width: 28px; height: 28px; border-radius: 22%; box-shadow: 0 0 0 1px var(--line); }
 /* pill nav (D69): quiet pills, the hover fill of the app */
 .nav { display: none; gap: .125rem; margin-left: 1rem; }
 .nav a { display: inline-flex; align-items: center; height: var(--control-md); padding: 0 .625rem; border-radius: 999px; color: var(--muted); font-size: .8125rem; font-weight: 500; text-decoration: none; transition: background-color var(--motion-normal) var(--ease-sharp), color var(--motion-normal) var(--ease-sharp); }
@@ -465,8 +465,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Hive5">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="url(#lg)"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#0b0b0c"/></svg>
-      <span>Hive<b>5</b></span>
+      <img class="app-icon" src="{{asset:appicon}}" alt="" aria-hidden="true">
+      <span>Hive5</span>
     </a>
     <nav class="nav" aria-label="Sections" data-i18n-aria="aria.nav">
       <a href="#flow" data-i18n="nav.flow">How it works</a>
@@ -774,8 +774,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 <footer>
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Hive5" style="font-size:1rem">
-      <svg viewBox="0 0 64 64" aria-hidden="true" style="width:22px;height:22px"><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="#fbbf24"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#0b0b0c"/></svg>
-      <span>Hive<b>5</b></span>
+      <img class="app-icon" src="{{asset:appicon}}" alt="" aria-hidden="true" style="width:22px;height:22px">
+      <span>Hive5</span>
     </a>
     <span data-i18n="foot">© 2026 Hive5. Built by a team of people and agents.</span>
     <nav class="foot-links" aria-label="Links" data-i18n-aria="aria.foot">

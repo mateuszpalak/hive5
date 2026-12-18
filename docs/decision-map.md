@@ -993,5 +993,5 @@ a decision, add or move the path here.
 
 ## D131: The landing page shows the current app and uses the v2 design system
 
-- `apps/landing/`: `src/page.html`, `src/downloads.html`, `src/downloads.ts`, `src/downloads.test.ts`, `src/i18n/pl.ts`, `src/hero-video.css`, `build.ts`, `README.md`
-- `apps/landing/public/`: `fonts/` (Inter, JetBrains Mono and their OFL files), `site.webmanifest`, `_headers`
+- `apps/landing/`: `src/page.html`, `src/downloads.html`, `src/downloads.ts`, `src/downloads.test.ts`, `src/i18n/pl.ts`, `src/hero-video.css`, `build.ts`, `og/card.html`, `og/render.mjs`, `README.md`; `scripts/check-names.ts`
+- `apps/landing/public/`: `fonts/` (Inter, JetBrains Mono and their OFL files), `site.webmanifest`, `_headers`, `img/og.jpg`
