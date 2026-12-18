@@ -54,6 +54,7 @@
       "exceptionDomain": null,
       "frameworks": [],
       "dmg": {
+        "background": "installer/dmg-background.tiff",
         "windowSize": {
           "width": 660,
           "height": 400
@@ -75,7 +76,14 @@
         "type": "downloadBootstrapper"
       },
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/nsis-header.bmp",
+        "sidebarImage": "installer/nsis-sidebar.bmp"
+      },
+      "wix": {
+        "bannerPath": "installer/wix-banner.bmp",
+        "dialogImagePath": "installer/wix-dialog.bmp"
       }
     }
   },
