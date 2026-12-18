@@ -15,7 +15,7 @@ for name in nsis-header nsis-sidebar wix-banner wix-dialog; do
   rm "$out/$name.png"
 done
 for size in 16 24 32 48 64 128 256; do
-  rsvg-convert -w "$size" -h "$size" assets/icon.svg -o "$tmp/$size.png"
+  magick "$icons/icon.png" -filter Lanczos -resize "${size}x${size}" "$tmp/$size.png"
 done
 magick "$tmp/16.png" "$tmp/24.png" "$tmp/32.png" "$tmp/48.png" "$tmp/64.png" "$tmp/128.png" "$tmp/256.png" "$icons/icon.ico"
 rm -r "$tmp"
