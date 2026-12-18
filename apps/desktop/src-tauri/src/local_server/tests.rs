@@ -222,6 +222,13 @@ fn counts_pulled_images_once() {
     assert_eq!(pulled_service(" hive-postgres Skipped"), Some("hive-postgres"));
     assert_eq!(pulled_service(" hive-server Pulling"), None);
     assert_eq!(pulled_service(" 1f2e3d Downloading [==>  ] 1MB/9MB"), None);
+    assert_eq!(pulled_service(" Image ghcr.io/mateuszpalak/hive5-server:latest Pulled "), Some("ghcr.io/mateuszpalak/hive5-server:latest"));
+    assert_eq!(pulled_service(" Image pgvector/pgvector:pg17 Pulling "), None);
+    let mut compose5 = PullCounter::new(Some(2));
+    assert!(compose5.observe(" Image pgvector/pgvector:pg17 Pulled "));
+    assert!(!compose5.observe(" 3f26bc2dec0b Pull complete 0B"));
+    assert!(compose5.observe(" Image ghcr.io/mateuszpalak/hive5-server:latest Pulled "));
+    assert_eq!(compose5.progress().done, Some(2));
     let mut counter = PullCounter::new(Some(2));
     assert_eq!(counter.progress(), LocalServerProgress { step: LocalServerStep::PullingImages, done: Some(0), total: Some(2) });
     assert!(counter.observe(" hive-server Pulled"));

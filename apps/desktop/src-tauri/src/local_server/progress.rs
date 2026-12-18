@@ -29,9 +29,11 @@ impl LocalServerProgress {
 pub type ProgressSink<'a> = &'a (dyn Fn(LocalServerProgress) + Send + Sync);
 
 pub fn pulled_service(line: &str) -> Option<&str> {
-    let mut words = line.split_whitespace();
-    let first = words.next()?;
-    let (service, state) = if matches!(first, "✔" | "✓" | "-") { (words.next()?, words.next()?) } else { (first, words.next()?) };
+    let mut words = line.split_whitespace().skip_while(|w| matches!(*w, "✔" | "✓" | "-")).peekable();
+    if words.peek() == Some(&"Image") {
+        words.next();
+    }
+    let (service, state) = (words.next()?, words.next()?);
     if words.next().is_some() || !matches!(state, "Pulled" | "Skipped") {
         return None;
     }
