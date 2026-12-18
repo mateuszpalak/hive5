@@ -1,11 +1,11 @@
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { ChevronDown, ChevronLeft, MoreHorizontal, Search, Users } from 'lucide-react';
+import { ChevronDown, ChevronLeft, MoreHorizontal } from 'lucide-react';
 import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useOwnPhoneHeader } from '@/shell';
 import { Button, Menu, StatusText } from '@/ui';
 import { ChatProfileLink } from '../components/ProfileLink';
-import { effectiveLevel, levelIcon, LEVEL_LABELS, useNotificationMenuItems } from '../components/NotificationMenu';
+import { useNotificationMenuItems } from '../components/NotificationMenu';
 import { chatComponentMessages } from '../components/messages';
-import { headerMenuItems, usePhoneWidth } from '../header-menu';
+import { headerMenuItems } from '../header-menu';
 import { showChatProfile } from '../profile-panel';
 import { chatViewMessages } from '../view.messages';
 import { ChannelIcon } from './ChannelIcon';
@@ -98,17 +98,15 @@ function PhoneTitle({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDia
 }
 
 export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDialogsState }) {
-  const phone = usePhoneWidth();
   const { channel, direct, isMember, canWrite, agentPeer, peer } = vm;
-  const hasMembersButton = !peer;
   useBreadcrumbTail();
   useOwnPhoneHeader();
   const notifications = useNotificationMenuItems(channel);
-  const notifyLabel = chatComponentMessages.t('notify.current', { level: LEVEL_LABELS[effectiveLevel(channel)] });
   const handoff = agentPeer && isMember ? () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) : null;
   const menuItems = headerMenuItems({
-    phone,
     search: () => dialogs.setSearching(true),
+    ...(peer ? {} : { members: { count: channel.memberCount, open: () => dialogs.setMembersOpen(true) } }),
+    ...(isMember ? { notifications } : {}),
     ...(direct ? {} : { openDetails: () => dialogs.setDetailsOpen(true) }),
     ...(handoff ? { handoff } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => dialogs.setLeavingDm(true) } : {}),
@@ -121,46 +119,15 @@ export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: 
           props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt), projectId: channel.projectId }}
         />
       )}
-      {hasMembersButton && (
-        <Button
-          variant="ghost"
-          size="md"
-          className="gap-1 px-1.5 text-muted tabular-nums"
-          aria-label={t('membersCount', { count: channel.memberCount })}
-          title={t('members')}
-          aria-haspopup="dialog"
-          data-testid="chat-members"
-          onClick={() => dialogs.setMembersOpen(true)}
-        >
-          <Users className="size-4" aria-hidden />
-          <span className="text-xs">{channel.memberCount}</span>
-        </Button>
-      )}
-      {isMember && (
-        <Menu
-          align="end"
-          items={notifications}
-          trigger={(p) => (
-            <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={notifyLabel} title={notifyLabel} data-testid="chat-notifications">
-              {levelIcon(effectiveLevel(channel))}
-            </Button>
-          )}
-        />
-      )}
-      <Button variant="ghost" size="icon" className="text-muted max-sm:hidden" aria-label={t('search')} title={t('search')} onClick={() => dialogs.setSearching(true)}>
-        <Search className="size-4" />
-      </Button>
-      {menuItems.length > 0 && (
-        <Menu
-          align="end"
-          items={menuItems}
-          trigger={(p) => (
-            <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')}>
-              <MoreHorizontal className="size-4" />
-            </Button>
-          )}
-        />
-      )}
+      <Menu
+        align="end"
+        items={menuItems}
+        trigger={(p) => (
+          <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={t('more')} title={t('more')} data-testid="chat-header-menu">
+            <MoreHorizontal className="size-4" />
+          </Button>
+        )}
+      />
     </div>
   );
   return (

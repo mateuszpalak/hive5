@@ -1,19 +1,13 @@
-import { Forward, Info, LogOut, Search } from 'lucide-react';
-import { useMediaQuery } from '@/shell';
+import { Forward, Info, LogOut, Search, Users } from 'lucide-react';
 import type { MenuItem } from '@/ui';
 import { chatViewMessages } from './view.messages';
 
 const { t } = chatViewMessages;
 
-const PHONE_QUERY = '(max-width: 639.98px)';
-
-export function usePhoneWidth(): boolean {
-  return useMediaQuery(PHONE_QUERY);
-}
-
 export interface HeaderMenuOptions {
-  phone: boolean;
   search: () => void;
+  members?: { count: number; open: () => void };
+  notifications?: MenuItem[];
   openDetails?: () => void;
   handoff?: () => void;
   leave?: () => void;
@@ -21,10 +15,12 @@ export interface HeaderMenuOptions {
 
 export function headerMenuItems(o: HeaderMenuOptions): MenuItem[] {
   const items: MenuItem[] = [
+    ...(o.members ? [{ label: t('membersCount', { count: o.members.count }), icon: <Users />, onSelect: o.members.open }] : []),
+    { label: t('search'), icon: <Search />, onSelect: o.search },
     ...(o.openDetails ? [{ label: t('channelDetails'), icon: <Info />, onSelect: o.openDetails }] : []),
     ...(o.handoff ? [{ label: t('handoff'), icon: <Forward />, onSelect: o.handoff }] : []),
-    ...(o.phone ? [{ label: t('search'), icon: <Search />, onSelect: o.search }] : []),
   ];
-  if (o.leave) items.push(...(items.length ? [{ type: 'separator' as const }] : []), { label: t('leaveDm'), icon: <LogOut />, onSelect: o.leave, danger: true });
+  if (o.notifications?.length) items.push({ type: 'separator' }, ...o.notifications);
+  if (o.leave) items.push({ type: 'separator' }, { label: t('leaveDm'), icon: <LogOut />, onSelect: o.leave, danger: true });
   return items;
 }

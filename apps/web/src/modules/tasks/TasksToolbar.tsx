@@ -1,7 +1,7 @@
 import { Columns3, Layers, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react';
 import type { TaskSourceKind } from '@hive/contracts';
-import { useSession } from '@/shell';
-import { Button, Menu, SectionToolbar, Select, cn } from '@/ui';
+import { TopBarActions, useSession } from '@/shell';
+import { Button, Menu, SectionToolbar, Select, cn, type MenuItem } from '@/ui';
 import { useLinearStatus, useLinearSync } from './api';
 import { relativeTime, SOURCE_LABEL } from './format';
 import { EMPTY_FILTERS, hasActiveFilters, type TaskFilters } from './logic';
@@ -23,8 +23,26 @@ export interface BoardHeaderProps {
 }
 
 export function BoardHeader({ title, description, canCreate, canEditColumns, columnsHint, hasBoards, onCreate, onColumns, onBoards }: BoardHeaderProps) {
+  const linear = useLinearMenuItem();
+  const items: MenuItem[] = [
+    ...(linear ? [linear, { type: 'separator' as const }] : []),
+    ...(hasBoards ? [{ label: tr('boardsEllipsis'), icon: <Layers />, onSelect: onBoards }] : []),
+    { label: tr('columnsEllipsis'), icon: <Columns3 />, onSelect: onColumns, disabled: !canEditColumns, ...(columnsHint ? { hint: columnsHint } : {}) },
+  ];
+  const menu = (
+    <Menu
+      align="end"
+      items={items}
+      trigger={(p) => (
+        <Button {...p} ref={p.ref as never} variant="ghost" size="icon" className="text-muted" aria-label={tr('boardSettings')} title={tr('boardSettings')} data-testid="tasks-header-menu">
+          <MoreHorizontal className="size-4" />
+        </Button>
+      )}
+    />
+  );
   return (
     <header data-page-header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-1 sm:px-6 sm:pt-5">
+      <TopBarActions>{menu}</TopBarActions>
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-lg sm:text-xl">{title}</h1>
         <p className="truncate text-sm text-muted" title={tr('youPickTheProjectIn')}>
@@ -32,19 +50,7 @@ export function BoardHeader({ title, description, canCreate, canEditColumns, col
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <LinearIndicator />
-        <Menu
-          align="end"
-          items={[
-            ...(hasBoards ? [{ label: tr('boardsEllipsis'), icon: <Layers />, onSelect: onBoards }] : []),
-            { label: tr('columnsEllipsis'), icon: <Columns3 />, onSelect: onColumns, disabled: !canEditColumns, ...(columnsHint ? { hint: columnsHint } : {}) },
-          ]}
-          trigger={(p) => (
-            <Button {...p} ref={p.ref as never} variant="ghost" size="icon" aria-label={tr('boardSettings')}>
-              <MoreHorizontal className="size-4" />
-            </Button>
-          )}
-        />
+        <span className="contents md:hidden">{menu}</span>
         <Button variant="primary" icon={<Plus className="size-4" />} onClick={onCreate} disabled={!canCreate}>
           {tr('newTask')}
         </Button>
@@ -157,13 +163,13 @@ export function FilterBar({ filters, onChange, source, onSource, labels, shown, 
   );
 }
 
-function LinearIndicator() {
+function useLinearMenuItem(): MenuItem | null {
   const { hasRole } = useSession();
   const { data } = useLinearStatus();
   const sync = useLinearSync();
   if (!data?.installed) return null;
   const problem = data.error ?? data.lastError;
-  const title = problem
+  const status = problem
     ? `Linear: ${problem}`
     : data.lastSyncAt
       ? data.syncIntervalMinutes
@@ -171,18 +177,16 @@ function LinearIndicator() {
         : tr('linearLastSync', { ago: relativeTime(data.lastSyncAt) })
       : tr('linearNotSynced');
   const canSync = hasRole('admin') && data.configured;
-  return (
-    <Button
-      variant="secondary"
-      title={title}
-      aria-label={canSync ? tr('syncWithLinear') : title}
-      onClick={() => canSync && sync.mutate()}
-      disabled={!canSync || sync.isPending}
-      className={cn('gap-1.5', problem && 'text-danger')}
-    >
-      <LinearGlyph className="size-3.5" />
-      <span className="hidden lg:inline">{canSync ? tr('syncWithLinear') : data.lastSyncAt ? relativeTime(data.lastSyncAt) : 'Linear'}</span>
-      {canSync && <RefreshCw className={cn('size-3.5', sync.isPending && 'animate-spin')} />}
-    </Button>
-  );
+  return {
+    label: (
+      <span className="flex min-w-0 flex-col">
+        <span>{tr('syncWithLinear')}</span>
+        <span className={cn('truncate text-xs', problem ? 'text-danger' : 'text-subtle')}>{status}</span>
+      </span>
+    ),
+    icon: <LinearGlyph className="size-3.5" />,
+    ...(canSync ? { hint: <RefreshCw className={cn(sync.isPending && 'animate-spin')} /> } : {}),
+    disabled: !canSync || sync.isPending,
+    onSelect: () => sync.mutate(),
+  };
 }

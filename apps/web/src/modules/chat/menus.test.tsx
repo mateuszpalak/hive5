@@ -25,32 +25,35 @@ describe('chat "…" menus list each action once', () => {
   const { t } = chatViewMessages;
   const { t: tr } = chatComponentMessages;
 
-  it('header menu: no duplicates; Search only on phones; Hand off always in "…"; Members and the bell are header buttons', () => {
+  it('header menu: no duplicates; Search always in "…"; Members and notifications when given', () => {
+    const notifications: MenuItem[] = [
+      { type: 'label', label: 'n' },
+      { label: 'Level', onSelect: noop },
+    ];
     for (const channel of bools)
-      for (const phone of bools)
-        for (const handoff of bools)
-          for (const leave of bools) {
-            const o = { channel, phone, handoff, leave };
-            const items = labels(
-              headerMenuItems({
-                phone,
-                search: noop,
-                ...(channel ? { openDetails: noop } : {}),
-                ...(handoff ? { handoff: noop } : {}),
-                ...(leave ? { leave: noop } : {}),
-              }),
-            );
-            expect(duplicates(items), JSON.stringify(o)).toEqual([]);
-            expect(items.includes(t('search')), JSON.stringify(o)).toBe(phone);
-            expect(items.includes(t('members')), JSON.stringify(o)).toBe(false);
-            expect(items.includes(t('channelDetails')), JSON.stringify(o)).toBe(channel);
-            expect(items.includes(t('handoff'))).toBe(handoff);
-            expect(items.includes(t('leaveDm'))).toBe(leave);
-          }
-  });
-
-  it('header menu: a 1:1 DM with a person on a wide screen has nothing in the "…" (it is not shown)', () => {
-    expect(headerMenuItems({ phone: false, search: noop })).toEqual([]);
+      for (const members of bools)
+        for (const notify of bools)
+          for (const handoff of bools)
+            for (const leave of bools) {
+              const o = { channel, members, notify, handoff, leave };
+              const items = labels(
+                headerMenuItems({
+                  search: noop,
+                  ...(members ? { members: { count: 3, open: noop } } : {}),
+                  ...(notify ? { notifications } : {}),
+                  ...(channel ? { openDetails: noop } : {}),
+                  ...(handoff ? { handoff: noop } : {}),
+                  ...(leave ? { leave: noop } : {}),
+                }),
+              );
+              expect(duplicates(items), JSON.stringify(o)).toEqual([]);
+              expect(items.includes(t('search')), JSON.stringify(o)).toBe(true);
+              expect(items.includes(t('membersCount', { count: 3 })), JSON.stringify(o)).toBe(members);
+              expect(items.includes('Level'), JSON.stringify(o)).toBe(notify);
+              expect(items.includes(t('channelDetails')), JSON.stringify(o)).toBe(channel);
+              expect(items.includes(t('handoff'))).toBe(handoff);
+              expect(items.includes(t('leaveDm'))).toBe(leave);
+            }
   });
 
   it('message menu and sheet: no duplicates; Reply in thread only in the sheet (the toolbar has its own button)', () => {
