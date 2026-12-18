@@ -23,7 +23,10 @@ const glyphs: Record<string, string> = {
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
 const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
-const PREVIEW_FONTS: [string, string, string][] = [['Nunito', 'nunito-v3.602-latin.woff2', '200 1000']];
+const PREVIEW_FONTS: [string, string, string][] = [
+  ['Inter', 'inter-v5.3.2-latin.woff2', '100 900'],
+  ['JetBrains Mono', 'jetbrains-mono-v5.3.1-latin.woff2', '100 800'],
+];
 const inlineImages = (html: string) =>
   html
     .replace(/<link rel="preload"[^>]*>\n?/g, '')
@@ -56,6 +59,7 @@ const langSwitch = (lang: Lang) =>
 
 function render(lang: Lang = 'en'): string {
   const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
+  const appIcon = `data:image/svg+xml;base64,${readFileSync(join(root, 'public/favicon.svg')).toString('base64')}`;
   return readFileSync(join(root, 'src/page.html'), 'utf8')
     .replace('{{hero:css}}', () => part('hero-video.css'))
     .replace('{{hero:js}}', () => part('hero-video.js'))
@@ -72,6 +76,7 @@ function render(lang: Lang = 'en'): string {
       return g;
     })
     .replace(/\{\{asset:bee\}\}/g, bee)
+    .replace(/\{\{asset:appicon\}\}/g, appIcon)
     .replace('{{lang:switch}}', () => langSwitch(lang));
 }
 
@@ -186,7 +191,7 @@ function page(body: string, lang: Lang): string {
     `<link rel="alternate" hreflang="pl" href="${ORIGIN}/pl/">`,
     `<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`,
     ...openGraph(lang),
-    '<meta name="theme-color" content="#0f0e0c">',
+    '<meta name="theme-color" content="#0b0b0c">',
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     '<link rel="icon" href="/favicon.ico" sizes="32x32">',
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',

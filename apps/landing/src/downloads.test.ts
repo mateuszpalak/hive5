@@ -169,6 +169,55 @@ describe('desktop app downloads', () => {
   });
 });
 
+describe('desktop app version', () => {
+  const manifest = (version: unknown) => fakeGithub({ [APP_MANIFEST]: JSON.stringify({ version, platforms: {} }) });
+
+  it('/download/version: JSON with the version latest.json names, short cache, edge-cached upstream', async () => {
+    const { fetcher, calls } = manifest('v0.3.1');
+    const res = await serveDownload(req('/download/version'), fetcher);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(await res.json()).toEqual({ version: '0.3.1' });
+    expect(calls[0]?.init?.cf).toEqual({ cacheTtl: 60, cacheEverything: true });
+  });
+
+  it('HEAD: headers only', async () => {
+    const res = await serveDownload(req('/download/version', 'HEAD'), manifest('0.3.1').fetcher);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('');
+  });
+
+  it('no published release: 404; upstream error, bad JSON or a malformed version: 502, never a version', async () => {
+    expect((await serveDownload(req('/download/version'), fakeGithub().fetcher)).status).toBe(404);
+    expect((await serveDownload(req('/download/version'), fakeGithub({}, 500).fetcher)).status).toBe(502);
+    expect((await serveDownload(req('/download/version'), fakeGithub({ [APP_MANIFEST]: 'not json' }).fetcher)).status).toBe(502);
+    for (const version of ['../x', '0.1', 1, null, '<b>1.0.0</b>']) {
+      const res = await serveDownload(req('/download/version'), manifest(version).fetcher);
+      expect(res.status).toBe(502);
+      expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    }
+  });
+
+  it('only the exact path: /download/version/x is an unknown key', async () => {
+    const { fetcher, calls } = manifest('0.3.1');
+    expect((await serveDownload(req('/download/version/x'), fetcher)).status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  it('the worker routes it', async () => {
+    const assets = { fetch: () => Promise.reject(new Error('assets must not be called')) };
+    const original = globalThis.fetch;
+    globalThis.fetch = (() => Promise.resolve(new Response(JSON.stringify({ version: '0.3.1' })))) as typeof fetch;
+    try {
+      const res = await worker.fetch(req('/download/version'), { ASSETS: assets });
+      expect(await res.json()).toEqual({ version: '0.3.1' });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
 describe('worker routing', () => {
   it('/download/* goes to GitHub Releases, /video/* to the assets', async () => {
     const seen: string[] = [];
