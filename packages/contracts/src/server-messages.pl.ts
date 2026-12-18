@@ -785,9 +785,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   'card.knowledge.document': 'Dokument',
   'card.knowledgeDoc': '{type}: {title}',
   'card.knowledgeDocChanged': '{type} (zmiana): {title}',
-  'card.threadIn': 'Wątek na #{channel}: {text}',
-  'card.threadInDm': 'Wątek w wiadomości bezpośredniej: {text}',
-  'card.attachment': 'załącznik',
   'card.agentDecisions': {
     one: '{agent} sam wybrał {count} raz',
     few: '{agent} sam wybrał {count} razy',

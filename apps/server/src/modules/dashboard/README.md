@@ -26,8 +26,7 @@ of the dashboard and the panel of the notification bell in the top bar (web `Inb
 
 | source id | what | how |
 |---|---|---|
-| `decisions` | everything the dashboard contributors report as waiting (gates, tool approvals, handoffs, human tasks, unanswered mentions and DMs) | runs the dashboard contributors and maps `DashboardDecision` → `InboxItem` |
-| `chat-threads` | threads the person took part in with replies from others (14 days) | local query on chat tables |
+| `decisions` | everything the dashboard contributors report as waiting (gates, tool approvals, handoffs, human tasks), without chat mentions and DMs (D133) | runs the dashboard contributors and maps `DashboardDecision` → `InboxItem` |
 | `agent-activity` | runs on the person's account: finished (7 days) or blocked | local query on `agent_runs` |
 | `drafts` | unsent replies typed in the details panel | `dashboard_inbox_drafts` |
 | `reminders` | fired reminders | `chat.reminders` service, else the event mirror (`dashboard_reminder_mirror`) |

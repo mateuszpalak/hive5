@@ -23,7 +23,7 @@ const { InboxBell, BELL_PAGE_SIZE } = await import('./InboxBell');
 const item = (i: number, extra: Partial<InboxItem> = {}): InboxItem => ({
   id: `i${i}`,
   conversationId: `c${i}`,
-  kind: 'mention',
+  kind: 'reminder',
   tags: ['all'],
   title: `Item ${i}`,
   preview: `Preview ${i}`,

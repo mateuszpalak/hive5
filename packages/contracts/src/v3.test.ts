@@ -179,8 +179,8 @@ describe('inbox', () => {
   const item = (over: Partial<InboxItem>): InboxItem => ({
     id: 'x',
     conversationId: 'x',
-    kind: 'mention',
-    tags: ['mentions'],
+    kind: 'reminder',
+    tags: ['reminders'],
     title: 't',
     preview: '',
     link: '/',

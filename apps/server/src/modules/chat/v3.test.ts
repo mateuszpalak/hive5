@@ -196,7 +196,7 @@ describe('reminders', () => {
       preview: 'reply',
       reply: { kind: 'message', channelId, threadId: message.id },
     });
-    expect(await chat.reminders.inbox().collect({ ...q, filter: 'mentions' })).toEqual([]);
+    expect(await chat.reminders.inbox().collect({ ...q, filter: 'drafts' })).toEqual([]);
     expect(await chat.reminders.inbox().collect({ ...q, userId: bob.id })).toEqual([]);
     const dash = await chat.reminders.dashboard().collect({ orgId, userId: ala.id, role: 'owner', projectId: null } as never);
     expect(dash.counters?.reminders?.due).toBeGreaterThanOrEqual(1);

@@ -15,7 +15,7 @@ import {
   type ServerLocale,
 } from '@hive/contracts';
 import { renderServerMessage, sm } from '../../sdk.ts';
-import { plainText, stripMentionMarkup } from './text.ts';
+import { stripMentionMarkup } from './text.ts';
 
 export interface InboxItemState {
   itemId: string;
@@ -26,57 +26,25 @@ export interface InboxItemState {
 
 const KIND_PRIORITY: Record<InboxItemKind, number> = {
   decision: 6,
-  mention: 5,
-  dm: 4,
   reminder: 3,
-  thread_reply: 2,
   agent_decision: 1,
   agent_activity: 1,
   draft: 0,
 };
 
-const DECISION_KINDS_AS_CHAT = new Set<DashboardDecision['kind']>(['mention', 'dm']);
 const AGENT_DECISION_KINDS = new Set<DashboardDecision['kind']>(['tool_approval', 'instructions_proposal', 'limit_pause', 'chain_brake', 'plan', 'flow_budget']);
 
 export function messageLink(channelId: Id, messageId: Id, threadId: Id | null | undefined): string {
   return threadId ? `/chat/${channelId}?message=${messageId}&thread=${threadId}` : `/chat/${channelId}?message=${messageId}`;
 }
 
-export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id> = new Set()): InboxItem {
+export function decisionToItem(d: DashboardDecision): InboxItem {
   const from = d.from
     ? {
         kind: AGENT_DECISION_KINDS.has(d.kind) ? ('agent' as const) : ('user' as const),
         name: d.from,
       }
     : null;
-  if (DECISION_KINDS_AS_CHAT.has(d.kind) && d.ref['channelId'] && d.ref['messageId']) {
-    const channelId = d.ref['channelId'];
-    const messageId = d.ref['messageId'];
-    const threadId = d.ref['threadId'] ?? null;
-    const isDmChannel = d.kind === 'dm' || dmChannels.has(channelId);
-    const conversationId = threadId ? inboxConversationId.thread(channelId, threadId) : isDmChannel ? inboxConversationId.channel(channelId) : inboxConversationId.thread(channelId, messageId);
-    const replyThread = threadId ?? (isDmChannel ? null : messageId);
-    const kind: InboxItemKind = d.kind === 'mention' ? 'mention' : 'dm';
-    return {
-      id: conversationId,
-      conversationId,
-      kind,
-      tags: [...INBOX_KIND_TAGS[kind], ...(replyThread ? (['threads'] as InboxFilter[]) : [])],
-      title: d.title,
-      preview: plainText(d.detail ?? ''),
-      link: d.link,
-      at: d.createdAt,
-      unread: true,
-      needsAction: false,
-      projectId: d.projectId ?? null,
-      channelId,
-      threadId: replyThread,
-      messageId,
-      from,
-      reply: { kind: 'message', channelId, threadId: replyThread },
-      ref: d.ref,
-    };
-  }
   const conversationId =
     (d.kind === 'workflow_gate' || d.kind === 'workflow_review' || d.kind === 'human_task') && d.ref['runId'] && d.ref['nodeId']
       ? inboxConversationId.workflowGate(d.ref['runId'], d.ref['nodeId'])
