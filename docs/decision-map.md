@@ -1002,6 +1002,17 @@ a decision, add or move the path here.
 - `apps/server/src/modules/dashboard/`: `inbox.ts`, `inbox-sources.ts`, `routes/access.ts`
 - `apps/web/src/modules/dashboard/`: `inbox-logic.ts`, `InboxView.tsx`
 
+## D134: Sign-up and sign-in with e-mail and password next to Google
+
+- `apps/server/src/`: `password-cli.ts`; root `package.json` (`password:reset`)
+- `apps/server/src/core/`: `config.ts`, `identity.ts`
+- `apps/server/src/core/auth/`: `lockout.ts`, `routes/kit.ts`, `routes/password.ts`, `routes/config.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `setup-password.test.ts`
+- `apps/web/src/app/`: `LoginPage.tsx`; `apps/web/src/app/first-run/`: `PasswordSignupForm.tsx`, `errors.ts`, `messages.ts`
+- `apps/web/src/lib/`: `auth.ts`
+- `packages/contracts/src/`: `api.ts`, `api-responses.ts`, `server-messages.auth.en.ts`, `server-messages.auth.pl.ts`
+- `docs/SELF-HOSTING.md`, `.env.example`
+
 ## D135: The status bar shows the load of every online machine on the account
 
 - `crates/hive5-core/src/`: `host_metrics.rs`, `runner/client/session.rs`, `runner/client/mod.rs`

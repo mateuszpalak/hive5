@@ -9,6 +9,7 @@ import type { Logger } from '../../logger.ts';
 import type { WsHub } from '../../ws.ts';
 import type { GoogleOAuth } from '../google.ts';
 import type { SessionStore } from '../sessions.ts';
+import { LoginLockout } from '../lockout.ts';
 import type { SetupToken } from '../setup.ts';
 
 export interface AuthRoutesDeps {
@@ -56,5 +57,7 @@ export function createAuthRouteKit(deps: AuthRoutesDeps) {
 
   const toTokenResponse = (token: string, expiresAt: string, user: User): AuthTokenResponse => ({ token, expiresAt, user });
 
-  return { deps, strictLimit, credentialLimit, issueSession, announceJoined, toTokenResponse };
+  const lockout = new LoginLockout();
+
+  return { deps, strictLimit, credentialLimit, issueSession, announceJoined, toTokenResponse, lockout };
 }

@@ -11,6 +11,7 @@ import { markOfferHostRunner } from './offer-host-runner';
 import { AdminSetupForm } from './first-run/AdminSetupForm';
 import { firstRunMessages } from './first-run/messages';
 import { PasswordLoginForm } from './first-run/PasswordLoginForm';
+import { PasswordSignupForm } from './first-run/PasswordSignupForm';
 import { knownSetupToken, savePendingSetupToken } from './first-run/setup-token';
 import { BrandPanel, ServerLine } from './brand/BrandPanel';
 import { brandMessages } from './brand/messages';
@@ -50,6 +51,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const [busy, setBusy] = useState<'google' | 'dev' | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [signingUp, setSigningUp] = useState(false);
   const params = new URLSearchParams(window.location.search);
   const urlError = params.get('error');
 
@@ -68,6 +70,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     void qc.invalidateQueries({ queryKey: coreKeys.authConfig });
   };
   const password = config.data?.password === true;
+  const signup = password && config.data?.signup === true;
   const showGoogle = Boolean(config.data?.google) || !password;
 
   useEffect(
@@ -159,7 +162,12 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
                   <span className="h-px flex-1 bg-line" />
                 </div>
               )}
-              {password && <PasswordLoginForm onDone={afterLogin} />}
+              {password && (signup && signingUp ? <PasswordSignupForm onDone={afterLogin} /> : <PasswordLoginForm onDone={afterLogin} />)}
+              {signup && (
+                <Button variant="ghost" size="md" className="self-center" onClick={() => setSigningUp((v) => !v)}>
+                  {fr(signingUp ? 'signup.back' : 'signup.switch')}
+                </Button>
+              )}
               {busy === 'google' && platform.isNative && <p className="text-center text-small text-muted">{t('login.finishInBrowser')}</p>}
               {urlError && <p className="text-center text-danger">{t('login.failedWith', { error: urlError })}</p>}
               {config.data?.devLogin && (

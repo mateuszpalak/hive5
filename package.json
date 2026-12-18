@@ -39,6 +39,7 @@
     "start": "node apps/server/src/main.ts",
     "hive": "node apps/server/src/cli/hive.ts",
     "migrate": "node apps/server/src/migrate-cli.ts",
+    "password:reset": "node apps/server/src/password-cli.ts",
     "smoke": "node scripts/e2e-smoke.ts",
     "core:sidecar": "node scripts/build-core-sidecar.ts",
     "db:up": "sg docker -c 'docker compose up -d hive-postgres'",

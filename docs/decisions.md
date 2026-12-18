@@ -3890,6 +3890,40 @@ follows in code and product), **links**.
   reminder on a message and a draft still open their conversation in the Inbox details panel.
 - **PRs:** PLQ-782.
 
+<a id="d134"></a>
+## D134 (2026-12-18) Sign-up and sign-in with e-mail and password next to Google
+
+- **Context:** PLQ-787. The owner asked on 2026-12-18 for sign-up and sign-in with an e-mail and a
+  password, so that a self-hosted server works without setting up a Google OAuth client. D50 added
+  password login, but only the first admin could get a password; invited people still needed Google.
+- **Decision:**
+  - **Sign-up** (`POST /api/auth/signup`, name, e-mail, password) uses the same admission as a
+    Google login (D41): an address on `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS` or with a valid
+    invite. It does not widen who can join: the first allowlisted account on a server without an org
+    becomes its owner exactly as the first Google user does, an invite joins the inviting org with
+    its role, a removed member stays out. Without an allowlist the first admin still comes from the
+    setup token (D50).
+  - **Same session mechanism** as Google and the first-admin setup: a web cookie or a token for the
+    native clients, an `auth.signup` and `auth.login` audit entry.
+  - **Passwords:** scrypt from `node:crypto` as in D50 (no new dependency), at least 12 characters,
+    constant-time comparison, a dummy hash for unknown e-mails. Sign-in is limited per client (10 a
+    minute) and per account: 10 failed attempts in 15 minutes lock the e-mail for 15 minutes,
+    counted for unknown e-mails too (in memory, per server process).
+  - **No enumeration:** sign-in says "wrong e-mail or password" for every failure; sign-up gives the
+    same refusal for an address that is not admitted and for one that already has an account.
+  - **No silent account linking:** sign-up never attaches a password to an existing account, Google
+    or not. A Google user who wants a password gets one from an operator through the reset
+    command; Google sign-in keeps working for that account (the same e-mail is one account).
+  - **On by default, switchable:** `HIVE_PASSWORD_AUTH=0` turns off password sign-in and sign-up;
+    the first-admin setup (D50) and Google stay. Google stays available whenever it is configured.
+  - **No SMTP:** no e-mail verification and no reset by e-mail. An operator resets a password on the
+    server with `npm run password:reset -- <e-mail>` (new password from standard input or generated
+    and printed once); it signs the account out of every session.
+- **Consequences:** `GET /auth/config` reports `password` (the form is shown once the server has
+  users) and `signup`; the sign-in page has "Create an account". No migration: the columns from
+  `030_core_password_login.sql` are enough. D50's follow-up "letting invited people set a password
+  (and resetting one)" is done.
+- **Links:** D41, D50, D64; PLQ-787.
 
 <a id="d135"></a>
 ## D135 (2026-12-18) The status bar shows the load of every online machine on the account

@@ -73,6 +73,10 @@ export async function passwordLogin(email: string, password: string): Promise<vo
   await keepSession(await api.post('/api/auth/password', { email, password, client: sessionClient() }, authTokenResponseSchema));
 }
 
+export async function passwordSignup(body: { email: string; name: string; password: string }): Promise<void> {
+  await keepSession(await api.post('/api/auth/signup', { ...body, client: sessionClient() }, authTokenResponseSchema));
+}
+
 export async function setupFirstAdmin(body: { token: string; email: string; name: string; password: string }): Promise<void> {
   await keepSession(await api.post('/api/setup/admin', { ...body, client: sessionClient() }, authTokenResponseSchema));
 }

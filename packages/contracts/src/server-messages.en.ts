@@ -1,5 +1,6 @@
 import type { ServerMessageCatalog } from './server-messages.ts';
 import { SERVER_MESSAGES_MARKETPLACE_EN } from './server-messages.marketplace.en.ts';
+import { SERVER_MESSAGES_AUTH_EN } from './server-messages.auth.en.ts';
 import { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
 
 export const SERVER_MESSAGES_EN = {
@@ -13,8 +14,6 @@ export const SERVER_MESSAGES_EN = {
   accountNoAccessHive5Server: 'The account {email} has no access to this Hive5 server',
   setupTokenInvalid: 'The setup token is invalid',
   serverAlreadySetUp: 'This Hive5 server is already set up; sign in instead',
-  passwordTooShort: 'The password must have at least {min} characters',
-  invalidEmailOrPassword: 'Wrong e-mail or password',
   noChanges: 'No changes',
   personNotMemberOrganization: 'This person is not a member of the organization',
   userNotMemberOrganization: 'The user is not a member of the organization',
@@ -397,6 +396,7 @@ export const SERVER_MESSAGES_EN = {
   automationJsonInvalidJson: 'automation.json: invalid JSON',
   channelTemplateNeedsSettingsChanneltemplate: 'A channel template needs settings (channelTemplate)',
   ...SERVER_MESSAGES_MARKETPLACE_EN,
+  ...SERVER_MESSAGES_AUTH_EN,
   ...SERVER_MESSAGES_REVIEWS_EN,
   deviceNotFound: 'Device not found',
   deviceSettingsChangedOwner: 'The device settings are changed by its owner',

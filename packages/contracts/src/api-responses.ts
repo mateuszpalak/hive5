@@ -65,6 +65,7 @@ export const authConfigResponseSchema = conforms<AuthConfigResponse>()(
     google: z.boolean(),
     devLogin: z.boolean(),
     password: z.boolean().default(false),
+    signup: z.boolean().default(false),
     version: z.string().max(80),
   }),
 );

@@ -147,11 +147,6 @@ export class Identity {
     return Boolean(row?.any);
   }
 
-  async passwordLoginAvailable(): Promise<boolean> {
-    const [row] = await this.#db<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL AND disabled_at IS NULL) AS any`;
-    return Boolean(row?.any);
-  }
-
   async createFirstAdmin(input: { email: string; name: string; passwordHash: string }): Promise<{ user: User; membership: EnsuredMembership } | null> {
     const email = input.email.trim().toLowerCase();
     return this.#db.begin(async (tx) => {
@@ -177,6 +172,31 @@ export class Identity {
       SELECT id, password_hash FROM users
       WHERE lower(email) = ${email.trim().toLowerCase()} AND password_hash IS NOT NULL AND disabled_at IS NULL`;
     return row ? { userId: row.id, passwordHash: row.passwordHash } : null;
+  }
+
+  async createPasswordUser(input: { email: string; name: string; passwordHash: string }): Promise<User | null> {
+    const [user] = await this.#db<User[]>`
+      INSERT INTO users (email, name, name_custom, password_hash, password_changed_at, last_login_at)
+      VALUES (${input.email.trim().toLowerCase()}, ${input.name.trim()}, true, ${input.passwordHash}, now(), now())
+      ON CONFLICT ((lower(email))) DO NOTHING
+      RETURNING ${this.#db.unsafe(USER_COLS)}`;
+    return user ?? null;
+  }
+
+  async deleteUserWithoutMembership(userId: Id): Promise<void> {
+    await this.#db`DELETE FROM users WHERE id = ${userId} AND NOT EXISTS (SELECT 1 FROM org_members WHERE user_id = ${userId})`;
+  }
+
+  async resetPassword(email: string, passwordHash: string): Promise<{ userId: Id; revokedSessions: number } | null> {
+    return this.#db.begin(async (tx) => {
+      const [user] = await tx<{ id: Id }[]>`
+        UPDATE users SET password_hash = ${passwordHash}, password_changed_at = now()
+        WHERE lower(email) = ${email.trim().toLowerCase()} AND disabled_at IS NULL
+        RETURNING id`;
+      if (!user) return null;
+      const revoked = await tx`UPDATE sessions SET revoked_at = now() WHERE user_id = ${user.id} AND revoked_at IS NULL RETURNING id`;
+      return { userId: user.id, revokedSessions: revoked.length };
+    });
   }
 
   async touchLogin(userId: Id): Promise<void> {
