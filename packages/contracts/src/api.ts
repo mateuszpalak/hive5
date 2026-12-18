@@ -11,6 +11,7 @@ export interface AuthConfigResponse {
   google: boolean;
   devLogin: boolean;
   password: boolean;
+  signup: boolean;
   version: string;
 }
 
@@ -49,6 +50,14 @@ export const passwordLoginBodySchema = z.object({
   client: sessionClientSchema.default('web'),
 });
 export type PasswordLoginBody = z.input<typeof passwordLoginBodySchema>;
+
+export const passwordSignupBodySchema = z.object({
+  email: z.string().trim().email().max(254),
+  name: z.string().trim().min(1).max(120),
+  password: z.string().max(PASSWORD_MAX_LENGTH),
+  client: sessionClientSchema.default('web'),
+});
+export type PasswordSignupBody = z.input<typeof passwordSignupBodySchema>;
 
 export interface AuthTokenResponse {
   token: string;

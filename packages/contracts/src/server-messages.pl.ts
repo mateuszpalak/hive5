@@ -1,6 +1,7 @@
 import type { SERVER_MESSAGES_EN } from './server-messages.en.ts';
 import type { ServerTranslation } from './server-messages.ts';
 import { SERVER_MESSAGES_MARKETPLACE_PL } from './server-messages.marketplace.pl.ts';
+import { SERVER_MESSAGES_AUTH_PL } from './server-messages.auth.pl.ts';
 import { SERVER_MESSAGES_REVIEWS_PL } from './server-messages.reviews.pl.ts';
 
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
@@ -14,8 +15,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   accountNoAccessHive5Server: 'Konto {email} nie ma dostępu do tego serwera Hive5',
   setupTokenInvalid: 'Token konfiguracji jest nieprawidłowy',
   serverAlreadySetUp: 'Ten serwer Hive5 jest już skonfigurowany; zaloguj się',
-  passwordTooShort: 'Hasło musi mieć co najmniej {min} znaków',
-  invalidEmailOrPassword: 'Nieprawidłowy e-mail lub hasło',
   noChanges: 'Brak zmian',
   personNotMemberOrganization: 'Ta osoba nie należy do organizacji',
   userNotMemberOrganization: 'Użytkownik nie należy do organizacji',
@@ -398,6 +397,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   automationJsonInvalidJson: 'automation.json: nieprawidłowy JSON',
   channelTemplateNeedsSettingsChanneltemplate: 'Szablon kanału wymaga ustawień (channelTemplate)',
   ...SERVER_MESSAGES_MARKETPLACE_PL,
+  ...SERVER_MESSAGES_AUTH_PL,
   ...SERVER_MESSAGES_REVIEWS_PL,
   deviceNotFound: 'Nie znaleziono urządzenia',
   deviceSettingsChangedOwner: 'Ustawienia urządzenia zmienia jego właściciel',

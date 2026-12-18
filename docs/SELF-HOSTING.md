@@ -143,6 +143,23 @@ Pick one:
 The first admin can also be created with the API: `POST /api/setup/admin` with
 `{ "token", "email", "name", "password" }` (PLQ-523).
 
+### E-mail and password accounts (D134)
+
+Invited people (and addresses on `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`) create their own
+account on the sign-in page with "Create an account": name, e-mail and a password of at least 12
+characters. Google is not needed. Sign-up never adds a password to an existing account: a person
+who already signs in with Google keeps doing so, or gets a password from you with the reset command.
+
+There is no e-mail sending, so a forgotten password is reset on the server:
+
+```sh
+docker compose exec hive-server node apps/server/src/password-cli.ts ada@example.com
+```
+
+Without input it generates a password and prints it once; pipe one in to choose it
+(`echo 'a long new password' | docker compose exec -T hive-server node apps/server/src/password-cli.ts ada@example.com`; in a checkout: `npm run password:reset -- ada@example.com`). The account is signed out everywhere. `HIVE_PASSWORD_AUTH=0`
+turns password sign-in and sign-up off.
+
 ### Setup without copying secrets (D64)
 
 No step of the setup asks you to copy a secret (D64, PLQ-581). What each step does now:
@@ -199,7 +216,8 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version such as `0.1.0` |
 | `HIVE_SETUP_TOKEN` | no | empty | one-time token for creating the first admin (PLQ-523; set by the installers) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | empty | Google login ([OAuth client](GUIDE.md#google-login-creating-the-oauth-client)) |
-| `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google; both empty = nobody |
+| `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google or sign up with a password without an invite; both empty = invites only |
+| `HIVE_PASSWORD_AUTH` | no | `1` | e-mail and password sign-in and sign-up (D134); `0` turns them off, the first-admin setup and Google stay |
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 

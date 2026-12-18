@@ -34,6 +34,7 @@ const envSchema = z.object({
   HIVE_CATALOG_DIR: z.string().default('catalog'),
   HIVE_CORS_ORIGINS: csv,
   ALLOW_DEV_LOGIN: bool.default(false),
+  HIVE_PASSWORD_AUTH: bool.default(true),
   HIVE_SETUP_TOKEN: z
     .string()
     .trim()
@@ -97,6 +98,7 @@ export interface HiveConfig {
   catalogDir: string;
   corsOrigins: string[];
   allowDevLogin: boolean;
+  passwordAuth: boolean;
   orgName: string;
   setupToken: string;
   secureCookies: boolean;
@@ -211,6 +213,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     catalogDir: absolute(e.HIVE_CATALOG_DIR),
     corsOrigins: e.HIVE_CORS_ORIGINS,
     allowDevLogin: e.ALLOW_DEV_LOGIN,
+    passwordAuth: e.HIVE_PASSWORD_AUTH,
     orgName: e.HIVE_ORG_NAME,
     setupToken: e.HIVE_SETUP_TOKEN,
     secureCookies: baseUrl.startsWith('https://'),

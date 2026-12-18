@@ -44,3 +44,24 @@ export function passwordLoginErrorText(err: unknown): string {
       return err.message;
   }
 }
+
+export function signupErrorText(err: unknown): string {
+  const { t } = firstRunMessages;
+  if (!(err instanceof ApiError)) return fallback(err);
+  switch (err.code) {
+    case 'forbidden':
+      return t('error.signupRefused');
+    case 'feature_disabled':
+      return t('error.passwordDisabled');
+    case 'weak_password':
+      return t('error.weakPassword', { min: PASSWORD_MIN_LENGTH });
+    case 'rate_limited':
+      return t('error.rateLimited');
+    case 'validation_failed':
+      return t('error.validation');
+    case 'network':
+      return t('error.network');
+    default:
+      return err.message;
+  }
+}
