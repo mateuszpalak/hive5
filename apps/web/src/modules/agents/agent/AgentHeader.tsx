@@ -74,6 +74,7 @@ export function AgentHeader({
   activeRunId,
   busy,
   onToggle,
+  detailsToggle,
 }: {
   agent: AgentDetails;
   canManage: boolean;
@@ -81,6 +82,7 @@ export function AgentHeader({
   activeRunId: string | null;
   busy: boolean;
   onToggle: (on: boolean) => void;
+  detailsToggle?: ReactNode;
 }) {
   const status = agentStatus(agent);
   let chip: ReactNode;
@@ -104,7 +106,10 @@ export function AgentHeader({
           </div>
           {chip}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">{actions}</div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">
+          {actions}
+          {detailsToggle}
+        </div>
       </div>
     </div>
   );

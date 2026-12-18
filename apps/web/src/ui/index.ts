@@ -13,6 +13,7 @@ export { NavTabs, pillClass, type NavTabItem } from './NavTabs';
 export { BoxedListSections, ListEmpty, ListGroup, ListRow, ListSection, SettingRow, SettingsWell, type ListRowProps } from './List';
 export { SearchField, SectionToolbar, type SearchFieldProps, type SectionToolbarProps, type SectionToolbarWidth } from './SectionToolbar';
 export { Disclosure, type DisclosureProps } from './Disclosure';
+export { DetailsToggle, type DetailsToggleProps } from './DetailsToggle';
 export { Markdown } from './Markdown';
 export { EmptyState, EmptyStateIcon, HiveScene, ILLUSTRATIONS, PlushArt, type EmptyStateProps, type EmptyStateTone } from './EmptyState';
 export { ErrorState, errorDetail, type ErrorStateProps } from './ErrorState';
