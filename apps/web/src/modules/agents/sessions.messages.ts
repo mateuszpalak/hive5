@@ -4,6 +4,7 @@ export const sessionsMessages = defineMessages(
   'agents.sessions',
   {
     heading: 'Working now',
+    addMachine: 'Add machine',
     empty: 'No agent is working on your devices.',
     nothing: 'Nothing running',
     thisComputer: '{name} (this computer)',
@@ -16,6 +17,7 @@ export const sessionsMessages = defineMessages(
   },
   {
     heading: 'Teraz pracują',
+    addMachine: 'Dodaj maszynę',
     empty: 'Żaden agent nie pracuje na Twoich urządzeniach.',
     nothing: 'Nic nie działa',
     thisComputer: '{name} (ten komputer)',
