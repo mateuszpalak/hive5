@@ -677,41 +677,39 @@ export function ReplyComposer({
 
   return (
     <form
-      className="border-t border-border-faint py-3"
+      className="space-y-2 border-t border-border-faint py-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div className="space-y-2">
-        <Textarea
-          ref={replyRef}
-          aria-label={threadId ? t('inbox.replyThread') : t('inbox.writeMessage')}
-          placeholder={threadId ? t('inbox.replyThreadPlaceholder') : t('inbox.writeMessagePlaceholder')}
-          rows={2}
-          className="resize-y"
-          value={body}
-          onChange={(e) => {
-            const text = e.target.value;
-            setBody(text);
-            if (timer.current) clearTimeout(timer.current);
-            timer.current = setTimeout(() => saveDraft(text), DRAFT_DEBOUNCE_MS);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            } else if (e.key === 'Escape') {
-              (e.target as HTMLTextAreaElement).blur();
-            }
-          }}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted">{t('inbox.enterHint')}</p>
-          <Button type="submit" variant="primary" size="sm" icon={<Send className="size-4" />} loading={send.isPending} disabled={!body.trim()}>
-            {t('inbox.send')}
-          </Button>
-        </div>
+      <Textarea
+        ref={replyRef}
+        aria-label={threadId ? t('inbox.replyThread') : t('inbox.writeMessage')}
+        placeholder={threadId ? t('inbox.replyThreadPlaceholder') : t('inbox.writeMessagePlaceholder')}
+        rows={2}
+        className="resize-y"
+        value={body}
+        onChange={(e) => {
+          const text = e.target.value;
+          setBody(text);
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => saveDraft(text), DRAFT_DEBOUNCE_MS);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            submit();
+          } else if (e.key === 'Escape') {
+            (e.target as HTMLTextAreaElement).blur();
+          }
+        }}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted">{t('inbox.enterHint')}</p>
+        <Button type="submit" variant="primary" size="sm" icon={<Send className="size-4" />} loading={send.isPending} disabled={!body.trim()}>
+          {t('inbox.send')}
+        </Button>
       </div>
     </form>
   );
