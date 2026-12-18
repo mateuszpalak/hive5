@@ -54,6 +54,7 @@ export const firstRunMessages = defineMessages(
     'local.progress': 'Downloading and starting Hive5. The first start can take a few minutes.',
     'local.notReady': 'The server did not become ready in time. Check Docker and try again.',
     'local.startFailed': 'Could not start the server',
+    'local.startFailedHint': 'Check that Docker can reach ghcr.io (internet connection, proxy, free disk space), then start again. You can also download the image yourself in a terminal: {command}',
     'local.step': 'Step {n} of {total}: {label}',
     'local.step.waiting': 'Starting',
     'local.step.checkingDocker': 'Checking Docker',
@@ -235,6 +236,8 @@ export const firstRunMessages = defineMessages(
     'local.progress': 'Pobieram i uruchamiam Hive5. Pierwsze uruchomienie może potrwać kilka minut.',
     'local.notReady': 'Serwer nie zdążył się uruchomić. Sprawdź Dockera i spróbuj ponownie.',
     'local.startFailed': 'Nie udało się uruchomić serwera',
+    'local.startFailedHint':
+      'Sprawdź, czy Docker ma dostęp do ghcr.io (połączenie z internetem, proxy, wolne miejsce na dysku), i uruchom ponownie. Obraz możesz też pobrać sam w terminalu: {command}',
     'local.step': 'Krok {n} z {total}: {label}',
     'local.step.waiting': 'Uruchamiam',
     'local.step.checkingDocker': 'Sprawdzam Dockera',

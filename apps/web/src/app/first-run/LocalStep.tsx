@@ -10,6 +10,7 @@ import { errorMessage } from '@hive/contracts';
 
 const DOCKER_INSTALL_URL = 'https://docs.docker.com/get-started/get-docker/';
 const COMPOSE_INSTALL_URL = 'https://docs.docker.com/compose/install/';
+const PULL_COMMAND = 'docker pull ghcr.io/mateuszpalak/hive5-server:latest';
 
 type Chip = { tone: BadgeTone; label: string; icon?: ReactNode };
 
@@ -71,6 +72,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
   const status = useQuery({ queryKey: ['first-run', 'local-server'], queryFn: () => platform.localServer.status(), refetchInterval: pollMs, retry: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState<LocalServerProgress | null>(null);
   const s = status.data;
 
@@ -103,6 +105,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
 
   async function start() {
     setError(null);
+    setFailed(false);
     setProgress(null);
     setBusy(true);
     try {
@@ -110,8 +113,10 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
       if (result.state === 'running') return await connect(result.url);
       void status.refetch();
       setError(result.state === 'error' ? result.message : t('local.notReady'));
+      setFailed(result.state === 'error');
     } catch (err) {
       setError(`${t('local.startFailed')}: ${err instanceof Error ? err.message : String(err)}`);
+      setFailed(true);
     }
     setBusy(false);
   }
@@ -153,6 +158,7 @@ export function LocalStep({ onBack, onConnected, pollMs }: { onBack?: (() => voi
           {error}
         </p>
       )}
+      {failed && !busy && <p className="text-sm break-words text-muted">{t('local.startFailedHint', { command: PULL_COMMAND })}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
         {s?.state === 'dockerMissing' && (
           <Button variant="primary" onClick={() => void platform.openExternal(DOCKER_INSTALL_URL)} icon={<ExternalLink className="size-4" />}>
