@@ -15,7 +15,9 @@ let path = '/agents';
 const folded = new Set<string>();
 
 vi.mock('./components', () => ({ AgentAvatar: ({ agent }: { agent: { status: string } }) => <span data-testid="dot">{agent.status}</span> }));
+const navigate = vi.fn();
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: { pathname: path } }),
 }));
 vi.mock('@tanstack/react-query', () => ({
@@ -32,6 +34,7 @@ vi.mock('@/shell', async () => {
   return {
     ...(await vi.importActual<object>('@/lib/i18n')),
     SidebarHeading: parts.SidebarHeading,
+    SidebarAddButton: parts.SidebarAddButton,
     SidebarDetailLink: ({ to, icon, label, detail, title, active }: { to: string; icon?: ReactNode; label: string; detail?: string; title?: string; active: boolean }) => (
       <a href={to} title={title} aria-current={active ? 'page' : undefined}>
         <span aria-hidden>{icon}</span>
@@ -184,5 +187,12 @@ describe('D80: the Agents sidebar section', () => {
     localDevice = null;
     render(<AgentSessionsSection />);
     expect(screen.getByText('Żaden agent nie pracuje na Twoich urządzeniach.')).toBeTruthy();
+  });
+
+  it('opens the device settings to add a machine', () => {
+    setLocalePreference('en');
+    render(<AgentSessionsSection />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add machine' }));
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'devices' } });
   });
 });

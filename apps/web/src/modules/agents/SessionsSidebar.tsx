@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { ChevronRight, Hourglass, Laptop, Server } from 'lucide-react';
 import type { AgentRunDetails, AgentStatus, RunStatus } from '@hive/contracts';
-import { ModuleSlot, platform, SidebarDetailLink, SidebarHeading, useSession, useSidebarExpandedSet, useWsEvent } from '@/shell';
+import { ModuleSlot, platform, SidebarAddButton, SidebarDetailLink, SidebarHeading, useSession, useSidebarExpandedSet, useWsEvent } from '@/shell';
 import { CountBadge, cn } from '@/ui';
 import { useActiveRuns, useAgents, useRunnerDevices } from './api';
 import { AgentAvatar } from './components';
@@ -74,6 +74,7 @@ export function AgentSessionsSection() {
   const localDeviceId = useLocalDeviceId();
   const [isFolded, toggle] = useSidebarExpandedSet('agents.device-folded');
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: ['runners', 'devices', 'picker'] }));
 
   const groups = useMemo(() => sessionGroups(runs.data ?? [], devices.data ?? [], { userId: user.id, localDeviceId }), [runs.data, devices.data, user.id, localDeviceId]);
@@ -81,7 +82,7 @@ export function AgentSessionsSection() {
   if (runs.isLoading || devices.isLoading) return null;
   return (
     <div>
-      <SidebarHeading>{t('heading')}</SidebarHeading>
+      <SidebarHeading action={<SidebarAddButton label={t('addMachine')} onClick={() => void navigate({ to: '/settings', search: { tab: 'devices' } as never })} />}>{t('heading')}</SidebarHeading>
       {groups.length === 0 && <p className="px-2 py-1 text-sm text-sidebar-muted">{t('empty')}</p>}
       <div className="space-y-1">
         {groups.map((g) => {
