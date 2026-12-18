@@ -3836,13 +3836,15 @@ follows in code and product), **links**.
     app's own font files, self-hosted and loaded after the hero poster (LCP) with a metric-matched
     fallback, as in D73. Nunito is dropped from the landing page entirely: the link preview card
     (`og/card.html` rendered to `public/img/og.jpg`) uses Inter too (owner, 2026-12-18).
-  - The landing **header** matches the app header (D122): the app icon and "Hive5" instead of the
-    pentagon and the honey "5"; the footer and the link preview card use the same lockup (owner,
-    2026-12-18).
+  - The landing **header** matches the app header (D122): the app icon instead of the old
+    pentagon, with the wordmark "Hive" plus a honey "5" as before; the footer and the link preview
+    card use the same lockup (owner, 2026-12-18).
   - The mock keeps the **Chat view** (owner, 2026-12-18: not the Home view).
   - The **app window** is a hand-built mock of the current shell: rail, section panel with the
     agents' plush avatars, top bar, the conversation, limit meters with "N% used" (D128) and the
-    status bar. A gate in chat is a summary with "Open and decide" (D17). No emoji (D113).
+    status bar. A gate in chat is a summary with "Open and decide" (D17). No emoji in the mock (D113);
+    the hero pill "Hive5, read it as high five" keeps its hand emoji, a brand pun outside the app
+    (owner, 2026-12-18).
   - The **download block** shows the version of the release GitHub marks Latest, read from
     `/download/version` (the Worker's edge-cached `latest.json` read, D126); without JavaScript or
     on any error the line stays hidden, never a guessed number.

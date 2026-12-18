@@ -177,6 +177,7 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .top .wrap { display: flex; align-items: center; gap: 1rem; height: 3.5rem; }
 .brand { display: flex; align-items: center; gap: .5rem; text-decoration: none; font: 600 1.0625rem/1 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 /* the app header: the app icon and Hive5 (D122) */
+.brand b { color: var(--accent); font-weight: inherit; }
 .brand .app-icon { width: 28px; height: 28px; border-radius: 22%; box-shadow: 0 0 0 1px var(--line); }
 /* pill nav (D69): quiet pills, the hover fill of the app */
 .nav { display: none; gap: .125rem; margin-left: 1rem; }
@@ -209,7 +210,7 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .hero .lead { color: var(--ink); font-size: clamp(1rem, 1.6vw, 1.125rem); text-shadow: 0 1px 12px rgb(0 0 0 / .7); max-width: 40rem; }
 /* "read it as high five": a pill, like the app's header pill */
 .pun { display: inline-flex; align-items: center; gap: .5rem; height: 2rem; padding: 0 .75rem 0 .3rem; border-radius: 999px; border: 1px solid var(--border-strong); background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 .8125rem/1 var(--font-sans); color: var(--fg); }
-.pun .bee-av { width: 1.5rem; height: 1.5rem; }
+.pun .hand { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--selected); font-size: .85rem; }
 
 /* downloads: the version for this computer first, the others under "Other versions" (all open without JavaScript) */
 .get { display: grid; gap: .75rem; justify-items: start; }
@@ -466,7 +467,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Hive5">
       <img class="app-icon" src="{{asset:appicon}}" alt="" aria-hidden="true">
-      <span>Hive5</span>
+      <span>Hive<b>5</b></span>
     </a>
     <nav class="nav" aria-label="Sections" data-i18n-aria="aria.nav">
       <a href="#flow" data-i18n="nav.flow">How it works</a>
@@ -488,7 +489,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 {{hero:media}}
     <div class="wrap hero-inner">
       <div class="hero-copy">
-        <p class="pun"><span class="bee-av" aria-hidden="true"><img src="/img/mascots/default.webp" alt=""></span><span data-i18n="hero.pun">Hive5, read it as “high five”</span></p>
+        <p class="pun"><span class="hand" aria-hidden="true">🖐️</span><span data-i18n="hero.pun">Hive5, read it as “high five”</span></p>
         <h1 data-i18n="hero.title">People and AI agents in&nbsp;one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
         <p class="lead" data-i18n="hero.lead">Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one app for macOS, Windows and Linux.</p>
         <div class="get">
@@ -775,7 +776,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Hive5" style="font-size:1rem">
       <img class="app-icon" src="{{asset:appicon}}" alt="" aria-hidden="true" style="width:22px;height:22px">
-      <span>Hive5</span>
+      <span>Hive<b>5</b></span>
     </a>
     <span data-i18n="foot">© 2026 Hive5. Built by a team of people and agents.</span>
     <nav class="foot-links" aria-label="Links" data-i18n-aria="aria.foot">
