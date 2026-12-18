@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Pencil, Play, Trash2 } from 'lucide-react';
 import { PublishButton, useMediaQuery, useSession, useBreadcrumbTail } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, DetailsToggle, EmptyState, Spinner, Switch, toast } from '@/ui';
 import { useAutomation, useDeleteAutomation, useOptions, useRunNow, useSaveAutomation } from './api';
 import { RunDot } from './AutomationList';
 import { NextRun } from './components';
@@ -162,6 +162,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
   const remove = useDeleteAutomation();
   const wide = useMediaQuery(WIDE_QUERY);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const canEdit = a.ownerId === user.id || hasRole('admin');
   const projectName = a.projectId ? projects.find((p) => p.id === a.projectId)?.name : undefined;
   const actions = canEdit ? <Actions automation={a} onDelete={() => setConfirmDelete(true)} /> : null;
@@ -185,15 +186,22 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
               <p className="mt-0.5 text-sm text-muted">{describeTrigger(a.trigger, options.data)}</p>
             </div>
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          <div className="flex flex-wrap items-center gap-2">
+            {actions}
+            <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((o) => !o)} controls="automation-definition" />
+          </div>
           <StatusLine automation={a} projectName={projectName} />
           <NeedsSetup automation={a} />
-          {!wide && <section className="rounded-lg border border-line-strong bg-panel p-4">{definition}</section>}
+          {!wide && detailsOpen && (
+            <section id="automation-definition" className="rounded-lg border border-line-strong bg-panel p-4">
+              {definition}
+            </section>
+          )}
           <RunHistory automationId={a.id} />
         </div>
       </div>
-      {wide && (
-        <aside aria-label={t('automationDefinition')} className="w-[360px] shrink-0 overflow-y-auto border-l border-line bg-panel p-[18px] scrollbar-thin">
+      {wide && detailsOpen && (
+        <aside id="automation-definition" aria-label={t('automationDefinition')} className="w-[360px] shrink-0 overflow-y-auto border-l border-line bg-panel p-[18px] scrollbar-thin">
           {definition}
         </aside>
       )}
