@@ -1,4 +1,4 @@
-import { EXTERNAL_WORKSPACE_SOURCES, type Device, type DeviceIntegrationSettings, type DeviceWorkspaceSignal, type ExternalWorkspaceSource, type Id } from '@hive/contracts';
+import { EXTERNAL_WORKSPACE_SOURCES, type Device, type DeviceMetrics, type DeviceIntegrationSettings, type DeviceWorkspaceSignal, type ExternalWorkspaceSource, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { RunnersContext } from './settings.ts';
 import { badRequest, hmac, notFound, sm } from '../../sdk.ts';
@@ -19,6 +19,7 @@ export interface RunnersRuntime {
   ctx: ModuleContext;
   repo: DevicesRepo;
   hub: RunnerHub;
+  metrics: Map<Id, { metrics: DeviceMetrics; measuredAt: string }>;
   member: { preHandler: ReturnType<ModuleContext['auth']['requireOrgRole']> };
   hashToken: (token: string) => string;
   view: (d: DeviceRecord) => Device;
@@ -56,7 +57,8 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
     await ctx.bus.emit('runner.device.changed', { device: view(d) }, { audience: { users: await audienceOf(d) } });
   }
 
-  const hub = createHub(ctx, repo, announce);
+  const metrics = new Map<Id, { metrics: DeviceMetrics; measuredAt: string }>();
+  const hub = createHub(ctx, repo, announce, metrics);
 
   const workspaceListeners = new Set<WorkspaceListener>();
   function watchWorkspace(listener: WorkspaceListener): () => void {
@@ -84,6 +86,7 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
     ctx,
     repo,
     hub,
+    metrics,
     member: { preHandler: ctx.auth.requireOrgRole('member') },
     hashToken: (token) => hmac(ctx.config.sessionSecret, `device:${token}`),
     view,
@@ -96,12 +99,13 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
   };
 }
 
-function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: Id) => Promise<void>): RunnerHub {
+function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: Id) => Promise<void>, metrics: RunnersRuntime['metrics']): RunnerHub {
   const graceOverride = ctx.settings.resumeGraceMs;
   return new RunnerHub({
     log: ctx.log,
     ...(graceOverride !== null ? { graceMs: graceOverride } : {}),
-    onStatus: (deviceId) => {
+    onStatus: (deviceId, online) => {
+      if (!online) metrics.delete(deviceId);
       void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'device status broadcast failed'));
     },
     onLocalSessions: (deviceId, source) => {
@@ -111,6 +115,10 @@ function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: 
         .catch((err) => ctx.log.warn({ err, deviceId }, 'local sessions broadcast failed'));
     },
     onDeviceReport: (deviceId, report) => {
+      if (report.t === 'device.metrics') {
+        metrics.set(deviceId, { metrics: report.metrics, measuredAt: new Date().toISOString() });
+        return;
+      }
       if (report.t === 'device.providers') {
         void repo.setProviderLogins(deviceId, report.providers).catch((err) => ctx.log.warn({ err, deviceId }, 'storing the device provider logins failed'));
         return;

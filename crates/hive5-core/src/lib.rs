@@ -10,6 +10,7 @@ pub mod config;
 pub mod daemon;
 pub mod egress;
 pub mod error;
+pub mod host_metrics;
 pub mod workspace;
 pub use workspace::{herdr, herdr_live};
 pub mod hook;

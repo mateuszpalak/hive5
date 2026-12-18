@@ -1,7 +1,7 @@
 import type { UserSettings } from '@hive/contracts';
 import { statusBarMessages } from './messages';
 
-export type StatusBarItemId = 'limits' | 'host' | 'agents' | 'connection';
+export type StatusBarItemId = 'limits' | 'host' | 'machines' | 'agents' | 'connection';
 
 export interface StatusBarItemDef {
   id: StatusBarItemId;
@@ -21,7 +21,7 @@ const item = (id: StatusBarItemId, desktopOnly?: true): StatusBarItemDef => ({
   ...(desktopOnly ? { desktopOnly } : {}),
 });
 
-export const STATUS_BAR_ITEMS: StatusBarItemDef[] = [item('limits'), item('agents'), item('host', true), item('connection')];
+export const STATUS_BAR_ITEMS: StatusBarItemDef[] = [item('limits'), item('agents'), item('host', true), item('machines'), item('connection')];
 
 export interface StatusBarSettings {
   hidden?: boolean;

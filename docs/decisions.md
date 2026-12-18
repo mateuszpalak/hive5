@@ -3889,3 +3889,29 @@ follows in code and product), **links**.
 - **Consequences:** the Inbox counter (D62) and the bell (D108) no longer count chat messages. A
   reminder on a message and a draft still open their conversation in the Inbox details panel.
 - **PRs:** PLQ-782.
+
+
+<a id="d135"></a>
+## D135 (2026-12-18) The status bar shows the load of every online machine on the account
+
+- **Context:** the status bar showed CPU and memory only for the computer running the desktop app.
+  The owner asked on 2026-12-18 (PLQ-789) to also see the load of the other machines connected to
+  the account, e.g. a VPS running a runner, and only of those that are online.
+- **Decision:**
+  - Connected runners report CPU and memory over the existing runner connection every 15 s
+    (runner message `device.metrics`, feature `host_metrics`, HIVE5-CORE.md §10.9). Disk is optional
+    in the message and not sent yet.
+  - The server keeps only the **latest sample in memory** per connected device and drops it on
+    disconnect; no history, no table. It is read through `GET /api/runners/devices/load`, scoped
+    like the device list (own devices; all of the org for an admin, D11 does not apply: no run
+    content).
+  - The status bar item **Machines load** (on by default, also in the browser) shows the number of
+    online machines and the busiest one (highest of CPU and memory); the tooltip lists each machine.
+    Offline machines are not shown; an older runner without the feature is listed as an unknown load
+    with a hint to update Hive5 Core. The desktop-only "Computer load" item stays for this computer
+    (battery included).
+  - The reading is untrusted: display only, it never routes or blocks a run.
+- **Consequences:** `packages/contracts` (`device-metrics.ts`, `runner-protocol.ts`), `crates/hive5-core`
+  (`host_metrics.rs`, the `sysinfo` crate, MIT, already used by the desktop shell), the runners module,
+  `apps/web/src/app/status-bar`.
+- **Links:** D9, D11, D113, D129.

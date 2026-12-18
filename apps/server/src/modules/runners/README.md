@@ -109,6 +109,10 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
 - **plan limits** (D129, HIVE5-CORE.md §10.9): feature `provider_limits`; the device sends
   `device.limits {provider, limits}` after the hello and every 5 minutes; the hub hands it to the runtime,
   which emits `runner.device.limits` for the device owner (revoked devices ignored); `agents` stores it.
+- **machine load** (PLQ-789, D135, HIVE5-CORE.md §10.9, `test/runners-load.test.ts`): feature
+  `host_metrics`; the device sends `device.metrics {metrics}` every 15 s; the runtime keeps the latest
+  sample per online device in memory (dropped on disconnect, no table). `GET /devices/load` (member)
+  lists the online devices from `listVisible` (own, all for an admin) with the sample or `metrics: null`.
 - **provider logins** (PLQ-576, D60, HIVE5-CORE.md §10.9, migration 821,
   `test/runners-provider-logins.test.ts`): feature `provider_status`; the device sends
   `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` after the hello and every

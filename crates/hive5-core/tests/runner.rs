@@ -1604,3 +1604,19 @@ async fn a_transcript_folder_inside_the_state_dir_is_rejected_even_under_scratch
         assert!(last["message"].as_str().unwrap().contains("inside the Hive5 Core state directory"), "{last}");
     }
 }
+
+#[tokio::test]
+async fn the_runner_reports_the_machine_load_when_the_server_asks_for_it() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "host_metrics"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("host_metrics")));
+    let seen = recv_until(&mut ws, |m| m["t"] == "device.metrics").await;
+    let metrics = &seen.last().unwrap()["metrics"];
+    assert!(metrics["cpuPercent"].as_f64().is_some_and(|c| (0.0..=100.0).contains(&c)), "{metrics}");
+    assert!(metrics["cpuCount"].as_u64().unwrap_or(0) > 0, "{metrics}");
+    assert!(metrics["memoryTotal"].as_u64().unwrap_or(0) >= metrics["memoryUsed"].as_u64().unwrap_or(u64::MAX), "{metrics}");
+}

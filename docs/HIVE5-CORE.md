@@ -1593,6 +1593,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | session accepted in a mapped repository (feature `result_snapshots`) | `run.snapshot {runId, cwd, commit, head, branch}` right after `run.accepted` (§10.8) |
 | connected, then every 15 minutes (feature `provider_status`) | `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` (§10.9) |
 | connected, then every 5 minutes (feature `provider_limits`) | `device.limits {provider, limits: {provider, windows: [{id, label, usedPercent, resetsAt}], fetchedAt, stale}}` (§10.9) |
+| 2 s after the hello, then every 15 s (feature `host_metrics`, PLQ-789) | `device.metrics {metrics: {cpuPercent, cpuCount, memoryUsed, memoryTotal, diskUsed?, diskTotal?}}` (§10.9) |
 | `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered; PLQ-436: the server waits for "Continue")}`; the session is then killed (state kept for the transcript) |
 
 `job.provider = "codex"` starts the session with `agent.provider: "codex"` (§6.7) and the device
@@ -1900,6 +1901,19 @@ nothing is sent. The local method `providers.limits` (§4) makes a connected run
 at once. The server stores the reading as the device account's limits snapshot (the same one run
 `rate_limit` events update), with a reading time per window. Like the logins report it is
 untrusted and only feeds the meters and the limit checks that already use device run readings.
+
+**Machine load (PLQ-789, D135).** When both sides announce feature `host_metrics`, the runner
+reads the machine's CPU use (all cores, 0-100) and memory (bytes used and total, RAM only) 2 s after
+the hello and every 15 s while connected, and sends
+
+`device.metrics {metrics: {cpuPercent, cpuCount, memoryUsed, memoryTotal}}`
+
+(`diskUsed` / `diskTotal` are optional in the schema; the runner does not send them yet). The
+server keeps only the latest sample per connected device, in memory, and forgets it when the device
+disconnects; nothing is stored in the database. `GET /api/runners/devices/load` lists the online
+devices the caller may see (their own; all of the org for an admin) with the sample, or
+`metrics: null` and `reportsMetrics: false` for a runner without the feature (shown as an unknown
+load). The reading is untrusted: it is shown in the status bar and never decides anything.
 
 ### 10.10 Provider login from Hive5 (PLQ-589, D64 f1 step 4a, D60)
 
