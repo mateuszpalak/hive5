@@ -1001,3 +1001,10 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `inbox.ts`
 - `apps/server/src/modules/dashboard/`: `inbox.ts`, `inbox-sources.ts`, `routes/access.ts`
 - `apps/web/src/modules/dashboard/`: `inbox-logic.ts`, `InboxView.tsx`
+
+## D135: The status bar shows the load of every online machine on the account
+
+- `crates/hive5-core/src/`: `host_metrics.rs`, `runner/client/session.rs`, `runner/client/mod.rs`
+- `packages/contracts/src/`: `device-metrics.ts`, `runner-protocol.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`, `server-features.ts`, `routes/load.ts`, `test/runners-load.test.ts`
+- `apps/web/src/app/status-bar/`: `StatusBar.tsx`, `data.ts`, `format.ts`, `settings.ts`, `messages.ts`

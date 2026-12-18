@@ -33,6 +33,7 @@ schemars = { version = "1.2", features = ["preserve_order"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "signal", "fs", "io-util", "io-std", "sync", "time"] }

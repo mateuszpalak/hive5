@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DashboardData, HiveEventType } from '@hive/contracts';
+import { DEVICE_METRICS_REPORT_SECONDS, deviceLoadResponseSchema, type DashboardData, type HiveEventType } from '@hive/contracts';
+import { api } from '@/lib/api';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { useWsEvent, useWsStatus } from '@/lib/hooks';
 import { ws } from '@/lib/ws';
@@ -73,6 +74,23 @@ export function useHostMetrics(enabled: boolean) {
     refetchIntervalInBackground: false,
     retry: false,
     staleTime: 0,
+  });
+}
+
+export const machinesLoadKey = (orgId: string) => ['status-bar', 'machines-load', orgId] as const;
+
+export function useMachinesLoad(enabled: boolean) {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  const key = machinesLoadKey(org.id);
+  useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: key, exact: true }), enabled);
+  return useQuery({
+    queryKey: key,
+    queryFn: async () => (await api.get('/api/runners/devices/load', deviceLoadResponseSchema)).machines,
+    enabled,
+    refetchInterval: DEVICE_METRICS_REPORT_SECONDS * 1000,
+    refetchIntervalInBackground: false,
+    staleTime: 5_000,
   });
 }
 

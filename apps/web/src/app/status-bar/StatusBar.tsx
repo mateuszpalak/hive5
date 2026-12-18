@@ -2,14 +2,14 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, errorMessage } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, errorMessage, type DeviceLoad } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform, type HostMetrics } from '@/platform';
 import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
 import { useSession } from '../session';
-import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useServerHealth, useStatusDashboard } from './data';
+import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useMachinesLoad, useServerHealth, useStatusDashboard } from './data';
 import {
   agentsSummary,
   announcements,
@@ -21,6 +21,7 @@ import {
   contractSummary,
   formatGb,
   loadTone,
+  machinesSummary,
   memoryPercent,
   worstLevel,
   type ConnectionState,
@@ -193,6 +194,25 @@ function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; faile
   );
 }
 
+function MachinesItem({ machines }: { machines: DeviceLoad[] }) {
+  const { t } = statusBarMessages;
+  const { online, busiest, lines } = machinesSummary(machines);
+  if (online === 0) return null;
+  const summary = [t('machines.summary', { count: online }), ...lines.map((l) => l.text)];
+  return (
+    <BarItem item="machines" label={t('machines.label', { lines: summary.join('. ') })} tip={t('machines.tip', { lines: summary.join('\n') })} to="/settings?tab=devices" align="end">
+      <span className="tabular-nums">{t('machines.short', { count: online })}</span>
+      {busiest && (
+        <span className="inline-flex min-w-0 items-center gap-1 @max-3xl:hidden">
+          <span className="max-w-32 truncate">{busiest.name}</span>
+          <span className={cn('tabular-nums', LOAD_INK[loadTone(busiest.cpu ?? 0)])}>cpu {busiest.cpu}%</span>
+          <span className={cn('tabular-nums', LOAD_INK[loadTone(busiest.ram ?? 0)])}>ram {busiest.ram}%</span>
+        </span>
+      )}
+    </BarItem>
+  );
+}
+
 function ConnectionItem({
   state,
   latencyMs,
@@ -357,6 +377,7 @@ export function StatusBar() {
   const needsDashboard = show('limits') || show('agents') || show('connection');
   const dash = useStatusDashboard(needsDashboard);
   const host = useHostMetrics(show('host'));
+  const machines = useMachinesLoad(show('machines'));
   const health = useServerHealth(show('connection'));
   const appVersion = useAppVersion(show('connection'));
   const syncing = useCodeSync(show('connection'));
@@ -412,6 +433,7 @@ export function StatusBar() {
   ].filter(Boolean);
   const right = [
     show('host') && <HostItem key="host" metrics={host.data} failed={host.isError} />,
+    show('machines') && machines.data && <MachinesItem key="machines" machines={machines.data} />,
     show('connection') && (
       <ConnectionItem
         key="connection"

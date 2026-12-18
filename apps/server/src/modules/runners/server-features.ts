@@ -27,4 +27,5 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'private_retention',
   'max_runs_config',
   'review_parent',
+  'host_metrics',
 ];

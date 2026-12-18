@@ -141,7 +141,7 @@ interface DeviceRun {
   cancelled: boolean;
 }
 
-export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' }>;
+export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' }>;
 
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
@@ -629,9 +629,7 @@ export class RunnerHub {
       if (run && run.deviceId === conn.deviceId && sandbox) run.sink.isolation?.({ sandbox });
     },
     'local.sessions': (conn, msg) => this.#onLocalSessionsMessage(conn, msg),
-    'local.read.result': (conn, msg) => {
-      this.#settlePending(this.#reads, conn, msg.requestId, msg.error, msg.text, 'The device returned no content');
-    },
+    'local.read.result': (conn, msg) => this.#settlePending(this.#reads, conn, msg.requestId, msg.error, msg.text, 'The device returned no content'),
     'local.attach.result': (conn, msg) => this.#onLive(conn, msg),
     'local.output': (conn, msg) => this.#onLive(conn, msg),
     'local.resized': (conn, msg) => this.#onLive(conn, msg),
@@ -648,6 +646,7 @@ export class RunnerHub {
     },
     'device.providers': (conn, msg) => void (conn.features.has('provider_status') && this.#onDeviceReport(conn.deviceId, msg)),
     'device.limits': (conn, msg) => void (conn.features.has('provider_limits') && this.#onDeviceReport(conn.deviceId, msg)),
+    'device.metrics': (conn, msg) => void (conn.features.has('host_metrics') && this.#onDeviceReport(conn.deviceId, msg)),
     'run.snapshot': (conn, msg) => {
       const run = this.#own(conn, msg.runId);
       if (!run || !conn.features.has('result_snapshots')) return;

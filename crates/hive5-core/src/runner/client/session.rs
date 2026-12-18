@@ -99,6 +99,8 @@ impl Runner {
         ping.tick().await;
         let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
         let mut limits = tokio::time::interval(crate::provider_limits::REPORT_EVERY);
+        let mut metrics = tokio::time::interval_at(tokio::time::Instant::now() + crate::host_metrics::FIRST_REPORT_AFTER, crate::host_metrics::REPORT_EVERY);
+        let mut host = crate::host_metrics::Sampler::new();
         let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
         let shared = self.shared.clone();
         let outcome = loop {
@@ -130,6 +132,7 @@ impl Runner {
                 () = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
                 _ = limits.tick(), if self.provider_limits => self.report_limits(),
                 () = shared.report_limits.notified(), if self.provider_limits => self.report_limits(),
+                _ = metrics.tick(), if self.host_metrics => if let Some(m) = host.message() { self.send(&m) },
                 Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 Ok(()) = orca_rx.changed() => self.send_orca_sessions(),
                 Ok(()) = rex_rx.changed() => self.send_rex_sessions(),
@@ -169,6 +172,7 @@ impl Runner {
         self.result_snapshots = server_has("result_snapshots");
         self.provider_status = server_has("provider_status");
         self.provider_limits = server_has("provider_limits");
+        self.host_metrics = server_has("host_metrics");
         self.provider_login = server_has("provider_login");
         self.resume_window = server_has("resume_window");
         self.private_retention = server_has("private_retention");
@@ -213,7 +217,8 @@ impl Runner {
                 "private_retention",
                 "allowed_tools",
                 "max_runs_config",
-                "review_parent"
+                "review_parent",
+                "host_metrics"
             ]);
             let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
             mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});

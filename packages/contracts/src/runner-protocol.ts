@@ -7,6 +7,7 @@ import { deviceSandboxStatusSchema } from './device-sandbox.ts';
 import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
 import { CLAUDE_CLI_LIST_MAX, claudeCliSessionSchema, claudeCliTranscriptSchema } from './claude-cli-sessions.ts';
 import { providerLimitsSchema } from './run-events.ts';
+import { deviceMetricsSchema } from './device-metrics.ts';
 import { deviceProviderReportSchema, type DeviceProviderLoginProvider } from './device-provider-login.ts';
 
 export const RUNNER_PROTOCOL_VERSION = 2;
@@ -41,6 +42,7 @@ export const RUNNER_FEATURES = [
   'allowed_tools',
   'max_runs_config',
   'review_parent',
+  'host_metrics',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -251,6 +253,10 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('device.limits'),
     provider: z.literal('claude'),
     limits: providerLimitsSchema,
+  }),
+  z.object({
+    t: z.literal('device.metrics'),
+    metrics: deviceMetricsSchema,
   }),
   z.object({
     t: z.literal('provider.login.url'),

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, type DashboardData, type ProviderLimits } from '@hive/contracts';
-import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, memoryPercent, syncingRepos, worstLevel } from './format';
+import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, type DashboardData, type DeviceLoad, type ProviderLimits } from '@hive/contracts';
+import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, machinesSummary, memoryPercent, syncingRepos, worstLevel } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible } from './settings';
 
 const NOW = Date.parse('2026-11-27T10:00:00Z');
@@ -19,7 +19,7 @@ const limits = (five: number | null, week: number | null): ProviderLimits => ({
 
 describe('status bar settings', () => {
   it('everything is on by default and toggles are kept per item', () => {
-    expect(resolveStatusBar(readStatusBar({}))).toEqual({ visible: true, items: { limits: true, host: true, agents: true, connection: true } });
+    expect(resolveStatusBar(readStatusBar({}))).toEqual({ visible: true, items: { limits: true, host: true, machines: true, agents: true, connection: true } });
     const s = withItem(withVisible({}, true), 'host', false);
     expect(resolveStatusBar(s).items.host).toBe(false);
     expect(resolveStatusBar(withVisible(s, false)).visible).toBe(false);
@@ -27,8 +27,42 @@ describe('status bar settings', () => {
   });
 
   it('computer load is offered only in the desktop app', () => {
-    expect(availableItems(false).map((i) => i.id)).toEqual(['limits', 'agents', 'connection']);
+    expect(availableItems(false).map((i) => i.id)).toEqual(['limits', 'agents', 'machines', 'connection']);
     expect(availableItems(true).map((i) => i.id)).toContain('host');
+  });
+});
+
+const GB = 1024 ** 3;
+const machine = (name: string, metrics: DeviceLoad['metrics'], reportsMetrics = true): DeviceLoad => ({
+  deviceId: name,
+  name,
+  os: 'linux',
+  reportsMetrics,
+  metrics,
+  measuredAt: metrics ? '2026-11-27T10:00:00Z' : null,
+});
+
+describe('machines load (PLQ-789)', () => {
+  it('names the busiest machine and puts machines without a reading last', () => {
+    const s = machinesSummary([
+      machine('Laptop', { cpuPercent: 12, cpuCount: 8, memoryUsed: 4 * GB, memoryTotal: 16 * GB }),
+      machine('VPS', { cpuPercent: 81.6, cpuCount: 2, memoryUsed: 1 * GB, memoryTotal: 4 * GB }),
+      machine('Old box', null, false),
+      machine('New box', null),
+    ]);
+    expect(s.online).toBe(4);
+    expect(s.busiest).toMatchObject({ name: 'VPS', cpu: 82, ram: 25 });
+    expect(s.lines.map((l) => l.text)).toEqual([
+      'VPS: procesor 82%, pamięć 25% (1,0 GB z 4,0 GB)',
+      'Laptop: procesor 12%, pamięć 25% (4,0 GB z 16,0 GB)',
+      'Old box: obciążenie nieznane (zaktualizuj Hive5 Core na tej maszynie)',
+      'New box: czekam na pierwszy odczyt',
+    ]);
+  });
+
+  it('has no busiest machine when none reported a reading', () => {
+    expect(machinesSummary([machine('Old box', null, false)])).toMatchObject({ online: 1, busiest: null });
+    expect(machinesSummary([])).toMatchObject({ online: 0, busiest: null, lines: [] });
   });
 });
 
@@ -96,6 +130,7 @@ const h = vi.hoisted(() => ({
   desktop: false,
   hostMetrics: vi.fn(),
   dashboard: null as unknown,
+  machines: [] as DeviceLoad[],
 }));
 
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: h.push } }) }));
@@ -105,7 +140,7 @@ vi.mock('@/lib/hooks', () => ({ useWsStatus: () => 'open', useWsEvent: () => {} 
 vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {} } }));
 vi.mock('@/lib/api', () => ({
   api: {
-    get: vi.fn(async (path: string) => (path === '/api/health' ? { ok: true, version: '1.4.0' } : h.dashboard)),
+    get: vi.fn(async (path: string) => (path === '/api/health' ? { ok: true, version: '1.4.0' } : path === '/api/runners/devices/load' ? { machines: h.machines } : h.dashboard)),
   },
 }));
 vi.mock('@/platform', () => ({
@@ -154,6 +189,24 @@ describe('<StatusBar>', () => {
     h.updateSettings.mockClear();
     h.push.mockClear();
     h.hostMetrics.mockReset();
+    h.machines = [];
+  });
+
+  it('machines: shows the online machines and the busiest one, hidden when none is online (PLQ-789)', async () => {
+    h.machines = [
+      machine('VPS', { cpuPercent: 91, cpuCount: 2, memoryUsed: 1 * GB, memoryTotal: 4 * GB }),
+      machine('Laptop', { cpuPercent: 5, cpuCount: 8, memoryUsed: 2 * GB, memoryTotal: 16 * GB }),
+    ];
+    renderWith(<StatusBar />);
+    const item = await screen.findByRole('link', { name: /^Obciążenie maszyn\. 2 maszyny online\. VPS: procesor 91%/ });
+    expect(item.getAttribute('href')).toBe('/settings?tab=devices');
+    expect(item.textContent).toContain('2 maszyny');
+    expect(item.textContent).toContain('cpu 91%');
+    cleanup();
+    h.machines = [];
+    renderWith(<StatusBar />);
+    await screen.findByRole('link', { name: /Połączenie\./ });
+    expect(screen.getByRole('contentinfo').querySelector('[data-status-item="machines"]')).toBeNull();
   });
   afterEach(cleanup);
 

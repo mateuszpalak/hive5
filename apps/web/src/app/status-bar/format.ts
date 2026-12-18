@@ -1,4 +1,4 @@
-import type { DashboardData, DashboardDecisionKind, ProviderLimits, ProviderLimitWindow } from '@hive/contracts';
+import type { DashboardData, DashboardDecisionKind, DeviceLoad, ProviderLimits, ProviderLimitWindow } from '@hive/contracts';
 import { currentUsedPercent, formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
 import type { HostMetrics } from '@/platform';
 import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/server-contract';
@@ -149,4 +149,37 @@ export function contractSummary(state: ContractState | null): { lines: string[];
   else if (!contract.capabilities && compatibility.status !== 'ok') lines.push(t('contract.noCapabilities'));
   const short = compatibility.status === 'server-outdated' ? t('contract.serverOutdated') : compatibility.status === 'client-outdated' ? t('contract.clientOutdated') : null;
   return { lines, short };
+}
+
+export interface MachineLine {
+  deviceId: string;
+  name: string;
+  cpu: number | null;
+  ram: number | null;
+  text: string;
+}
+
+export interface MachinesSummary {
+  online: number;
+  busiest: MachineLine | null;
+  lines: MachineLine[];
+}
+
+const loadOf = (m: MachineLine): number => Math.max(m.cpu ?? 0, m.ram ?? 0);
+
+export function machinesSummary(machines: readonly DeviceLoad[]): MachinesSummary {
+  const { t } = statusBarMessages;
+  const lines = machines.map((m): MachineLine => {
+    if (!m.metrics) {
+      const text = !m.reportsMetrics ? t('machines.unknown', { name: m.name }) : t('machines.waiting', { name: m.name });
+      return { deviceId: m.deviceId, name: m.name, cpu: null, ram: null, text };
+    }
+    const cpu = Math.round(m.metrics.cpuPercent);
+    const ram = memoryPercent(m.metrics);
+    const text = t('machines.line', { name: m.name, cpu, ram, used: formatGb(m.metrics.memoryUsed), total: formatGb(m.metrics.memoryTotal) });
+    return { deviceId: m.deviceId, name: m.name, cpu, ram, text };
+  });
+  const measured = lines.filter((l) => l.cpu !== null);
+  const busiest = measured.reduce<MachineLine | null>((top, l) => (!top || loadOf(l) > loadOf(top) ? l : top), null);
+  return { online: machines.length, busiest, lines: [...measured].sort((a, b) => loadOf(b) - loadOf(a)).concat(lines.filter((l) => l.cpu === null)) };
 }

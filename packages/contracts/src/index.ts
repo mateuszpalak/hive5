@@ -46,6 +46,7 @@ export * from './modules.ts';
 export * from './runner-jobs.ts';
 export * from './devices.ts';
 export * from './device-sandbox.ts';
+export * from './device-metrics.ts';
 export * from './local-sessions.ts';
 export * from './claude-cli-sessions.ts';
 export * from './runner-pairing.ts';
