@@ -47,8 +47,8 @@ describe('dashboard response schemas', () => {
     const item = {
       id: 'i1',
       conversationId: 'channel:c1',
-      kind: 'mention',
-      tags: ['mentions', 'future'],
+      kind: 'reminder',
+      tags: ['reminders', 'mentions', 'future'],
       title: 'Ala',
       preview: 'hi',
       link: '/chat/c1',
@@ -58,9 +58,14 @@ describe('dashboard response schemas', () => {
       projectId: null,
       reply: { kind: 'message', channelId: ID, threadId: null },
     };
-    const parsed = inboxResponseSchema.parse({ items: [item, { ...item, id: 'i2', kind: 'future' }], counts: { all: 1, future: 9 }, nextBefore: null, unavailable: [] });
+    const parsed = inboxResponseSchema.parse({
+      items: [item, { ...item, id: 'i2', kind: 'future' }, { ...item, id: 'i3', kind: 'mention' }],
+      counts: { all: 1, future: 9 },
+      nextBefore: null,
+      unavailable: [],
+    });
     expect(parsed.items.map((i) => i.id)).toEqual(['i1']);
-    expect(parsed.items[0]!.tags).toEqual(['mentions']);
+    expect(parsed.items[0]!.tags).toEqual(['reminders']);
     expect(parsed.counts).toEqual({ all: 1 });
   });
 

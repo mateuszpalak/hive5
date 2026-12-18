@@ -3853,3 +3853,22 @@ follows in code and product), **links**.
   `NOTICE` (the landing ships the Inter and JetBrains Mono files too). The Nunito files and
   `OFL-nunito.txt` are removed from `apps/landing/public/fonts` (and from the name-check allowlist).
 - **Links:** D17, D47, D73, D113, D119, D122, D126, D128.
+
+## D133 (2026-12-18) Chat messages stay out of the Inbox
+
+- **Context:** the owner asked on 2026-12-18 (PLQ-782) to drop chat and DM messages from the Inbox:
+  the app already shows unread messages per channel and DM, so listing them in the Inbox again only
+  duplicates them.
+- **Decision:**
+  - The Inbox lists what waits for a decision or attention: workflow gates, tool approvals,
+    handoffs, human tasks and the other dashboard decisions, agent activity, "Decide and report"
+    flows, reminders and drafts. Chat mentions, DMs and thread replies are not Inbox items.
+  - The item kinds `mention`, `dm` and `thread_reply` and the filters "Mentions" and "Threads" are
+    gone; the `chat-threads` source is removed and the `decisions` source skips the dashboard's
+    `mention` and `dm` decisions.
+  - Unread chat stays where it was: channel and DM counters, the "Unread" section, notifications and
+    the Notice Island. The dashboard Overview still shows unanswered mentions and DMs.
+- **Consequences:** the Inbox counter (D62) and the bell (D108) no longer count chat messages. A
+  reminder on a message and a draft still open their conversation in the Inbox details panel.
+- **PRs:** PLQ-782.
+

@@ -995,3 +995,9 @@ a decision, add or move the path here.
 
 - `apps/landing/`: `src/page.html`, `src/downloads.html`, `src/downloads.ts`, `src/downloads.test.ts`, `src/i18n/pl.ts`, `src/hero-video.css`, `build.ts`, `og/card.html`, `og/render.mjs`, `README.md`; `scripts/check-names.ts`
 - `apps/landing/public/`: `fonts/` (Inter, JetBrains Mono and their OFL files), `site.webmanifest`, `_headers`, `img/og.jpg`
+
+## D133: Chat messages stay out of the Inbox
+
+- `packages/contracts/src/`: `inbox.ts`
+- `apps/server/src/modules/dashboard/`: `inbox.ts`, `inbox-sources.ts`, `routes/access.ts`
+- `apps/web/src/modules/dashboard/`: `inbox-logic.ts`, `InboxView.tsx`

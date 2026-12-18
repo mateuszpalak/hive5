@@ -1,20 +1,27 @@
-import { INBOX_KIND_TAGS, inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type InboxQuery, type Reminder, type ServerMessage } from '@hive/contracts';
+import {
+  INBOX_KIND_TAGS,
+  inboxConversationId,
+  type DashboardContributor,
+  type DashboardDecision,
+  type Id,
+  type InboxContributor,
+  type InboxItem,
+  type InboxQuery,
+  type Reminder,
+  type ServerMessage,
+} from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
 import { decisionToItem, messageLink, reminderToItem } from './inbox.ts';
 import type { InboxRepo } from './inbox-repo.ts';
 import type { RemindersServiceShim } from './shims.ts';
-import { messageBody, plainText } from './text.ts';
+import { plainText } from './text.ts';
 
-export const BUILTIN_SOURCE_IDS = ['decisions', 'chat-threads', 'agent-activity', 'drafts', 'reminders'] as const;
+export const BUILTIN_SOURCE_IDS = ['decisions', 'agent-activity', 'drafts', 'reminders'] as const;
 
 export { plainText } from './text.ts';
 
-async function dmChannelIds(db: Queryable, ids: Id[]): Promise<Set<Id>> {
-  if (ids.length === 0) return new Set();
-  const rows = await db<{ id: Id }[]>`SELECT id FROM chat_channels WHERE id = ANY(${ids}::uuid[]) AND kind IN ('dm', 'group_dm')`;
-  return new Set(rows.map((r) => r.id));
-}
+const CHAT_MESSAGE_DECISIONS = new Set<DashboardDecision['kind']>(['mention', 'dm']);
 
 export function decisionsSource(db: Queryable, contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
@@ -33,106 +40,7 @@ export function decisionsSource(db: Queryable, contributors: () => DashboardCont
       );
       const all = contributors().length;
       if (all > 0 && merged.unavailable.length === all) throw new Error(`dashboard contributors unavailable: ${merged.unavailable.join(', ')}`);
-      const chatIds = [...new Set(merged.decisions.filter((d) => d.kind === 'mention' && d.ref['channelId']).map((d) => d.ref['channelId']!))];
-      const dms = await dmChannelIds(db, chatIds).catch(() => new Set<Id>());
-      return merged.decisions.map((d) => decisionToItem(d, dms));
-    },
-  };
-}
-
-export function threadsSource(db: Queryable): InboxContributor {
-  return {
-    id: 'chat-threads',
-    async collect(q) {
-      const rows = await db<
-        {
-          rootId: Id;
-          channelId: Id;
-          channelName: string;
-          channelKind: string;
-          projectId: Id | null;
-          rootBody: string;
-          lastId: Id;
-          lastBody: string;
-          lastAt: string;
-          lastAuthorKind: 'user' | 'agent' | 'system';
-          lastAuthorId: Id | null;
-          lastAuthorName: string | null;
-          lastMetadata: unknown;
-          myLastAt: string | null;
-          newReplies: number;
-        }[]
-      >`
-        WITH mine AS (
-          SELECT coalesce(m.thread_id, m.id) AS root_id, max(m.created_at) AS my_last_at
-          FROM chat_messages m
-          WHERE m.org_id = ${q.orgId} AND m.author_kind = 'user' AND m.author_id = ${q.userId} AND m.deleted_at IS NULL
-            AND (m.thread_id IS NOT NULL OR m.reply_count > 0)
-            AND m.created_at > now() - interval '60 days'
-          GROUP BY 1
-        )
-        SELECT root.id AS root_id, root.channel_id, c.name AS channel_name, c.kind AS channel_kind, c.project_id,
-               left(root.body, 400) AS root_body, last.id AS last_id, left(last.body, 400) AS last_body, last.created_at AS last_at,
-               last.author_kind AS last_author_kind, last.author_id AS last_author_id, last.metadata AS last_metadata,
-               coalesce(u.name, a.name) AS last_author_name, mine.my_last_at,
-               (SELECT count(*)::int FROM chat_messages r
-                 WHERE r.thread_id = root.id AND r.deleted_at IS NULL AND r.created_at > mine.my_last_at
-                   AND NOT (r.author_kind = 'user' AND r.author_id = ${q.userId})) AS new_replies
-        FROM mine
-        JOIN chat_messages root ON root.id = mine.root_id AND root.thread_id IS NULL
-        JOIN chat_channels c ON c.id = root.channel_id AND c.archived_at IS NULL
-        JOIN LATERAL (
-          SELECT r.id, r.body, r.created_at, r.author_kind, r.author_id, r.metadata FROM chat_messages r
-          WHERE r.thread_id = root.id AND r.deleted_at IS NULL AND NOT (r.author_kind = 'user' AND r.author_id = ${q.userId})
-          ORDER BY r.created_at DESC LIMIT 1
-        ) last ON true
-        LEFT JOIN users u ON last.author_kind = 'user' AND u.id = last.author_id
-        LEFT JOIN agents a ON last.author_kind = 'agent' AND a.id = last.author_id
-        WHERE last.created_at > now() - interval '14 days'
-          AND (c.kind = 'public' OR EXISTS (
-            SELECT 1 FROM chat_channel_members cm WHERE cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = ${q.userId}))
-          ${q.projectId ? db`AND (c.project_id IS NULL OR c.project_id = ${q.projectId})` : db``}
-        ORDER BY last.created_at DESC
-        LIMIT 100`;
-      const locale = q.locale ?? 'en';
-      const t = (m: ServerMessage) => renderServerMessage(locale, m);
-      return rows.map((r): InboxItem => {
-        const conversationId = inboxConversationId.thread(r.channelId, r.rootId);
-        const dm = r.channelKind === 'dm' || r.channelKind === 'group_dm';
-        const who = r.lastAuthorName ?? (r.lastAuthorKind === 'system' ? 'Hive5' : t(sm('card.someone')));
-        const text = plainText(r.rootBody, 80) || t(sm('card.attachment'));
-        return {
-          id: conversationId,
-          conversationId,
-          kind: 'thread_reply',
-          tags: [...INBOX_KIND_TAGS.thread_reply],
-          title: t(dm ? sm('card.threadInDm', { text }) : sm('card.threadIn', { channel: r.channelName, text })),
-          preview: `${who}: ${plainText(messageBody(locale, { authorKind: r.lastAuthorKind, body: r.lastBody, metadata: r.lastMetadata }, q.userId))}`,
-          link: messageLink(r.channelId, r.lastId, r.rootId),
-          at: r.lastAt,
-          unread: !r.myLastAt || r.lastAt > r.myLastAt,
-          needsAction: false,
-          projectId: r.projectId,
-          channelId: r.channelId,
-          threadId: r.rootId,
-          messageId: r.lastId,
-          from: {
-            kind: r.lastAuthorKind,
-            ...(r.lastAuthorId ? { id: r.lastAuthorId } : {}),
-            name: who,
-          },
-          reply: {
-            kind: 'message',
-            channelId: r.channelId,
-            threadId: r.rootId,
-          },
-          ref: {
-            channelId: r.channelId,
-            threadId: r.rootId,
-            newReplies: String(r.newReplies),
-          },
-        };
-      });
+      return merged.decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
     },
   };
 }

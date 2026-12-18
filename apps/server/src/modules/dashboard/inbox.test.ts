@@ -6,13 +6,12 @@ import { buildUsageResponse, lastDays, localMidnight, type UsageBucket } from '.
 
 const CH = '11111111-1111-4111-8111-111111111111';
 const MSG = '22222222-2222-4222-8222-222222222222';
-const TH = '33333333-3333-4333-8333-333333333333';
 
 const item = (id: string, at: string, extra: Partial<InboxItem> = {}): InboxItem => ({
   id,
   conversationId: id,
-  kind: 'thread_reply',
-  tags: ['threads'],
+  kind: 'agent_activity',
+  tags: ['agent_activity'],
   title: id,
   preview: '',
   link: '/',
@@ -26,7 +25,7 @@ const item = (id: string, at: string, extra: Partial<InboxItem> = {}): InboxItem
 
 const decision = (extra: Partial<DashboardDecision>): DashboardDecision => ({
   key: 'k',
-  kind: 'mention',
+  kind: 'workflow_gate',
   title: 'T',
   link: '/l',
   createdAt: '2026-11-26T10:00:00.000Z',
@@ -35,43 +34,9 @@ const decision = (extra: Partial<DashboardDecision>): DashboardDecision => ({
 });
 
 describe('decisionToItem', () => {
-  it('shows mention markup as @name in mention and decision previews', () => {
-    const m = decisionToItem(decision({ detail: `@[Ala Smoke](user:${CH}) can you look at the v3 review?`, ref: { channelId: CH, messageId: MSG } }));
-    expect(m.preview).toBe('@Ala Smoke can you look at the v3 review?');
+  it('shows mention markup as @name in decision previews', () => {
     const g = decisionToItem(decision({ kind: 'workflow_gate', detail: `Approves @[Bob](agent:${CH})\nline 2`, ref: { runId: 'r', nodeId: 'n' } }));
     expect(g.preview).toBe('Approves @Bob\nline 2');
-  });
-
-  it('turns a channel mention into its thread conversation', () => {
-    const i = decisionToItem(
-      decision({
-        kind: 'mention',
-        ref: { channelId: CH, messageId: MSG },
-        from: 'Bartek',
-        detail: 'hey',
-      }),
-    );
-    expect(i).toMatchObject({
-      id: `thread:${CH}:${MSG}`,
-      kind: 'mention',
-      tags: ['mentions', 'threads'],
-      reply: { kind: 'message', channelId: CH, threadId: MSG },
-      needsAction: false,
-      preview: 'hey',
-    });
-    expect(i.from).toEqual({ kind: 'user', name: 'Bartek' });
-  });
-
-  it('keeps a mention inside a thread in that thread, and a DM in its channel', () => {
-    expect(decisionToItem(decision({ ref: { channelId: CH, messageId: MSG, threadId: TH } })).conversationId).toBe(`thread:${CH}:${TH}`);
-    const dm = decisionToItem(decision({ kind: 'dm', ref: { channelId: CH, messageId: MSG } }));
-    expect(dm).toMatchObject({
-      id: `channel:${CH}`,
-      kind: 'dm',
-      tags: ['mentions'],
-      reply: { kind: 'message', channelId: CH, threadId: null },
-    });
-    expect(decisionToItem(decision({ ref: { channelId: CH, messageId: MSG } }), new Set([CH])).conversationId).toBe(`channel:${CH}`);
   });
 
   it('maps decisions to stable conversations that need action', () => {
@@ -171,8 +136,8 @@ describe('collapse, state, response', () => {
       [item('a', '2026-11-26T10:00:00.000Z', { preview: 'stare' })],
       [
         item('a', '2026-11-26T11:00:00.000Z', {
-          kind: 'mention',
-          tags: ['mentions'],
+          kind: 'decision',
+          tags: ['needs_action'],
           preview: 'new',
           unread: false,
         }),
@@ -181,12 +146,12 @@ describe('collapse, state, response', () => {
     ]);
     expect(list.map((i) => i.id)).toEqual(['b', 'a']);
     expect(list[1]).toMatchObject({
-      kind: 'mention',
+      kind: 'decision',
       at: '2026-11-26T11:00:00.000Z',
       preview: 'new',
       unread: true,
     });
-    expect(list[1]!.tags.sort()).toEqual(['mentions', 'threads']);
+    expect(list[1]!.tags.sort()).toEqual(['agent_activity', 'needs_action']);
   });
 
   it('applies read / done / snooze, resurfacing on newer activity', () => {
@@ -236,8 +201,8 @@ describe('collapse, state, response', () => {
   it('filters, counts and pages', () => {
     const items = [
       item('m', '2026-11-26T12:00:00.000Z', {
-        kind: 'mention',
-        tags: ['mentions', 'threads'],
+        kind: 'reminder',
+        tags: ['reminders', 'agent_activity'],
         projectId: 'p1',
       }),
       item('d', '2026-11-26T11:00:00.000Z', {
@@ -250,12 +215,10 @@ describe('collapse, state, response', () => {
     ];
     expect(countUnread(items, null)).toEqual({
       all: 2,
-      mentions: 1,
-      threads: 2,
       needs_action: 1,
-      agent_activity: 0,
+      agent_activity: 2,
       agent_decisions: 0,
-      reminders: 0,
+      reminders: 1,
       drafts: 0,
     });
     expect(countUnread(items, 'p1')).toMatchObject({
@@ -290,7 +253,7 @@ describe('collapse, state, response', () => {
     ).toEqual(['t']);
     expect(
       buildResponse(items, {
-        filter: 'threads',
+        filter: 'agent_activity',
         projectId: null,
         limit: 10,
         unavailable: [],
@@ -300,7 +263,7 @@ describe('collapse, state, response', () => {
 
   it('the Inbox tab counter: unread or needs action, each item once, in the project scope', () => {
     const items = [
-      item('m', '2026-11-26T12:00:00.000Z', { kind: 'mention', projectId: 'p1' }),
+      item('m', '2026-11-26T12:00:00.000Z', { kind: 'reminder', projectId: 'p1' }),
       item('d', '2026-11-26T11:00:00.000Z', { kind: 'decision', needsAction: true, unread: false }),
       item('g', '2026-11-26T10:30:00.000Z', { kind: 'decision', needsAction: true, unread: true, projectId: 'p2' }),
       item('t', '2026-11-26T10:00:00.000Z', { unread: false }),

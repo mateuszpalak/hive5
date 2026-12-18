@@ -25,8 +25,8 @@ import { InboxView } from './InboxView';
 const item = (id: string, extra: Partial<InboxItem> = {}): InboxItem => ({
   id,
   conversationId: id,
-  kind: 'thread_reply',
-  tags: ['threads'],
+  kind: 'reminder',
+  tags: ['reminders'],
   title: `Pozycja ${id}`,
   preview: `podgląd ${id}`,
   link: `/chat/c1?message=${id}`,
@@ -126,7 +126,7 @@ describe('InboxView', () => {
       renderInbox();
       fireEvent.click(await row('Pozycja thread:c1:m1'));
       expect(await screen.findByText('Plan wdrożenia')).toBeTruthy();
-      for (const tab of [/Wzmianki/, /Wątki/, /Wymaga decyzji/, /Przypomnienia/, /Wszystko/]) {
+      for (const tab of [/Wymaga decyzji/, /Przypomnienia/, /Wszystko/]) {
         fireEvent.click(await screen.findByRole('tab', { name: tab }));
         expect(await screen.findByRole('tablist')).toBeTruthy();
       }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ConversationResponse, DashboardUsageResponse, HiveEventMap, Id, InboxContributor, InboxResponse, InboxService, Reminder, RemindersWidgetResponse } from '@hive/contracts';
+import type { ConversationResponse, DashboardUsageResponse, HiveEventMap, Id, InboxContributor, InboxItem, InboxResponse, InboxService, Reminder, RemindersWidgetResponse } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 
 let t: TestApp;
@@ -79,91 +79,70 @@ describe('feature flag', () => {
   });
 });
 
-describe('mentions, threads, state', () => {
-  let mentionId: Id;
-  it('a mention is a conversation answered in its thread', async () => {
-    mentionId = (await post(bob.token, channelId, `${mention(ala, 'Ala')} can you take a look at the PR?`)).body.message.id;
-    const res = await inbox(ala.token, '?filter=mentions');
-    expect(res.body.items).toHaveLength(1);
-    expect(res.body.items[0]).toMatchObject({
-      id: `thread:${channelId}:${mentionId}`,
-      kind: 'mention',
-      unread: true,
-      preview: expect.stringContaining('can you take a look'),
-      reply: { kind: 'message', channelId, threadId: mentionId },
+describe('chat stays out, state', () => {
+  const old = new Date(Date.now() - 60_000).toISOString();
+  const note = { id: 'note:1', bobAt: old, inProject: false, active: true };
+  const conv = note.id;
+  const ref = [{ id: conv, conversationId: conv }];
+  const testItem = (id: string, at: string, projectId: Id | null): InboxItem => ({
+    id,
+    conversationId: id,
+    kind: 'reminder',
+    tags: ['reminders'],
+    title: 'Check the rollout',
+    preview: '',
+    link: '/',
+    at,
+    unread: true,
+    needsAction: false,
+    projectId,
+    reply: { kind: 'none' },
+  });
+  beforeAll(() => {
+    (t.services.get('inbox') as InboxService).register({
+      id: 'test-notes',
+      collect: async (q) => (note.active ? [testItem(note.id, q.userId === bob.id ? note.bobAt : old, null), ...(note.inProject ? [testItem('note:2', old, projectId)] : [])] : []),
     });
-    expect(res.body.counts).toMatchObject({ all: 1, mentions: 1 });
-    expect((await inbox(bob.token)).body.items).toHaveLength(0);
+  });
+  afterAll(() => {
+    note.active = false;
   });
 
-  it('replying in place collapses the mention into the thread and clears it', async () => {
-    await post(ala.token, channelId, 'Sure, in a moment', mentionId);
-    const ala1 = await inbox(ala.token);
-    expect(ala1.body.items.find((i) => i.conversationId === `thread:${channelId}:${mentionId}`)).toBeUndefined();
-    const bobInbox = await inbox(bob.token, '?filter=threads');
-    expect(bobInbox.body.items[0]).toMatchObject({
-      id: `thread:${channelId}:${mentionId}`,
-      kind: 'thread_reply',
-      unread: true,
-      preview: 'Ala: Sure, in a moment',
-    });
+  it('chat mentions, thread replies and DMs never reach the Inbox (PLQ-782)', async () => {
+    const root = (await post(bob.token, channelId, `${mention(ala, 'Ala')} can you take a look at the PR?`)).body.message.id;
+    await post(ala.token, channelId, 'Sure, in a moment', root);
+    await post(bob.token, projectChannelId, `${mention(ala, 'Ala')} in the project`);
+    const dm = await api('POST', '/api/chat/dms', bob.token, { members: [{ kind: 'user', id: ala.id }] });
+    await post(bob.token, dm.body.channel.id as Id, 'Got a minute?');
+    for (const who of [ala, bob]) {
+      const res = await inbox(who.token);
+      expect(res.body.items.map((i) => i.id)).toEqual([note.id]);
+      expect(res.body.items.some((i) => i.channelId)).toBe(false);
+    }
+    expect((await inbox(ala.token, '?filter=mentions')).status).toBe(400);
   });
 
   it('read / done / snooze state per item; new activity resurfaces it', async () => {
-    const conv = `thread:${channelId}:${mentionId}`;
-    const ref = [{ id: conv, conversationId: conv }];
-    expect(
-      (
-        await api('POST', '/api/dashboard/inbox/state', bob.token, {
-          items: ref,
-          read: true,
-        })
-      ).status,
-    ).toBe(200);
+    expect((await api('POST', '/api/dashboard/inbox/state', bob.token, { items: ref, read: true })).status).toBe(200);
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)?.unread).toBe(false);
-    expect(inboxEvents.at(-1)).toEqual({
-      userId: bob.id,
-      conversationId: conv,
-    });
+    expect(inboxEvents.at(-1)).toEqual({ userId: bob.id, conversationId: conv });
 
-    await api('POST', '/api/dashboard/inbox/state', bob.token, {
-      items: ref,
-      done: true,
-    });
+    await api('POST', '/api/dashboard/inbox/state', bob.token, { items: ref, done: true });
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toBeUndefined();
-    await new Promise((r) => setTimeout(r, 5));
-    await post(ala.token, channelId, 'Done, approved', mentionId);
-    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toMatchObject({ unread: true, preview: 'Ala: Done, approved' });
+    note.bobAt = new Date(Date.now() + 1000).toISOString();
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toMatchObject({ unread: true });
 
     const until = new Date(Date.now() + 3600_000).toISOString();
-    expect(
-      (
-        await api('POST', '/api/dashboard/inbox/state', bob.token, {
-          items: ref,
-          snoozedUntil: new Date(Date.now() - 1000).toISOString(),
-        })
-      ).status,
-    ).toBe(400);
-    await api('POST', '/api/dashboard/inbox/state', bob.token, {
-      items: ref,
-      read: true,
-      snoozedUntil: until,
-    });
+    expect((await api('POST', '/api/dashboard/inbox/state', bob.token, { items: ref, snoozedUntil: new Date(Date.now() - 1000).toISOString() })).status).toBe(400);
+    await api('POST', '/api/dashboard/inbox/state', bob.token, { items: ref, read: true, snoozedUntil: until });
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toBeUndefined();
     await t.db`UPDATE dashboard_inbox_state SET snoozed_until = now() - interval '1 minute', read_at = now() - interval '1 hour' WHERE user_id = ${bob.id}`;
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)?.unread).toBe(true);
 
-    expect(
-      (
-        await api('POST', '/api/dashboard/inbox/state', bob.token, {
-          items: ref,
-        })
-      ).status,
-    ).toBe(400);
+    expect((await api('POST', '/api/dashboard/inbox/state', bob.token, { items: ref })).status).toBe(400);
   });
 
   it('marks everything in a filter as read', async () => {
-    await post(bob.token, channelId, `${mention(ala, 'Ala')} another thing`);
     const before = await inbox(ala.token);
     expect(before.body.counts.all).toBeGreaterThan(0);
     expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).body).toEqual({ count: before.body.counts.all, unread: before.body.counts.all, needsAction: 0 });
@@ -173,24 +152,10 @@ describe('mentions, threads, state', () => {
     expect((await api('GET', '/api/dashboard/inbox/count', ala.token)).body.count).toBe(0);
   });
 
-  it('DMs land in their channel conversation', async () => {
-    const dm = await api('POST', '/api/chat/dms', bob.token, {
-      members: [{ kind: 'user', id: ala.id }],
-    });
-    const dmId = dm.body.channel.id as Id;
-    await post(bob.token, dmId, 'Got a minute?');
-    const item = (await inbox(ala.token, '?filter=mentions')).body.items.find((i) => i.kind === 'dm');
-    expect(item).toMatchObject({
-      id: `channel:${dmId}`,
-      reply: { kind: 'message', channelId: dmId, threadId: null },
-    });
-  });
-
   it('filters by project', async () => {
-    await post(bob.token, projectChannelId, `${mention(ala, 'Ala')} in the project`);
+    note.inProject = true;
     const res = await inbox(ala.token, `?filter=project&projectId=${projectId}`);
-    expect(res.body.items.length).toBe(1);
-    expect(res.body.items[0]!.projectId).toBe(projectId);
+    expect(res.body.items.map((i) => i.id)).toEqual(['note:2']);
     expect(res.body.counts.project).toBe(1);
     expect((await api('GET', `/api/dashboard/inbox/count?projectId=${projectId}`, ala.token)).body.count).toBeGreaterThanOrEqual(1);
     expect((await api('GET', `/api/dashboard/inbox/count?projectId=${crypto.randomUUID()}`, ala.token)).status).toBe(400);
@@ -257,52 +222,22 @@ describe('conversation and drafts', () => {
 });
 
 describe('system replies in the viewer language (PLQ-491)', () => {
-  const inboxIn = async (token: string, locale: 'en' | 'pl') => {
-    const res = await t.app.inject({ method: 'GET', url: '/api/dashboard/inbox?filter=threads', headers: { ...t.bearer(token), 'x-hive-locale': locale } });
-    return res.json() as InboxResponse;
-  };
   const conversationIn = async (token: string, locale: 'en' | 'pl', root: Id) => {
     const res = await t.app.inject({ method: 'GET', url: `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, headers: { ...t.bearer(token), 'x-hive-locale': locale } });
     return res.json() as ConversationResponse;
   };
   async function threadWithSystemReply(body: string, metadata: object): Promise<Id> {
     const root = (await post(ala.token, channelId, `System thread ${crypto.randomUUID()}`)).body.message.id;
-    await post(ala.token, channelId, 'Watching this', root);
     await t.db`
       INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, body, metadata)
       VALUES (${orgId}, ${channelId}, ${root}, 'system', ${body}, ${t.db.json(metadata as never)})`;
     return root;
   }
-  const previewOf = (res: InboxResponse, root: Id) => res.items.find((i) => i.id === `thread:${channelId}:${root}`)?.preview;
 
-  it('renders metadata.i18n for an English and a Polish viewer, like the conversation panel', async () => {
+  it('renders metadata.i18n in the conversation panel for the viewer language', async () => {
     const root = await threadWithSystemReply('Bob restored the channel from the archive.', { notice: true, i18n: { key: 'notice.channelRestored', params: { name: 'Bob' } } });
-    expect(previewOf(await inboxIn(ala.token, 'en'), root)).toBe('Hive5: Bob restored the channel from the archive.');
-    expect(previewOf(await inboxIn(ala.token, 'pl'), root)).toBe('Hive5: Kanał przywrócony z archiwum przez Bob.');
     expect((await conversationIn(ala.token, 'pl', root)).messages.at(-1)?.body).toBe('Kanał przywrócony z archiwum przez Bob.');
-
-    const noParams = await threadWithSystemReply('The agents module is unavailable; the agent cannot reply now.', { kind: 'agent_unavailable', i18n: { key: 'notice.agentUnavailable' } });
-    expect(previewOf(await inboxIn(ala.token, 'en'), noParams)).toBe('Hive5: The agents module is unavailable; the agent cannot reply now.');
-    expect(previewOf(await inboxIn(ala.token, 'pl'), noParams)).toBe('Hive5: Moduł agentów jest niedostępny; agent nie może teraz odpowiedzieć.');
-  });
-
-  it('falls back to the stored body without a usable metadata.i18n', async () => {
-    const plain = await threadWithSystemReply('Legacy notice without a translation', { notice: true });
-    const unknown = await threadWithSystemReply('Notice with an unknown key', { i18n: { key: 'no.such.key' } });
-    for (const locale of ['en', 'pl'] as const) {
-      const res = await inboxIn(ala.token, locale);
-      expect(previewOf(res, plain)).toBe('Hive5: Legacy notice without a translation');
-      expect(previewOf(res, unknown)).toBe('Hive5: Notice with an unknown key');
-    }
-  });
-
-  it('never reads metadata.i18n of a message written by a person', async () => {
-    const root = (await post(ala.token, channelId, `Person thread ${crypto.randomUUID()}`)).body.message.id;
-    await post(ala.token, channelId, 'Watching this', root);
-    await t.db`
-      INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, metadata)
-      VALUES (${orgId}, ${channelId}, ${root}, 'user', ${bob.id}, 'Plain words from Bob', ${t.db.json({ i18n: { key: 'notice.agentUnavailable' } } as never)})`;
-    expect(previewOf(await inboxIn(ala.token, 'pl'), root)).toBe('Bob: Plain words from Bob');
+    expect((await conversationIn(ala.token, 'en', root)).messages.at(-1)?.body).toBe('Bob restored the channel from the archive.');
   });
 });
 
@@ -530,7 +465,6 @@ describe('contributors', () => {
       collect: async () => Promise.reject(new Error('boom')),
     };
     svc.register(extra);
-    svc.register({ id: 'chat-threads', collect: async () => [] });
     const res = await inbox(bob.token, '?filter=needs_action');
     expect(res.body.items[0]).toMatchObject({
       id: 'workflow:r1:g',
@@ -542,6 +476,5 @@ describe('contributors', () => {
       },
     });
     expect(res.body.unavailable).toEqual(['zepsuty']);
-    expect((await inbox(bob.token, '?filter=threads')).body.items.filter((i) => i.kind === 'thread_reply')).toHaveLength(0);
   });
 });

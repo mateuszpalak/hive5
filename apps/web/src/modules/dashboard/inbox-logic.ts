@@ -4,13 +4,13 @@ import { dashboardMessages } from './messages';
 
 const { t } = dashboardMessages;
 
-export const INBOX_TABS: InboxFilter[] = ['all', 'mentions', 'threads', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'];
+export const INBOX_TABS: InboxFilter[] = ['all', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'];
 
 export function tabLabel(f: InboxFilter): string {
   return t(`inbox.filter.${f}`);
 }
 
-const ITEM_KINDS = ['mention', 'dm', 'thread_reply', 'decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
+const ITEM_KINDS = ['decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
 
 export const KIND_LABEL: Readonly<Record<InboxItemKind, string>> = lazyRecord(ITEM_KINDS, (k) => t(`inbox.kind.${k}`));
 
