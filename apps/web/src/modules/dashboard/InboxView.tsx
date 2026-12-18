@@ -683,13 +683,13 @@ export function ReplyComposer({
         submit();
       }}
     >
-      <div className="flex items-end gap-2">
+      <div className="space-y-2">
         <Textarea
           ref={replyRef}
           aria-label={threadId ? t('inbox.replyThread') : t('inbox.writeMessage')}
           placeholder={threadId ? t('inbox.replyThreadPlaceholder') : t('inbox.writeMessagePlaceholder')}
           rows={2}
-          className="min-h-[2.5rem] flex-1 resize-y"
+          className="resize-y"
           value={body}
           onChange={(e) => {
             const text = e.target.value;
@@ -706,11 +706,13 @@ export function ReplyComposer({
             }
           }}
         />
-        <Button type="submit" variant="primary" size="icon" aria-label={t('inbox.send')} loading={send.isPending} disabled={!body.trim()}>
-          <Send className="size-4" />
-        </Button>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted">{t('inbox.enterHint')}</p>
+          <Button type="submit" variant="primary" size="sm" icon={<Send className="size-4" />} loading={send.isPending} disabled={!body.trim()}>
+            {t('inbox.send')}
+          </Button>
+        </div>
       </div>
-      <p className="mt-1 text-xs text-muted">{t('inbox.enterHint')}</p>
     </form>
   );
 }

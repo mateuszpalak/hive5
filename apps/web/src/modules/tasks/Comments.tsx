@@ -72,7 +72,7 @@ export function Comments({ taskId, comments }: { taskId: string; comments: TaskC
           );
         })}
       </ul>
-      <div className="rounded-xl border border-line-strong bg-bg transition-colors duration-(--motion-normal) focus-within:border-honey focus-within:shadow-ring-honey motion-reduce:transition-none">
+      <div className="space-y-2">
         <Textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -85,9 +85,9 @@ export function Comments({ taskId, comments }: { taskId: string; comments: TaskC
           rows={2}
           placeholder={t('writeAComment')}
           aria-label={t('newComment')}
-          className="min-h-14 resize-none rounded-xl border-0 bg-transparent px-3 pt-2.5 pb-0 shadow-none focus:shadow-none focus:ring-0"
+          className="resize-y"
         />
-        <div className="flex justify-end px-2 pb-2">
+        <div className="flex justify-end">
           <Button variant="primary" size="sm" onClick={submit} loading={add.isPending} disabled={!body.trim()} title={shortcutTooltip(t('comment'), 'mod+enter')}>
             {t('comment')}
           </Button>
