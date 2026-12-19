@@ -63,6 +63,8 @@ export const commands = {
 	companionSetLook: (look: CompanionLook_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_set_look", { look }, options)),
 	companionLook: (options?: InvokeOptions) => typedError<CompanionLook_Serialize, CommandError_Serialize>(__TAURI_INVOKE("companion_look", undefined, options)),
 	companionOpenGuide: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("companion_open_guide", undefined, options)),
+	guideChatClose: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("guide_chat_close", undefined, options)),
+	guideChatOpenInApp: (path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("guide_chat_open_in_app", { path }, options)),
 };
 
 /* Types */

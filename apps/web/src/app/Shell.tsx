@@ -9,7 +9,7 @@ import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
 import { useSyncedLocale } from '@/lib/i18n';
 import { platform } from '@/platform';
-import { Avatar, cn, toast, usePresence } from '@/ui';
+import { cn, toast, usePresence } from '@/ui';
 import { useModulesOff } from '@/lib/org-modules';
 import { moduleBackgrounds } from './modules';
 import { ModuleRouteGate } from './ModuleOffPage';
@@ -18,6 +18,8 @@ import { shellMessages } from './messages';
 import { activeNavItem, HOME_PATH, useNavItems } from './shell/nav';
 import { usePanelCollapsed } from './shell/layout';
 import { usePhoneChromeHidden } from './shell/phone-chrome';
+import { CompactChrome } from './shell/compact-chrome';
+import { useGuideWindowChrome } from './shell/guide-window';
 import { Rail } from './shell/Rail';
 import { SectionPanel } from './shell/SectionPanel';
 import { PhoneTopBar, TopBar } from './shell/TopBar';
@@ -88,23 +90,20 @@ function GuideChatShell() {
   const { settings } = useSession();
   useSyncedTheme(settings.theme);
   useSyncedLocale(settings.locale);
+  useGuideWindowChrome();
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
-      <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
-        <Avatar kind="agent" name="" slug="hive5-guide" size="sm" />
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate font-semibold">{shellMessages.t('guideWindow.title')}</span>
-          <span className="block truncate text-xs text-muted">{shellMessages.t('guideWindow.hint')}</span>
-        </span>
-      </header>
-      <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto bg-bg outline-none">
-        <ModuleRouteGate>
-          <Outlet />
-        </ModuleRouteGate>
-      </main>
-      <ProfileCardHost />
-      <ModuleBackgrounds />
-    </div>
+    <CompactChrome value>
+      <div className="relative flex h-full flex-col overflow-hidden rounded-xl border border-line-strong bg-bg text-ink">
+        <div data-tauri-drag-region aria-hidden className="absolute inset-x-0 top-0 z-40 h-2.5" data-testid="guide-drag-strip" />
+        <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto bg-bg outline-none">
+          <ModuleRouteGate>
+            <Outlet />
+          </ModuleRouteGate>
+        </main>
+        <ProfileCardHost />
+        <ModuleBackgrounds />
+      </div>
+    </CompactChrome>
   );
 }
 

@@ -1,7 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { Archive, ArchiveRestore, Eye } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
-import { composerTargetKey, matchesMedia, ModuleSlot, useTyping } from '@/shell';
+import { composerTargetKey, matchesMedia, ModuleSlot, useCompactChrome, useTyping } from '@/shell';
 import { Button } from '@/ui';
 import { Composer, type ComposerHandle, type ComposerProps } from '../components/Composer';
 import { ConversationStateBar } from '../components/ConversationStateBar';
@@ -36,6 +36,7 @@ function ChannelComposer({ vm, conversationId, currentTab, lookup, composerRef, 
   const { channel, direct, title, canWrite, isMember, agentPeer } = vm;
   const channelId = channel.id;
   const typing = useTyping(channelId);
+  const compact = useCompactChrome();
   const batching = useAgentBatching(channelId, null, conversationId);
   const tabImport = currentTab?.import ?? null;
   const agentTools = agentsAnswerIn(channel)
@@ -66,6 +67,7 @@ function ChannelComposer({ vm, conversationId, currentTab, lookup, composerRef, 
         commands={commands}
         stop={stop}
         tools={agentTools ? <ModuleSlot name="chat.composer.tools" props={agentTools} /> : undefined}
+        toolsAtStart={compact}
       />
     </>
   );

@@ -3,6 +3,7 @@ export { Button, buttonClass, type ButtonProps, type ButtonVariant, type ButtonS
 export { Input, Textarea, Select, Field, Switch, type ControlSize, type SwitchSize } from './Input';
 export { Choice, type ChoiceProps } from './Choice';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
+export { Popover, type PopoverProps, type PopoverTriggerProps } from './Popover';
 export { Menu, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, type MenuItem, type MenuItemAction } from './Menu';
 export { AGENT_RADIUS, Avatar, avatarTone, BEE_HUES, BeeMark, beeAvatar, beeHue, chosenBeeHue, initials, PlushMascot, type AvatarProps, type PlushMascotProps, type AvatarSize } from './Avatar';
 export { AvatarStack, stackSlots, type AvatarStackMember, type AvatarStackProps } from './AvatarStack';

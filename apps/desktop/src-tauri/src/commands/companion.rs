@@ -80,3 +80,27 @@ pub fn companion_open_guide(app: AppHandle) -> CommandResult<()> {
         unsupported(COMPANION)
     }
 }
+
+#[tauri::command]
+#[specta::specta]
+pub fn guide_chat_close(app: AppHandle) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return crate::companion::close_guide_chat(&app);
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported(COMPANION)
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn guide_chat_open_in_app(app: AppHandle, path: String) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return crate::companion::open_in_app(&app, &path);
+    #[cfg(mobile)]
+    {
+        let _ = (app, path);
+        unsupported(COMPANION)
+    }
+}

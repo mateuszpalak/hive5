@@ -21,6 +21,11 @@ export const composerMessages = defineMessages(
     devicePreferredHint: 'Settings → Devices',
     online: 'online',
     offline: 'offline',
+    settings: 'Message settings',
+    settingsTitle: 'Message settings: {summary}',
+    planOn: 'Plan on',
+    planOff: 'Plan off',
+    openInApp: 'Open in Hive5',
   },
   {
     plan: 'Plan',
@@ -41,5 +46,10 @@ export const composerMessages = defineMessages(
     devicePreferredHint: 'Ustawienia → Urządzenia',
     online: 'online',
     offline: 'offline',
+    settings: 'Ustawienia wiadomości',
+    settingsTitle: 'Ustawienia wiadomości: {summary}',
+    planOn: 'Plan włączony',
+    planOff: 'Plan wyłączony',
+    openInApp: 'Otwórz w Hive5',
   },
 );

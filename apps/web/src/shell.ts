@@ -20,6 +20,7 @@ export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type Brea
 export { FormBar, PageBar, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
 export { usePanelCollapsed } from './app/shell/layout';
 export { useOwnPhoneHeader } from './app/shell/phone-chrome';
+export { CompactChrome, useCompactChrome, openInMainWindow } from './app/shell/compact-chrome';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';

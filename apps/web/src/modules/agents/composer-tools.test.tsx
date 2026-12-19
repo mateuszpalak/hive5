@@ -8,15 +8,20 @@ let agent: { id: string; name: string; model: string; provider: string; planFirs
 let channelDefault = false;
 let providerCanPlan = true;
 let serverPlans = true;
+let compact = false;
+const openInMainWindow = vi.fn(async (_path: string) => {});
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/composer-options')),
+  useCompactChrome: () => compact,
+  openInMainWindow: (path: string) => openInMainWindow(path),
 }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children, title }: { children: ReactNode; title?: string }) => <a title={title}>{children}</a> }));
 vi.mock('./api', () => ({ useAgent: (id?: string) => ({ data: id && agent ? { agent } : undefined }), useProviders: () => ({ data: [] }) }));
-vi.mock('./autonomy', () => ({ AutonomyButton: ({ title }: { title: string }) => <button type="button">{`autonomy: ${title}`}</button> }));
+vi.mock('./autonomy', () => ({ useAutonomy: () => ({ data: { label: 'Auto' } }), AutonomyButton: ({ title }: { title: string }) => <button type="button">{`autonomy: ${title}`}</button> }));
 vi.mock('./composer-context', () => ({
+  useComposerDeviceName: () => 'MacBook',
   ComposerWhere: ({ continuedSession }: { continuedSession?: boolean }) => (continuedSession ? null : <span data-testid="where">where</span>),
 }));
 vi.mock('./plan-first', () => ({
@@ -46,6 +51,8 @@ afterEach(() => {
   channelDefault = false;
   providerCanPlan = true;
   serverPlans = true;
+  compact = false;
+  openInMainWindow.mockClear();
   setLocalePreference('en');
 });
 
@@ -115,5 +122,32 @@ describe('D82: agent controls in the composer bar', () => {
     }
     render(<ComposerAgentTools {...props({ continuedSession: true })} />);
     expect(screen.queryByTestId('where')).toBeNull();
+  });
+});
+
+describe('Guide window: one settings button instead of the chip row (PLQ-800)', () => {
+  it('the full app keeps the chip row and no settings button', () => {
+    render(<ComposerAgentTools {...props()} />);
+    expect(screen.getByTestId('composer-plan')).toBeTruthy();
+    expect(screen.queryByTestId('composer-settings')).toBeNull();
+  });
+
+  it('the Guide window shows one button whose tooltip names the current choice; the popover holds the same controls and opens the chat in Hive5', () => {
+    compact = true;
+    setLocalePreference('en');
+    render(<ComposerAgentTools {...props({ direct: true })} />);
+    const button = screen.getByTestId('composer-settings');
+    expect(button.getAttribute('title')).toBe('Message settings: Plan off · Auto · MacBook');
+    const panel = screen.getByTestId('composer-settings-panel').parentElement as HTMLElement;
+    expect(panel.hidden).toBe(true);
+    fireEvent.click(button);
+    expect(panel.hidden).toBe(false);
+    fireEvent.click(screen.getByTestId('composer-plan'));
+    expect(screen.getByTestId('composer-settings').getAttribute('title')).toBe('Message settings: Plan on · Auto · MacBook');
+    expect(screen.getByTestId('where')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Hive5' }));
+    expect(openInMainWindow).toHaveBeenCalledWith('/chat/c1');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(panel.hidden).toBe(true);
   });
 });

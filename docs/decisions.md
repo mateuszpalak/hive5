@@ -3975,3 +3975,21 @@ follows in code and product), **links**.
 - **Consequences:** extends D132 to Automations and supersedes the rest of D66 e2 for this page:
   automations without a project are no longer offered as a separate "No project" view.
 - **Links:** D36, D66, D76, D132; PLQ-799.
+
+## D140 (2026-12-19) The Guide window shows only the messages and the composer
+
+- **Context:** the owner, 2026-12-19 (PLQ-800): the small Guide window (desktop bee click) stacked
+  the native title bar, a shell header, the conversation header and the thread tabs above the
+  messages, and a Plan / autonomy / device chip row above the field. The owner asked to keep only
+  the messages and the input, with the chips as one button.
+- **Decision:** the Guide window has no native title bar (borderless, rounded, with a shadow), no
+  shell header, no conversation header and no thread tabs; it always shows the Main thread. It
+  moves by a thin invisible strip along its top edge, resizes from its edges and closes by clicking
+  the bee or with Esc. Plan, autonomy and device sit in one settings button next to "+" whose
+  tooltip names the current choice; its popover also has "Open in Hive5", which shows the
+  conversation in the main window.
+- **Consequences:** `useCompactChrome()` (exported from `@/shell`) is true only in this window; the
+  chat module hides its header and tabs with it and the agents module renders the settings
+  button. Two app commands, `guide_chat_close` and `guide_chat_open_in_app` (an in-app path only),
+  are in `main-window-commands`.
+- **Links:** PLQ-692, PLQ-693, PLQ-800.
