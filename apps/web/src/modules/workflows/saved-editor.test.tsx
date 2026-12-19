@@ -34,6 +34,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() }) }));
 
+import { registerTopBarSlot } from '@/app/top-bar-slots';
 import { WorkflowEditorPage } from './WorkflowEditor';
 
 const storedGraph = {
@@ -114,5 +115,26 @@ describe('WorkflowEditorPage on a saved workflow (PLQ-675)', () => {
       fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     });
     expect(calls.some((c) => c.method !== 'GET' && c.url.startsWith('/api/workflows/wf-1'))).toBe(false);
+  });
+
+  it('puts the more actions menu in the top bar and keeps a phone copy in the page toolbar (PLQ-796)', async () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    const register = registerTopBarSlot('actions');
+    register(slot);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <WorkflowEditorPage />
+      </QueryClientProvider>,
+    );
+    const menus = await screen.findAllByRole('button', { name: 'Więcej akcji' });
+    expect(menus).toHaveLength(2);
+    expect(menus.filter((m) => slot.contains(m))).toHaveLength(1);
+    const pageCopy = menus.find((m) => !slot.contains(m));
+    expect(pageCopy?.closest('[data-editor-toolbar]')).not.toBeNull();
+    expect(pageCopy?.parentElement?.className).toContain('md:hidden');
+    act(() => register(null));
+    slot.remove();
   });
 });
