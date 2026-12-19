@@ -1024,3 +1024,7 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `device-metrics.ts`, `runner-protocol.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`, `runtime.ts`, `server-features.ts`, `routes/load.ts`, `test/runners-load.test.ts`
 - `apps/web/src/app/status-bar/`: `StatusBar.tsx`, `data.ts`, `format.ts`, `settings.ts`, `messages.ts`
+
+## D139: Automations follow the top bar project
+
+- `apps/web/src/modules/automations/`: `AutomationsPage.tsx`, `owner-avatar.test.tsx`
