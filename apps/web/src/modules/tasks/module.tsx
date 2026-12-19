@@ -3,6 +3,7 @@ import { KanbanSquare } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { tasksMessages } from './messages';
 import { tasksPaletteSources } from './palette';
+import { NewTaskAction } from './panel-action';
 import { BoardsSection } from './Sidebar';
 import { useTasksViews, validateTasksSearch } from './views';
 
@@ -24,6 +25,7 @@ export default defineWebModule({
       icon: KanbanSquare,
       order: 20,
       useViews: useTasksViews,
+      panelAction: NewTaskAction,
     },
   ],
   sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
