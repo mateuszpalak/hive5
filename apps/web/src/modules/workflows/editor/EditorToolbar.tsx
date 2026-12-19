@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Gauge, History, Laptop, ListChecks, MoreHorizontal, Play, Save, Sparkles, Store, TriangleAlert, XCircle } from 'lucide-react';
-import { PublishButton, useBreadcrumbTail } from '@/shell';
+import { PublishButton, TopBarActions, useBreadcrumbTail } from '@/shell';
 import { Badge, Button, cn, Input, Menu, shortcutTooltip } from '@/ui';
 import { graphToWorkflowFile } from '../graph-utils';
 import { LongFlowChip } from '../LongFlowSettings';
@@ -86,7 +86,14 @@ function ToolbarActions(props: ToolbarProps) {
           {tr('draft.panelTitle')}
         </Button>
       )}
-      {!props.isDraft && <SavedWorkflowActions {...props} />}
+      {!props.isDraft && (
+        <>
+          <TopBarActions>
+            <MoreActionsMenu {...props} inTopBar />
+          </TopBarActions>
+          <SavedWorkflowActions {...props} />
+        </>
+      )}
       <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!props.dirty} loading={props.saving} onClick={props.onSave} title={shortcutTooltip(tr('save'), 'mod+s')}>
         {tr('save')}
       </Button>
@@ -118,7 +125,25 @@ export function EditorToolbar(props: ToolbarProps) {
   );
 }
 
-function SavedWorkflowActions({ detail, catalog, dirty, errors, decideSupported, onShowRuns, onRestoreVersion, onLongFlow, onRunWhere, onLaunch }: ToolbarProps) {
+function MoreActionsMenu({ detail, decideSupported, onLongFlow, onRunWhere, inTopBar = false }: ToolbarProps & { inTopBar?: boolean }) {
+  return (
+    <Menu
+      align="end"
+      trigger={(p) => (
+        <Button {...p} variant="ghost" size={inTopBar ? 'icon' : 'icon-sm'} className="text-muted" aria-label={tr('moreActions')} title={tr('moreActions')}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      )}
+      items={[
+        ...(decideSupported ? [{ label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: onLongFlow }] : []),
+        { label: tr('runWhere.button'), icon: <Laptop />, onSelect: onRunWhere },
+      ]}
+    />
+  );
+}
+
+function SavedWorkflowActions(props: ToolbarProps) {
+  const { detail, catalog, dirty, errors, onShowRuns, onRestoreVersion, onLaunch } = props;
   return (
     <>
       <Button variant="secondary" size="sm" icon={<ListChecks className="size-4" />} onClick={onShowRuns} aria-label={tr('runs')} title={tr('runs')}>
@@ -140,18 +165,9 @@ function SavedWorkflowActions({ detail, catalog, dirty, errors, decideSupported,
           })),
         ]}
       />
-      <Menu
-        align="end"
-        trigger={(p) => (
-          <Button {...p} variant="ghost" size="icon-sm" aria-label={tr('moreActions')} title={tr('moreActions')}>
-            <MoreHorizontal className="size-4" />
-          </Button>
-        )}
-        items={[
-          ...(decideSupported ? [{ label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: onLongFlow }] : []),
-          { label: tr('runWhere.button'), icon: <Laptop />, onSelect: onRunWhere },
-        ]}
-      />
+      <span className="contents md:hidden">
+        <MoreActionsMenu {...props} />
+      </span>
       <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
       <PublishButton
         kind="workflow"
