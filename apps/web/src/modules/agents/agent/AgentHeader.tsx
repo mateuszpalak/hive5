@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Pencil, Pin } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { isGuideAgent } from '@hive/contracts';
-import { PublishButton, useOrgMembers, usePinnedAgents, pinAgentLabel, useSession } from '@/shell';
+import { PublishButton, useOrgMembers, useSession } from '@/shell';
 import { Badge, Button, StatusText, Switch, agentStatus } from '@/ui';
 import { agentPublishPayload } from '../publish';
 import { AgentAvatar, AgentStatusBadge } from '../components';
@@ -10,17 +10,6 @@ import { profileMessages } from '../profile.messages';
 import type { AgentDetails } from '../types';
 
 const { t: tr } = profileMessages;
-
-function PinButton({ agentId }: { agentId: string }) {
-  const pins = usePinnedAgents();
-  const pinned = pins.isPinned(agentId);
-  return (
-    <Button variant="secondary" icon={<Pin className="size-3.5" />} aria-pressed={pinned} title={pinAgentLabel(pinned)} onClick={() => pins.setPinned(agentId, !pinned)}>
-      <span className="hidden sm:inline">{pinned ? tr('header.pinned') : tr('header.pin')}</span>
-      <span className="sr-only sm:hidden">{pinAgentLabel(pinned)}</span>
-    </Button>
-  );
-}
 
 function OnSwitch({ agent, busy, onChange }: { agent: AgentDetails; busy: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -36,7 +25,6 @@ function Actions({ agent, canManage, busy, onToggle }: { agent: AgentDetails; ca
   return (
     <>
       {canManage && !isGuideAgent(agent) && <OnSwitch agent={agent} busy={busy} onChange={onToggle} />}
-      <PinButton agentId={agent.id} />
       <PublishButton
         kind="agent"
         slug={agent.slug}
@@ -74,7 +62,6 @@ export function AgentHeader({
   activeRunId,
   busy,
   onToggle,
-  detailsToggle,
 }: {
   agent: AgentDetails;
   canManage: boolean;
@@ -82,7 +69,6 @@ export function AgentHeader({
   activeRunId: string | null;
   busy: boolean;
   onToggle: (on: boolean) => void;
-  detailsToggle?: ReactNode;
 }) {
   const status = agentStatus(agent);
   let chip: ReactNode;
@@ -106,10 +92,7 @@ export function AgentHeader({
           </div>
           {chip}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">
-          {actions}
-          {detailsToggle}
-        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">{actions}</div>
       </div>
     </div>
   );
