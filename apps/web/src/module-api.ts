@@ -160,6 +160,7 @@ export interface AgentDmSlotProps {
 export interface AgentProfileSlotProps {
   agentId: Id;
   titleId?: string;
+  canMessage?: boolean;
 }
 
 export interface WorkflowRunDecisionsSlotProps {

@@ -65,7 +65,7 @@ export function ChannelDialogs({ vm, conversationId, dialogs, chatDialogs, tabs 
       )}
       {!peer && <MembersDialog channel={channel} canManage={canManage} open={Boolean(dialogs.membersOpen)} adding={dialogs.membersOpen === 'add'} onClose={() => dialogs.setMembersOpen(false)} />}
       {channel.kind === 'group_dm' && <LeaveConversationDialog channel={channel} open={dialogs.leavingDm} onClose={() => dialogs.setLeavingDm(false)} />}
-      <ChatProfileDialog resetKey={channel.id} />
+      <ChatProfileDialog resetKey={channel.id} dmAgentId={channel.kind === 'dm' && peer?.kind === 'agent' ? peer.id : undefined} />
 
       {!direct && (
         <ModuleSlot

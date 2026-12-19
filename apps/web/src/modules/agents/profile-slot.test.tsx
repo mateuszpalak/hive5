@@ -37,6 +37,14 @@ describe('profile.agent slot (PLQ-463)', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/agents/$agentId', params: { agentId: 'a-bee' } });
   });
 
+  it('shows only „Otwórz pełny profil” in the DM with this agent (PLQ-793)', () => {
+    agentQuery.current = { data: { agent: bee, runs: [] }, isLoading: false };
+    render(<AgentProfileSlot agentId="a-bee" titleId="t1" canMessage={false} />);
+    expect(screen.queryByRole('button', { name: 'Napisz wiadomość' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Otwórz pełny profil' }));
+    expect(navigate).toHaveBeenCalledWith({ to: '/agents/$agentId', params: { agentId: 'a-bee' } });
+  });
+
   it('says why when the agent cannot be loaded', () => {
     agentQuery.current = { data: undefined, isLoading: false, error: new Error('Nie znaleziono agenta') };
     render(<AgentProfileSlot agentId="gone" />);
