@@ -2062,6 +2062,7 @@ follows in code and product), **links**.
   catalog mascots are unchanged.
 - **Links:** D11, D15, D59, D68, D69, D70.
 - Superseded in part by D113 (the pinned-agent tile grid; agents are the geometric bee).
+- Superseded in part by D138 (pins order the Agents section, they no longer replace the recent agents).
 
 <a id="d72"></a>
 ## D72 (2026-12-05) A chat layout saved as Flat before the appearance had a version moves to Bubbles once
@@ -3949,3 +3950,17 @@ follows in code and product), **links**.
   (`host_metrics.rs`, the `sysinfo` crate, MIT, already used by the desktop shell), the runners module,
   `apps/web/src/app/status-bar`.
 - **Links:** D9, D11, D113, D129.
+
+<a id="d138"></a>
+## D138 (2026-12-19) Pinning an agent orders the Agents section, it never empties it
+
+- **Context:** the owner, 2026-12-19 (PLQ-794): after pinning one agent the chat sidebar's Agents
+  section showed only that agent and the other agents' DMs moved down to Direct messages, "the wrong
+  way round". D71 showed pinned agents instead of the recent ones.
+- **Decision:** the Agents section lists pinned agents first (in pin order), then waiting and working
+  agents, the Guide, and the agents of my most recent agent DMs (up to 6), each once. Pinning only
+  moves an agent to the top; it never moves another agent's DM into Direct messages. Pin and unpin
+  stay in the agent row's "..." menu (and its context menu) in the sidebar.
+- **Consequences:** `agentTiles` in `apps/web/src/modules/chat/PinnedAgents.tsx`. Supersedes D71 in
+  part (pinned agents replacing the recent ones).
+- **Links:** D71, PLQ-719.

@@ -19,11 +19,11 @@ const dm = (id: string, agentId: string, lastMessageAt: string | null) =>
 const agents = [agent('guide', 'Guide'), agent('a1', 'Reviewer'), agent('a2', 'Planner')];
 
 describe('agentTiles with the Guide', () => {
-  it('puts the Guide first among pinned agents and does not list it twice', () => {
+  it('keeps pinned agents in pin order and does not list the Guide twice', () => {
     const { tiles, recent } = agentTiles(['a1', 'guide'], agents, [dm('d1', 'guide', '2026-12-12T10:00:00Z')], 'me', 'guide');
     expect(recent).toBe(false);
-    expect(tiles.map((x) => x.agent.id)).toEqual(['guide', 'a1']);
-    expect(tiles[0]!.dm?.id).toBe('d1');
+    expect(tiles.map((x) => x.agent.id)).toEqual(['a1', 'guide']);
+    expect(tiles[1]!.dm?.id).toBe('d1');
   });
 
   it('shows the Guide when nothing is pinned and nobody wrote to an agent yet', () => {
@@ -36,8 +36,19 @@ describe('agentTiles with the Guide', () => {
     expect(agentTiles(['a2'], agents, [], 'me', null).tiles.map((x) => x.agent.id)).toEqual(['a2']);
   });
 
-  it('lists waiting and working agents first, even without a DM (PLQ-719)', () => {
+  it('keeps the other agents with a DM in the section after a pin (PLQ-794)', () => {
+    const dms = [dm('d1', 'guide', '2026-12-12T10:00:00Z'), dm('d2', 'a1', '2026-12-12T11:00:00Z'), dm('d3', 'a2', '2026-12-12T12:00:00Z')];
+    const before = agentTiles([], agents, dms, 'me', 'guide');
+    expect(before.recent).toBe(true);
+    expect(before.tiles.map((x) => x.agent.id)).toEqual(['guide', 'a2', 'a1']);
+    const after = agentTiles(['a1'], agents, dms, 'me', 'guide');
+    expect(after.recent).toBe(false);
+    expect(after.tiles.map((x) => x.agent.id)).toEqual(['a1', 'guide', 'a2']);
+    expect(after.tiles.map((x) => x.dm?.id)).toEqual(['d2', 'd1', 'd3']);
+  });
+
+  it('lists pinned agents first, then waiting and working agents, even without a DM (PLQ-719, PLQ-794)', () => {
     const live = [agent('guide', 'Guide'), { ...agent('w', 'Worker'), status: 'working' }, { ...agent('b', 'Blocked'), status: 'blocked' }, agent('a1', 'Reviewer')] as DirectoryAgent[];
-    expect(agentTiles(['a1'], live, [], 'me', 'guide').tiles.map((x) => x.agent.id)).toEqual(['b', 'w', 'guide', 'a1']);
+    expect(agentTiles(['a1'], live, [], 'me', 'guide').tiles.map((x) => x.agent.id)).toEqual(['a1', 'b', 'w', 'guide']);
   });
 });

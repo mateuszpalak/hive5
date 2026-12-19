@@ -28,17 +28,18 @@ function liveAgents(agents: readonly DirectoryAgent[]): DirectoryAgent[] {
 }
 
 export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id, firstId: Id | null = null): { tiles: AgentTile[]; recent: boolean } {
-  const base = listedTiles(pinned, agents, dms, me);
+  const byId = new Map(agents.map((a) => [a.id, a]));
   const dmOf = agentDms(dms, me);
-  const first = firstId ? agents.find((a) => a.id === firstId) : undefined;
-  const lead = [...liveAgents(agents), ...(first ? [first] : [])].map((agent) => ({ agent, dm: dmOf.get(agent.id) ?? null }));
+  const first = firstId ? byId.get(firstId) : undefined;
+  const pinnedAgents = pinned.flatMap((id) => byId.get(id) ?? []);
+  const ordered = [...pinnedAgents, ...liveAgents(agents), ...(first ? [first] : []), ...recentAgents(byId, dmOf)];
   const seen = new Set<Id>();
-  const tiles = [...lead, ...base.tiles].filter((tile) => {
-    if (seen.has(tile.agent.id)) return false;
-    seen.add(tile.agent.id);
-    return true;
+  const tiles = ordered.flatMap((agent) => {
+    if (seen.has(agent.id)) return [];
+    seen.add(agent.id);
+    return [{ agent, dm: dmOf.get(agent.id) ?? null }];
   });
-  return { tiles, recent: base.recent };
+  return { tiles, recent: pinnedAgents.length === 0 };
 }
 
 function agentDms(dms: readonly ChannelSummary[], me: Id): Map<Id, ChannelSummary> {
@@ -50,22 +51,12 @@ function agentDms(dms: readonly ChannelSummary[], me: Id): Map<Id, ChannelSummar
   return dmOf;
 }
 
-function listedTiles(pinned: readonly Id[], agents: readonly DirectoryAgent[], dms: readonly ChannelSummary[], me: Id): { tiles: AgentTile[]; recent: boolean } {
-  const byId = new Map(agents.map((a) => [a.id, a]));
-  const dmOf = agentDms(dms, me);
-  if (pinned.length) {
-    const tiles = pinned.flatMap((id) => {
-      const agent = byId.get(id);
-      return agent ? [{ agent, dm: dmOf.get(id) ?? null }] : [];
-    });
-    if (tiles.length) return { tiles, recent: false };
-  }
-  const recent = [...dmOf.entries()]
+function recentAgents(byId: ReadonlyMap<Id, DirectoryAgent>, dmOf: ReadonlyMap<Id, ChannelSummary>): DirectoryAgent[] {
+  return [...dmOf.entries()]
     .filter(([id, c]) => byId.has(id) && c.lastMessageAt)
     .sort(([, a], [, b]) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))
     .slice(0, RECENT_AGENTS)
-    .map(([id, dm]) => ({ agent: byId.get(id)!, dm }));
-  return { tiles: recent, recent: true };
+    .flatMap(([id]) => byId.get(id) ?? []);
 }
 
 export function tileLabel(agent: DirectoryAgent, unread: number, mentions: number): string {
