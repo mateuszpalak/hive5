@@ -13,6 +13,7 @@ import { TaskDrawer } from './TaskDrawer';
 import { BoardHeader, FilterBar } from './TasksToolbar';
 import type { BoardView } from './types';
 import { useRememberedBoard } from './view';
+import { clearNewTaskRequest, useNewTaskRequest } from './new-task';
 import { matchesView, type TasksSearch } from './views';
 import { SOURCE_LABEL } from './format';
 import { tasksMessages } from './messages';
@@ -51,6 +52,13 @@ export function TasksPage() {
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [boardsOpen, setBoardsOpen] = useState(false);
   useEffect(() => setFilters(EMPTY_FILTERS), [projectId]);
+  const newTaskRequested = useNewTaskRequest();
+  const canCreate = !!board.data;
+  useEffect(() => {
+    if (!newTaskRequested || !canCreate) return;
+    clearNewTaskRequest();
+    setCreateFor(null);
+  }, [newTaskRequested, canCreate]);
 
   const linkedBoardId = taskId ? detail.data?.task.boardId : undefined;
   useEffect(() => {
