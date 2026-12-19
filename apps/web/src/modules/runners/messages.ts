@@ -127,7 +127,8 @@ export const runnersMessages = defineMessages(
     'devices.maxRunsSaved': { one: '{name} now takes {count} run at once', other: '{name} now takes {count} runs at once' },
     'devices.maxRunsUnknown': 'Not reported yet',
     'devices.maxRunsOffline': 'The device is offline. Start it to change this.',
-    'devices.maxRunsOutdated': 'Update the runner on this device to change this from here.',
+    'devices.maxRunsOutdated':
+      'This runner is older than this setting. Update Hive5 on the device to change this from here, or set maxConcurrentRuns in runner.json on the device and restart the runner.',
     'devices.maxRunsOwner': 'Only the device owner changes this.',
     'this.unpairButton': 'Disconnect this device',
     'paths.saved': 'Repository path saved',
@@ -361,7 +362,8 @@ export const runnersMessages = defineMessages(
     },
     'devices.maxRunsUnknown': 'Jeszcze nie zgłoszono',
     'devices.maxRunsOffline': 'Urządzenie jest offline. Uruchom je, aby to zmienić.',
-    'devices.maxRunsOutdated': 'Zaktualizuj runner na tym urządzeniu, aby zmieniać to stąd.',
+    'devices.maxRunsOutdated':
+      'Ten runner jest starszy niż to ustawienie. Zaktualizuj Hive5 na urządzeniu, aby zmieniać to stąd, albo ustaw maxConcurrentRuns w runner.json na urządzeniu i uruchom runner ponownie.',
     'devices.maxRunsOwner': 'To ustawienie zmienia właściciel urządzenia.',
     'this.unpairButton': 'Odłącz to urządzenie',
     'paths.saved': 'Zapisano ścieżkę repozytorium',
