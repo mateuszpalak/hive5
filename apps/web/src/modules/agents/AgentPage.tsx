@@ -16,7 +16,7 @@ import {
   useSession,
   type PlanContext,
 } from '@/shell';
-import { Badge, Button, cn, ComposerField, DetailsToggle, EmptyState, shortcutTooltip, HoldButton, ListSection, Markdown, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, ComposerField, EmptyState, shortcutTooltip, HoldButton, ListSection, Markdown, Spinner, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentNetworkSummary } from './network';
 import { providerPlanSupport } from './plan-first';
@@ -312,7 +312,6 @@ export function AgentPage() {
   const { data: approvals } = useApprovals();
   const seen = useMarkSeen();
   const [taskFocus, setTaskFocus] = useState(0);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const agent = data?.agent;
   useBreadcrumbTail(agent?.name);
 
@@ -347,7 +346,6 @@ export function AgentPage() {
             activeRunId={activeRunId}
             busy={toggle.isPending}
             onToggle={(on) => setDisabled(!on)}
-            detailsToggle={<DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((o) => !o)} controls="agent-profile" />}
           />
           <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6 xl:px-8">
             {agent.disabledAt && (
@@ -377,20 +375,14 @@ export function AgentPage() {
             <WorkHistory runs={list} projectName={project?.name ?? null} />
           </div>
         </div>
-        {detailsOpen && (
-          <aside
-            id="agent-profile"
-            aria-labelledby="agent-profile-heading"
-            className="min-w-0 border-t border-line bg-panel p-4 sm:p-6 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:p-5"
-          >
-            <h2 id="agent-profile-heading" className="sr-only">
-              {tr('page.profile')}
-            </h2>
-            <div className="mx-auto w-full max-w-6xl xl:max-w-none">
-              <AgentProfileBlock agent={agent} canManage={canManage} inspector />
-            </div>
-          </aside>
-        )}
+        <aside aria-labelledby="agent-profile-heading" className="min-w-0 border-t border-line bg-panel p-4 sm:p-6 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:p-5">
+          <h2 id="agent-profile-heading" className="sr-only">
+            {tr('page.profile')}
+          </h2>
+          <div className="mx-auto w-full max-w-6xl xl:max-w-none">
+            <AgentProfileBlock agent={agent} canManage={canManage} inspector />
+          </div>
+        </aside>
       </div>
     </div>
   );
