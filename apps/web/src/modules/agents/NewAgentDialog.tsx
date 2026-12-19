@@ -125,11 +125,11 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
                         <span className="font-semibold">{t.name}</span>
                         <span className="text-xs text-muted tabular-nums">{tr('dialog.agentCount', { count: t.agents.length })}</span>
                       </span>
-                      <span className="flex -space-x-2" aria-hidden>
+                      <span className="flex gap-1" aria-hidden>
                         {t.agents.map((slug) => {
                           const e = bySlug.get(slug);
                           return (
-                            <span key={slug} className="rounded-full ring-2 ring-surface">
+                            <span key={slug}>
                               <AgentAvatar agent={{ name: e?.item.name ?? slug, avatar: e?.detail ? templateFields(e.detail).avatar : (e?.item.icon ?? null), status: 'idle', slug }} size="sm" />
                             </span>
                           );
