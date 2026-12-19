@@ -10,6 +10,8 @@ use crate::ipc::{CompanionLook, CompanionSettings};
 pub const COMPANION_WINDOW: &str = "companion";
 pub const LOOK_EVENT: &str = "companion-look";
 pub const GUIDE_CHAT_WINDOW: &str = "guide-chat";
+pub const OPEN_IN_APP_EVENT: &str = "guide-open-in-app";
+const APP_PATH_MAX: usize = 2048;
 const GUIDE_CHAT_PATH: &str = "guide-chat";
 const GUIDE_CHAT_SIZE: (f64, f64) = (400.0, 600.0);
 const GUIDE_CHAT_MIN: (f64, f64) = (320.0, 420.0);
@@ -233,6 +235,10 @@ pub fn toggle_guide_chat(app: &AppHandle) -> CommandResult<()> {
         .title(title)
         .inner_size(GUIDE_CHAT_SIZE.0, GUIDE_CHAT_SIZE.1)
         .min_inner_size(GUIDE_CHAT_MIN.0, GUIDE_CHAT_MIN.1)
+        .decorations(false)
+        .transparent(true)
+        .shadow(true)
+        .resizable(true)
         .always_on_top(true)
         .visible(false);
     let chat = crate::webview_guard::guarded(app, builder).build().map_err(io)?;
@@ -247,9 +253,36 @@ pub fn toggle_guide_chat(app: &AppHandle) -> CommandResult<()> {
     chat.set_focus().map_err(io)
 }
 
+pub fn close_guide_chat(app: &AppHandle) -> CommandResult<()> {
+    match app.get_webview_window(GUIDE_CHAT_WINDOW) {
+        Some(chat) => chat.destroy().map_err(io),
+        None => Ok(()),
+    }
+}
+
+pub fn app_path(path: &str) -> Option<&str> {
+    let inside = path.starts_with('/') && !path.starts_with("//") && !path.contains('\\');
+    (inside && path.len() <= APP_PATH_MAX && !path.chars().any(char::is_control)).then_some(path)
+}
+
+pub fn open_in_app(app: &AppHandle, path: &str) -> CommandResult<()> {
+    let path = app_path(path).ok_or_else(|| CommandError::invalid("not an app path"))?;
+    crate::show_main_window(app);
+    app.emit_to(crate::MAIN_WINDOW, OPEN_IN_APP_EVENT, path).map_err(io)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_path_inside_the_app_opens_in_the_main_window() {
+        assert_eq!(app_path("/chat/c1?c=x"), Some("/chat/c1?c=x"));
+        for bad in ["https://evil.test", "//evil.test", "chat/c1", "/a\\b", "/a\nb", ""] {
+            assert_eq!(app_path(bad), None, "{bad}");
+        }
+        assert_eq!(app_path(&format!("/{}", "a".repeat(APP_PATH_MAX))), None);
+    }
 
     const SCREEN: Area = Area { x: 0, y: 0, width: 1920, height: 1040 };
     const SECOND: Area = Area { x: 1920, y: 0, width: 1280, height: 1024 };

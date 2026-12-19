@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ChevronDown, ChevronLeft, MoreHorizontal } from 'lucide-react';
-import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useOwnPhoneHeader } from '@/shell';
+import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useCompactChrome, useOwnPhoneHeader } from '@/shell';
 import { Button, Menu, StatusText } from '@/ui';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { useNotificationMenuItems } from '../components/NotificationMenu';
@@ -98,6 +98,10 @@ function PhoneTitle({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDia
 }
 
 export function ChannelHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDialogsState }) {
+  return useCompactChrome() ? null : <FullHeader vm={vm} dialogs={dialogs} />;
+}
+
+function FullHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDialogsState }) {
   const { channel, direct, isMember, canWrite, agentPeer, peer } = vm;
   useBreadcrumbTail();
   useOwnPhoneHeader();

@@ -428,3 +428,13 @@ describe('One composer everywhere (PLQ-627)', () => {
     composerOptions.set('d83:', { runnerTarget: undefined, repoId: undefined });
   });
 });
+
+describe('Guide window composer (PLQ-800)', () => {
+  it('puts the tools beside "+" instead of a row of their own', () => {
+    render(<Composer channelId="p800" onSubmit={vi.fn()} tools={<button type="button">settings</button>} toolsAtStart />);
+    const add = screen.getByRole('button', { name: 'Dodaj' });
+    const settings = screen.getByRole('button', { name: 'settings' });
+    expect(add.parentElement?.parentElement?.contains(settings)).toBe(true);
+    expect(screen.getByTestId('composer-tools').textContent).toBe('');
+  });
+});

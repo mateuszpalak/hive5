@@ -39,6 +39,7 @@ export interface ComposerProps {
   commands?: SlashCommand[];
   stop?: { title: string; onStop: () => void } | null;
   tools?: ReactNode;
+  toolsAtStart?: boolean;
 }
 
 export interface ComposerHandle {
@@ -64,6 +65,7 @@ export function Composer({
   commands,
   stop,
   tools,
+  toolsAtStart = false,
 }: ComposerProps) {
   const editing = !!initial;
   const draftKey = composerDraftKey(channelId, threadId, conversationId, initial);
@@ -133,8 +135,15 @@ export function Composer({
             )}
           </>
         }
-        start={withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
-        tools={tools}
+        start={
+          (withFiles || (toolsAtStart && tools)) && (
+            <>
+              {withFiles && <AttachMenu disabled={disabled} onFiles={uploads.add} hints={<ComposerHints commands={!!commands?.length} files />} />}
+              {toolsAtStart && tools}
+            </>
+          )
+        }
+        tools={toolsAtStart ? undefined : tools}
         field={field}
         send={
           <SendControls

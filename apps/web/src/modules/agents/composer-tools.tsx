@@ -1,11 +1,11 @@
 import { cloneElement, useEffect, type ReactElement } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ListChecks } from 'lucide-react';
-import { composerOptions, useComposerOptions, type ComposerToolsSlotProps, type DashboardAskToolsSlotProps } from '@/shell';
-import { Button, cn } from '@/ui';
+import { ExternalLink, ListChecks, SlidersHorizontal } from 'lucide-react';
+import { composerOptions, openInMainWindow, useCompactChrome, useComposerOptions, type ComposerToolsSlotProps, type DashboardAskToolsSlotProps } from '@/shell';
+import { Button, cn, MENU_ROW, MENU_SEPARATOR, Popover } from '@/ui';
 import { useAgent, useProviders } from './api';
-import { AutonomyButton } from './autonomy';
-import { ComposerWhere } from './composer-context';
+import { AutonomyButton, useAutonomy } from './autonomy';
+import { ComposerWhere, useComposerDeviceName } from './composer-context';
 import { composerMessages } from './composer.messages';
 import { guardMessages } from './guard.messages';
 import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from './plan-first';
@@ -13,6 +13,10 @@ import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from 
 const { t } = composerMessages;
 
 export function ComposerAgentTools(props: ComposerToolsSlotProps) {
+  return useCompactChrome() ? <CompactComposerTools {...props} /> : <ComposerToolsRow {...props} />;
+}
+
+function ComposerToolsRow(props: ComposerToolsSlotProps) {
   const { channelId, channelName, direct, agentId, archived } = props;
   return (
     <>
@@ -22,6 +26,42 @@ export function ComposerAgentTools(props: ComposerToolsSlotProps) {
       <span className="flex-1" aria-hidden />
       {agentId && <ModelLabel agentId={agentId} />}
     </>
+  );
+}
+
+function useToolsSummary({ channelId, composerKey, agentId }: ComposerToolsSlotProps): string {
+  const options = useComposerOptions(composerKey);
+  const agent = useAgent(agentId ?? undefined).data?.agent;
+  const autonomy = useAutonomy({ channelId }).data?.label;
+  const device = useComposerDeviceName(channelId);
+  const plan = options.planFirst || agent?.planFirst === true ? t('planOn') : t('planOff');
+  return [plan, autonomy, agent?.model, device].filter(Boolean).join(' · ');
+}
+
+export function CompactComposerTools(props: ComposerToolsSlotProps) {
+  const { channelId, channelName, direct, archived } = props;
+  const summary = useToolsSummary(props);
+  return (
+    <Popover
+      label={t('settings')}
+      side="top"
+      trigger={(p) => (
+        <Button {...p} variant="ghost" size="icon" className="text-muted" aria-label={t('settings')} title={t('settingsTitle', { summary })} data-testid="composer-settings">
+          <SlidersHorizontal className="size-4" />
+        </Button>
+      )}
+    >
+      <div className="flex flex-col items-start gap-1.5" data-testid="composer-settings-panel">
+        <PlanChip {...props} />
+        {!archived && <AutonomyButton chip place={{ channelId }} title={direct ? t('autonomyDm') : guardMessages.t('autonomy.channel', { channel: channelName })} />}
+        <ComposerWhere {...props} />
+        <div className={cn(MENU_SEPARATOR, 'mx-0 w-full')} role="separator" />
+        <button type="button" className={cn(MENU_ROW, 'hover:bg-selected')} onClick={() => void openInMainWindow(`/chat/${encodeURIComponent(channelId)}`).catch(() => {})}>
+          <ExternalLink className="size-4 text-muted" aria-hidden />
+          {t('openInApp')}
+        </button>
+      </div>
+    </Popover>
   );
 }
 

@@ -85,6 +85,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             companion::companion_set_look,
             companion::companion_look,
             companion::companion_open_guide,
+            companion::guide_chat_close,
+            companion::guide_chat_open_in_app,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

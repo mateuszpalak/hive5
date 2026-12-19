@@ -87,3 +87,16 @@ export const companionWindow: CompanionWindow = {
     await w.setPosition(new PhysicalPosition(at.x + dx, at.y + dy));
   },
 };
+
+export const GUIDE_OPEN_IN_APP_EVENT = 'guide-open-in-app';
+
+export const guideChatWindow = {
+  async close() {
+    const c = await desktopCommands();
+    await run(c.guideChatClose());
+  },
+  async openInApp(path: string) {
+    const c = await desktopCommands();
+    await run(c.guideChatOpenInApp(path));
+  },
+};

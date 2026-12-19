@@ -3,7 +3,7 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
-import { PlatformCompanion } from './companion';
+import { GUIDE_OPEN_IN_APP_EVENT, PlatformCompanion } from './companion';
 import { PlatformCore } from './core';
 import { PlatformLocalServer } from './local-server';
 import { PlatformVps } from './vps';
@@ -11,7 +11,7 @@ import { installMacWindowChrome, isMacUserAgent } from './macos';
 import { platformMessages } from './messages';
 
 export { PlatformCore, runnerStateLabel } from './core';
-export { COMPANION_SIZES, PlatformCompanion, companionWindow } from './companion';
+export { COMPANION_SIZES, PlatformCompanion, companionWindow, guideChatWindow } from './companion';
 export type { CompanionLook, CompanionSettings, CompanionSize, CompanionWindow } from './companion';
 export { LOCAL_SERVER_PROGRESS_EVENT, LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerProgressSchema, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
 export type { LocalServerProgress, LocalServerState, LocalServerStatus, LocalServerStep, NativeLocalServerStatus } from './local-server';
@@ -249,8 +249,16 @@ class Platform {
       this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
       this.#token = await this.#secureGet();
       if (main) await this.#watchDeepLinks();
+      if (main && this.kind === 'desktop') await this.#watchGuideLinks();
     })();
     return this.#ready;
+  }
+
+  async #watchGuideLinks(): Promise<void> {
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      await listen<string>(GUIDE_OPEN_IN_APP_EVENT, (e) => navigateInApp(e.payload));
+    } catch {}
   }
 
   async #watchDeepLinks(): Promise<void> {

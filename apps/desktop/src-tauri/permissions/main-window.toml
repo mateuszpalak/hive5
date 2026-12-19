@@ -55,4 +55,6 @@ permissions = [
   "allow-companion-configure",
   "allow-companion-reset-position",
   "allow-companion-set-look",
+  "allow-guide-chat-close",
+  "allow-guide-chat-open-in-app",
 ]

@@ -1028,3 +1028,12 @@ a decision, add or move the path here.
 ## D139: Automations follow the top bar project
 
 - `apps/web/src/modules/automations/`: `AutomationsPage.tsx`, `owner-avatar.test.tsx`
+
+## D140: The Guide window shows only the messages and the composer
+
+- `apps/desktop/src-tauri/`: `src/companion.rs`, `src/commands/companion.rs`, `src/commands/mod.rs`, `permissions/main-window.toml`
+- `apps/web/src/platform/`: `companion.ts`, `index.ts`, `bindings.ts`
+- `apps/web/src/app/`: `Shell.tsx`, `shell/compact-chrome.tsx`, `shell/guide-window.ts`, `shell/guide-window.test.ts`
+- `apps/web/src/ui/Popover.tsx`
+- `apps/web/src/modules/chat/`: `ChannelView.tsx`, `channel/ChannelHeader.tsx`, `channel/ChannelTabs.tsx`, `channel/ChannelFooter.tsx`, `components/Composer.tsx`, `channel/compact-chrome.test.tsx`
+- `apps/web/src/modules/agents/`: `composer-tools.tsx`, `composer-context.tsx`, `composer-tools.test.tsx`
