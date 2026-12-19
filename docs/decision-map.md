@@ -996,6 +996,11 @@ a decision, add or move the path here.
 - `apps/landing/`: `src/page.html`, `src/downloads.html`, `src/downloads.ts`, `src/downloads.test.ts`, `src/i18n/pl.ts`, `src/hero-video.css`, `build.ts`, `og/card.html`, `og/render.mjs`, `README.md`; `scripts/check-names.ts`
 - `apps/landing/public/`: `fonts/` (Inter, JetBrains Mono and their OFL files), `site.webmanifest`, `_headers`, `img/og.jpg`
 
+## D132: Workflows and Project rules follow the top bar project without a page picker
+
+- `apps/web/src/modules/workflows/`: `WorkflowsPage.tsx`
+- `apps/web/src/modules/knowledge/`: `RulesPage.tsx`, `CodePage.tsx` (Knowledge → Code search follows the top bar project, PLQ-798)
+
 ## D133: Chat messages stay out of the Inbox
 
 - `packages/contracts/src/`: `inbox.ts`

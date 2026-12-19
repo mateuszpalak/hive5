@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import { useSession } from '@/shell';
 import { ChevronRight, Code2, ExternalLink, Search } from 'lucide-react';
 import { Collapse, Dialog, ListEmpty, SearchField, Select, Spinner, cn } from '@/ui';
 import { useCodeFile, useCodeIndex, useCodeSearch } from './api';
@@ -16,7 +17,6 @@ const { t } = knowledgeMessages;
 
 interface CodeParams {
   q?: string | undefined;
-  projectId?: string | undefined;
   repoId?: string | undefined;
 }
 
@@ -24,7 +24,8 @@ const clean = (p: CodeParams) => Object.fromEntries(Object.entries(p).filter(([,
 
 export function CodePage() {
   const params = useSearchParams();
-  const filters = useMemo<CodeParams>(() => ({ q: params['q'], projectId: params['projectId'], repoId: params['repoId'] }), [params]);
+  const filters = useMemo<CodeParams>(() => ({ q: params['q'], repoId: params['repoId'] }), [params]);
+  const projectId = useSession().project?.id;
   const navigate = useNavigate();
   const [query, setQuery] = useState(filters.q ?? '');
   const [open, setOpen] = useState<CodeSearchHit | null>(null);
@@ -40,10 +41,9 @@ export function CodePage() {
 
   const overview = useCodeIndex();
   const searching = !!filters.q?.trim();
-  const search = useCodeSearch(filters, searching);
+  const search = useCodeSearch({ ...filters, projectId }, searching);
   const indexedRepos = overview.data?.repos.filter((r) => r.enabled && r.files > 0) ?? [];
-  const indexedProjects = [...new Map(indexedRepos.map((r) => [r.projectId, r.projectName])).entries()];
-  const repoChoices = indexedRepos.filter((r) => r.repoId && (!filters.projectId || r.projectId === filters.projectId));
+  const repoChoices = indexedRepos.filter((r) => r.repoId && (!projectId || r.projectId === projectId));
 
   return (
     <KnowledgeTabPage section="code" title={t('section.code')} description={t('codeFromTheRepositoriesConnected')}>
@@ -57,20 +57,6 @@ export function CodePage() {
           hint={t('searchTheCodeAFunction')}
           disabled={indexedRepos.length === 0 && !searching}
         />
-        <Select
-          value={filters.projectId ?? ''}
-          onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined, repoId: undefined }, true)}
-          aria-label={t('project')}
-          data-filter-active={!!filters.projectId || undefined}
-          className="w-auto max-w-48"
-        >
-          <option value="">{t('allProjects')}</option>
-          {indexedProjects.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </Select>
         {(repoChoices.length > 1 || filters.repoId) && (
           <Select
             value={filters.repoId ?? ''}
@@ -82,7 +68,7 @@ export function CodePage() {
             <option value="">{t('allRepositories')}</option>
             {repoChoices.map((r) => (
               <option key={r.repoId} value={r.repoId}>
-                {filters.projectId ? r.repoName : `${r.projectName} / ${r.repoName}`}
+                {projectId ? r.repoName : `${r.projectName} / ${r.repoName}`}
               </option>
             ))}
           </Select>
