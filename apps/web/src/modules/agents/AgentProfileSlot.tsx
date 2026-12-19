@@ -20,7 +20,7 @@ function Loading() {
   );
 }
 
-export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
+export function AgentProfileSlot({ agentId, titleId, canMessage = true }: AgentProfileSlotProps) {
   const q = useAgent(agentId);
   const { user, hasRole } = useSession();
   const navigate = useNavigate();
@@ -56,20 +56,22 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
           </p>
         )}
         <div className="flex flex-wrap gap-2">
+          {canMessage && (
+            <Button
+              className="flex-auto whitespace-nowrap"
+              size="sm"
+              variant="primary"
+              icon={<MessageSquare className="size-3.5" />}
+              loading={dm.isPending}
+              onClick={() => dm.mutate({ kind: 'agent', id: agent.id })}
+            >
+              {t('profile.message')}
+            </Button>
+          )}
           <Button
             className="flex-auto whitespace-nowrap"
             size="sm"
-            variant="primary"
-            icon={<MessageSquare className="size-3.5" />}
-            loading={dm.isPending}
-            onClick={() => dm.mutate({ kind: 'agent', id: agent.id })}
-          >
-            {t('profile.message')}
-          </Button>
-          <Button
-            className="flex-auto whitespace-nowrap"
-            size="sm"
-            variant="outline"
+            variant={canMessage ? 'outline' : 'primary'}
             icon={<Bot className="size-3.5" />}
             onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
           >
