@@ -131,6 +131,7 @@ const h = vi.hoisted(() => ({
   hostMetrics: vi.fn(),
   dashboard: null as unknown,
   machines: [] as DeviceLoad[],
+  machinesFail: false,
 }));
 
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: h.push } }) }));
@@ -140,7 +141,9 @@ vi.mock('@/lib/hooks', () => ({ useWsStatus: () => 'open', useWsEvent: () => {} 
 vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {} } }));
 vi.mock('@/lib/api', () => ({
   api: {
-    get: vi.fn(async (path: string) => (path === '/api/health' ? { ok: true, version: '1.4.0' } : path === '/api/runners/devices/load' ? { machines: h.machines } : h.dashboard)),
+    get: vi.fn(async (path: string) =>
+      path === '/api/health' ? { ok: true, version: '1.4.0' } : path === '/api/runners/devices/load' ? (h.machinesFail ? Promise.reject(new Error('404')) : { machines: h.machines }) : h.dashboard,
+    ),
   },
 }));
 vi.mock('@/platform', () => ({
@@ -207,6 +210,21 @@ describe('<StatusBar>', () => {
     renderWith(<StatusBar />);
     await screen.findByRole('link', { name: /Połączenie\./ });
     expect(screen.getByRole('contentinfo').querySelector('[data-status-item="machines"]')).toBeNull();
+  });
+  it('machines: an online machine without readings still shows, with load unknown (PLQ-791)', async () => {
+    h.machines = [machine('minipc', null, false)];
+    renderWith(<StatusBar />);
+    const item = await screen.findByRole('link', { name: /^Obciążenie maszyn\. 1 maszyna online\. minipc: obciążenie nieznane \(zaktualizuj Hive5 Core/ });
+    expect(item.textContent).toContain('1 maszyna');
+    expect(item.textContent).toContain('minipc: obciążenie nieznane');
+  });
+
+  it('machines: says the load is unavailable when the server does not answer (PLQ-791)', async () => {
+    h.machinesFail = true;
+    onTestFinished(() => void (h.machinesFail = false));
+    renderWith(<StatusBar />);
+    const item = await screen.findByRole('link', { name: /^Obciążenie maszyn niedostępne/ });
+    expect(item.textContent).toContain('obciążenie maszyn niedostępne');
   });
   afterEach(cleanup);
 

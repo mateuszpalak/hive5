@@ -194,20 +194,31 @@ function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; faile
   );
 }
 
-function MachinesItem({ machines }: { machines: DeviceLoad[] }) {
+function MachinesItem({ machines, failed }: { machines: DeviceLoad[] | undefined; failed: boolean }) {
   const { t } = statusBarMessages;
+  if (!machines) {
+    if (!failed) return null;
+    return (
+      <BarItem item="machines" label={t('machines.unavailable')} tip={t('machines.unavailable')} to="/settings?tab=devices" align="end">
+        <span className="text-muted">{t('machines.unavailableShort')}</span>
+      </BarItem>
+    );
+  }
   const { online, busiest, lines } = machinesSummary(machines);
   if (online === 0) return null;
   const summary = [t('machines.summary', { count: online }), ...lines.map((l) => l.text)];
+  const first = lines[0];
   return (
     <BarItem item="machines" label={t('machines.label', { lines: summary.join('. ') })} tip={t('machines.tip', { lines: summary.join('\n') })} to="/settings?tab=devices" align="end">
       <span className="tabular-nums">{t('machines.short', { count: online })}</span>
-      {busiest && (
+      {busiest ? (
         <span className="inline-flex min-w-0 items-center gap-1 @max-3xl:hidden">
           <span className="max-w-32 truncate">{busiest.name}</span>
           <span className={cn('tabular-nums', LOAD_INK[loadTone(busiest.cpu ?? 0)])}>cpu {busiest.cpu}%</span>
           <span className={cn('tabular-nums', LOAD_INK[loadTone(busiest.ram ?? 0)])}>ram {busiest.ram}%</span>
         </span>
+      ) : (
+        first && <span className="max-w-72 min-w-0 truncate text-muted @max-3xl:hidden">{first.text}</span>
       )}
     </BarItem>
   );
@@ -433,7 +444,7 @@ export function StatusBar() {
   ].filter(Boolean);
   const right = [
     show('host') && <HostItem key="host" metrics={host.data} failed={host.isError} />,
-    show('machines') && machines.data && <MachinesItem key="machines" machines={machines.data} />,
+    show('machines') && <MachinesItem key="machines" machines={machines.data} failed={machines.isError} />,
     show('connection') && (
       <ConnectionItem
         key="connection"
