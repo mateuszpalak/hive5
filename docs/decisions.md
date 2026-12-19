@@ -3964,3 +3964,14 @@ follows in code and product), **links**.
 - **Consequences:** `agentTiles` in `apps/web/src/modules/chat/PinnedAgents.tsx`. Supersedes D71 in
   part (pinned agents replacing the recent ones).
 - **Links:** D71, PLQ-719.
+
+## D139 (2026-12-19) Automations follow the top bar project
+
+- **Context:** the owner, 2026-12-19 (PLQ-799): Automations should take the project from the top bar
+  too; D132 left their own "current / all / no project" filter in place.
+- **Decision:** the Automations page has no project select of its own. With a project in the top bar
+  it lists that project's automations and those without a project (as Workflows does, D132); with
+  "All projects" it lists every automation.
+- **Consequences:** extends D132 to Automations and supersedes the rest of D66 e2 for this page:
+  automations without a project are no longer offered as a separate "No project" view.
+- **Links:** D36, D66, D76, D132; PLQ-799.

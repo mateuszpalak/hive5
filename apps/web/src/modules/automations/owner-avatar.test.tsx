@@ -7,7 +7,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
 }));
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({}), useProjectScope: () => ({}), ProjectScopeSelect: () => null, formatDateParts: () => '' }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({}), useProjectScope: () => ({}), formatDateParts: () => '' }));
 vi.mock('./api', () => ({ useSaveAutomation: () => ({ mutate: vi.fn(), isPending: false }), useAutomations: () => ({}), useOptions: () => ({}) }));
 
 const { AutomationRow } = await import('./AutomationList');

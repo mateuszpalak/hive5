@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { CircleAlert, ListChecks, Plus, Power, Settings2, Zap } from 'lucide-react';
-import { ProjectScopeSelect, useMediaQuery, useProjectScope, useSession } from '@/shell';
+import { useMediaQuery, useProjectScope, useSession } from '@/shell';
 import { Button, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner, usePresence } from '@/ui';
 import { useAutomations, useOptions } from './api';
 import { AutomationListHeader, AutomationRow } from './AutomationList';
@@ -105,7 +105,7 @@ export function AutomationsPage() {
             { id: 'failing', label: tr('failing', { value: failing ? ` (${failing})` : '' }), icon: <CircleAlert />, to: '/automations', search: { filter: 'failing' } },
           ]}
         />
-        {all.length > 0 && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }} filters={<ProjectScopeSelect state={scope} />} />}
+        {all.length > 0 && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }} />}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="@container mx-auto w-full max-w-6xl px-4 pt-1 pb-6 sm:px-6">
