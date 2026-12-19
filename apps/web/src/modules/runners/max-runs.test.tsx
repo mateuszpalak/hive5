@@ -100,7 +100,7 @@ describe('D103: agents at once on a remote device', () => {
   it.each([
     ['an admin looking at another person device', device(), false, 'Only the device owner changes this.'],
     ['an offline device', device({ online: false, maxRunsSettable: null }), true, 'The device is offline. Start it to change this.'],
-    ['an older runner', device({ maxRunsSettable: false }), true, 'Update the runner on this device to change this from here.'],
+    ['an older runner', device({ maxRunsSettable: false }), true, 'set maxConcurrentRuns in runner.json on the device and restart the runner.'],
   ])('shows the reported value read-only for %s', (_case, d, mine, hint) => {
     wrap(<DeviceMaxRuns device={d} mine={mine} />);
     expect(select().value).toBe('3');
