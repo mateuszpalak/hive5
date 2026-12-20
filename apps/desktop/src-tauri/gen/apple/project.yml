@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: app.hive5.ios
   deploymentTarget:
     iOS: 15.0
+    watchOS: "10.0"
 fileGroups: [../../src]
 configs:
   debug: debug
@@ -71,6 +72,12 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - target: hive5_watchOS
+        embed: true
+        codeSign: true
+        copy:
+          destination: productsDirectory
+          subpath: $(CONTENTS_FOLDER_PATH)/Watch
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -88,3 +95,61 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  hive5_watchOS:
+    type: application
+    platform: watchOS
+    scheme: {}
+    sources:
+      - path: hive5_watchOS
+      - path: hive5_watchShared
+    info:
+      path: hive5_watchOS/Info.plist
+      properties:
+        CFBundleDisplayName: Hive5
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: app.hive5.ios
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "0.1.0"
+    entitlements:
+      path: hive5_watchOS/hive5_watchOS.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.hive5.ios]
+    settings:
+      base:
+        PRODUCT_NAME: Hive5Watch
+        PRODUCT_BUNDLE_IDENTIFIER: app.hive5.ios.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "4"
+        SUPPORTED_PLATFORMS: watchos watchsimulator
+        SDKROOT: watchos
+        SWIFT_EMIT_LOC_STRINGS: true
+    dependencies:
+      - target: hive5_watchComplication
+  hive5_watchComplication:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: hive5_watchComplication
+      - path: hive5_watchShared
+    info:
+      path: hive5_watchComplication/Info.plist
+      properties:
+        CFBundleDisplayName: Hive5
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "0.1.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: hive5_watchComplication/hive5_watchComplication.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.hive5.ios]
+    settings:
+      base:
+        PRODUCT_NAME: Hive5Complication
+        PRODUCT_BUNDLE_IDENTIFIER: app.hive5.ios.watchkitapp.complication
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "4"
+        SUPPORTED_PLATFORMS: watchos watchsimulator
+        SDKROOT: watchos
+        SKIP_INSTALL: true

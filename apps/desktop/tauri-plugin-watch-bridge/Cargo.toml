@@ -1,0 +1,20 @@
+[package]
+name = "tauri-plugin-watch-bridge"
+version = "0.1.0"
+description = "Hive5: sends a summary snapshot from the iPhone app to the watchOS companion"
+authors = ["Hive5"]
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+links = "tauri-plugin-watch-bridge"
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[lints.rust]
+unsafe_code = "forbid"

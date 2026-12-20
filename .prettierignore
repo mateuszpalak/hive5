@@ -22,3 +22,5 @@ catalog/
 
 # Rust has rustfmt
 crates/
+apps/desktop/tauri-plugin-watch-bridge/permissions/schemas/
+apps/desktop/tauri-plugin-watch-bridge/.tauri/
