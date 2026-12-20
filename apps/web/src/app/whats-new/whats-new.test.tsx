@@ -41,9 +41,9 @@ describe("What's new (D77)", () => {
 
   it('shows the dialog once after an update and marks the version seen on "Got it"', async () => {
     render(<WhatsNewHost version="0.1.0" />);
-    const dialog = await screen.findByRole('dialog', { name: 'Spokojniejszy Hive5' });
+    const dialog = await screen.findByRole('dialog', { name: 'Witaj w Hive5' });
     expect(dialog.textContent).toContain('Wersja 0.1.0, 10 grudnia 2026');
-    for (const title of ['Spokojniejszy wygląd wszędzie', 'Dymki w czacie i nowe pole wiadomości', 'Przypnij swoje agenty', 'Każdy instaluje z Marketplace', 'Przycisk Członkowie w czacie'])
+    for (const title of ['Czat z ludźmi i agentami', 'Jeden agent dla całego zespołu', 'Zadania i workflow z akceptacją', 'Marketplace', 'Na komputerze i telefonie'])
       expect(screen.getByText(title)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Wszystkie aktualizacje' }).getAttribute('href')).toBe('/whats-new');
     expect(h.updateSettings).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe("What's new (D77)", () => {
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(more.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText(/Strona agenta podąża za projektem/)).toBeTruthy();
+    expect(screen.getByText(/Wiedza daje agentom Twoje dokumenty/)).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(h.updateSettings).toHaveBeenCalledWith({ lastSeenRelease: '0.1.0' });
   });
@@ -83,7 +83,7 @@ describe("What's new (D77)", () => {
 
   it('folds older skipped releases below the newest one', async () => {
     render(<WhatsNewHost version="0.1.0" releases={[older, ...(await import('./releases')).RELEASES]} />);
-    await screen.findByRole('dialog', { name: 'Spokojniejszy Hive5' });
+    await screen.findByRole('dialog', { name: 'Witaj w Hive5' });
     const earlier = screen.getByRole('button', { name: 'Wcześniejsza aktualizacja' });
     fireEvent.click(earlier);
     expect(screen.getByText('Wersja 0.0.5, 20 listopada 2026')).toBeTruthy();
@@ -99,7 +99,7 @@ describe("What's new (D77)", () => {
   it('speaks English with the English catalog', async () => {
     setLocalePreference('en');
     render(<WhatsNewHost version="0.1.0" />);
-    expect(await screen.findByRole('dialog', { name: 'A calmer Hive5' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Welcome to Hive5' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy();
     expect(screen.getByText('Version 0.1.0, December 10, 2026')).toBeTruthy();
   });
@@ -111,9 +111,9 @@ describe("What's new (D77)", () => {
     expect(screen.queryByText('Twoja wersja')).toBeNull();
     cleanup();
     render(<WhatsNewPage version="0.1.0" />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Spokojniejszy Hive5' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Witaj w Hive5' })).toBeTruthy();
     expect(screen.getByText('Twoja wersja')).toBeTruthy();
-    expect(screen.getByText(/Strona agenta podąża za projektem/)).toBeTruthy();
+    expect(screen.getByText(/Wiedza daje agentom Twoje dokumenty/)).toBeTruthy();
   });
 
   it('puts the chevron of every linked feature card in the same corner, and the release title is semibold (PLQ-725)', () => {

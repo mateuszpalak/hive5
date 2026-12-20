@@ -1,4 +1,4 @@
-import { LayoutPanelTop, MessageCircle, Pin, Store, Users, type LucideIcon } from 'lucide-react';
+import { Bot, MessageCircle, Monitor, Store, Workflow, type LucideIcon } from 'lucide-react';
 import type { ReleaseMessageKey } from './releases.messages';
 
 export interface ReleaseHighlight {
@@ -26,12 +26,12 @@ export const RELEASES: readonly Release[] = [
     title: '0.1.0.title',
     summary: '0.1.0.summary',
     highlights: [
-      { id: 'design', icon: LayoutPanelTop, title: '0.1.0.h.design.title', body: '0.1.0.h.design.body' },
       { id: 'chat', icon: MessageCircle, title: '0.1.0.h.chat.title', body: '0.1.0.h.chat.body', link: '/chat' },
-      { id: 'pins', icon: Pin, title: '0.1.0.h.pins.title', body: '0.1.0.h.pins.body', link: '/chat' },
+      { id: 'agents', icon: Bot, title: '0.1.0.h.agents.title', body: '0.1.0.h.agents.body', link: '/agents' },
+      { id: 'workflows', icon: Workflow, title: '0.1.0.h.workflows.title', body: '0.1.0.h.workflows.body', link: '/workflows' },
       { id: 'marketplace', icon: Store, title: '0.1.0.h.marketplace.title', body: '0.1.0.h.marketplace.body', link: '/marketplace' },
-      { id: 'members', icon: Users, title: '0.1.0.h.members.title', body: '0.1.0.h.members.body' },
+      { id: 'desktop', icon: Monitor, title: '0.1.0.h.desktop.title', body: '0.1.0.h.desktop.body' },
     ],
-    details: ['0.1.0.d.1', '0.1.0.d.2', '0.1.0.d.3', '0.1.0.d.4', '0.1.0.d.5', '0.1.0.d.6', '0.1.0.d.7', '0.1.0.d.8', '0.1.0.d.9'],
+    details: ['0.1.0.d.1', '0.1.0.d.2', '0.1.0.d.3', '0.1.0.d.4', '0.1.0.d.5', '0.1.0.d.6'],
   },
 ];
