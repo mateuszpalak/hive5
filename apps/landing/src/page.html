@@ -191,6 +191,7 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .lang a { display: inline-flex; align-items: center; height: calc(var(--control-md) - 6px); padding: 0 .55rem; border-radius: 999px; font: 500 .75rem/1 var(--font-sans); color: var(--muted); text-decoration: none; cursor: pointer; }
 .lang a:hover { color: var(--fg); background: var(--hover); }
 .lang a[aria-current="page"] { background: var(--selected); color: var(--fg); }
+@media (pointer: coarse) { .lang a { height: var(--control-md); padding: 0 .75rem; } }
 .gh-link { display: inline-flex; align-items: center; gap: .375rem; height: var(--control-md); padding: 0 .7rem; border: 1px solid var(--border); border-radius: 999px; color: var(--fg); text-decoration: none; font: 500 .8125rem/1 var(--font-sans); transition: background-color var(--motion-normal) var(--ease-sharp); }
 .gh-link:hover { background: var(--hover); }
 .gh-link svg { width: 15px; height: 15px; fill: currentColor; }
@@ -208,9 +209,6 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .hero h1 em { font-style: normal; color: var(--ring); position: relative; white-space: nowrap; }
 .hero h1 em svg { position: absolute; left: -2%; bottom: -.1em; width: 104%; height: .3em; color: var(--accent); }
 .hero .lead { color: var(--ink); font-size: clamp(1rem, 1.6vw, 1.125rem); text-shadow: 0 1px 12px rgb(0 0 0 / .7); max-width: 40rem; }
-/* "read it as high five": a pill, like the app's header pill */
-.pun { display: inline-flex; align-items: center; gap: .5rem; height: 2rem; padding: 0 .75rem 0 .3rem; border-radius: 999px; border: 1px solid var(--border-strong); background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 .8125rem/1 var(--font-sans); color: var(--fg); }
-.pun .hand { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--selected); font-size: .85rem; }
 
 /* downloads: the version for this computer first, the others under "Other versions" (all open without JavaScript) */
 .get { display: grid; gap: .75rem; justify-items: start; }
@@ -250,17 +248,31 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .dl-copy { flex: none; min-height: var(--control-lg); min-width: 4.5rem; padding: 0 .875rem; border-radius: var(--r-sm); border: 0; font: 500 .8125rem/1 var(--font-sans); cursor: pointer; }
 .dl-copy:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (max-width: 479px) { .dl-cmd { flex-direction: column; } .dl-cmd code { font-size: .75rem; } }
-.form-note { font-size: .8125rem; color: var(--muted); }
-.trust { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .8125rem; color: var(--muted); }
-.trust span { display: inline-flex; align-items: center; gap: .4rem; }
-.trust span::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--accent); flex: none; }
-/* the hero's panel: the app's floating surface, so the text never depends on the art behind it */
-.hero .get { justify-items: stretch; width: min(100%, 34rem); padding: .75rem; border-radius: var(--r-xl); border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-pop); }
-.hero .form-note { text-align: center; }
-.hero .dl-ver { justify-content: center; }
-.hero .trust { justify-content: center; }
-.hero .trust span { height: 1.75rem; padding: 0 .7rem; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: var(--fg); }
-@media (max-width: 640px) { .hero { min-height: 880px; } .hero .form-note { display: none; } }
+/* the hero's call to action: one big honey download and an outlined self-host next to it, no form-like panel */
+.hero .get { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .625rem; width: min(100%, 36rem); }
+.hero .dl { display: contents; }
+.hero .dl > * { flex: 0 0 100%; order: 4; }
+.hero .dl > .dl-ver { order: 3; margin-top: -.125rem; text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
+.hero .dl > .dl-pick { flex: 0 1 auto; order: 1; }
+.hero .btn-selfhost { order: 2; }
+.hero .dl-pick .dl-btn { height: 3rem; min-height: 0; padding-inline: 1.25rem; box-shadow: var(--shadow-honey-felt), var(--shadow-float); }
+.hero .dl-pick .dl-btn b { font-size: .9375rem; }
+.hero .dl-more > summary { margin: .25rem auto 0; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
+.hero .dl-more[open] .dl-list { padding: .5rem; border-radius: var(--r-xl); border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-pop); }
+.hero .dl-note { text-align: center; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); font-size: .8125rem; }
+.btn-selfhost { flex: 0 0 auto; height: 3rem; padding: 0 1.1rem; border-radius: var(--r-md); font-size: .875rem; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.btn-selfhost svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hero .dl-ver { justify-content: center; color: var(--ink); }
+@media (max-width: 640px) { .hero { min-height: 820px; } .hero .dl > .dl-pick, .btn-selfhost { flex: 1 1 100%; } .hero .dl-pick .dl-btn { width: 100%; } .price-head .acts, .price-head .acts .btn { width: 100%; } .price-head .acts .btn { flex: 1 1 0; } .faq-side .btn-outline, .closing .btn-gh { width: 100%; } }
+
+/* proof strip: plain facts about the product, never invented numbers or quotes */
+.proof { padding-block: 1.75rem; border-top: 1px solid var(--border-faint); }
+.proof ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.proof li { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: .1rem .75rem; align-items: start; }
+.proof li > span { grid-row: span 2; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--raised); color: var(--ink); }
+.proof li > span svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.proof strong { font: 600 .9375rem/1.3 var(--font-sans); color: var(--ink); }
+.proof small { font-size: .8125rem; line-height: 1.45; color: var(--muted); }
 @media (max-width: 380px) { .dl-list { grid-template-columns: 1fr; } }
 
 /* the app window: the v2 shell (rail, section panel, top bar, content, status bar), a floating layer so it keeps a shadow */
@@ -282,6 +294,7 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .panel-top span { flex: 1; }
 .panel-top i { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--r-sm); color: var(--muted); font-style: normal; }
 .panel-top i svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.pview { display: flex; flex-direction: column; min-width: 0; }
 .panel-body { display: grid; gap: 1rem; align-content: start; padding: .75rem .5rem; }
 .panel .sh { padding: 0 .5rem .25rem; font: 500 .6875rem/.875rem var(--font-sans); color: var(--subtle); }
 .panel .it { display: flex; align-items: center; gap: .5rem; height: 1.75rem; padding: 0 .5rem; border-radius: var(--r-sm); color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -348,6 +361,41 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite ease-in-out; }
 .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+/* three views of the app window (chat, tasks, workflow), switched by the pill tabs above it (D69); without JavaScript only chat shows */
+.views { display: flex; justify-content: center; margin-bottom: 1rem; }
+.views [role="tablist"] { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.views button { height: var(--control-lg); padding: 0 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 500 .8125rem/1 var(--font-sans); cursor: pointer; transition: background-color var(--motion-normal) var(--ease-sharp), color var(--motion-normal) var(--ease-sharp); }
+.views button:hover { color: var(--ink); }
+.views button[aria-selected="true"] { background: var(--selected); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.views[hidden] { display: none; }
+.view[hidden] { display: none !important; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(11rem, 1fr)); gap: .75rem; padding: 1rem 1.1rem; flex: 1; overflow-x: auto; align-content: start; }
+.col { display: grid; gap: .5rem; align-content: start; min-width: 0; }
+.col > p { display: flex; align-items: center; gap: .4rem; padding: 0 .2rem; font: 500 .75rem/1 var(--font-sans); color: var(--muted); }
+.col > p b { font: 500 .6875rem/1 var(--font-mono); color: var(--subtle); }
+.card { display: grid; gap: .45rem; padding: .65rem .7rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); }
+.card > span { font-size: .8125rem; line-height: 1.3; color: var(--ink); }
+.card > div { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.card .id { font: 500 .6875rem/1 var(--font-mono); color: var(--subtle); margin-right: auto; }
+.card .bee-av { width: 18px; height: 18px; }
+.tag.done::before { background: var(--done); }
+.tag.rev::before { background: var(--review); }
+.tag.idle::before { background: var(--idle); }
+.flowview { display: grid; gap: 1.25rem; padding: 1.25rem 1.25rem 1rem; align-content: start; flex: 1; }
+.steps { display: flex; align-items: center; }
+@media (max-width: 960px) { .steps { flex-direction: column; align-items: stretch; } .link { flex-basis: .75rem !important; width: 1px; height: .75rem; align-self: center; } }
+.step { flex: 1 1 0; display: grid; gap: .35rem; min-width: 0; padding: .65rem .75rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); }
+.step.now { border-color: var(--line-strong); box-shadow: 0 0 0 3px var(--selected); }
+.step .tag { justify-self: start; }
+.step strong { font-size: .8125rem; font-weight: 600; }
+.step .who { display: flex; align-items: center; gap: .35rem; font-size: .6875rem; color: var(--muted); }
+.step .bee-av { width: 16px; height: 16px; }
+.link { flex: 0 0 .75rem; height: 1px; background: var(--line-strong); }
+.log { display: grid; border-radius: var(--r-md); border: 1px solid var(--line); overflow: hidden; }
+.log div { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .75rem; padding: .5rem .75rem; border-top: 1px solid var(--line); font-size: .8125rem; color: var(--muted); }
+.log div:first-child { border-top: 0; }
+.log time { font: 400 .6875rem/1.4rem var(--font-mono); color: var(--subtle); font-variant-numeric: tabular-nums; }
+.log b { color: var(--ink); font-weight: 600; }
 
 /* integrations */
 .logos { padding-block: 2rem; border-block: 1px solid var(--border-faint); }
@@ -360,13 +408,20 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .logo-more span:first-child { border: 1px dashed var(--border-strong); font: 600 1rem/1 var(--font-sans); color: var(--link); }
 .logo-more span + span { width: auto; height: auto; display: inline; border: 0; }
 
-/* lifecycle: numbered quiet cards */
-.loop { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); counter-reset: step; }
-.loop li { counter-increment: step; position: relative; padding: .9rem .9rem 1rem; border-radius: var(--r-xl); border: 1px solid var(--border-faint); background: var(--fill); display: grid; gap: .3rem; align-content: start; }
-.loop li::before { content: counter(step, decimal-leading-zero); font: 500 .75rem/1 var(--font-mono); color: var(--link); font-variant-numeric: tabular-nums; }
-.loop li strong { font: 600 .9375rem/1.25 var(--font-sans); }
-.loop li span { font-size: .8125rem; color: var(--muted); line-height: 1.45; }
-.loop li.alert::before { color: var(--danger); }
+/* lifecycle: a timeline, numbered dots on one line; vertical on narrow screens */
+.loop { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.5rem 1rem; grid-template-columns: repeat(7, minmax(0, 1fr)); counter-reset: step; }
+.loop li { counter-increment: step; position: relative; display: grid; gap: .4rem; align-content: start; padding-top: 2.75rem; }
+.loop li::before { content: counter(step); position: absolute; top: 0; left: 0; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--raised); font: 500 .8125rem/1 var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.loop li::after { content: ""; position: absolute; top: 1rem; left: 2rem; right: -1rem; height: 1px; background: var(--line-strong); }
+.loop li:last-child::after { display: none; }
+.loop li strong { font: 600 1rem/1.25 var(--font-sans); color: var(--ink); }
+.loop li span { font-size: .875rem; color: var(--muted); line-height: 1.5; text-wrap: pretty; }
+.loop li.alert::before { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+@media (max-width: 899px) {
+  .loop { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .loop li { padding: 0 0 0 3rem; min-height: 2rem; }
+  .loop li::after { top: 2rem; bottom: -1.25rem; left: 1rem; right: auto; width: 1px; height: auto; }
+}
 .loop-back { margin-top: 1rem; display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .875rem; }
 .loop-back svg { flex: 0 0 auto; width: 18px; height: 18px; stroke: var(--danger); fill: none; stroke-width: 2; }
 
@@ -382,10 +437,10 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 
 /* swarm: the picture is the point, so a card grid (D69), flat, faint stroke, radius 12 */
 .swarm { position: relative; }
-.bees { list-style: none; margin: 0 auto; padding: 0; max-width: 56rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
-.bees li { flex: 0 0 calc((100% - 2.25rem) / 4); min-width: 0; }
-@media (max-width: 639px) { .bees li { flex-basis: calc((100% - .75rem) / 2); } }
-.bees li { position: relative; display: grid; align-content: start; justify-items: center; text-align: center; gap: .3rem; padding: 1.1rem .8rem 1rem; border-radius: var(--r-xl); background: var(--fill); border: 1px solid var(--border-faint); transition: border-color var(--motion-normal) var(--ease-sharp), background-color var(--motion-normal) var(--ease-sharp); }
+.bees { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+@media (max-width: 1099px) { .bees { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .bees { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bees li { min-width: 0; position: relative; display: grid; align-content: start; justify-items: center; text-align: center; gap: .3rem; padding: 1.1rem .8rem 1rem; border-radius: var(--r-xl); background: var(--fill); border: 1px solid var(--border-faint); transition: border-color var(--motion-normal) var(--ease-sharp), background-color var(--motion-normal) var(--ease-sharp); }
 .bees li:hover { border-color: var(--border-strong); background-color: var(--hover); }
 .bees img { width: 88px; height: 88px; object-fit: contain; filter: drop-shadow(0 8px 12px rgb(0 0 0 / .35)); animation: float 4.2s var(--ease-heavy) infinite; }
 .bees li:nth-child(2n) img { animation-delay: -1.4s; } .bees li:nth-child(3n) img { animation-delay: -2.6s; }
@@ -430,11 +485,33 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .run p { color: var(--muted); }
 .run code { font: 400 .8125rem/1.5 var(--font-mono); letter-spacing: 0; background: var(--bg); border: 1px solid var(--border-faint); padding: .5rem .7rem; border-radius: var(--r-lg); display: block; overflow-x: auto; white-space: nowrap; color: var(--fg); }
 .run .k { color: var(--link); }
+/* the topology: app, team server, your device, drawn with the same quiet surfaces */
+.topo { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1.15fr) 4.5rem minmax(0, 1fr); align-items: center; margin-bottom: 1rem; padding: 1.5rem; border-radius: var(--r-xl); border: 1px solid var(--border-faint); background: var(--fill); }
+.node { display: grid; gap: .3rem; justify-items: center; text-align: center; padding: 1rem .9rem; border-radius: var(--r-lg); border: 1px solid var(--line-strong); background: var(--panel); min-width: 0; }
+.node > span { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-bottom: .2rem; border-radius: var(--r-md); background: var(--raised); color: var(--ink); }
+.node > span svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.node.hub > span { background: var(--honey-tint); color: var(--honey); }
+.node strong { font: 600 .9375rem/1.25 var(--font-sans); }
+.node small { font-size: .8125rem; line-height: 1.4; color: var(--muted); }
+.node code { margin-top: .3rem; font: 400 .6875rem/1.3 var(--font-mono); color: var(--subtle); }
+.wire { position: relative; display: grid; justify-items: center; gap: .35rem; font: 400 .6875rem/1.2 var(--font-mono); color: var(--subtle); text-align: center; }
+.wire::before { content: ""; width: 100%; height: 1px; background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 10px); }
+@media (max-width: 759px) {
+  .topo { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: 1rem; }
+  .wire { padding-block: .4rem; }
+  .wire::before { width: 1px; height: 1.25rem; background: repeating-linear-gradient(180deg, var(--line-strong) 0 6px, transparent 6px 10px); }
+}
 .core { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; color: var(--muted); font-size: .875rem; }
 .core strong { color: var(--fg); font-weight: 600; }
 
 /* faq: one grouped list (D69), hairlines between the rows */
-.faq { max-width: 50rem; border-radius: var(--r-xl); border: 1px solid var(--border-faint); background: var(--fill); overflow: hidden; }
+.faq-grid { display: grid; gap: 2rem 3rem; align-items: start; }
+@media (min-width: 900px) { .faq-grid { grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); } .faq-side { position: sticky; top: 5rem; } }
+.faq-side { display: grid; gap: 1rem; justify-items: start; }
+.faq-side .section-head { margin-bottom: 0; }
+.faq-side .btn-outline { height: var(--control-xl); padding: 0 1rem; border-radius: var(--r-md); font-size: .875rem; }
+.faq-side .btn-outline svg { fill: currentColor; }
+.faq { border-radius: var(--r-xl); border: 1px solid var(--border-faint); background: var(--fill); overflow: hidden; }
 .faq details { padding: 0 1.1rem; border-top: 1px solid var(--border-faint); }
 .faq details:first-child { border-top: 0; }
 .faq summary { cursor: pointer; list-style: none; padding: .95rem 0; font: 600 .9375rem/1.4 var(--font-sans); display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
@@ -456,11 +533,34 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 @media (max-width: 720px) { .bee { display: none; } }
 @keyframes hover { 0%, 100% { transform: translate(0, 0) rotate(-4deg); } 50% { transform: translate(-10px, -12px) rotate(3deg); } }
 
-footer { padding-block: 2.25rem 3rem; border-top: 1px solid var(--border-faint); color: var(--muted); font-size: .8125rem; }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
-.foot-links { display: flex; gap: 1.2rem; }
-.foot-links a { color: var(--fg); text-decoration: none; }
-.foot-links a:hover { color: var(--link-hover); }
+/* pricing: one neutral card, the honey only on its button */
+.price { display: grid; gap: 2rem; padding: clamp(1.5rem, 4vw, 2.5rem); border-radius: var(--r-xl); border: 1px solid var(--line-strong); background: var(--panel); }
+@media (min-width: 860px) { .price { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; } }
+.price-head { display: grid; gap: .75rem; justify-items: start; }
+.price-head h3 { font: 600 1.0625rem/1.3 var(--font-sans); color: var(--muted); }
+.price-num { display: flex; align-items: baseline; gap: .5rem; }
+.price-num b { font: 700 clamp(2.75rem, 6vw, 3.75rem)/1 var(--font-sans); letter-spacing: -.04em; color: var(--ink); }
+.price-num span { color: var(--muted); }
+.price-head .acts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.price-head .btn { height: var(--control-xl); padding: 0 1rem; border-radius: var(--r-md); font-size: .875rem; }
+.price-head .btn svg { fill: currentColor; }
+.price ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+.price li { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: .6rem; color: var(--muted); }
+.price li b { color: var(--ink); font-weight: 600; }
+.price li svg { width: 16px; height: 16px; margin-top: .2rem; fill: none; stroke: var(--done); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+footer { padding-block: 3rem 2.5rem; border-top: 1px solid var(--border-faint); color: var(--muted); font-size: .8125rem; }
+.foot-top { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+@media (max-width: 759px) { .foot-top { grid-template-columns: repeat(2, minmax(0, 1fr)); } .foot-brand { grid-column: 1 / -1; } }
+.foot-brand { display: grid; gap: .75rem; align-content: start; justify-items: start; max-width: 20rem; }
+.foot-brand p { line-height: 1.5; }
+.foot-col { display: grid; gap: .55rem; align-content: start; }
+.foot-col h3 { font: 600 .8125rem/1.2 var(--font-sans); color: var(--ink); margin-bottom: .2rem; }
+.foot-col a { color: var(--muted); text-decoration: none; width: fit-content; }
+.foot-col a:hover { color: var(--ink); }
+.foot-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 2rem; margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border-faint); }
+.foot-bottom a { color: var(--fg); text-decoration: none; }
+.foot-bottom a:hover { color: var(--link-hover); }
 </style>
 
 <header class="top">
@@ -474,6 +574,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <a href="#features" data-i18n="nav.features">Features</a>
       <a href="#swarm" data-i18n="nav.swarm">Agents</a>
       <a href="#five" data-i18n="nav.five">Team limits</a>
+      <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
       <a href="#faq" data-i18n="nav.faq">FAQ</a>
     </nav>
     <div class="top-actions">
@@ -489,17 +590,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 {{hero:media}}
     <div class="wrap hero-inner">
       <div class="hero-copy">
-        <p class="pun"><span class="hand" aria-hidden="true">🖐️</span><span data-i18n="hero.pun">Hive5, read it as “high five”</span></p>
         <h1 data-i18n="hero.title">People and AI agents in&nbsp;one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
         <p class="lead" data-i18n="hero.lead">Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one app for macOS, Windows and Linux.</p>
         <div class="get">
           {{downloads}}
-          <p class="form-note" data-i18n="get.note">macOS, Windows and Linux. Free and open source.</p>
-        </div>
-        <div class="trust">
-          <span data-i18n="trust.1">Your server or your laptop</span>
-          <span data-i18n="trust.2">Your own AI subscription</span>
-          <span data-i18n="trust.3">Sign in with Google</span>
+          <a class="btn btn-outline btn-selfhost" href="#runs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-i18n="hero.selfhost">Self-host with Docker</span></a>
         </div>
       </div>
 
@@ -508,6 +603,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 
   <div class="showcase">
     <div class="wrap">
+      <div class="views" data-views hidden>
+        <div role="tablist" aria-label="App preview" data-i18n-aria="aria.views">
+          <button type="button" role="tab" aria-selected="true" data-show="chat" data-i18n="v.chat">Chat</button>
+          <button type="button" role="tab" aria-selected="false" data-show="tasks" data-i18n="v.tasks">Tasks</button>
+          <button type="button" role="tab" aria-selected="false" data-show="flow" data-i18n="v.flow">Workflow</button>
+        </div>
+      </div>
       <div class="window" aria-label="Hive5 app preview" data-i18n-aria="aria.window" role="img">
         <div class="app" aria-hidden="true">
           <nav class="rail">
@@ -515,14 +617,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
             <span class="ri"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span>
             <span class="ri on"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><b></b></span>
             <span class="ri"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r=".5"/><path d="M9 13v1M15 13v1"/><path d="M2 14h2M20 14h2"/></svg></span>
-            <span class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/></svg></span>
-            <span class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/></svg></span>
+            <span class="ri" data-rail="tasks"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/></svg></span>
+            <span class="ri" data-rail="flow"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/></svg></span>
             <span class="ri"><svg viewBox="0 0 24 24"><path d="M4 19.5V4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5 1.5 1.5 0 0 0 5.5 21H20"/></svg></span>
             <span class="grow"></span>
             <span class="ri"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span>
             <img class="me" src="/img/mati.jpg" alt="">
           </nav>
           <aside class="panel">
+            <div class="pview view" data-view="chat">
             <div class="panel-top"><span data-i18n="m.chat">Chat</span><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
             <div class="panel-body">
               <div>
@@ -542,12 +645,51 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
                 <div class="it"><span class="ini" data-i18n="p.olainitial">O</span><span data-i18n="p.ola">Olivia</span></div>
               </div>
             </div>
+            </div>
+            <div class="pview view" data-view="tasks" hidden>
+            <div class="panel-top"><span data-i18n="v.tasks">Tasks</span><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
+            <div class="panel-body">
+              <div>
+                <p class="sh" data-i18n="p.views">Views</p>
+                <div class="it on"><span class="hash">▦</span><span data-i18n="p.board">Board</span><span class="n">7</span></div>
+                <div class="it"><span class="hash">≡</span><span data-i18n="p.mine">Assigned to me</span><span class="n">2</span></div>
+                <div class="it"><span class="hash">≡</span><span data-i18n="p.agentwork">Agent work</span><span class="n">3</span></div>
+              </div>
+              <div>
+                <p class="sh" data-i18n="p.projects">Projects</p>
+                <div class="it on"><span class="hash">#</span><span data-i18n="k.project">Web shop</span></div>
+                <div class="it"><span class="hash">#</span><span data-i18n="p.mobile">Mobile app</span></div>
+                <div class="it"><span class="hash">#</span><span data-i18n="p.infra">Infrastructure</span></div>
+              </div>
+              <div>
+                <p class="sh" data-i18n="p.sync">Sync</p>
+                <div class="it"><span class="hash">↻</span>Linear<span class="w" data-i18n="p.synced">synced</span></div>
+              </div>
+            </div>
+            </div>
+            <div class="pview view" data-view="flow" hidden>
+            <div class="panel-top"><span data-i18n="p.workflows">Workflows</span><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
+            <div class="panel-body">
+              <div>
+                <p class="sh" data-i18n="p.wf">Workflows</p>
+                <div class="it on"><span class="hash">⤳</span><span data-i18n="p.wf1">Feature delivery</span><span class="w wait">1</span></div>
+                <div class="it"><span class="hash">⤳</span><span data-i18n="p.wf2">Bug fix</span></div>
+                <div class="it"><span class="hash">⤳</span><span data-i18n="p.wf3">Release</span></div>
+              </div>
+              <div>
+                <p class="sh" data-i18n="p.runs">Runs</p>
+                <div class="it on"><span class="hash">●</span><span data-i18n="p.run42">Run 42</span><span class="w wait" data-i18n="p.gate">gate</span></div>
+                <div class="it"><span class="hash">●</span><span data-i18n="p.run41">Run 41</span><span class="w" data-i18n="w.done">done</span></div>
+                <div class="it"><span class="hash">●</span><span data-i18n="p.run40">Run 40</span><span class="w" data-i18n="w.done">done</span></div>
+              </div>
+            </div>
+            </div>
             <div class="meters">
               <div class="meter"><span><span data-i18n="m.lim5h">5-hour window</span><b data-i18n="m.used5h">38% used</b></span><i><b style="width:38%"></b></i></div>
               <div class="meter"><span><span data-i18n="m.lim7d">Weekly</span><b data-i18n="m.used7d">21% used</b></span><i><b style="width:21%"></b></i></div>
             </div>
           </aside>
-          <div class="main">
+          <div class="main view" data-view="chat">
             <div class="topbar">
               <div class="crumb"><span data-i18n="m.chat">Chat</span><span data-i18n="m.ch1"># web-shop</span></div>
               <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span data-i18n="m.search">Search</span><kbd>⌘K</kbd></div>
@@ -586,9 +728,66 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
             </div>
             <div class="composer"><span data-i18n="m.compose">Message # web-shop, @ to call an agent</span><i><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></div>
           </div>
+          <div class="main view" data-view="tasks" hidden>
+            <div class="topbar"><div class="crumb"><span data-i18n="v.tasks">Tasks</span><span data-i18n="k.project">Web shop</span></div></div>
+            <div class="board">
+              <div class="col">
+                <p><span data-i18n="k.todo">To do</span><b>2</b></p>
+                <div class="card"><span data-i18n="k.t1">Apple Pay in checkout</span><div><span class="id">HIV-219</span><span class="tag">Linear</span></div></div>
+                <div class="card"><span data-i18n="k.t2">Order history page loads slowly</span><div><span class="id">HIV-221</span><span class="tag st idle" data-i18n="k.bug">bug</span></div></div>
+              </div>
+              <div class="col">
+                <p><span data-i18n="k.doing">In progress</span><b>2</b></p>
+                <div class="card"><span data-i18n="k.t3">Idempotency key in payments</span><div><span class="id">HIV-214</span><span class="bee-av"><img src="/img/mascots/implementer.webp" alt=""></span><span class="tag st" data-i18n="m.working">Working</span></div></div>
+                <div class="card"><span data-i18n="k.t4">TypeError in cart total</span><div><span class="id">HIV-222</span><span class="bee-av"><img src="/img/mascots/bug-triager.webp" alt=""></span><span class="tag st" data-i18n="m.working">Working</span></div></div>
+              </div>
+              <div class="col">
+                <p><span data-i18n="k.review">Review</span><b>1</b></p>
+                <div class="card"><span data-i18n="k.t5">New checkout</span><div><span class="id">PR #128</span><span class="tag wait" data-i18n="m.waiting">Waiting for you</span></div></div>
+              </div>
+              <div class="col">
+                <p><span data-i18n="k.done">Done</span><b>2</b></p>
+                <div class="card"><span data-i18n="k.t6">Discount codes</span><div><span class="id">HIV-207</span><span class="tag st done" data-i18n="k.shipped">shipped</span></div></div>
+                <div class="card"><span data-i18n="k.t7">PRD: guest checkout</span><div><span class="id">HIV-205</span><span class="tag st done" data-i18n="k.shipped">shipped</span></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="main view" data-view="flow" hidden>
+            <div class="topbar"><div class="crumb"><span data-i18n="v.flow">Workflow</span><span data-i18n="w.name">Feature delivery · run 42</span></div></div>
+            <div class="flowview">
+              <div class="steps">
+                <div class="step"><strong data-i18n="s3.t">Plan</strong><span class="who"><span class="bee-av"><img src="/img/mascots/tech-planner.webp" alt=""></span>Tech Planner</span><span class="tag st done" data-i18n="w.done">done</span></div>
+                <span class="link"></span>
+                <div class="step"><strong data-i18n="s4.t">Code</strong><span class="who"><span class="bee-av"><img src="/img/mascots/implementer.webp" alt=""></span>Implementer</span><span class="tag st done" data-i18n="w.done">done</span></div>
+                <span class="link"></span>
+                <div class="step"><strong data-i18n="s5.t">Review</strong><span class="who"><span class="bee-av"><img src="/img/mascots/code-reviewer.webp" alt=""></span>Code Reviewer</span><span class="tag st done" data-i18n="w.done">done</span></div>
+                <span class="link"></span>
+                <div class="step now"><strong data-i18n="w.gate">Gate: production</strong><span class="who" data-i18n="w.you">You decide</span><span class="tag wait" data-i18n="m.waiting">Waiting for you</span></div>
+                <span class="link"></span>
+                <div class="step"><strong data-i18n="s6.t">Deploy</strong><span class="who" data-i18n="w.auto">Automatic</span><span class="tag st idle" data-i18n="w.next">next</span></div>
+              </div>
+              <div class="log">
+                <div><time>10:31</time><span><b>Tech Planner</b> <span data-i18n="w.l1">wrote the plan: 3 files, one migration, risk: double charges.</span></span></div>
+                <div><time>10:38</time><span><b>Implementer</b> <span data-i18n="w.l2">opened PR #128 and added e2e tests.</span></span></div>
+                <div><time>10:44</time><span><b>Code Reviewer</b> <span data-i18n="w.l3">found one high issue, fixed in the next commit.</span></span></div>
+                <div><time>10:46</time><span><b data-i18n="w.gatelog">Gate</b> <span data-i18n="w.l4">is waiting for a person. Only a person can approve it.</span></span></div>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="sbar" aria-hidden="true"><span>Claude 5h <b>38%</b></span><span>7d <b>21%</b></span><span data-i18n="m.sbworking">2 working</span><span class="wait" data-i18n="m.sbwaiting">1 waiting for you</span><span class="end" data-i18n="m.sbconn">Connected</span></div>
       </div>
+    </div>
+  </div>
+
+  <div class="proof">
+    <div class="wrap">
+      <ul>
+        <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span><strong data-i18n="pr.1t">Open source</strong><small data-i18n="pr.1d">Apache-2.0, the whole code on GitHub.</small></li>
+        <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span><strong data-i18n="trust.1">Your server or your laptop</strong><small data-i18n="pr.2d">Your data stays with you, not with us.</small></li>
+        <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span><strong data-i18n="trust.2">Your own AI subscription</strong><small data-i18n="pr.3d">Sign in with your provider account. No API key needed.</small></li>
+        <li><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><strong data-i18n="pr.4t">macOS, Windows and Linux</strong><small data-i18n="pr.4d">A native desktop app. The server runs anywhere Docker does.</small></li>
+      </ul>
     </div>
   </div>
 
@@ -688,7 +887,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     <svg class="drip" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h1440v26c-40 0-52 10-60 30-6 16-24 16-28 0-8-26-30-30-70-30-60 0-80 6-96 24-10 12-26 10-30-2-10-22-40-22-120-22-70 0-96 4-110 40-6 18-30 20-34 0-8-34-30-40-90-40-80 0-110 6-124 22-10 12-24 10-28-2-12-20-60-20-140-20-60 0-90 8-100 50-5 22-32 22-36 0-8-40-40-50-110-50-60 0-80 8-92 26-8 12-24 10-28-4-8-18-30-22-66-22z" fill="var(--honey)" opacity=".9"/></svg>
     <div class="wrap">
       <div class="five-copy">
-        <p class="eyebrow" data-i18n="five.eyebrow">Where the name comes from</p>
+        <p class="eyebrow" data-i18n="hero.pun">Hive5, read it as “high five”</p>
         <h2 data-i18n="five.title">Out of limits? High five a teammate.</h2>
         <p class="lead" data-i18n="five.lead">With your team’s consent you can see each other’s AI provider limits (Claude today). When you are at zero and someone has room to spare, you hand them the task.</p>
         <ul>
@@ -725,6 +924,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <p class="eyebrow" data-i18n="runs.eyebrow">Where agents work</p>
         <h2 data-i18n="runs.title">On the server when you close your laptop. On your laptop when you want the code with you.</h2>
       </div>
+      <div class="topo" role="img" aria-label="The desktop app talks to your team server, which hands work to Hive5 Core on your device" data-i18n-aria="aria.topo">
+        <div class="node"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><strong data-i18n="t.app">Hive5 app</strong><small data-i18n="t.appd">Desktop app for the whole team</small></div>
+        <div class="wire" aria-hidden="true"><span>HTTPS</span></div>
+        <div class="node hub"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span><strong data-i18n="r1.t">Team server</strong><small data-i18n="t.serverd">Chat, tasks, workflows, knowledge</small><code>Docker · Postgres</code></div>
+        <div class="wire" aria-hidden="true"><span data-i18n="t.pair">paired</span></div>
+        <div class="node"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg></span><strong data-i18n="r2.t">Your device</strong><small data-i18n="t.cored">Hive5 Core runs agents in your repository</small></div>
+      </div>
       <div class="runs">
         <article class="run">
           <h3 data-i18n="r1.t">Team server</h3>
@@ -741,11 +947,39 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     </div>
   </section>
 
-  <section id="faq" style="padding-top:0">
+  <section id="pricing" style="padding-top:0">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">FAQ</p>
-        <h2 data-i18n="faq.title">Frequently asked questions</h2>
+        <p class="eyebrow" data-i18n="pc.eyebrow">Pricing</p>
+        <h2 data-i18n="pc.title">Free. You bring the server and the AI subscription.</h2>
+      </div>
+      <div class="price">
+        <div class="price-head">
+          <h3 data-i18n="pc.plan">Self-hosted</h3>
+          <p class="price-num"><b>$0</b><span data-i18n="pc.per">for the whole team</span></p>
+          <div class="acts">
+            <a class="btn btn-honey" href="#get" data-i18n="cta.short">Download</a>
+            <a class="btn btn-outline" href="https://github.com/mateuszpalak/hive5" rel="noopener">{{icon:github}}<span>GitHub</span></a>
+          </div>
+        </div>
+        <ul>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span><b data-i18n="pc.1t">The whole app.</b> <span data-i18n="pc.1d">Chat, agents, workflows, kanban, knowledge and the marketplace, Apache-2.0.</span></span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span><b data-i18n="pc.2t">Your server.</b> <span data-i18n="pc.2d">Docker and Postgres, on your machine or in your cloud.</span></span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span><b data-i18n="pc.3t">Your AI subscription.</b> <span data-i18n="pc.3d">Whoever starts an agent pays with their own account. No markup, no hidden fallback to someone else’s.</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" style="padding-top:0">
+    <div class="wrap faq-grid">
+      <div class="faq-side">
+        <div class="section-head">
+          <p class="eyebrow">FAQ</p>
+          <h2 data-i18n="faq.title">Frequently asked questions</h2>
+          <p class="lead" data-i18n="faq.lead">Something missing? Ask in the repository, we answer there.</p>
+        </div>
+        <a class="btn btn-outline" href="https://github.com/mateuszpalak/hive5/issues" rel="noopener">{{icon:github}}<span data-i18n="faq.ask">Ask on GitHub</span></a>
       </div>
       <div class="faq">
         <details><summary data-i18n="q1">Do I need my own API key?</summary><p data-i18n="a1">No. You sign in with your AI provider account and use your own subscription. Today we support Claude (sign in the way you do in Claude Code). More providers are on the way, with OpenAI Codex next. Each provider is a separate marketplace plugin that updates independently of the app. Hive5 shows your limits in settings.</p></details>
@@ -774,15 +1008,40 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 
 <footer>
   <div class="wrap">
-    <a class="brand" href="#top" aria-label="Hive5" style="font-size:1rem">
-      <img class="app-icon" src="{{asset:appicon}}" alt="" aria-hidden="true" style="width:22px;height:22px">
-      <span>Hive<b>5</b></span>
-    </a>
-    <span data-i18n="foot">© 2026 Hive5. Built by a team of people and agents.</span>
-    <nav class="foot-links" aria-label="Links" data-i18n-aria="aria.foot">
-      <a href="https://github.com/mateuszpalak/hive5" rel="noopener">GitHub</a>
-      <a href="https://plq.software" rel="noopener"><span data-i18n="foot.by">A project by</span> plq.software</a>
-    </nav>
+    <div class="foot-top">
+      <div class="foot-brand">
+        <a class="brand" href="#top" aria-label="Hive5" style="font-size:1rem">
+          <img class="app-icon" src="{{asset:appicon}}" alt="" aria-hidden="true" style="width:22px;height:22px">
+          <span>Hive<b>5</b></span>
+        </a>
+        <p data-i18n="foot.tag">People and AI agents in one workspace. Open source, self-hosted.</p>
+      </div>
+      <nav class="foot-col" aria-label="Product" data-i18n-aria="foot.product">
+        <h3 data-i18n="foot.product">Product</h3>
+        <a href="#flow" data-i18n="nav.flow">How it works</a>
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#swarm" data-i18n="nav.swarm">Agents</a>
+        <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
+        <a href="#get" data-i18n="cta.short">Download</a>
+      </nav>
+      <nav class="foot-col" aria-label="Resources" data-i18n-aria="foot.res">
+        <h3 data-i18n="foot.res">Resources</h3>
+        <a href="https://github.com/mateuszpalak/hive5#readme" rel="noopener" data-i18n="foot.docs">Documentation</a>
+        <a href="https://github.com/mateuszpalak/hive5/releases" rel="noopener" data-i18n="foot.rel">Releases</a>
+        <a href="https://github.com/mateuszpalak/hive5/issues" rel="noopener" data-i18n="foot.issues">Report an issue</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <nav class="foot-col" aria-label="Project" data-i18n-aria="foot.proj">
+        <h3 data-i18n="foot.proj">Project</h3>
+        <a href="https://github.com/mateuszpalak/hive5" rel="noopener">GitHub</a>
+        <a href="https://github.com/mateuszpalak/hive5/blob/main/LICENSE" rel="noopener" data-i18n="foot.lic">Licence (Apache-2.0)</a>
+        <a href="https://plq.software" rel="noopener">plq.software</a>
+      </nav>
+    </div>
+    <div class="foot-bottom">
+      <span data-i18n="foot">© 2026 Hive5. Built by a team of people and agents.</span>
+      <span><span data-i18n="foot.by">A project by</span> <a href="https://plq.software" rel="noopener">plq.software</a></span>
+    </div>
   </div>
 </footer>
 
@@ -854,6 +1113,17 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         });
       })
       .catch(function () {});
+  }
+  var views = document.querySelector('[data-views]');
+  if (views) {
+    var tabs = views.querySelectorAll('[data-show]');
+    var show = function (name) {
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.getAttribute('data-show') === name)); });
+      document.querySelectorAll('.window [data-view]').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== name; });
+      document.querySelectorAll('.window [data-rail]').forEach(function (r) { r.classList.toggle('on', r.getAttribute('data-rail') === name); });
+    };
+    tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.getAttribute('data-show')); }); });
+    views.hidden = false;
   }
   if (os) pick(os);
   if (os === 'mac' && uad && uad.getHighEntropyValues) {
