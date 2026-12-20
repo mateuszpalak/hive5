@@ -247,14 +247,13 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .dl-copy { flex: none; min-height: var(--control-lg); min-width: 4.5rem; padding: 0 .875rem; border-radius: var(--r-sm); border: 0; font: 500 .8125rem/1 var(--font-sans); cursor: pointer; }
 .dl-copy:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (max-width: 479px) { .dl-cmd { flex-direction: column; } .dl-cmd code { font-size: .75rem; } }
-.form-note { font-size: .8125rem; color: var(--muted); }
 /* the hero's call to action: one big honey download and an outlined self-host next to it, no form-like panel */
 .hero .get { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .625rem; width: min(100%, 36rem); }
 .hero .dl { display: contents; }
-.hero .dl > * { flex: 0 0 100%; order: 3; }
+.hero .dl > * { flex: 0 0 100%; order: 4; }
+.hero .dl > .dl-ver { order: 3; margin-top: -.125rem; text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
 .hero .dl > .dl-pick { flex: 0 1 auto; order: 1; }
 .hero .btn-selfhost { order: 2; }
-.hero .form-note { order: 4; }
 .hero .dl-pick .dl-btn { height: 3rem; min-height: 0; padding-inline: 1.25rem; box-shadow: var(--shadow-honey-felt), var(--shadow-float); }
 .hero .dl-pick .dl-btn b { font-size: .9375rem; }
 .hero .dl-more > summary { margin: .25rem auto 0; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
@@ -262,8 +261,7 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .hero .dl-note { text-align: center; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); font-size: .8125rem; }
 .btn-selfhost { flex: 0 0 auto; height: 3rem; padding: 0 1.1rem; border-radius: var(--r-md); font-size: .875rem; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .btn-selfhost svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.hero .form-note { width: 100%; margin-top: -.25rem; text-align: center; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
-.hero .dl-ver { justify-content: center; }
+.hero .dl-ver { justify-content: center; color: var(--ink); }
 @media (max-width: 640px) { .hero { min-height: 820px; } .btn-selfhost { flex: 1 1 100%; } }
 
 /* proof strip: plain facts about the product, never invented numbers or quotes */
@@ -596,7 +594,6 @@ footer { padding-block: 3rem 2.5rem; border-top: 1px solid var(--border-faint); 
         <div class="get">
           {{downloads}}
           <a class="btn btn-outline btn-selfhost" href="#runs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-i18n="hero.selfhost">Self-host with Docker</span></a>
-          <p class="form-note" data-i18n="get.note">macOS, Windows and Linux. Free and open source.</p>
         </div>
       </div>
 
