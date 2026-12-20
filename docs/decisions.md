@@ -3993,3 +3993,13 @@ follows in code and product), **links**.
   button. Two app commands, `guide_chat_close` and `guide_chat_open_in_app` (an in-app path only),
   are in `main-window-commands`.
 - **Links:** PLQ-692, PLQ-693, PLQ-800.
+
+## D141 (2026-12-20) The landing page gets a polish pass: one hero call to action, a proof strip, pricing, a link footer
+
+Context: the owner found the landing page not professional enough; an audit (PLQ-802) listed eleven fixes and the owner asked for all of them.
+
+Decision: the hero has one honey download and an outlined "Self-host with Docker", no pill above the headline (the "high five" pun lives only in the Team limits section, which also removes the last emoji, D113). A proof strip under the app window states plain facts (open source Apache-2.0, your server, your AI subscription, desktop platforms); it never shows invented numbers, stars or quotes. The lifecycle is a timeline, the swarm one row, "where agents run" gets a topology diagram, the app window three tabs (chat, tasks, workflow). A pricing section says it is free and self-hosted and that whoever starts an agent pays with their own account (D9). The FAQ sits beside a GitHub link, and the footer has product, resources and project columns.
+
+Consequences: the landing stays dark only (D47) and in the app's language (D73, D113, D119). New copy goes through `src/i18n/pl.ts`. Testimonials and real usage numbers are added only when they exist.
+
+PRs: PLQ-802.

@@ -1037,3 +1037,7 @@ a decision, add or move the path here.
 - `apps/web/src/ui/Popover.tsx`
 - `apps/web/src/modules/chat/`: `ChannelView.tsx`, `channel/ChannelHeader.tsx`, `channel/ChannelTabs.tsx`, `channel/ChannelFooter.tsx`, `components/Composer.tsx`, `channel/compact-chrome.test.tsx`
 - `apps/web/src/modules/agents/`: `composer-tools.tsx`, `composer-context.tsx`, `composer-tools.test.tsx`
+
+## D141: The landing page gets a polish pass: one hero call to action, a proof strip, pricing, a link footer
+
+- `apps/landing/`: `src/page.html`, `src/i18n/pl.ts`, `README.md`
