@@ -249,16 +249,20 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 @media (max-width: 479px) { .dl-cmd { flex-direction: column; } .dl-cmd code { font-size: .75rem; } }
 .form-note { font-size: .8125rem; color: var(--muted); }
 /* the hero's call to action: one big honey download and an outlined self-host next to it, no form-like panel */
-.hero .get { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: .625rem; width: min(100%, 36rem); }
-.hero .dl { flex: 1 1 18rem; gap: .5rem; }
-.hero .dl-pick .dl-btn { min-height: 3rem; padding-inline: 1.25rem; box-shadow: var(--shadow-honey-felt), var(--shadow-float); }
+.hero .get { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .625rem; width: min(100%, 36rem); }
+.hero .dl { display: contents; }
+.hero .dl > * { flex: 0 0 100%; order: 3; }
+.hero .dl > .dl-pick { flex: 0 1 auto; order: 1; }
+.hero .btn-selfhost { order: 2; }
+.hero .form-note { order: 4; }
+.hero .dl-pick .dl-btn { height: 3rem; min-height: 0; padding-inline: 1.25rem; box-shadow: var(--shadow-honey-felt), var(--shadow-float); }
 .hero .dl-pick .dl-btn b { font-size: .9375rem; }
-.hero .dl-more > summary { margin-inline: auto; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
+.hero .dl-more > summary { margin: .25rem auto 0; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
 .hero .dl-more[open] .dl-list { padding: .5rem; border-radius: var(--r-xl); border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-pop); }
 .hero .dl-note { text-align: center; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); font-size: .8125rem; }
 .btn-selfhost { flex: 0 0 auto; height: 3rem; padding: 0 1.1rem; border-radius: var(--r-md); font-size: .875rem; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .btn-selfhost svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.hero .form-note { width: 100%; text-align: center; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
+.hero .form-note { width: 100%; margin-top: -.25rem; text-align: center; color: var(--ink); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
 .hero .dl-ver { justify-content: center; }
 @media (max-width: 640px) { .hero { min-height: 820px; } .btn-selfhost { flex: 1 1 100%; } }
 
