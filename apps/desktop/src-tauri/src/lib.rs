@@ -77,6 +77,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_watch_bridge::init())
         .invoke_handler(commands::builder().invoke_handler())
         .setup(|app| {
             let window = webview_guard::build_window(app.handle(), MAIN_WINDOW)?;

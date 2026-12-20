@@ -97,7 +97,8 @@ export { ws } from './lib/ws';
 export { CAPABILITY_LABEL, serverSupports, useServerCapability, useServerContract } from './lib/server-contract';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
-export { platform } from './platform';
+export { platform, WATCH_LIST_LIMIT, WATCH_TEXT_LIMIT } from './platform';
+export type { WatchSnapshot } from './platform';
 export type { CompanionLook } from './platform';
 export { useFeature, useFeatures, useFeatureState, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
 export { useModuleEnabled, useModulesOff, isModuleOn } from './lib/org-modules';
@@ -184,3 +185,4 @@ export { ModelChip, ReviewFindingsPanel, ReviewModelsLine, SeverityChip, modelLa
 export { reviewFindingsMessages } from './app/review-findings/messages';
 export { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, planAnswer, type DecideAndReportCheck, type DecideAndReportDraft, type PlanContext } from './app/DecideAndReport';
 export { decideAndReportMessages } from './app/decide-and-report.messages';
+export { waitingItems } from './app/next-waiting';

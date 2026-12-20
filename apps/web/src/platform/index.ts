@@ -4,6 +4,7 @@ import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
 import { GUIDE_OPEN_IN_APP_EVENT, PlatformCompanion } from './companion';
+import { PlatformWatch } from './watch';
 import { PlatformCore } from './core';
 import { PlatformLocalServer } from './local-server';
 import { PlatformVps } from './vps';
@@ -11,6 +12,8 @@ import { installMacWindowChrome, isMacUserAgent } from './macos';
 import { platformMessages } from './messages';
 
 export { PlatformCore, runnerStateLabel } from './core';
+export { PlatformWatch, WATCH_LIST_LIMIT, WATCH_TEXT_LIMIT, watchSnapshotSchema } from './watch';
+export type { WatchSnapshot } from './watch';
 export { COMPANION_SIZES, PlatformCompanion, companionWindow, guideChatWindow } from './companion';
 export type { CompanionLook, CompanionSettings, CompanionSize, CompanionWindow } from './companion';
 export { LOCAL_SERVER_PROGRESS_EVENT, LOCAL_SERVER_UNAVAILABLE, PlatformLocalServer, localServerProgressSchema, localServerSetupTokenSchema, nativeLocalServerStatusSchema } from './local-server';
@@ -221,6 +224,7 @@ class Platform {
   readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
   readonly vps = new PlatformVps(this.kind === 'desktop');
   readonly companion = new PlatformCompanion(this.kind === 'desktop');
+  readonly watch = new PlatformWatch(this.kind === 'mobile');
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;
@@ -250,8 +254,15 @@ class Platform {
       this.#token = await this.#secureGet();
       if (main) await this.#watchDeepLinks();
       if (main && this.kind === 'desktop') await this.#watchGuideLinks();
+      if (main && this.kind === 'mobile') await this.#watchWatchLinks();
     })();
     return this.#ready;
+  }
+
+  async #watchWatchLinks(): Promise<void> {
+    try {
+      await this.watch.onOpen(navigateInApp);
+    } catch {}
   }
 
   async #watchGuideLinks(): Promise<void> {

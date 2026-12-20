@@ -1,0 +1,5 @@
+"complication.name" = "Waiting for me";
+"complication.description" = "How many items wait for your decision.";
+"complication.title" = "Hive5";
+"complication.short" = "waiting";
+"complication.count %lld" = "%lld waiting";

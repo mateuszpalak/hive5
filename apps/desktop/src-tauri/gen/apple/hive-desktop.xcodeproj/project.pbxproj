@@ -7,27 +7,85 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		079BF42879B3218D1A002DB4 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 11218B33E606268C9CAEB479 /* Localizable.strings */; };
+		0AC8CDD84F3996E463079A12 /* HiveWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEA73C76C8D4C19F1B845E28 /* HiveWatchApp.swift */; };
 		25FD91F29F6B9659C4BB9359 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = A872B50A3AE728C72128B87D /* assets */; };
 		386BB39E9ABFFEBAE1BBC225 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A3843FE7935610F1B111E9A /* CoreGraphics.framework */; };
 		3C58E90480DFAB5C7C154831 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C50DCEB29486B3FE0DB8F002 /* Assets.xcassets */; };
 		475CA0D6EFC76DCAB6CEF5D8 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = C409794FA80030EFF565926F /* main.mm */; };
+		4CCB8EB9727688CD63FD8033 /* WatchSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44BD6C380F86B89C5CC8BE28 /* WatchSnapshot.swift */; };
+		693CBA0CA6D7E29BFDC86DE2 /* WaitingComplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9522AA6F299EB6BABEC311 /* WaitingComplication.swift */; };
+		74B729B0A5A094A913431A3B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9F95D3B3740BE56267EC4310 /* Assets.xcassets */; };
+		7FE3B23F07F978777F9CC1B1 /* hive5_watchComplication.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 19FCD7DA828B540BB48101EC /* hive5_watchComplication.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8BB34D93960F5A7A4653113C /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D778A15B7CA08AECBB92FA7A /* ContentView.swift */; };
+		8CBBCF7D7F20DCEB48D4F25E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7F4F7541914234ED36E8FD6A /* Localizable.strings */; };
 		91F3DE305ED1ADF8C5FDD26C /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C288EAA1328C24D0CC2E3E8 /* Security.framework */; };
 		9537CE5A14F33C11D5B05EB9 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 51360C0A76B4A2F98AFCCBF8 /* WebKit.framework */; };
 		983BBBF06D08AB66890072A6 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2516AC7D2D137FA8B3248F58 /* libapp.a */; };
 		9B0E481E26B9FF9F5022E527 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1E566B0060DE3BA5851E6A4F /* Metal.framework */; };
+		9E55D069FD51597089FD54E1 /* hive5_watchOS.app in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = D920DA3AC08CC1CAA6EC4508 /* hive5_watchOS.app */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A9F87D849FAF19F4DC79CDBF /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F21C0D3174F98B16698E8F6 /* QuartzCore.framework */; };
+		AE75472FE31FEAAF8C00CF3E /* WatchStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CEBC1A21C3B2B0028FD2C5B /* WatchStore.swift */; };
 		B761CE2F5BAE570CD672970E /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E38FEE158747674A0A3DFCB4 /* MetalKit.framework */; };
+		C6E5C86F80A37300B83A59E2 /* WatchSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44BD6C380F86B89C5CC8BE28 /* WatchSnapshot.swift */; };
 		EED3B17A315A0ABDE42DF33B /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 742133D136BB109C281A83D4 /* LaunchScreen.storyboard */; };
 		F1D95742A8D6D998AA7205B5 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4D7C306BC33DC651BD82595E /* UIKit.framework */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		3136E165A2DC814EAF8D7D6D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2E75BF7E837790A327AF7ABF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3C5D5D1DDDA6844ED16E28A4;
+			remoteInfo = hive5_watchComplication;
+		};
+		B9CEED7D39621085E58A850F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2E75BF7E837790A327AF7ABF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACDAC39267CFD94F2DD57CAE;
+			remoteInfo = hive5_watchOS;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A49CC4CA9D87A3DC6015E94C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				7FE3B23F07F978777F9CC1B1 /* hive5_watchComplication.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E678F2B13035809A931218E5 /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				9E55D069FD51597089FD54E1 /* hive5_watchOS.app in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		006831793D3163BA16D9D040 /* tray.rs */ = {isa = PBXFileReference; path = tray.rs; sourceTree = "<group>"; };
+		0DB596E55C8B4844D2E4FC17 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		13CFFC9BDC65C5BA9D2FF6B7 /* local_server.rs */ = {isa = PBXFileReference; path = local_server.rs; sourceTree = "<group>"; };
 		16EE4998261E68F495358952 /* i18n.rs */ = {isa = PBXFileReference; path = i18n.rs; sourceTree = "<group>"; };
+		19FCD7DA828B540BB48101EC /* hive5_watchComplication.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = hive5_watchComplication.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1AAE8E6089210B608117EB8D /* pl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/Localizable.strings; sourceTree = "<group>"; };
+		1CEBC1A21C3B2B0028FD2C5B /* WatchStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStore.swift; sourceTree = "<group>"; };
 		1E566B0060DE3BA5851E6A4F /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		221DC1A1FA4BF90CEBA2FBB2 /* vps.rs */ = {isa = PBXFileReference; path = vps.rs; sourceTree = "<group>"; };
 		221F8F9C97664B1AA47ECFB2 /* install.rs */ = {isa = PBXFileReference; path = install.rs; sourceTree = "<group>"; };
+		239525C6D60527CC8CD59286 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		247CFCEF2159407A6A6D8DEF /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		2516AC7D2D137FA8B3248F58 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		25FB010A0F0AA822E8EEF574 /* companion.rs */ = {isa = PBXFileReference; path = companion.rs; sourceTree = "<group>"; };
@@ -38,6 +96,7 @@
 		3766E621173082E84E88E5EC /* docker.rs */ = {isa = PBXFileReference; path = docker.rs; sourceTree = "<group>"; };
 		3D0D1069079D6BD87C29298C /* progress.rs */ = {isa = PBXFileReference; path = progress.rs; sourceTree = "<group>"; };
 		3D65400AF37A976749E050FE /* known_hosts.rs */ = {isa = PBXFileReference; path = known_hosts.rs; sourceTree = "<group>"; };
+		44BD6C380F86B89C5CC8BE28 /* WatchSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSnapshot.swift; sourceTree = "<group>"; };
 		493D9748722CEC52B9EDADB1 /* hive-desktop_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "hive-desktop_iOS.entitlements"; sourceTree = "<group>"; };
 		4BC05399796238D86B54DC46 /* companion.rs */ = {isa = PBXFileReference; path = companion.rs; sourceTree = "<group>"; };
 		4C288EAA1328C24D0CC2E3E8 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
@@ -53,16 +112,21 @@
 		6F21C0D3174F98B16698E8F6 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		742133D136BB109C281A83D4 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		744485F0EB3ABD9597993A4C /* claude.rs */ = {isa = PBXFileReference; path = claude.rs; sourceTree = "<group>"; };
+		7C3AEB385E5862FCA9EA80A5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7CDCBAD3B0D97AC990A68BB3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		7CF2B36B462FFB0B18D7595A /* hive5_core.rs */ = {isa = PBXFileReference; path = hive5_core.rs; sourceTree = "<group>"; };
+		87FA0F842BE161FCFCD6E751 /* hive5_watchComplication.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = hive5_watchComplication.entitlements; sourceTree = "<group>"; };
 		882263569B8EBF8916BB4A68 /* tailscale.rs */ = {isa = PBXFileReference; path = tailscale.rs; sourceTree = "<group>"; };
 		88D04DBF5E9DFBA76222D3FD /* tests.rs */ = {isa = PBXFileReference; path = tests.rs; sourceTree = "<group>"; };
 		8A3843FE7935610F1B111E9A /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		8A92F9655C5CBED0D8E4709D /* hive5_watchOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = hive5_watchOS.entitlements; sourceTree = "<group>"; };
 		8F4DE85D2D749BD399091D5C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		954E5A10A3024FE1C429A968 /* manager.rs */ = {isa = PBXFileReference; path = manager.rs; sourceTree = "<group>"; };
 		968A47EC5876B1F37D47942B /* status.rs */ = {isa = PBXFileReference; path = status.rs; sourceTree = "<group>"; };
 		9AA1281EBD3E2231BDD2101D /* target.rs */ = {isa = PBXFileReference; path = target.rs; sourceTree = "<group>"; };
 		9C14466C319E0F45018F3667 /* ipc.rs */ = {isa = PBXFileReference; path = ipc.rs; sourceTree = "<group>"; };
 		9EAAF108F0A2C81211E3B298 /* host_metrics.rs */ = {isa = PBXFileReference; path = host_metrics.rs; sourceTree = "<group>"; };
+		9F95D3B3740BE56267EC4310 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9FDC075B0C04469E2C755DF5 /* startup.rs */ = {isa = PBXFileReference; path = startup.rs; sourceTree = "<group>"; };
 		A872B50A3AE728C72128B87D /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		B0BB206D1850B8C9CDC87345 /* paths.rs */ = {isa = PBXFileReference; path = paths.rs; sourceTree = "<group>"; };
@@ -76,15 +140,20 @@
 		CB9D1DB8FBE5AC9548B0EB0E /* secure.rs */ = {isa = PBXFileReference; path = secure.rs; sourceTree = "<group>"; };
 		CE476F5D9CCEDADF03D38389 /* process.rs */ = {isa = PBXFileReference; path = process.rs; sourceTree = "<group>"; };
 		CE9419736A1A430F51DB751B /* shell.rs */ = {isa = PBXFileReference; path = shell.rs; sourceTree = "<group>"; };
+		CEA73C76C8D4C19F1B845E28 /* HiveWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiveWatchApp.swift; sourceTree = "<group>"; };
 		CFC7FAD508DB4C403790A5D8 /* method.rs */ = {isa = PBXFileReference; path = method.rs; sourceTree = "<group>"; };
 		D0CBFC273A1564ED96213532 /* rpc.rs */ = {isa = PBXFileReference; path = rpc.rs; sourceTree = "<group>"; };
 		D3F662D6B4EC7EDE36CBFF3B /* tests.rs */ = {isa = PBXFileReference; path = tests.rs; sourceTree = "<group>"; };
 		D688D95E4F68A02F4218D2D5 /* updates.rs */ = {isa = PBXFileReference; path = updates.rs; sourceTree = "<group>"; };
+		D778A15B7CA08AECBB92FA7A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D86B69B418C411713E505B88 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		D920DA3AC08CC1CAA6EC4508 /* hive5_watchOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = hive5_watchOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E15B1669E70A6F3B27E8D7D0 /* env_file.rs */ = {isa = PBXFileReference; path = env_file.rs; sourceTree = "<group>"; };
 		E38FEE158747674A0A3DFCB4 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		E4DD6BF0E6E51D9B7D729C48 /* error.rs */ = {isa = PBXFileReference; path = error.rs; sourceTree = "<group>"; };
+		EE5B6FD64D48DB82CD8A9EBD /* pl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pl; path = pl.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F9D2D57D3AA4F7BDC0FEEB4D /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		FE9522AA6F299EB6BABEC311 /* WaitingComplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitingComplication.swift; sourceTree = "<group>"; };
 		FFB9B2521749F9ED1769F72E /* hive-desktop_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "hive-desktop_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -142,6 +211,31 @@
 			path = local_server;
 			sourceTree = "<group>";
 		};
+		3B577469ED497731A7CEFD0A /* hive5_watchOS */ = {
+			isa = PBXGroup;
+			children = (
+				9F95D3B3740BE56267EC4310 /* Assets.xcassets */,
+				D778A15B7CA08AECBB92FA7A /* ContentView.swift */,
+				8A92F9655C5CBED0D8E4709D /* hive5_watchOS.entitlements */,
+				CEA73C76C8D4C19F1B845E28 /* HiveWatchApp.swift */,
+				7C3AEB385E5862FCA9EA80A5 /* Info.plist */,
+				1CEBC1A21C3B2B0028FD2C5B /* WatchStore.swift */,
+				11218B33E606268C9CAEB479 /* Localizable.strings */,
+			);
+			path = hive5_watchOS;
+			sourceTree = "<group>";
+		};
+		3C718D31C42B6015B0E9673A /* hive5_watchComplication */ = {
+			isa = PBXGroup;
+			children = (
+				87FA0F842BE161FCFCD6E751 /* hive5_watchComplication.entitlements */,
+				239525C6D60527CC8CD59286 /* Info.plist */,
+				FE9522AA6F299EB6BABEC311 /* WaitingComplication.swift */,
+				7F4F7541914234ED36E8FD6A /* Localizable.strings */,
+			);
+			path = hive5_watchComplication;
+			sourceTree = "<group>";
+		};
 		43DAC6842404759260FFF067 /* hive-desktop */ = {
 			isa = PBXGroup;
 			children = (
@@ -155,6 +249,8 @@
 			isa = PBXGroup;
 			children = (
 				FFB9B2521749F9ED1769F72E /* hive-desktop_iOS.app */,
+				19FCD7DA828B540BB48101EC /* hive5_watchComplication.appex */,
+				D920DA3AC08CC1CAA6EC4508 /* hive5_watchOS.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -193,6 +289,9 @@
 				742133D136BB109C281A83D4 /* LaunchScreen.storyboard */,
 				02E4CC78207071ED50559957 /* Externals */,
 				5AFA54B27535D3955B24CC09 /* hive-desktop_iOS */,
+				3C718D31C42B6015B0E9673A /* hive5_watchComplication */,
+				3B577469ED497731A7CEFD0A /* hive5_watchOS */,
+				9ABCDF6C0326583167730A18 /* hive5_watchShared */,
 				A3BC244E6CD01FEA55623421 /* Sources */,
 				F9F4FB0A5BDE400037DE80BE /* src */,
 				1A0DCDA2B88CA0B71BA03498 /* Frameworks */,
@@ -213,6 +312,14 @@
 				D3F662D6B4EC7EDE36CBFF3B /* tests.rs */,
 			);
 			path = vps;
+			sourceTree = "<group>";
+		};
+		9ABCDF6C0326583167730A18 /* hive5_watchShared */ = {
+			isa = PBXGroup;
+			children = (
+				44BD6C380F86B89C5CC8BE28 /* WatchSnapshot.swift */,
+			);
+			path = hive5_watchShared;
 			sourceTree = "<group>";
 		};
 		A3BC244E6CD01FEA55623421 /* Sources */ = {
@@ -277,6 +384,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		3C5D5D1DDDA6844ED16E28A4 /* hive5_watchComplication */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1888BB7F71B6364F7014B5DB /* Build configuration list for PBXNativeTarget "hive5_watchComplication" */;
+			buildPhases = (
+				AFCCAF75AEFDA557EDC76388 /* Sources */,
+				C43855660BCCC352C4DFAD46 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = hive5_watchComplication;
+			packageProductDependencies = (
+			);
+			productName = hive5_watchComplication;
+			productReference = 19FCD7DA828B540BB48101EC /* hive5_watchComplication.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		8B7D88678F45FDA2E85B034A /* hive-desktop_iOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 38EC2D51CB1F1C7AC1BA67F4 /* Build configuration list for PBXNativeTarget "hive-desktop_iOS" */;
@@ -285,16 +410,38 @@
 				DC92E9576CDB1D280A63F298 /* Sources */,
 				7C778E81B0B8BF57E2BD5416 /* Resources */,
 				7A2B5E325DCF3336D2A4A77A /* Frameworks */,
+				E678F2B13035809A931218E5 /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CB6BDF95E4F4CCE142A2D23B /* PBXTargetDependency */,
 			);
 			name = "hive-desktop_iOS";
 			packageProductDependencies = (
 			);
 			productName = "hive-desktop_iOS";
 			productReference = FFB9B2521749F9ED1769F72E /* hive-desktop_iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		ACDAC39267CFD94F2DD57CAE /* hive5_watchOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DCF04CA5EE2C04FAEBB93E84 /* Build configuration list for PBXNativeTarget "hive5_watchOS" */;
+			buildPhases = (
+				79260C343AA55D252BA0AF03 /* Sources */,
+				996EFC16B4F74FEFF34D8F00 /* Resources */,
+				A49CC4CA9D87A3DC6015E94C /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				16284914393AE51C6CA5AFB4 /* PBXTargetDependency */,
+			);
+			name = hive5_watchOS;
+			packageProductDependencies = (
+			);
+			productName = hive5_watchOS;
+			productReference = D920DA3AC08CC1CAA6EC4508 /* hive5_watchOS.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -314,6 +461,7 @@
 			knownRegions = (
 				Base,
 				en,
+				pl,
 			);
 			mainGroup = 71DEA5A00B2C38037A050F5A;
 			minimizedProjectReferenceProxies = 1;
@@ -323,6 +471,8 @@
 			projectRoot = "";
 			targets = (
 				8B7D88678F45FDA2E85B034A /* hive-desktop_iOS */,
+				ACDAC39267CFD94F2DD57CAE /* hive5_watchOS */,
+				3C5D5D1DDDA6844ED16E28A4 /* hive5_watchComplication */,
 			);
 		};
 /* End PBXProject section */
@@ -335,6 +485,23 @@
 				3C58E90480DFAB5C7C154831 /* Assets.xcassets in Resources */,
 				EED3B17A315A0ABDE42DF33B /* LaunchScreen.storyboard in Resources */,
 				25FD91F29F6B9659C4BB9359 /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		996EFC16B4F74FEFF34D8F00 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				74B729B0A5A094A913431A3B /* Assets.xcassets in Resources */,
+				079BF42879B3218D1A002DB4 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C43855660BCCC352C4DFAD46 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8CBBCF7D7F20DCEB48D4F25E /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -365,6 +532,26 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		79260C343AA55D252BA0AF03 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8BB34D93960F5A7A4653113C /* ContentView.swift in Sources */,
+				0AC8CDD84F3996E463079A12 /* HiveWatchApp.swift in Sources */,
+				C6E5C86F80A37300B83A59E2 /* WatchSnapshot.swift in Sources */,
+				AE75472FE31FEAAF8C00CF3E /* WatchStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AFCCAF75AEFDA557EDC76388 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				693CBA0CA6D7E29BFDC86DE2 /* WaitingComplication.swift in Sources */,
+				4CCB8EB9727688CD63FD8033 /* WatchSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		DC92E9576CDB1D280A63F298 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -374,6 +561,40 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		16284914393AE51C6CA5AFB4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3C5D5D1DDDA6844ED16E28A4 /* hive5_watchComplication */;
+			targetProxy = 3136E165A2DC814EAF8D7D6D /* PBXContainerItemProxy */;
+		};
+		CB6BDF95E4F4CCE142A2D23B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACDAC39267CFD94F2DD57CAE /* hive5_watchOS */;
+			targetProxy = B9CEED7D39621085E58A850F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		11218B33E606268C9CAEB479 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				7CDCBAD3B0D97AC990A68BB3 /* en */,
+				EE5B6FD64D48DB82CD8A9EBD /* pl */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		7F4F7541914234ED36E8FD6A /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				0DB596E55C8B4844D2E4FC17 /* en */,
+				1AAE8E6089210B608117EB8D /* pl */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		07D5336073F81B6F6236AB4F /* release */ = {
@@ -404,6 +625,26 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
+			};
+			name = release;
+		};
+		526090F46BC3EE5225515EDC /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = hive5_watchComplication/hive5_watchComplication.entitlements;
+				INFOPLIST_FILE = hive5_watchComplication/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.hive5.ios.watchkitapp.complication;
+				PRODUCT_NAME = Hive5Complication;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = release;
 		};
@@ -456,12 +697,49 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = release;
+		};
+		7688E9F4873689178EACA832 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = hive5_watchOS/hive5_watchOS.entitlements;
+				INFOPLIST_FILE = hive5_watchOS/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.hive5.ios.watchkitapp;
+				PRODUCT_NAME = Hive5Watch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = debug;
+		};
+		830A73BB8D0BF54B75F893AB /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = hive5_watchComplication/hive5_watchComplication.entitlements;
+				INFOPLIST_FILE = hive5_watchComplication/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.hive5.ios.watchkitapp.complication;
+				PRODUCT_NAME = Hive5Complication;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = debug;
 		};
 		A65F39C1B310DF4CAB59926B /* debug */ = {
 			isa = XCBuildConfiguration;
@@ -493,6 +771,23 @@
 				VALID_ARCHS = arm64;
 			};
 			name = debug;
+		};
+		F708A7C077420D825E87997E /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = hive5_watchOS/hive5_watchOS.entitlements;
+				INFOPLIST_FILE = hive5_watchOS/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.hive5.ios.watchkitapp;
+				PRODUCT_NAME = Hive5Watch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = release;
 		};
 		FA69EE29E539FF0A7EB5D3A4 /* debug */ = {
 			isa = XCBuildConfiguration;
@@ -550,16 +845,25 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = debug;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1888BB7F71B6364F7014B5DB /* Build configuration list for PBXNativeTarget "hive5_watchComplication" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				830A73BB8D0BF54B75F893AB /* debug */,
+				526090F46BC3EE5225515EDC /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
 		31159468D375F87A78C4EB7B /* Build configuration list for PBXProject "hive-desktop" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -574,6 +878,15 @@
 			buildConfigurations = (
 				A65F39C1B310DF4CAB59926B /* debug */,
 				07D5336073F81B6F6236AB4F /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		DCF04CA5EE2C04FAEBB93E84 /* Build configuration list for PBXNativeTarget "hive5_watchOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7688E9F4873689178EACA832 /* debug */,
+				F708A7C077420D825E87997E /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
