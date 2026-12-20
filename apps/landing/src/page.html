@@ -291,6 +291,7 @@ section { padding-block: clamp(3.5rem, 8vw, 6rem); }
 .panel-top span { flex: 1; }
 .panel-top i { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--r-sm); color: var(--muted); font-style: normal; }
 .panel-top i svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.pview { display: flex; flex-direction: column; min-width: 0; }
 .panel-body { display: grid; gap: 1rem; align-content: start; padding: .75rem .5rem; }
 .panel .sh { padding: 0 .5rem .25rem; font: 500 .6875rem/.875rem var(--font-sans); color: var(--subtle); }
 .panel .it { display: flex; align-items: center; gap: .5rem; height: 1.75rem; padding: 0 .5rem; border-radius: var(--r-sm); color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -614,14 +615,15 @@ footer { padding-block: 3rem 2.5rem; border-top: 1px solid var(--border-faint); 
             <span class="ri"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span>
             <span class="ri on"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><b></b></span>
             <span class="ri"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r=".5"/><path d="M9 13v1M15 13v1"/><path d="M2 14h2M20 14h2"/></svg></span>
-            <span class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/></svg></span>
-            <span class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/></svg></span>
+            <span class="ri" data-rail="tasks"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/></svg></span>
+            <span class="ri" data-rail="flow"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/></svg></span>
             <span class="ri"><svg viewBox="0 0 24 24"><path d="M4 19.5V4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5 1.5 1.5 0 0 0 5.5 21H20"/></svg></span>
             <span class="grow"></span>
             <span class="ri"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span>
             <img class="me" src="/img/mati.jpg" alt="">
           </nav>
           <aside class="panel">
+            <div class="pview view" data-view="chat">
             <div class="panel-top"><span data-i18n="m.chat">Chat</span><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
             <div class="panel-body">
               <div>
@@ -640,6 +642,45 @@ footer { padding-block: 3rem 2.5rem; border-top: 1px solid var(--border-faint); 
                 <p class="sh" data-i18n="m.messages">Messages</p>
                 <div class="it"><span class="ini" data-i18n="p.olainitial">O</span><span data-i18n="p.ola">Olivia</span></div>
               </div>
+            </div>
+            </div>
+            <div class="pview view" data-view="tasks" hidden>
+            <div class="panel-top"><span data-i18n="v.tasks">Tasks</span><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
+            <div class="panel-body">
+              <div>
+                <p class="sh" data-i18n="p.views">Views</p>
+                <div class="it on"><span class="hash">▦</span><span data-i18n="p.board">Board</span><span class="n">7</span></div>
+                <div class="it"><span class="hash">≡</span><span data-i18n="p.mine">Assigned to me</span><span class="n">2</span></div>
+                <div class="it"><span class="hash">≡</span><span data-i18n="p.agentwork">Agent work</span><span class="n">3</span></div>
+              </div>
+              <div>
+                <p class="sh" data-i18n="p.projects">Projects</p>
+                <div class="it on"><span class="hash">#</span><span data-i18n="k.project">Web shop</span></div>
+                <div class="it"><span class="hash">#</span><span data-i18n="p.mobile">Mobile app</span></div>
+                <div class="it"><span class="hash">#</span><span data-i18n="p.infra">Infrastructure</span></div>
+              </div>
+              <div>
+                <p class="sh" data-i18n="p.sync">Sync</p>
+                <div class="it"><span class="hash">↻</span>Linear<span class="w" data-i18n="p.synced">synced</span></div>
+              </div>
+            </div>
+            </div>
+            <div class="pview view" data-view="flow" hidden>
+            <div class="panel-top"><span data-i18n="p.workflows">Workflows</span><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
+            <div class="panel-body">
+              <div>
+                <p class="sh" data-i18n="p.wf">Workflows</p>
+                <div class="it on"><span class="hash">⤳</span><span data-i18n="p.wf1">Feature delivery</span><span class="w wait">1</span></div>
+                <div class="it"><span class="hash">⤳</span><span data-i18n="p.wf2">Bug fix</span></div>
+                <div class="it"><span class="hash">⤳</span><span data-i18n="p.wf3">Release</span></div>
+              </div>
+              <div>
+                <p class="sh" data-i18n="p.runs">Runs</p>
+                <div class="it on"><span class="hash">●</span><span data-i18n="p.run42">Run 42</span><span class="w wait" data-i18n="p.gate">gate</span></div>
+                <div class="it"><span class="hash">●</span><span data-i18n="p.run41">Run 41</span><span class="w" data-i18n="w.done">done</span></div>
+                <div class="it"><span class="hash">●</span><span data-i18n="p.run40">Run 40</span><span class="w" data-i18n="w.done">done</span></div>
+              </div>
+            </div>
             </div>
             <div class="meters">
               <div class="meter"><span><span data-i18n="m.lim5h">5-hour window</span><b data-i18n="m.used5h">38% used</b></span><i><b style="width:38%"></b></i></div>
@@ -1077,6 +1118,7 @@ footer { padding-block: 3rem 2.5rem; border-top: 1px solid var(--border-faint); 
     var show = function (name) {
       tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.getAttribute('data-show') === name)); });
       document.querySelectorAll('.window [data-view]').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== name; });
+      document.querySelectorAll('.window [data-rail]').forEach(function (r) { r.classList.toggle('on', r.getAttribute('data-rail') === name); });
     };
     tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.getAttribute('data-show')); }); });
     views.hidden = false;
