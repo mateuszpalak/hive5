@@ -17,7 +17,7 @@ import type { InboxRepo } from './inbox-repo.ts';
 import type { RemindersServiceShim } from './shims.ts';
 import { plainText } from './text.ts';
 
-export const BUILTIN_SOURCE_IDS = ['decisions', 'agent-activity', 'drafts', 'reminders'] as const;
+export const BUILTIN_SOURCE_IDS = ['decisions', 'agent-activity', 'tasks-assigned', 'drafts', 'reminders'] as const;
 
 export { plainText } from './text.ts';
 
@@ -125,6 +125,51 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           from: { kind: 'agent', id: r.agentId, name: r.agentName },
           reply: channelId ? { kind: 'message', channelId, threadId } : { kind: 'none' },
           ref: { runId: r.id, agentId: r.agentId, status: r.status, ...(r.waiting ? { waiting: '1' } : {}) },
+        };
+      });
+    },
+  };
+}
+
+export function assignedTasksSource(db: Queryable): InboxContributor {
+  return {
+    id: 'tasks-assigned',
+    async collect(q) {
+      const rows = await db<{ taskId: Id; title: string; projectId: Id; at: string; actorKind: 'user' | 'agent' | 'system'; actorId: Id | null; actorName: string | null }[]>`
+        SELECT DISTINCT ON (t.id) t.id AS task_id, t.title, t.project_id, a.created_at AS at, a.actor_kind, a.actor_id,
+               coalesce(u.name, ag.name) AS actor_name
+        FROM tasks t
+        JOIN task_activity a ON a.task_id = t.id
+        LEFT JOIN users u ON a.actor_kind = 'user' AND u.id = a.actor_id
+        LEFT JOIN agents ag ON a.actor_kind = 'agent' AND ag.id = a.actor_id
+        WHERE t.org_id = ${q.orgId} AND t.assignee_kind = 'user' AND t.assignee_id = ${q.userId}
+          AND a.created_at > now() - interval '7 days'
+          AND NOT (a.actor_kind = 'user' AND a.actor_id = ${q.userId})
+          AND (
+            (a.kind = 'assigned' AND a.data -> 'to' ->> 'kind' = 'user' AND a.data -> 'to' ->> 'id' = ${q.userId}::text)
+            OR (a.kind = 'created' AND NOT EXISTS (SELECT 1 FROM task_activity x WHERE x.task_id = t.id AND x.kind = 'assigned'))
+          )
+          ${q.projectId ? db`AND t.project_id = ${q.projectId}` : db``}
+        ORDER BY t.id, a.seq DESC
+        LIMIT 60`;
+      return rows.map((r): InboxItem => {
+        const conversationId = inboxConversationId.taskAssigned(r.taskId);
+        const name = r.actorName ?? 'Hive5';
+        return {
+          id: conversationId,
+          conversationId,
+          kind: 'task_assigned',
+          tags: [...INBOX_KIND_TAGS.task_assigned],
+          title: renderServerMessage(q.locale ?? 'en', sm('notify.taskAssigned')),
+          preview: plainText(r.title),
+          link: `/tasks/${r.taskId}`,
+          at: r.at,
+          unread: true,
+          needsAction: false,
+          projectId: r.projectId,
+          from: r.actorKind === 'system' || !r.actorId ? { kind: 'system', name } : { kind: r.actorKind, id: r.actorId, name },
+          reply: { kind: 'none' },
+          ref: { taskId: r.taskId },
         };
       });
     },

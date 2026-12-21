@@ -16,7 +16,7 @@ import { badRequest, notFound, ServiceUnavailableError, sm } from '../../../sdk.
 import { CONTRIBUTOR_TIMEOUT_MS, withTimeout } from '../aggregate.ts';
 import { applyState, collapseItems } from '../inbox.ts';
 import { createInboxRepo, type InboxRepo } from '../inbox-repo.ts';
-import { agentActivitySource, decisionsSource, draftsSource, remindersSource } from '../inbox-sources.ts';
+import { agentActivitySource, assignedTasksSource, decisionsSource, draftsSource, remindersSource } from '../inbox-sources.ts';
 import { remindersService } from '../shims.ts';
 import { viewerLocale } from '../locale.ts';
 
@@ -83,6 +83,7 @@ function inboxCollector(ctx: ModuleContext, repo: InboxRepo, dashboardContributo
   const builtins: InboxContributor[] = [
     decisionsSource(ctx.db, dashboardContributors, (id, err) => ctx.log.warn({ err, contributor: id }, 'dashboard contributor failed (inbox)')),
     agentActivitySource(ctx.db),
+    assignedTasksSource(ctx.db),
     draftsSource(ctx.db, repo),
     remindersSource(ctx.db, () => remindersService(ctx), repo),
   ];

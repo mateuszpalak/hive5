@@ -26,6 +26,7 @@ export interface InboxItemState {
 
 const KIND_PRIORITY: Record<InboxItemKind, number> = {
   decision: 6,
+  task_assigned: 4,
   reminder: 3,
   agent_decision: 1,
   agent_activity: 1,

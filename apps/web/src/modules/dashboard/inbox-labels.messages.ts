@@ -1,0 +1,37 @@
+import { defineMessages } from '@/shell';
+
+export const inboxLabelMessages = defineMessages(
+  'dashboard.inboxLabels',
+  {
+    'filter.all': 'All',
+    'filter.needs_action': 'Needs a decision',
+    'filter.assigned': 'Assigned to me',
+    'filter.agent_activity': 'Agent activity',
+    'filter.agent_decisions': 'Agent decisions',
+    'filter.reminders': 'Reminders',
+    'filter.drafts': 'Drafts',
+    'filter.project': 'Project',
+    'kind.decision': 'Decision',
+    'kind.task_assigned': 'Task',
+    'kind.agent_activity': 'Agent',
+    'kind.agent_decision': 'Agent decided',
+    'kind.reminder': 'Reminder',
+    'kind.draft': 'Draft',
+  },
+  {
+    'filter.all': 'Wszystko',
+    'filter.needs_action': 'Wymaga decyzji',
+    'filter.assigned': 'Przypisane do mnie',
+    'filter.agent_activity': 'Aktywność agentów',
+    'filter.agent_decisions': 'Decyzje agentów',
+    'filter.reminders': 'Przypomnienia',
+    'filter.drafts': 'Szkice',
+    'filter.project': 'Projekt',
+    'kind.decision': 'Decyzja',
+    'kind.task_assigned': 'Zadanie',
+    'kind.agent_activity': 'Agent',
+    'kind.agent_decision': 'Agent decided',
+    'kind.reminder': 'Przypomnienie',
+    'kind.draft': 'Szkic',
+  },
+);

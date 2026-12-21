@@ -3,14 +3,15 @@ import type { OrgRole } from './identity.ts';
 import type { ServerLocale } from './server-messages.ts';
 
 export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
-export const INBOX_ITEM_KINDS = ['decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const;
+export const INBOX_ITEM_KINDS = ['decision', 'task_assigned', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const;
 
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
-export const INBOX_FILTERS = ['all', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'] as const;
+export const INBOX_FILTERS = ['all', 'needs_action', 'assigned', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'] as const;
 
 export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
   all: 'All',
   needs_action: 'Needs a decision',
+  assigned: 'Assigned to me',
   agent_activity: 'Agent activity',
   agent_decisions: 'Agent decisions',
   reminders: 'Reminders',
@@ -20,6 +21,7 @@ export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
 
 export const INBOX_KIND_TAGS: Record<InboxItemKind, InboxFilter[]> = {
   decision: ['needs_action'],
+  task_assigned: ['assigned'],
   agent_activity: ['agent_activity'],
   agent_decision: ['agent_decisions', 'agent_activity'],
   reminder: ['reminders'],
@@ -35,6 +37,7 @@ export const inboxConversationId = {
   agentRun: (runId: Id) => `run:${runId}`,
   agentDecisionFlow: (flowId: Id) => `flow:${flowId}`,
   reminder: (reminderId: Id) => `reminder:${reminderId}`,
+  taskAssigned: (taskId: Id) => `task:${taskId}`,
   draft: (channelId: Id, threadId: Id | null) => (threadId ? `draft:${channelId}:${threadId}` : `draft:${channelId}`),
 };
 

@@ -216,6 +216,7 @@ describe('collapse, state, response', () => {
     expect(countUnread(items, null)).toEqual({
       all: 2,
       needs_action: 1,
+      assigned: 0,
       agent_activity: 2,
       agent_decisions: 0,
       reminders: 1,

@@ -194,10 +194,10 @@
     }
   },
   "apps/web/src/modules/dashboard/InboxView.tsx": {
-    "lines": 688
+    "lines": 682
   },
   "apps/web/src/modules/dashboard/messages.ts": {
-    "lines": 689
+    "lines": 665
   },
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 740

@@ -1,18 +1,19 @@
 import { reminderPresetTime, type DashboardDecision, type InboxFilter, type InboxItem, type InboxItemKind, type ReminderPreset } from '@hive/contracts';
 import { formatDateParts, formatNumber, formatTime, isTypingEvent, lazyRecord } from '@/shell';
+import { inboxLabelMessages } from './inbox-labels.messages';
 import { dashboardMessages } from './messages';
 
 const { t } = dashboardMessages;
 
-export const INBOX_TABS: InboxFilter[] = ['all', 'needs_action', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'];
+export const INBOX_TABS: InboxFilter[] = ['all', 'needs_action', 'assigned', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'];
 
 export function tabLabel(f: InboxFilter): string {
-  return t(`inbox.filter.${f}`);
+  return inboxLabelMessages.t(`filter.${f}`);
 }
 
-const ITEM_KINDS = ['decision', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
+const ITEM_KINDS = ['decision', 'task_assigned', 'agent_activity', 'agent_decision', 'reminder', 'draft'] as const satisfies readonly InboxItemKind[];
 
-export const KIND_LABEL: Readonly<Record<InboxItemKind, string>> = lazyRecord(ITEM_KINDS, (k) => t(`inbox.kind.${k}`));
+export const KIND_LABEL: Readonly<Record<InboxItemKind, string>> = lazyRecord(ITEM_KINDS, (k) => inboxLabelMessages.t(`kind.${k}`));
 
 export function moveSelection(ids: readonly string[], current: string | null, delta: 1 | -1): string | null {
   if (ids.length === 0) return null;
