@@ -257,15 +257,23 @@ describe('agent activity and usage', () => {
         (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Review the PR', 'claude', 'All good', ${usage(0.25)}, now(), now(), ${t.db.json({ channelId })}),
         (${agentId}, ${orgId}, ${ala.id}, 'blocked', 'Deploy', 'claude', null, null, now(), null, '{}'::jsonb),
         (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Stare', 'claude', 'ok', ${usage(1)}, now() - interval '3 days', now() - interval '3 days', '{}'::jsonb),
-        (${agentId}, ${orgId}, ${bob.id}, 'failed', 'Bob', 'claude', null, ${usage(null)}, now(), now(), '{}'::jsonb)`;
+        (${agentId}, ${orgId}, ${bob.id}, 'failed', 'Bob', 'claude', null, ${usage(null)}, now(), now(), '{}'::jsonb),
+        (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Chat reply', 'claude', 'Hi', null, now(), now(), ${t.db.json({ channelId, chatMessageId: agentId })}),
+        (${agentId}, ${orgId}, ${ala.id}, 'blocked', 'Chat ask', 'claude', null, null, now(), null, ${t.db.json({ channelId, chatMessageId: agentId })})`;
   });
 
   it('lists the person’s runs; blocked ones need action', async () => {
     const res = await inbox(ala.token, '?filter=agent_activity');
-    expect(res.body.items.map((i) => i.title).sort()).toEqual(['Reviewer finished the work', 'Reviewer finished the work', 'Reviewer is waiting for your decision']);
+    expect(res.body.items.map((i) => i.title).sort()).toEqual([
+      'Reviewer finished the work',
+      'Reviewer finished the work',
+      'Reviewer is waiting for your decision',
+      'Reviewer is waiting for your decision',
+    ]);
+    expect(res.body.items.some((i) => i.preview === 'Hi')).toBe(false);
     const done = res.body.items.find((i) => i.preview === 'All good')!;
     expect(done.reply).toEqual({ kind: 'message', channelId, threadId: null });
-    const blocked = res.body.items.find((i) => i.ref?.['status'] === 'blocked')!;
+    const blocked = res.body.items.find((i) => i.preview === 'Deploy')!;
     expect(blocked).toMatchObject({
       needsAction: true,
       reply: { kind: 'none' },

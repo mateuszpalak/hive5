@@ -97,6 +97,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId})
           AND NOT (r.context ? 'ownerCommand')
+          AND (NOT (r.context ? 'chatMessageId') OR r.status = 'blocked' OR r.context ->> 'waitForMe' = 'true')
           AND (r.status = 'blocked' OR r.finished_at > now() - interval '7 days')
           ${q.projectId ? db`AND (r.project_id IS NULL OR r.project_id = ${q.projectId})` : db``}
         ORDER BY coalesce(r.finished_at, r.started_at) DESC
