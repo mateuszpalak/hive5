@@ -302,8 +302,8 @@ the Hive5 Core sidecar; the release also gets the bare binaries `hive5-core-<pla
 `releases.messages.ts`, and set the same version in `apps/web/package.json` as in the desktop files below.
 People see the entry once after they update; a version without an entry shows nothing.
 
-Release gates: the tag must equal the version in `apps/web/package.json`, `apps/desktop/package.json`, `tauri.conf.json` and
-`src-tauri/Cargo.toml` (otherwise nothing is built); with the Apple secrets the macOS app must
+Release gates: the tag must equal the version in `apps/web/package.json`, `apps/desktop/package.json`, `tauri.conf.json`,
+`src-tauri/Cargo.toml` and `crates/hive5-core/Cargo.toml` (D142; otherwise nothing is built); with the Apple secrets the macOS app must
 pass `codesign --verify`, and after notarization also `spctl --assess` and `stapler validate`.
 A red run = do not publish the draft. The last step attaches `SHA256SUMS.txt` with the hashes of
 all release files.
@@ -340,8 +340,9 @@ app accepts another update, and a lost key means a new pair, a new public key in
 **Every release:**
 
 1. On `main`, before the tag: the same version in `apps/web/package.json`,
-   `apps/desktop/package.json`, `tauri.conf.json` and `src-tauri/Cargo.toml` (and `Cargo.lock`,
-   the Arch `PKGBUILD`), the "What's new" entry (above), a green CI run on that commit.
+   `apps/desktop/package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml` and hive5-core
+   (`crates/hive5-core/Cargo.toml`, `schema/hive5-core.openrpc.json`; D142), and in both
+   `Cargo.lock` files and the Arch `PKGBUILD`, the "What's new" entry (above), a green CI run on that commit.
 2. `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`, then watch the run
    (`gh run watch <id> --exit-status`).
 3. Check the macOS jobs' "Verify macOS signature and notarization" step: `accepted`,

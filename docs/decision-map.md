@@ -1041,3 +1041,8 @@ a decision, add or move the path here.
 ## D141: The landing page gets a polish pass: one hero call to action, a proof strip, pricing, a link footer
 
 - `apps/landing/`: `src/page.html`, `src/i18n/pl.ts`, `README.md`
+
+## D142: hive5-core has the same version number as the app
+
+- `.github/workflows/`: `release.yml`
+- `crates/hive5-core/`: `Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`

@@ -16,7 +16,7 @@
 #   /usr/share/licenses/hive5/NOTICE
 
 pkgname=hive5
-pkgver=0.1.0
+pkgver=0.1.1
 _debver=0.1.0
 pkgrel=1
 pkgdesc='Desktop app for a team of people and AI agents (shared chat, tasks, workflows)'
