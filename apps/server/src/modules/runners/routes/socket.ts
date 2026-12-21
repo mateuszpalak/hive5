@@ -29,7 +29,7 @@ export function registerRunnerSocket(rt: RunnersRuntime): void {
         })
         .catch((err) => ctx.log.warn({ err }, 'device hello failed'));
     });
-    await repo.touch(device.id, {});
     for (const raw of early) socket.emit('message', Buffer.from(raw));
+    await repo.touch(device.id, {});
   });
 }
