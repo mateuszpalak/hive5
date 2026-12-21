@@ -1,106 +1,25 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, errorMessage, type DeviceLoad } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, errorMessage } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
-import { platform, type HostMetrics } from '@/platform';
+import { platform } from '@/platform';
 import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
 import { useSession } from '../session';
-import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useMachinesLoad, useServerHealth, useStatusDashboard } from './data';
-import {
-  agentsSummary,
-  announcements,
-  barLimits,
-  batteryText,
-  batteryTone,
-  CONNECTION_LABEL,
-  connectionState,
-  contractSummary,
-  formatGb,
-  loadTone,
-  machinesSummary,
-  memoryPercent,
-  worstLevel,
-  type ConnectionState,
-  type LoadTone,
-  type Watched,
-} from './format';
+import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useLocalDeviceId, useMachinesLoad, useServerHealth, useStatusDashboard } from './data';
+import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, worstLevel, type ConnectionState, type Watched } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
-
-const WARN_INK = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
+import { BarItem, WARN_INK } from './BarItem';
+import { LoadItem } from './LoadItem';
 
 const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-muted', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
-const LOAD_INK: Record<LoadTone, string> = { ok: '', high: WARN_INK, critical: 'text-danger' };
 const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting: 'bg-status-blocked', offline: 'bg-danger' };
 
 export const SETTINGS_LINK = '/settings?tab=app';
-
-function BarItem({
-  label,
-  tip,
-  to,
-  onClick,
-  align = 'start',
-  className,
-  children,
-  item,
-}: {
-  label: string;
-  tip: ReactNode;
-  to?: string;
-  onClick?: () => void;
-  align?: 'start' | 'end';
-  className?: string;
-  children: ReactNode;
-  item: StatusBarItemId | 'decisions' | 'auto-decided';
-}) {
-  const router = useRouter();
-  const tipId = useId();
-  const cls = cn(
-    'group/item relative inline-flex h-full shrink-0 items-center gap-1.5 px-1.5 whitespace-nowrap transition-colors duration-150 hover:bg-selected hover:text-ink focus-visible:bg-selected focus-visible:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none [&_svg]:size-3 [&_svg]:shrink-0',
-    className,
-  );
-  const tipEl = (
-    <span
-      role="tooltip"
-      id={tipId}
-      className={cn(
-        'pointer-events-none absolute bottom-full z-50 mb-1.5 w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line-strong bg-island px-2.5 py-1.5 text-left font-sans text-xs leading-relaxed whitespace-pre-line text-ink opacity-0 shadow-pop transition-opacity duration-150 group-hover/item:opacity-100 group-hover/item:delay-300 group-focus-visible/item:opacity-100',
-        align === 'end' ? 'right-0' : 'left-0',
-      )}
-    >
-      {tip}
-    </span>
-  );
-  if (to)
-    return (
-      <a
-        href={to}
-        aria-label={label}
-        aria-describedby={tipId}
-        data-status-item={item}
-        className={cls}
-        onClick={(e) => {
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-          e.preventDefault();
-          router.history.push(to);
-        }}
-      >
-        {children}
-        {tipEl}
-      </a>
-    );
-  return (
-    <button type="button" aria-label={label} aria-describedby={tipId} data-status-item={item} className={cls} onClick={onClick}>
-      {children}
-      {tipEl}
-    </button>
-  );
-}
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const level = worstLevel(limits.map((l) => l.level));
@@ -154,73 +73,6 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
         </BarItem>
       )}
     </>
-  );
-}
-
-function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; failed: boolean }) {
-  const { t } = statusBarMessages;
-  if (!metrics) {
-    return (
-      <BarItem item="host" label={t('host.noReading')} tip={failed ? t('host.failed') : t('host.reading')} to="/settings?tab=devices" align="end">
-        <span>{failed ? t('host.noReadingShort') : 'cpu…'}</span>
-      </BarItem>
-    );
-  }
-  const cpu = Math.round(metrics.cpuPercent);
-  const ram = memoryPercent(metrics);
-  const b = metrics.battery;
-  const lines = [
-    t('host.cpu', { percent: cpu, count: metrics.cpuCount }),
-    t('host.memory', { used: formatGb(metrics.memoryUsed), total: formatGb(metrics.memoryTotal), percent: ram }),
-    b ? batteryText(b) : null,
-  ].filter(Boolean) as string[];
-  return (
-    <BarItem item="host" label={t('host.label', { lines: lines.join('. ') })} tip={lines.join('\n')} to="/settings?tab=devices" align="end">
-      <span className={cn('inline-flex items-center gap-1', LOAD_INK[loadTone(cpu)])}>
-        <span>cpu</span>
-        <span className="tabular-nums">{cpu}%</span>
-      </span>
-      <span className={cn('inline-flex items-center gap-1', LOAD_INK[loadTone(ram)])}>
-        <span>ram</span>
-        <span className="tabular-nums">{ram}%</span>
-      </span>
-      {b && (
-        <span className={cn('inline-flex items-center gap-1', LOAD_INK[batteryTone(b)])}>
-          <span>{t('host.batteryShort')}</span>
-          <span className="tabular-nums">{b.percent}%</span>
-        </span>
-      )}
-    </BarItem>
-  );
-}
-
-function MachinesItem({ machines, failed }: { machines: DeviceLoad[] | undefined; failed: boolean }) {
-  const { t } = statusBarMessages;
-  if (!machines) {
-    if (!failed) return null;
-    return (
-      <BarItem item="machines" label={t('machines.unavailable')} tip={t('machines.unavailable')} to="/settings?tab=devices" align="end">
-        <span className="text-muted">{t('machines.unavailableShort')}</span>
-      </BarItem>
-    );
-  }
-  const { online, busiest, lines } = machinesSummary(machines);
-  if (online === 0) return null;
-  const summary = [t('machines.summary', { count: online }), ...lines.map((l) => l.text)];
-  const first = lines[0];
-  return (
-    <BarItem item="machines" label={t('machines.label', { lines: summary.join('. ') })} tip={t('machines.tip', { lines: summary.join('\n') })} to="/settings?tab=devices" align="end">
-      <span className="tabular-nums">{t('machines.short', { count: online })}</span>
-      {busiest ? (
-        <span className="inline-flex min-w-0 items-center gap-1 @max-3xl:hidden">
-          <span className="max-w-32 truncate">{busiest.name}</span>
-          <span className={cn('tabular-nums', LOAD_INK[loadTone(busiest.cpu ?? 0)])}>cpu {busiest.cpu}%</span>
-          <span className={cn('tabular-nums', LOAD_INK[loadTone(busiest.ram ?? 0)])}>ram {busiest.ram}%</span>
-        </span>
-      ) : (
-        first && <span className="max-w-72 min-w-0 truncate text-muted @max-3xl:hidden">{first.text}</span>
-      )}
-    </BarItem>
   );
 }
 
@@ -389,6 +241,7 @@ export function StatusBar() {
   const dash = useStatusDashboard(needsDashboard);
   const host = useHostMetrics(show('host'));
   const machines = useMachinesLoad(show('machines'));
+  const localDevice = useLocalDeviceId(show('host') && show('machines'));
   const health = useServerHealth(show('connection'));
   const appVersion = useAppVersion(show('connection'));
   const syncing = useCodeSync(show('connection'));
@@ -443,8 +296,9 @@ export function StatusBar() {
     show('agents') && summary && <AgentsItems key="agents" summary={summary} inbox={inbox} />,
   ].filter(Boolean);
   const right = [
-    show('host') && <HostItem key="host" metrics={host.data} failed={host.isError} />,
-    show('machines') && <MachinesItem key="machines" machines={machines.data} failed={machines.isError} />,
+    (show('host') || show('machines')) && (
+      <LoadItem key="load" showHost={show('host')} host={host.data} hostFailed={host.isError} machines={machines.data} machinesFailed={machines.isError} localDeviceId={localDevice.data ?? null} />
+    ),
     show('connection') && (
       <ConnectionItem
         key="connection"
