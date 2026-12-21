@@ -180,7 +180,7 @@ export function MessageList(props: MessageListProps) {
 
   return (
     <div {...frame} className={cn('relative min-h-0 flex-1', frame.className)}>
-      <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label={tr('list.label')}>
+      <div ref={scroller} onScroll={onScroll} className="h-full overflow-x-hidden overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label={tr('list.label')}>
         <div className={cn('flex min-h-full flex-col justify-end pb-2', inThread ? 'w-full' : CHAT_COLUMN)}>
           {hasMore ? (
             <div className="flex justify-center py-3">
