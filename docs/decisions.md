@@ -4016,3 +4016,12 @@ Consequences: 0.1.1 is the first release with one number; hive5-core 0.2.0 was n
 
 PRs: #54.
 
+## D143 (2026-12-21) The agent profile dialog in chat shows only the header
+
+Context: clicking an agent in chat opened a profile dialog (D44 layout, `profile.agent` slot) with the whole agent page block: About, model, where it runs, permissions, skills, autonomy level. The owner wants only a way to the full profile there.
+
+Decision: the `profile.agent` dialog shows the agent's avatar, name, role, status, "Message" (outside a DM with that agent) and "Open the full profile". Details, autonomy and settings live only on the agent page.
+
+Consequences: `AgentProfileSlot` no longer renders `AgentProfileBlock`; the agent page is the one place for them.
+
+PRs: PLQ-808.
