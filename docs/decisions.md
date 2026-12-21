@@ -4025,3 +4025,13 @@ Decision: the `profile.agent` dialog shows the agent's avatar, name, role, statu
 Consequences: `AgentProfileSlot` no longer renders `AgentProfileBlock`; the agent page is the one place for them.
 
 PRs: PLQ-808.
+
+## D144 (2026-12-22) Agent replies in chat stay out of the Inbox and the bell
+
+Context: the owner, 2026-12-22 (PLQ-811): every answer of the Guide in a DM showed up in the notifications bell as "Guide finished the work". The Inbox's agent activity source listed every run I started in the last 7 days, including the runs a chat message started, so D133's rule (chat stays out of the Inbox) was broken through agent activity.
+
+Decision: extends D133. Agent activity in the Inbox and the bell skips runs started by a chat message (`context.chatMessageId`), unless the run is blocked (waiting for a decision) or a "Wait for me" run (D67). Their answer is in the chat, which already has its counters and notifications. Runs started elsewhere (tasks, workflows, automations, the agent page, A2A) stay agent activity.
+
+Consequences: `agentActivitySource` in `apps/server/src/modules/dashboard/inbox-sources.ts`. The Inbox counter (D62) and the bell (D108) drop those items too. A chat run longer than a minute still notifies its person when it ends ("finished the work in the background", the agents module), and a failed one still notifies.
+
+PRs: PLQ-811.
