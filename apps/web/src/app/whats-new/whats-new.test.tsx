@@ -71,12 +71,13 @@ describe("What's new (D77)", () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows nothing when the version was seen or has no entry', () => {
+  it('shows nothing when the version was seen or has no entry', async () => {
+    const firstOnly = (await import('./releases')).RELEASES.filter((r) => r.version === '0.1.0');
     h.settings = { lastSeenRelease: '0.1.0' };
-    render(<WhatsNewHost version="0.1.0" />);
+    render(<WhatsNewHost version="0.1.0" releases={firstOnly} />);
     cleanup();
     h.settings = { lastSeenRelease: '0.1.0' };
-    render(<WhatsNewHost version="0.1.1" />);
+    render(<WhatsNewHost version="0.1.1" releases={firstOnly} />);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(h.updateSettings).not.toHaveBeenCalled();
   });
