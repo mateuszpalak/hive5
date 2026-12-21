@@ -268,7 +268,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   - Duplication (`npm run check:dup`, jscpd, `.jscpd.json`): at most 1 % duplicated lines in
     production TS, TSX, JS and Rust (tests, i18n catalogs, generated files and older plugin versions
     are ignored). List the clones with `npm run check:dup -- --reporters console`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + name check + Rust function size + duplication, typecheck, build, `npm test` on pgvector
+- CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + name check + Rust function size + duplication, typecheck, build, `npm test` in 4 parallel shards on pgvector
   Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a

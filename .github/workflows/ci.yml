@@ -45,8 +45,29 @@ jobs:
           shellcheck packaging/core/release.sh packaging/core/test-runner-sh.sh
 
   node:
-    name: typecheck, build, npm test
+    name: typecheck, build
     runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify npm registry signatures and provenance attestations
+        run: npm audit signatures
+      - run: npm run typecheck
+      - run: npm run build
+
+  test:
+    name: npm test (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       TEST_DATABASE_URL: postgres://hive:ci-only-password-0123456789@127.0.0.1:5442/hive_test
       HIVE_EMBEDDINGS: fake
@@ -75,14 +96,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --no-audit --no-fund
-      - name: Verify npm registry signatures and provenance attestations
-        run: npm audit signatures
-      - run: npm run typecheck
-      - run: npm run build
       - name: Build hive5-core (binary conformance test)
         run: cargo build --locked --manifest-path crates/hive5-core/Cargo.toml
       - name: npm test
-        run: npm test
+        run: npm test -- --shard=${{ matrix.shard }}/4
         env:
           HIVE5_CORE_BIN: ${{ github.workspace }}/crates/hive5-core/target/debug/hive5-core
 
