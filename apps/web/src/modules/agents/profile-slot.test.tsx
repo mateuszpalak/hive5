@@ -12,7 +12,6 @@ vi.mock('@/shell', async () => ({
   useAgentMood: () => undefined,
 }));
 vi.mock('./api', () => ({ useAgent: () => agentQuery.current }));
-vi.mock('./AgentPage', () => ({ AgentProfileBlock: ({ agent }: { agent: { name: string } }) => <p>Blok profilu {agent.name}</p> }));
 
 import { AgentProfileSlot } from './AgentProfileSlot';
 
@@ -25,12 +24,12 @@ afterEach(() => {
 });
 
 describe('profile.agent slot (PLQ-463)', () => {
-  it('shows the agent header, „Napisz wiadomość”, „Otwórz pełny profil” and the agent page block', async () => {
+  it('shows the agent header, „Napisz wiadomość”, „Otwórz pełny profil”, without the agent page block (PLQ-808)', async () => {
     agentQuery.current = { data: { agent: bee, runs: [] }, isLoading: false };
     render(<AgentProfileSlot agentId="a-bee" titleId="t1" />);
     expect(screen.getByRole('heading', { name: 'Recenzent' }).id).toBe('t1');
     expect(screen.getByText('Przegląda pull requesty')).toBeTruthy();
-    expect(await screen.findByText('Blok profilu Recenzent')).toBeTruthy();
+    expect(screen.queryByText(/Model|Uprawnienia/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Napisz wiadomość' }));
     expect(startDm).toHaveBeenCalledWith({ kind: 'agent', id: 'a-bee' });
     fireEvent.click(screen.getByRole('button', { name: 'Otwórz pełny profil' }));
