@@ -35,7 +35,7 @@ function Runner({ run }: { run: AgentRunDetails }) {
   return (
     <span title={label} className="inline-flex shrink-0 items-center gap-1 text-xs text-subtle">
       <Icon className="size-3.5" aria-hidden />
-      <span className="sr-only sm:not-sr-only">{onDevice ? tr('runner.device') : tr('runner.serverShort')}</span>
+      <span className="sr-only @lg:not-sr-only">{onDevice ? tr('runner.device') : tr('runner.serverShort')}</span>
     </span>
   );
 }
@@ -51,15 +51,15 @@ function HistoryRow({ run }: { run: AgentRunDetails }) {
         <Link
           to="/agents/runs/$runId"
           params={{ runId: run.id }}
-          className="block truncate text-ink outline-none after:absolute after:inset-0 focus-visible:after:rounded-sm focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          className="block text-ink outline-none after:absolute after:inset-0 focus-visible:after:rounded-sm focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
         >
-          {runTitle(run)}
+          <span className="block truncate">{runTitle(run)}</span>
           <span className="sr-only">, {state.label}</span>
         </Link>
-        {who && <span className="block truncate text-small text-muted md:hidden">{who}</span>}
+        {who && <span className="block truncate text-small text-muted @3xl:hidden">{who}</span>}
       </span>
-      {who && <span className="hidden w-56 shrink-0 truncate text-small text-muted md:block">{who}</span>}
-      <span className="hidden w-36 shrink-0 truncate text-small text-muted sm:block">{run.status === 'succeeded' ? '' : state.label}</span>
+      {who && <span className="hidden w-56 shrink-0 truncate text-small text-muted @3xl:block">{who}</span>}
+      <span className="hidden w-28 shrink-0 truncate text-small text-muted @xl:block">{run.status === 'succeeded' ? '' : state.label}</span>
       <Runner run={run} />
       <span className="w-20 shrink-0 text-right font-mono text-xs whitespace-nowrap text-subtle tabular-nums" title={duration(run.startedAt, run.finishedAt)}>
         {relativeTime(run.startedAt)}
@@ -70,7 +70,7 @@ function HistoryRow({ run }: { run: AgentRunDetails }) {
 
 export function WorkHistory({ runs, projectName }: { runs: AgentRunDetails[]; projectName: string | null }) {
   return (
-    <section aria-labelledby="agent-history-heading" className="space-y-1">
+    <section aria-labelledby="agent-history-heading" className="@container space-y-1">
       <div className="flex items-baseline gap-3 border-b border-line pb-1.5">
         <h2 id="agent-history-heading" className="min-w-0 flex-1 text-sm font-semibold">
           {tr('page.history')}
