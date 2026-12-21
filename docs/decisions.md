@@ -4035,3 +4035,13 @@ Decision: extends D133. Agent activity in the Inbox and the bell skips runs star
 Consequences: `agentActivitySource` in `apps/server/src/modules/dashboard/inbox-sources.ts`. The Inbox counter (D62) and the bell (D108) drop those items too. A chat run longer than a minute still notifies its person when it ends ("finished the work in the background", the agents module), and a failed one still notifies.
 
 PRs: PLQ-811.
+
+## D145 (2026-12-22) A task someone assigns to me shows in the Inbox and the bell
+
+Context: the owner, 2026-12-22 (PLQ-814): the "You were assigned a task" notification appeared once and was then nowhere, neither in the Inbox nor in the bell. The notification is a live event only; the Inbox had no source for assigned tasks.
+
+Decision: the Inbox gets a source "Assigned to me" (kind `task_assigned`, filter `assigned`): every task assigned to me now that someone else (a person, an agent or the system) assigned to me in the last 7 days, at creation or later. The item links to the task, says who assigned it, and is unread until I open it or mark it read; it needs no decision (D17). A task I assign to myself, or one reassigned to someone else, is not listed. The live notification stays.
+
+Consequences: `assignedTasksSource` in `apps/server/src/modules/dashboard/inbox-sources.ts`, read from `task_activity`. The Inbox counter (D62) and the bell (D108) count these items. A new Inbox tab "Assigned to me".
+
+PRs: PLQ-814.
