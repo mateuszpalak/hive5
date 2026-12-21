@@ -37,6 +37,10 @@ interface RawIssue {
 const issues = new Map<string, RawIssue>();
 const updates: { id: string; input: Record<string, unknown> }[] = [];
 
+const DAY_MS = 86_400_000;
+const FIXTURE_START = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - 20 * DAY_MS;
+const at = (days: number): string => new Date(FIXTURE_START + days * DAY_MS + 10 * 3_600_000).toISOString();
+
 function makeIssue(n: number, over: Partial<RawIssue> = {}): RawIssue {
   return {
     id: randomUUID(),
@@ -45,8 +49,8 @@ function makeIssue(n: number, over: Partial<RawIssue> = {}): RawIssue {
     description: `Description ${n}`,
     priority: 3,
     url: `https://linear.app/acme/issue/ENG-${n}`,
-    createdAt: '2026-11-20T10:00:00.000Z',
-    updatedAt: `2026-11-2${n}T10:00:00.000Z`,
+    createdAt: at(0),
+    updatedAt: at(n),
     archivedAt: null,
     dueDate: null,
     state: STATES[1]!,
@@ -193,7 +197,7 @@ describe('linear sync', () => {
       assignee: { id: 'u', name: 'Ala', email: ownerEmail },
     });
     const b = makeIssue(2);
-    const c = makeIssue(3, { archivedAt: '2026-11-23T00:00:00.000Z' });
+    const c = makeIssue(3, { archivedAt: at(3) });
     for (const i of [a, b, c]) issues.set(i.id, i);
 
     const res = await api('POST', '/linear/sync');
@@ -236,7 +240,7 @@ describe('linear sync', () => {
   it('applies verified webhooks (issue update, comment, removal)', async () => {
     const [task] = await tasksOf(apiId);
     const issue = issues.get(task!.source.externalId!)!;
-    issues.set(issue.id, { ...issue, title: 'Changed title', state: STATES[4]!, updatedAt: '2026-11-29T00:00:00.000Z' });
+    issues.set(issue.id, { ...issue, title: 'Changed title', state: STATES[4]!, updatedAt: at(9) });
     const body = { action: 'update', type: 'Issue', data: { id: issue.id, identifier: issue.identifier }, url: issue.url, webhookTimestamp: Date.now() };
 
     expect((await webhook(body, { secret: 'wrong' })).statusCode).toBe(401);
@@ -283,7 +287,7 @@ describe('linear sync', () => {
     const victim = (await tasksOf(webId)).find((x) => x.title === 'Issue 4')!;
     expect((await api('DELETE', `/${victim.id}`)).statusCode).toBe(204);
     const issue = issues.get(victim.source.externalId!)!;
-    issues.set(issue.id, { ...issue, updatedAt: '2026-12-30T00:00:00.000Z' });
+    issues.set(issue.id, { ...issue, updatedAt: at(40) });
     await api('POST', '/linear/sync');
     expect((await tasksOf(webId)).map((x) => x.title)).not.toContain('Issue 4');
   });
@@ -330,7 +334,7 @@ describe('Linear team → board (PLQ-456, D36)', () => {
   });
 
   it('pulls an issue onto the board of its team, before defaultProject', async () => {
-    const issue = makeIssue(5, { team: PAY_TEAM, state: STATES[2]!, updatedAt: '2027-01-01T00:00:00.000Z' });
+    const issue = makeIssue(5, { team: PAY_TEAM, state: STATES[2]!, updatedAt: at(42) });
     issues.set(issue.id, issue);
     const res = (await api('POST', '/linear/sync')).json() as { result: { created: number } };
     expect(res.result.created).toBeGreaterThanOrEqual(1);
@@ -342,7 +346,7 @@ describe('Linear team → board (PLQ-456, D36)', () => {
     const qa = await api('POST', `/projects/${webId}/boards`, { name: 'QA', linearTeam: QA_TEAM.key });
     const qaBoard = (qa.json() as { board: TaskBoard }).board;
     const issue = [...issues.values()].find((i) => i.identifier === 'ENG-5')!;
-    issues.set(issue.id, { ...issue, team: QA_TEAM, updatedAt: '2027-01-02T00:00:00.000Z' });
+    issues.set(issue.id, { ...issue, team: QA_TEAM, updatedAt: at(43) });
     await api('POST', '/linear/sync');
     const task = (await taskOf(issue.id))!;
     expect(task.boardId).toBe(qaBoard.id);
@@ -382,14 +386,14 @@ describe('Linear team → board (PLQ-456, D36)', () => {
             { id: 'l2', name: 'backend' },
           ],
         },
-        updatedAt: '2027-01-03T00:00:00.000Z',
+        updatedAt: at(44),
       });
       issues.set(issue.id, issue);
       await api('POST', '/linear/sync');
       const task = await taskOf(issue.id);
       expect(task).toMatchObject({ projectId: webId, boardId: payBoard.id, repoId });
       expect((await api('PATCH', `/${task!.id}`, { repoId: null })).statusCode).toBe(200);
-      issues.set(issue.id, { ...issue, title: 'Changed title', updatedAt: '2027-01-04T00:00:00.000Z' });
+      issues.set(issue.id, { ...issue, title: 'Changed title', updatedAt: at(45) });
       await api('POST', '/linear/sync');
       expect(await taskOf(issue.id)).toMatchObject({ title: 'Changed title', repoId: null });
     } finally {
@@ -412,7 +416,7 @@ describe('integrations-linear switched off in the org (D86, D97)', () => {
         expect(res.statusCode).toBe(404);
         expect((res.json() as { error: { code: string } }).error.code).toBe('module_off');
       }
-      const issue = makeIssue(7, { updatedAt: '2027-02-01T00:00:00.000Z' });
+      const issue = makeIssue(7, { updatedAt: at(73) });
       issues.set(issue.id, issue);
       const hook = await webhook({ action: 'create', type: 'Issue', url: issue.url, data: { id: issue.id }, webhookTimestamp: Date.now() });
       expect(hook.statusCode).toBe(404);
