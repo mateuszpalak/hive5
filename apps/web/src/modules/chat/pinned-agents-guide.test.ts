@@ -51,4 +51,12 @@ describe('agentTiles with the Guide', () => {
     const live = [agent('guide', 'Guide'), { ...agent('w', 'Worker'), status: 'working' }, { ...agent('b', 'Blocked'), status: 'blocked' }, agent('a1', 'Reviewer')] as DirectoryAgent[];
     expect(agentTiles(['a1'], live, [], 'me', 'guide').tiles.map((x) => x.agent.id)).toEqual(['a1', 'b', 'w', 'guide']);
   });
+
+  it('marks which tiles are pinned, so unpinning shows even when the agent stays in the list (PLQ-809)', () => {
+    const { tiles } = agentTiles(['a1'], agents, [], 'me', 'guide');
+    expect(tiles.map((x) => [x.agent.id, x.pinned])).toEqual([
+      ['a1', true],
+      ['guide', false],
+    ]);
+  });
 });
