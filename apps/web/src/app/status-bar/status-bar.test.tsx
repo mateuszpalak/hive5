@@ -155,6 +155,7 @@ vi.mock('@/platform', () => ({
       return h.desktop;
     },
     hostMetrics: h.hostMetrics,
+    localDevice: async () => (h.desktop ? { serverUrl: '', deviceId: 'MacBook', name: 'MacBook' } : null),
     appVersion: async () => (h.desktop ? '0.1.0' : null),
   },
 }));
@@ -269,6 +270,25 @@ describe('<StatusBar>', () => {
     expect(host.textContent).toContain('23%');
     expect(host.textContent).toContain('75%');
     expect(host.textContent).toContain('15%');
+  });
+
+  it('desktop: one load item for this computer and the other machines, with a card on hover (PLQ-806)', async () => {
+    h.desktop = true;
+    h.hostMetrics.mockResolvedValue({ cpuPercent: 11, cpuCount: 10, memoryUsed: 8 * GB, memoryTotal: 16 * GB, battery: { percent: 100, plugged: true, charging: false } });
+    h.machines = [
+      machine('MacBook', { cpuPercent: 23, cpuCount: 10, memoryUsed: 8 * GB, memoryTotal: 16 * GB }),
+      machine('VPS', { cpuPercent: 91, cpuCount: 2, memoryUsed: 1 * GB, memoryTotal: 4 * GB }),
+    ];
+    renderWith(<StatusBar />);
+    const item = await screen.findByRole('link', { name: /^Obciążenie komputera\..*VPS: procesor 91%/ });
+    expect(item.getAttribute('aria-label')).not.toContain('MacBook: procesor');
+    expect(item.textContent).toContain('+1 maszyna');
+    const bar = screen.getByRole('contentinfo');
+    expect(bar.querySelector('[data-status-item="machines"]')).toBeNull();
+    const card = within(item).getByTestId('load-card');
+    expect(card.textContent).toContain('MacBook');
+    expect(card.textContent).toContain('ten komputer');
+    expect(card.textContent).toContain('VPS');
   });
 
   it('hides switched-off items and the whole bar', async () => {

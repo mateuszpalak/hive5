@@ -135,3 +135,12 @@ export function useBrowserOnline(): boolean {
     () => true,
   );
 }
+
+export function useLocalDeviceId(enabled: boolean) {
+  return useQuery({
+    queryKey: ['status-bar', 'local-device'],
+    queryFn: async () => (await platform.localDevice())?.deviceId ?? null,
+    enabled: enabled && platform.isNative,
+    staleTime: 60_000,
+  });
+}
