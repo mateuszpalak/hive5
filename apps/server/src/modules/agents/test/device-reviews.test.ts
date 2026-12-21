@@ -393,6 +393,25 @@ describe('result reviews of device runs (PLQ-572)', () => {
     }
   });
 
+  it('answers the same fixed message when the device fails to take the snapshot for a comment', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    try {
+      const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'quoted.ts'), 'export const quoted = 1;\n'), { project: plainProjectId });
+      dev.failOp = 'snapshot';
+      const res = await api<{ error: { message: string } }>('POST', `/api/agents/runs/${runId}/comments`, owner.token, { path: 'src/quoted.ts', side: 'new', start: 1, end: 1, body: 'x' });
+      expect(res.status).toBe(410);
+      expect(res.body.error.message).toBe('Could not read the changes');
+      expect(dev.asked.some((r) => r.op === 'snapshot')).toBe(true);
+    } finally {
+      dev.failOp = null;
+      git(['checkout', '-q', '--', '.'], repo);
+      git(['clean', '-qfd'], repo);
+      await dev.close();
+    }
+  });
+
   it('asks an older device to update before saving a result, without asking it to commit', async () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();

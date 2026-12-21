@@ -236,12 +236,16 @@ export class DiffComments {
     return row!.id;
   }
 
-  async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
-    const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch((err: unknown) => {
+  #changesUnreadable(path: string): (err: unknown) => never {
+    return (err) => {
       if (err instanceof ReviewGitError && err.code !== 'git-failed') throw reviewGitHttpError(err);
-      this.#ctx.log.warn({ err, path: anchor.path }, 'diff comment: reading the changes failed');
+      this.#ctx.log.warn({ err, path }, 'diff comment: reading the changes failed');
       throw new HttpError(410, 'gone', sm('couldNotReadChanges'));
-    });
+    };
+  }
+
+  async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
+    const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch(this.#changesUnreadable(anchor.path));
     const quote = h ? quoteOf(h, anchor) : null;
     if (quote === null) throw new HttpError(400, 'validation_failed', sm('theseLinesNotChangesRefreshView'));
     return quote;
@@ -276,8 +280,9 @@ export class DiffComments {
     const run = await this.#readableRun(runId, actor, orgId);
     const cwd = this.#localCwd(run);
     if (!cwd) throw new HttpError(410, 'gone', sm('runNoWorkingDirectoryRepositoryServer'));
-    const live = await this.#liveBase(run, cwd);
-    const snap = await this.#git.snapshot(cwd);
+    const unreadable = this.#changesUnreadable(input.path);
+    const live = await this.#liveBase(run, cwd).catch(unreadable);
+    const snap = await this.#git.snapshot(cwd).catch(unreadable);
     const quote = await this.#quote(cwd, live.base, snap.tree, input);
     const id = await this.#insert({ orgId, runId, reviewId: null, version: null, workspace: cwd, snapshot: snap.tree, base: live.base, anchor: input, quote, body: input.body, authorId: actor.id });
     return (await this.listForRun(runId, actor, orgId)).find((c) => c.id === id)!;
