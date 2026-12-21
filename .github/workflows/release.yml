@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare the tag with package.json, tauri.conf.json, Cargo.toml and the web package.json
+      - name: Compare the tag with package.json, tauri.conf.json, Cargo.toml, the web package.json and hive5-core
         shell: bash
         env:
           REF: ${{ github.ref }}
@@ -32,9 +32,10 @@ jobs:
           conf=$(node -p "require('./$d/src-tauri/tauri.conf.json').version")
           cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$d/src-tauri/Cargo.toml" | head -n1)
           web=$(node -p "require('./apps/web/package.json').version")
-          echo "package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo web=$web"
-          if ! [[ "$pkg" == "$conf" && "$pkg" == "$cargo" && "$pkg" == "$web" ]]; then
-            echo "::error::app versions disagree: package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo apps/web/package.json=$web"
+          core=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/hive5-core/Cargo.toml | head -n1)
+          echo "package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo web=$web hive5-core=$core"
+          if ! [[ "$pkg" == "$conf" && "$pkg" == "$cargo" && "$pkg" == "$web" && "$pkg" == "$core" ]]; then
+            echo "::error::app versions disagree: package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo apps/web/package.json=$web crates/hive5-core=$core (D142)"
             exit 1
           fi
           if [[ "$REF" != refs/tags/* ]]; then

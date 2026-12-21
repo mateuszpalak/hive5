@@ -2736,6 +2736,7 @@ follows in code and product), **links**.
   devices (a running daemon with a higher version would otherwise be reused). Tests that pinned old
   plugin versions test 0.1.0 and its English texts.
 - **Links:** PLQ-642, D37, D45, D77.
+- Superseded in part by D142 (hive5-core has the app's version; no minor bump per protocol change).
 
 ## D91 (2026-12-10) Code carries no comments; it describes itself
 
@@ -4003,3 +4004,15 @@ Decision: the hero has one honey download and an outlined "Self-host with Docker
 Consequences: the landing stays dark only (D47) and in the app's language (D73, D113, D119). New copy goes through `src/i18n/pl.ts`. Testimonials and real usage numbers are added only when they exist.
 
 PRs: PLQ-802.
+
+<a id="d142"></a>
+## D142 (2026-12-21) hive5-core has the same version number as the app
+
+Context: preparing the release 0.1.1, the owner was asked whether hive5-core goes to 0.2.0 (D90: the minor version grows with every protocol change, here `providers.limits`) or to 0.1.1. The owner wants one number: "the same number, unless I say otherwise".
+
+Decision: supersedes the part of D90 that bumps the hive5-core minor version with every protocol change. The crate `crates/hive5-core` (`Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`) always has the app's version (`apps/desktop`, `apps/web`, D77), changed in the same pull request. The release workflow refuses a tag when they differ. A daemon is still taken over by a newer one (`take_over`, same or newer version is reused), and compatibility is still decided by features, capabilities and the contract revision, never by comparing numbers (D90).
+
+Consequences: 0.1.1 is the first release with one number; hive5-core 0.2.0 was never published. A release with no hive5-core change still gives the crate the new number; the headless runner release (`core-v<version>-g<commit>`) is cut when the crate changed. A protocol change no longer shows in the version number, so its pull request names the new methods in the release notes.
+
+PRs: #54.
+
