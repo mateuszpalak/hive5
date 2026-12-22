@@ -126,7 +126,10 @@ describe('handoffs', () => {
     expect(fakeState().sessions.at(-1)!.configDir).toContain(bartek.user.id);
     expect(fakeState().sessions.at(-1)!.maxTurns).toBe(5);
 
-    const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${h.id} ORDER BY created_at`;
+    const audit = await waitUntil(async () => {
+      const rows = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${h.id} ORDER BY created_at`;
+      return rows.length >= 3 ? rows : null;
+    });
     expect(audit.map((a) => a.action)).toEqual(['team.handoff.requested', 'team.handoff.accepted', 'team.handoff.finished']);
     expect((await api('POST', `/api/team/handoffs/${h.id}/decide`, bartek.token, { decision: 'reject' })).status).toBe(409);
   });

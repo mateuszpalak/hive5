@@ -47,7 +47,7 @@ const startRun = (token: string, b: FlowBudget, prompt = 'long', over: Record<st
   api<{ run: { id: Id } }>('POST', `/api/agents/${agentId}/runs`, token, { prompt, longFlow: longFlow(b, over) });
 const runOf = async (runId: Id) => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run;
 const pauseOfRun = async (runId: Id) => (await api<{ pause: LimitPause | null }>('GET', `/api/agents/runs/${runId}/limit-pause`, ala.token)).body.pause;
-const waitPause = (runId: Id) => waitUntil(async () => (await pauseOfRun(runId))?.status === 'pending' && (await pauseOfRun(runId)));
+const waitPause = (runId: Id) => waitUntil(async () => (await agents().getFlowBudget(runId))?.status === 'parked' && (await pauseOfRun(runId))?.status === 'pending' && (await pauseOfRun(runId)));
 
 const limitsAt = (provider: string, usedPercent: number, resetsInMs = 3_600_000) => ({
   provider,
