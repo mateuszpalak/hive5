@@ -237,11 +237,8 @@
   "packages/contracts/src/server-messages.pl.ts": {
     "lines": 858
   },
-  "packages/contracts/src/shell-analysis.ts": {
-    "lines": 883
-  },
   "packages/contracts/src/stop-rules.ts": {
-    "lines": 833
+    "lines": 829
   },
   "scripts/check-comments.ts": {
     "functions": {

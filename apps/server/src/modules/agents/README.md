@@ -551,6 +551,9 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `bundle exec`, `npx`, …), variables and exports set earlier in the call, brace expansion,
   ANSI-C quotes, `git -c alias.x=…` and `git config alias.x …`. Any matching command stops the
   whole call. Unknown program names (`$X -rf /`) are checked against the dangerous programs.
+  Wrappers and their option grammars are tables in `shell-wrappers.ts` / `shell-options.ts`. A
+  wrapper that custom rules may name stays in the analysis next to its command. Too many wrappers
+  or too much nested text makes the command unreadable, so a person is asked (D33).
 - **Custom rules:** `agent_stop_rules` (migration 227), org-wide or per project, admins only
   (`GET|POST /api/agents/stop-rules`, `DELETE /api/agents/stop-rules/:id`, audited as
   `agent.stop_rule.created|revoked`). Pattern = program + words in order (`*` = any text,
