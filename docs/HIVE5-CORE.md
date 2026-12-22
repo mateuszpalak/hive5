@@ -97,7 +97,7 @@ hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sand
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.1.1 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.1.2 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
