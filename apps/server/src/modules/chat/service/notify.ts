@@ -4,7 +4,7 @@ import { previewText } from '../mentions.ts';
 import { realUserMentions } from '../notifications.ts';
 import type { ChannelRow, ChatNotificationHints } from '../types.ts';
 import type { ChatDeps } from './access.ts';
-import { bindDeps, memberUserIds, messageLink, waitingAddressee } from './core.ts';
+import { bindDeps, messageLink, waitingAddressee } from './core.ts';
 
 async function notify(d: ChatDeps, channel: ChannelRow, message: Message, mentions: Mention[], opts: { dms?: boolean; onlyMentions?: boolean } = {}): Promise<void> {
   const authorId = message.author.kind === 'user' ? message.author.id : null;
@@ -13,7 +13,7 @@ async function notify(d: ChatDeps, channel: ChannelRow, message: Message, mentio
   const direct = channel.kind === 'dm' || channel.kind === 'group_dm';
   const isThreadReply = message.threadId !== null && message.alsoSentToChannel !== true;
 
-  const members = await memberUserIds(d.ctx.db, channel.id);
+  const members = await d.self.getCurrentChannelUserIds(channel.id);
   const memberSet = new Set(members);
   const candidates = new Set<Id>(mentioned);
   if (!onlyMentions) for (const uid of members) candidates.add(uid);
@@ -43,8 +43,8 @@ async function notify(d: ChatDeps, channel: ChannelRow, message: Message, mentio
         createdAt: message.createdAt,
         ...d.self.activity.hints(uid),
       };
-      await d.ctx.bus.emit('notification', { notification }, { audience: { users: [uid] } });
-      await d.ctx.bus.emit('inbox.changed', { userId: uid }, { audience: { users: [uid] } });
+      await d.ctx.bus.emit('notification', { notification }, { audience: { users: [uid], org: channel.orgId } });
+      await d.ctx.bus.emit('inbox.changed', { userId: uid }, { audience: { users: [uid], org: channel.orgId } });
       continue;
     }
     const level = levels.get(uid);
@@ -82,7 +82,7 @@ async function notify(d: ChatDeps, channel: ChannelRow, message: Message, mentio
       createdAt: message.createdAt,
       ...d.self.activity.hints(uid),
     };
-    await d.ctx.bus.emit(quiet ? 'notification.quiet' : 'notification', { notification }, { audience: { users: [uid] } });
+    await d.ctx.bus.emit(quiet ? 'notification.quiet' : 'notification', { notification }, { audience: { users: [uid], org: channel.orgId } });
   }
 }
 

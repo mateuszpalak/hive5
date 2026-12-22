@@ -63,10 +63,19 @@ export interface ProfilePatch {
 export class Identity {
   readonly #db: Db;
   readonly #orgName: string;
+  readonly #membershipListeners = new Set<() => void>();
 
   constructor(db: Db, orgName: string) {
     this.#db = db;
     this.#orgName = orgName;
+  }
+
+  onMembershipChange(listener: () => void): void {
+    this.#membershipListeners.add(listener);
+  }
+
+  #membershipChanged(): void {
+    for (const listener of this.#membershipListeners) listener();
   }
 
   async upsertUser(input: UpsertUserInput): Promise<User> {
@@ -99,6 +108,12 @@ export class Identity {
   }
 
   async ensureMembership(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
+    const membership = await this.#joinOrgs(userId, opts);
+    if (membership?.joined.length) this.#membershipChanged();
+    return membership;
+  }
+
+  async #joinOrgs(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
     return this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(${FIRST_USER_LOCK})`;
       const joined: OrgMember[] = [];
@@ -204,6 +219,14 @@ export class Identity {
   }
 
   async removeMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
+    try {
+      return await this.#deleteMember(orgId, userId, removedBy);
+    } finally {
+      this.#membershipChanged();
+    }
+  }
+
+  async #deleteMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
     return this.#db.begin(async (tx) => {
       const rows = await tx`DELETE FROM org_members WHERE org_id = ${orgId} AND user_id = ${userId} RETURNING user_id`;
       if (rows.length === 0) return null;

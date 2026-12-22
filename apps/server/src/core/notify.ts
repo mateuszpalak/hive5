@@ -11,6 +11,7 @@ export interface NotificationInput extends Pick<HiveNotification, 'kind' | 'link
   body: NotificationText;
   id?: Id;
   createdAt?: string;
+  onlyMembersOf?: Id;
   hintsFor?: (userId: Id) => NotificationHints;
 }
 
@@ -33,6 +34,6 @@ export async function notifyUsers(ctx: NotifyContext, userIds: Iterable<Id>, n: 
       createdAt: n.createdAt ?? new Date().toISOString(),
       ...n.hintsFor?.(userId),
     };
-    await ctx.bus.emit('notification', { notification }, { audience: { users: [userId] } });
+    await ctx.bus.emit('notification', { notification }, { audience: { users: [userId], ...(n.onlyMembersOf === undefined ? {} : { org: n.onlyMembersOf }) } });
   }
 }

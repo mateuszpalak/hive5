@@ -786,7 +786,9 @@ ctx.bus.onAny((type, payload) => …);                                 // automa
 
 - `emit` without `audience` = internal only. With an audience the event is also sent over WS:
   `{ users: [ids] }`, `{ org: id }`, `{ project: id }` (org members), `{ channel: id }`
-  (resolved by the chat module), `{ topic: 'workflow.run:<id>' }` (subscribers), or an array.
+  (channel members who are in the organization now, resolved by the chat module),
+  `{ topic: 'workflow.run:<id>' }` (subscribers), or an array. `{ users: [ids], org: id }` keeps only
+  the listed people who are organization members now: use it when the frame carries organization data.
 - Listeners run asynchronously and never block the emitter; failures are logged. In tests use
   `await t.bus.idle()` or `await t.bus.waitFor('task.created', pred)`.
 - Owners register resolvers/authorizers in `register()`:
@@ -795,8 +797,8 @@ ctx.bus.onAny((type, payload) => …);                                 // automa
     core already authorizes `user:<ownId>` and `org:<orgId>`.
 - Notifications: `notifyUsers(ctx, userIds, { kind, title, body, link })` from `sdk.ts` renders the
   text (`sm(...)`, a plain string or `(locale) => string`) in each person's language and emits one
-  `notification` event per person, so nobody sees another person's text; `id`, `createdAt` and
-  `hintsFor` are optional. A failed emit rejects. The shell shows a toast and, when the window is
+  `notification` event per person, so nobody sees another person's text; `id`, `createdAt`,
+  `hintsFor` and `onlyMembersOf` (an org id: only its current members get it) are optional. A failed emit rejects. The shell shows a toast and, when the window is
   in background, a native notification.
 
 WebSocket (`/ws`, protocol in `events.ts`): auth by cookie, `Authorization: Bearer` or `?token=`.

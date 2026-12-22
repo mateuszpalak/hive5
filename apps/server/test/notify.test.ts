@@ -50,6 +50,12 @@ describe('notifyUsers (PLQ-827)', () => {
     ]);
   });
 
+  it('narrows the audience to the current members of a given organization', async () => {
+    await notifyUsers(ctx(), [en], { kind: 'reminder', title: 'My note', body: '', onlyMembersOf: 'org-1' });
+    await t.bus.idle();
+    expect(heard.map((h) => h.to)).toEqual([{ users: [en], org: 'org-1' }]);
+  });
+
   it('falls back to English when the settings of a person cannot be read, and still tells the others', async () => {
     const read = t.identity.getSettings.bind(t.identity);
     const spy = vi.spyOn(t.identity, 'getSettings').mockImplementation((userId) => (userId === en ? Promise.reject(new Error('settings unavailable')) : read(userId)));
