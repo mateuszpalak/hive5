@@ -44,11 +44,12 @@ export function toSandbox(raw: unknown): DeviceSandboxSettings {
   return parsed.success ? parsed.data : DEFAULT_DEVICE_SANDBOX;
 }
 
+const TOOL_OFF: DeviceWorkspaceSettings = { export: false, import: false };
+export const ALL_TOOLS_OFF: Required<DeviceIntegrationSettings> = { herdr: TOOL_OFF, orca: TOOL_OFF, rex: TOOL_OFF };
+
 export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings> {
   const parsed = deviceIntegrationSettingsSchema.safeParse(raw ?? {});
-  const stored = parsed.success ? parsed.data : {};
-  const off = { export: false, import: false };
-  return { herdr: stored.herdr ?? off, orca: stored.orca ?? off, rex: stored.rex ?? off };
+  return parsed.success ? { ...ALL_TOOLS_OFF, ...parsed.data } : ALL_TOOLS_OFF;
 }
 
 const SELECT = `

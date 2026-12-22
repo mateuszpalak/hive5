@@ -4,7 +4,7 @@ import { RUN_STATUSES, type RunStatus } from './runs.ts';
 import { runSnapshotSchema, type DeviceReviewRequest } from './device-review.ts';
 import type { RunnerJob, RunnerApprovalRequest, RunnerSink, RunnerExecution } from './runner-jobs.ts';
 import { deviceSandboxStatusSchema } from './device-sandbox.ts';
-import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
+import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, type ExternalWorkspaceSource, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
 import { CLAUDE_CLI_LIST_MAX, claudeCliSessionSchema, claudeCliTranscriptSchema } from './claude-cli-sessions.ts';
 import { providerLimitsSchema } from './run-events.ts';
 import { deviceMetricsSchema } from './device-metrics.ts';
@@ -45,6 +45,14 @@ export const RUNNER_FEATURES = [
   'host_metrics',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
+
+export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
+
+export const EXTERNAL_WORKSPACE_RUNNER_FEATURES: Record<ExternalWorkspaceSource, Record<'list' | 'live', readonly RunnerFeature[]>> = {
+  herdr: { list: ['local_sessions'], live: LOCAL_LIVE_RUNNER_FEATURES },
+  orca: { list: ['local_sessions', 'local_sessions_orca'], live: [...LOCAL_LIVE_RUNNER_FEATURES, 'local_sessions_orca', 'local_sessions_orca_live'] },
+  rex: { list: ['local_sessions', 'local_sessions_rex'], live: [...LOCAL_LIVE_RUNNER_FEATURES, 'local_sessions_rex'] },
+};
 
 export const RUNNER_JUDGE_LIMITS = {
   systemChars: 32_000,

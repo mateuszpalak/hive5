@@ -43,7 +43,8 @@ protocol is unchanged.
   `runner_devices.integrations` (jsonb `{herdr: {export, import}}`, a missing tool = off) and sent
   as `Device.integrations` (and `Device.herdr`), `PATCH /devices/:id {integrations}` (the older
   `{herdr}` still works; `integrations` wins), `device.settings {integrations, herdr}`. Each tool has
-  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`). Since PLQ-544 the in-memory
+  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`), and the runner features its list and live view
+  need are one table (`EXTERNAL_WORKSPACE_RUNNER_FEATURES`). Since PLQ-544 the in-memory
   snapshot is keyed by device **and tool** (`RunnerHub.localSessions(deviceId, source)`; a
   `local.sessions` replaces only its own tool's snapshot, sessions of another tool in it are
   dropped, a disconnect clears every tool) and the routes take `source` (`?source=herdr|orca|rex`, no

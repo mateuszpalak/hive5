@@ -7,6 +7,8 @@ import {
   DEVICE_PROVIDER_LOGIN_ERROR_CODES,
   DEVICE_PROVIDER_LOGIN_LIMITS,
   isDeviceProviderLoginUrl,
+  EXTERNAL_WORKSPACE_RUNNER_FEATURES,
+  LOCAL_LIVE_RUNNER_FEATURES,
   RUNNER_FEATURES,
   RUNNER_JUDGE_ERROR_CODES,
   RUNNER_PROTOCOL_VERSION,
@@ -262,15 +264,6 @@ export class RunnerHub {
     });
   }
 
-  supportsOrca(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_orca') ?? false);
-  }
-
-  supportsOrcaHandoff(deviceId: Id): boolean {
-    return this.#connections.get(deviceId)?.features.has('orca_handoff') ?? false;
-  }
-
   orcaHandoff(deviceId: Id, ask: OrcaHandoffAsk, timeoutMs: number): Promise<unknown> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
@@ -287,25 +280,10 @@ export class RunnerHub {
     return this.#ask(this.#reviews, conn, requestId, timeoutMs, { t: 'review.git', requestId, ...request } as RunnerServerMessage);
   }
 
-  supportsRex(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_rex') ?? false);
-  }
-
-  supportsOrcaLive(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return this.supportsLiveSessions(deviceId) && this.supportsOrca(deviceId) && (f?.has('local_sessions_orca_live') ?? false);
-  }
-
-  supportsLiveSessions(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_live') ?? false);
-  }
-
   openLive(deviceId: Id, attachId: string, req: DeviceLiveRequest, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
-    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
+    if (!LOCAL_LIVE_RUNNER_FEATURES.every((f) => conn.features.has(f))) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
     return new Promise<LiveOpened>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#live.delete(attachId);
@@ -683,9 +661,7 @@ export class RunnerHub {
   } satisfies MessageHandlers;
 
   #onLocalSessionsMessage(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'local.sessions' }>): void {
-    if (!conn.features.has('local_sessions')) return;
-    if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
-    if (msg.source === 'rex' && !conn.features.has('local_sessions_rex')) return;
+    if (!EXTERNAL_WORKSPACE_RUNNER_FEATURES[msg.source].list.every((f) => conn.features.has(f))) return;
     const sessions = msg.sessions.filter((s) => s.source === msg.source);
     let tools = this.#local.get(conn.deviceId);
     if (!tools) this.#local.set(conn.deviceId, (tools = new Map()));

@@ -1,4 +1,4 @@
-import { agentServerMode, renderServerMessage, sm, isModuleOn } from '../../sdk.ts';
+import { agentServerMode, isModuleOn, notifyUsers, sm } from '../../sdk.ts';
 import { automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
@@ -331,21 +331,12 @@ export class AutomationEngine {
 
   async #notifyNoRunner(automation: AutomationDef, hold: RunnerHold): Promise<void> {
     if (hold.state !== 'blocked') return;
-    const locale = await this.#ctx.identity.localeOf(automation.ownerId);
-    await this.#ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'approval',
-          title: renderServerMessage(locale, sm('notify.automationNoRunner', { name: automation.name })),
-          body: renderServerMessage(locale, sm(`runnerHold.${hold.reason}`)),
-          link: `/automations/${automation.id}`,
-          createdAt: new Date().toISOString(),
-        },
-      },
-      { audience: { users: [automation.ownerId] } },
-    );
+    await notifyUsers(this.#ctx, [automation.ownerId], {
+      kind: 'approval',
+      title: sm('notify.automationNoRunner', { name: automation.name }),
+      body: sm(`runnerHold.${hold.reason}`),
+      link: `/automations/${automation.id}`,
+    });
   }
 
   async resumeWaiting(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
@@ -455,21 +446,13 @@ export class AutomationEngine {
     await this.#ctx.bus.emit('automation.run.finished', { run: redactRun(run) }, { audience: { org: automation.orgId } });
     if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: automation.orgId } });
     if (run.status === 'failed') {
-      const locale = await this.#ctx.identity.localeOf(automation.ownerId);
-      await this.#ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: run.id,
-            kind: 'system',
-            title: renderServerMessage(locale, sm('notify.automationFailed', { name: automation.name })),
-            body: truncate(run.error ?? renderServerMessage(locale, sm('notify.unknownError')), 300),
-            link: `/automations/${automation.id}`,
-            createdAt: new Date().toISOString(),
-          },
-        },
-        { audience: { users: [automation.ownerId] } },
-      );
+      await notifyUsers(this.#ctx, [automation.ownerId], {
+        id: run.id,
+        kind: 'system',
+        title: sm('notify.automationFailed', { name: automation.name }),
+        body: run.error === null ? sm('notify.unknownError') : truncate(run.error, 300),
+        link: `/automations/${automation.id}`,
+      });
     }
     void this.#runs.prune(automation.id).catch(() => {});
   }

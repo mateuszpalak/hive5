@@ -16,17 +16,17 @@
   },
   "apps/server/src/modules/agents/chain-brake.ts": {
     "functions": {
-      "createChainBrakes": 267
+      "createChainBrakes": 262
     }
   },
   "apps/server/src/modules/agents/decision-report.ts": {
     "functions": {
-      "createDecisionReport": 181
+      "createDecisionReport": 171
     }
   },
   "apps/server/src/modules/agents/flow-budget.ts": {
     "functions": {
-      "createFlowBudgets": 206
+      "createFlowBudgets": 199
     }
   },
   "apps/server/src/modules/agents/index.ts": {
@@ -36,7 +36,7 @@
   },
   "apps/server/src/modules/agents/learning.ts": {
     "functions": {
-      "createLearning": 266
+      "createLearning": 258
     }
   },
   "apps/server/src/modules/agents/limit-routes.ts": {
@@ -71,7 +71,7 @@
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
     "functions": {
-      "createWorktreeCleanups": 254
+      "createWorktreeCleanups": 242
     }
   },
   "apps/server/src/modules/automations/routes.ts": {
@@ -116,7 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 870
+    "lines": 851
   },
   "apps/server/src/modules/workflows/draft.ts": {
     "functions": {

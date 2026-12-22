@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -6,7 +5,6 @@ import {
   ACTIVE_RUN_STATUSES,
   DEFAULT_WORKTREE_MERGE_CLEANUP,
   roleAtLeast,
-  type HiveNotification,
   type Id,
   type JsonObject,
   type OrgRole,
@@ -22,8 +20,8 @@ import {
   isUuid,
   uuidOrNull,
 } from '@hive/contracts';
-import type { ModuleContext, Localizable } from '../../sdk.ts';
-import { conflict, forbidden, notFound, sm, renderLocalizable, parseRequest } from '../../sdk.ts';
+import type { ModuleContext } from '../../sdk.ts';
+import { conflict, forbidden, notFound, notifyUsers, sm, parseRequest } from '../../sdk.ts';
 import { reviewGitFor, type ReviewGit } from './review-git.ts';
 import type { WorkspaceManager } from './workspace.ts';
 
@@ -166,21 +164,6 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
     return rows.map((r) => r.userId);
   }
 
-  async function notify(userIds: Id[], n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
-    for (const userId of new Set(userIds)) {
-      const locale = await ctx.identity.localeOf(userId);
-      const notification: HiveNotification = {
-        id: randomUUID(),
-        kind: 'agent',
-        title: renderLocalizable(locale, n.title),
-        body: renderLocalizable(locale, n.body),
-        link: n.link,
-        createdAt: new Date().toISOString(),
-      };
-      await ctx.bus.emit('notification', { notification }, { audience: { users: [userId] } });
-    }
-  }
-
   async function remove(row: CleanupRow): Promise<{ ok: true } | { ok: false; error: string }> {
     const project = await projectOf(row.projectId);
     if (!project) return { ok: false, error: 'The project of the worktree was not found' };
@@ -291,7 +274,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
           await ctx.audit({ orgId: ev.orgId, actor: { kind: 'system' }, action: 'agent.worktree.removed', target: row.id, data: { branch, repo, pullNumber: pull.number, ok: result.ok } });
           ctx.log.info({ orgId: ev.orgId, branch, repo, pull: pull.number, ok: result.ok }, 'worktree of a merged PR removed');
           if (!result.ok) {
-            await notify(notifyUserIds, {
+            await notifyUsers(ctx, notifyUserIds, {
+              kind: 'agent',
               title: sm('notify.worktreeRemoveFailed', { branch }),
               body: sm('notify.worktreeRemoveFailedBody', { number: pull.number, repo: parsed.data.repo, error: result.error }),
               link: '/settings?tab=agents-worktrees',
@@ -300,7 +284,8 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
           continue;
         }
         if ((row as CleanupRow & { inserted?: boolean }).inserted) {
-          await notify(notifyUserIds, {
+          await notifyUsers(ctx, notifyUserIds, {
+            kind: 'agent',
             title: sm('notify.worktreeMerged', { number: pull.number, branch }),
             body: blockers.length ? sm('notify.worktreeMergedBlocked') : sm('notify.worktreeMergedBody'),
             link: '/settings?tab=agents-worktrees',
