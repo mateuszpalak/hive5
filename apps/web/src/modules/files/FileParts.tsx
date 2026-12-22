@@ -1,10 +1,10 @@
 import { File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
+import { useAttachmentSrc } from '@/shell';
 import { cn } from '@/ui';
 import { fileExtension, isImage, placeLabel } from './format';
 import { filesMessages } from './messages';
 import type { FileItem } from './types';
-import { useFileSrc } from './useFileSrc';
 
 function kindIcon(m: string) {
   if (m.startsWith('image/')) return FileImage;
@@ -30,7 +30,7 @@ export function FileTile({ item, author, selected, onSelect }: { item: FileItem;
   const { t } = filesMessages.useT();
   const a = item.attachment;
   const image = isImage(a);
-  const thumb = useFileSrc(image ? (a.thumbnailUrl ?? a.url) : null);
+  const { src: thumb } = useAttachmentSrc(image ? (a.thumbnailUrl ?? a.url) : null);
   const place = placeLabel(item);
   return (
     <li

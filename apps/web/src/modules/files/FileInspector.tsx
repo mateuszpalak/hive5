@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Download, ExternalLink, MessageSquare, X } from 'lucide-react';
+import { useAttachmentSrc } from '@/shell';
 import { Button, Spinner } from '@/ui';
 import { download, openOriginal } from './actions';
 import { ExtChip, KindIcon } from './FileParts';
 import { formatBytes, isImage, messageSearch, placeLabel, postedLabel } from './format';
 import { filesMessages } from './messages';
 import type { FileItem } from './types';
-import { useFileSrc } from './useFileSrc';
 
 const LINK_BUTTON =
   'inline-flex h-control-md min-w-0 items-center justify-center gap-1.5 rounded-sm border border-line-strong px-2.5 text-small font-medium text-ink transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none';
@@ -25,7 +25,7 @@ function PreviewBox({ item, onPreview }: { item: FileItem; onPreview: () => void
   const { t } = filesMessages.useT();
   const a = item.attachment;
   const image = isImage(a);
-  const src = useFileSrc(image ? a.url : null);
+  const { src } = useAttachmentSrc(image ? a.url : null);
   if (!image) {
     return (
       <div className="flex h-40 flex-col items-center justify-center gap-3 rounded-md border border-line bg-bg">

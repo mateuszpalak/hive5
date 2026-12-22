@@ -20,7 +20,7 @@
   `/api/chat/attachments/config`, removal before sending, sending only after the upload finishes,
   a message may contain only files. In messages: image tiles (thumbnails), a lightbox
   (←/→, swipe, Esc, download/original), audio/video players, file cards.
-  Desktop (bearer token) loads images as `blob:` (`useAttachmentSrc`), and downloads/opens through
+  Desktop (bearer token) loads images as `blob:` (`useAttachmentSrc` from `@/shell`, shared with `files`), and downloads/opens through
   signed links in the system browser. Search results show files (matches
   highlighted).
 - Dialogs: channel (new / browse / settings and members), new message, "Create task from conversation",
