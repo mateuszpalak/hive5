@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { payerBlockReason, type AgentsRuntimeResponse, type AuthTokenResponse, type PreferredDeviceResponse, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
+import { payerBlockReason, type AuthTokenResponse, type PreferredDeviceResponse, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
@@ -59,7 +59,7 @@ beforeAll(async () => {
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-device-routing-'));
   t = await createTestApp({
     modules: ['agents', 'runners'],
-    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LEGACY_SERVER_RUNTIME: '0', HIVE_LIMIT_PAUSE_SWEEP_MS: '100' },
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_LIMIT_PAUSE_SWEEP_MS: '100' },
   });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
@@ -75,11 +75,7 @@ afterAll(async () => {
   await rm(catalogDir, { recursive: true, force: true });
 });
 
-describe('server mode off (D60)', () => {
-  it('reports the server mode as off', async () => {
-    expect((await api<AgentsRuntimeResponse>('GET', '/api/agents/runtime', ola.token)).body.serverAgents).toBe(false);
-  });
-
+describe('runs only on the payer devices (D60)', () => {
   it('blocks a run of a person without any device at once, with a reason that offers "Hand off…"', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Nodevice' })).body.agent;
     expect(agent.runnerTarget).toBe('my-device');
@@ -114,9 +110,16 @@ describe('server mode off (D60)', () => {
     db.done(first.id);
     expect((await finished(first.id, ola.token)).run.status).toBe('succeeded');
 
+    const asked = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'on the server', runnerTarget: 'server' })).body.run;
+    const refused = await finished(asked.id, ola.token);
+    expect(refused.run.status).toBe('failed');
+    expect(refused.run.error).toMatch(/Agents do not run on this server any more.*Hand off…/);
+    expect(payerBlockReason(refused.run.error)).toBe('no_runner');
+    expect(db.starts()).not.toContain(asked.id);
+
     await db.close();
     await online(ola.token, b.device.id, false);
-    const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'two', runnerTarget: 'server' })).body.run;
+    const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, ola.token, { prompt: 'two' })).body.run;
     expect(second.runner).toBe(`device:${a.device.id}`);
     await waitUntil(async () => da.starts().includes(second.id));
     da.done(second.id);
@@ -142,9 +145,6 @@ describe('server mode off (D60)', () => {
     const waiting = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, maria.token, { prompt: 'wait' })).body.run;
     await waitUntil(async () => (await runOf(waiting.id, maria.token)).run.status === 'waiting_for_runner');
     expect((await runOf(waiting.id, maria.token)).run.runnerWaitUntil).toBeTruthy();
-    const move = await api<{ error: { code: string } }>('POST', `/api/agents/runs/${waiting.id}/move-to-server`, maria.token);
-    expect(move.status).toBe(409);
-    expect(move.body.error.code).toBe('server_disabled');
 
     const dev = new FakeDevice();
     await dev.connect(reg.token);

@@ -40,7 +40,7 @@ const REPLAY_WAIT_MS = 10_000;
 export interface DecisionChangeDeps {
   start(agentId: Id, options: RunAgentOptions): Promise<{ runId: Id }>;
   steer(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
-  providers: Pick<ProvidersService, 'status' | 'latestLimits'> & { serverStatus?: ProvidersService['status'] };
+  providers: Pick<ProvidersService, 'status' | 'latestLimits'>;
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
   flowBudgets?: Pick<FlowBudgets, 'get'> | null;
 }
@@ -203,12 +203,8 @@ export class DecisionChanges {
     const payer = resolveRunPayer({ actingUserId: clickerId, executorUserId: null, context: followUpContext(run) }).userId;
     const provider = run.provider || DEFAULT_PROVIDER;
     const { providers } = this.#deps;
-    const onDevice = run.runner.startsWith('device:');
-    if (!onDevice || !this.#ctx.config.legacyServerRuntime) {
-      const check = !onDevice && providers.serverStatus && this.#ctx.config.legacyServerRuntime ? providers.serverStatus : providers.status;
-      const status = await check(payer, provider).catch(() => null);
-      if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
-    }
+    const status = await providers.status(payer, provider).catch(() => null);
+    if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
     const limits = (await providers.latestLimits([payer], provider).catch(() => null))?.get(payer) ?? null;
     if (exhaustedLimitWindow(limits)) throw new HttpError(409, 'limit_exhausted', sm('decisionChangeLimit', { provider: providerLabel(provider) }));
   }

@@ -68,21 +68,6 @@ export function AddDeviceCard(props: { className?: string }) {
   return C ? <C {...props} /> : null;
 }
 
-function useNoServerAgents(): boolean {
-  return false;
-}
-
-export function useServerAgents(): boolean {
-  const useImpl = provided('useServerAgents') ?? useNoServerAgents;
-  const value = useImpl();
-  return useProviderOff('useServerAgents') ? false : value;
-}
-
-export function ServerSandboxWarning(props: { target: string | null | undefined; className?: string }) {
-  const C = useProvided('ServerSandboxWarning');
-  return C ? <C {...props} /> : null;
-}
-
 const noAgents = { data: undefined, isLoading: false } as const;
 function useNoAgents(): { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean } {
   return noAgents;

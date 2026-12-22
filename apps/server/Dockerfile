@@ -1,20 +1,8 @@
-# Hive5 server image: Fastify API + built web UI + claude CLI + git + the hive5-core daemon.
+# Hive5 server image: Fastify API + built web UI + git. Agents run on people's devices, never here (D146).
 # Build from the repo root: docker compose build hive-server
 #
-# Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini):
-#   hive-server       node user; restarted on exit while the daemon (and agent sessions) keep running
-#   hive5-core daemon  only with HIVE_LEGACY_SERVER_RUNTIME=1 (D60 transitional server mode, PLQ-575):
-#                     root, empty environment, drops every agent session to its own uid
-
-# ---- hive5-core (Rust) ------------------------------------------------------------------------
-FROM rust:1-bookworm AS core
-WORKDIR /src
-COPY crates/hive5-core crates/hive5-core
-# (no BuildKit cache mounts: the classic builder of `docker compose build` must work too)
-RUN cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml \
-  && install -m 0755 crates/hive5-core/target/release/hive5-core /usr/local/bin/hive5-core \
-  && /usr/local/bin/hive5-core --version \
-  && rm -rf crates/hive5-core/target /usr/local/cargo/registry
+# Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini): hive-server as the node user,
+# restarted when it exits.
 
 # ---- build: install all deps, build the web UI ---------------------------------------------
 FROM node:26-bookworm-slim AS build
@@ -42,20 +30,13 @@ COPY packages/hive5-core-client/package.json packages/hive5-core-client/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
-RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk -w @hive/hive5-core-client --include-workspace-root
+RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk --include-workspace-root
 
 # ---- runtime -------------------------------------------------------------------------------
 FROM node:26-bookworm-slim
-# bubblewrap: optional per-session sandbox (used when user namespaces work in the container)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini bubblewrap \
+  && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini \
   && rm -rf /var/lib/apt/lists/*
-# Claude Code CLI (agents run through the Agent SDK + per-user CLAUDE_CONFIG_DIR)
-RUN npm install -g @anthropic-ai/claude-code --no-audit --no-fund && npm cache clean --force
-# Codex CLI (PLQ-427, Apache-2.0): Codex agents run through `codex app-server` with a per-user
-# CODEX_HOME. Build with --build-arg HIVE_CODEX=0 to leave it out (Codex then reports a missing CLI).
-ARG HIVE_CODEX=1
-RUN if [ "$HIVE_CODEX" = "1" ]; then npm install -g @openai/codex --no-audit --no-fund && npm cache clean --force; fi
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3560 HIVE_DATA_DIR=/data HIVE_WEB_DIST=/app/apps/web/dist
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
@@ -65,11 +46,9 @@ COPY apps/server apps/server
 COPY plugins plugins
 COPY catalog catalog
 COPY --from=build /app/apps/web/dist apps/web/dist
-COPY --from=core /usr/local/bin/hive5-core /usr/local/bin/hive5-core
 COPY docker/hive-entrypoint.sh /usr/local/bin/hive-entrypoint
 RUN chmod 0755 /usr/local/bin/hive-entrypoint && mkdir -p /data && chown -R node:node /data
-# starts as root only to run the daemon; hive-server itself runs as `node` (setpriv)
-ENV HIVE5_CORE_STATE_DIR=/data/core HIVE5_CORE_SOCKET=/run/hive5-core/hive5-core.sock HIVE_AGENT_RUNTIME=auto
+# starts as root only to prepare /data and the secrets file; hive-server itself runs as `node` (setpriv)
 VOLUME ["/data"]
 EXPOSE 3560
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:3560/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

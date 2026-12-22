@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe('D84: the agent page start field uses the chat composer parts', () => {
-  it('the where chips offer the server only in the transitional server mode', () => {
+  it('the where chips offer the preferred device and my devices, never the server (D146)', () => {
     setLocalePreference('en');
     const onDevice = vi.fn();
     const devices = [{ id: 'd1', name: 'MacBook', online: true }];
@@ -34,8 +34,8 @@ describe('D84: the agent page start field uses the chat composer parts', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /MacBook/ }));
     expect(onDevice).toHaveBeenLastCalledWith('device:d1');
 
-    rerender(<WhereChips devices={[]} runnerTarget="server" onDevice={onDevice} server={{ label: 'Hive5 server' }} />);
-    expect(screen.getByTestId('context-device').textContent).toContain('Hive5 server');
+    rerender(<WhereChips devices={[]} runnerTarget="server" onDevice={onDevice} labelled />);
+    expect(screen.getByTestId('context-device').textContent).toContain('Preferred device');
     fireEvent.click(screen.getByTestId('context-device'));
     fireEvent.click(screen.getByRole('menuitem', { name: /Preferred device/ }));
     expect(onDevice).toHaveBeenLastCalledWith(undefined);

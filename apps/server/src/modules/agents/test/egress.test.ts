@@ -2,25 +2,19 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { inject } from 'vitest';
 import WebSocket from 'ws';
-import { CORE_CAPABILITIES, EGRESS_DEFAULT_ALLOWLIST, type AuthTokenResponse, type EgressSettingsResponse, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
-import type { SessionStartParams } from '@hive/hive5-core-client';
-import { FakeCore } from '@hive/hive5-core-client/fake';
-import { buildApp, type HiveApp } from '../../../app.ts';
-import { loadConfig } from '../../../core/config.ts';
-import { createLogger } from '../../../core/logger.ts';
-import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
+import { EGRESS_DEFAULT_ALLOWLIST, type AuthTokenResponse, type EgressSettingsResponse, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 
-const serverNet = (allow: string[], includeDefaults = true) => ({ mode: 'proxy', includeDefaults, allow, mcpOrigins: [expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/)] });
+const jobNet = (allow: string[], includeDefaults = true) => ({ mode: 'proxy', includeDefaults, allow, mcpOrigins: ['https://hive.example'] });
 const said = (events: PersistedRunEvent[], text: string) => events.some((e) => e.type === 'thinking' && JSON.stringify(e).includes(text));
 
 type Api = <T = unknown>(method: string, url: string, token: string, payload?: unknown) => Promise<{ status: number; body: T }>;
 const apiFor =
-  (inject: HiveApp['app']['inject']): Api =>
+  (inject: TestApp['app']['inject']): Api =>
   async (method, url, token, payload) => {
     const res = await inject({ method: method as 'GET', url, headers: { authorization: `Bearer ${token}` }, ...(payload !== undefined ? { payload: payload as object } : {}) });
     return { status: res.statusCode, body: (res.body ? res.json() : undefined) as never };
@@ -50,57 +44,30 @@ afterAll(async () => {
   await rm(catalogDir, { recursive: true, force: true });
 });
 
-async function coreServer(contractRevision?: number | null, capabilities?: readonly string[]) {
-  const base = await mkdtemp(join(tmpdir(), 'hc-egress-'));
-  const socketPath = join(base, 'core.sock');
-  const core = new FakeCore({
-    ...(contractRevision !== undefined ? { contractRevision } : {}),
-    ...(capabilities ? { capabilities } : {}),
-    agentScript: async (t) => ({ result: `Echo: ${t.input}` }),
-  });
-  await core.listen(socketPath);
-  const databaseUrl = await createTestDatabase(inject('hiveTemplateDbUrl'));
-  const config = loadConfig({
-    NODE_ENV: 'test',
-    DATABASE_URL: databaseUrl,
-    ALLOW_DEV_LOGIN: '1',
-    SESSION_SECRET: 'test-secret-test-secret-test-secret-123',
-    HIVE_BASE_URL: 'https://hive.example',
-    HIVE_DATA_DIR: join(base, 'data'),
-    HIVE_WEB_DIST: 'does-not-exist',
-    HIVE_PLUGINS_DIR: pluginsDir,
-    HIVE_CATALOG_DIR: catalogDir,
-    LOG_LEVEL: 'silent',
-    HIVE_AGENT_RUNTIME: 'core',
-    HIVE_LEGACY_SERVER_RUNTIME: '1',
-    HIVE5_CORE_SOCKET: socketPath,
-  });
-  const hive = await buildApp({ config, log: createLogger({ level: process.env['TEST_LOG_LEVEL'] ?? 'silent' }), modules: ['agents'] });
-  const login = async (email: string, name: string) => (await hive.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email, name, client: 'desktop' } })).json() as AuthTokenResponse;
+async function deviceServer() {
+  const t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_BASE_URL: 'https://hive.example' } });
+  const devices = installFakeDevices(t);
   return {
-    hive,
-    core,
-    api: apiFor(hive.app.inject.bind(hive.app)),
-    login,
-    starts: () => core.calls.filter((c) => c.method === 'session.start').map((c) => c.params as SessionStartParams & { kind: 'agent' }),
+    t,
+    api: apiFor(t.app.inject.bind(t.app)),
+    login: (email: string, name: string) => t.login(email, name),
+    networkOf: (runId: string) => devices.jobOf(runId)?.network ?? null,
     async close() {
-      await hive.close();
-      await core.close();
-      await dropDatabase(databaseUrl);
-      await rm(base, { recursive: true, force: true });
+      await t.close();
+      await devices.cleanup();
     },
   };
 }
 
-describe('egress settings and server runs (hive5-core)', () => {
-  let s: Awaited<ReturnType<typeof coreServer>>;
+describe('egress settings and the network of a device job', () => {
+  let s: Awaited<ReturnType<typeof deviceServer>>;
   let owner: AuthTokenResponse;
   let member: AuthTokenResponse;
   let projectId: string;
   let otherProjectId: string;
 
   beforeAll(async () => {
-    s = await coreServer();
+    s = await deviceServer();
     owner = await s.login('owner@example.com', 'Owner');
     member = await s.login('member@example.com', 'Member');
     projectId = (await s.api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Shop' })).body.project.id;
@@ -117,7 +84,7 @@ describe('egress settings and server runs (hive5-core)', () => {
       const r = (await s.api<{ run: AgentRunDetails; events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${runId}`, owner.token)).body;
       return r.run.finishedAt ? r : null;
     });
-    return { ...done, start: s.starts().find((p) => p.labels?.['hive.runId'] === runId) ?? null };
+    return { ...done, network: s.networkOf(runId) };
   };
 
   it('starts with the defaults: enforced (PLQ-560), the default list shown, members read, admins write', async () => {
@@ -133,9 +100,7 @@ describe('egress settings and server runs (hive5-core)', () => {
   it('a run of an org that never saved its settings is restricted by default, with the MCP origin pinned', async () => {
     const r = await run({});
     expect(r.run.status).toBe('succeeded');
-    expect(r.start?.isolation?.network).toEqual(serverNet([]));
-    const mcpUrl = (r.start?.agent?.mcpServers?.['hive'] as { url: string }).url;
-    expect((r.start?.isolation?.network as { mcpOrigins: string[] }).mcpOrigins).toEqual([new URL(mcpUrl).origin]);
+    expect(r.network).toEqual(jobNet([]));
     expect(said(r.events, 'Network: only the allowlist (the default list;')).toBe(true);
   });
 
@@ -158,7 +123,7 @@ describe('egress settings and server runs (hive5-core)', () => {
 
     const plain = await run({});
     expect(plain.run.status).toBe('succeeded');
-    expect(plain.start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
+    expect(plain.network).toEqual(jobNet(['registry.corp.example']));
     expect(said(plain.events, 'Network: only the allowlist')).toBe(true);
 
     const put = await s.api<{ project: { projectName: string } }>('PUT', `/api/agents/egress/projects/${projectId}`, owner.token, {
@@ -169,17 +134,17 @@ describe('egress settings and server runs (hive5-core)', () => {
     expect(put.status, JSON.stringify(put.body)).toBe(200);
     expect(put.body.project.projectName).toBe('Shop');
     const narrowed = await run({ projectId });
-    expect(narrowed.start?.isolation?.network).toEqual(serverNet(['api.partner.example']));
+    expect(narrowed.network).toEqual(jobNet(['api.partner.example']));
 
     await s.api('PUT', `/api/agents/egress/projects/${projectId}`, owner.token, { enforce: false, add: [], remove: ['*.github.com'] });
     const noDefaults = await run({ projectId });
-    const net = noDefaults.start?.isolation?.network as { includeDefaults: boolean; allow: string[] };
+    const net = noDefaults.network as { includeDefaults: boolean; allow: string[] };
     expect(net.includeDefaults).toBe(false);
     expect(net.allow).toContain('github.com');
     expect(net.allow).toContain('registry.corp.example');
     expect(net.allow).not.toContain('*.github.com');
 
-    expect((await run({ projectId: otherProjectId })).start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
+    expect((await run({ projectId: otherProjectId })).network).toEqual(jobNet(['registry.corp.example']));
     const listing = (await s.api<EgressSettingsResponse>('GET', '/api/agents/egress', member.token)).body;
     expect(listing.projects).toEqual([expect.objectContaining({ projectId, projectName: 'Shop', policy: { enforce: false, add: [], remove: ['*.github.com'] } })]);
     expect(listing.updatedAt).not.toBeNull();
@@ -188,20 +153,20 @@ describe('egress settings and server runs (hive5-core)', () => {
   it('a project can switch the restriction on while the org has it off', async () => {
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: false, includeDefaults: true, allow: [] });
     await s.api('PUT', `/api/agents/egress/projects/${projectId}`, owner.token, { enforce: true, add: ['only.example'], remove: [] });
-    expect((await run({ projectId })).start?.isolation?.network).toEqual(serverNet(['only.example']));
-    expect((await run({ projectId: otherProjectId })).start?.isolation?.network).toBe(true);
+    expect((await run({ projectId })).network).toEqual(jobNet(['only.example']));
+    expect((await run({ projectId: otherProjectId })).network).toBeNull();
     expect((await s.api('DELETE', `/api/agents/egress/projects/${projectId}`, owner.token)).status).toBe(200);
-    expect((await run({ projectId })).start?.isolation?.network).toBe(true);
+    expect((await run({ projectId })).network).toBeNull();
   });
 });
 
 describe('PLQ-562: network access per agent', () => {
-  let s: Awaited<ReturnType<typeof coreServer>>;
+  let s: Awaited<ReturnType<typeof deviceServer>>;
   let owner: AuthTokenResponse;
   let member: AuthTokenResponse;
 
   beforeAll(async () => {
-    s = await coreServer();
+    s = await deviceServer();
     owner = await s.login('owner@example.com', 'Owner');
     member = await s.login('member@example.com', 'Member');
   });
@@ -216,7 +181,7 @@ describe('PLQ-562: network access per agent', () => {
       const r = (await s.api<{ run: AgentRunDetails; events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${runId}`, owner.token)).body;
       return r.run.finishedAt ? r : null;
     });
-    return { ...done, start: s.starts().find((p) => p.labels?.['hive.runId'] === runId) ?? null };
+    return { ...done, network: s.networkOf(runId) };
   };
   const claude = ['anthropic.com', '*.anthropic.com', 'claude.ai', '*.claude.ai', 'claude.com', '*.claude.com'];
 
@@ -224,7 +189,7 @@ describe('PLQ-562: network access per agent', () => {
     const agent = (await s.api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Plain' })).body.agent;
     expect(agent.network).toEqual({ mode: 'allowlist', extraDomains: [] });
     const r = await runOf(agent.id);
-    expect(r.start?.isolation?.network).toEqual(serverNet([]));
+    expect(r.network).toEqual(jobNet([]));
     expect(r.run.network).toEqual({ requested: 'allowlist', access: 'allowlist', restricted: true, entries: EGRESS_DEFAULT_ALLOWLIST.length, downgraded: null });
   });
 
@@ -233,15 +198,15 @@ describe('PLQ-562: network access per agent', () => {
     expect(agent.network).toEqual({ mode: 'none', extraDomains: [] });
     const r = await runOf(agent.id);
     expect(r.run.status).toBe('succeeded');
-    expect(r.start?.isolation?.network).toEqual(serverNet(claude, false));
+    expect(r.network).toEqual(jobNet(claude, false));
     expect(said(r.events, 'Network: none (the agent')).toBe(true);
     expect(r.run.network).toMatchObject({ access: 'none', restricted: true, entries: claude.length });
 
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: false, includeDefaults: true, allow: [] });
-    expect((await runOf(agent.id)).start?.isolation?.network).toEqual(serverNet(claude, false));
+    expect((await runOf(agent.id)).network).toEqual(jobNet(claude, false));
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: false, allow: ['claude.ai'] });
-    expect((await runOf(agent.id)).start?.isolation?.network).toEqual(serverNet(['claude.ai'], false));
-    await s.hive.db`DELETE FROM agent_egress_settings`;
+    expect((await runOf(agent.id)).network).toEqual(jobNet(['claude.ai'], false));
+    await s.t.db`DELETE FROM agent_egress_settings`;
   });
 
   it('widening is refused unless the org permits it; validation is strict', async () => {
@@ -271,79 +236,25 @@ describe('PLQ-562: network access per agent', () => {
     expect(plus.status).toBe(201);
     expect(plus.body.agent.network).toEqual({ mode: 'allowlist_plus', extraDomains: ['api.partner.example'] });
     const p = await runOf(plus.body.agent.id);
-    expect(p.start?.isolation?.network).toEqual(serverNet(['registry.corp.example', 'api.partner.example']));
+    expect(p.network).toEqual(jobNet(['registry.corp.example', 'api.partner.example']));
     expect(said(p.events, "the agent's own domain (api.partner.example)")).toBe(true);
 
     const full = (await create(owner.token, { mode: 'full', extraDomains: [] })).body.agent;
     const f = await runOf(full.id);
-    expect(f.start?.isolation?.network).toBe(true);
+    expect(f.network).toBeNull();
     expect(f.run.network).toMatchObject({ access: 'full', restricted: false });
     expect(said(f.events, 'Network: not restricted (the agent')).toBe(true);
 
     await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
     const down = await runOf(full.id);
-    expect(down.start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
+    expect(down.network).toEqual(jobNet(['registry.corp.example']));
     expect(down.run.network).toMatchObject({ requested: 'full', access: 'allowlist', restricted: true, downgraded: 'full_access_not_permitted' });
     expect(said(down.events, 'which the organization no longer permits')).toBe(true);
-    expect((await runOf(plus.body.agent.id)).start?.isolation?.network).toEqual(serverNet(['registry.corp.example']));
+    expect((await runOf(plus.body.agent.id)).network).toEqual(jobNet(['registry.corp.example']));
     const edit = await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { name: 'Renamed', network: { mode: 'full', extraDomains: [] } });
     expect(edit.status).toBe(200);
     expect((await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { network: { mode: 'none', extraDomains: [] } })).status).toBe(200);
     expect((await s.api('PATCH', `/api/agents/${full.id}`, owner.token, { network: { mode: 'full', extraDomains: [] } })).status).toBe(403);
-  });
-});
-
-describe('a daemon that cannot enforce the allowlist', () => {
-  const runIn = async (s: Awaited<ReturnType<typeof coreServer>>, token: string) => {
-    const agent = (await s.api<{ agent: AgentDetails }>('POST', '/api/agents', token, { name: 'Old', permissions: 'ask_first' })).body.agent;
-    const runId = (await s.api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, token, { prompt: 'Go' })).body.run.id;
-    const r = await waitFor(async () => {
-      const got = (await s.api<{ run: AgentRunDetails; events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${runId}`, token)).body;
-      return got.run.finishedAt ? got : null;
-    });
-    return { ...r, start: s.starts().find((p) => p.labels?.['hive.runId'] === runId) ?? null };
-  };
-
-  it('without egress-proxy: the default falls back to the direct network and says so; an explicit restriction refuses the run', async () => {
-    const s = await coreServer(null);
-    try {
-      const owner = await s.login('owner@example.com', 'Owner');
-      const byDefault = await runIn(s, owner.token);
-      expect(byDefault.run.status).toBe('succeeded');
-      expect(byDefault.start?.isolation?.network).toBe(true);
-      expect(said(byDefault.events, 'Network: not restricted.')).toBe(true);
-      expect(said(byDefault.events, 'Hive5 Core on the server is too old')).toBe(true);
-
-      await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: [] });
-      const before = s.starts().length;
-      const r = await runIn(s, owner.token);
-      expect(r.run.status).toBe('failed');
-      expect(r.run.error).toMatch(/Hive5 Core on the server is too old/);
-      expect(s.starts()).toHaveLength(before);
-    } finally {
-      await s.close();
-    }
-  });
-
-  it('with egress-proxy but without egress-mcp: the default falls back; an explicit restriction runs as in PLQ-555 (no mcpOrigins)', async () => {
-    const s = await coreServer(
-      undefined,
-      CORE_CAPABILITIES.filter((c) => c !== 'egress-mcp'),
-    );
-    try {
-      const owner = await s.login('owner@example.com', 'Owner');
-      const byDefault = await runIn(s, owner.token);
-      expect(byDefault.run.status).toBe('succeeded');
-      expect(byDefault.start?.isolation?.network).toBe(true);
-      expect(said(byDefault.events, 'keep Hive5 tools reachable')).toBe(true);
-
-      await s.api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
-      const r = await runIn(s, owner.token);
-      expect(r.run.status).toBe('succeeded');
-      expect(r.start?.isolation?.network).toEqual({ mode: 'proxy', includeDefaults: true, allow: ['registry.corp.example'] });
-    } finally {
-      await s.close();
-    }
   });
 });
 
@@ -369,7 +280,7 @@ class FakeDevice {
   }
 }
 
-describe('device runs and the in-process runtime', () => {
+describe('device runs over the runner socket', () => {
   let t: TestApp;
   let base: string;
   let owner: AuthTokenResponse;
@@ -454,7 +365,7 @@ describe('device runs and the in-process runtime', () => {
     await device.close();
   });
 
-  it('the default restriction falls back to the direct network on an older device and the in-process runtime, and says so', async () => {
+  it('the default restriction falls back to the direct network on an older device, and says so', async () => {
     await t.db`DELETE FROM agent_egress_settings`;
     try {
       const { device, runId } = await runOn(['seq', 'resume', 'approvals', 'mcp', 'repo_paths', 'egress_proxy']);
@@ -468,28 +379,8 @@ describe('device runs and the in-process runtime', () => {
       const fresh = await runOn(['seq', 'resume', 'approvals', 'mcp', 'repo_paths', 'egress_proxy', 'egress_mcp']);
       expect((await runStart(fresh.device)).job.network).toEqual({ mode: 'proxy', includeDefaults: true, allow: [], mcpOrigins: ['https://hive.example'] });
       await fresh.device.close();
-
-      const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Sdk default', permissions: 'ask_first' })).body.agent;
-      const sdkRun = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Go' })).body.run.id;
-      const r = await waitFor(async () => {
-        const got = (await api<{ run: AgentRunDetails; events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${sdkRun}`, owner.token)).body;
-        return got.run.finishedAt ? got : null;
-      });
-      expect(r.run.status).toBe('succeeded');
-      expect(said(r.events, 'this run uses the built-in runtime')).toBe(true);
     } finally {
       await api('PUT', '/api/agents/egress', owner.token, { enforced: true, includeDefaults: true, allow: ['registry.corp.example'] });
     }
-  });
-
-  it('refuses a restricted server run on the in-process runtime', async () => {
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Sdk', permissions: 'ask_first' })).body.agent;
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Go' })).body.run.id;
-    const r = await waitFor(async () => {
-      const got = (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, owner.token)).body;
-      return got.run.finishedAt ? got : null;
-    });
-    expect(r.run.status).toBe('failed');
-    expect(r.run.error).toMatch(/only Hive5 Core can enforce/);
   });
 });

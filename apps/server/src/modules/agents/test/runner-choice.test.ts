@@ -3,30 +3,22 @@ import { payerBlockReason, type AgentRunContext, type RunProvenance } from '@hiv
 import { isUnattendedStart, markStartMode, runnerBlockedError, runnerChoice, runQueue } from '../runner-choice.ts';
 
 const own = new Set(['mine']);
-const base = { option: null, context: null, agent: null, ownDeviceIds: own, serverMode: true, unattended: false };
+const base = { option: null, context: null, ownDeviceIds: own, unattended: false };
 
 describe('runnerChoice', () => {
-  it('takes the caller option first; `server` means no choice once the server mode is off (attended)', () => {
-    expect(runnerChoice({ ...base, option: 'device:x', agent: 'server' })).toBe('device:x');
+  it('takes the caller option first; `server` stays an explicit choice, so the run is blocked and never moved (D146)', () => {
+    expect(runnerChoice({ ...base, option: 'device:x', context: 'device:mine' })).toBe('device:x');
     expect(runnerChoice({ ...base, option: 'server' })).toBe('server');
-    expect(runnerChoice({ ...base, option: 'server', serverMode: false })).toBeNull();
-    expect(runnerChoice({ ...base, option: 'server', serverMode: false, unattended: true })).toBe('server');
-    expect(runnerChoice({ ...base, option: null, agent: 'device:mine', context: 'server', unattended: true })).toBeNull();
+    expect(runnerChoice({ ...base, option: 'server', unattended: true })).toBe('server');
+    expect(runnerChoice({ ...base, context: 'server' })).toBe('server');
+    expect(runnerChoice({ ...base, context: 'server', unattended: true })).toBeNull();
+    expect(runnerChoice(base)).toBeNull();
   });
 
-  it('counts a carried or stored device only when it is the payer’s own (c1)', () => {
+  it('counts a carried device only when it is the payer’s own (c1)', () => {
     expect(runnerChoice({ ...base, context: 'device:mine' })).toBe('device:mine');
     expect(runnerChoice({ ...base, context: 'device:theirs' })).toBeNull();
-    expect(runnerChoice({ ...base, context: 'server', serverMode: false })).toBeNull();
-    expect(runnerChoice({ ...base, agent: 'device:theirs' })).toBeNull();
-    expect(runnerChoice({ ...base, agent: 'device:mine' })).toBe('device:mine');
-  });
-
-  it('uses the agent setting only while the server mode is on (an agent names no device, d1)', () => {
-    expect(runnerChoice({ ...base, agent: 'server' })).toBe('server');
-    expect(runnerChoice({ ...base, agent: 'my-device' })).toBeNull();
-    expect(runnerChoice({ ...base, agent: 'server', serverMode: false })).toBeNull();
-    expect(runnerChoice({ ...base, agent: 'device:mine', serverMode: false })).toBeNull();
+    expect(runnerChoice({ ...base, context: 'my-device' })).toBeNull();
   });
 });
 

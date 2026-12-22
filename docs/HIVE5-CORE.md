@@ -6,11 +6,10 @@ computes an attention **status** for each (working / blocked / done / idle / err
 clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
 
 - the **desktop sidecar** (local runner of the Tauri app, user's own Claude login and limits),
-- the **headless device runner** (`hive5-core runner` on any machine),
-- the **server runtime** (a second process inside the `hive-server` container, started by
-  `docker/hive-entrypoint.sh`, so runs survive hive-server restarts, §11.1). **Transitional
-  (D60):** agents run only on runners their payer owns; this role becomes an opt-in, off by
-  default, in PLQ-575 and is removed one release later (§9.9, §11).
+- the **headless device runner** (`hive5-core runner` on any machine).
+
+The third role it had, the agent runtime inside the `hive-server` container, is removed (D60, D146):
+agents run only on runners their payer owns (§9.9, §11).
 
 Its building blocks: persistent terminals, an NDJSON JSON-RPC socket, an OpenRPC schema,
 seq-numbered events, a status model. The only code that follows herdr-core (Apache-2.0) is the
@@ -37,10 +36,9 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 
 ```
                      ┌──────────────────────── server (docker compose "hive") ───────────────────────┐
- browser / desktop ──┤ hive-server (Node)                       hive5-core (Rust, own container)        │
-   (web UI)          │  agents module ── CoreRunner ──unix sock──▶ daemon ── claude (stream-json) ×N  │
-                     │  runners module ── /ws/runner ◀─┐         │   └─ hive5-core mcp-permission      │
-                     │  /mcp/run  ◀── remote MCP (run token) ────┘   (stdio MCP, per agent session)   │
+ browser / desktop ──┤ hive-server (Node): coordinates, runs no agents (D146)                       │
+   (web UI)          │  runners module ── /ws/runner ◀─┐                                              │
+                     │  /mcp/run  ◀── remote MCP (run token, from the device)                         │
                      └─────────────────────────────────┼──────────────────────────────────────────────┘
                                                        │ wss (device token, protocol v2)
                      ┌──── user's laptop ──────────────┴──────────────────────────────────────────────┐
@@ -56,7 +54,7 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 | frame JSON Schema + sample frames | `crates/hive5-core/schema/hive5-core.{schema,samples}.json` (generated) | core workstream |
 | TS client + `FakeCore` | `packages/hive5-core-client` | groundwork (done) |
 | runner protocol v2, pairing, attachments, run tokens (types) | `packages/contracts/src/runner-*.ts`, `devices.ts` | groundwork (done) |
-| `CoreRunner`, `/ws/runner` v2 hub, pairing API, `/mcp/run` | `apps/server/src/modules/{agents,runners}` | server-runtime workstream |
+| `/ws/runner` v2 hub, pairing API, `/mcp/run` | `apps/server/src/modules/{agents,runners}` | server-runtime workstream |
 | sidecar packaging, Tauri proxy commands, device UI | `apps/desktop`, `apps/web/src/platform`, runners web module | desktop workstream |
 
 ---
@@ -118,7 +116,6 @@ hive5-core --version                            # "hive5-core 0.1.2 (protocol 1)
 | Linux | `$XDG_STATE_HOME/hive5-core` (`~/.local/state/hive5-core`) | `$XDG_RUNTIME_DIR/hive5-core/hive5-core.sock`, else `<state>/run/hive5-core.sock` |
 | macOS | `~/Library/Application Support/hive5-core` | `<state>/run/hive5-core.sock` |
 | Windows | `%LOCALAPPDATA%\hive5-core` | named pipe `\\.\pipe\hive5-core-<username>` |
-| server container | `/data/core` (`HIVE5_CORE_STATE_DIR`) | `/data/core/run/hive5-core.sock` |
 
 Overrides: `HIVE5_CORE_STATE_DIR`, `HIVE5_CORE_SOCKET`, `--state-dir`, `--socket`. When the state
 dir is overridden on Linux, the socket defaults to `<state>/run/hive5-core.sock` (so a container
@@ -305,7 +302,7 @@ Lifecycle changes are also reported through `session.status` (with unchanged `st
 - `events.subscribe {fromSeq?, sessionIds?, labels?, types?}` replays journal events with
   `seq > fromSeq` matching the filter, then streams live ones. If `fromSeq` is older than the
   journal keeps → `-32006 replay_gap {oldestSeq}`; the client resyncs with `session.list` and
-  subscribes without `fromSeq`. Clients persist the last seen seq (server: in the DB, §11.3) and
+  subscribes without `fromSeq`. Clients persist the last seen seq and
   dedupe by seq (at-least-once delivery around reconnects).
 - A replay older than the in-memory cache goes live first (PLQ-756): under the bus lock at head
   `H` the subscription is registered in a replaying state that buffers matching live events, the
@@ -798,8 +795,7 @@ The daemon starts children with an **empty environment** plus:
 Always rejected/removed (request env → `-32602 invalid_env`): `DATABASE_URL, SESSION_SECRET,
 GOOGLE_CLIENT_SECRET, GOOGLE_CLIENT_ID, HIVE_SECRETS_FILE, HIVE5_CORE_*` (except the one set
 above), `LD_PRELOAD, LD_LIBRARY_PATH, DYLD_*, NODE_OPTIONS`, and `PATH` in the request env: the
-daemon resolves `claude` with **its own** `PATH`, a client never chooses the executed binary. The server additionally starts the
-daemon container without any secrets (§11.1). `session.isolation.envKeys` lists the keys a session
+daemon resolves `claude` with **its own** `PATH`, a client never chooses the executed binary. `session.isolation.envKeys` lists the keys a session
 got (names only) for audit.
 
 ### 9.3 Run as a separate uid (optional, Linux/macOS, root daemon)
@@ -915,15 +911,7 @@ binds them `--ro-bind`; Seatbelt adds them to the readable exceptions below `/Us
 A `readablePaths` or `writablePaths` entry that is the daemon's state dir or holds it (`~`, `~/.local`
 on Linux) is refused (`-32602`): it would show the session the runner token and other sessions.
 
-**Production status (docker):** `HIVE5_CORE_SANDBOX=none`. bubblewrap is installed in the image, but
-unprivileged user namespaces are not available to the session uids inside the container under the
-default docker seccomp/AppArmor profile, so `auto` would fall back to `none` anyway (and `bwrap`
-would refuse to start sessions). The isolation in production is the per-user uid (§9.3), the
-allowlisted environment, the confined `cwd`/config dir and (because sessions share hive-server's
-network namespace) a mandatory, generated database password (`docker/rotate-postgres-password.sh`).
-Enabling bwrap needs a host/container that grants user namespaces (then `HIVE5_CORE_SANDBOX=auto`).
-D53 makes the server a **coordinator of runners**; agents that run on it are the unsandboxed mode
-and the UI says so (§9.9, PLQ-556).
+**The `hive-server` container** runs no daemon and no agent session (D146, §9.9).
 
 ### 9.5 Limits
 
@@ -1032,9 +1020,8 @@ sessions away from another user's files.
 5. **No syscall filter.** bwrap loads no seccomp filter, and all of `/etc` is readable. (Closed
    by PLQ-551 for bwrap sessions on Linux x86_64 / aarch64: seccomp filter §9.8, narrowed `/etc`
    §9.4.)
-6. **The central server runs unsandboxed** (`HIVE5_CORE_SANDBOX=none`, §9.4). (PLQ-556: by
-   D53 the server coordinates runners and server runs are the unsandboxed mode, shown as "No
-   sandbox" in the UI; why the server container does not get user namespaces: §9.9.)
+6. **The central server ran agents unsandboxed.** (Closed: the server runs no agents, D60, D146,
+   §9.9.)
 7. **Windows has no sandbox at all**, and terminals never get the run-as uid (§16).
 
 **Plan (D53).** Native sandbox on every runner first: bwrap without network plus seccomp on Linux,
@@ -1122,7 +1109,7 @@ SSE responses, e.g. the MCP SDK) made the client send its next request in proxy 
 connection straight to the upstream (PLQ-560).
 
 **MCP origins (PLQ-560, capability `egress-mcp`).** Hive5's own tools reach an agent over HTTP MCP
-(`agent.mcpServers`, §11.4): a server run uses `http://127.0.0.1:<port>/mcp/run`, a device run the
+(`agent.mcpServers`, §11.4): a device run uses the
 server's URL, which may be a LAN or tailnet address. Neither is on the allowlist and both are
 "private", so the request names them:
 
@@ -1282,57 +1269,22 @@ network.
 
 ### 9.9 Production server: coordinate runners (PLQ-556, D53)
 
-**D60 (PLQ-568): the server stops running agents.** Target state: the organization server never
-runs an agent session or a model call for a person; each runs on a runner the run's payer owns
-(the desktop sidecar or their VPS, §10), with that runner's sandbox (§9.4, §9.8, §9.10, §10.6). A
-device runs only its owner's runs. Event, schedule and webhook starts run on the author's runner
-and only with a working sandbox and the network restriction. A self-hosted install pairs its own
-host as one person's runner (`runner.sh` as a systemd unit outside Docker, where bubblewrap,
-seccomp and delegated cgroups work; `docs/SELF-HOSTING.md`). The rest of this section describes
-the server runtime **as it is today**; it is transitional:
+**The server runs no agents (D60, PLQ-568; the old runtime removed by D146, PLQ-593).** The
+organization server never runs an agent session or a model call for a person; each runs on a runner the
+run's payer owns (the desktop sidecar or their VPS, §10), with that runner's sandbox (§9.4, §9.8, §9.10,
+§10.6). A device runs only its owner's runs. Event, schedule and webhook starts run on the author's
+runner and only with a working sandbox and the network restriction. A self-hosted install pairs its own
+host as one person's runner (`runner.sh` as a systemd unit outside Docker, where bubblewrap, seccomp and
+delegated cgroups work; `docs/SELF-HOSTING.md`).
 
-| part | lands in |
-|---|---|
-| runner choice (`resolveRunRunner`), a device runs only its owner's runs, no "Move to the server", new defaults `my-device` (stored `server` values are kept and mean "no choice" while the transitional mode is off) | PLQ-570, PLQ-573 |
-| unattended starts on the author's runner with a required sandbox (no forced `server`) | PLQ-574 |
-| judge calls and result snapshots on the device (landed: protocol additions §10.7, §10.8) | PLQ-571, PLQ-572 |
-| server runtime off by default behind the transitional opt-in `HIVE_LEGACY_SERVER_RUNTIME=1` (done: no session daemon in the entrypoint, no `HIVE5_CORE_SANDBOX` in compose, no server option and no "No sandbox" chip for the server while it is off, an admin strip while it is on) | PLQ-575 |
-| no provider logins on the server (landed: §10.9; the server login stays only in the transitional mode) | PLQ-576 |
+`hive-server` **coordinates**: it keeps the database, the run pages, approvals, chat and the
+`/ws/runner` hub, and hands agent turns to runners. The container image has no `hive5-core`, bubblewrap
+or provider CLI. A run or a choice that names `server` is blocked with "Hand off..." / choose a device
+(`runnerBlockedError('server_disabled')`, `test/server-runtime-off.test.ts`). Old server runs stay
+readable with what their session got (`agent_runs.sandbox`, `none` = the "No sandbox" chip on the run
+page). `HIVE_LEGACY_SERVER_RUNTIME` has no effect; the server logs one warning when it is set.
 
-**Since PLQ-575** the server runtime is off unless `HIVE_LEGACY_SERVER_RUNTIME=1` (exactly `1`):
-`docker/hive-entrypoint.sh` does not start the session daemon, hive-server builds no `CoreBridge`
-and starts no in-process Agent SDK session (a server run that is continued or resumed is blocked
-with "Hand off..."; `test/server-runtime-off.test.ts` proves it for every start source),
-`GET /api/agents/runtime` answers `{server: 'off', sandbox: 'none', serverAgents: false}`, and the
-web offers no `server` runner and shows no server "No sandbox" chip (a stored `server` value shows as
-"Hive5 server (off: runs on your device instead)"). With the transitional opt-in everything below
-(the `server` target, `GET /api/agents/runtime`, the "No sandbox" chip) works as described, a
-server run keeps exactly the isolation described here (no OS sandbox), and admins see a strip
-saying the mode is transitional and will be removed. The compose files no longer set
-`HIVE5_CORE_SANDBOX`; the entrypoint's default for the daemon is `none` (an operator sets it in a
-compose override, `docs/SELF-HOSTING.md`).
-
-**Target role.** The central server (the `hive-server` container) **coordinates** runs: it keeps
-the database, the run pages, approvals, chat and the `/ws/runner` hub, and hands agent turns to
-**runners** that have a sandbox: a VPS runner (`runner.sh`, bwrap `auto`, delegated cgroups) or a
-desktop runner (PLQ-553, PLQ-554). Running agents on the server itself stays possible only in the
-transitional mode (the runner target `server`; a new agent's default is `my-device` since PLQ-573) as the **unsandboxed mode**: the session gets the
-per-user uid, the clean environment and the confined `cwd` (§9.2, §9.3), but no bubblewrap, no
-seccomp filter of its own, no cgroup limits and hive-server's network namespace (it can reach
-Postgres and the Hive5 API on loopback).
-
-**What the UI says.** `GET /api/agents/runtime` → `{server, sandbox: 'none' | 'bwrap'}`:
-`bwrap` only when server runs go through Hive5 Core, `HIVE5_CORE_SANDBOX` is not `none` and the
-daemon reports a working bubblewrap (`server.status` → `isolation.sandbox`); the in-process Agent
-SDK is always `none`. Every server run records what its session actually got
-(`agent_runs.sandbox`, migration `247_agents_run_sandbox.sql`; Hive5 Core: `session.isolation.sandbox`,
-Agent SDK: `none`; device runs and runs before PLQ-556: `NULL`). The web shows a `warning` chip
-**"No sandbox"** with one line of explanation wherever a runner is chosen and the choice is the
-server (agent settings, the agent page run form and details, task assignment, workflow steps,
-automations, conversations, handoffs and team request settings), and on the run page of a server
-run without a sandbox. It is a hint (D15: `tone="warning"`, not amber); it does not block a run.
-
-**User namespaces in the container (investigated, not enabled).** bwrap needs unprivileged user
+**Why not in the container (user namespaces, investigated for PLQ-556).** bwrap needs unprivileged user
 namespaces for the session uids. Measured on Docker 29 (Ubuntu host with
 `kernel.apparmor_restrict_unprivileged_userns=1`) with the `hive-server` image, running
 `bwrap --unshare-all --ro-bind / / --proc /proc --dev /dev true` as root and as a session-like uid
@@ -1356,12 +1308,7 @@ other paths Docker hides). Each of them applies to the whole container, includin
 itself and the root daemon, which hold the database password and the session secret. **We do not
 ship this** (no change to the compose files): it widens the confinement of the most sensitive
 process to sandbox the agents next to it, the AppArmor part cannot be done from compose alone, and
-D53 already moves agent execution to runners. **Recommendation:** run agents on a runner. On the
-same VPS that is `runner.sh` as a systemd unit outside Docker (bwrap, seccomp, delegated cgroups,
-egress proxy), paired with this server; on a separate machine it also keeps agents away from the
-server's network. A self-hoster who still wants a sandbox inside the container does it at their
-own risk with the three options above and `HIVE5_CORE_SANDBOX=auto`; the daemon then reports
-`bwrap` and the warning disappears.
+D53 already moves agent execution to runners.
 
 ### 9.10 Seatbelt on macOS (PLQ-553, D53)
 
@@ -1373,8 +1320,8 @@ say `seatbelt`.
 **Status.** Written and unit-tested on Linux (profile generation, `cargo check` for
 `aarch64-apple-darwin`); **not yet run on a Mac**. `auto` keeps meaning bubblewrap only; Seatbelt is
 used when asked for: `sandbox: 'seatbelt'` in the request, `isolation.sandbox: "seatbelt"` in
-`config.json`, `hive5-core run --sandbox seatbelt`, `HIVE5_CORE_SANDBOX=seatbelt` for the server's
-own sessions, and (PLQ-554) **every desktop runner job on macOS** by default (§10.6). Unavailable
+`config.json`, `hive5-core run --sandbox seatbelt`, `HIVE5_CORE_SANDBOX=seatbelt` for a
+standalone daemon, and (PLQ-554) **every desktop runner job on macOS** by default (§10.6). Unavailable
 (another OS, no `sandbox-exec`) + `required: false` → the session runs without it and gets
 `agent.event {thinking: "Sandbox unavailable: the session runs without Seatbelt."}` (runner jobs:
 the runner's own notice, §10.6); `required: true` → `-32005 isolation_unavailable`.
@@ -1772,12 +1719,11 @@ method `judge.run` (§5) runs the same job (`src/judge.rs`).
 | codes | `invalid` (bounds, a malformed job), `unsupported` (a provider other than `claude`: Codex has no judge jobs yet), `busy`, `timeout` (the CLI was killed), `unavailable` (no `claude` binary, a root daemon), `failed`; an unknown code counts as `failed` |
 | server side | `RunnersService.judge` (runners module) picks the payer's own online devices with feature `judge` (the ones marked "my device" first), tries the next one on `busy` or a disconnect, and waits at most `timeoutMs` + 5 s; a disconnect or a cancelled caller ends the wait at once (the device stops its CLI at its own timeout). `agents.quickJudge` checks the payer's last known limit first (nothing is sent when it is used up) |
 | offline | no online device of the payer: the router does not answer (decision log `payer_skipped`, "None of the author devices is online"), the workflow draft answers 409 `payer_no_device` ("connect a device", `details.reason`: `no_device` or `device_outdated`), the multi-review judge merges with its heuristic (D52) |
-| transitional | only with `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default, PLQ-575) a payer without an online device falls back to the old in-process call on the login stored on the server |
 
 ### 10.8 Result reviews of device runs (PLQ-572, D60 option i1; D28, D52, D57)
 
 A device run's worktree stays on the device. The server keeps the result review (versions,
-acceptance, commit, line comments, decision checkpoints) exactly as for a server run; every git
+acceptance, commit, line comments, decision checkpoints) in its database; every git
 operation of it runs on the device. Code leaves the device only as the bounded diff a review shows.
 Both sides announce feature `result_snapshots`; without it on either side nothing below happens and a
 device run has no review (as before). Feature `review_parent` (PLQ-748): the runner applies
@@ -1958,93 +1904,30 @@ online devices other than this computer, which has its own button, PLQ-587).
 
 ## 11. Server integration
 
-**D60 (PLQ-568).** §11.1 to §11.3 describe the **server runtime as built today**; it is
-transitional: off by default behind an opt-in in PLQ-575 and removed one release later (§9.9).
-What stays on the server is the coordination side: the `/ws/runner` hub (§10), run tokens and
-`POST /mcp/run` for device jobs (§11.4), and the run, approval and review records. Two protocol
-additions for runners landed so that nothing needs the server runtime:
+The server keeps the coordination side: the `/ws/runner` hub (§10), run tokens and `POST /mcp/run` for
+device jobs (§11.4), and the run, approval and review records. Nothing needs a runtime on the server:
 
 - **Judge job (PLQ-571, f2, §10.7):** a short tool-less model call (router judge D18, workflow draft
-  PLQ-528, multi-review judge D52) runs on the payer's device instead of `agents.quickJudge` in
-  the server process. Without an online device the router does not answer, multi-review uses its
+  PLQ-528, multi-review judge D52) runs on the payer's device. Without an online device the router does not answer, multi-review uses its
   heuristic, the draft asks for a device.
-- **Result snapshots (PLQ-572, i1, §10.8):** the device snapshots the run's worktree (hidden refs, as
-  the server's review code does) and sends a bounded diff (300 files, 2 MB) for result
+- **Result snapshots (PLQ-572, i1, §10.8):** the device snapshots the run's worktree (hidden refs) and sends a bounded diff (300 files, 2 MB) for result
   review (D28, D52, D57); commit and push after acceptance run on the device
-  (`ResultReviews.beginDeviceRun`; `reviews.beginRun` stays for server runs).
+  (`ResultReviews.beginDeviceRun`).
 
-Provider logins (`claudeConfigDir: providers.configDir(user)` in §11.2) are used only in the
-transitional server mode (`HIVE_LEGACY_SERVER_RUNTIME=1`); otherwise the server keeps none and
-learns from the device whether its owner is signed in (§10.9, PLQ-576). A device always uses its
-own user's login.
+The server keeps no provider login and learns from the device whether its owner is signed in (§10.9,
+PLQ-576). A device always uses its own user's login.
 
-### 11.1 Deployment
-
-As built: the daemon runs **inside the `hive-server` container** as a second process
-(`docker/hive-entrypoint.sh`, PID 1 = tini), **only in the transitional server mode**
-(`HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2; PLQ-575: otherwise the entrypoint starts hive-server alone): `hive5-core daemon --foreground` as root with an empty
-environment (`env -i`, no `DATABASE_URL`/`SESSION_SECRET`/`GOOGLE_*`) and a managed
-`/data/core/config.json` (`workspaceRoots: [/data/workspaces]`, `allowUids: [node]`,
-`isolation.runAs {enabled, uidRange [20000, 29999], sharedGid: node}`, `sandbox` from
-`HIVE5_CORE_SANDBOX`, default `none`); hive-server runs as `node` and is restarted by the entrypoint when it exits,
-while the daemon (and every session) keeps running. Socket `/run/hive5-core/hive5-core.sock`
-(dir `root:node 0750`, peer uid checked). Container stop: hive-server first, then the daemon with
-SIGTERM (drain: running turns end `interrupted` and wait for "Continue" after the next
-start, PLQ-436). `HIVE5_CORE_RUN_AS=0` runs the daemon as `node` without uid switching;
-`HIVE5_CORE_ENABLED=0` or a missing binary = in-process Agent SDK only. (The original design below
-had a separate `hive5-core` service; a single container was chosen so the daemon and the server
-share `/data` permissions and need no second image.)
-
-`hive-server` gets `HIVE5_CORE_SOCKET` (docker: `/run/hive5-core/hive5-core.sock`; default `<data>/core/run/hive5-core.sock`) and
-`HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when the socket answers, else the
-in-process Agent SDK runner), read only in the transitional server mode. The Dockerfile builds the daemon in a `rust` stage
-(`cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml`) and copies it to
-`/usr/local/bin/hive5-core`. The daemon container has network access (Claude API, `hive-server`
-for nothing; it never calls the server).
-
-### 11.2 `CoreRunner` (agents module)
-
-`CoreRunner implements Runner` (`packages/contracts/src/runner-jobs.ts`) next to `ServerRunner`:
-
-- `start(job, sink)`: the agents module prepares the run exactly as now (workspace worktree,
-  skills materialized into the workspace, system prompt, guidelines, memories), issues a run
-  token (§11.4) and calls `session.start {kind:'agent', cwd: workspace, idempotencyKey: the run's execution key
-  (`runId`, or `runId:<suffix>` for a run continued after a pause, so it gets a new session),
-  labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'server'},
-  isolation {runAsKey: 'user:' + actingUserId, sandbox:'auto'}, env: workspace.env (e.g. GH_TOKEN
-  for git push), agent {prompt, attachments (paths of stored chat attachments copied into the
-  workspace), systemPrompt, model, permissionMode, claudeConfigDir: providers.configDir(user),
-  resume: resumeSessionId, mcpServers.hive = run MCP}}` (no recovery prompt since PLQ-436, §6.6).
-- Events: one shared subscription per server process,
-  `events.subscribe {fromSeq: cursor, labels: {'hive.source':'server'}}`; events are routed by
-  the session's `hive.runId` label: `agent.event` → `sink.event`, `approval.requested` →
-  `ApprovalCenter.request(...)` → on decision `session.approve`, `agent.turn.finished` →
-  `sink.done({status, result, error, providerSessionId: claudeSessionId})`.
-- `steer(text)` → `session.send {mode:'steer'}` (server runs become steerable);
-  `interrupt()` → `session.interrupt`.
-- After `done` the session is killed (`remove:false`; transcript kept for diagnostics).
-
-### 11.3 Surviving hive-server restarts
-
-- The cursor (last processed global seq) and `daemonId` are stored in the DB (agents module
-  table or `plugin_kv`), updated at least every second and on shutdown.
-- On boot (`onReady`) the agents module lists sessions with `hive.source = server`, re-binds
-  every run that the DB has as `running`/`blocked` with `runner = 'server'` to its session (by
-  `hive.runId`), and resubscribes from the cursor; missed events are replayed in order and
-  persisted with the run's own `PersistedRunEvent.seq` (dedupe by core seq). Runs whose session
-  no longer exists are failed ("The agent session was lost after a Hive5 Core restart").
-- Pending approvals are re-created from `session.pendingApprovals` if the DB lost them.
-- `replay_gap` → resync from `session.get` of each bound session (final state is in the session).
+§11.1 to §11.3 described the server runtime (the daemon inside the `hive-server` container, the
+`CoreRunner` and its re-attachment after a restart). It was off by default since PLQ-575 and is removed
+by D146 (PLQ-593).
 
 ### 11.4 Run tokens and `/mcp/run`
 
 The agents module issues `hive_run_<random>` tokens (`RUN_TOKEN_PREFIX`, HMAC stored, expire at
 run end + 15 min, revoked on finish) and serves **`POST /mcp/run`** (streamable HTTP MCP, root
 app): it resolves the token to the run and exposes exactly that run's tool set (hive tools +
-installed app tools) with the acting user's permissions: the same `ToolDefinition`s the
-in-process runner uses. Knowledge's `/mcp` (personal API tokens) stays unchanged. Device jobs get
-`job.mcp = {url: <HIVE_BASE_URL>/mcp/run, token, expiresAt}`; server sessions get the internal
-URL (`http://hive-server:3560/mcp/run`).
+installed app tools) with the acting user's permissions. Knowledge's `/mcp` (personal API tokens) stays unchanged. Device jobs get
+`job.mcp = {url: <HIVE_BASE_URL>/mcp/run, token, expiresAt}`.
 
 ---
 
@@ -2136,7 +2019,7 @@ URL (`http://hive-server:3560/mcp/run`).
 | workstream | owns | consumes |
 |---|---|---|
 | core | `crates/hive5-core/**` (incl. OpenRPC schema), `scripts/build-core-sidecar.ts` | this doc, `protocol.ts` |
-| server runtime | `apps/server/src/modules/{agents,runners}/**`, `apps/server/Dockerfile`, `docker-compose.yml` (hive5-core service) | contracts runners v2, `@hive/hive5-core-client` (+ `FakeCore`) |
+| server side of runners | `apps/server/src/modules/{agents,runners}/**` | contracts runners v2 |
 | desktop | `apps/desktop/**`, `apps/web/src/platform/**` (`platform.core`), `apps/web/src/modules/runners/**`, `.github/workflows/release.yml` | §12 |
 | chat + search | `apps/server/src/modules/{chat,knowledge}/**`, matching web modules | `attachments.ts`, `search.ts` (`@fastify/multipart`, `@huggingface/transformers`) |
 | A2A | new module `apps/server/src/modules/a2a/**` (migrations 850–869) + web module | `a2a.ts` (`@a2a-js/sdk`) |

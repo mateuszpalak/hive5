@@ -15,6 +15,7 @@ import {
   type LongFlowRequest,
 } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { openPauseOf, pausedRunIds } from '../limit-pause.ts';
 import { recoverRestartedRuns } from '../repo.ts';
@@ -74,7 +75,8 @@ const decided: HiveEventMap['agent.flow_budget.decided'][] = [];
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   t.bus.on('agent.flow_budget.decided', (p) => void decided.push(p));
   ala = await t.login('ala@flow.test', 'Ala');

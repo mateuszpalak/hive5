@@ -8,7 +8,6 @@ import type {
   AgentInvocationPolicy,
   ProviderAccountStatus,
   ProviderLimits,
-  ProviderLoginStart,
   ReviewerSpec,
   UsageTotals,
 } from '@hive/contracts';
@@ -19,7 +18,7 @@ export type RunDetailResponse = AgentRunDetailResponse;
 
 export type { AgentActivityRow, AgentRunWorkSummary, UsageTotals };
 
-export type { ProviderAccountStatus, ProviderLimits, ProviderLoginStart };
+export type { ProviderAccountStatus, ProviderLimits };
 
 export interface AgentFormValues {
   name: string;

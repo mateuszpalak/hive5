@@ -30,7 +30,6 @@ import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git
 import { trustedParent } from './review-parent.ts';
 import { pushAccepted, type PushOutcome } from './review-push.ts';
 import type { AgentRunDetails } from './types.ts';
-import type { WorkspaceInfo } from './workspace.ts';
 
 export interface ReviseRequest {
   agentId: Id;
@@ -147,27 +146,6 @@ export class ResultReviews {
     this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
     ctx.onReady(() => this.#recoverInterruptedMerges().catch((err: unknown) => ctx.log.warn({ err }, 'result review: recovering interrupted merges failed')));
-  }
-
-  async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
-    if (workspace.startCommit) await this.#recordWorkspaceStart(runId, workspace.cwd, workspace.branch, workspace.startCommit);
-    if (workspace.kind !== 'worktree' || !this.#git.isRepository(workspace.cwd)) return;
-    const [run] = await this.#ctx.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`;
-    if (run?.startCommit) return;
-    try {
-      const snap = await this.#git.snapshot(workspace.cwd);
-      const sha = await this.#git.commit(workspace.cwd, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
-      await this.#ctx.db`UPDATE agent_runs SET start_commit = ${sha} WHERE id = ${runId}`;
-    } catch (err) {
-      this.#ctx.log.warn({ err, runId }, 'result review: snapshot before the turn failed');
-    }
-  }
-
-  async #recordWorkspaceStart(runId: Id, cwd: string, branch: string | null, startCommit: string): Promise<void> {
-    await this.#ctx.db`
-      INSERT INTO agent_workspace_starts (workspace, org_id, branch, start_commit)
-      SELECT ${cwd}, org_id, ${branch}, ${startCommit} FROM agent_runs WHERE id = ${runId}
-      ON CONFLICT (workspace) DO UPDATE SET org_id = EXCLUDED.org_id, branch = EXCLUDED.branch, start_commit = EXCLUDED.start_commit, created_at = now()`;
   }
 
   async beginDeviceRun(runId: Id, snapshot: Omit<RunSnapshot, 't' | 'runId'>): Promise<void> {

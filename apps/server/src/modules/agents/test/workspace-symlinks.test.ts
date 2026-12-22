@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { materializeSkills, prepareSkillsPlugin } from '../skills.ts';
-import { WorkspaceManager } from '../workspace.ts';
 
 let root: string;
 let cwd: string;
@@ -29,22 +28,6 @@ const untouched = async () => {
 };
 
 describe('workspace files never follow links out of the workspace', () => {
-  it('neutralising Claude settings removes a linked .claude or settings file, not its target', async () => {
-    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
-    await symlink(outside, join(cwd, '.claude'));
-    expect(await ws.neutralizeClaudeSettings(cwd)).toContain('.claude');
-    expect((await lstat(join(cwd, '.claude')).catch(() => null))?.isSymbolicLink() ?? false).toBe(false);
-    await untouched();
-
-    await mkdir(join(cwd, '.claude'));
-    await symlink(join(outside, 'settings.json'), join(cwd, '.claude', 'settings.json'));
-    await symlink(join(outside, 'precious.txt'), join(cwd, '.claude', 'settings.local.json'));
-    await symlink(join(outside, 'precious.txt'), join(cwd, 'CLAUDE.local.md'));
-    await ws.neutralizeClaudeSettings(cwd);
-    await untouched();
-    expect(await lstat(join(cwd, 'CLAUDE.local.md')).catch(() => null)).toBeNull();
-  });
-
   it('skills and the skills plugin replace linked directories instead of writing into their targets', async () => {
     await mkdir(join(cwd, '.claude'));
     await symlink(outside, join(cwd, '.claude', 'skills'));

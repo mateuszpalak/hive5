@@ -5,7 +5,6 @@ import { isModuleOn, useModulesOff } from './org-modules';
 type Registry = { [K in ModuleSlotName]: (ModuleSlotEntry<K> & { moduleId: string })[] };
 
 const empty = (): Registry => ({
-  'shell.banner': [],
   'shell.topbar.end': [],
   'notice.avatar': [],
   'notice.actions': [],

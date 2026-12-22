@@ -51,7 +51,7 @@ const changed: HiveEventMap['agent.decision.changed'][] = [];
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   t.bus.on('agent.decision.recorded', (p) => void recorded.push(p));
   t.bus.on('agent.decision.changed', (p) => void changed.push(p));
   ala = await t.login('ala@dar.test', 'Ala');

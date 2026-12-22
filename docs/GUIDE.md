@@ -53,14 +53,12 @@ Hive5 server (here: served in a Tailscale tailnet). Replace it with your own.
 npm ci
 npm run db:up                 # postgres (pgvector/pg17) on 127.0.0.1:5442
 cp .env.example .env          # set SESSION_SECRET; ALLOW_DEV_LOGIN=1 for local work
-npm run core:build            # (optional) Hive5 Core; `npm run dev` starts it itself
-npm run dev                   # API :3560 + UI (Vite) :5173 + Hive5 Core (data/core) → http://127.0.0.1:5173
+npm run dev                   # API :3560 + UI (Vite) :5173 → http://127.0.0.1:5173
+npm run core:build            # (optional) Hive5 Core, to pair this machine as a device
 ```
 
-`npm run dev` also starts the Hive5 Core daemon (state `data/core`, socket
-`data/core/run/hive5-core.sock`) if the binary is built: agent runs then take the same
-path as in production. Without the binary (or with `HIVE_DEV_CORE=0`) agents run in the server process
-(Agent SDK).
+The server runs no agents (D60, D146). To run them locally, pair a device with the local server: the
+desktop app (`npm run desktop:dev`) or `hive5-core pair` and `hive5-core runner` from the built binary.
 
 With `ALLOW_DEV_LOGIN=1` the login screen has a "test login" form (any e-mail, no password).
 The first person to log in becomes the organization owner, the next ones members.
@@ -91,11 +89,10 @@ Without building from source: the published image and `deploy/compose.yml`,
 [`SELF-HOSTING.md`](SELF-HOSTING.md). This section builds the image from the checkout.
 
 The `docker compose` stack (project `hive`): `hive-postgres` (volume `hive-pg`, only
-`127.0.0.1:5442`) and `hive-server` (`127.0.0.1:3560`, volume `hive-data` = `/data`: users'
-`CLAUDE_CONFIG_DIR` accounts, agent workspaces, organization marketplace items). The image
-contains the built UI, `git`, the `claude` CLI and the **Hive5 Core** daemon (`hive5-core`, started by
-`docker/hive-entrypoint.sh` as root with an empty environment; every Hive5 user gets a separate
-uid for their agent sessions). Process and permission details: [`docker/README.md`](../docker/README.md).
+`127.0.0.1:5442`) and `hive-server` (`127.0.0.1:3560`, volume `hive-data` = `/data`: attachments,
+the code index, organization marketplace items). The image contains the built UI and `git`; agents run
+on paired devices, not in the container (D60, D146). Process and permission details:
+[`docker/README.md`](../docker/README.md).
 
 ```bash
 # 1. configuration (.env is shared with dev; in the container NODE_ENV=production and the overrides below)
@@ -267,7 +264,7 @@ Developer ID certificate and notarization (the `APPLE_*` secrets in the release 
 Requirements: Microsoft C++ Build Tools (MSVC), WebView2 (included in Windows 10/11), Rust (rustup), Node 26.
 `npm ci && npm run desktop:build` → `apps/desktop/src-tauri/target/release/bundle/{msi,nsis}/`.
 On Windows the app is **without Hive5 Core** for now (the daemon has no named pipe transport yet):
-it works as a server client, agents work on the server or on other devices.
+it works as a server client, agents work on other devices.
 
 ### Releases from GitHub Actions
 
@@ -382,23 +379,18 @@ Logout: user menu → Log out (the token is revoked on the server).
 
 ## Connecting a Claude account
 
-Under D60 provider logins live on your runners, not on the server (PLQ-576); the steps below are
-the transitional server mode. On a runner (D64): the desktop app logs in on this computer with
-one click (PLQ-587), and Hive5 starts the login on a remote runner through a runner job, where you
-only paste the code claude.ai shows (PLQ-589; the device needs a hive5-core with the `provider_login` feature). `claude` in a
-terminal on the runner works too.
+Provider logins live on your runners, never on the server (D60, D146). Agents run on the **Claude
+account of the person on whose behalf they work** (the caller or the automation owner): every team
+member signs in on their own device with their own subscription (Pro/Max):
 
-Agents run on the **Claude account of the person on whose behalf they work** (the caller or the
-automation owner): every team member connects their own subscription (Pro/Max):
-
-1. Settings → **AI accounts** → **Connect Claude account**.
-2. Click the login link (opens claude.ai), log in and approve access.
-3. Copy the displayed **code** and paste it into the Hive5 window → **Connect**.
+1. **This computer:** the desktop app, "Log in to Claude" (one click, PLQ-587).
+2. **A remote runner:** Hive5 starts the login there and you paste the code claude.ai shows (PLQ-589;
+   the device needs a hive5-core with the `provider_login` feature).
+3. **A terminal on the runner:** `claude`.
 
 The panel shows the account's e-mail and plan and the **limits** (5 h window, 7 days, Opus/Sonnet: % used and reset
-time; refreshed every ~4 min). The credentials live on the server in
-`/data/users/<id>/claude` (a separate `CLAUDE_CONFIG_DIR` per user) and never reach the
-browser. Without a connected account agent steps end with a readable error ("connect your Claude
+time, as the devices report them). The credentials never leave the device. A login stored on the
+server before D60 is not used; Settings → **AI accounts** → "Remove server login" deletes it. Without a connected account agent steps end with a readable error ("connect your Claude
 account…"); in a workflow such a step can be **completed manually** and the run continued.
 
 ## Integrations: GitHub, Sentry, Linear
@@ -463,19 +455,11 @@ are caught up (the option "After server downtime": skip / once / all, max. 24).
 
 `hive5-core` (Rust, `crates/hive5-core`, no dependency on herdr) is a daemon that runs sessions of
 Claude Code agents (`claude -p` in stream-json mode) and terminals (PTY). Sessions survive a client
-disconnect and a Hive5 server restart; events have a global `seq` and are replayed after a
+disconnect and a Hive5 server restart (the server itself runs no agents, D146); events have a global `seq` and are replayed after a
 reconnect. Protocol: JSON-RPC 2.0 over a unix socket (OpenRPC schema:
 `crates/hive5-core/schema/hive5-core.openrpc.json`), TS client: `packages/hive5-core-client`.
 
-- **On the server** (Docker, only in the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1`,
-  D60; by default the server runs no agents and the container starts no daemon): agent runs go
-  through the daemon in the `hive-server` container
-  (`HIVE_AGENT_RUNTIME=auto|core|sdk`; `auto` = the daemon when it answers, otherwise the built-in Agent SDK).
-  Every user has a separate session uid (`HIVE5_CORE_RUN_AS=1`), a clean environment without server
-  secrets, their own workspace; the repository's `.claude/` settings are not loaded (`--setting-sources`
-  empty, the agent's skills as a local plugin). Tool approvals ("ask first" mode) reach
-  Hive5 as approval requests. Restarting `hive-server` does not interrupt agent work.
-- **On a device**: the same daemon in runner mode (the desktop app sidecar or a standalone
+- **On a device**: the daemon in runner mode (the desktop app sidecar or a standalone
   binary) runs jobs from the server on local repositories, with the user's local Claude Code login and
   limits.
 - CLI: `hive5-core server start|status|stop`, `hive5-core ls`, `hive5-core run "…"`,
@@ -494,30 +478,15 @@ npm run core:test
 
 ## Agent security
 
-- **Hive5 Core on the server**: an agent session runs as a separate system user (a uid from the pool
-  20000–29999 per Hive5 user), with `no_new_privs`, without server secrets in the environment, with access
-  only to its own workspace and its own Claude login directory (`/data` cannot be listed).
-  The daemon hands the session its directories without following symbolic links; a daemon
-  running as root never starts a process as root (server terminals are off),
-  does not treat session state that the session uid could reach as trusted, and picks `claude`
-  from its own `PATH`. The bubblewrap sandbox (`HIVE5_CORE_SANDBOX=auto|bwrap`) works only where
-  unprivileged user namespaces exist, not in Docker (the container's default:
-  `HIVE5_CORE_SANDBOX=none`); that is why the database password is mandatory and generated.
-  By D53 the server **coordinates runners**: agents on the server are the unsandboxed mode, and
-  the UI shows a **"No sandbox"** chip where the server is chosen as the runner and on the run
-  page (`GET /api/agents/runtime` → `sandbox`, `agent_runs.sandbox`; HIVE5-CORE.md §9.9). Run
-  agents on a VPS or desktop runner for a sandbox.
+- **Agents never run on the server** (D60, D146): a session runs on a device of the person who pays for
+  it, with that person's provider login, a clean environment without server secrets and the device's
+  sandbox (bubblewrap on Linux, Seatbelt on macOS). A run without a working sandbox says **"No
+  sandbox"** on its page (`agent_runs.sandbox`).
 - **Remote A2A agents** connect only to public addresses (no loopback, private networks,
   link-local, CGNAT/Tailscale), redirects outside the card's origin are blocked, and credentials go
   only to the card's origin. Exceptions: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
 - Automation **polling parameters** see only the non-secret integration settings (no tokens),
   and polling errors are scrubbed of secret values before they reach the database and the organization.
-- **File system sandbox** (plugin `claude`, Agent SDK runtime): the Read/Glob/Grep/LS/Edit/Write tools work
-  only in the run's working directory; other users' data (`HIVE_DATA_DIR/users`), the server
-  code, `.env`, the secrets file and `/proc` are blocked in every permission mode (a
-  PreToolUse hook: it also works against `allow` rules from the repository's `.claude/settings.json`). Bash
-  commands are scanned for these paths (heuristic). `WebFetch` needs approval (in
-  read-only mode it is unavailable).
 - Grant the "Full permissions" mode only to trusted agents: the agent can then run any
   commands in its workspace without asking.
 - Agent runs from private conversations are seen only by the person who started them, admins and people with
@@ -525,12 +494,9 @@ npm run core:test
 
 ## Devices (runners) and pairing
 
-An agent can run on the server or on a user's device. The agent's runner (in its settings,
-overridden per workflow step / conversation): **"Server"**, **"My device"** (any online) or
-a specific device. When the device is offline the run waits (`waiting_for_runner`), with the
-device name and the buttons **"Resume"** and **"Move to server"**. The server is meant to
-coordinate runners (D53): when it runs an agent itself without a sandbox, the runner choice and the
-run page show **"No sandbox"**.
+An agent runs on a device of the person who pays for the run: **"My device"** (the preferred one, else
+any online) or a specific device. When the device is offline the run waits (`waiting_for_runner`) with
+the device name, **"Resume"** and **"Hand off..."**; the server never takes it over (D60, D146).
 
 **Desktop app (macOS / Linux):** Settings → **Devices → This device** →
 **"Pair"** (one click, code confirmation) → the **"Share this device"** toggle.
@@ -583,8 +549,7 @@ The file type is detected from the content; HTML/SVG/JS are always downloaded, n
 - **Files** (top menu): a search over files from all accessible conversations, a type filter,
   preview and "Show in conversation". Chat search also finds the content of text files.
 - Agents get the attachments of the message that started them: text in the prompt, images as images,
-  other files in the workspace (`.hive/attachments/<run>/`) for runs on the server; devices download
-  them through signed links and Hive5 Core keeps them in its own folder outside the workspace
+  other files as paths; devices download them through signed links and Hive5 Core keeps them in its own folder outside the workspace
   (`<state>/srun/<session>/attachments/<turn>/`).
 
 ## Semantic search in knowledge

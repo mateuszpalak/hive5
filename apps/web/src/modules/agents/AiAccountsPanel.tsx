@@ -1,13 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Check, CircleHelp, Copy, Download, ExternalLink, Laptop, RefreshCw, Server, Sparkles, Store, Trash2, WifiOff } from 'lucide-react';
-import { platform, slotEntries, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast, useCopy } from '@/ui';
-import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useRemoveServerLogins, useServerLogins, useUpdateProvider } from './api';
+import { ArrowRight, CircleHelp, Download, Laptop, Server, Sparkles, Store, Trash2, WifiOff } from 'lucide-react';
+import { slotEntries, useSession } from '@/shell';
+import { Badge, Button, ConfirmDialog, LimitMeter, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast } from '@/ui';
+import { providerStatusQuery, useProviderLimits, useProviders, useProviderStatus, useRemoveServerLogin, useRemoveServerLogins, useServerLogins, useUpdateProvider } from './api';
 import { deviceAccounts, type DeviceAccount } from './device-accounts';
 import { relativeTime } from './format';
-import type { ProviderAccountStatus, ProviderInfo, ProviderLimits, ProviderLoginStart } from './types';
+import type { ProviderAccountStatus, ProviderInfo, ProviderLimits } from './types';
 import { profileMessages } from './profile.messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -37,150 +37,6 @@ function SubHeading({ title, hint, actions }: { title: string; hint?: string; ac
 
 const MARKETPLACE_PROVIDERS = { to: '/marketplace', search: { tab: 'provider' } as never };
 
-function useCountdown(expiresAt: string | null): string {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!expiresAt) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [expiresAt]);
-  if (!expiresAt) return '';
-  const left = Math.max(0, Date.parse(expiresAt) - now);
-  const m = Math.floor(left / 60_000);
-  const s = Math.floor((left % 60_000) / 1000);
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-export function LoginDialog({ provider, open, onClose }: { provider: ProviderInfo; open: boolean; onClose: () => void }) {
-  const { start, complete } = useProviderLogin(provider.id);
-  const [login, setLogin] = useState<ProviderLoginStart | null>(null);
-  const [code, setCode] = useState('');
-  const link = useCopy(2000);
-  const left = useCountdown(login?.expiresAt ?? null);
-  const expired = login !== null && left === '0:00';
-  const deviceCode = login?.mode === 'device_code';
-  const userCode = useCopy(2000);
-
-  useEffect(() => {
-    if (!open) return;
-    setLogin(null);
-    setCode('');
-    start.mutate(undefined, {
-      onSuccess: (l) => setLogin(l),
-      onError: (err) => toast.error(tr('accounts.loginFailed'), { description: errorMessage(err) }),
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  const submit = () => {
-    if (!login || (!deviceCode && !code.trim())) return;
-    complete.mutate(
-      { loginId: login.loginId, code: deviceCode ? 'device_code' : code.trim() },
-      {
-        onSuccess: (status) => {
-          toast.success(tr('accounts.connected', { provider: provider.name }), { description: status.account?.email });
-          onClose();
-        },
-      },
-    );
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      persistent={complete.isPending}
-      title={tr('accounts.connectTitle', { provider: provider.name })}
-      description={deviceCode ? tr('accounts.deviceHelp') : tr('accounts.codeHelp')}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={complete.isPending}>
-            {tr('cancel')}
-          </Button>
-          <Button variant="primary" onClick={submit} loading={complete.isPending} disabled={!login || (!deviceCode && !code.trim()) || expired}>
-            {deviceCode ? tr('accounts.doneCheck') : tr('accounts.connect')}
-          </Button>
-        </>
-      }
-    >
-      {start.isPending || (!login && !start.isError) ? (
-        <div className="flex items-center gap-3 py-6 text-sm text-muted">
-          <Spinner className="size-5" /> {tr('accounts.preparing')}
-        </div>
-      ) : start.isError ? (
-        <div className="space-y-3">
-          <p className="text-sm text-danger">{errorMessage(start.error)}</p>
-          <Button variant="outline" icon={<RefreshCw className="size-4" />} onClick={() => start.mutate(undefined, { onSuccess: (l) => setLogin(l) })}>
-            {tr('tryAgain')}
-          </Button>
-        </div>
-      ) : login ? (
-        <form
-          className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <ol className="space-y-5">
-            <li className="space-y-2">
-              <p className="text-sm font-medium">{tr('accounts.step1')}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="primary" icon={<ExternalLink className="size-4" />} onClick={() => void platform.openExternal(login.url)}>
-                  {tr('accounts.openBrowser')}
-                </Button>
-                <Button type="button" variant="outline" icon={link.copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => void link.copy(login.url)}>
-                  {link.copied ? tr('copied') : tr('accounts.copyLink')}
-                </Button>
-              </div>
-              <p className="truncate text-xs text-subtle" title={login.url}>
-                {login.url}
-              </p>
-            </li>
-            {deviceCode ? (
-              <li className="space-y-2">
-                <p className="text-sm font-medium">{tr('accounts.step2Device')}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-lg tracking-widest select-all" data-testid="device-code">
-                    {login.userCode}
-                  </code>
-                  <Button type="button" variant="outline" icon={userCode.copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => void userCode.copy(login.userCode ?? '')}>
-                    {userCode.copied ? tr('copied') : tr('accounts.copyCode')}
-                  </Button>
-                </div>
-                <p className={complete.isError || expired ? 'text-xs text-danger' : 'text-xs text-muted'} role={complete.isError ? 'alert' : undefined}>
-                  {complete.isError ? errorMessage(complete.error) : expired ? tr('accounts.codeExpired') : tr('accounts.step3', { left })}
-                </p>
-              </li>
-            ) : (
-              <li>
-                <Field
-                  label={tr('accounts.step2')}
-                  error={complete.isError ? errorMessage(complete.error) : expired ? tr('accounts.loginExpired') : undefined}
-                  help={login.instructions ?? tr('accounts.validFor', { left })}
-                >
-                  {(p) => (
-                    <Input
-                      {...p}
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      placeholder={tr('accounts.codePlaceholder')}
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="font-mono"
-                      data-autofocus
-                    />
-                  )}
-                </Field>
-              </li>
-            )}
-          </ol>
-        </form>
-      ) : null}
-    </Dialog>
-  );
-}
-
 export function limitsSource(limits: ProviderLimits): string {
   const when = relativeTime(limits.fetchedAt);
   if (limits.origin?.kind === 'device' && limits.origin.deviceName) return tr('accounts.fromDevice', { device: limits.origin.deviceName, when });
@@ -188,32 +44,13 @@ export function limitsSource(limits: ProviderLimits): string {
   return tr('accounts.readAt', { when });
 }
 
-function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fromDevices: boolean; account?: DeviceAccount }) {
-  const qc = useQueryClient();
+function Limits({ provider, account }: { provider: ProviderInfo; account?: DeviceAccount }) {
   const limits = useProviderLimits(provider.id, true, account?.devices[0]?.deviceId);
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      qc.setQueryData(agentKeys.providerLimits(provider.id), await refreshLimits(provider.id));
-    } catch (err) {
-      toast.error(tr('accounts.limitsFailed'), { description: errorMessage(err) });
-    } finally {
-      setRefreshing(false);
-    }
-  };
   return (
     <div className="space-y-2">
       <SubHeading
         title={account ? tr('accounts.accountLimits', { email: account.email }) : tr('accounts.limits')}
         {...(account ? { hint: tr('accounts.accountDevices', { devices: account.devices.map((d) => d.name).join(', ') }) } : {})}
-        actions={
-          fromDevices || account ? undefined : (
-            <Button variant="ghost" icon={<RefreshCw className={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />} onClick={() => void refresh()} disabled={refreshing}>
-              {tr('refresh')}
-            </Button>
-          )
-        }
       />
       <div className="space-y-3 rounded-xl bg-fill px-4 py-3">
         {limits.isLoading ? (
@@ -221,7 +58,7 @@ function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fr
         ) : limits.error ? (
           <p className="text-sm text-muted">{errorMessage(limits.error)}</p>
         ) : !limits.data || limits.data.windows.length === 0 ? (
-          <p className="text-sm text-muted">{fromDevices ? tr('accounts.noDeviceLimits') : tr('accounts.noLimits')}</p>
+          <p className="text-sm text-muted">{tr('accounts.noDeviceLimits')}</p>
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -231,7 +68,7 @@ function Limits({ provider, fromDevices, account }: { provider: ProviderInfo; fr
             </div>
             <p className="text-xs text-subtle">
               {limitsSource(limits.data)}
-              {limits.data.stale && (limits.data.origin?.kind === 'server' ? <span className="text-warning">{tr('accounts.stale')}</span> : tr('accounts.staleDevice'))}
+              {limits.data.stale && tr('accounts.staleDevice')}
             </p>
           </>
         )}
@@ -314,10 +151,9 @@ function DeviceLogins({ provider, status }: { provider: ProviderInfo; status: Pr
 }
 
 function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; status: ProviderAccountStatus }) {
-  const { removeServerLogin } = useProviderLogin(provider.id);
+  const removeServerLogin = useRemoveServerLogin(provider.id);
   const [confirm, setConfirm] = useState(false);
-  const server = status.serverLogin;
-  if (!server || (!server.stored && !server.allowed)) return null;
+  if (!status.serverLogin?.stored) return null;
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl bg-fill px-4 py-3 text-sm" data-testid="server-login-notice">
       <span className="grid size-8 shrink-0 place-items-center text-muted" aria-hidden>
@@ -325,16 +161,14 @@ function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; statu
       </span>
       <div className="min-w-0 flex-1 basis-60 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{server.stored ? tr('accounts.serverLoginStored', { provider: provider.name }) : tr('accounts.serverLoginAllowed')}</span>
+          <span className="font-medium">{tr('accounts.serverLoginStored', { provider: provider.name })}</span>
           <Badge tone="warning">{tr('accounts.deprecated')}</Badge>
         </div>
         <p className="text-xs text-pretty text-muted">{tr('accounts.serverLoginNote')}</p>
       </div>
-      {server.stored && (
-        <Button variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
-          {tr('accounts.removeServerLogin')}
-        </Button>
-      )}
+      <Button variant="outline" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
+        {tr('accounts.removeServerLogin')}
+      </Button>
       <ConfirmDialog
         open={confirm}
         onClose={() => setConfirm(false)}
@@ -357,7 +191,7 @@ function ServerLoginNotice({ provider, status }: { provider: ProviderInfo; statu
   );
 }
 
-function ProviderHead({ provider, chips, line, action }: { provider: ProviderInfo; chips: ReactNode; line?: ReactNode; action?: ReactNode }) {
+function ProviderHead({ provider, chips, line }: { provider: ProviderInfo; chips: ReactNode; line?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <ProviderMark provider={provider} />
@@ -368,7 +202,6 @@ function ProviderHead({ provider, chips, line, action }: { provider: ProviderInf
         </div>
         {line && <p className="truncate text-xs text-muted">{line}</p>}
       </div>
-      {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
     </div>
   );
 }
@@ -377,9 +210,7 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
   const { hasRole } = useSession();
   const status = useProviderStatus(provider.id, provider.available);
   const update = useUpdateProvider();
-  const [loggingIn, setLoggingIn] = useState(false);
   const s = status.data;
-  const fromDevices = s?.source === 'devices';
   const accounts = deviceAccounts(s?.devices ?? []);
   const manyAccounts = accounts.length > 1;
 
@@ -417,17 +248,7 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
               {s.account?.plan && tr('accounts.plan', { plan: s.account.plan })}
               {s.account?.organization && <> · {s.account.organization}</>}
             </>
-          ) : fromDevices ? null : (
-            (s?.error ?? tr('accounts.notConnected'))
-          )
-        }
-        action={
-          !fromDevices &&
-          !s?.connected && (
-            <Button variant="primary" onClick={() => setLoggingIn(true)} disabled={status.isLoading}>
-              {tr('accounts.connectAccount', { provider: provider.name })}
-            </Button>
-          )
+          ) : null
         }
       />
 
@@ -472,16 +293,13 @@ export function ProviderSection({ provider, uninstalled = false }: { provider: P
         </ListGroup>
       )}
 
-      {s && (fromDevices || (s.devices?.length ?? 0) > 0) && <DeviceLogins provider={provider} status={s} />}
+      {s && <DeviceLogins provider={provider} status={s} />}
 
       {s?.connected && manyAccounts && <p className="text-sm text-pretty text-muted">{tr('accounts.accountsHint')}</p>}
 
-      {s?.connected &&
-        (manyAccounts ? accounts.map((a) => <Limits key={a.email} provider={provider} fromDevices={fromDevices} account={a} />) : <Limits provider={provider} fromDevices={fromDevices} />)}
+      {s?.connected && (manyAccounts ? accounts.map((a) => <Limits key={a.email} provider={provider} account={a} />) : <Limits provider={provider} />)}
 
       {s && <ServerLoginNotice provider={provider} status={s} />}
-
-      {!fromDevices && <LoginDialog provider={provider} open={loggingIn} onClose={() => setLoggingIn(false)} />}
     </section>
   );
 }

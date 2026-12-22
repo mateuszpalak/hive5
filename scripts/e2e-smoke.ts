@@ -23,7 +23,6 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 let failures = 0;
 let passed = 0;
 let skipped = 0;
-let SERVER_AGENTS = false;
 
 function ok(name: string, detail = ''): void {
   passed++;
@@ -216,12 +215,6 @@ async function main(): Promise<void> {
   assert(role === 'owner' || role === 'admin', `${ADMIN_EMAIL} must be an org admin (is ${role}); use a fresh database`);
   ok('dev login (3 users)', `${ala.name} = ${role}`);
 
-  const runtime = await ala.get('/api/agents/runtime');
-  SERVER_AGENTS = runtime['serverAgents'] === true;
-  const wanted = env('SMOKE_SERVER_RUNTIME');
-  assert(!wanted || wanted === (SERVER_AGENTS ? 'on' : 'off'), `SMOKE_SERVER_RUNTIME=${wanted} but the server runtime is ${SERVER_AGENTS ? 'on (HIVE_LEGACY_SERVER_RUNTIME=1)' : 'off'}`);
-  ok('server runtime (D60)', SERVER_AGENTS ? 'on: transitional mode, HIVE_LEGACY_SERVER_RUNTIME=1' : 'off: agents run only on devices');
-
   await ala.connect();
   await bartek.connect();
   ok('websocket connected (2 users)');
@@ -320,7 +313,7 @@ async function main(): Promise<void> {
     const { run } = await ala.post(`/api/workflows/${def['id']}/runs`, { taskId: runTask['id'], projectId: project['id'] }, 201);
     pages.push(['workflow-run', `/workflows/runs/${run.id}`], ['workflow-editor', `/workflows/${def['id']}`], ['task', `/tasks/${runTask['id']}`]);
     const stepOf = (d: Json, nodeId: string) => (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === nodeId);
-    const expectBlocked = SERVER_AGENTS ? 'no_account' : 'no_runner';
+    const expectBlocked = 'no_runner';
     const payerBlocked = (step: Json | undefined) => (step?.['status'] === 'blocked' ? ((step['output'] ?? {}) as Json) : null);
     const waiting = await waitUntil('requirements step waiting on the payer', async () => {
       const d = await ala.get(`/api/workflows/runs/${run.id}`);
@@ -1166,18 +1159,14 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
       await deviceGovernance(ala, agent as Json, runOf);
       await deviceDecideAndReport(ala, agent as Json, runOf);
     }
-    if (SERVER_AGENTS) {
-      skip('D60: agents only on devices', 'the server runtime is on (HIVE_LEGACY_SERVER_RUNTIME=1); start the server without it');
-    } else {
-      const stopRunner = async () => {
-        const r = runner as ChildProcess | null;
-        if (r && r.exitCode === null && r.signalCode === null) {
-          r.kill('SIGTERM');
-          await Promise.race([new Promise((res) => r.on('exit', res)), sleep(10_000)]);
-        }
-      };
-      await d60Part({ ala, bartek, project, agent: agent as Json, deviceId, repo, real, runOf, stopRunner });
-    }
+    const stopRunner = async () => {
+      const r = runner as ChildProcess | null;
+      if (r && r.exitCode === null && r.signalCode === null) {
+        r.kill('SIGTERM');
+        await Promise.race([new Promise((res) => r.on('exit', res)), sleep(10_000)]);
+      }
+    };
+    await d60Part({ ala, bartek, project, agent: agent as Json, deviceId, repo, real, runOf, stopRunner });
   } finally {
     const r = runner as ChildProcess | null;
     if (r && r.exitCode === null && r.signalCode === null) {
@@ -1355,7 +1344,7 @@ async function d60Part(c: {
   });
 
   await c.stopRunner();
-  await check('D60: an offline device: the run waits with a deadline, "Move to the server" is refused', async () => {
+  await check('D60: an offline device: the run waits with a deadline', async () => {
     await waitUntil('device offline', async () => !((await ala.get('/api/runners/devices'))['devices'] as Json[]).find((d) => d['id'] === deviceId)?.['online'], 20_000);
     const { run } = await ala.post(`/api/agents/${agent['id']}/runs`, { prompt: 'waiting for my device' }, 201);
     const waiting = await waitUntil('waiting_for_runner', async () => {
@@ -1366,8 +1355,6 @@ async function d60Part(c: {
     assert(waiting['runnerWaitUntil'], 'no deadline');
     const minutes = Math.round((Date.parse(waiting['runnerWaitUntil']) - Date.now()) / 60_000);
     assert(minutes > 25 && minutes <= 30, `deadline in ${minutes} min (expected 30, chat queue)`);
-    const move = await ala.req('POST', `/api/agents/runs/${run.id}/move-to-server`, {}, 409);
-    assert(move['error']?.['code'] === 'server_disabled', `move-to-server ${JSON.stringify(move)}`);
     waitingRunId = run.id;
     return `waits until ${waiting['runnerWaitUntil']} (${minutes} min)`;
   });

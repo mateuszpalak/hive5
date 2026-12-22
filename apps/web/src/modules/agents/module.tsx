@@ -35,7 +35,6 @@ import { NewAgentAction } from './panel-action';
 import { continueMessages } from './continue.messages';
 import { RunEndPanel } from './RunEndPanel';
 import { AgentSessionsSection } from './SessionsSidebar';
-import { ServerModeBanner } from './ServerSandbox';
 import { guideMessages, GuideSetupSlot } from './GuideSetupCard';
 import { openGuideDm } from './guide-dm';
 import { GuideCompanionBridge } from './GuideCompanionBridge';
@@ -258,7 +257,6 @@ export default defineWebModule({
   provides: agentsProvides,
   onboardingFacts: agentsOnboardingFacts,
   slots: {
-    'shell.banner': [{ id: 'agents.server-mode', order: 10, component: ServerModeBanner }],
     'onboarding.ai': [{ id: 'agents.onboarding-ai', order: 10, component: OnboardingAiStep }],
     'chat.agent-reply': [
       { id: 'agents.work-block', order: 10, component: AgentWorkBlock },

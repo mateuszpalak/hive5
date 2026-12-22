@@ -55,11 +55,6 @@ services:
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
       TEST_DATABASE_URL: ''
-      HIVE_AGENT_RUNTIME: ${HIVE_AGENT_RUNTIME:-auto}
-      HIVE_LEGACY_SERVER_RUNTIME: ${HIVE_LEGACY_SERVER_RUNTIME:-0}
-      HIVE5_CORE_STATE_DIR: /data/core
-      HIVE5_CORE_SOCKET: /run/hive5-core/hive5-core.sock
-      HIVE5_CORE_RUN_AS: ${HIVE5_CORE_RUN_AS:-1}
       HIVE_DATA_DIR: /data
       HIVE_WEB_DIST: /app/apps/web/dist
     ports:

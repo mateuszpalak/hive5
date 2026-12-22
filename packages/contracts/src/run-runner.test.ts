@@ -207,60 +207,29 @@ describe('resolveRunRunner: unattended starts need a sandbox and the network res
   });
 });
 
-describe('resolveRunRunner: the server only in the transitional server mode (h2)', () => {
-  const unsandboxed = { sandbox: false, networkRestriction: false };
-  const sandboxed = { sandbox: true, networkRestriction: true };
-
-  it('never returns the server while the mode is off', () => {
+describe('resolveRunRunner: the server never runs agents (D60, D146)', () => {
+  it('blocks a run that asks for the server, also when the payer has a device', () => {
     expect(resolve({ choice: 'server', devices: [dev('a')] })).toEqual({ kind: 'blocked', reason: 'server_disabled' });
-    expect(resolve({ choice: 'server', serverMode: null })).toEqual({ kind: 'blocked', reason: 'server_disabled' });
+    expect(resolve({ choice: 'server', devices: [] })).toEqual({ kind: 'blocked', reason: 'server_disabled' });
+    expect(resolve({ choice: 'server', devices: [dev('a')], start: 'unattended', queue: 'workflow' })).toEqual({ kind: 'blocked', reason: 'server_disabled' });
+  });
+
+  it('never falls back to the server', () => {
     expect(resolve({ devices: [] })).toEqual({ kind: 'blocked', reason: 'no_device' });
-    expect(resolve({ devices: [offline('a')] })).toMatchObject({ kind: 'wait' });
-  });
-
-  it('runs on the server when it is chosen and the mode is on', () => {
-    expect(resolve({ choice: 'server', serverMode: unsandboxed, devices: [dev('a')] })).toEqual({ kind: 'server', pick: 'chosen' });
-  });
-
-  it('prefers an online own device, then takes the run on the server instead of waiting', () => {
-    expect(resolve({ serverMode: unsandboxed, devices: [dev('a')] })).toEqual({ kind: 'device', deviceId: 'a', pick: 'any_online' });
-    expect(resolve({ serverMode: unsandboxed, devices: [offline('a')] })).toEqual({ kind: 'server', pick: 'server_mode' });
-    expect(resolve({ serverMode: unsandboxed, devices: [] })).toEqual({ kind: 'server', pick: 'server_mode' });
-  });
-
-  it('an explicit device is not moved to the server', () => {
-    expect(resolve({ choice: 'device:a', serverMode: unsandboxed, devices: [offline('a')] })).toMatchObject({ kind: 'wait', deviceId: 'a', anyDevice: false });
-  });
-
-  it('unattended starts need the server’s sandbox and network restriction too (b1)', () => {
-    const unattended = { start: 'unattended' as const, queue: 'workflow' as const };
-    expect(resolve({ ...unattended, choice: 'server', serverMode: unsandboxed })).toEqual({ kind: 'blocked', reason: 'needs_sandbox' });
-    expect(resolve({ ...unattended, choice: 'server', serverMode: { sandbox: true, networkRestriction: false } })).toEqual({
-      kind: 'blocked',
-      reason: 'needs_network_restriction',
-    });
-    expect(resolve({ ...unattended, choice: 'server', serverMode: sandboxed })).toEqual({ kind: 'server', pick: 'chosen' });
-    expect(resolve({ ...unattended, serverMode: unsandboxed, devices: [] })).toEqual({ kind: 'blocked', reason: 'no_device' });
-    expect(resolve({ ...unattended, serverMode: unsandboxed, devices: [offline('a')] })).toMatchObject({ kind: 'wait', deviceId: 'a' });
-    expect(resolve({ ...unattended, serverMode: sandboxed, devices: [offline('a')] })).toEqual({ kind: 'server', pick: 'server_mode' });
+    expect(resolve({ devices: [offline('a')] })).toMatchObject({ kind: 'wait', deviceId: 'a' });
   });
 });
 
 describe('runRunnerResolutionSchema', () => {
   it('accepts every result the function returns', () => {
-    const results: RunRunnerResolution[] = [
-      resolve({ devices: [dev('a')] }),
-      resolve({ devices: [offline('a')] }),
-      resolve({ devices: [] }),
-      resolve({ choice: 'server', serverMode: { sandbox: false, networkRestriction: false } }),
-    ];
-    expect(results.map((r) => r.kind)).toEqual(['device', 'wait', 'blocked', 'server']);
+    const results: RunRunnerResolution[] = [resolve({ devices: [dev('a')] }), resolve({ devices: [offline('a')] }), resolve({ devices: [] })];
+    expect(results.map((r) => r.kind)).toEqual(['device', 'wait', 'blocked']);
     for (const r of results) expect(runRunnerResolutionSchema.parse(r)).toEqual(r);
   });
 
   it('rejects unknown kinds, reasons and malformed deadlines', () => {
     expect(runRunnerResolutionSchema.safeParse({ kind: 'blocked', reason: 'other' }).success).toBe(false);
-    expect(runRunnerResolutionSchema.safeParse({ kind: 'server', pick: 'any_online' }).success).toBe(false);
+    expect(runRunnerResolutionSchema.safeParse({ kind: 'server', pick: 'chosen' }).success).toBe(false);
     expect(runRunnerResolutionSchema.safeParse({ kind: 'teleport' }).success).toBe(false);
     expect(runRunnerResolutionSchema.safeParse({ kind: 'wait', deviceId: 'a', anyDevice: true, queue: 'chat', deadline: 'soon' }).success).toBe(false);
   });

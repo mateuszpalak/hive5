@@ -72,15 +72,12 @@ describe('module settings (PLQ-530, D94)', () => {
   };
 
   it('keeps the defaults of the former process.env reads', async () => {
-    expect(loadConfig({}).legacyServerRuntime).toBe(false);
+    expect(loadConfig({}).removedServerRuntimeRequested).toBe(false);
     expect(loadConfig({}).moduleEnv).toEqual({});
     expect(await settingsOf('agents', {})).toMatchObject({
-      runtime: 'auto',
       limitPause: true,
       limitPauseSweep: true,
       limitPauseSweepMs: null,
-      coreMcpUrl: '',
-      coreIsolation: { requireRunAs: false, sandbox: 'auto' },
     });
     expect(await settingsOf('automations', {})).toEqual({ background: true });
     expect(await settingsOf('team', {})).toEqual({ background: true });
@@ -106,18 +103,14 @@ describe('module settings (PLQ-530, D94)', () => {
       limitPauseSweepMs: 150,
     });
     expect(await settingsOf('agents', { HIVE_LIMIT_PAUSE_SWEEP_MS: '99' })).toMatchObject({ limitPauseSweepMs: null });
-    expect(await settingsOf('agents', { HIVE5_CORE_SANDBOX: 'none', HIVE5_CORE_REQUIRE_ISOLATION: 'yes', HIVE5_CORE_MCP_URL: 'http://x' })).toMatchObject({
-      coreMcpUrl: 'http://x',
-      coreIsolation: { requireRunAs: true, sandbox: 'none' },
-    });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '1000' })).toEqual({ gatePollMs: 5_000 });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '0' })).toEqual({ gatePollMs: 0 });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: 'x' })).toEqual({ gatePollMs: 0 });
     expect(await settingsOf('runners', { HIVE_RUNNER_RESUME_GRACE_MS: '600' })).toMatchObject({ resumeGraceMs: 600 });
     expect(await settingsOf('workspace-tools', { HIVE_RUNNER_LIVE_LEASE_MS: '-1', HIVE_ORCA_HANDOFF_POLL_MS: '100' })).toEqual({ liveLeaseMs: null, orcaHandoffPollMs: 100 });
     expect(await settingsOf('chat', { HIVE_CHAT_REMINDER_TICK_MS: '1000', HIVE_CHAT_TTL_SWEEP_MS: '999' })).toMatchObject({ reminderTickMs: 1000, ttlSweepMs: null });
-    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).legacyServerRuntime).toBe(true);
-    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: 'true' }).legacyServerRuntime).toBe(false);
+    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).removedServerRuntimeRequested).toBe(true);
+    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '0' }).removedServerRuntimeRequested).toBe(false);
     expect(await settingsOf('a2a', { HIVE_A2A_ALLOWED_PRIVATE_HOSTS: ' 127.0.0.1, LocalHost ,' })).toEqual({ allowedPrivateHosts: ['127.0.0.1', 'localhost'] });
     expect(await settingsOf('knowledge', { HIVE_CODE_INDEX: 'off', HIVE_EMBEDDINGS: 'off', SESSION_SECRET: 'x'.repeat(40) })).toMatchObject({
       codeIndex: { enabled: false },

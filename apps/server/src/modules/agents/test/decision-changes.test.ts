@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_FLOW_BUDGET,
+  RUNNER_FEATURES,
   agentDecisionSchema,
   type AgentDecision,
   type AgentDecisionChangeConflict,
@@ -25,7 +26,9 @@ import {
   type TasksService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { devicesWithRepository } from './device-git.ts';
 import { listDecisions } from '../decide-and-report.ts';
 import { DecisionChanges, decisionChangeMessage } from '../decision-changes.ts';
 import { HttpError, type ModuleContext } from '../../../sdk.ts';
@@ -175,6 +178,7 @@ const decisionNow = async (id: Id, runId: Id) => (await listDecisions(t.db, { ru
 const runRow = async (id: Id) =>
   (await t.db<{ actingUserId: Id; executorUserId: Id | null; status: string; prompt: string }[]>`SELECT acting_user_id, executor_user_id, status, prompt FROM agent_runs WHERE id = ${id}`)[0]!;
 
+let devices: FakeDevices;
 const changedEvents: HiveEventMap['agent.decision.changed'][] = [];
 
 beforeAll(async () => {
@@ -186,7 +190,9 @@ beforeAll(async () => {
   git(['add', '.'], repoDir);
   git(['commit', '-q', '-m', 'init'], repoDir);
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  devices = installFakeDevices(t, devicesWithRepository({ root, repo: repoDir, branchOf: (taskId) => `hive/task-${tasks.get(taskId)!.number}` }));
+  devices.features = new Set(RUNNER_FEATURES.filter((feature) => feature !== 'steer'));
   t.services.provide('chat', fakeChat);
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);

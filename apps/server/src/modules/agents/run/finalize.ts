@@ -23,17 +23,15 @@ import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
 import { aggregateStatus } from '../status.ts';
 import type { AgentDetails } from '../types.ts';
 import { UsageRecorder, type TurnUsageInput } from '../usage.ts';
-import type { CoreRunEntry } from './backends/backend.ts';
 import type { RunGates } from './gates.ts';
 import type { RunParking } from './parking.ts';
 import type { RunTools } from './tools.ts';
 
 const KEEP_FINISHED_MS = 10 * 60_000;
 
-export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'core' | 'tokens' | 'reviews'> {
+export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'tokens' | 'reviews'> {
   live: Map<Id, LiveRun>;
   ios: Map<Id, RunIO>;
-  coreRuns: Map<Id, CoreRunEntry>;
   deviceRuns: Set<Id>;
   tools: Pick<RunTools, 'forget'>;
   gates: Pick<RunGates, 'parkForPlan'>;
@@ -77,12 +75,6 @@ async function finalize(
   d.tools.forget(runId);
   d.deviceRuns.delete(runId);
   await d.tokens?.finish(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'expiring run tokens failed'));
-  const core = d.coreRuns.get(runId);
-  if (core) {
-    d.coreRuns.delete(runId);
-    d.core?.unbind(runId);
-    if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
-  }
   const participants = runParticipants({ actingUserId: live.actingUserId, executorUserId: live.executorUserId });
   if (await repo.clearRunStatusLine(ctx.db, agent.id, runId).catch(() => false)) {
     await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: null }, { audience: { users: participants } });
@@ -279,7 +271,6 @@ export function createRunFinalize(deps: RunFinalizeDeps) {
     notify: (userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }) => notifyUsers(d.ctx, [userId], n),
     refreshAgentStatus: (agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }) => refreshAgentStatus(d, agentId, input),
     openIO: (live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>, startSeq?: number) => openIO(d, live, agent, startSeq),
-    setCwd: (runId: Id, cwd: string) => d.activity.get(runId)?.tracker.setCwd(cwd),
   };
 }
 

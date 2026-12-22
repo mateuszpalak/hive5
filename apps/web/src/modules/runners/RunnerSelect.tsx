@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { devicesResponseSchema, type Device } from '@hive/contracts';
-import { api, RunnerSettingsLink, ServerSandboxWarning, useServerAgents, useSession, type RunnerFieldProps, type RunnerSelectProps, type RunWhereFieldProps } from '@/shell';
+import { api, RunnerSettingsLink, useSession, type RunnerFieldProps, type RunnerSelectProps, type RunWhereFieldProps } from '@/shell';
 import { Field, Select } from '@/ui';
 import { runnerSelectMessages } from './runner-select.messages';
 
@@ -26,7 +26,6 @@ export function RunnerSelect({ value, onChange, id, className, 'aria-label': ari
   const { t } = runnerSelectMessages;
   const { user } = useSession();
   const devices = useRunnerDeviceList();
-  const serverAgents = useServerAgents();
   const own = (devices.data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
   const v = value && value !== 'my-device' ? value : '';
   const unknown = v.startsWith('device:') && !own.some((d) => `device:${d.id}` === v);
@@ -41,7 +40,7 @@ export function RunnerSelect({ value, onChange, id, className, 'aria-label': ari
       onChange={(e) => onChange(e.target.value || null)}
     >
       <option value="">{t('runner.default')}</option>
-      {(serverAgents || v === 'server') && <option value="server">{t(serverAgents ? 'runner.server' : 'runner.serverOff')}</option>}
+      {v === 'server' && <option value="server">{t('runner.serverGone')}</option>}
       {own.map((d) => (
         <option key={d.id} value={`device:${d.id}`}>
           {d.name} · {d.online ? t('runWhere.online') : t('runWhere.offline')}
@@ -63,12 +62,7 @@ export function RunnerField({ label, value, onChange, autoFocus }: RunnerFieldPr
         </>
       }
     >
-      {(p) => (
-        <>
-          <RunnerSelect {...p} value={value} onChange={onChange} {...(autoFocus ? { autoFocus } : {})} />
-          <ServerSandboxWarning target={value ?? null} />
-        </>
-      )}
+      {(p) => <RunnerSelect {...p} value={value} onChange={onChange} {...(autoFocus ? { autoFocus } : {})} />}
     </Field>
   );
 }

@@ -172,9 +172,6 @@ export function createRunTools(d: RunToolsDeps) {
   return {
     build,
     forRun,
-    remember: (runId: Id, set: RunToolSet): void => {
-      cache.set(runId, Promise.resolve({ tools: set.tools, context: set.context }));
-    },
     forget: (runId: Id): void => {
       cache.delete(runId);
     },

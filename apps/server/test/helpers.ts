@@ -34,7 +34,6 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     HIVE_DATA_DIR: `data/test/${databaseName(databaseUrl)}`,
     HIVE_WEB_DIST: 'does-not-exist',
     LOG_LEVEL: 'silent',
-    HIVE_LEGACY_SERVER_RUNTIME: '1',
     ...opts.env,
   });
   const hive = await buildApp({

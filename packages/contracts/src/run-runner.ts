@@ -26,11 +26,6 @@ export interface RunRunnerDevice {
   networkRestriction: boolean | null;
 }
 
-export interface RunRunnerServerMode {
-  sandbox: boolean;
-  networkRestriction: boolean;
-}
-
 export interface ResolveRunRunnerInput {
   payerUserId: Id;
   choice: string | null | undefined;
@@ -38,7 +33,6 @@ export interface ResolveRunRunnerInput {
   devices: readonly RunRunnerDevice[];
   start: RunStartMode;
   queue: RunRunnerQueue;
-  serverMode?: RunRunnerServerMode | null;
   now?: Date;
 }
 
@@ -50,7 +44,6 @@ export const RUN_RUNNER_BLOCK_REASONS = ['no_device', 'device_unavailable', 'nee
 
 export type RunRunnerResolution =
   | { kind: 'device'; deviceId: Id; pick: RunRunnerPick }
-  | { kind: 'server'; pick: 'chosen' | 'server_mode' }
   | {
       kind: 'wait';
       deviceId: Id;
@@ -62,7 +55,6 @@ export type RunRunnerResolution =
 
 export const runRunnerResolutionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('device'), deviceId: z.string().min(1).max(80), pick: z.enum(['chosen', 'preferred', 'any_online']) }),
-  z.object({ kind: z.literal('server'), pick: z.enum(['chosen', 'server_mode']) }),
   z.object({
     kind: z.literal('wait'),
     deviceId: z.string().min(1).max(80),
@@ -98,24 +90,13 @@ export function resolveRunRunner(input: ResolveRunRunnerInput): RunRunnerResolut
     queue,
     deadline: new Date(now.getTime() + RUN_RUNNER_WAIT_MS[queue]).toISOString(),
   });
-  const serverMode = input.serverMode ?? null;
-  const serverFits = (): Fitness => {
-    if (!serverMode || start === 'attended') return 'ok';
-    if (!serverMode.sandbox) return 'needs_sandbox';
-    return serverMode.networkRestriction ? 'ok' : 'needs_network_restriction';
-  };
-
   const own = input.devices.filter((d) => d.ownerId === payerUserId);
 
   const raw = input.choice?.trim() ?? '';
   const target = raw ? parseRunnerTarget(raw) : { kind: 'my-device' as const };
   if (!target) return { kind: 'blocked', reason: 'invalid_choice' };
 
-  if (target.kind === 'server') {
-    if (!serverMode) return { kind: 'blocked', reason: 'server_disabled' };
-    const fit = serverFits();
-    return fit === 'ok' ? { kind: 'server', pick: 'chosen' } : { kind: 'blocked', reason: unfitReason([fit]) };
-  }
+  if (target.kind === 'server') return { kind: 'blocked', reason: 'server_disabled' };
 
   if (target.kind === 'device') {
     const d = own.find((x) => x.id === target.deviceId);
@@ -132,8 +113,6 @@ export function resolveRunRunner(input: ResolveRunRunnerInput): RunRunnerResolut
   if (preferred?.online) return { kind: 'device', deviceId: preferred.id, pick: 'preferred' };
   const online = usable.find((d) => d.online);
   if (online) return { kind: 'device', deviceId: online.id, pick: 'any_online' };
-
-  if (serverMode && serverFits() === 'ok') return { kind: 'server', pick: 'server_mode' };
 
   const waitFor = preferred ?? usable[0];
   if (waitFor) return wait(waitFor.id, true);

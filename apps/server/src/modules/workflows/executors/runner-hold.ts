@@ -1,7 +1,7 @@
 import { describeRunnerHold, isUnattendedProvenance, runnerHoldSchema, toJsonObject, unattendedRunnerOf, type Id, type JsonObject, type RunnerHold } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../../sdk.ts';
-import { agentServerMode, notifyUsers, sm } from '../../../sdk.ts';
+import { notifyUsers, sm } from '../../../sdk.ts';
 import * as store from '../store.ts';
 import type { RunRow, StepOutcome, StepRow } from '../types.ts';
 import type { ExecContext } from './context.ts';
@@ -46,7 +46,7 @@ export async function stepRunner(
   const runners = ec.ctx.services.optional('runners');
   const devices = runners ? await runners.runRunnerDevices(payerId, ec.run.orgId) : null;
   const preferredDeviceId = runners ? await runners.preferredDeviceOf(payerId, ec.run.orgId) : null;
-  const placed = unattendedRunnerOf({ payerUserId: payerId, runWhere: def?.runWhere ?? null, devices, preferredDeviceId, serverMode: agentServerMode(ec.ctx.config) });
+  const placed = unattendedRunnerOf({ payerUserId: payerId, runWhere: def?.runWhere ?? null, devices, preferredDeviceId });
   if (placed.kind === 'run') return { ok: true, runnerTarget: placed.runnerTarget, unattended: true };
   const hold = placed.hold;
   if (hold.state !== 'waiting') return { ok: false, hold };

@@ -230,14 +230,11 @@ export interface DeviceToolsSlotProps {
   here: boolean;
 }
 
-export type ShellBannerSlotProps = Record<string, never>;
-
 export interface ShellTopBarSlotProps {
   variant: 'bar' | 'mobile';
 }
 
 export interface ModuleSlotProps {
-  'shell.banner': ShellBannerSlotProps;
   'shell.topbar.end': ShellTopBarSlotProps;
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
@@ -410,8 +407,6 @@ export interface ModuleProvides {
   RunWhereField: ComponentType<RunWhereFieldProps>;
   NoDeviceHint: ComponentType<{ className?: string }>;
   AddDeviceCard: ComponentType<{ className?: string }>;
-  useServerAgents: () => boolean;
-  ServerSandboxWarning: ComponentType<{ target: string | null | undefined; className?: string }>;
   useAgentList: () => { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean };
   useProviderConnected: (provider: string) => { connected: boolean | undefined; isLoading: boolean };
   openNewAgent: (req?: NewAgentRequest) => void;

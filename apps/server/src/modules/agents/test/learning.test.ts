@@ -13,6 +13,7 @@ import {
   type Message,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { buildSystemPrompt } from '../prompt.ts';
 import { isPendingSuggestion, replyStylePerson } from '../learning.ts';
 import { lessonState, saveLesson } from '../lessons.ts';
@@ -143,7 +144,8 @@ const agents = () => t.services.agents as unknown as { runAgent(id: string, o: u
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'knowledge', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'knowledge', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@learning.test', 'Ala');
   bartek = await t.login('bartek@learning.test', 'Bartek');

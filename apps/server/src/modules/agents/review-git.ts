@@ -88,7 +88,7 @@ export function deviceReviewer(ctx: Pick<ModuleContext, 'services'>): DeviceRevi
   };
 }
 
-export function trustedCommonDirs(ctx: Pick<ModuleContext, 'db' | 'config'>): CommonDirTrust {
+function trustedCommonDirs(ctx: Pick<ModuleContext, 'db' | 'config'>): CommonDirTrust {
   return async (commonDir, workspace) => {
     const rows = await ctx.db<{ path: string | null; managed: string | null }[]>`
       WITH projects_of_workspace AS (

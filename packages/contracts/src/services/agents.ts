@@ -2,7 +2,7 @@ import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, Fl
 import type { Agent } from '../agents.ts';
 import type { AgentRun, AgentRunContext, AgentRunEvent, RunStatus } from '../runs.ts';
 import type { Id } from '../primitives.ts';
-import type { ProviderAccountStatus, ProviderLimits, ProviderLoginStart } from '../providers.ts';
+import type { ProviderAccountStatus, ProviderLimits } from '../providers.ts';
 import type { Attachment } from '../chat.ts';
 import type { ReviewerChoice, ReviewerSpec } from '../code-review.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from '../quick-judge.ts';
@@ -12,7 +12,6 @@ export interface RunAgentOptions {
   prompt: string;
   actingUserId: Id;
   context?: AgentRunContext;
-  cwd?: string;
   provider?: string;
   reviewer?: ReviewerSpec | null;
   model?: string;
@@ -68,8 +67,6 @@ export interface AgentsService {
 export interface ProvidersService {
   list(): Promise<{ id: string; name: string; version: string; available: boolean }[]>;
   status(userId: Id, provider: string): Promise<ProviderAccountStatus>;
-  startLogin(userId: Id, provider: string): Promise<ProviderLoginStart>;
-  completeLogin(userId: Id, provider: string, input: { loginId: string; code: string }): Promise<ProviderAccountStatus>;
   logout(userId: Id, provider: string): Promise<void>;
   limits(userId: Id, provider: string, options?: { force?: boolean; deviceId?: Id }): Promise<ProviderLimits>;
   configDir(userId: Id, provider: string): string;

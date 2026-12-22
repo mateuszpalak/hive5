@@ -32,7 +32,7 @@ async function insertRun(input: { acting: Id; executor?: Id; status: string; run
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   ala = await t.login('ala@active-runs.test', 'Ala');
   bob = await t.login('bob@active-runs.test', 'Bob');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;

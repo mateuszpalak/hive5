@@ -1,5 +1,4 @@
 import { egressOrgResponseSchema } from '@hive/contracts';
-import { agentsRuntimeResponseSchema } from '@hive/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -16,7 +15,7 @@ vi.mock('@/shell', async () => ({
 }));
 
 import { AgentNetworkPanel } from './egress';
-import { AgentNetworkSummary, NetworkAccessField, RunNetworkNote, serverNetworkGap } from './network';
+import { AgentNetworkSummary, NetworkAccessField, RunNetworkNote } from './network';
 
 let settings: EgressSettingsResponse;
 const wrap = (ui: React.ReactNode) => {
@@ -115,54 +114,6 @@ describe('Network access of an agent (PLQ-562)', () => {
     settings.projects = [{ projectId: 'p1', projectName: 'Shop', policy: { enforce: false, add: ['api.shop.example'], remove: [] }, updatedAt: '2026-12-01T00:00:00.000Z' }];
     wrap(<AgentNetworkSummary agent={agent} project={{ id: 'p1', name: 'Shop' }} />);
     expect(await screen.findByText(new RegExp(`\\(${count + 1} entries\\).*For runs in Shop, with its changes`))).toBeTruthy();
-  });
-
-  it('PLQ-558: says when the restriction does not hold on the server', () => {
-    const def = { restricted: true, restrictedBy: 'default' } as const;
-    const own = { restricted: true, restrictedBy: 'agent' } as const;
-    const sdk = { server: 'sdk', sandbox: 'none' } as const;
-    const core = { server: 'core', sandbox: 'none' } as const;
-    expect(serverNetworkGap(def, 'server', sdk)).toBe('open');
-    expect(serverNetworkGap(own, 'server', sdk)).toBe('refused');
-    expect(serverNetworkGap({ restricted: true, restrictedBy: 'org' }, 'server', sdk)).toBe('refused');
-    expect(serverNetworkGap(def, 'server', core)).toBe('bypass');
-    expect(serverNetworkGap(def, 'server', { server: 'core' })).toBe('bypass');
-    expect(serverNetworkGap(def, 'server', { server: 'core', sandbox: 'bwrap' })).toBeNull();
-    expect(serverNetworkGap(def, 'server', { server: 'unavailable' })).toBeNull();
-    expect(serverNetworkGap(def, 'my-device', sdk)).toBeNull();
-    expect(serverNetworkGap(def, 'device:d1', core)).toBeNull();
-    expect(serverNetworkGap(def, undefined, sdk)).toBeNull();
-    expect(serverNetworkGap(def, 'server', null)).toBeNull();
-    expect(serverNetworkGap({ restricted: false, restrictedBy: null }, 'server', sdk)).toBeNull();
-  });
-
-  it('PLQ-558: the agent page line on a server without a sandbox', async () => {
-    let runtime: unknown = { server: 'sdk', sandbox: 'none' };
-    get.mockImplementation(async (url: string) => (url === '/api/agents/runtime' ? runtime : settings));
-    const agent = { provider: 'claude', network: { mode: 'allowlist' as const, extraDomains: [] } };
-    wrap(<AgentNetworkSummary agent={agent} target="server" />);
-    expect(await screen.findByText('Not enforced on the server')).toBeTruthy();
-    expect(screen.getByText(/they get full network access/)).toBeTruthy();
-    cleanup();
-    settings.updatedAt = '2026-12-01T00:00:00.000Z';
-    wrap(<AgentNetworkSummary agent={agent} target="server" />);
-    expect(await screen.findByText('Server runs blocked')).toBeTruthy();
-    cleanup();
-    runtime = { server: 'core', sandbox: 'none' };
-    wrap(<AgentNetworkSummary agent={agent} target="server" />);
-    expect(await screen.findByText(/which it can go around/)).toBeTruthy();
-    cleanup();
-    get.mockClear();
-    wrap(<AgentNetworkSummary agent={agent} target="my-device" />);
-    expect(await screen.findByText('Allowlist')).toBeTruthy();
-    expect(screen.queryByTestId('agent-network-server')).toBeNull();
-    expect(get).not.toHaveBeenCalledWith('/api/agents/runtime', agentsRuntimeResponseSchema);
-    cleanup();
-    runtime = { server: 'core', sandbox: 'bwrap' };
-    wrap(<AgentNetworkSummary agent={agent} target="server" />);
-    expect(await screen.findByText('Allowlist')).toBeTruthy();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/agents/runtime', agentsRuntimeResponseSchema));
-    expect(screen.queryByTestId('agent-network-server')).toBeNull();
   });
 
   it('the run page shows what the run got', () => {

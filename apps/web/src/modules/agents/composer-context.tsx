@@ -89,13 +89,11 @@ export function WhereChips({
   devices,
   runnerTarget,
   onDevice,
-  server = null,
   labelled = false,
 }: {
   devices: readonly { id: Id; name: string; online: boolean }[];
   runnerTarget: string | undefined;
   onDevice: (runnerTarget: string | undefined) => void;
-  server?: { label: string } | null;
   labelled?: boolean;
 }) {
   const device = devices.find((d) => `device:${d.id}` === runnerTarget);
@@ -104,11 +102,10 @@ export function WhereChips({
   const accountOf = (id: Id | undefined) => accountShownFor(accounts, id);
   const account = accountOf(device?.id);
   const parts: ReactNode[] = [];
-  if (devices.length > 0 || server || labelled) {
+  if (devices.length > 0 || labelled) {
     const items: MenuItem[] = [
       { label: t('devicePreferred'), hint: t('devicePreferredHint'), onSelect: () => onDevice(undefined) },
       { type: 'separator' },
-      ...(server ? [{ label: server.label, onSelect: () => onDevice('server') }] : []),
       ...devices.map((d) => ({ label: d.name, hint: [accountOf(d.id), d.online ? t('online') : t('offline')].filter(Boolean).join(' · '), onSelect: () => onDevice(`device:${d.id}`) })),
     ];
     parts.push(
@@ -125,7 +122,7 @@ export function WhereChips({
           >
             <Laptop aria-hidden />
             {labelled && <span className="shrink-0 text-subtle">{t('runsOn')}</span>}
-            <span className="truncate">{device ? device.name : runnerTarget === 'server' && server ? server.label : t('devicePreferred')}</span>
+            <span className="truncate">{device ? device.name : t('devicePreferred')}</span>
             {account && (
               <span className="hidden min-w-0 truncate text-subtle sm:inline" data-testid="context-device-account">
                 {account}

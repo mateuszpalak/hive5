@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AgentPermissionRule, AuthTokenResponse, PermissionRuleOptions, ProjectRepo } from '@hive/contracts';
+import type { AgentPermissionRule, AuthTokenResponse, PermissionRuleOptions, ProjectRepo, RunnerJob } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
 
@@ -94,12 +95,19 @@ async function runRejecting(calls: Call[], body: Record<string, unknown>): Promi
   return finished(runId);
 }
 
+const absoluteWorkingDirectory = async (job: RunnerJob) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'hive-rule-cwd-'));
+  await t.db`UPDATE agent_runs SET cwd = ${cwd} WHERE id = ${job.runId}`;
+  return { cwd };
+};
+
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'hive-rule-repo-'));
   const web = await gitRepo(join(root, 'web'));
   const payments = await gitRepo(join(root, 'payments'));
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t, { prepare: absoluteWorkingDirectory });
   ala = await t.login('ala@example.com', 'Ala');
   projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Shop' })).body.project.id;
   for (const [slug, dir] of [

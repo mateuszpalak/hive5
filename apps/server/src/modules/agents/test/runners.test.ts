@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AuthTokenResponse, Device, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import { payerBlockReason, type AuthTokenResponse, type Device, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
@@ -101,13 +101,17 @@ describe('device registry', () => {
 });
 
 describe('runs on devices', () => {
-  it('waits for an offline device, runs on it when it connects, and can move to the server', async () => {
+  it('waits for an offline device, and runs on it when it connects', async () => {
     const reg = await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Laptop', os: 'linux' });
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: 'Local', runnerTarget: 'my-device', permissions: 'full' })).body.agent;
 
-    const onServer = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi' });
-    expect(onServer.status).toBe(201);
-    expect((await waitFor(async () => ((await runOf(onServer.body.run.id, other.token)).run.finishedAt ? runOf(onServer.body.run.id, other.token) : null))).run.runner).toBe('server');
+    const noDevice = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi' });
+    expect(noDevice.status).toBe(201);
+    const blocked = await waitFor(async () => {
+      const r = await runOf(noDevice.body.run.id, other.token);
+      return r.run.finishedAt ? r : null;
+    });
+    expect(payerBlockReason(blocked.run.error)).toBe('no_runner');
     const foreign = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, other.token, { prompt: 'hi', runnerTarget: `device:${reg.body.device.id}` });
     expect(foreign.status).toBe(400);
     expect(foreign.body.error.message).toMatch(/device/);
@@ -148,17 +152,7 @@ describe('runs on devices', () => {
     await waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices', owner.token)).body.devices.every((d) => !d.online));
     const second = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Second', runnerTarget: `device:${reg.body.device.id}` })).body.run.id;
     await waitFor(async () => (await runOf(second)).run.status === 'waiting_for_runner');
-    expect((await api('POST', `/api/agents/runs/${second}/move-to-server`, owner.token)).status).toBe(200);
-    const moved = await waitFor(async () => {
-      const r = await runOf(second);
-      return r.run.status !== 'waiting_for_runner' && r.run.finishedAt ? r : null;
-    });
-    expect(moved.run.runner).toBe('server');
-    expect(moved.run.status).toBe('succeeded');
-
-    const third = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Third', runnerTarget: `device:${reg.body.device.id}` })).body.run.id;
-    await waitFor(async () => (await runOf(third)).run.status === 'waiting_for_runner');
-    expect((await api('POST', `/api/agents/runs/${third}/cancel`, owner.token)).status).toBe(200);
-    await waitFor(async () => (await runOf(third)).run.status === 'cancelled');
+    expect((await api('POST', `/api/agents/runs/${second}/cancel`, owner.token)).status).toBe(200);
+    await waitFor(async () => (await runOf(second)).run.status === 'cancelled');
   });
 });
