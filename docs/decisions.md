@@ -4054,6 +4054,8 @@ Decision: nothing older than v0.1.0 is supported. Both sides of the runner proto
 
 Proposal for the owner to confirm: the support window is the current minor version and the previous one, counted from the first release. A gate names the release that introduced the feature, and a test fails when the gate has expired.
 
+Confirmed by the owner on 2026-12-22: the support window is the current minor version and the previous one.
+
 Consequences: `docs/ARCHITECTURE.md` (Contract revision and capabilities) has the rule, `docs/HIVE5-CORE.md` §10 the refusal. Changing the window changes `oldestSupportedRelease` and that section.
 
 PRs: #89 (no Linear issue).
