@@ -38,6 +38,7 @@ async function addMembers(d: ChatDeps, channelId: Id, members: Mention[], actor:
         ON CONFLICT DO NOTHING
         RETURNING channel_id, member_kind, member_id, role, last_read_at, joined_at`;
     if (!row) continue;
+    if (m.kind === 'user') d.self.audienceCache.invalidate();
     await d.ctx.bus.emit(
       'chat.channel.member.added',
       { member: { channelId, memberKind: row.memberKind, memberId: row.memberId, lastReadAt: row.lastReadAt, joinedAt: row.joinedAt } },
@@ -62,8 +63,10 @@ async function removeMember(d: ChatDeps, userId: Id, channelId: Id, target: Ment
   if (a.channel.kind === 'dm') throw badRequest(sm('oneToOneConversationCannotBeLeft'));
   if (!self && !a.canManage) throw forbidden(sm('cannotRemoveMembersChannel'));
   if (a.channel.isDefault && target.kind === 'user') throw badRequest(sm('defaultChannelCannotLeft'));
-  const res = await d.ctx.db`
-      DELETE FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = ${target.kind} AND member_id = ${target.id}`;
+  const res = await d.self.audienceCache.whileRemoving(
+    async () => d.ctx.db`
+      DELETE FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = ${target.kind} AND member_id = ${target.id}`,
+  );
   if (res.count === 0) return;
   await d.ctx.audit({
     orgId: a.channel.orgId,

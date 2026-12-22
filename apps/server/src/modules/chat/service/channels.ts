@@ -101,7 +101,7 @@ async function listChannels(d: ChatDeps, orgId: Id): Promise<ContractChannelSumm
 }
 
 async function ensureDefaults(d: ChatDeps, orgId: Id, userId: Id): Promise<void> {
-  await d.ctx.db.begin(async (tx) => {
+  const joined = await d.ctx.db.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-defaults:${orgId}`}))`;
     const [existing] = await tx<{ id: Id }[]>`
         SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default AND archived_at IS NULL LIMIT 1`;
@@ -119,12 +119,14 @@ async function ensureDefaults(d: ChatDeps, orgId: Id, userId: Id): Promise<void>
             VALUES (${orgId}, 'public', ${DEFAULT_CHANNEL_NAME}, ${topic}, true, ${userId})`;
       }
     }
-    await tx`
+    const added = await tx`
         INSERT INTO chat_channel_members (channel_id, member_kind, member_id, last_read_at)
         SELECT c.id, 'user', ${userId}, now() FROM chat_channels c
         WHERE c.org_id = ${orgId} AND c.is_default AND c.archived_at IS NULL
         ON CONFLICT DO NOTHING`;
+    return added.count;
   });
+  if (joined > 0) d.self.audienceCache.invalidate();
 }
 
 async function createChannel(

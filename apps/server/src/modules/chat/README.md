@@ -143,6 +143,12 @@ exit codes 0 answer (or asked without `--wait`), 2 timed out, 1 error / withdraw
 Registers the `channel` audience resolver and the authorization of `channel:<id>` topics (previewing a public channel
 without membership).
 
+**Audience cache** (`service/audience-cache.ts`, D11). The `channel` audience resolver keeps the member list in memory so a
+streamed reply does not query it for every frame. Every write to people in `chat_channel_members` goes through it: a
+removal runs inside `whileRemoving` (lookups wait until it ends, a lookup already in flight is read again), an addition calls
+`invalidate` after it commits, a new channel needs nothing because an empty list is never kept. Entries live at most 5 s, which bounds a
+write made outside this process. Access checks (`getChannelUserIds`, `canRead`) always read the database.
+
 ## HTTP (`/api/chat`, all require the `member` role in the org)
 | method | path | description |
 |---|---|---|
