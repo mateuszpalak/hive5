@@ -7,6 +7,23 @@ import type { Attachment } from './chat.ts';
 
 export type RunStatus = 'queued' | 'running' | 'blocked' | 'waiting_for_runner' | 'succeeded' | 'failed' | 'cancelled';
 
+const RUN_STATUS_PHASE: Readonly<Record<RunStatus, 'active' | 'terminal'>> = {
+  queued: 'active',
+  running: 'active',
+  blocked: 'active',
+  waiting_for_runner: 'active',
+  succeeded: 'terminal',
+  failed: 'terminal',
+  cancelled: 'terminal',
+};
+export const RUN_STATUSES = Object.keys(RUN_STATUS_PHASE) as [RunStatus, ...RunStatus[]];
+
+export const isRunActive = (status: RunStatus): boolean => RUN_STATUS_PHASE[status] === 'active';
+export const isRunTerminal = (status: RunStatus): boolean => RUN_STATUS_PHASE[status] === 'terminal';
+
+export const ACTIVE_RUN_STATUSES: readonly RunStatus[] = RUN_STATUSES.filter(isRunActive);
+export const TERMINAL_RUN_STATUSES: readonly RunStatus[] = RUN_STATUSES.filter(isRunTerminal);
+
 export interface AgentRunContext {
   authorModels?: AuthorModel[];
   otherReviewers?: AuthorModel[];

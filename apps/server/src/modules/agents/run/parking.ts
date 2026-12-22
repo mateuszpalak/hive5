@@ -1,5 +1,6 @@
 import {
   exhaustedLimitWindow,
+  isRunTerminal,
   LIMIT_PAUSE_PERCENT,
   limitPauseWindow,
   RESTART_PAUSE_WINDOW,
@@ -28,8 +29,6 @@ import type { AgentDetails } from '../types.ts';
 
 const LIMIT_CHECK_MS = 20_000;
 const RESUME_RETRY_MS = 10 * 60_000;
-
-export const FINISHED_STATUSES = new Set<RunStatus>(['succeeded', 'failed', 'cancelled']);
 
 export const LIMIT_RESUME_PROMPT =
   'Your work was paused because the Claude limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).';
@@ -274,7 +273,7 @@ async function continuePaused(d: RunParkingDeps, runId: Id, mode: 'now' | 'reset
 
 async function endPaused(d: RunParkingDeps, runId: Id, reason: string): Promise<void> {
   const h = await d.rehydrate(runId);
-  if (!h || h.live.finished || FINISHED_STATUSES.has(h.run.status)) return;
+  if (!h || h.live.finished || isRunTerminal(h.run.status)) return;
   h.live.parked = false;
   h.live.cancelReason = reason;
   await d.finalize(h.live, h.agent, h.io, { status: 'cancelled', result: null, error: reason, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });

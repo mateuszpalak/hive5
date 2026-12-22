@@ -1,4 +1,5 @@
 import {
+  ACTIVE_RUN_STATUSES,
   DEFAULT_AGENT_INVOCATION_POLICY,
   activeAgentStatus,
   type AgentStatusLine,
@@ -28,7 +29,7 @@ import {
 import { guardSettingsOf } from './guards.ts';
 import type { Db, Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
-import { viewerStatus } from './status.ts';
+import { DISPATCHED_RUN_STATUSES, runStatusLiterals, viewerStatus } from './status.ts';
 import type { AgentApproval, AgentDetails, AgentInputParsed, AgentRunDetails, ApprovalStatus, PersistedRunEvent } from './types.ts';
 
 interface AgentRow {
@@ -506,7 +507,7 @@ export async function codeAuthorsOfTask(db: Queryable, taskId: Id): Promise<Auth
 export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | null): Promise<{ id: Id; channelId: Id | null }[]> {
   return db<{ id: Id; channelId: Id | null }[]>`
     SELECT id, context ->> 'channelId' AS channel_id FROM agent_runs
-    WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
+    WHERE agent_id = ${agentId} AND status IN (${runStatusLiterals(db, ACTIVE_RUN_STATUSES)})
     ORDER BY (context ->> 'channelId') IS NOT DISTINCT FROM ${channelId ?? null} DESC, started_at DESC`;
 }
 
@@ -515,14 +516,14 @@ export async function listActiveRunsOfPayer(db: Queryable, input: { orgId: Id; u
     SELECT ${db.unsafe(RUN_COLS.replace(/(^|,\s*)(\w+)/g, '$1r.$2'))}, pr.name AS repo_name
     FROM agent_runs r LEFT JOIN project_repos pr ON pr.id = r.repo_id
     WHERE r.org_id = ${input.orgId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.userId}
-      AND r.status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
+      AND r.status IN (${runStatusLiterals(db, ACTIVE_RUN_STATUSES)})
       AND NOT (r.context ? 'ownerCommand')
     ORDER BY r.started_at DESC LIMIT ${Math.min(input.limit ?? 50, 100)}`;
   return rows.map((row) => ({ ...toRun(row), repoName: row.repoName }));
 }
 
 export async function activeRunStatuses(db: Queryable, agentId: Id): Promise<RunStatus[]> {
-  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')`;
+  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN (${runStatusLiterals(db, ACTIVE_RUN_STATUSES)})`;
   return rows.map((r) => r.status);
 }
 
@@ -579,7 +580,7 @@ export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ f
     keep = [...keep, ...pauses.map((p) => p.runId)];
     const runs = await tx<{ id: Id; agentId: Id }[]>`
       UPDATE agent_runs SET status = 'failed', error = 'Run interrupted by a server restart', finished_at = now()
-      WHERE status IN ('queued', 'running', 'blocked') AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
+      WHERE status IN (${runStatusLiterals(tx, DISPATCHED_RUN_STATUSES)}) AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
     await tx`
       UPDATE agents a SET status = 'done', status_reason = 'interrupted', turn = turn + 1
       WHERE a.status IN ('working', 'blocked')

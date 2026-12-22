@@ -3,7 +3,7 @@ import { reviewerSpecsSchema } from './code-review.ts';
 import { AGENT_NETWORK_MODES, type AgentNetworkSetting, type AgentRunNetwork } from './agent-network.ts';
 import type { AuthConfigResponse, MeResponse } from './api.ts';
 import type { Actor, OrgWithRole, User } from './identity.ts';
-import type { AgentRunContext, AgentRunEvent, RunProvenance, RunStatus, TokenUsage } from './runs.ts';
+import { RUN_STATUSES, type AgentRunContext, type AgentRunEvent, type RunProvenance, type TokenUsage } from './runs.ts';
 import type { Attachment, Mention, Message, Reaction, Channel } from './chat.ts';
 import type { JsonObject } from './primitives.ts';
 import type { KnowledgeScopeRef, AgentInvocationPolicy } from './agents.ts';
@@ -257,8 +257,6 @@ export interface AgentResponse {
   agent: AgentDetails;
 }
 export const agentResponseSchema = conforms<AgentResponse>()(z.looseObject({ agent: agentDetailsSchema }));
-
-export const RUN_STATUSES = exhaustive<RunStatus>()(['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled']);
 
 export const runPayerSchema = conforms<RunPayer>()(
   z.looseObject({ userId: idSchema, name: z.string().max(500).nullable(), rule: z.enum(exhaustive<RunPayerRule>()(['caller', 'handoff', 'workflow', 'automation_owner'])) }),

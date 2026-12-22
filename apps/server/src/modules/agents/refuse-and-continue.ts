@@ -1,5 +1,14 @@
 import { z } from 'zod';
-import { approveAndFinishBodySchema, roleAtLeast, TOOL_APPROVAL_REFUSE_AFTER_MS, type ApproveAndFinishResponse, type Id, type RunToolRefusalsResponse, type ToolRefusal } from '@hive/contracts';
+import {
+  approveAndFinishBodySchema,
+  isRunActive,
+  roleAtLeast,
+  TOOL_APPROVAL_REFUSE_AFTER_MS,
+  type ApproveAndFinishResponse,
+  type Id,
+  type RunToolRefusalsResponse,
+  type ToolRefusal,
+} from '@hive/contracts';
 import { conflict, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { approvalClock, type RefuseWhenUnanswered } from './approvals.ts';
@@ -132,8 +141,6 @@ export async function takeGrant(db: Queryable, runId: Id, call: { tool: string |
   return used.length ? view((await getRow(db, match.id))!) : null;
 }
 
-const ACTIVE = new Set(['queued', 'running', 'blocked', 'waiting_for_runner']);
-
 export interface FinishDeps {
   readable: (userId: Id, run: AgentRunDetails) => Promise<boolean>;
   start: (agentId: Id, options: { prompt: string; actingUserId: Id; context: AgentRunDetails['context']; idempotencyKey: string; approveOnce: Id }) => Promise<{ runId: Id }>;
@@ -155,7 +162,7 @@ export async function approveAndFinish(
     if (row.finishBy === input.user.id && row.finishRequestId === input.requestId && row.finishRunId) return { refusal: view(row), runId: row.finishRunId };
     throw conflict(sm('approveAndFinishTaken'));
   }
-  if (ACTIVE.has(run.status)) throw conflict(sm('approveAndFinishRunActive'));
+  if (isRunActive(run.status)) throw conflict(sm('approveAndFinishRunActive'));
   const session = await repo.findRunSession(db, run.id, { agentId: run.agentId, executorId: input.user.id, provider: run.provider });
   if (!session) throw new HttpError(410, 'gone', sm('approveAndFinishSessionGone'));
   const claimed = await db`

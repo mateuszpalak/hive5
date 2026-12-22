@@ -23,7 +23,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
+import { BACKGROUND_RUN_MS, isRunActive, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
 import { DeviceWaitNotice, HandoffButton, lazyRecord, useSession, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
 import { cn, Collapse, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
@@ -36,7 +36,6 @@ import { WorkBlockContinueButton, WorkBlockContinueForm } from './continue-run';
 
 const { t: tr } = runMessages;
 
-const ACTIVE: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
 const MAX_ITEMS = 40;
 const CLIP = 600;
 
@@ -85,7 +84,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   const [liveRows, setLiveRows] = useState<ReadonlyMap<string, AgentActivityRow>>(new Map());
   const [liveStatus, setLiveStatus] = useState<RunStatus | null>(null);
   const status: RunStatus = liveStatus ?? base?.status ?? 'running';
-  const active = base !== null && (streaming || ACTIVE.includes(status));
+  const active = base !== null && (streaming || isRunActive(status));
   const hidden = base?.private === true;
 
   useWsTopic(active && !hidden ? `agent.run:${runId}` : null);

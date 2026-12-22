@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, SearchCheck } from 'lucide-react';
-import { reviewViewOfRun, type AgentRunDetails, type ResultVersion } from '@hive/contracts';
+import { ACTIVE_RUN_STATUSES, reviewViewOfRun, type AgentRunDetails, type ResultVersion } from '@hive/contracts';
 import { ModelChip, modelLabel, ReviewFindingsPanel, reviewFindingsMessages, ReviewModelsLine, useProviderNames, type AgentReplySlotProps } from '@/shell';
 import { Badge } from '@/ui';
 import { useWorkSummary } from '../api';
@@ -27,7 +27,7 @@ export function VersionModels({ version }: { version: ResultVersion }) {
         {reviewers.length === 0 && <span className="italic">{t('models.none')}</span>}
         {reviewers.map((r) => {
           const label = modelLabel(r.provider, r.model, names);
-          const state = ['queued', 'running', 'blocked', 'waiting_for_runner'].includes(r.status) ? t('models.active') : r.status === 'succeeded' ? null : t('models.failed');
+          const state = ACTIVE_RUN_STATUSES.some((s) => s === r.status) ? t('models.active') : r.status === 'succeeded' ? null : t('models.failed');
           const chip = (
             <>
               <ModelChip provider={r.provider} model={r.model} names={names} />

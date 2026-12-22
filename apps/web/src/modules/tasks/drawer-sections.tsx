@@ -11,7 +11,6 @@ import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
-const FINISHED_RUN: readonly TaskAgentRun['status'][] = CONTINUABLE_RUN_STATUSES;
 const ACTIVITY_PREVIEW = 8;
 
 export function DrawerSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -122,7 +121,7 @@ export function AgentRunsSection({ runs }: { runs: TaskAgentRun[] }) {
             </Link>
             <span className="font-mono text-xs text-muted">{relativeTime(r.startedAt)}</span>
             <Badge tone={RUN_STATUS_TONE[r.status]}>{RUN_STATUS_LABEL[r.status]}</Badge>
-            {canContinue && FINISHED_RUN.includes(r.status) && (
+            {canContinue && CONTINUABLE_RUN_STATUSES.includes(r.status) && (
               <Link
                 to="/agents/runs/$runId"
                 params={{ runId: r.runId }}

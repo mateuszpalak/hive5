@@ -16,7 +16,7 @@ import { RunBody } from './run/RunBody';
 import { useLiveRun, useStickToBottom } from './run/use-live-run';
 import { useRunView } from './run/use-run-view';
 import { WorktreePanel } from './review/WorktreePanel';
-import { optionalErrorMessage } from '@hive/contracts';
+import { isRunActive, isRunTerminal, optionalErrorMessage } from '@hive/contracts';
 
 const { t } = runMessages;
 
@@ -34,8 +34,8 @@ export function RunPage() {
   const wide = useMediaQuery(CHANGES_PANE_QUERY);
   const data = query.data;
   const pending = useMemo(() => new Map((data?.approvals ?? []).map((a) => [a.id, a])), [data?.approvals]);
-  const status = transcript.status && ['succeeded', 'failed', 'cancelled'].includes(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
-  const active = status === 'queued' || status === 'running' || status === 'blocked' || status === 'waiting_for_runner';
+  const status = transcript.status && isRunTerminal(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
+  const active = isRunActive(status);
   const { scroller, onScroll } = useStickToBottom(transcript.items.length, events.length);
 
   const agentId = data?.agent?.id;
