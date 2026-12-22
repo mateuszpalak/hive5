@@ -22,7 +22,8 @@ interface Row {
 export function chatChoicesDashboard(db: Queryable, chat: Pick<Chat, 'nameResolver'>): DashboardContributor {
   return {
     id: 'chat.choices',
-    async collect(q) {
+    overview: null,
+    async decisions(q) {
       const rows = await db.unsafe<Row[]>(
         `SELECT m.id, m.channel_id, m.thread_id, m.conversation_id, m.author_kind, m.author_id, m.metadata, m.created_at,
                 c.kind AS channel_kind, c.name AS channel_name, c.project_id
@@ -60,7 +61,7 @@ export function chatChoicesDashboard(db: Queryable, chat: Pick<Chat, 'nameResolv
           from,
         });
       }
-      return { decisions };
+      return decisions;
     },
   };
 }

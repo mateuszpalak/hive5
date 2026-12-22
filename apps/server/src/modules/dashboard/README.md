@@ -14,6 +14,10 @@
 | knowledge | new / changed PRDs, ADRs, artifacts |
 | team | handoff requests to the person |
 
+A contributor has two readers, each a function or `null` when the module has nothing of that kind:
+`decisions` (what waits for the person) and `overview` (counters and activity). The dashboard reads
+both, the Inbox reads only `decisions`.
+
 Contributors run in parallel with a 5 s timeout; failures are logged and listed in
 `unavailable`. The person's Claude limits (snapshot first, fresh read with a short timeout) and a
 summary of "Team limits" are added here. Widget settings live in
@@ -26,16 +30,17 @@ of the dashboard and the panel of the notification bell in the top bar (web `Inb
 
 | source id | what | how |
 |---|---|---|
-| `decisions` | everything the dashboard contributors report as waiting (gates, tool approvals, handoffs, human tasks), without chat mentions and DMs (D133) | runs the dashboard contributors and maps `DashboardDecision` → `InboxItem` |
+| `decisions` | everything the dashboard contributors report as waiting (gates, tool approvals, handoffs, human tasks), without chat mentions and DMs (D133) | runs only the `decisions` reader of the dashboard contributors and maps `DashboardDecision` → `InboxItem`; unavailable when every such reader fails |
 | `agent-activity` | runs on the person's account: finished (7 days) or blocked | local query on `agent_runs` |
 | `drafts` | unsent replies typed in the details panel | `dashboard_inbox_drafts` |
-| `reminders` | fired reminders | `chat.reminders` service, else the event mirror (`dashboard_reminder_mirror`) |
 
 Modules can add items through the `inbox` service (`register(InboxContributor)`); e.g. the agents
 module's `agents.decisions` adds one `agent_decision` item per "Decide and report" flow
 (`flow:<flowId>`, PLQ-561, D57: filter `agent_decisions`, also `agent_activity`, never
 `needs_action`; the web renders its decisions in the `dashboard.decision` slot). A registered
-contributor with the id of a built-in source replaces it (`chat.reminders` replaces `reminders`).
+contributor with the id of a built-in source replaces it. Fired reminders come from the chat
+module's contributor `chat.reminders`. A source that fails is listed in `unavailable`; the others
+still answer.
 Contributors always get `filter: 'all'`; filtering, unread counts and paging happen here.
 
 Every item has a stable `conversationId` (`thread:<channel>:<root>`, `channel:<dm>`,
@@ -56,15 +61,15 @@ for the details panel), `GET|PUT /inbox/drafts`, `POST /inbox/reminders/:id/snoo
 Replies are posted by the web straight to `POST /api/chat/channels/:id/messages`.
 
 Code: `routes/index.ts` (`registerInbox`) registers one file per resource (`inbox.ts`,
-`conversation.ts`, `reminders.ts`, `usage.ts`), the reminder mirror listeners and the state prune;
+`conversation.ts`, `reminders.ts`, `usage.ts`) and the state prune;
 `routes/access.ts` holds the shared guards and the source collector, `routes/schemas.ts` the zod
 schemas.
 
 **Widgets**: `GET /api/dashboard/reminders` (due + upcoming, "Reminders") and
 `GET /api/dashboard/usage?tzOffset=` ("Agent cost": today / 7 days, per agent, in the viewer's
-time zone). Usage comes from `agents.usage.report` when available, else from `agent_turn_usage`
-plus `agent_runs.usage` for runs without turn rows. Owners and admins see the whole org, members
-their own turns.
+time zone). Reminders come from `chat.reminders` and usage from `agents.usage.report` (chat and
+agents are always on, D86); when that service fails, only this widget shows an error. Owners and
+admins see the whole org, members their own turns.
 
 ## "Ask an agent" and "Since your last visit" (web only)
 

@@ -71,15 +71,15 @@ export interface DashboardQuery {
   locale?: ServerLocale;
 }
 
-export interface DashboardContribution {
-  decisions?: DashboardDecision[];
+export interface DashboardOverview {
   counters?: Partial<DashboardCounters>;
   activity?: DashboardActivityItem[];
 }
 
 export interface DashboardContributor {
   id: string;
-  collect(query: DashboardQuery): Promise<DashboardContribution>;
+  decisions: ((query: DashboardQuery) => Promise<DashboardDecision[]>) | null;
+  overview: ((query: DashboardQuery) => Promise<DashboardOverview>) | null;
 }
 
 export interface DashboardService {

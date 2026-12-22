@@ -161,7 +161,8 @@ describe('dashboard', () => {
   it('merges contributions and survives a failing contributor', async () => {
     t.services.get('dashboard').register({
       id: 'broken',
-      async collect() {
+      decisions: null,
+      async overview() {
         throw new Error('nope');
       },
     });

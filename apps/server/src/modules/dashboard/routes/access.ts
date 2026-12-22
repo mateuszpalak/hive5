@@ -12,15 +12,12 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../../sdk.ts';
-import { badRequest, notFound, ServiceUnavailableError, sm } from '../../../sdk.ts';
+import { badRequest, notFound, sm } from '../../../sdk.ts';
 import { CONTRIBUTOR_TIMEOUT_MS, withTimeout } from '../aggregate.ts';
 import { applyState, collapseItems } from '../inbox.ts';
 import { createInboxRepo, type InboxRepo } from '../inbox-repo.ts';
-import { agentActivitySource, assignedTasksSource, decisionsSource, draftsSource, remindersSource } from '../inbox-sources.ts';
-import { remindersService } from '../shims.ts';
+import { agentActivitySource, assignedTasksSource, decisionsSource, draftsSource } from '../inbox-sources.ts';
 import { viewerLocale } from '../locale.ts';
-
-const BUILTIN_ALIASES: Record<string, string[]> = { reminders: ['chat.reminders'] };
 
 export type InboxRoutes = ReturnType<typeof inboxRoutes>;
 
@@ -55,8 +52,7 @@ export function inboxRoutes(ctx: ModuleContext, dashboardContributors: () => Das
     void ctx.bus.emit('inbox.changed', { userId, ...(conversationId ? { conversationId } : {}) }, { audience: { users: [userId] } }).catch(() => {});
 
   async function channelAccess(orgId: Id, userId: Id, channelId: Id): Promise<{ channel: ConversationResponse['channel']; canWrite: boolean }> {
-    const chat = ctx.services.optional('chat');
-    if (!chat) throw new ServiceUnavailableError('chat');
+    const { chat } = ctx.services;
     const c = await chat.getChannel(channelId);
     if (!c || c.orgId !== orgId || !(await chat.canRead(userId, channelId))) throw notFound(sm('conversationNotFound'));
     return {
@@ -81,16 +77,14 @@ function inboxCollector(ctx: ModuleContext, repo: InboxRepo, dashboardContributo
 
   const onError = (id: string, err: unknown) => ctx.log.warn({ err, contributor: id }, 'inbox source failed');
   const builtins: InboxContributor[] = [
-    decisionsSource(ctx.db, dashboardContributors, (id, err) => ctx.log.warn({ err, contributor: id }, 'dashboard contributor failed (inbox)')),
+    decisionsSource(dashboardContributors, (id, err) => ctx.log.warn({ err, contributor: id }, 'dashboard contributor failed (inbox)')),
     agentActivitySource(ctx.db),
     assignedTasksSource(ctx.db),
     draftsSource(ctx.db, repo),
-    remindersSource(ctx.db, () => remindersService(ctx), repo),
   ];
 
   function sources(): InboxContributor[] {
-    const replaced = (id: string) => registered.has(id) || (BUILTIN_ALIASES[id] ?? []).some((a) => registered.has(a));
-    return [...builtins.filter((b) => !replaced(b.id)), ...registered.values()];
+    return [...builtins.filter((b) => !registered.has(b.id)), ...registered.values()];
   }
 
   async function collect(q: Omit<InboxQuery, 'filter' | 'before' | 'limit'>): Promise<{ items: InboxItem[]; unavailable: string[] }> {

@@ -15,9 +15,6 @@ export function registerInbox(ctx: DashboardContext, dashboardContributors: () =
   registerConversationRoutes(rt);
   registerReminderRoutes(rt);
 
-  ctx.bus.on('reminder.changed', (p) => repo.mirrorReminder(p.reminder, p.change === 'deleted'));
-  ctx.bus.on('reminder.fired', (p) => repo.mirrorReminder(p.reminder));
-
   let timer: NodeJS.Timeout | null = null;
   ctx.onReady(() => {
     if (!ctx.settings.background) return;

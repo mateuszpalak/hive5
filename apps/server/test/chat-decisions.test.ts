@@ -216,13 +216,13 @@ describe('/api/chat/decisions (hive ask)', () => {
 
     const id = created.body.decision.id;
     const board = chatChoicesDashboard(t.db, chat);
-    const forBob = await board.collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never);
-    expect(forBob.decisions?.find((d) => d.ref['decisionId'] === id)).toMatchObject({
+    const forBob = await board.decisions!({ orgId, userId: bob.id, role: 'member', projectId: null } as never);
+    expect(forBob.find((d) => d.ref['decisionId'] === id)).toMatchObject({
       kind: 'choice',
       title: 'Ala Kowalska is waiting for your decision in #rollouts',
       detail: 'Run the migration on prod?',
     });
-    expect((await board.collect({ orgId, userId: ala.id, role: 'member', projectId: null } as never)).decisions?.some((d) => d.ref['decisionId'] === id)).toBe(false);
+    expect((await board.decisions!({ orgId, userId: ala.id, role: 'member', projectId: null } as never)).some((d) => d.ref['decisionId'] === id)).toBe(false);
     const poll = api<{ decision: Decision }>('GET', `/decisions/${id}?wait=10`, token);
     const card = await cardFor(bob.token, channel.id, id);
     expect(card.author).toEqual({ kind: 'user', id: ala.id });
@@ -232,7 +232,7 @@ describe('/api/chat/decisions (hive ask)', () => {
     const answered = await poll;
     expect(answered.status).toBe(200);
     expect(answered.body.decision).toMatchObject({ status: 'answered', answer: { key: 'A', label: 'Yes', answeredBy: { id: bob.id, name: 'Bob Nowak' } } });
-    expect((await board.collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never)).decisions?.some((d) => d.ref['decisionId'] === id)).toBe(false);
+    expect((await board.decisions!({ orgId, userId: bob.id, role: 'member', projectId: null } as never)).some((d) => d.ref['decisionId'] === id)).toBe(false);
     await t.bus.idle();
     expect(runs).toBe(0);
   });
