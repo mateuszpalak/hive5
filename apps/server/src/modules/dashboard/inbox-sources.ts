@@ -1,4 +1,14 @@
-import { INBOX_KIND_TAGS, inboxConversationId, type DashboardContributor, type DashboardDecision, type Id, type InboxContributor, type InboxItem, type ServerMessage } from '@hive/contracts';
+import {
+  INBOX_KIND_TAGS,
+  inboxConversationId,
+  TERMINAL_RUN_STATUSES,
+  type DashboardContributor,
+  type DashboardDecision,
+  type Id,
+  type InboxContributor,
+  type InboxItem,
+  type ServerMessage,
+} from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { aggregateDecisions } from './aggregate.ts';
 import { decisionToItem, messageLink } from './inbox.ts';
@@ -67,7 +77,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
                r.context ->> 'channelId' AS channel_id, r.context ->> 'threadId' AS thread_id,
                -- PLQ-617 (D67 b1 c1): "Wait for me" and its resume window still open
                (r.context ->> 'waitForMe' = 'true' AND r.resume_window_ms IS NOT NULL AND r.resume_released_at IS NULL
-                 AND r.status IN ('succeeded', 'failed', 'cancelled')
+                 AND r.status IN ${db(TERMINAL_RUN_STATUSES)}
                  AND r.finished_at + r.resume_window_ms * interval '1 millisecond' > now()) AS waiting
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId})

@@ -26,7 +26,7 @@ export const CONTINUE_HASH = 'continue';
 
 export const continueKeys = { preview: (runId: Id) => ['agents', 'continue-preview', runId] as const };
 
-export const isContinuable = (status: RunStatus) => (CONTINUABLE_RUN_STATUSES as readonly string[]).includes(status);
+export const isContinuable = (status: RunStatus) => CONTINUABLE_RUN_STATUSES.includes(status);
 
 export function useContinuePreview(runId: Id, enabled: boolean) {
   const supported = useServerCapability('run-continue') === true;

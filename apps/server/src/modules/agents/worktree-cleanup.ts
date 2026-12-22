@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
+  ACTIVE_RUN_STATUSES,
   DEFAULT_WORKTREE_MERGE_CLEANUP,
   roleAtLeast,
   type HiveNotification,
@@ -24,7 +25,6 @@ import { conflict, forbidden, notFound, sm, renderLocalizable, parseRequest } fr
 import { reviewGitFor, type ReviewGit } from './review-git.ts';
 import type { WorkspaceManager } from './workspace.ts';
 
-const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const BRANCH_RE = /^[\w./-]{1,200}$/;
 const SHA_RE = /^[0-9a-f]{40,64}$/;

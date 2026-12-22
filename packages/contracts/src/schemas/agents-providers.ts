@@ -8,7 +8,8 @@ import type { ServerMessage } from '../server-messages.ts';
 import type { AgentPermissionRule } from '../permission-rules.ts';
 import { PERMISSION_RULE_KINDS } from '../permission-rules.ts';
 import { RUN_TRIGGER_KINDS } from '../runs.ts';
-import { agentApprovalSchema, RUN_STATUSES, runPayerSchema } from '../api-responses.ts';
+import { agentApprovalSchema, runPayerSchema } from '../api-responses.ts';
+import { RUN_STATUSES } from '../runs.ts';
 import { conforms, droppable, idSchema, isoDateSchema, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
 
 export interface PickerOption {

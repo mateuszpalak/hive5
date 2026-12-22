@@ -1,4 +1,4 @@
-import type { Actor, AgentRunResult, Id, RunProvenance, RunStatus, Task, TaskLink, UpdateTaskInput, WorkflowRun } from '@hive/contracts';
+import { isRunTerminal, type Actor, type AgentRunResult, type Id, type RunProvenance, type RunStatus, type Task, type TaskLink, type UpdateTaskInput, type WorkflowRun } from '@hive/contracts';
 import { badRequest, notFound, sm } from '../../../sdk.ts';
 import { buildAgentPrompt } from '../prompt.ts';
 import { rowToTask } from '../repo.ts';
@@ -10,7 +10,6 @@ import type { TaskComments } from './comments.ts';
 import type { TasksDeps } from './deps.ts';
 import type { TaskMoves, TaskUpdates } from './tasks.ts';
 
-const TERMINAL_RUN: RunStatus[] = ['succeeded', 'failed', 'cancelled'];
 const TERMINAL_WORKFLOW: WorkflowRun['status'][] = ['succeeded', 'failed', 'cancelled'];
 
 export interface TaskAgentRunParts {
@@ -78,7 +77,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
   }
 
   async function finishAgentRun(runId: Id, result: { status: RunStatus; result: string | null; error: string | null }): Promise<void> {
-    if (!TERMINAL_RUN.includes(result.status)) return;
+    if (!isRunTerminal(result.status)) return;
     const outcome = await db.begin(async (tx) => {
       const [hit] = await tx<{ id: Id }[]>`
         SELECT id FROM tasks WHERE context @> ${tx.json({ agentRuns: [{ runId }] } as never)} LIMIT 1`;
@@ -88,7 +87,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       const task = rowToTask(row);
       const runs = storedAgentRuns(task.context, ctx.log, task.id);
       const found = findAgentRun(runs, runId, ctx.log, task.id);
-      if (!found || TERMINAL_RUN.includes(found.run.status)) return null;
+      if (!found || isRunTerminal(found.run.status)) return null;
       const run = { ...found.run, status: result.status, finishedAt: new Date().toISOString() };
       runs[found.index] = run;
       await tx`UPDATE tasks SET context = ${tx.json({ ...task.context, agentRuns: runs } as never)} WHERE id = ${task.id}`;

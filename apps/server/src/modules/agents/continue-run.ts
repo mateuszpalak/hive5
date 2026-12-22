@@ -99,7 +99,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     if (!source || !(await access.canRead(actor.id, source))) throw notFound(sm('runNotFound'));
     const payerId = resolveRunPayer(source).userId;
     const isPayer = actor.id === payerId;
-    if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status)) return { source, payerId, isPayer, review: null, mode: null };
+    if (!CONTINUABLE_RUN_STATUSES.includes(source.status)) return { source, payerId, isPayer, review: null, mode: null };
     const cwd = reviewCwd(source);
     const review = cwd ? await deps.reviews.openFor(source.orgId, cwd) : null;
     const mode: ContinueRunMode = continueRunMode({
@@ -140,7 +140,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
     const source = await repo.getRun(db, runId);
     if (!source || !(await access.canRead(actor.id, source))) throw notFound(sm('runNotFound'));
     if (resolveRunPayer(source).userId !== actor.id) throw forbidden(sm('runEndOnlyPayer'));
-    if (!(CONTINUABLE_RUN_STATUSES as readonly string[]).includes(source.status) || !(await windowOf(source)).endsAt) throw conflict(sm('runEndNoWindow'));
+    if (!CONTINUABLE_RUN_STATUSES.includes(source.status) || !(await windowOf(source)).endsAt) throw conflict(sm('runEndNoWindow'));
     if (!(await repo.releaseResumeWindow(db, source.id))) throw conflict(sm('runEndNoWindow'));
     const deviceId = source.runner.startsWith('device:') ? source.runner.slice('device:'.length) : null;
     const deviceNotified = deviceId ? (ctx.services.optional('runners')?.releaseRun(deviceId, source.id) ?? false) : false;

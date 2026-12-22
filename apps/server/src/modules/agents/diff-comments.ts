@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   boundQuote,
   diffCommentsMessage,
+  isRunActive,
   parseDeviceWorkspace,
   type DiffComment,
   type DiffCommentSentVia,
@@ -45,7 +46,6 @@ interface CommentRow {
 }
 
 const COLS = `id, org_id, run_id, review_id, version, workspace, snapshot, base, path, side, start_line, end_line, quote, body, author_id, state, sent_at, sent_via, sent_run_id, created_at, updated_at`;
-const ACTIVE_RUN = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
 const MAX_COMMENTS_PER_TARGET = 500;
 
 type Anchor = DiffLineRange;
@@ -355,7 +355,7 @@ export class DiffComments {
       return { mode, runId: target, comments: after.filter((c) => ids.includes(c.id)) };
     };
 
-    if ((ACTIVE_RUN as readonly string[]).includes(run.status)) {
+    if (isRunActive(run.status)) {
       if (run.actingUserId !== actor.id) throw forbidden(sm('agentWorkingAnotherPersonNowOnly'));
       try {
         await this.#deps.steer(run.id, diffCommentsMessage(input.text, comments), { id: actor.id, name: actor.name });

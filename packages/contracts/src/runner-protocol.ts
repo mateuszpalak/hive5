@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Id } from './primitives.ts';
-import type { RunStatus } from './runs.ts';
+import { RUN_STATUSES, type RunStatus } from './runs.ts';
 import { runSnapshotSchema, type DeviceReviewRequest } from './device-review.ts';
 import type { RunnerJob, RunnerApprovalRequest, RunnerSink, RunnerExecution } from './runner-jobs.ts';
 import { deviceSandboxStatusSchema } from './device-sandbox.ts';
@@ -110,7 +110,7 @@ export type RunnerServerMessage =
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
-const runStatusSchema = z.enum(['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled']) satisfies z.ZodType<RunStatus>;
+const runStatusSchema = z.enum(RUN_STATUSES) satisfies z.ZodType<RunStatus>;
 
 const usageSchema = z.object({
   inputTokens: z.number().nonnegative(),

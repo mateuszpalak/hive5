@@ -81,6 +81,9 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   (counts per provider; removes every org member's, audited `provider.server_logins_removed`). The payer check of
   a decision change (`decision-changes.ts`) then covers device runs too.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
+- **Run status sets**: `ACTIVE_RUN_STATUSES` / `TERMINAL_RUN_STATUSES` come from `packages/contracts/src/runs.ts`; `DISPATCHED_RUN_STATUSES`
+  (`status.ts`) leaves out `waiting_for_runner` (such a run has no session and survives a restart). SQL that can use a partial index on
+  `status` takes them through `runStatusLiterals`: a generic plan cannot match a bound parameter to the index predicate.
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no
   approval); the person's answer comes back as their chat reply and starts the next turn (see `chat/README.md`).
 - **Decision requests** (PLQ-432): `request_decision` posts a choice card with `metadata.choices.decision` into the run's

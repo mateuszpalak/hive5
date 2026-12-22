@@ -1,12 +1,13 @@
-import type { Project } from '@hive/contracts';
+import { ACTIVE_RUN_STATUSES, type Project } from '@hive/contracts';
 import type { ModuleContext, Tx } from '../../sdk.ts';
 import { conflict, sm } from '../../sdk.ts';
+import { runStatusLiterals } from './status.ts';
 import { RUNNER_SERVER } from './types.ts';
 import type { WorkspaceManager } from './workspace.ts';
 
 export async function deleteProjectData(ctx: Pick<ModuleContext, 'identity'>, workspaces: WorkspaceManager, tx: Tx, project: Project): Promise<() => Promise<void>> {
   const [active] = await tx<{ id: string }[]>`
-    SELECT id FROM agent_runs WHERE project_id = ${project.id} AND status IN ('queued', 'running', 'blocked') LIMIT 1`;
+    SELECT id FROM agent_runs WHERE project_id = ${project.id} AND status IN (${runStatusLiterals(tx, ACTIVE_RUN_STATUSES)}) LIMIT 1`;
   if (active) throw conflict(sm('projectHasActiveRuns'));
 
   const dirs = await tx<{ dir: string }[]>`

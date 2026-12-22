@@ -1,13 +1,12 @@
-import type { Id } from '@hive/contracts';
+import { isRunTerminal, type Id, type RunStatus } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { conflict, sm } from '../../sdk.ts';
-import { TERMINAL_RUN_STATUSES } from './status.ts';
 
 export async function eraseConversationRuns(ctx: ModuleContext, input: { orgId: Id; conversationId: Id }): Promise<{ runs: number }> {
-  const runs = await ctx.db<{ id: Id; status: string; runner: string; resumeReleasedAt: string | null }[]>`
+  const runs = await ctx.db<{ id: Id; status: RunStatus; runner: string; resumeReleasedAt: string | null }[]>`
     SELECT id, status, runner, resume_released_at FROM agent_runs
     WHERE org_id = ${input.orgId} AND context ->> 'conversationId' = ${input.conversationId}`;
-  if (runs.some((r) => !(TERMINAL_RUN_STATUSES as readonly string[]).includes(r.status))) {
+  if (runs.some((r) => !isRunTerminal(r.status))) {
     throw conflict(sm('conversationRunActive'));
   }
   if (runs.length === 0) return { runs: 0 };

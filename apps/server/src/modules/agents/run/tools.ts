@@ -12,6 +12,7 @@ import { proposeAction } from '../action-proposals.ts';
 import * as repo from '../repo.ts';
 import type { RunToolSet } from '../run-mcp.ts';
 import type { LiveRun, RunIO } from '../runner.ts';
+import { DISPATCHED_RUN_STATUSES } from '../status.ts';
 import { loadAppTools } from '../apps.ts';
 import { runProjectLoader } from '../tool-project.ts';
 import { buildHiveTools, type HiveToolsContext } from '../tools.ts';
@@ -155,7 +156,7 @@ export function createRunTools(d: RunToolsDeps) {
     if (cached) return cached;
     const p = (async (): Promise<RunToolSet | null> => {
       const h = await d.rehydrate(runId);
-      if (!h || !['running', 'blocked', 'queued'].includes(h.run.status) || h.live.finished) return null;
+      if (!h || !DISPATCHED_RUN_STATUSES.includes(h.run.status) || h.live.finished) return null;
       const set = await build(h.live, h.agent, h.io, { actingUserId: h.run.actingUserId, context: h.run.context });
       return { tools: set.tools, context: set.context };
     })();

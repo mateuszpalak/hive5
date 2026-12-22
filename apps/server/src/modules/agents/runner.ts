@@ -1,4 +1,5 @@
 import {
+  isRunTerminal,
   agentRunSandbox,
   type AgentRunSandbox,
   reviewerNotice,
@@ -33,7 +34,7 @@ import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import type { Egress } from './egress.ts';
 import { createRunGates, type RunGates } from './run/gates.ts';
-import { createRunParking, FINISHED_STATUSES, type RunParking } from './run/parking.ts';
+import { createRunParking, type RunParking } from './run/parking.ts';
 import { createRunTools, type RunTools } from './run/tools.ts';
 import { openPauseOf, settlePause } from './limit-pause.ts';
 import { resolveRunModel } from './run-model.ts';
@@ -324,7 +325,7 @@ export class RunManager {
     if (live) return live;
     const h = await this.#rehydrate(run.id);
     if (!h) return null;
-    if (FINISHED_STATUSES.has(h.run.status) && !h.live.finished) {
+    if (isRunTerminal(h.run.status) && !h.live.finished) {
       h.live.finish({ runId: run.id, status: h.run.status, result: h.run.result ?? null, error: h.run.error ?? null });
     }
     return h.live;
