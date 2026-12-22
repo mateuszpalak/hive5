@@ -243,13 +243,10 @@
     "lines": 858
   },
   "packages/contracts/src/shell-analysis.ts": {
-    "lines": 909,
-    "functions": {
-      "unwrap": 249
-    }
+    "lines": 883
   },
   "packages/contracts/src/stop-rules.ts": {
-    "lines": 840
+    "lines": 833
   },
   "scripts/check-comments.ts": {
     "functions": {
