@@ -50,7 +50,7 @@ export function RunBody(props: RunBodyProps) {
   const showChanges = view === 'changes' && changesTab;
   const wideView = showReview || showChanges;
   return (
-    <div ref={scroller} className="flex-1 overflow-y-auto" onScroll={onScroll}>
+    <div ref={scroller} className="flex-1 overflow-x-hidden overflow-y-auto" onScroll={onScroll}>
       <div className={cn(column, 'space-y-3 pt-4 pb-4 sm:pb-6')}>
         {restrictions.length > 0 && (
           <p className="card-quiet flex items-start gap-2 px-3 py-2 text-xs text-muted">
