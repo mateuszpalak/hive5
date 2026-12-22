@@ -13,7 +13,7 @@ import { createMessages, type ChatMessages } from './service/messages.ts';
 import { createNotify, type ChatNotify } from './service/notify.ts';
 import { createSearch, type ChatSearch } from './service/search.ts';
 
-export { DEFAULT_CHANNEL_NAME, MAX_BODY, dmKey, isUuid, messageLink, normalizeChannelName, systemI18n, toChannel, toMessage, waitingAddressee, type Access, type ChatMessage } from './service/core.ts';
+export { DEFAULT_CHANNEL_NAME, MAX_BODY, dmKey, messageLink, normalizeChannelName, systemI18n, toChannel, toMessage, waitingAddressee, type Access, type ChatMessage } from './service/core.ts';
 export { prefixTsQuery } from './service/search.ts';
 
 export type Chat = ChatCore & ChatAccess & ChatChannels & ChatMembers & ChatNotify & ChatMessages & ChatSearch;

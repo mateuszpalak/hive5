@@ -1,10 +1,10 @@
-import { type Actor, type Audience, type Id, type Mention } from '@hive/contracts';
+import { type Actor, type Audience, type Id, type Mention, isUuid } from '@hive/contracts';
 import { badRequest, forbidden, notFound, sm } from '../../../sdk.ts';
 import { isDirectKind } from '../conversations.ts';
 import type { ChannelMemberInfo, ChannelMemberRole, ChannelSummary, MemberRow } from '../types.ts';
 import type { ChatDeps } from './access.ts';
 import { summaryFor, unreadFor } from './channels.ts';
-import { bindDeps, isUuid } from './core.ts';
+import { bindDeps } from './core.ts';
 
 export async function validateMembers(d: ChatDeps, orgId: Id, members: Mention[]): Promise<Mention[]> {
   const out: Mention[] = [];

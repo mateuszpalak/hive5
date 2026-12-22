@@ -13,6 +13,7 @@ import {
   type RunnerJob,
   type RunnerSink,
   type TokenUsage,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../../../sdk.ts';
 import { sm } from '../../../../sdk.ts';
@@ -33,8 +34,6 @@ import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
 type DeviceSink = ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> };
 type FinishOptions = Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext };
-
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 export function claudeImportOf(context: AgentRunContext): { deviceId: Id; sessionId: string } | null {
   const v = context['claudeImport'];

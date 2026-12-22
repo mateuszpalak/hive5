@@ -16,11 +16,12 @@ import {
   type RunAgentOptions,
   type RunnerJob,
   type RunRunnerResolution,
+  isUuid,
 } from '@hive/contracts';
 import { agentServerMode, HttpError, sm } from '../../../sdk.ts';
 import { capabilitiesFor } from '../policy.ts';
 import * as repo from '../repo.ts';
-import { askForRepo, isUuid, planRunRepo, type RunRepoPlan } from '../repo-routing.ts';
+import { askForRepo, planRunRepo, type RunRepoPlan } from '../repo-routing.ts';
 import { isUnattendedStart, runnerBlockedError, runnerChoice, runQueue } from '../runner-choice.ts';
 import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
 import { RUNNER_SERVER, type AgentDetails } from '../types.ts';
@@ -81,7 +82,7 @@ async function placeRun(
 async function chooseReviewer(d: RunRoutingDeps, agent: AgentDetails, spec: ReviewerSpec, payerId: Id, options: RunAgentOptions, context: AgentRunContext): Promise<ReviewerChoice> {
   const { ctx, providers } = d;
   const given = Array.isArray(context.authorModels) ? context.authorModels.filter((a) => a && typeof a.provider === 'string') : [];
-  const fromTask = context.taskId && isUuid(context.taskId) ? await repo.codeAuthorsOfTask(ctx.db, context.taskId).catch(() => []) : [];
+  const fromTask = isUuid(context.taskId) ? await repo.codeAuthorsOfTask(ctx.db, context.taskId).catch(() => []) : [];
   const authors = [...given, ...fromTask];
   const taken = Array.isArray(context.otherReviewers) ? context.otherReviewers.filter((a) => a && typeof a.provider === 'string') : [];
   if (spec.kind === 'model') return pickReviewer({ spec, authors, agent, candidates: [] });

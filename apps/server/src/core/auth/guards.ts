@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
-import { ORG_HEADER, SESSION_COOKIE, roleAtLeast, type Id, type OrgRole, type SessionClient, sm } from '@hive/contracts';
+import { ORG_HEADER, SESSION_COOKIE, roleAtLeast, type Id, type OrgRole, type SessionClient, sm, uuidOrNull } from '@hive/contracts';
 import { forbidden, unauthorized } from '../errors.ts';
 import type { Identity } from '../identity.ts';
 import type { SessionStore, VerifiedSession } from './sessions.ts';
@@ -59,15 +59,13 @@ export interface AuthApi {
   createApiToken(userId: Id, name: string): Promise<{ token: string; id: Id; expiresAt: string }>;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function resolveRequestOrgId(req: FastifyRequest, userId: Id, identity: Identity): Promise<Id | null> {
   const params = (req.params ?? {}) as Record<string, unknown>;
   const query = (req.query ?? {}) as Record<string, unknown>;
   const header = req.headers[ORG_HEADER];
   const candidate = (typeof params['orgId'] === 'string' && params['orgId']) || (typeof header === 'string' && header) || (typeof query['orgId'] === 'string' && query['orgId']) || null;
   const orgId = candidate ?? (await identity.listOrgs(userId))[0]?.id ?? null;
-  return orgId && UUID_RE.test(orgId) ? orgId : null;
+  return uuidOrNull(orgId);
 }
 
 export function createAuthApi(sessions: SessionStore, identity: Identity): AuthApi {

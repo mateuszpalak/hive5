@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { itemPathSchema, type Id, type Installation, type Json, type JsonObject, isRecord } from '@hive/contracts';
+import { itemPathSchema, type Id, type Installation, type Json, type JsonObject, isRecord, uuidOrNull } from '@hive/contracts';
 import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
@@ -135,7 +135,7 @@ export function fromCatalogFile(file: CatalogAutomationFile, settings: JsonObjec
   const trigger = fillSettings(file.trigger, values);
   const actions = file.actions.map((a) => convertAction(fillSettings(a, values))).filter((a): a is AutomationActionDef => a !== null);
   const projectSetting = (file.settings ?? []).find((s) => s.key === 'projectId');
-  const projectId = projectSetting && typeof values['projectId'] === 'string' && /^[0-9a-f-]{36}$/i.test(values['projectId']) ? values['projectId'] : null;
+  const projectId = projectSetting ? uuidOrNull(values['projectId']) : null;
   return {
     input: { name: meta.name, description: meta.description, projectId, trigger, actions, catalogSlug: meta.slug },
     missing,

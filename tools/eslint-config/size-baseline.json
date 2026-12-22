@@ -168,7 +168,7 @@
     }
   },
   "apps/web/src/modules/automations/logic.ts": {
-    "lines": 630
+    "lines": 629
   },
   "apps/web/src/modules/automations/messages.ts": {
     "lines": 767

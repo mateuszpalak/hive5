@@ -1,4 +1,4 @@
-import { RUN_TRIGGER_KINDS, type GateRequirementSource, type GateRequirementState, type GateRuleSet, type OrgRole, type RunProvenance } from '@hive/contracts';
+import { RUN_TRIGGER_KINDS, type GateRequirementSource, type GateRequirementState, type GateRuleSet, type OrgRole, type RunProvenance, isUuid } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { workflowsMessages } from './messages';
 import type { Approval, GateCard, GateRequirement } from './types';
@@ -59,7 +59,7 @@ export function provenanceView(p: RunProvenance | null | undefined, names: { act
   if (!p) return { label: t('provenance.unknown'), detail: null, trusted: true };
   const label = TRIGGER_LABEL[p.kind];
   const who = p.kind === 'user' || p.kind === 'agent' ? names.actor : undefined;
-  const source = p.sourceId && !/^[0-9a-f-]{36}$/i.test(p.sourceId) ? p.sourceId : undefined;
+  const source = p.sourceId && !isUuid(p.sourceId) ? p.sourceId : undefined;
   const detail = [who, source].filter(Boolean).join(' · ') || null;
   return { label, detail, trusted: p.onBehalfOfOwner };
 }

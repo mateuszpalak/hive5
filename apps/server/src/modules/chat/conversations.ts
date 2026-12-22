@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatConversationImport, ChatConversationSummary, ClaudeCliTranscript, Id, IsoDate } from '@hive/contracts';
+import { isUuid, type ChatConversation, type ChatConversationImport, type ChatConversationSummary, type ClaudeCliTranscript, type Id, type IsoDate } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../sdk.ts';
 import { MENTION_RE } from './mentions.ts';
@@ -100,7 +100,7 @@ export class ChatConversations {
   }
 
   async get(conversationId: Id, db: Queryable = this.#db): Promise<ChatConversation | null> {
-    if (!isUuidLike(conversationId)) return null;
+    if (!isUuid(conversationId)) return null;
     const [row] = await db.unsafe<ConversationRow[]>(`SELECT ${CONVERSATION_COLS} FROM chat_conversations cv WHERE cv.id = $1`, [conversationId]);
     return row ? toConversation(row) : null;
   }
@@ -372,9 +372,4 @@ export function importedTimes(at: readonly (string | null)[], now: Date = new Da
 
 function cleanTitle(input: string): string {
   return input.replace(/\s+/g, ' ').trim().slice(0, MAX_CONVERSATION_TITLE);
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function isUuidLike(v: string): boolean {
-  return UUID_RE.test(v);
 }

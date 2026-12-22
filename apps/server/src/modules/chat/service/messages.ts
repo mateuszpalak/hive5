@@ -1,4 +1,16 @@
-import { roleAtLeast, type Id, type JsonObject, type MemberKind, type Mention, type ChatPreviewMessage, type Message, type PostMessageInput, type Reaction, type Transcript } from '@hive/contracts';
+import {
+  roleAtLeast,
+  type Id,
+  type JsonObject,
+  type MemberKind,
+  type Mention,
+  type ChatPreviewMessage,
+  type Message,
+  type PostMessageInput,
+  type Reaction,
+  type Transcript,
+  isUuid,
+} from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../../sdk.ts';
 import { isDirectKind } from '../conversations.ts';
@@ -7,7 +19,7 @@ import { autoMentionUserIds, markAutoMentions, realUserMentions, type ChatNotifi
 import { agentQuestionsFor as questionsFor, type ChatQuestion } from '../questions.ts';
 import { renderTranscript } from '../transcript.ts';
 import type { ChatAccess } from './access.ts';
-import { MAX_BODY, MESSAGE_COLS, bindDeps, isUuid, memberUserIds, toMessage, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
+import { MAX_BODY, MESSAGE_COLS, bindDeps, memberUserIds, toMessage, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
 import type { ChatMembers } from './members.ts';
 import type { ChatNotify } from './notify.ts';
 

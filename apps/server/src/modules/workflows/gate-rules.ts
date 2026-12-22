@@ -20,6 +20,7 @@ import {
   type Id,
   type IsoDate,
   type OrgRole,
+  isUuid,
 } from '@hive/contracts';
 export { gateRuleSetSchema } from '@hive/contracts';
 export type { AgentOpinion, ChecklistItem, GateCard } from '@hive/contracts';
@@ -81,7 +82,7 @@ const strList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === '
 
 export function workflowRulesFromConfig(config: Record<string, unknown>): GateRuleSet {
   const roles = strList(config['requiredRoles']).filter((r): r is OrgRole => (ORG_ROLES as readonly string[]).includes(r));
-  const users = strList(config['requiredUsers'] ?? config['requiredUserIds']).filter((u) => /^[0-9a-f-]{36}$/i.test(u));
+  const users = strList(config['requiredUsers'] ?? config['requiredUserIds']).filter(isUuid);
   const checks = strList(config['requiredChecks']);
   const out: GateRuleSet = {};
   if (roles.length) out.requiredRoles = uniq(roles);

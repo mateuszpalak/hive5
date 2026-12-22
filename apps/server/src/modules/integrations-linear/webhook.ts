@@ -1,4 +1,4 @@
-import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload, type JsonObject, type Task, type TaskUpdateOrigin, errorMessage } from '@hive/contracts';
+import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload, type JsonObject, type Task, type TaskUpdateOrigin, errorMessage, isUuid } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { applyParsed } from './apply.ts';
 import { moduleOff } from './plugin.ts';
@@ -9,7 +9,7 @@ export type TaskUpdatedEvent = { task: Task; changes: (keyof Task)[]; origin?: T
 
 async function orgForWebhook(d: LinearDeps, req: WebhookRequest): Promise<Id | null> {
   const q = req.query['org'];
-  if (q && /^[0-9a-f-]{36}$/i.test(q)) return q;
+  if (isUuid(q)) return q;
   const orgs = await d.ctx.db<{ id: Id }[]>`SELECT id FROM orgs ORDER BY created_at LIMIT 2`;
   return orgs.length === 1 ? orgs[0]!.id : null;
 }

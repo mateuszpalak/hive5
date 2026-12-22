@@ -1,4 +1,4 @@
-import type { Actor, CreateTaskInput, Id, Task, TasksService } from '@hive/contracts';
+import { isUuid, type Actor, type CreateTaskInput, type Id, type Task, type TasksService } from '@hive/contracts';
 import type { RunRow } from '../types.ts';
 
 export function taskAssignee(scope: Record<string, unknown> | undefined): Actor | null {
@@ -15,7 +15,7 @@ export function asActor(v: unknown, run: RunRow, scope?: Record<string, unknown>
   }
   if (v === 'task_assignee') return taskAssignee(scope) ?? asActor('starter', run);
   if ((v === 'project_admins' || v === 'org_admins') && admins?.[0]) return { kind: 'user', id: admins[0] };
-  if (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)) return { kind: 'user', id: v };
+  if (isUuid(v)) return { kind: 'user', id: v };
   if (v && typeof v === 'object' && !Array.isArray(v)) {
     const o = v as Record<string, unknown>;
     if ((o['kind'] === 'user' || o['kind'] === 'agent') && typeof o['id'] === 'string' && o['id']) return { kind: o['kind'], id: o['id'] };

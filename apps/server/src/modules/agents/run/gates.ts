@@ -9,6 +9,7 @@ import {
   type RunPlanPhase,
   type RunPlanSource,
   type StopRuleRef,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable } from '../../../sdk.ts';
@@ -21,8 +22,6 @@ import * as repo from '../repo.ts';
 import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
 import type { RunParking } from './parking.ts';
 import type { AgentDetails } from '../types.ts';
-
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
 type ApprovalInput = { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null };

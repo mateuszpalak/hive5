@@ -1,30 +1,30 @@
-import type { Actor, Id, KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeWriteInput } from '@hive/contracts';
+import { isUuid, type Actor, type Id, type KnowledgeDoc, type KnowledgeDocType, type KnowledgeScope, type KnowledgeWriteInput } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, projectArchived, sm } from '../../../sdk.ts';
 import { canDelete, canEdit, canRead, canWriteScope } from '../access.ts';
 import { toDoc, toScope } from '../mapping.ts';
 import { mergeLinks, normalizeTags } from '../text.ts';
 import { ALL_DOC_TYPES } from '../types.ts';
-import { UUID_RE, loadDocRow, scopeColumns, type KnowledgeDeps } from './deps.ts';
+import { loadDocRow, scopeColumns, type KnowledgeDeps } from './deps.ts';
 
 export const MAX_TITLE = 300;
 export const MAX_BODY = 500_000;
 
 async function validateScope(ctx: ModuleContext, scope: KnowledgeScope): Promise<void> {
-  if (!UUID_RE.test(scope.orgId)) throw badRequest(sm('invalidOrganization'));
+  if (!isUuid(scope.orgId)) throw badRequest(sm('invalidOrganization'));
   if (scope.kind === 'project') {
-    const project = UUID_RE.test(scope.projectId) ? await ctx.identity.getProject(scope.projectId) : null;
+    const project = isUuid(scope.projectId) ? await ctx.identity.getProject(scope.projectId) : null;
     if (!project || project.orgId !== scope.orgId) throw badRequest(sm('projectDoesNotExistOrganization'));
     if (project.archivedAt) throw projectArchived();
   } else if (scope.kind === 'user') {
-    if (!UUID_RE.test(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest(sm('userNotMemberOrganization'));
+    if (!isUuid(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest(sm('userNotMemberOrganization'));
   } else if (scope.kind === 'agent') {
-    if (!UUID_RE.test(scope.agentId)) throw badRequest(sm('invalidAgent'));
+    if (!isUuid(scope.agentId)) throw badRequest(sm('invalidAgent'));
   }
 }
 
 async function validLinks(sql: Queryable, orgId: Id, ids: Id[]): Promise<Id[]> {
-  const candidates = ids.filter((id) => UUID_RE.test(id));
+  const candidates = ids.filter(isUuid);
   if (candidates.length === 0) return [];
   const rows = await sql<{ id: Id }[]>`SELECT id FROM knowledge_docs WHERE org_id = ${orgId} AND id = ANY(${candidates}::uuid[])`;
   const ok = new Set(rows.map((r) => r.id));

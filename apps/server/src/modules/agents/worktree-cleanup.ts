@@ -19,6 +19,8 @@ import {
   type WorktreeCleanupStatus,
   type WorktreeMergeCleanup,
   worktreeCleanupSettingsBodySchema,
+  isUuid,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext, Localizable } from '../../sdk.ts';
 import { conflict, forbidden, notFound, sm, renderLocalizable, parseRequest } from '../../sdk.ts';
@@ -76,8 +78,6 @@ interface Candidate {
   repoId: Id | null;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const iso = (d: Date | string | null): string | null => (d === null ? null : d instanceof Date ? d.toISOString() : d);
 
 export type WorktreeCleanups = ReturnType<typeof createWorktreeCleanups>;
@@ -96,7 +96,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
   }
 
   async function projectRepo(id: Id | null, project: Project | null): Promise<ProjectRepo | null> {
-    if (!id || !UUID_RE.test(id) || !project) return null;
+    if (!isUuid(id) || !project) return null;
     const repo = await ctx.identity.getProjectRepo(id).catch(() => null);
     return repo && repo.projectId === project.id ? repo : null;
   }
@@ -276,7 +276,7 @@ export function createWorktreeCleanups(ctx: ModuleContext, deps: { workspaces: W
         const notifyUserIds = await runners(ev.orgId, c.cwd);
         const [row] = await db<CleanupRow[]>`
           INSERT INTO agent_worktree_cleanups (org_id, task_id, project_id, repo_id, workspace, branch, repo, pull_number, pull_url, head_sha, blockers, notify_user_ids)
-          VALUES (${ev.orgId}, ${c.taskId && UUID_RE.test(c.taskId) ? c.taskId : null}, ${project?.id ?? null}, ${projRepo?.id ?? null}, ${c.cwd}, ${branch}, ${parsed.data.repo}, ${pull.number}, ${pull.html_url ?? null}, ${headSha},
+          VALUES (${ev.orgId}, ${uuidOrNull(c.taskId)}, ${project?.id ?? null}, ${projRepo?.id ?? null}, ${c.cwd}, ${branch}, ${parsed.data.repo}, ${pull.number}, ${pull.html_url ?? null}, ${headSha},
                   ${blockers}::text[], ${notifyUserIds}::uuid[])
           ON CONFLICT (org_id, workspace) WHERE status = 'pending' DO UPDATE
             SET pull_number = EXCLUDED.pull_number, repo_id = EXCLUDED.repo_id, pull_url = EXCLUDED.pull_url, head_sha = EXCLUDED.head_sha, blockers = EXCLUDED.blockers, notify_user_ids = EXCLUDED.notify_user_ids

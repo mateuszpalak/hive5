@@ -8,6 +8,7 @@ import {
   type InboxContributor,
   type InboxItem,
   type ServerMessage,
+  uuidOrNull,
 } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { aggregateDecisions } from './aggregate.ts';
@@ -87,11 +88,10 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           ${q.projectId ? db`AND (r.project_id IS NULL OR r.project_id = ${q.projectId})` : db``}
         ORDER BY coalesce(r.finished_at, r.started_at) DESC
         LIMIT 60`;
-      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       return rows.map((r): InboxItem => {
         const conversationId = inboxConversationId.agentRun(r.id);
-        const channelId = r.channelId && uuid.test(r.channelId) ? r.channelId : null;
-        const threadId = r.threadId && uuid.test(r.threadId) ? r.threadId : null;
+        const channelId = uuidOrNull(r.channelId);
+        const threadId = uuidOrNull(r.threadId);
         const detail = r.status === 'succeeded' ? r.result : r.status === 'failed' || r.status === 'cancelled' ? r.error : null;
         return {
           id: conversationId,
@@ -104,7 +104,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           at: r.at,
           unread: true,
           needsAction: r.status === 'blocked',
-          projectId: r.projectId && uuid.test(r.projectId) ? r.projectId : null,
+          projectId: uuidOrNull(r.projectId),
           channelId,
           threadId,
           from: { kind: 'agent', id: r.agentId, name: r.agentName },

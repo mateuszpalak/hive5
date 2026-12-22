@@ -8,6 +8,7 @@ import {
   type Decision,
   type DecisionTokenInfo,
   type Id,
+  UUID_RE,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { notFound, unauthorized, sm, parseRequest } from '../../sdk.ts';
@@ -15,7 +16,6 @@ import { DecisionTokens, type DecisionTokenPrincipal } from './decision-tokens.t
 import type { ChatDecisions } from './decisions.ts';
 import type { Chat } from './service.ts';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idParam = z.object({ id: z.uuid() });
 const waitQuery = z.object({ wait: z.coerce.number().int().min(0).max(MAX_DECISION_POLL_SECONDS).default(0) });
 

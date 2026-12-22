@@ -1,9 +1,9 @@
-import type { Actor, Id, KnowledgeDoc, KnowledgeDocType } from '@hive/contracts';
+import { uuidOrNull, type Actor, type Id, type KnowledgeDoc, type KnowledgeDocType } from '@hive/contracts';
 import { forbidden, notFound, sm } from '../../../sdk.ts';
 import { canDelete, canEdit, canRead, visibility } from '../access.ts';
 import { toActor, toDoc, type Row } from '../mapping.ts';
 import type { DocRow, DocSummary, DocVersion, ScopeKind } from '../types.ts';
-import { SUMMARY_COLS, UUID_RE, clampLimit, loadDocRow, nameOf, visibleSql, type KnowledgeDeps } from './deps.ts';
+import { SUMMARY_COLS, clampLimit, loadDocRow, nameOf, visibleSql, type KnowledgeDeps } from './deps.ts';
 
 export interface ListDocsInput {
   orgId: Id;
@@ -37,7 +37,7 @@ export function createDocBrowse(deps: Pick<KnowledgeDeps, 'db' | 'resolveViewer'
     const vis = visibility(viewer);
     if (!vis) throw forbidden(sm('notMemberOrganization'));
     const limit = clampLimit(input.limit, 500, 1000);
-    const owner = input.ownerId && UUID_RE.test(input.ownerId) ? input.ownerId : null;
+    const owner = uuidOrNull(input.ownerId);
     const rows = await db<Row[]>`
       SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d
       WHERE d.org_id = ${input.orgId} AND ${visibleSql(db, vis)}

@@ -140,11 +140,6 @@ export function messageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | '
   return `/chat/${m.channelId}?${q.toString()}`;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function isUuid(v: string): boolean {
-  return UUID_RE.test(v);
-}
-
 export async function memberUserIds(db: Queryable, channelId: Id): Promise<Id[]> {
   const rows = await db<{ memberId: Id }[]>`
     SELECT member_id FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user'`;

@@ -15,13 +15,14 @@ import {
   type TokenUsage,
   DEFAULT_PROVIDER,
   providerLabel,
+  isUuid,
 } from '@hive/contracts';
 import type { Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable } from '../../../../sdk.ts';
 import type { PromptInput } from '../../prompt.ts';
 import * as repo from '../../repo.ts';
-import { isUuid, planRunRepo } from '../../repo-routing.ts';
+import { planRunRepo } from '../../repo-routing.ts';
 import { isUnattendedStart, runnerBlockedError } from '../../runner-choice.ts';
 import type { LiveRun, RunIO, RunManagerDeps } from '../../runner.ts';
 import type { AgentDetails } from '../../types.ts';
