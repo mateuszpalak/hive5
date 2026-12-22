@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Device, DeviceHerdrSettings } from '@hive/contracts';
 import { platform, useServerCapability, type LocalHerdrStatus } from '@/shell';
-import { Switch, toast } from '@/ui';
+import { toast } from '@/ui';
 import { useSetHerdr } from './api';
 import { herdrMessages } from './herdr.messages';
 import { errorMessage } from '@hive/contracts';
+import { ToolSwitch } from './ToolSwitch';
 
 const { t } = herdrMessages;
 
@@ -81,20 +82,8 @@ export function HerdrToggles({ device, here }: { device: Device; here: boolean }
   return (
     <div className="mt-2 space-y-1.5 text-xs" aria-label={t('settings.label')}>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <label className="flex items-center gap-2">
-          <Switch checked={current.export} disabled={pending || !canSave} onChange={(v) => save({ ...current, export: v })} label={t('settings.export')} />
-          <span>
-            {t('settings.export')}
-            <span className="block text-muted">{t('settings.exportHint')}</span>
-          </span>
-        </label>
-        <label className="flex items-center gap-2">
-          <Switch checked={current.import} disabled={pending || !canSave} onChange={(v) => save({ ...current, import: v })} label={t('settings.import')} />
-          <span>
-            {t('settings.import')}
-            <span className="block text-muted">{t('settings.importHint')}</span>
-          </span>
-        </label>
+        <ToolSwitch checked={current.export} disabled={pending || !canSave} onChange={(v) => save({ ...current, export: v })} label={t('settings.export')} hint={t('settings.exportHint')} />
+        <ToolSwitch checked={current.import} disabled={pending || !canSave} onChange={(v) => save({ ...current, import: v })} label={t('settings.import')} hint={t('settings.importHint')} />
       </div>
       {!serverSupports && (
         <p className="text-warning" role="note">

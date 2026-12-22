@@ -2,12 +2,13 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw, SquareTerminal } from 'lucide-react';
-import { localSessionScreenResponseSchema, type DeviceLocalSessions, type LocalSession, errorMessage } from '@hive/contracts';
+import { EXTERNAL_WORKSPACE_FEATURES, localSessionScreenResponseSchema, type DeviceLocalSessions, type ExternalWorkspaceSource, type LocalSession, errorMessage } from '@hive/contracts';
 import { api, isFeatureOn, useBreadcrumbTail, useFeatures } from '@/shell';
 import { Badge, Button, buttonClass, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
 import { findLocalSession, STATUS_WORD, statusTone } from './herdr-live';
 import type { LiveTexts } from './HerdrLiveView';
 import { ExperimentOff } from './ExperimentOff';
+import { TOOLS, useToolSessions } from './tools';
 
 const LazyLiveView = lazy(() => import('./HerdrLiveView').then((m) => ({ default: m.HerdrLiveView })));
 
@@ -73,15 +74,12 @@ function SessionMeta({ agent, cwd, device }: { agent: string | null | undefined;
 }
 
 export interface ToolScreen {
-  source?: 'orca' | 'rex';
   testId?: string;
   hint: (device: DeviceLocalSessions, session: LocalSession) => ReactNode;
 }
 
 export interface ToolSessionPageProps {
-  featureId: string;
-  tool: string;
-  devices: { data: readonly DeviceLocalSessions[] | undefined; isLoading: boolean };
+  source: ExternalWorkspaceSource;
   serverLive: boolean;
   texts: ToolSessionTexts;
   title: (session: LocalSession) => string;
@@ -91,14 +89,16 @@ export interface ToolSessionPageProps {
   liveNote?: string;
 }
 
-export function ToolSessionPage({ featureId, tool, devices, serverLive, texts, title, screen, liveTexts, note, liveNote }: ToolSessionPageProps) {
+export function ToolSessionPage({ source, serverLive, texts, title, screen, liveTexts, note, liveNote }: ToolSessionPageProps) {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const features = useFeatures();
+  const devices = useToolSessions(source);
   const found = findLocalSession(devices.data, deviceId, sessionId);
-  useBreadcrumbTail(tool, found?.session ? title(found.session) : texts.session);
+  useBreadcrumbTail(TOOLS[source].name, found?.session ? title(found.session) : texts.session);
   if (features.isLoading || devices.isLoading) return <FullPageSpinner />;
-  if (!isFeatureOn(features.features, featureId)) return <ExperimentOff title={texts.off.title} hint={texts.off.hint} openExperimental={texts.off.open} openDevices={texts.off.devices} />;
+  if (!isFeatureOn(features.features, EXTERNAL_WORKSPACE_FEATURES[source]))
+    return <ExperimentOff title={texts.off.title} hint={texts.off.hint} openExperimental={texts.off.open} openDevices={texts.off.devices} />;
   const session = found?.session ?? null;
   const device = found?.device ?? null;
   const live = serverLive && device?.live === true;
@@ -135,7 +135,7 @@ export function ToolSessionPage({ featureId, tool, devices, serverLive, texts, t
               </Suspense>
             </>
           ) : (
-            <Screen device={device} session={session} screen={screen} texts={texts} />
+            <Screen source={source} device={device} session={session} screen={screen} texts={texts} />
           )}
         </div>
       )}
@@ -143,13 +143,25 @@ export function ToolSessionPage({ featureId, tool, devices, serverLive, texts, t
   );
 }
 
-function Screen({ device, session, screen: { source, testId, hint }, texts }: { device: DeviceLocalSessions; session: LocalSession; screen: ToolScreen; texts: ToolSessionTexts }) {
+function Screen({
+  source,
+  device,
+  session,
+  screen: { testId, hint },
+  texts,
+}: {
+  source: ExternalWorkspaceSource;
+  device: DeviceLocalSessions;
+  session: LocalSession;
+  screen: ToolScreen;
+  texts: ToolSessionTexts;
+}) {
   const query = useQuery({
-    queryKey: ['runners', 'local-sessions', 'screen', ...(source ? [source] : []), device.deviceId, session.id],
+    queryKey: ['runners', 'local-sessions', 'screen', ...(source === 'herdr' ? [] : [source]), device.deviceId, session.id],
     queryFn: async () =>
       (
         await api.get(
-          `/api/runners/local-sessions/${device.deviceId}/screen?${source ? `source=${source}&` : ''}sessionId=${encodeURIComponent(session.id)}&lines=200`,
+          `/api/runners/local-sessions/${device.deviceId}/screen?${source === 'herdr' ? '' : `source=${source}&`}sessionId=${encodeURIComponent(session.id)}&lines=200`,
           localSessionScreenResponseSchema,
         )
       ).text,

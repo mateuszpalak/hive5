@@ -1,7 +1,20 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
-import type { AgentDetails, CatalogItemDetail, CatalogItemView, CatalogKind, ChatChannelView, DashboardData, Device, HandoffSourceKind, Handoff, Id, OrgRole } from '@hive/contracts';
+import type {
+  AgentDetails,
+  CatalogItemDetail,
+  CatalogItemView,
+  CatalogKind,
+  ChatChannelView,
+  DashboardData,
+  Device,
+  ExternalWorkspaceSource,
+  HandoffSourceKind,
+  Handoff,
+  Id,
+  OrgRole,
+} from '@hive/contracts';
 import type { ButtonProps } from './ui';
 import type { PaletteItem } from './lib/palette';
 import type { ChatSearchQuery, ChipDirectory } from './lib/search-chips';
@@ -180,7 +193,7 @@ export interface DecisionSlotProps {
   onDecided: () => void;
 }
 
-export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex' | 'agent_decisions' | 'agent_waiting';
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | ExternalWorkspaceSource | 'agent_decisions' | 'agent_waiting';
 
 export interface IslandNotice {
   key: string;

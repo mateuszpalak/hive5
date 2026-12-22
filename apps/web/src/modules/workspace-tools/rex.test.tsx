@@ -40,8 +40,8 @@ vi.mock('./HerdrLiveView', () => ({
   },
 }));
 
-import { blockedRexNotices, rexLink } from './rex';
-import { RexNoticeWatcher } from './HerdrNotices';
+import { blockedNotices, toolSessionLink } from './tools';
+import { ToolNoticeWatcher } from './HerdrNotices';
 import { RexSessionPage } from './RexSessionPage';
 import { RexToggles } from './RexSettings';
 
@@ -88,16 +88,16 @@ afterEach(() => {
 
 describe('Rex notices', () => {
   it('a waiting Rex agent becomes a sticky notice that opens its page', () => {
-    const [n] = blockedRexNotices(devices(), new Date('2026-12-02T08:00:00Z'));
+    const [n] = blockedNotices('rex', devices(), new Date('2026-12-02T08:00:00Z'));
     expect(n).toMatchObject({ key: 'rex:d1:rex:local:01a10d99-0c06', kind: 'rex', sticky: true, title: 'Rex: claude czeka', body: 'Fix the login redirect · Laptop' });
-    expect(n!.link).toBe(rexLink('d1', 'rex:local:01a10d99-0c06'));
+    expect(n!.link).toBe(toolSessionLink('rex', 'd1', 'rex:local:01a10d99-0c06'));
     expect(n!.link).toBe('/rex/d1/rex%3Alocal%3A01a10d99-0c06');
-    expect(blockedRexNotices(devices('working'))).toEqual([]);
+    expect(blockedNotices('rex', devices('working'))).toEqual([]);
   });
 
   it('nothing is asked for and nothing is pushed while the Rex feature is off (D54)', async () => {
     respond();
-    wrap(<RexNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="rex" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(get).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
@@ -106,7 +106,7 @@ describe('Rex notices', () => {
   it('with the feature on, a blocked agent reaches the Notice Island', async () => {
     h.state.rex = true;
     respond();
-    wrap(<RexNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="rex" />);
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex', localSessionsResponseSchema);
     expect(push.mock.calls[0]![0]).toMatchObject({ kind: 'rex', title: 'Rex: claude czeka' });
@@ -116,7 +116,7 @@ describe('Rex notices', () => {
     h.state.rex = true;
     h.state.capability = null;
     respond();
-    wrap(<RexNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="rex" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(get).not.toHaveBeenCalled();
   });

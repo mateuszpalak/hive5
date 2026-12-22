@@ -1,5 +1,6 @@
 import {
   EXTERNAL_WORKSPACE_FEATURES,
+  EXTERNAL_WORKSPACE_RUNNER_FEATURES,
   EXTERNAL_WORKSPACE_SOURCES,
   type DeviceIntegrationSettings,
   type DeviceLocalSessions,
@@ -7,6 +8,7 @@ import {
   type DeviceWorkspaceSettings,
   type ExternalWorkspaceSource,
   type Id,
+  type RunnerFeature,
   type StoredDevice,
 } from '@hive/contracts';
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
@@ -108,6 +110,9 @@ export function createWorkspaceRuntime(ctx: WorkspaceToolsContext, devices: Devi
   };
 }
 
+export const supportsAll = (devices: Pick<DeviceWorkspaceService, 'supportsFeature'>, deviceId: Id, features: readonly RunnerFeature[]): boolean =>
+  features.every((feature) => devices.supportsFeature(deviceId, feature));
+
 export function localView(devices: DeviceWorkspaceService, d: StoredDevice, source: ExternalWorkspaceSource): DeviceLocalSessions {
   const state = devices.localSessions(d.id, source);
   const online = devices.isOnline(d.id);
@@ -120,9 +125,9 @@ export function localView(devices: DeviceWorkspaceService, d: StoredDevice, sour
     error: state?.error ?? null,
     sessions: state?.sessions ?? [],
     updatedAt: state?.updatedAt ?? null,
-    live: source === 'orca' ? devices.supportsOrcaLive(d.id) : (source === 'herdr' || (source === 'rex' && devices.supportsRex(d.id))) && devices.supportsLiveSessions(d.id),
+    live: supportsAll(devices, d.id, EXTERNAL_WORKSPACE_RUNNER_FEATURES[source].live),
     version: state?.version ?? null,
-    outdated: online && ((source === 'orca' && !devices.supportsOrca(d.id)) || (source === 'rex' && !devices.supportsRex(d.id))),
+    outdated: online && source !== 'herdr' && !supportsAll(devices, d.id, EXTERNAL_WORKSPACE_RUNNER_FEATURES[source].list),
   };
 }
 

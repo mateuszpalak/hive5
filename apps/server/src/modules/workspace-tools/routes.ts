@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  EXTERNAL_WORKSPACE_RUNNER_FEATURES,
+  LOCAL_LIVE_RUNNER_FEATURES,
   localLiveAttachRequestSchema,
   localLiveInputRequestSchema,
   localLiveResizeRequestSchema,
@@ -13,15 +15,21 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { badRequest, forbidden, notFound, sm, parseRequest } from '../../sdk.ts';
-import type { LiveSource } from './live.ts';
-import { IMPORT_OFF_MESSAGE, localView, type WorkspaceRuntime } from './runtime.ts';
+import { LIVE_SOURCES, type LiveSource } from './live.ts';
+import { IMPORT_OFF_MESSAGE, localView, supportsAll, type WorkspaceRuntime } from './runtime.ts';
 
 export const BASE = '/api/runners';
 export const idParams = z.object({ id: z.string().uuid() });
 
 const liveParams = z.object({ id: z.string().uuid(), attachId: z.string().min(1).max(100) });
 
-const liveSource = (sessionId: string): LiveSource => (sessionId.startsWith('rex:') ? 'rex' : sessionId.startsWith('orca:') ? 'orca' : 'herdr');
+const liveSource = (sessionId: string): LiveSource => LIVE_SOURCES.find((source) => sessionId.startsWith(`${source}:`)) ?? 'herdr';
+
+const LIVE_NOT_SUPPORTED_MESSAGE: Record<LiveSource, ReturnType<typeof sm>> = {
+  herdr: sm('deviceCoreOutdatedLive'),
+  orca: sm('orcaLiveNotSupported'),
+  rex: sm('deviceCoreOutdatedLive'),
+};
 
 export function registerLocalSessionRoutes(rt: WorkspaceRuntime): void {
   const { ctx, devices, member } = rt;
@@ -74,8 +82,8 @@ function registerLiveRoutes(rt: WorkspaceRuntime): void {
     const source = liveSource(body.sessionId);
     const { userId, orgId } = await ownLiveDevice(req, id, source);
     if (!devices.isOnline(id)) throw badRequest(sm('deviceOfflineStartHive5App'));
-    if (!devices.supportsLiveSessions(id) || (source === 'rex' && !devices.supportsRex(id))) throw badRequest(sm('deviceCoreOutdatedLive'));
-    if (source === 'orca' && !devices.supportsOrcaLive(id)) throw badRequest(sm('orcaLiveNotSupported'));
+    if (!supportsAll(devices, id, LOCAL_LIVE_RUNNER_FEATURES)) throw badRequest(sm('deviceCoreOutdatedLive'));
+    if (!supportsAll(devices, id, EXTERNAL_WORKSPACE_RUNNER_FEATURES[source].live)) throw badRequest(LIVE_NOT_SUPPORTED_MESSAGE[source]);
     const session = devices.localSessions(id, source)?.sessions.find((s) => s.id === body.sessionId);
     if (!session) throw notFound(sm('noSuchSessionMayEnded'));
     const keepSize = source === 'orca' ? true : body.keepSize;
