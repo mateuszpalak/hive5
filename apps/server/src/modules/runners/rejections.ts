@@ -1,5 +1,7 @@
 import type { RunnerClientMessage } from '@hive/contracts';
 
+export const DEVICE_OUTDATED = 'The Hive5 app on this device is too old for this server; update the Hive5 app';
+
 export function rejectionMessage(code: Extract<RunnerClientMessage, { t: 'run.rejected' }>['code'], message: string): string {
   switch (code) {
     case 'no_project_mapping':

@@ -42,7 +42,7 @@ class FakeDevice {
       this.ws.once('open', () => resolve());
       this.ws.once('error', reject);
     });
-    this.send({ t: 'hello', runnerVersion: '0.1.0-test', os: 'linux' });
+    this.send({ t: 'hello', protocol: 2, runnerVersion: '0.1.0-test', os: 'linux' });
   }
   send(msg: unknown): void {
     this.ws.send(JSON.stringify(msg));
@@ -127,7 +127,7 @@ describe('runs on devices', () => {
     const device = new FakeDevice();
     await device.connect(reg.body.token);
     const start = await device.next('run.start');
-    expect(start.job).toMatchObject({ runId, prompt: 'Fix the test', permissionMode: 'full' });
+    expect(start.job).toMatchObject({ runId, prompt: 'Fix the test', permissionMode: 'ask_first' });
     expect(start.job.systemPrompt).toContain('Local');
     await waitFor(async () => (await runOf(runId)).run.status === 'running');
     const devices = await api<{ devices: Device[] }>('GET', '/api/runners/devices', owner.token);

@@ -1453,10 +1453,15 @@ macOS, rlimits only).
 
 Types: `packages/contracts/src/runner-protocol.ts`, `runner-jobs.ts`, `runner-pairing.ts` (`RunnerServerMessage`, `runnerClientMessageSchema`,
 `RunnerJob` v2 fields, pairing schemas, `RUNNER_PROTOCOL_VERSION = 2`,
-`RUNNER_RESUME_GRACE_MS`). v2 is backward compatible: a v1 runner never sends `protocol`, a v1
-server announces `protocol: 1` (the current hub does until the server workstream implements v2)
-and the core runner then uses only v1 messages (no seq/ack, no resume, approvals denied with
-"The server does not support approvals from the device").
+`RUNNER_RESUME_GRACE_MS`). Both sides announce `protocol` in their hello and refuse anything below
+`RUNNER_PROTOCOL_MIN_VERSION = 2` (`RUNNER_PROTOCOL_MIN` in `src/runner/mod.rs`); a missing `protocol`
+counts as 1. The first release (v0.1.0) already speaks 2, so no released version is refused (D147).
+
+- **Old device, new server:** the server sends `error {code: "protocol_outdated"}`, closes with
+  4426 and the reason "... update the Hive5 app", and gives the device no runs. The core runner stops
+  on 4426 (state `offline`, the reason in `lastError`) until it is configured or started again.
+- **Old server, new device:** the core runner sends no hello, stays `offline` with "... update the
+  Hive5 server" in `lastError`, and tries again about every 30 s. Its recorded runs are kept.
 
 ### 10.1 Configuration
 
@@ -1565,7 +1570,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 
 | server → device | runner action |
 |---|---|
-| `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info, never a reason to disconnect |
+| `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | refuse a `protocol` below 2 (§10); then send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info, never a reason to disconnect |
 | `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: job.idempotencyKey ?? runId (a run continued after a pause is a new execution with its own key, so it gets a new session instead of the first one's, which ended with its turn), agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {sandbox, readablePaths, writablePaths (§10.6, PLQ-554), network: job.network (only when the job has one, feature `egress_proxy`; with `mcpOrigins` pinning the origin of `job.mcp.url`, feature `egress_mcp`, PLQ-560)}}` and send `run.accepted {sandbox}` (the session's notices: §10.6) |
 | `run.start` with `job.resumeWindowMs` / `job.continuesRunId` (feature `resume_window`, PLQ-617) | `resumeWindowMs` (capped at 8 days): a parallel run's temporary worktree stays that long after the run ends instead of being removed (§10.3 "Resume window"). `continuesRunId`: a same-session continuation; when that run kept a worktree of the same mapped repository, the job works in it (no new worktree, no start snapshot) and the worktree becomes this run's |
 | `run.start` with `job.allowedTools` (feature `allowed_tools`, PLQ-667) | the read-only Hive tools of the run (`mcp__hive__<name>` of every tool the server marks `readOnly`, e.g. `search_code`, `read_code`, `search_knowledge`), as on the server's own core backend. The runner passes the names that start with `mcp__hive__` as `agent.allowedTools` of the session and drops any other name, so a job can never allow a builtin or another MCP server's tool this way. In `read_only` they run instead of being denied ("Read-only mode"), in `ask_first` they run without asking; every other tool keeps its mode (§6). The server sends the field only to a runner that announces the feature (daemon capability `runner-allowed-tools`); an older runner gets the job without it and keeps denying Hive tools in `read_only` |
@@ -1636,15 +1641,15 @@ becomes the new run's (its own window starts when it ends). The window ends when
 (checked every 5 s and at start), on `run.release {runId}` ("End"), and in both cases the
 worktree is saved on `refs/hive/runs/<runId>` and removed as above. A run in the mapped repository
 itself or in the scratch folder has nothing to keep: its folder stays anyway, and the server treats
-its session as gone once the window ends. Without the feature (older server, or a job without
-`resumeWindowMs`) nothing changes. The runner's worktrees directory (`<state>/worktrees`) is a
+its session as gone once the window ends. A job without `resumeWindowMs` keeps
+nothing. The runner's worktrees directory (`<state>/worktrees`) is a
 workspace root like the scratch folder, so a parallel run also starts when the state directory is
 outside the configured roots.
 
 **Private conversations (PLQ-595, D11, D67 c1).** Both sides announce feature
 `private_retention` (daemon capability `private-retention`). The server puts
 `privateConversation: {channelId}` on a job from a DM or group DM (a channel it cannot check
-counts as private) and only for a device with the feature. Such a run:
+counts as private). Such a run:
 
 - without a project works in its conversation's own scratch folder,
   `<state>/scratch/private/<channelId>/<agentId>`, never in the agent's shared
@@ -1661,7 +1666,7 @@ counts as private) and only for a device with the feature. Such a run:
   starting whose runner stopped before the start finished hands its scratch folder to the next
   runner, which removes it within 5 s by the same rule; that hand-over lives only in memory, so a
   daemon restart in between leaves the folder (known gap);
-- without a window (none asked, or a server without `resume_window`) loses all of it right after
+- without a window (none asked) loses all of it right after
   `run.done`; an abandoned run (`run.resume {abandon}`) loses its session too.
 
 Attachments (`downloads/<runId>`) go after every run as before. A result review never needs what

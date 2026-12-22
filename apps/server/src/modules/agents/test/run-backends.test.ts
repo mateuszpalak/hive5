@@ -472,6 +472,7 @@ describe('device backend (run on the payer device)', () => {
     expect(Object.keys(job).sort()).toEqual([
       'actingUserId',
       'agentId',
+      'allowedTools',
       'attachments',
       'guards',
       'idempotencyKey',
@@ -486,6 +487,7 @@ describe('device backend (run on the payer device)', () => {
       'prompt',
       'provider',
       'resumeSessionId',
+      'resumeWindowMs',
       'runId',
       'sandbox',
       'systemPrompt',

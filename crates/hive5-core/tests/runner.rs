@@ -435,19 +435,41 @@ async fn a_run_abandoned_while_it_starts_does_not_keep_its_session() {
     assert_eq!(st["runner"]["activeRuns"], 0);
 }
 
+async fn wait_for_last_error(c: &mut hive5_core::client::Client, wanted: &str) -> Value {
+    for _ in 0..100 {
+        let st = c.call("runner.status", json!({})).await.unwrap();
+        if st["runner"]["lastError"].as_str().is_some_and(|e| e.contains(wanted)) {
+            return st;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("runner.status never said {wanted:?}");
+}
+
 #[tokio::test]
-async fn v1_server_fallback() {
+async fn a_server_older_than_protocol_2_is_refused_and_not_hammered() {
+    for hello in [json!({"t": "hello", "deviceId": "dev-1", "protocol": 1}), json!({"t": "hello", "deviceId": "dev-1"})] {
+        let d = TestDaemon::start().await;
+        let server = Server::new().await;
+        let mut c = configure(&d, &server, json!({})).await;
+        let (mut ws, _) = server.accept().await;
+        send(&mut ws, hello).await;
+        let st = wait_for_last_error(&mut c, "update the Hive5 server").await;
+        assert_eq!(st["runner"]["state"], "offline");
+        assert!(tokio::time::timeout(Duration::from_secs(4), server.listener.accept()).await.is_err(), "no quick reconnect to an old server");
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_refuses_this_app_as_outdated_is_not_asked_again() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;
-    let _c = configure(&d, &server, json!({})).await;
-    let (mut ws, hello) = handshake(&server, 1).await;
-    assert!(hello.get("protocol").is_none(), "v1 hello has no protocol: {hello}");
-    let run = uuid();
-    send(&mut ws, json!({"t": "run.start", "job": job(&run, "tool:Bash:ls", Some("p1"), "ask_first", server.port)})).await;
-    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
-    assert!(msgs.iter().all(|m| m.get("seq").is_none()), "no seq in v1");
-    assert!(!msgs.iter().any(|m| m["t"] == "run.approval.request"));
-    assert_eq!(msgs.last().unwrap()["result"], "denied: The server does not support approvals from the device");
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 3).await;
+    ws.close(Some(CloseFrame { code: CloseCode::from(4426), reason: "outdated".into() })).await.unwrap();
+    let st = wait_for_last_error(&mut c, "update the Hive5 app").await;
+    assert_eq!(st["runner"]["state"], "offline");
+    assert!(tokio::time::timeout(Duration::from_millis(2500), server.listener.accept()).await.is_err(), "no reconnect after a refusal");
 }
 
 #[tokio::test]
