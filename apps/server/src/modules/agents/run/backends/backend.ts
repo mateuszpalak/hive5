@@ -13,6 +13,8 @@ import {
   type RunInput,
   type RunStatus,
   type TokenUsage,
+  DEFAULT_PROVIDER,
+  providerLabel,
 } from '@hive/contracts';
 import type { Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ToolDefinition } from '@hive/plugin-sdk';
@@ -25,7 +27,6 @@ import type { LiveRun, RunIO, RunManagerDeps } from '../../runner.ts';
 import type { AgentDetails } from '../../types.ts';
 import type { RunGuardSpec } from '../../guards.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
-import { providerLabel } from '../parking.ts';
 import type { RunGates } from '../gates.ts';
 import type { RunTools } from '../tools.ts';
 
@@ -74,7 +75,7 @@ export class RunError extends Error {
 export const CORE_UNAVAILABLE = 'Hive5 Core (the agent runtime on the server) is unavailable; try again in a moment.';
 
 export function coreSupportsProvider(features: readonly string[], provider: string | null | undefined): boolean {
-  return !provider || provider === 'claude' || features.includes(provider);
+  return !provider || provider === DEFAULT_PROVIDER || features.includes(provider);
 }
 
 export async function chooseServerBackend(

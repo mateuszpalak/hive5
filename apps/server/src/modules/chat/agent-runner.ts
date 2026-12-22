@@ -1,4 +1,4 @@
-import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason, errorMessage } from '@hive/contracts';
+import { payerBlockReason, providerLabel, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason, errorMessage } from '@hive/contracts';
 import type { ChatContext } from './settings.ts';
 import { systemI18n, type Chat, type ChatMessage } from './service.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
@@ -124,11 +124,11 @@ export function buildAgentPrompt(input: {
   ].join('\n');
 }
 
-export function payerBlockedText(reason: PayerBlockReason, callerName: string): string {
+export function payerBlockedText(reason: PayerBlockReason, callerName: string, provider: string | undefined): string {
   if (reason === 'no_runner') return `I did not reply: no device of ${callerName} could run me, and I run only on the devices of the person who called me.`;
   return reason === 'no_account'
-    ? `I did not reply: ${callerName} has no connected Claude account, and I reply on the limit of the person who called me.`
-    : `I did not reply: the Claude limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;
+    ? `I did not reply: ${callerName} has no connected ${providerLabel(provider)} account, and I reply on the limit of the person who called me.`
+    : `I did not reply: the ${providerLabel(provider)} limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;
 }
 
 export function chatRunTitle(channel: { kind: string; name: string }, body: string): string {
@@ -540,7 +540,7 @@ export class AgentRunner {
       return null;
     }
     if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Reply stopped._`;
-    else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author))}`;
+    else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author), active.handle?.provider)}`;
     else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ The agent could not reply: ${error ?? 'unknown error'}`;
     else if (!body) body = '_(no reply)_';
 

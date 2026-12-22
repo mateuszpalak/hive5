@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAgentPrompt, isOwnerCommand, ReplyAccumulator } from './agent-runner.ts';
+import { buildAgentPrompt, isOwnerCommand, payerBlockedText, ReplyAccumulator } from './agent-runner.ts';
 
 describe('ReplyAccumulator', () => {
   it('joins streamed deltas and ignores the duplicate full message', () => {
@@ -52,5 +52,16 @@ describe('isOwnerCommand', () => {
     expect(isOwnerCommand('!RESET.')).toBe(true);
     expect(isOwnerCommand('@reviewer !stop and do something else')).toBe(false);
     expect(isOwnerCommand('@reviewer do it!')).toBe(false);
+  });
+});
+
+describe('payerBlockedText (PLQ-819)', () => {
+  it.each([
+    ['claude', 'Claude'],
+    ['codex', 'Codex'],
+    [undefined, 'Claude'],
+  ])('provider %s: names the %s limit and account of the caller', (provider, label) => {
+    expect(payerBlockedText('limit', 'Bob', provider)).toContain(`the ${label} limit of Bob is used up`);
+    expect(payerBlockedText('no_account', 'Bob', provider)).toContain(`Bob has no connected ${label} account`);
   });
 });

@@ -11,6 +11,7 @@ import {
   type LimitsScope,
   type ProviderLimitsOrigin,
   type ProvidersService,
+  providerLabel,
 } from '@hive/contracts';
 import { ProviderError, type ProviderErrorCode, type ProviderManifest, type ProviderPlugin, type ProviderUserContext } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
@@ -69,8 +70,6 @@ export function providerError(err: unknown, status = 400): Error {
 }
 
 const SNAPSHOT_FRESH_MS = 30 * 60_000;
-
-const label = (provider: string): string => (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude' : provider);
 
 export function accountFromDevices(provider: string, devices: ProviderDeviceLogin[], checkedAt: string): ProviderAccountStatus {
   const loggedIn = devices.find((d) => d.loggedIn === true);
@@ -300,7 +299,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     serverStatus,
     async startLogin(userId, provider) {
       const p = await plugin(provider);
-      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: label(provider) }));
+      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: providerLabel(provider) }));
       try {
         return await p.login.start(userContext(userId, provider));
       } catch (err) {
@@ -309,7 +308,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     },
     async completeLogin(userId, provider, input) {
       const p = await plugin(provider);
-      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: label(provider) }));
+      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: providerLabel(provider) }));
       let status: ProviderAccountStatus;
       try {
         status = await p.login.complete(userContext(userId, provider), input);
