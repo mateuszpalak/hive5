@@ -4,6 +4,7 @@ import { ChatConversations } from './conversations.ts';
 import { ChatDecisions } from './decisions.ts';
 import { ActivityTracker, ChatNotificationPrefs } from './notifications.ts';
 import { ChatReminders } from './reminders.ts';
+import { ChannelAudienceCache } from './service/audience-cache.ts';
 import { createAccess, type ChatAccess } from './service/access.ts';
 import { createChannels, type ChatChannels } from './service/channels.ts';
 import type { ChatCore } from './service/core.ts';
@@ -18,9 +19,10 @@ export { prefixTsQuery } from './service/search.ts';
 export type Chat = ChatCore & ChatAccess & ChatChannels & ChatMembers & ChatNotify & ChatMessages & ChatSearch;
 
 export function createChat(ctx: ModuleContext): Chat {
-  const chat = {
+  const chat: Chat = {
     now: () => new Date(),
     activity: new ActivityTracker(),
+    audienceCache: new ChannelAudienceCache((channelId) => chat.getChannelUserIds(channelId)),
     get db() {
       return ctx.db;
     },

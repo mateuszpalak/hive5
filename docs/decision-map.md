@@ -49,6 +49,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `continue-run.ts`, `conversation-erase.ts`, `decide-and-report.ts`, `decision-changes.ts`, `decision-report.ts`, `refuse-and-continue.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`
 - `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `conversation-delete.test.ts`, `decision-inbox.test.ts`, `diff-comments.test.ts`, `private-retention.test.ts`, `refuse-and-continue.test.ts`, `reviews.test.ts`, `run-shares.test.ts`
 - `apps/server/src/modules/chat/`: `conversations.ts`
+- `apps/server/src/modules/chat/service/`: `audience-cache.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`
 - `apps/web/src/modules/agents/`: `agent-decisions.tsx`, `run-share.tsx`
 - `apps/web/src/modules/chat/panel/`: `ConversationMembers.tsx`

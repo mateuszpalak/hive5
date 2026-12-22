@@ -56,6 +56,7 @@ export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>):
   return typeof chainId === 'string' && chainId ? chainId : null;
 }
 const STREAM_THROTTLE_MS = 120;
+export const STREAMING_REPLY_SQL = `SELECT id FROM chat_messages WHERE metadata ->> 'runId' = $1 AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
 
 export class ReplyAccumulator {
   #parts: string[] = [];
@@ -581,8 +582,7 @@ export class AgentRunner {
   }
 
   async #annotateWaiting(runId: Id, flag: { limitPaused: boolean; pauseReason: LimitPauseReason } | { planWaiting: boolean }): Promise<void> {
-    const [row] = await this.#chat.db<{ id: Id }[]>`
-      SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
+    const [row] = await this.#chat.db.unsafe<{ id: Id }[]>(STREAMING_REPLY_SQL, [runId]);
     if (!row) return;
     const text = this.#active.get(row.id)?.acc?.text;
     if (text) await this.#chat.db`UPDATE chat_messages SET body = ${text} WHERE id = ${row.id} AND metadata @> '{"streaming": true}'::jsonb`;
@@ -590,8 +590,7 @@ export class AgentRunner {
   }
 
   async finishOrphanReply(runId: Id, done: { status: string; result: string | null; error: string | null }): Promise<void> {
-    const [row] = await this.#chat.db<{ id: Id }[]>`
-      SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
+    const [row] = await this.#chat.db.unsafe<{ id: Id }[]>(STREAMING_REPLY_SQL, [runId]);
     if (!row || this.#active.has(row.id) || this.#finishing.has(row.id)) return;
     const message = await this.#chat.getMessage(row.id);
     if (!message) return;
