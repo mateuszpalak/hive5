@@ -26,6 +26,7 @@ import {
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { listDecisions } from '../decide-and-report.ts';
 import { DecisionChanges, decisionChangeMessage } from '../decision-changes.ts';
 import { HttpError, type ModuleContext } from '../../../sdk.ts';
 
@@ -99,7 +100,6 @@ const agents = () =>
   t.services.agents as unknown as {
     runAgent(id: string, o: unknown): Promise<Handle>;
     recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
-    listDecisions(q: { runId: Id }): Promise<AgentDecision[]>;
     getHandle(id: Id): Handle | null;
   };
 
@@ -171,7 +171,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 
   throw new Error('timeout');
 }
 
-const decisionNow = async (id: Id, runId: Id) => (await agents().listDecisions({ runId })).find((d) => d.id === id)!;
+const decisionNow = async (id: Id, runId: Id) => (await listDecisions(t.db, { runId })).find((d) => d.id === id)!;
 const runRow = async (id: Id) =>
   (await t.db<{ actingUserId: Id; executorUserId: Id | null; status: string; prompt: string }[]>`SELECT acting_user_id, executor_user_id, status, prompt FROM agent_runs WHERE id = ${id}`)[0]!;
 
@@ -529,7 +529,7 @@ describe('what the agent does', () => {
     expect(second.body.decision).toMatchObject({ supersedes: d.id, chosenKey: 'B', change: { key: 'C', text: 'smaller' } });
     expect(second.body.decision.id).not.toBe(d.id);
     await settled(agents().getHandle(second.body.revisionRunId!)!);
-    const list = await agents().listDecisions({ runId: h.runId });
+    const list = await listDecisions(t.db, { runId: h.runId });
     expect(list.filter((x) => x.id === d.id || x.supersedes === d.id).map((x) => [x.id === d.id ? 'old' : 'new', x.status])).toEqual([
       ['old', 'superseded'],
       ['new', 'applied'],

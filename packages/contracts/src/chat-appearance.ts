@@ -23,11 +23,7 @@ export const CHAT_APPEARANCE_VERSION = 2;
 
 export type StoredChatAppearance = Partial<ChatAppearance> & { version?: number };
 
-export const CHAT_LAYOUT_LABELS: Record<ChatLayout, string> = { flat: 'Flat', bubbles: 'Bubbles' };
 export const CHAT_TEXT_SIZE_LABELS: Record<ChatTextSize, string> = { s: 'S', m: 'M', l: 'L' };
-export const CHAT_TEXT_SIZE_NAMES: Record<ChatTextSize, string> = { s: 'Small text', m: 'Medium text', l: 'Large text' };
-export const CHAT_DENSITY_LABELS: Record<ChatDensity, string> = { comfortable: 'Comfortable', compact: 'Compact' };
-export const CHAT_WALLPAPER_LABELS: Record<ChatWallpaper, string> = { none: 'None', honeycomb: 'Honeycomb', meadow: 'Meadow' };
 
 const pick = <T extends string>(allowed: readonly T[], v: unknown, fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
 

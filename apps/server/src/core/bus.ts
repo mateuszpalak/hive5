@@ -32,6 +32,7 @@ export class EventBus {
   #authorizers = new Map<string, TopicAuthorizer>();
   #transport: BusTransport | null = null;
   #pending = new Set<Promise<unknown>>();
+  #lookups = new Set<Promise<unknown>>();
   #log: Logger | undefined;
 
   constructor(log?: Logger) {
@@ -93,29 +94,49 @@ export class EventBus {
   }
 
   async resolveAudience(audience: Audience): Promise<{ userIds: Set<Id>; topics: string[] }> {
+    const lookup = this.#resolve(audience);
+    this.#lookups.add(lookup);
+    try {
+      return await lookup;
+    } finally {
+      this.#lookups.delete(lookup);
+    }
+  }
+
+  async lookupsInFlightSettled(): Promise<void> {
+    await Promise.allSettled([...this.#lookups]);
+  }
+
+  async #resolve(audience: Audience): Promise<{ userIds: Set<Id>; topics: string[] }> {
     const specs: AudienceSpec[] = Array.isArray(audience) ? audience : [audience];
     const userIds = new Set<Id>();
     const topics: string[] = [];
     for (const spec of specs) {
       if ('users' in spec) {
-        for (const id of spec.users) userIds.add(id);
+        const current = spec.org ? new Set(await this.#lookUp('org', spec.org)) : null;
+        for (const id of spec.users) if (!current || current.has(id)) userIds.add(id);
       } else if ('topic' in spec) {
         topics.push(spec.topic);
       } else {
         const [kind, id] = 'org' in spec ? (['org', spec.org] as const) : 'channel' in spec ? (['channel', spec.channel] as const) : (['project', spec.project] as const);
-        const resolver = this.#resolvers.get(kind);
-        if (!resolver) {
-          this.#log?.warn({ kind }, 'no audience resolver registered; event not delivered to this audience');
-          continue;
-        }
-        try {
-          for (const uid of await resolver(id)) userIds.add(uid);
-        } catch (err) {
-          this.#log?.error({ err, kind, id }, 'audience resolver failed');
-        }
+        for (const uid of await this.#lookUp(kind, id)) userIds.add(uid);
       }
     }
     return { userIds, topics };
+  }
+
+  async #lookUp(kind: ResolverKind, id: Id): Promise<Id[]> {
+    const resolver = this.#resolvers.get(kind);
+    if (!resolver) {
+      this.#log?.warn({ kind }, 'no audience resolver registered; event not delivered to this audience');
+      return [];
+    }
+    try {
+      return await resolver(id);
+    } catch (err) {
+      this.#log?.error({ err, kind, id }, 'audience resolver failed');
+      return [];
+    }
   }
 
   registerAudienceResolver(kind: ResolverKind, resolver: AudienceResolver): void {

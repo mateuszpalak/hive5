@@ -28,6 +28,7 @@ export async function register(ctx: ChatContext): Promise<void> {
   ctx.services.provide('chat', chat);
 
   ctx.bus.registerAudienceResolver('channel', (channelId) => chat.audienceCache.userIds(channelId));
+  ctx.identity.onMembershipChange(() => chat.audienceCache.invalidate());
   ctx.bus.registerTopicAuthorizer('channel', async (userId, topic) => chat.canRead(userId, topic.slice('channel:'.length)));
 
   ctx.bus.on('chat.message.created', async ({ message }) => {

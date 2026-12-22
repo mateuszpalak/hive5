@@ -10,10 +10,6 @@ interface AccessDeps {
   agentDirCache: Map<Id, { at: number; agents: DirectoryAgent[] }>;
 }
 
-function getAttachment(d: AccessDeps, attachmentId: Id): Promise<StoredAttachment | null> {
-  return d.self.attachments.get(attachmentId);
-}
-
 function readAttachment(d: AccessDeps, attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null> {
   return d.self.attachments.read(attachmentId);
 }
@@ -55,6 +51,16 @@ async function getChannelUserIds(d: AccessDeps, channelId: Id): Promise<Id[]> {
   if (!isUuid(channelId)) return [];
   const rows = await d.ctx.db<{ memberId: Id }[]>`
       SELECT member_id FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user'`;
+  return rows.map((r) => r.memberId);
+}
+
+async function getCurrentChannelUserIds(d: AccessDeps, channelId: Id): Promise<Id[]> {
+  if (!isUuid(channelId)) return [];
+  const rows = await d.ctx.db<{ memberId: Id }[]>`
+      SELECT cm.member_id FROM chat_channel_members cm
+      JOIN chat_channels c ON c.id = cm.channel_id
+      JOIN org_members om ON om.org_id = c.org_id AND om.user_id = cm.member_id
+      WHERE cm.channel_id = ${channelId} AND cm.member_kind = 'user'`;
   return rows.map((r) => r.memberId);
 }
 
@@ -163,7 +169,6 @@ function importClaudeConversation(d: AccessDeps, input: Parameters<ChatService['
 export function createAccess(ctx: ModuleContext, self: ChatCore) {
   const deps: AccessDeps = { ctx, self, agentDirCache: new Map() };
   return bindDeps(deps, {
-    getAttachment,
     readAttachment,
     audience,
     channelEventAudience,
@@ -172,6 +177,7 @@ export function createAccess(ctx: ModuleContext, self: ChatCore) {
     getMessage,
     getMember,
     getChannelUserIds,
+    getCurrentChannelUserIds,
     access,
     requireRead,
     canRead,

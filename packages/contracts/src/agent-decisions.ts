@@ -234,10 +234,6 @@ export interface ConfirmDecisionResponse {
   decision: AgentDecision;
 }
 
-export function isUnreviewedDecision(status: AgentDecisionStatus): boolean {
-  return status === 'decided';
-}
-
 export function chosenOption(d: Pick<AgentDecision, 'options' | 'chosenKey'>): AgentDecisionOption | null {
   return d.options.find((o) => o.key === d.chosenKey) ?? null;
 }

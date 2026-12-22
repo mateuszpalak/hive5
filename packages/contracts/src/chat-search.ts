@@ -65,25 +65,6 @@ const IS_ALIASES: Record<string, ChatSearchIs> = {
   thread: 'wątek',
 };
 
-export const CHAT_SEARCH_HAS_LABEL: Record<ChatSearchHas, string> = {
-  link: 'z linkiem',
-  plik: 'z plikiem',
-  obraz: 'z obrazem',
-  wzmianka: 'ze wzmianką',
-  zadanie: 'z zadaniem',
-};
-
-export const CHAT_SEARCH_IS_LABEL: Record<ChatSearchIs, string> = {
-  nieprzeczytane: 'nieprzeczytane',
-  wątek: 'w wątkach',
-};
-
-export const CHAT_SEARCH_DATE_LABEL: Record<ChatSearchDateOperator, string> = {
-  before: 'przed',
-  after: 'od',
-  on: 'dnia',
-};
-
 export function operatorFromAlias(word: string): ChatSearchOperator | null {
   return OPERATOR_ALIASES[word.toLowerCase()] ?? null;
 }

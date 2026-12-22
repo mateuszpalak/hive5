@@ -17,7 +17,7 @@ export { BoxedListSections, ListEmpty, ListGroup, ListRow, ListSection, SettingR
 export { SearchField, SectionToolbar, type SearchFieldProps, type SectionToolbarProps, type SectionToolbarWidth } from './SectionToolbar';
 export { Disclosure, type DisclosureProps } from './Disclosure';
 export { Markdown } from './Markdown';
-export { EmptyState, EmptyStateIcon, HiveScene, ILLUSTRATIONS, PlushArt, type EmptyStateProps, type EmptyStateTone } from './EmptyState';
+export { EmptyState, EmptyStateIcon, ILLUSTRATIONS, PlushArt, type EmptyStateProps, type EmptyStateTone } from './EmptyState';
 export { ErrorState, errorDetail, type ErrorStateProps } from './ErrorState';
 export { Skeleton, SkeletonList, SKELETON_DELAY_MS, useShownAfter, type SkeletonListProps } from './Skeleton';
 export { AgentStateCard, AgentStateMeterBar, type AgentStateCardProps, type AgentStateMeter, type AgentStateMeterTone } from './AgentStateCard';
@@ -25,7 +25,7 @@ export { Banner, type BannerProps, type BannerTone } from './Banner';
 export { celebrate, type CelebrateOptions } from './celebrate';
 export { Toaster, toast, type ToastItem, type ToastTone } from './Toast';
 export { Spinner, FullPageSpinner } from './Spinner';
-export { Card, CardHeader, PageHeader, Kbd, type PageHeaderProps } from './Card';
+export { Card, PageHeader, Kbd, type PageHeaderProps } from './Card';
 export { PAGE_WIDTH, type PageWidth } from './page-width';
 export { FormHeader, FormHeaderActions, shortcutTooltip, type FormHeaderActionsProps, type FormHeaderProps, type FormPrimaryAction } from './FormHeader';
 export { LimitMeter, type LimitMeterProps } from './LimitMeter';

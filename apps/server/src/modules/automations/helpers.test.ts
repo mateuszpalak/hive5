@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isNoChangesResult } from './engine.ts';
 import { matchesEventName, matchesFilter, normalizeText, validateFilter } from './filter.ts';
 import { compileSchedule, nextRuns, Scheduler, scheduleFromPreset, slotOf, validateSchedule } from './schedule.ts';
-import { getPath, hasTemplate, renderDeep, renderTemplate } from './template.ts';
+import { getPath, renderDeep, renderTemplate } from './template.ts';
 
 describe('template', () => {
   const vars = { issue: { title: 'Boom', count: 3, tags: ['a', 'b'] }, actions: [{ task: { id: 't1' } }], empty: '' };
@@ -16,8 +16,6 @@ describe('template', () => {
     expect(renderTemplate('Error: {{ issue.title }} ({{issue.count}}x)', vars)).toBe('Error: Boom (3x)');
     expect(renderTemplate('{{issue.tags}}', vars)).toBe('["a","b"]');
     expect(renderTemplate('{{nope}}|{{ empty | brak }}|{{nope|domyślnie}}', vars)).toBe('|brak|domyślnie');
-    expect(hasTemplate('a {{b}}')).toBe(true);
-    expect(hasTemplate('plain')).toBe(false);
     expect(renderDeep({ a: ['{{issue.title}}', 1], b: { c: '{{issue.count}}' } }, vars)).toEqual({ a: ['Boom', 1], b: { c: '3' } });
   });
 });

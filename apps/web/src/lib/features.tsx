@@ -1,5 +1,4 @@
 import { featuresResponseSchema } from '@hive/contracts';
-import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FeaturePlatform, PreviewFeatureState } from '@hive/contracts';
 import { useSession } from '@/app/session';
@@ -42,8 +41,4 @@ export function useFeatureState(id: string): PreviewFeatureState | undefined {
 
 export function useFeature(id: string): boolean {
   return isFeatureOn(useFeatures().features, id);
-}
-
-export function FeatureGate({ id, children, fallback = null }: { id: string; children: ReactNode; fallback?: ReactNode }) {
-  return <>{useFeature(id) ? children : fallback}</>;
 }

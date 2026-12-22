@@ -21,13 +21,6 @@ function storage(): StorageLike | null {
   }
 }
 
-const listeners = new Set<() => void>();
-
-export function onRecentsChange(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
 export function loadRecents(orgId: string, store: StorageLike | null = storage()): RecentEntry[] {
   try {
     const raw = store?.getItem(KEY_PREFIX + orgId);
@@ -44,7 +37,6 @@ function save(orgId: string, list: RecentEntry[], store: StorageLike | null): vo
   try {
     store?.setItem(KEY_PREFIX + orgId, JSON.stringify(list));
   } catch {}
-  listeners.forEach((l) => l());
 }
 
 export function pushRecent(list: readonly RecentEntry[], entry: RecentEntry, max = MAX_RECENTS): RecentEntry[] {

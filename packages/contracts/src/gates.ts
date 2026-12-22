@@ -23,18 +23,6 @@ export interface GateRulesCard {
   evaluatedAt: IsoDate;
 }
 
-export const GATE_REQUIREMENT_SOURCE_LABELS: Record<GateRequirementSource, string> = {
-  org: 'Organizacja',
-  project: 'Projekt',
-  workflow: 'Workflow',
-};
-
-export const GATE_REQUIREMENT_STATE_LABELS: Record<GateRequirementState, string> = {
-  met: 'Met',
-  pending: 'Pending',
-  failed: 'Not met',
-};
-
 export const gateRuleSetSchema = z
   .object({
     minApprovals: z.number().int().min(1).max(20).optional(),
@@ -57,12 +45,6 @@ export interface GateApprovalRecord {
 
 export function isGateCardSatisfied(requirements: readonly Pick<GateRequirement, 'state'>[]): boolean {
   return requirements.every((r) => r.state === 'met');
-}
-
-export function attributedApprover(a: Pick<GateApprovalRecord, 'actor' | 'agentOwnerId'>): Id | null {
-  if (a.actor.kind === 'user') return a.actor.id;
-  if (a.actor.kind === 'agent') return a.agentOwnerId ?? null;
-  return null;
 }
 
 export function countedHumanApprovers(approvals: readonly GateApprovalRecord[], opts: { authorUserIds?: readonly Id[]; independentReview?: boolean } = {}): Id[] {

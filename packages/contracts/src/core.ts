@@ -1,5 +1,4 @@
 import type { Id, IsoDate } from './primitives.ts';
-import type { TokenUsage } from './runs.ts';
 
 export type CoreSessionKind = 'agent' | 'terminal';
 
@@ -7,22 +6,6 @@ export type CoreSessionStatus = (typeof CORE_SESSION_STATUSES)[number];
 export const CORE_SESSION_STATUSES = ['working', 'blocked', 'done', 'idle', 'error'] as const;
 
 export type CoreSessionLifecycle = 'starting' | 'running' | 'suspended' | 'exited';
-
-export interface CoreSessionSummary {
-  id: string;
-  kind: CoreSessionKind;
-  name: string | null;
-  status: CoreSessionStatus;
-  statusReason: string | null;
-  lifecycle: CoreSessionLifecycle;
-  labels: Record<string, string>;
-  cwd: string;
-  createdAt: IsoDate;
-  updatedAt: IsoDate;
-  runId?: Id | null;
-  usage?: TokenUsage | null;
-  pendingApprovals: number;
-}
 
 export interface CoreDaemonInfo {
   version: string;

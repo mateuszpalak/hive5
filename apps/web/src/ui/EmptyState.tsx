@@ -5,7 +5,6 @@ import './plush.css';
 
 export const ILLUSTRATIONS = {
   bee: DEFAULT_MASCOT,
-  hive: '/splash/hive.webp',
 } as const;
 
 type Size = 'sm' | 'md' | 'lg';
@@ -17,15 +16,6 @@ export function PlushArt({ src, alt = '', size = 'md', still = false, className 
       <div className="pointer-events-none absolute inset-[-18%] rounded-full bg-[radial-gradient(closest-side,rgb(251_191_36/0.24),rgb(251_191_36/0.08)_55%,transparent)] dark:bg-[radial-gradient(closest-side,rgb(251_191_36/0.16),rgb(251_191_36/0.05)_55%,transparent)]" />
       <img src={src} alt={alt} draggable={false} className={cn('relative w-auto object-contain drop-shadow-[0_6px_10px_rgb(120_53_15/0.18)] select-none', ART[size], !still && 'plush-bob')} />
       <div className={cn('relative -mt-1 h-2 w-1/2 rounded-[50%] bg-amber-950/15 blur-[3px] dark:bg-black/40', !still && 'plush-shadow')} />
-    </div>
-  );
-}
-
-export function HiveScene({ size = 'md', className }: { size?: Size; className?: string }) {
-  return (
-    <div className={cn('relative', className)} aria-hidden>
-      <PlushArt src={ILLUSTRATIONS.hive} size={size} still />
-      <img src={ILLUSTRATIONS.bee} alt="" draggable={false} className="plush-bob absolute -top-[6%] -left-[36%] h-[46%] w-auto drop-shadow-[0_4px_6px_rgb(120_53_15/0.2)] select-none" />
     </div>
   );
 }

@@ -560,10 +560,6 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
   return db<PersistedRunEvent[]>`SELECT seq, type, data, created_at FROM agent_run_events WHERE run_id = ${runId} AND seq > ${afterSeq} ORDER BY seq`;
 }
 
-export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {
-  return (await recoverRestartedRuns(db, keep)).failed;
-}
-
 export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ failed: number; pauseIds: Id[] }> {
   return db.begin(async (tx) => {
     const pauses = await tx<{ id: Id; runId: Id }[]>`

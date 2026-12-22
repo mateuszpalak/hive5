@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, Plus } from 'lucide-react';
-import { Button, CountBadge, cn } from '@/ui';
+import { Button, cn } from '@/ui';
 import { shellMessages } from './messages';
 
 export function SidebarHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -28,41 +28,6 @@ export function SidebarItem({ active, icon, label, trailing, onClick, muted }: {
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {trailing}
     </button>
-  );
-}
-
-export function SidebarLink({
-  to,
-  search,
-  active,
-  icon,
-  label,
-  count,
-  onClick,
-}: {
-  to: string;
-  search?: Record<string, unknown>;
-  active: boolean;
-  icon?: ReactNode;
-  label: ReactNode;
-  count?: number;
-  onClick?: () => void;
-}) {
-  return (
-    <Link
-      to={to as never}
-      {...(search ? { search: search as never } : {})}
-      {...(onClick ? { onClick } : {})}
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex w-full items-center gap-2 min-h-control-md rounded-lg px-2 py-0.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        active ? 'bg-selected text-sidebar-ink' : 'hover:bg-hover',
-      )}
-    >
-      {icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count ? <CountBadge count={count} tone="quiet" /> : null}
-    </Link>
   );
 }
 

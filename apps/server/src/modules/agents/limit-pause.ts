@@ -136,10 +136,6 @@ export async function duePauses(db: Queryable, now = new Date()): Promise<{ id: 
     SELECT id, run_id FROM agent_run_pauses WHERE status = 'scheduled' AND resume_at <= ${now.toISOString()} ORDER BY resume_at LIMIT 20`;
 }
 
-export async function reschedule(db: Queryable, id: Id, at: Date): Promise<void> {
-  await db`UPDATE agent_run_pauses SET resume_at = ${at.toISOString()} WHERE id = ${id} AND status = 'scheduled'`;
-}
-
 export function pauseLink(p: Pick<LimitPause, 'chat' | 'runId'>): string {
   if (!p.chat) return `/agents/runs/${p.runId}`;
   return p.chat.conversationId ? `/chat/${p.chat.channelId}?c=${p.chat.conversationId}` : `/chat/${p.chat.channelId}`;

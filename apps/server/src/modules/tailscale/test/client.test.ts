@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAILSCALE_DEVICES_MAX, errorMessage } from '@hive/contracts';
-import { scopesAllowAuthKeys, scopesAllowDevices, TailscaleApiError, TailscaleClient, toTailscaleDevice } from '../client.ts';
+import { scopesAllowAuthKeys, TailscaleApiError, TailscaleClient, toTailscaleDevice } from '../client.ts';
 
 const oauth = { kind: 'oauth' as const, clientId: 'kClient1CNTRL', clientSecret: 'tskey-client-kClient1CNTRL-secretsecret' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
@@ -103,9 +103,6 @@ describe('TailscaleClient', () => {
 
 describe('Tailscale helpers', () => {
   it('reads scopes', () => {
-    expect(scopesAllowDevices(['devices:core:read'])).toBe(true);
-    expect(scopesAllowDevices(['devices'])).toBe(true);
-    expect(scopesAllowDevices(['auth_keys'])).toBe(false);
     expect(scopesAllowAuthKeys(['auth_keys'])).toBe(true);
     expect(scopesAllowAuthKeys(['auth_keys:read'])).toBe(false);
     expect(scopesAllowAuthKeys(['all'])).toBe(true);

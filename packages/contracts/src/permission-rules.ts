@@ -646,12 +646,3 @@ export function permissionRuleLabel(rule: PermissionRuleSpec): string {
     }
   }
 }
-
-export const PERMISSION_RULE_KIND_LABEL = {
-  bash_exact: 'Command (exact)',
-  bash_prefix: 'Command with arguments',
-  edit_path: 'Editing files',
-  write_path: 'Writing and editing files',
-  mcp_tool: 'Tool',
-  web_domain: 'Pages from a domain',
-} as const satisfies Record<PermissionRuleKind, string>;

@@ -32,10 +32,6 @@ export function arrangeGroups<T>(items: readonly T[], groups: readonly SidebarGr
   return { groups: out, rest: items.filter((it) => !placed.has(idOf(it))) };
 }
 
-export function groupOf(groups: readonly SidebarGroup[], itemId: string): string | null {
-  return groups.find((g) => g.items.includes(itemId))?.id ?? null;
-}
-
 export function newGroupId(): string {
   return `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
