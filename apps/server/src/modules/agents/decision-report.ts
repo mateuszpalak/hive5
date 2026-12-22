@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   INBOX_KIND_TAGS,
   chosenOption,
@@ -13,7 +12,7 @@ import {
   type OrgRole,
   type ServerMessage,
 } from '@hive/contracts';
-import { forbidden, HttpError, notFound, renderServerMessage, sm, type ModuleContext } from '../../sdk.ts';
+import { forbidden, HttpError, notFound, notifyUsers, renderServerMessage, sm, type ModuleContext } from '../../sdk.ts';
 import { createRunAccess, runChannelId, type RunAccess } from './access.ts';
 import { decisionAudience, getDecision, getRunLongFlow, listDecisions, listRecentDecisions } from './decide-and-report.ts';
 import * as repo from './repo.ts';
@@ -184,22 +183,12 @@ export function createDecisionReport(ctx: ModuleContext) {
       WHERE d.org_id = ${input.orgId} AND d.flow_id = ${input.flowId} AND d.status = 'decided'
       GROUP BY d.principal_id`;
     for (const r of rows) {
-      const locale = await ctx.identity.localeOf(r.principalId);
-      const title = input.reason === 'ended' ? sm('notify.agentDecisionsEnded', { agent: r.agentName, count: r.n }) : sm('notify.agentDecisionsParked', { agent: r.agentName, count: r.n });
-      await ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: randomUUID(),
-            kind: 'agent',
-            title: renderServerMessage(locale, title),
-            body: renderServerMessage(locale, sm('notify.agentDecisionsBody')),
-            link: `${flowLink({ flowId: input.flowId, runId: r.runId, workflowRunId: r.workflowRunId })}${AGENT_DECISIONS_LINK_HASH}`,
-            createdAt: new Date().toISOString(),
-          },
-        },
-        { audience: { users: [r.principalId] } },
-      );
+      await notifyUsers(ctx, [r.principalId], {
+        kind: 'agent',
+        title: input.reason === 'ended' ? sm('notify.agentDecisionsEnded', { agent: r.agentName, count: r.n }) : sm('notify.agentDecisionsParked', { agent: r.agentName, count: r.n }),
+        body: sm('notify.agentDecisionsBody'),
+        link: `${flowLink({ flowId: input.flowId, runId: r.runId, workflowRunId: r.workflowRunId })}${AGENT_DECISIONS_LINK_HASH}`,
+      });
     }
     return rows.length;
   }

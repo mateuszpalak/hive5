@@ -22,9 +22,8 @@ import {
   DEFAULT_PROVIDER,
   providerLabel,
 } from '@hive/contracts';
-import { randomUUID } from 'node:crypto';
 import type { ModuleContext, ServerLocale, ServerMessage } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound, renderLocalizable, renderServerMessage, sm } from '../../sdk.ts';
+import { conflict, forbidden, HttpError, notFound, notifyUsers, renderServerMessage, sm } from '../../sdk.ts';
 import { getRunLongFlow } from './decide-and-report.ts';
 import { openPauseOf, pauseLink } from './limit-pause.ts';
 import { createWindowReader } from './window-share.ts';
@@ -155,15 +154,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
     return flow;
   }
 
-  async function notify(userId: Id, n: { title: ServerMessage; body: ServerMessage; link: string }): Promise<void> {
-    const locale = await ctx.identity.localeOf(userId);
-    await ctx.bus.emit(
-      'notification',
-      { notification: { id: randomUUID(), kind: 'approval', title: renderLocalizable(locale, n.title), body: renderLocalizable(locale, n.body), link: n.link, createdAt: new Date().toISOString() } },
-      { audience: { users: [userId] } },
-    );
-  }
-
   return {
     async checkRun(runId: Id, input: { payerId: Id; provider: string }): Promise<{ kind: 'ok' } | { kind: 'stop'; flowId: Id; stop: FlowBudgetStop } | { kind: 'ended'; flowId: Id } | null> {
       const lf = await getRunLongFlow(db, runId);
@@ -191,7 +181,8 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       const parked = await park(r.flowId, stopOf(budget, hits), { workflowRunId: input.workflowRunId ?? null });
       if (parked) {
         const first = hits[0]!;
-        await notify(r.payerId, {
+        await notifyUsers(ctx, [r.payerId], {
+          kind: 'approval',
           title: sm('notify.flowBudgetWorkflow'),
           body: flowHitMessage(first),
           link: parked.workflowRunId ? `/workflows/runs/${parked.workflowRunId}?flowBudget=${r.flowId}` : '/',

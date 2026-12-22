@@ -11,7 +11,7 @@ import {
   type ServerLocale,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, notFound, renderServerMessage, sm } from '../../sdk.ts';
+import { badRequest, notFound, notifyUsers, renderServerMessage, sm } from '../../sdk.ts';
 import { previewText } from './mentions.ts';
 import { isValidTimeZone } from './presets.ts';
 import type { Chat } from './service.ts';
@@ -299,27 +299,18 @@ export class ChatReminders implements ChatRemindersService {
   }
 
   async #notifyFired(reminder: ChatReminder): Promise<void> {
-    const audience = { users: [reminder.userId], org: reminder.orgId };
-    await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
+    await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience: { users: [reminder.userId], org: reminder.orgId } });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;
-    const locale = await this.#ctx.identity.localeOf(reminder.userId);
-    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : renderServerMessage(locale, sm('notify.reminderMessageGone'));
-    await this.#ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'reminder',
-          title: renderServerMessage(locale, p ? sm('notify.reminderFrom', { name: p.authorName }) : sm('notify.reminder')),
-          body,
-          link: p?.link ?? REMINDERS_PAGE,
-          createdAt: reminder.firedAt ?? this.now().toISOString(),
-          ...this.#chat.activity.hints(reminder.userId),
-        },
-      },
-      { audience },
-    );
+    await notifyUsers(this.#ctx, [reminder.userId], {
+      onlyMembersOf: reminder.orgId,
+      kind: 'reminder',
+      title: p ? sm('notify.reminderFrom', { name: p.authorName }) : sm('notify.reminder'),
+      body: reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : sm('notify.reminderMessageGone'),
+      link: p?.link ?? REMINDERS_PAGE,
+      createdAt: reminder.firedAt ?? this.now().toISOString(),
+      hintsFor: (userId) => this.#chat.activity.hints(userId),
+    });
   }
 
   dashboard(): DashboardContributor {

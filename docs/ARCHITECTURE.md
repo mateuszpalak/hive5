@@ -796,9 +796,11 @@ ctx.bus.onAny((type, payload) => …);                                 // automa
   - chat: `ctx.bus.registerAudienceResolver('channel', (channelId) => userIdsOfMembers)`
   - topics: `ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => canSee)`;
     core already authorizes `user:<ownId>` and `org:<orgId>`.
-- Notifications: emit `notification` with `{ users: [...] }` audience; the shell shows a toast
-  and, when the window is in background, a native notification:
-  `ctx.bus.emit('notification', { notification: { id, kind: 'mention', title, body, link: '/chat/…', createdAt } }, { audience: { users: [uid] } })`.
+- Notifications: `notifyUsers(ctx, userIds, { kind, title, body, link })` from `sdk.ts` renders the
+  text (`sm(...)`, a plain string or `(locale) => string`) in each person's language and emits one
+  `notification` event per person, so nobody sees another person's text; `id`, `createdAt`,
+  `hintsFor` and `onlyMembersOf` (an org id: only its current members get it) are optional. A failed emit rejects. The shell shows a toast and, when the window is
+  in background, a native notification.
 
 WebSocket (`/ws`, protocol in `events.ts`): auth by cookie, `Authorization: Bearer` or `?token=`.
 Client frames: `subscribe`/`unsubscribe` topics, `typing {channelId, threadId}` (forwarded to

@@ -1,7 +1,7 @@
 import { describeRunnerHold, isUnattendedProvenance, runnerHoldSchema, toJsonObject, unattendedRunnerOf, type Id, type JsonObject, type RunnerHold } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../../sdk.ts';
-import { agentServerMode, renderServerMessage, sm } from '../../../sdk.ts';
+import { agentServerMode, notifyUsers, sm } from '../../../sdk.ts';
 import * as store from '../store.ts';
 import type { RunRow, StepOutcome, StepRow } from '../types.ts';
 import type { ExecContext } from './context.ts';
@@ -67,21 +67,12 @@ export async function parkForRunner(ec: Pick<ExecContext, 'ctx' | 'run' | 'node'
 export async function notifyRunnerBlocked(ctx: ModuleContext, input: { runId: Id; payerId: Id; title: string; hold: RunnerHold }): Promise<void> {
   if (input.hold.state !== 'blocked') return;
   try {
-    const locale = await ctx.identity.localeOf(input.payerId);
-    await ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'approval',
-          title: renderServerMessage(locale, sm('notify.workflowNoRunner', { title: input.title.slice(0, 200) })),
-          body: renderServerMessage(locale, sm(`runnerHold.${input.hold.reason}`)),
-          link: `/workflows/runs/${input.runId}`,
-          createdAt: new Date().toISOString(),
-        },
-      },
-      { audience: { users: [input.payerId] } },
-    );
+    await notifyUsers(ctx, [input.payerId], {
+      kind: 'approval',
+      title: sm('notify.workflowNoRunner', { title: input.title.slice(0, 200) }),
+      body: sm(`runnerHold.${input.hold.reason}`),
+      link: `/workflows/runs/${input.runId}`,
+    });
   } catch (err) {
     ctx.log.warn({ err, runId: input.runId }, 'runner hold notification failed');
   }

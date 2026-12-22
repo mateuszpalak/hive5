@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import type { Handoff, Id, JsonObject, ProviderLimits } from '@hive/contracts';
 import type { ModuleContext, Localizable, ServerMessage } from '../../../sdk.ts';
-import { HttpError, sm, renderLocalizable, renderServerMessage } from '../../../sdk.ts';
+import { HttpError, notifyUsers, sm, renderServerMessage } from '../../../sdk.ts';
 import * as repo from '../repo.ts';
 import { PROVIDER } from './policy.ts';
 
@@ -34,14 +33,7 @@ export function createTeamDeps(ctx: ModuleContext) {
   }
 
   async function notify(userId: Id, n: { title: Localizable; body: Localizable; link: string; kind?: 'agent' | 'approval' | 'system' }): Promise<void> {
-    const locale = await ctx.identity.localeOf(userId);
-    const title = renderLocalizable(locale, n.title);
-    const body = renderLocalizable(locale, n.body);
-    await ctx.bus.emit(
-      'notification',
-      { notification: { id: randomUUID(), kind: n.kind ?? 'agent', title, body, link: n.link, createdAt: new Date().toISOString() } },
-      { audience: { users: [userId] } },
-    );
+    await notifyUsers(ctx, [userId], { ...n, kind: n.kind ?? 'agent' });
   }
 
   async function dm(orgId: Id, from: Id, to: Id, message: ServerMessage, forSender?: ServerMessage): Promise<void> {
