@@ -44,13 +44,16 @@ async function listMessages(
   return { messages: rows.slice(0, limit).map(toMessage).reverse(), hasMore: rows.length > limit };
 }
 
+async function threadRootOf(d: MessageDeps, messageId: Id): Promise<ChatMessage | null> {
+  const message = await d.self.getMessage(messageId);
+  return message?.threadId ? d.self.getMessage(message.threadId) : message;
+}
+
 async function getThread(d: MessageDeps, rootId: Id): Promise<{ root: ChatMessage; replies: ChatMessage[] } | null> {
-  const root = await d.self.getMessage(rootId);
+  const root = await threadRootOf(d, rootId);
   if (!root) return null;
-  const realRoot = root.threadId ? await d.self.getMessage(root.threadId) : root;
-  if (!realRoot) return null;
-  const rows = await d.ctx.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`, [realRoot.id]);
-  return { root: realRoot, replies: rows.map(toMessage) };
+  const rows = await d.ctx.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`, [root.id]);
+  return { root, replies: rows.map(toMessage) };
 }
 
 async function resolveHandles(d: MessageDeps, orgId: Id, body: string): Promise<string> {
@@ -355,8 +358,14 @@ async function getThreadTranscript(d: MessageDeps, input: { messageId: Id; inclu
 
 async function recentContext(d: MessageDeps, channelId: Id, threadId: Id | null, limit = 30, conversationId: Id | null = null): Promise<Message[]> {
   if (threadId) {
-    const t = await getThread(d, threadId);
-    return t ? [t.root, ...t.replies].slice(-limit) : [];
+    const root = await threadRootOf(d, threadId);
+    if (!root) return [];
+    const newest = await d.ctx.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT $2`, [
+      root.id,
+      limit,
+    ]);
+    const replies = newest.map(toMessage).reverse();
+    return replies.length < limit ? [root, ...replies] : replies;
   }
   return (await listMessages(d, channelId, { limit, conversationId })).messages.filter((m) => !m.deletedAt);
 }

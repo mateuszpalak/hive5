@@ -23,7 +23,8 @@ export async function register(ctx: RunnersContext): Promise<void> {
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register({
       id: 'runners',
-      async collect(q) {
+      decisions: null,
+      async overview(q) {
         const devices = await service.visibleDevices(q.userId, q.orgId);
         return { counters: { devices: { online: devices.filter((d) => d.online).length, total: devices.length } } };
       },

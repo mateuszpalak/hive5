@@ -1,4 +1,4 @@
-import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason, errorMessage } from '@hive/contracts';
+import { payerBlockReason, providerLabel, type AgentRunEvent, type AgentRunHandle, type Id, type LimitPauseReason, type Message, type PayerBlockReason, errorMessage } from '@hive/contracts';
 import type { ChatContext } from './settings.ts';
 import { systemI18n, type Chat, type ChatMessage } from './service.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
@@ -56,6 +56,7 @@ export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>):
   return typeof chainId === 'string' && chainId ? chainId : null;
 }
 const STREAM_THROTTLE_MS = 120;
+export const STREAMING_REPLY_SQL = `SELECT id FROM chat_messages WHERE metadata ->> 'runId' = $1 AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
 
 export class ReplyAccumulator {
   #parts: string[] = [];
@@ -124,11 +125,11 @@ export function buildAgentPrompt(input: {
   ].join('\n');
 }
 
-export function payerBlockedText(reason: PayerBlockReason, callerName: string): string {
+export function payerBlockedText(reason: PayerBlockReason, callerName: string, provider: string | undefined): string {
   if (reason === 'no_runner') return `I did not reply: no device of ${callerName} could run me, and I run only on the devices of the person who called me.`;
   return reason === 'no_account'
-    ? `I did not reply: ${callerName} has no connected Claude account, and I reply on the limit of the person who called me.`
-    : `I did not reply: the Claude limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;
+    ? `I did not reply: ${callerName} has no connected ${providerLabel(provider)} account, and I reply on the limit of the person who called me.`
+    : `I did not reply: the ${providerLabel(provider)} limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;
 }
 
 export function chatRunTitle(channel: { kind: string; name: string }, body: string): string {
@@ -540,7 +541,7 @@ export class AgentRunner {
       return null;
     }
     if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Reply stopped._`;
-    else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author))}`;
+    else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author), active.handle?.provider)}`;
     else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ The agent could not reply: ${error ?? 'unknown error'}`;
     else if (!body) body = '_(no reply)_';
 
@@ -581,8 +582,7 @@ export class AgentRunner {
   }
 
   async #annotateWaiting(runId: Id, flag: { limitPaused: boolean; pauseReason: LimitPauseReason } | { planWaiting: boolean }): Promise<void> {
-    const [row] = await this.#chat.db<{ id: Id }[]>`
-      SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
+    const [row] = await this.#chat.db.unsafe<{ id: Id }[]>(STREAMING_REPLY_SQL, [runId]);
     if (!row) return;
     const text = this.#active.get(row.id)?.acc?.text;
     if (text) await this.#chat.db`UPDATE chat_messages SET body = ${text} WHERE id = ${row.id} AND metadata @> '{"streaming": true}'::jsonb`;
@@ -590,8 +590,7 @@ export class AgentRunner {
   }
 
   async finishOrphanReply(runId: Id, done: { status: string; result: string | null; error: string | null }): Promise<void> {
-    const [row] = await this.#chat.db<{ id: Id }[]>`
-      SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
+    const [row] = await this.#chat.db.unsafe<{ id: Id }[]>(STREAMING_REPLY_SQL, [runId]);
     if (!row || this.#active.has(row.id) || this.#finishing.has(row.id)) return;
     const message = await this.#chat.getMessage(row.id);
     if (!message) return;

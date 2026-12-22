@@ -177,8 +177,11 @@ A daemon restart ends a turn `interrupted`; with the recovery prompt the daemon 
 
 **Device runs** (`runtime = device`): the job carries `project`, `workspace`, `mcp` (public
 `/mcp/run` URL + run token), `idempotencyKey`, and (runner feature `allowed_tools`, PLQ-667) the
-read-only Hive tools as `allowedTools`, so a read-only agent on a device can use them as on the
-server; a device without the feature gets the job without it. Ask-first approvals on the device are relayed through
+read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them as on the
+server; a device without the feature gets the job without it. The prompt and `allowedTools` come from
+the same `RunTools.build` as `/mcp/run` (Hive, remote A2A, canvas and app tools). The set is not cached
+for the endpoint: a job can wait up to 24 hours for its device while apps and modules change, so
+`/mcp/run` builds its own at the first call, after it checked the run status. Ask-first approvals on the device are relayed through
 the runners hub (`ApprovalRelaySink.approval`) to the run's requester. On boot `keepDeviceRuns()`
 keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them and
 `adoptDeviceRun()` re-binds them (pending approvals are asked again), the rest fail.
@@ -421,7 +424,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `agent_run_pauses` row, `agent.limit_pause.changed`, a decision notification (sound) to the acting user and the
   payer, an `limit_pause` decision on Dashboard. `POST /api/agents/limit-pauses/:id/decide {action}` (acting user,
   payer, admin): `continue` ("Continue now": resumes the same run and provider session with
-  `LIMIT_RESUME_PROMPT`, no second pause in this run), `after_reset` (`resume_at` = reset + 1 min; a 30 s sweeper
+  `limitResumePrompt(provider)`, no second pause in this run), `after_reset` (`resume_at` = reset + 1 min; a 30 s sweeper
   continues it, `HIVE_LIMIT_PAUSE_SWEEP_MS`), `handed_off` (after "Hand off…" of the run; ends it), `cancel`.
   Paused runs survive restarts (kept out of `recoverInterruptedRuns`, core re-attach and device orphan handling);
   `cancel` of a paused run settles its pause. `HIVE_LIMIT_PAUSE=0` disables pausing.

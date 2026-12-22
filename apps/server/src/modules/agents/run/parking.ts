@@ -1,8 +1,10 @@
 import {
+  DEFAULT_PROVIDER,
   exhaustedLimitWindow,
   isRunTerminal,
   LIMIT_PAUSE_PERCENT,
   limitPauseWindow,
+  providerLabel,
   RESTART_PAUSE_WINDOW,
   type AgentRunContext,
   type Id,
@@ -30,11 +32,12 @@ import type { AgentDetails } from '../types.ts';
 const LIMIT_CHECK_MS = 20_000;
 const RESUME_RETRY_MS = 10 * 60_000;
 
-export const LIMIT_RESUME_PROMPT =
-  'Your work was paused because the Claude limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).';
+export function limitResumePrompt(provider: string): string {
+  return `Your work was paused because the ${providerLabel(provider)} limit of the person whose account you run on reached 95%. Now you can continue: finish the task from where it stopped (check the state of the working directory and what was already done).`;
+}
 
-function limitRestartPrompt(prompt: string): string {
-  return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the Claude limit. Check what was already done in the working directory and finish the task.)`;
+function limitRestartPrompt(prompt: string, provider: string): string {
+  return `${prompt}\n\n(Note: the previous attempt at this work was paused at 95% of the ${providerLabel(provider)} limit. Check what was already done in the working directory and finish the task.)`;
 }
 
 export const FLOW_BUDGET_RESUME_PROMPT =
@@ -45,10 +48,6 @@ export const RESTART_RESUME_PROMPT =
 
 function restartRestartPrompt(prompt: string): string {
   return `${prompt}\n\n(Note: the previous attempt at this work was interrupted by a Hive5 restart. Check what was already done in the working directory and finish the task.)`;
-}
-
-export function providerLabel(provider: string | null | undefined): string {
-  return provider === 'codex' ? 'Codex' : !provider || provider === 'claude' ? 'Claude' : provider;
 }
 
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
@@ -71,7 +70,7 @@ export interface RunParkingDeps extends Pick<RunManagerDeps, 'ctx' | 'providers'
 
 async function payerExhausted(d: RunParkingDeps, live: LiveRun, agent: AgentDetails): Promise<string | null> {
   const { ctx, providers } = d;
-  const provider = agent.provider || 'claude';
+  const provider = agent.provider || DEFAULT_PROVIDER;
   const limits = (await providers.latestLimits([live.executorUserId], provider, { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
   const window = exhaustedLimitWindow(limits);
   if (!window) return null;
@@ -94,13 +93,15 @@ async function atStepBoundary(d: RunParkingDeps, live: LiveRun, agent: Pick<Agen
   let hit = live.limitHit;
   if (!hit && Date.now() - live.limitCheckedAt >= LIMIT_CHECK_MS) {
     live.limitCheckedAt = Date.now();
-    const limits = (await d.providers.latestLimits([live.executorUserId], agent.provider || 'claude', { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
+    const limits = (await d.providers.latestLimits([live.executorUserId], agent.provider || DEFAULT_PROVIDER, { runId: live.runId }).catch(() => null))?.get(live.executorUserId) ?? null;
     hit = limitPauseWindow(limits);
   }
   if (!hit || idle()) return;
   live.limitPausing = hit;
   live.limitHit = null;
-  d.ios.get(live.runId)?.emit({ type: 'thinking', text: `The Claude limit (${hit.label}) reached ${Math.round(hit.usedPercent)}%; pausing the work after the finished step.` });
+  d.ios
+    .get(live.runId)
+    ?.emit({ type: 'thinking', text: `The ${providerLabel(agent.provider)} limit (${hit.label}) reached ${Math.round(hit.usedPercent)}%; pausing the work after the finished step.` });
   await live.session?.interrupt().catch(() => {});
   await live.execution?.interrupt(`Paused at ${LIMIT_PAUSE_PERCENT}% of the limit`).catch(() => {});
 }
@@ -112,7 +113,7 @@ async function flowAtStepBoundary(d: RunParkingDeps, live: LiveRun, agent: Pick<
   live.flowChecking = true;
   let verdict: Awaited<ReturnType<FlowBudgets['checkRun']>>;
   try {
-    verdict = await flows.checkRun(live.runId, { payerId: live.executorUserId, provider: agent.provider || 'claude' });
+    verdict = await flows.checkRun(live.runId, { payerId: live.executorUserId, provider: agent.provider || DEFAULT_PROVIDER });
   } catch (err) {
     d.ctx.log.warn({ err, runId: live.runId }, 'checking the flow budget failed');
     return;
@@ -173,15 +174,16 @@ async function park(d: RunParkingDeps, live: LiveRun, agent: AgentDetails, io: R
   await io.flush();
   await emitPause(d, pause);
   const own = live.executorUserId === live.actingUserId;
+  const provider = providerLabel(agent.provider);
   for (const userId of new Set([live.actingUserId, live.executorUserId])) {
     await d.notify(userId, {
       kind: 'approval',
       title: sm('notify.pausedAtLimit', { agent: agent.name, percent: pause.usedPercent }),
       body: own
-        ? sm('notify.pausedAtLimitOwn', { window: hit.label, title: pause.title })
+        ? sm('notify.pausedAtLimitOwn', { provider, window: hit.label, title: pause.title })
         : pause.payerName
-          ? sm('notify.pausedAtLimitOf', { payer: pause.payerName, window: hit.label, title: pause.title })
-          : sm('notify.pausedAtLimitExecutor', { window: hit.label, title: pause.title }),
+          ? sm('notify.pausedAtLimitOf', { payer: pause.payerName, provider, window: hit.label, title: pause.title })
+          : sm('notify.pausedAtLimitExecutor', { provider, window: hit.label, title: pause.title }),
       link: pauseNoticeLink(pause),
     });
   }
@@ -267,7 +269,13 @@ async function continuePaused(d: RunParkingDeps, runId: Id, mode: 'now' | 'reset
     await resumeParked(d, h, prompt, 'Continuing the work with a larger flow budget.');
     return;
   }
-  const prompt = row?.providerSessionId ? (restart ? RESTART_RESUME_PROMPT : LIMIT_RESUME_PROMPT) : restart ? restartRestartPrompt(run.prompt) : limitRestartPrompt(run.prompt);
+  const prompt = row?.providerSessionId
+    ? restart
+      ? RESTART_RESUME_PROMPT
+      : limitResumePrompt(agent.provider)
+    : restart
+      ? restartRestartPrompt(run.prompt)
+      : limitRestartPrompt(run.prompt, agent.provider);
   await resumeParked(d, h, prompt, restart ? 'Continuing the work interrupted by a restart.' : mode === 'now' ? 'Continuing the work on the remaining limit.' : 'The limit reset; resuming the work.');
 }
 

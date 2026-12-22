@@ -1,7 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Bot, Laptop, Plug, Sparkles, Trash2 } from 'lucide-react';
-import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, type AgentGuardSettings, isGuideAgent, errorMessage, optionalErrorMessage } from '@hive/contracts';
+import {
+  DEFAULT_AGENT_GUARDS,
+  DEFAULT_AGENT_NETWORK,
+  DEFAULT_AGENT_INVOCATION_POLICY,
+  DEFAULT_PROVIDER,
+  type AgentGuardSettings,
+  isGuideAgent,
+  errorMessage,
+  optionalErrorMessage,
+} from '@hive/contracts';
 import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
 import { ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
@@ -30,7 +39,7 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     traits: agent?.traits ?? [],
     instructions: agent?.instructions ?? '',
     model: agent?.model ?? 'sonnet',
-    provider: agent?.provider ?? 'claude',
+    provider: agent?.provider ?? DEFAULT_PROVIDER,
     skills: agent?.skills ?? [],
     apps: agent?.apps ?? [],
     permissions: agent?.permissions ?? 'ask_first',

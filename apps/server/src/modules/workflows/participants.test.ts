@@ -134,7 +134,7 @@ describe('workflow run participants (PLQ-608, D66)', () => {
 
     const dash = workflowsDashboard(workflowsInternals.get(t.services)!.ctx);
     const artifactsOf = async (u: U, role: string) =>
-      (await dash.collect({ orgId, userId: u.id, role, projectId: null } as never)).activity?.filter((a) => a.kind === 'artifact' && a.link === `/workflows/runs/${run.id}`) ?? [];
+      (await dash.overview!({ orgId, userId: u.id, role, projectId: null } as never)).activity?.filter((a) => a.kind === 'artifact' && a.link === `/workflows/runs/${run.id}`) ?? [];
     expect(await artifactsOf(starter, 'member')).toHaveLength(1);
     expect(await artifactsOf(outsider, 'member')).toHaveLength(0);
     expect(await artifactsOf(admin, 'owner')).toHaveLength(0);

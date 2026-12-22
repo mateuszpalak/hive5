@@ -92,6 +92,8 @@ export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openSh
 export { fuzzyScore, foldText } from './lib/fuzzy';
 export { matchesMedia, prefersReducedMotion, useMediaQuery, usePrefersReducedMotion } from './lib/use-media-query';
 export { api, ApiError, apiUrl, ContractError } from './lib/api';
+export { downloadAttachment, openAttachment, type AttachmentActionOptions } from './lib/attachment-actions';
+export { fetchAttachment, useAttachmentSrc } from './lib/attachment-src';
 export { errorCodeMessage, type ErrorCode } from './lib/api-errors';
 export { ws } from './lib/ws';
 export { CAPABILITY_LABEL, serverSupports, useServerCapability, useServerContract } from './lib/server-contract';

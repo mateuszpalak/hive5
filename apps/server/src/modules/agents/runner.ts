@@ -60,7 +60,7 @@ import { LiveRun, withRunModel } from './run/live.ts';
 export { LiveRun } from './run/live.ts';
 export { coreSupportsProvider } from './run/backends/backend.ts';
 export { transcriptInPrompt } from './run/prompt-input.ts';
-export { FLOW_BUDGET_RESUME_PROMPT, LIMIT_RESUME_PROMPT, providerLabel, RESTART_RESUME_PROMPT } from './run/parking.ts';
+export { FLOW_BUDGET_RESUME_PROMPT, limitResumePrompt, RESTART_RESUME_PROMPT } from './run/parking.ts';
 
 export interface RunIO {
   emit(event: AgentRunEvent): void;

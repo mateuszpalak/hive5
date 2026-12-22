@@ -1,6 +1,7 @@
 import type { Id, IsoDate } from './primitives.ts';
 import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
 import { analyzeShellCommand, patternWords, shellProgramName, type ShellAnalysis, type ShellCommand } from './shell-analysis.ts';
+import { GIT_VALUE_OPTS, quoteWords } from './shell-words.ts';
 
 export type BuiltinStopRuleId =
   | 'git_force_push'
@@ -91,8 +92,6 @@ function positional(args: readonly string[]): string[] {
   }
   return out;
 }
-
-const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path']);
 
 function git(cmd: ShellCommand): { sub: string; args: readonly string[] } | null {
   if (prog(cmd) !== 'git') return null;
@@ -866,19 +865,11 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
 
-function quote(a: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`;
-}
-
 export function shellCommandOf(call: PermissionToolCall): string | null {
   if (!call.tool || !SHELL_TOOLS.test(call.tool)) return null;
   const input = call.input && typeof call.input === 'object' && !Array.isArray(call.input) ? (call.input as Record<string, unknown>) : {};
   const command = input['command'] ?? input['cmd'];
-  if (Array.isArray(command))
-    return command
-      .filter((a): a is string => typeof a === 'string')
-      .map(quote)
-      .join(' ');
+  if (Array.isArray(command)) return quoteWords(command.filter((a): a is string => typeof a === 'string'));
   return str(command);
 }
 

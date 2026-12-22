@@ -118,11 +118,6 @@
   "apps/server/src/modules/runners/hub.ts": {
     "lines": 870
   },
-  "apps/server/src/modules/workflows/dashboard.ts": {
-    "functions": {
-      "workflowsDashboard": 121
-    }
-  },
   "apps/server/src/modules/workflows/draft.ts": {
     "functions": {
       "sanitizeDraftGraph": 166,
@@ -243,13 +238,10 @@
     "lines": 858
   },
   "packages/contracts/src/shell-analysis.ts": {
-    "lines": 909,
-    "functions": {
-      "unwrap": 249
-    }
+    "lines": 883
   },
   "packages/contracts/src/stop-rules.ts": {
-    "lines": 840
+    "lines": 833
   },
   "scripts/check-comments.ts": {
     "functions": {

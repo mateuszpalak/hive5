@@ -1,7 +1,16 @@
 import { z } from 'zod';
 import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
-import { AUTONOMY_LEVELS, agentGuardSettingsSchema, longFlowSettingsSchema, agentNetworkSettingSchema, agentInvocationPolicySchema, reviewerSpecsSchema, type AgentDetails } from '@hive/contracts';
+import {
+  AUTONOMY_LEVELS,
+  DEFAULT_PROVIDER,
+  agentGuardSettingsSchema,
+  longFlowSettingsSchema,
+  agentNetworkSettingSchema,
+  agentInvocationPolicySchema,
+  reviewerSpecsSchema,
+  type AgentDetails,
+} from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
 
@@ -68,7 +77,7 @@ export const agentInputSchema = z.object({
   traits: agentFields.traits.default([]),
   instructions: agentFields.instructions.default(''),
   model: agentFields.model.default('sonnet'),
-  provider: agentFields.provider.default('claude'),
+  provider: agentFields.provider.default(DEFAULT_PROVIDER),
   skills: agentFields.skills.default([]),
   apps: agentFields.apps.default([]),
   permissions: agentFields.permissions.default('ask_first'),

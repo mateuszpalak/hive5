@@ -41,7 +41,9 @@ workflows, automations, team, integrations-linear, integrations-github, integrat
 person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
 `tool_approval`, `handoff`, `mention`, `dm` with the ids the web needs to act), counters (errors
 with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
-automations, devices online) and activity. The dashboard module runs them in parallel with a
+automations, devices online) and activity. Decisions come from the contributor's `decisions` reader,
+counters and activity from `overview` (`null` when a module has none), so the Inbox reads decisions
+alone. The dashboard module runs them in parallel with a
 timeout (a failing contributor is listed in `unavailable`), adds the person's Claude limits and a
 "Team limits" summary. The web page (first nav item) refreshes on WS events (debounced) and keeps
 widget order/visibility and the project filter in `UserSettings.dashboard`.

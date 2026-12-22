@@ -18,6 +18,11 @@ admins), run page: "Work log" (readable activity rows, live `agent.activity.row`
 searches, failures highlighted) with the "Raw log" tab (previous transcript), per-turn usage,
 provenance ("Started by") and the owner-only capabilities the run did not get.
 
+Run page live events (PLQ-824, `run/live-events.ts`): `agent.run.event` messages are buffered and
+applied at most every 80 ms (a timer, so hidden tabs keep up), consecutive `text_delta` events become
+one, and `status`, `approval_request` and `done` apply at once. Events received before a refetch
+starts are dropped when it lands, later ones stay; every run has its own buffer.
+
 "Add an instruction" (PLQ-613, D67, `continue-run.tsx`, gated on capability `run-continue`): after a
 run ends, the run page shows it where the correction field (`SteerBox`) was, with a neutral chip
 "Done, can continue", what the server says it will be (`GET /api/agents/runs/:id/continue`: same

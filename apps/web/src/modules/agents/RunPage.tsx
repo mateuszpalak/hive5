@@ -28,7 +28,7 @@ export function RunPage() {
   const { user, hasRole } = useSession();
   const query = useRun(runId);
   const seen = useMarkSeen();
-  const { participant, activity, rows, events, transcript } = useLiveRun(runId, query);
+  const { participant, activity, rows, transcript } = useLiveRun(runId, query);
   const review = useRunPageReview(runId, participant);
   const [view, changeView] = useRunView(runId);
   const wide = useMediaQuery(CHANGES_PANE_QUERY);
@@ -36,7 +36,7 @@ export function RunPage() {
   const pending = useMemo(() => new Map((data?.approvals ?? []).map((a) => [a.id, a])), [data?.approvals]);
   const status = transcript.status && isRunTerminal(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
   const active = isRunActive(status);
-  const { scroller, onScroll } = useStickToBottom(transcript.items.length, events.length);
+  const { scroller, onScroll } = useStickToBottom(transcript);
 
   const agentId = data?.agent?.id;
   useEffect(() => {

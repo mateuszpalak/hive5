@@ -6,7 +6,8 @@ const AWAITING = ['opened', 'reopened', 'ready_for_review', 'synchronize', 'revi
 export function automationsDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'automations',
-    async collect(q) {
+    decisions: null,
+    async overview(q) {
       const failing = await db<{ id: Id; name: string; error: string | null; at: string | null }[]>`
         SELECT a.id, a.name, r.error, coalesce(r.finished_at, r.started_at) AS at
         FROM automations a

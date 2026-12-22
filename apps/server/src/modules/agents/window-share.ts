@@ -1,12 +1,10 @@
-import type { Id, ProviderLimits, ProvidersService } from '@hive/contracts';
+import { DEFAULT_PROVIDER, type Id, type ProviderLimits, type ProvidersService } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 export interface FiveHourReading {
   usedPercent: number;
   resetsAt: string | null;
 }
-
-export const DEFAULT_PROVIDER = 'claude';
 
 export function createWindowReader(db: Queryable, providers: Pick<ProvidersService, 'latestLimits' | 'limits'>) {
   return {
