@@ -46,7 +46,6 @@ export class FakeRunners {
       runRunnerDevices: async (userId: Id, orgId: Id) => this.devices.filter((d) => d.ownerId === userId && this.#orgOf.get(d.id) === orgId).map((d) => ({ ...d })),
       resolveDevice: async () => null,
       deviceRunner: () => null,
-      onlineDeviceOf: async () => null,
       protocolOf: () => null,
       supportsFeature: () => false,
       judge: async () => ({ ok: false, reason: 'no_device' }),

@@ -22,16 +22,16 @@ type RunOptions = { actingUserId: Id; context: AgentRunContext };
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
 type RequestApproval = (input: { kind: 'tool' | 'request'; title: string; detail: string }) => Promise<ApprovalOutcome>;
 
-export async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
+async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
   return (await ctx.services.optional('modules')?.offIds(orgId)) ?? [];
 }
 
-export async function decisionTools(ctx: ModuleContext, runId: Id): Promise<Pick<HiveToolsContext, 'decisionMode' | 'recordDecision'>> {
+async function decisionTools(ctx: ModuleContext, runId: Id): Promise<Pick<HiveToolsContext, 'decisionMode' | 'recordDecision'>> {
   const longFlow = await getRunLongFlow(ctx.db, runId);
   return { decisionMode: longFlow ? 'decide_and_report' : 'ask', recordDecision: (decision) => recordDecision(ctx, { runId, decision }) };
 }
 
-export function statusAndQuestionTools(
+function statusAndQuestionTools(
   ctx: ModuleContext,
   agent: AgentDetails,
   options: RunOptions,
@@ -79,7 +79,7 @@ export function statusAndQuestionTools(
   };
 }
 
-export function canvasTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, caps: RunCapabilities, modulesOff: readonly string[]): ToolDefinition[] {
+function canvasTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, caps: RunCapabilities, modulesOff: readonly string[]): ToolDefinition[] {
   if (modulesOff.includes('canvas')) return [];
   try {
     return (
@@ -97,7 +97,7 @@ export function canvasTools(ctx: ModuleContext, agent: AgentDetails, options: Ru
   }
 }
 
-export function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: readonly string[]): ToolDefinition[] {
+function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: readonly string[]): ToolDefinition[] {
   if (modulesOff.includes('a2a')) return [];
   try {
     return ctx.services.optional('a2a')?.agentTools(orgId) ?? [];
@@ -107,7 +107,7 @@ export function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: read
   }
 }
 
-export interface RunToolsDeps {
+interface RunToolsDeps {
   ctx: ModuleContext;
   approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id): RequestApproval;
   planTools(live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[];

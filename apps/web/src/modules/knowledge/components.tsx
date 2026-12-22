@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
@@ -25,7 +25,6 @@ export const SECTIONS: { id: KnowledgeSection; to: string; label: string; icon: 
 }));
 
 export const KNOWLEDGE_WIDTH: PageWidth = 'wide';
-export const KNOWLEDGE_CONTENT = 'mx-auto w-full max-w-6xl p-4 sm:p-6';
 
 export function KnowledgeHeader({ section, title, description, actions }: { section: KnowledgeSection; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   const items: NavTabItem<KnowledgeSection>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
@@ -219,14 +218,3 @@ export function useSearchParams(): Record<string, string | undefined> {
 }
 
 export { ListSection } from '@/ui';
-
-export function useAutosize(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(el.scrollHeight, 320)}px`;
-  }, [value]);
-  return ref;
-}

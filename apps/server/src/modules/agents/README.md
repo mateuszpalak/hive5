@@ -236,7 +236,7 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
 
 | viewer | level | what they get |
 |---|---|---|
-| acting user, handoff executor, members of the DM / group DM it ran in, `runSharedWith` | `content` | everything |
+| acting user, handoff executor, members of the DM / group DM it ran in, people it is shared with (`agent_run_shares`) | `content` | everything |
 | org admins, the agent's owner | `usage` | the run without content (`privateView: 'usage'`): status, error, usage, cost |
 | readers of the (non-DM) channel it answered in; org members for task, workflow and automation runs | `status` | `privateView: 'status'`: that it ran and its status |
 | anyone else | `none` | 404 |
@@ -258,7 +258,7 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
   chips; no `input`, no `detail`); nobody else in the org hears about it. `GET /approvals?all=1`,
   `GET /approvals/channel/:id` and the answer of `POST /approvals/:id` show the input only to who
   may read the run's content.
-- `runSharedWith` is the one hook for explicit shares. PLQ-615 (migration 285, `run-shares.ts`):
+- Explicit shares go through the `shared` check of `createRunAccess` (`access.ts`). PLQ-615 (migration 285, `run-shares.ts`):
   `agent_run_shares` holds one row per target, a person (`shared_with_user_id`) or a channel
   (`channel_id`). A person share grants that person the content; a channel share grants whoever
   reads that channel at the time of the check (leaving the channel ends it). A run from a DM /
@@ -426,7 +426,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   payer, admin): `continue` ("Continue now": resumes the same run and provider session with
   `limitResumePrompt(provider)`, no second pause in this run), `after_reset` (`resume_at` = reset + 1 min; a 30 s sweeper
   continues it, `HIVE_LIMIT_PAUSE_SWEEP_MS`), `handed_off` (after "Hand off…" of the run; ends it), `cancel`.
-  Paused runs survive restarts (kept out of `recoverInterruptedRuns`, core re-attach and device orphan handling);
+  Paused runs survive restarts (kept out of `recoverRestartedRuns`, core re-attach and device orphan handling);
   `cancel` of a paused run settles its pause. `HIVE_LIMIT_PAUSE=0` disables pausing.
   Card routes: `GET /limit-pauses/channel/:channelId`, `GET /runs/:runId/limit-pause`.
 - **Background work**: a run longer than `BACKGROUND_RUN_MS` (60 s) notifies its person when it ends, also from a
@@ -739,7 +739,7 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   `approve` → `continuePlan(phase 'approved')` resumes the provider session with the agent's own
   permissions; `revise {feedback}` → `continuePlan(phase 'planning')`; `reject {reason?}` → ends
   the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
-  (kept out of `recoverInterruptedRuns`, core re-attach and device orphan handling).
+  (kept out of `recoverRestartedRuns`, core re-attach and device orphan handling).
 - **Who:** the acting user or an admin who can read the run, app session only (`client !== 'api'`).
 - **Routes:** `GET /plans/channel/:channelId`, `GET /runs/:runId/plans`, `GET /plans/:id`,
   `POST /plans/:id/decide`, `GET|PUT /plan-first/channels/:channelId`. Run details carry `planPhase`.

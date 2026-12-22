@@ -7,12 +7,6 @@ export const MAX_CATCH_UP_RUNS = 24;
 export const CATCH_UP_GRACE_MS = 90_000;
 const SCAN_LIMIT = 10_000;
 
-export const CATCH_UP_LABELS: Record<CatchUpPolicy, string> = {
-  skip: 'Skip the missed runs',
-  once: 'Run once',
-  all: 'Run all missed ones',
-};
-
 export function catchUpPolicy(trigger: ScheduleTrigger): CatchUpPolicy {
   return trigger.catchUp === 'skip' || trigger.catchUp === 'all' ? trigger.catchUp : DEFAULT_CATCH_UP;
 }

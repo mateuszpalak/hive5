@@ -12,7 +12,3 @@ export function useCompactChrome(): boolean {
 export function openInMainWindow(path: string): Promise<void> {
   return guideChatWindow.openInApp(path);
 }
-
-export function closeCompactWindow(): Promise<void> {
-  return guideChatWindow.close();
-}

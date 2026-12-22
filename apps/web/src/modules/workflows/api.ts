@@ -17,7 +17,6 @@ import {
   workflowRunsResponseSchema,
   workflowSaveResponseSchema,
   workflowTemplatesResponseSchema,
-  workflowVersionResponseSchema,
   type GateRuleSet,
   type Id,
   type JsonObject,
@@ -65,14 +64,6 @@ export function useWorkflows() {
 
 export function useWorkflow(id: Id) {
   return useQuery({ queryKey: wfKeys.detail(id), queryFn: () => api.get(`${BASE}/${id}`, workflowDetailSchema) });
-}
-
-export function useWorkflowVersion(id: Id, version: number | null) {
-  return useQuery({
-    queryKey: wfKeys.version(id, version ?? 0),
-    queryFn: () => api.get(`${BASE}/${id}/versions/${version}`, workflowVersionResponseSchema).then((r) => r.version),
-    enabled: version !== null,
-  });
 }
 
 export function useTemplates() {

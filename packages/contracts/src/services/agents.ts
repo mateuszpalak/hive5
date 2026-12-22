@@ -1,4 +1,4 @@
-import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest, RunLongFlow } from '../agent-decisions.ts';
+import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest } from '../agent-decisions.ts';
 import type { Agent } from '../agents.ts';
 import type { AgentRun, AgentRunContext, AgentRunEvent, RunStatus } from '../runs.ts';
 import type { Id } from '../primitives.ts';
@@ -60,9 +60,7 @@ export interface AgentsService {
   quickJudge(input: QuickJudgeInput): Promise<QuickJudgeResult>;
   proposeInstructionsChange(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
   checkChain(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
-  getRunLongFlow(runId: Id): Promise<RunLongFlow | null>;
   recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
-  listDecisions(query: { runId: Id } | { orgId: Id; flowId: Id }): Promise<AgentDecision[]>;
   checkFlowBudget(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; providers?: string[]; workflowRunId?: Id | null; startingRuns?: number }): Promise<FlowBudgetCheck>;
   getFlowBudget(flowId: Id): Promise<FlowBudgetState | null>;
 }

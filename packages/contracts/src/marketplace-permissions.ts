@@ -19,10 +19,6 @@ export function isAdminOnlyItem(item: { kind: MarketplaceKindV3; slug: string })
 
 export const CREDENTIAL_SETTINGS_KINDS: readonly MarketplaceKindV3[] = ['app', 'provider'];
 
-export function canInstallMarketplaceKind(role: OrgRole, kind: MarketplaceKindV3): boolean {
-  return roleAtLeast(role, ADMIN_ONLY_INSTALL_KINDS.includes(kind) ? 'admin' : 'member');
-}
-
 export function canInstallMarketplaceItem(role: OrgRole, item: { kind: MarketplaceKindV3; slug: string }): boolean {
   return roleAtLeast(role, isAdminOnlyItem(item) ? 'admin' : 'member');
 }

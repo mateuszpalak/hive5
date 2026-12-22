@@ -2141,7 +2141,7 @@ URL (`http://hive-server:3560/mcp/run`).
 workstreams are in `packages/contracts` / `@hive/plugin-sdk` now; `scripts/build-core-sidecar.ts`
 exists). Historical note: `packages/contracts` was frozen during the parallel phase: a missing type is written down in the
 module README and added afterwards. Optional service methods added for v2 (`ChatService.
-getAttachment/readAttachment/searchMessages`, `WorkflowsService.reviewStep`) become required once
+readAttachment/searchMessages`, `WorkflowsService.reviewStep`) become required once
 implemented.
 
 ---

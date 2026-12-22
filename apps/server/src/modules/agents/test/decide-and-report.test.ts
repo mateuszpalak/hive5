@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_FLOW_BUDGET, agentDecisionSchema, type AgentDecision, type AgentDecisionInput, type AuthTokenResponse, type HiveEventMap, type Id, type RunDecisionsResponse } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { listDecisions } from '../decide-and-report.ts';
 
 let t: TestApp;
 let pluginsDir: string;
@@ -17,8 +18,6 @@ const agents = () =>
   t.services.agents as unknown as {
     runAgent(id: string, o: unknown): Promise<Handle>;
     recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
-    listDecisions(q: { runId: Id } | { orgId: Id; flowId: Id }): Promise<AgentDecision[]>;
-    getRunLongFlow(runId: Id): Promise<unknown>;
   };
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
@@ -186,14 +185,14 @@ describe('agent decisions', () => {
     await expect(agents().recordDecision({ runId, decision: decision({ checkpoint: { worktreeRef: 'refs/heads/main' } }) })).rejects.toMatchObject({ status: 400 });
 
     const d2 = await agents().recordDecision({ runId, decision: decision({ supersedes: d.id, checkpoint: { worktreeRef: `refs/hive/decisions/${d.id}` } }) });
-    const list = await agents().listDecisions({ runId });
+    const list = await listDecisions(t.db, { runId });
     expect(list.map((x) => [x.id, x.status])).toEqual([
       [d.id, 'superseded'],
       [d2.id, 'decided'],
     ]);
     expect(changed.map((e) => [e.decision.id, e.decision.status, e.previousStatus])).toEqual([[d.id, 'superseded', 'decided']]);
-    expect((await agents().listDecisions({ orgId, flowId: runId })).length).toBe(2);
-    expect((await agents().listDecisions({ orgId: crypto.randomUUID(), flowId: runId })).length).toBe(0);
+    expect((await listDecisions(t.db, { orgId, flowId: runId })).length).toBe(2);
+    expect((await listDecisions(t.db, { orgId: crypto.randomUUID(), flowId: runId })).length).toBe(0);
 
     const mine = await api<RunDecisionsResponse>('GET', `/api/agents/runs/${runId}/decisions`, bartek.token);
     expect(mine.body.decisions.map((x) => x.id)).toEqual([d.id, d2.id]);

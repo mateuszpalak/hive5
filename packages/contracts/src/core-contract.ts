@@ -53,11 +53,6 @@ export function readCoreContract(hello: AnnouncedCoreContract): CoreContract {
   return { protocol: hello.protocol, revision, capabilities };
 }
 
-export function coreHas(contract: CoreContract | null, capability: CoreCapability): boolean | null {
-  if (!contract?.capabilities) return null;
-  return contract.capabilities.has(capability);
-}
-
 export type CoreCompatibility =
   | { status: 'ok' }
   | { status: 'core-outdated'; reason: 'protocol' | 'revision'; core: number; required: number }

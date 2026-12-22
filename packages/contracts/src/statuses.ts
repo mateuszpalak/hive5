@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { Id, IsoDate } from './primitives.ts';
 
-export const MAX_STATUS_TEXT = 100;
 export const MAX_AGENT_STATUS_TEXT = 80;
 export const MAX_STATUS_EXPIRY_MS = 366 * 24 * 60 * 60 * 1000;
 export const MAX_AGENT_STATUS_EXPIRY_MINUTES = 7 * 24 * 60;

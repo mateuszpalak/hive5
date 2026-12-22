@@ -53,7 +53,3 @@ export function buildGuardSpec(input: {
     },
   };
 }
-
-export function guardsInactive(spec: RunGuardSpec): boolean {
-  return !spec.todoContinuation.enabled && !spec.replyGuard && !spec.reinject.enabled;
-}

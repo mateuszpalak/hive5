@@ -169,7 +169,7 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 | part | status | PR |
 |---|---|---|
 | decision and docs | done | PLQ-606 |
-| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | done (`access.ts` levels content / usage / status, `privateView` on runs, `private` summaries; the `runSharedWith` hook waits for sharing) | PLQ-607 |
+| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | done (`access.ts` levels content / usage / status, `privateView` on runs, `private` summaries; shares: `agent_run_shares`, PLQ-615) | PLQ-607 |
 | workflow run list per project, run page and live topic for participants | done (status-only view and "Private" chip for everyone else; admins also see the error) | PLQ-608 |
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
 | memories with project and source run, DM confirmation | done (migration 708) | PLQ-610 |
@@ -373,8 +373,7 @@ option and a reason, and each answer is recorded as an agent decision for people
   `planFirstAtStart`) are stored in `agent_run_long_flow`; no row = `ask`. `planFirstAtStart: true`
   makes the run plan first (one human stop at the start, D35).
 - **Records:** `agent_run_decisions` (agents module; flows, workflow runs, channels and
-  conversations are plain uuids). `AgentsService.recordDecision` / `listDecisions` /
-  `getRunLongFlow`; events `agent.decision.recorded` and `agent.decision.changed` go to the
+  conversations are plain uuids). `AgentsService.recordDecision`; events `agent.decision.recorded` and `agent.decision.changed` go to the
   conversation (when there is one) and the person reported to. Options, reasons and context are
   agent output: bounded, shown as data.
 - **"Change to…":** `POST /api/agents/decisions/:id/change` (app session only, first click wins,
@@ -758,7 +757,7 @@ What each service offers beyond the basics (all typed in contracts):
 | service | notable methods used across modules |
 |---|---|
 | `chat` | `postMessage`, `getThreadTranscript`, `ensureDirectChannel`, `getChannel`, `getMessage`, `addMembers`, `canRead`, `listChannels` |
-| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` / `listDecisions` / `getRunLongFlow` (D57), `checkFlowBudget` / `getFlowBudget` (D57 flow budget) |
+| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` (D57), `checkFlowBudget` / `getFlowBudget` (D57 flow budget) |
 | `providers` | account status, login start/complete, limits per user |
 | `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
 | `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |
@@ -766,7 +765,7 @@ What each service offers beyond the basics (all typed in contracts):
 | `automations` | `emitTrigger`, `createAutomation`, `runNow` |
 | `apps` | `tools` (app tools with project ↔ repo mapping), `runAction`, `checkAction`, `appSettings`, `registerAppMapping`, `withProject` |
 | `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
-| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
+| `runners` | `resolveDevice`, `deviceRunner`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
 | `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
 | `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 
@@ -987,7 +986,7 @@ export default defineWebModule({
   `hasRole`, `settings`, `updateSettings`), `api` (`get/post/put/patch/delete`, sends cookie or
   bearer + `x-hive-org`, throws `ApiError` with a readable message), `ws`, hooks `useWsEvent(type, fn)`,
   `useWsTopic(topic)`, `useWsStatus()`, `usePresence(userId)`, `useOnlineUsers()`,
-  `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`, `ComingSoon`,
+  `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`,
   sidebar building blocks `SidebarHeading`, `SidebarItem`, `SidebarAddButton`, and `PickProjectState`.
 - **Project context (D36, PLQ-460):** the top bar's project (`useSession().project`, stored as
   `UserSettings.currentProjectId`) is the only project context. Screens that show one project's data
@@ -1014,7 +1013,7 @@ export default defineWebModule({
 `status` dot), `Badge`, `CountBadge`, `StatusDot` (agent `working|blocked|done|idle`, presence
 `online|away|offline`, labels in `STATUS_LABEL`), `Tabs`, `Markdown` (GFM, external links via
 `platform.openExternal`), `EmptyState`, `toast.success|error|info|warning()` (+ `Toaster` mounted by
-the shell), `Spinner`, `FullPageSpinner`, `Card`, `CardHeader`, `PageHeader`, `Kbd`, `cn()`.
+the shell), `Spinner`, `FullPageSpinner`, `Card`, `PageHeader`, `Kbd`, `cn()`.
 
 Design tokens (Tailwind utilities from `styles.css`, auto dark mode): `bg-bg`, `bg-surface`,
 `bg-surface-2/3`, `text-fg`, `text-muted`, `text-subtle`, `border-border`, `bg-accent`,

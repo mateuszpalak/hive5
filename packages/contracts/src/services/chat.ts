@@ -38,7 +38,6 @@ export interface ChatService {
   canWrite(userId: Id, channelId: Id): Promise<boolean>;
   canManage(userId: Id, channelId: Id): Promise<boolean>;
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
-  getAttachment(attachmentId: Id): Promise<StoredAttachment | null>;
   readAttachment(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
   reminders: ChatRemindersService;
   decisions: ChatDecisionsService;

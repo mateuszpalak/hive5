@@ -9,7 +9,6 @@ export interface RunnersService {
   resolveDevice(userId: Id, orgId: Id, target: string): Promise<{ deviceId: Id; online: boolean } | null>;
   deviceRunner(deviceId: Id): Runner | null;
   preferredDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
-  onlineDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
   protocolOf(deviceId: Id): number | null;
   supportsFeature(deviceId: Id, feature: RunnerFeature): boolean;
   judge(input: RunnerJudgeInput): Promise<RunnerJudgeOutcome>;

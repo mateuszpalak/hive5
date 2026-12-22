@@ -335,17 +335,6 @@ impl LiveHub {
         drop(map);
     }
 
-    pub fn close_all(&self) -> usize {
-        let mut map = self.lock();
-        let n = map.len();
-        for (_, e) in map.drain() {
-            let _ = e.out.send(LiveEvent::Ended(DetachReason::Removed));
-            let _ = e.tx.send(Cmd::Close);
-        }
-        drop(map);
-        n
-    }
-
     pub fn close_source(&self, prefix: &str) -> usize {
         let mut map = self.lock();
         let ids: Vec<String> = map.iter().filter(|(_, e)| e.session_id.starts_with(prefix)).map(|(k, _)| k.clone()).collect();
