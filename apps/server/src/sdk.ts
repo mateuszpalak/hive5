@@ -25,6 +25,7 @@ export {
 } from './core/errors.ts';
 export { toolErrorText } from './core/tool-errors.ts';
 export { connectionTestFailed } from './core/connection-test.ts';
+export { notifyUsers } from './core/notify.ts';
 export { appFetch } from './core/app-fetch.ts';
 export { gitEnv, HARDENED_GIT_ARGS } from './core/git-env.ts';
 export { lstatIn, readFileIn, realDirIn, removeIn, UnsafePathError, writeFileIn } from './core/safe-fs.ts';

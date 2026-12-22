@@ -14,9 +14,8 @@ import {
   type ProvidersService,
   DEFAULT_PROVIDER,
 } from '@hive/contracts';
-import { randomUUID } from 'node:crypto';
-import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
-import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage, parseRequest } from '../../sdk.ts';
+import type { ModuleContext, Queryable, ServerLocale } from '../../sdk.ts';
+import { conflict, forbidden, notFound, notifyUsers, sm, renderServerMessage, parseRequest } from '../../sdk.ts';
 import { createWindowReader, type FiveHourReading } from './window-share.ts';
 
 interface ChainRow {
@@ -157,13 +156,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     await ctx.bus.emit('agent.chain_brake.changed', { brake }, { audience: [{ channel: brake.channelId }, { users: [brake.payerId] }] });
   }
 
-  async function notify(userId: Id, n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
-    const locale = await ctx.identity.localeOf(userId);
-    const title = renderLocalizable(locale, n.title);
-    const body = renderLocalizable(locale, n.body);
-    await ctx.bus.emit('notification', { notification: { id: randomUUID(), kind: 'approval', title, body, link: n.link, createdAt: new Date().toISOString() } }, { audience: { users: [userId] } });
-  }
-
   return {
     limitsFor,
 
@@ -211,7 +203,8 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       await emit(brake);
       const chat = ctx.services.optional('chat');
       const channel = chat ? await chat.getChannel(input.channelId).catch(() => null) : null;
-      await notify(input.payerId, {
+      await notifyUsers(ctx, [input.payerId], {
+        kind: 'approval',
         title: sm('notify.chainSteps', { count: runCount }),
         body:
           channel && (channel.kind === 'public' || channel.kind === 'private')

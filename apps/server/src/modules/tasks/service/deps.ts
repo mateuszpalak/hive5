@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import type { HiveNotification, Id, Task } from '@hive/contracts';
+import type { Id, Task } from '@hive/contracts';
 import type { ModuleContext, Queryable, Localizable } from '../../../sdk.ts';
-import { renderLocalizable } from '../../../sdk.ts';
+import { notifyUsers } from '../../../sdk.ts';
 import { POSITION_STEP, taskKeyPrefix } from '../board.ts';
 import { rowToTask, TASK_COLS, type TaskRow } from '../repo.ts';
 
@@ -34,20 +33,7 @@ export function createTasksDeps(ctx: ModuleContext): TasksDeps {
 
   const audience = (projectId: Id) => ({ audience: { project: projectId } });
 
-  async function notify(userIds: Id[], n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
-    for (const userId of new Set(userIds)) {
-      const locale = await ctx.identity.localeOf(userId);
-      const notification: HiveNotification = {
-        id: randomUUID(),
-        kind: 'task',
-        createdAt: new Date().toISOString(),
-        title: renderLocalizable(locale, n.title),
-        body: renderLocalizable(locale, n.body),
-        link: n.link,
-      };
-      await bus.emit('notification', { notification }, { audience: { users: [userId] } });
-    }
-  }
+  const notify: TasksDeps['notify'] = (userIds, n) => notifyUsers(ctx, userIds, { ...n, kind: 'task' });
 
   async function loadRow(q: Queryable, taskId: Id, lock = false): Promise<TaskRow | null> {
     const rows = lock
