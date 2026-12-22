@@ -1,5 +1,5 @@
 import type { Id, WorkflowNode, WorkflowStepReview } from '@hive/contracts';
-import { renderServerMessage, sm, type Queryable } from '../../../sdk.ts';
+import { notifyUsers, sm, type Queryable } from '../../../sdk.ts';
 import { indexGraph, type GraphIndex } from '../graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, type NodeRuntime } from '../planner.ts';
 import * as store from '../store.ts';
@@ -224,23 +224,12 @@ async function requestReview(core: EngineCore, run: RunRow, review: { nodeId: st
       { runId: run.id, nodeId: review.nodeId, reviewerIds, title: review.title, reason: review.reason },
       { audience: [{ users: reviewerIds }, { topic: `workflow.run:${run.id}` }] },
     );
-    for (const userId of reviewerIds) {
-      const locale = await core.ctx.identity.localeOf(userId);
-      await core.ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: crypto.randomUUID(),
-            kind: 'approval',
-            title: renderServerMessage(locale, sm('notify.workflowReview', { title: review.title })),
-            body: `${workflowName}: ${review.reason.slice(0, 200)}`,
-            link: `/workflows/runs/${run.id}`,
-            createdAt: now(),
-          },
-        },
-        { audience: { users: [userId] } },
-      );
-    }
+    await notifyUsers(core.ctx, reviewerIds, {
+      kind: 'approval',
+      title: sm('notify.workflowReview', { title: review.title }),
+      body: `${workflowName}: ${review.reason.slice(0, 200)}`,
+      link: `/workflows/runs/${run.id}`,
+    });
   } catch (err) {
     core.ctx.log.warn({ err, runId: run.id }, 'review request notification failed');
   }
@@ -250,23 +239,12 @@ async function requestChoice(core: EngineCore, run: RunRow, choice: { nodeId: st
   try {
     const userIds = await reviewersOf(core, run);
     const workflowName = await core.workflowName(run.workflowId);
-    for (const userId of userIds) {
-      const locale = await core.ctx.identity.localeOf(userId);
-      await core.ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: crypto.randomUUID(),
-            kind: 'approval',
-            title: renderServerMessage(locale, sm('notify.workflowChoice', { title: choice.title })),
-            body: `${workflowName}: ${choice.question.slice(0, 200)}`,
-            link: `/workflows/runs/${run.id}`,
-            createdAt: now(),
-          },
-        },
-        { audience: { users: [userId] } },
-      );
-    }
+    await notifyUsers(core.ctx, userIds, {
+      kind: 'approval',
+      title: sm('notify.workflowChoice', { title: choice.title }),
+      body: `${workflowName}: ${choice.question.slice(0, 200)}`,
+      link: `/workflows/runs/${run.id}`,
+    });
   } catch (err) {
     core.ctx.log.warn({ err, runId: run.id }, 'decision point notification failed');
   }
