@@ -1,4 +1,4 @@
-import { Bot, Cpu, Gauge, KeyRound, MessageCircle, Monitor, Radio, Store, Workflow, type LucideIcon } from 'lucide-react';
+import { Bell, Bot, Cpu, Gauge, KeyRound, ListChecks, MessageCircle, Monitor, Radio, Store, Workflow, type LucideIcon } from 'lucide-react';
 import type { ReleaseMessageKey } from './releases.messages';
 
 export interface ReleaseHighlight {
@@ -20,6 +20,18 @@ export interface Release {
 }
 
 export const RELEASES: readonly Release[] = [
+  {
+    version: '0.1.2',
+    date: '2026-12-22',
+    title: '0.1.2.title',
+    summary: '0.1.2.summary',
+    highlights: [
+      { id: 'assigned', icon: ListChecks, title: '0.1.2.h.assigned.title', body: '0.1.2.h.assigned.body', link: '/' },
+      { id: 'load', icon: Gauge, title: '0.1.2.h.load.title', body: '0.1.2.h.load.body' },
+      { id: 'update', icon: Bell, title: '0.1.2.h.update.title', body: '0.1.2.h.update.body' },
+    ],
+    details: ['0.1.2.d.1', '0.1.2.d.2', '0.1.2.d.3', '0.1.2.d.4'],
+  },
   {
     version: '0.1.1',
     date: '2026-12-21',
