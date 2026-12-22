@@ -3,16 +3,12 @@ import type { AgentRunEvent, Runner, RunnerExecution, RunnerJob, RunnerSink, Run
 import type { ProviderSession } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../../../sdk.ts';
 import { HttpError, REPO_ROOT, sm } from '../../../../sdk.ts';
-import { loadAppTools } from '../../apps.ts';
 import { capabilitiesFor, executorPermissionMode } from '../../policy.ts';
 import { buildSystemPrompt } from '../../prompt.ts';
 import * as repo from '../../repo.ts';
 import { materializeSkills, resolveSkills, SKILLS_BLOCKED_NOTE, skillsDirBlocked } from '../../skills.ts';
-import { buildHiveTools } from '../../tools.ts';
-import { runProjectLoader } from '../../tool-project.ts';
 import { RUNNER_SERVER } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
-import { canvasTools, decisionTools, modulesOffIn, remoteAgentTools, statusAndQuestionTools } from '../tools.ts';
 import {
   attachmentInput,
   EGRESS_DEFAULT_SDK,
@@ -99,7 +95,6 @@ async function openSession(d: RunBackendDeps, { live, agent, options, io }: Back
   await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd, branch: workspace.branch, repoId: workspace.repoId ?? null });
   d.setCwd(runId, workspace.cwd);
   await d.reviews?.beginRun(runId, workspace);
-  const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
 
   const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
   const skillsBlocked = await skillsDirBlocked((rel) => d.workspaces.trackedLink(workspace.cwd, rel)).catch(() => false);
@@ -109,29 +104,11 @@ async function openSession(d: RunBackendDeps, { live, agent, options, io }: Back
 
   const requestApproval = d.gates.approvalRequester(live, agent, io, live.executorUserId);
 
-  const toolContextBase = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
-  const modulesOff = await modulesOffIn(ctx, agent.orgId);
-  const hiveTools = buildHiveTools({
-    services: ctx.services,
-    log: ctx.log,
-    agent,
-    orgId: agent.orgId,
-    actingUserId: options.actingUserId,
-    runId,
-    context: options.context,
-    capabilities: caps,
-    ...statusAndQuestionTools(ctx, agent, options, runId),
-    ...(await decisionTools(ctx, runId)),
-    modulesOff,
-    runProject: runProjectLoader(ctx, runId, agent.orgId),
-    requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
-  });
-  const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
-  for (const u of apps.unavailable) emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
-  const tools = d.gates.planTools(live, agent, io, [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools]);
+  const set = await d.tools.build(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
+  for (const u of set.unavailable) emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
   const input = await attachmentInput(d, runId, options, workspace.cwd, false, emit);
 
-  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, workspace, skills, tools, runId));
+  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, workspace, skills, set.tools, runId));
   const resumeSessionId = live.resumeSessionId ?? (await d.resumeSession(agent, options, RUNNER_SERVER));
   const guards = await d.guards(agent, options);
 
@@ -141,8 +118,8 @@ async function openSession(d: RunBackendDeps, { live, agent, options, io }: Back
     cwd: workspace.cwd,
     model: options.model ?? agent.model,
     systemPrompt,
-    tools,
-    toolContext: toolContextBase,
+    tools: set.tools,
+    toolContext: set.context,
     permissionMode: d.gates.permissionMode(live, executorPermissionMode(agent.permissions, capabilitiesFor(options.context.provenance, options.actingUserId), Boolean(d.stopRules), agent.provider)),
     ...(live.planPhase === 'planning' ? { planMode: true, submitPlan: async (plan: string) => (await d.gates.submitPlan(live, agent, io, plan, 'exit_plan_mode')).message } : {}),
     ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),

@@ -1,7 +1,8 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AgentDetails, AgentPermissionMode, AuthTokenResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import { z } from 'zod';
+import type { AgentDetails, AgentPermissionMode, AuthTokenResponse, RegisterDeviceResponse, RunnerJob, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
@@ -55,23 +56,52 @@ class Device {
 
 const FEATURES = ['seq', 'resume', 'approvals', 'steer', 'repo_paths'];
 
-async function deviceAgent(permissions: AgentPermissionMode): Promise<{ device: RegisterDeviceResponse; agent: AgentDetails }> {
+async function deviceAgent(permissions: AgentPermissionMode, input: Record<string, unknown> = {}): Promise<{ device: RegisterDeviceResponse; agent: AgentDetails }> {
   const device = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: `Laptop ${crypto.randomUUID().slice(0, 4)}`, os: 'linux' })).body;
-  const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: `Reader ${crypto.randomUUID().slice(0, 4)}`, runnerTarget: `device:${device.device.id}`, permissions }))
-    .body.agent;
+  const agent = (
+    await api<{ agent: AgentDetails }>('POST', '/api/agents', owner.token, { name: `Reader ${crypto.randomUUID().slice(0, 4)}`, runnerTarget: `device:${device.device.id}`, permissions, ...input })
+  ).body.agent;
   return { device, agent };
 }
 
-async function deviceJob(dev: Device, agentId: string) {
+async function startJob(dev: Device, agentId: string, context: Record<string, unknown> = {}) {
   const agents = t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<{ runId: string; done: Promise<unknown> }> };
-  const { runId, done } = await agents.runAgent(agentId, { prompt: 'Find the login handler', actingUserId: owner.user.id, context: {} });
-  const start = await dev.next('run.start', (m) => m.job.runId === runId);
+  const { runId, done } = await agents.runAgent(agentId, { prompt: 'Find the login handler', actingUserId: owner.user.id, context });
+  const { job } = await dev.next('run.start', (m) => m.job.runId === runId);
   dev.send({ t: 'run.accepted', runId, sandbox: 'bwrap' });
-  dev.send({ t: 'run.done', runId, seq: 1, status: 'succeeded', result: 'Done', error: null, providerSessionId: `sess-${runId}` });
-  await done;
-  await t.bus.idle();
-  return start.job;
+  const finish = async (): Promise<void> => {
+    dev.send({ t: 'run.done', runId, seq: 1, status: 'succeeded', result: 'Done', error: null, providerSessionId: `sess-${runId}` });
+    await done;
+    await t.bus.idle();
+  };
+  return { job, finish };
 }
+
+async function deviceJob(dev: Device, agentId: string) {
+  const { job, finish } = await startJob(dev, agentId);
+  await finish();
+  return job;
+}
+
+async function servedTools(job: RunnerJob): Promise<string[]> {
+  const res = await t.app.inject({
+    method: 'POST',
+    url: '/mcp/run',
+    headers: { authorization: `Bearer ${job.mcp!.token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+    payload: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json<{ result: { tools: { name: string }[] } }>().result.tools.map((tool) => tool.name);
+}
+
+const promptTools = (job: RunnerJob): string[] => [...job.systemPrompt.matchAll(/^- `([a-z0-9_]+)`: /gm)].map((m) => m[1]!);
+const fakeTool = (name: string, readOnly?: boolean) => ({
+  name,
+  description: `Fake ${name}`,
+  ...(readOnly === undefined ? {} : { readOnly }),
+  inputSchema: z.object({}),
+  handler: async () => ({ content: 'ok' }),
+});
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
@@ -110,5 +140,79 @@ describe('read-only Hive tools on a device job (PLQ-667)', () => {
     expect(job.permissionMode).toBe('read_only');
     expect(job.allowedTools).toBeUndefined();
     await dev.close();
+  });
+});
+
+describe('app, canvas and remote agent tools on a device job (PLQ-818)', () => {
+  const READ_ONLY = ['list_remote_agents', 'canvas_get', 'demo_get_issue'];
+  const WRITING = ['delegate_to_remote_agent', 'canvas_update', 'demo_create_issue', 'demo_unmarked'];
+  let canvasFails = false;
+
+  beforeAll(() => {
+    t.services.provide('a2a', { agentTools: () => [fakeTool('list_remote_agents', true), fakeTool('delegate_to_remote_agent')] } as never);
+    t.services.provide('canvas', {
+      agentTools: () => {
+        if (canvasFails) throw new Error('canvas broke');
+        return [fakeTool('canvas_get', true), fakeTool('canvas_update', false)];
+      },
+    } as never);
+    t.services.provide('marketplace', {
+      list: async () => [],
+      getInstalled: async () => [],
+      getInstalledItem: async ({ slug }: { slug: string }) => {
+        if (slug === 'broken') throw new Error('settings cannot be read');
+        return slug === 'demo' ? { installation: { enabled: true } } : null;
+      },
+      getAppTools: async () => [fakeTool('get_issue', true), fakeTool('create_issue', false), fakeTool('unmarked')],
+    } as never);
+  });
+
+  async function connected(permissions: AgentPermissionMode, input: Record<string, unknown> = {}) {
+    const { device, agent } = await deviceAgent(permissions, input);
+    const dev = new Device();
+    await dev.connect(device.token, [...FEATURES, 'allowed_tools']);
+    return { dev, agent };
+  }
+
+  it.each(['read_only', 'ask_first'] as const)('%s: the prompt names every tool the run endpoint serves, allowedTools only the read-only ones', async (permissions) => {
+    const { dev, agent } = await connected(permissions, { apps: ['demo'] });
+    const { job, finish } = await startJob(dev, agent.id);
+    expect(job.permissionMode).toBe(permissions);
+    expect(promptTools(job)).toEqual(expect.arrayContaining([...READ_ONLY, ...WRITING]));
+    expect(promptTools(job)).toEqual(await servedTools(job));
+    expect(job.allowedTools).toEqual(expect.arrayContaining(READ_ONLY.map((name) => `mcp__hive__${name}`)));
+    for (const name of WRITING) expect(job.allowedTools).not.toContain(`mcp__hive__${name}`);
+    await finish();
+    await dev.close();
+  });
+
+  it('a planning run gets submit_plan once and may call it, never a write tool', async () => {
+    const { dev, agent } = await connected('full', { apps: ['demo'] });
+    const { job, finish } = await startJob(dev, agent.id, { planFirst: true });
+    expect(job.permissionMode).toBe('read_only');
+    expect(promptTools(job).filter((name) => name === 'submit_plan')).toHaveLength(1);
+    expect(job.allowedTools).toContain('mcp__hive__submit_plan');
+    for (const name of WRITING) expect(job.allowedTools).not.toContain(`mcp__hive__${name}`);
+    await finish();
+    await dev.close();
+  });
+
+  it('apps and a canvas that fail to load do not block the run; the run says which app is unavailable', async () => {
+    canvasFails = true;
+    try {
+      const { dev, agent } = await connected('read_only', { apps: ['broken', 'missing', 'demo'] });
+      const { job, finish } = await startJob(dev, agent.id);
+      await finish();
+      expect(job.allowedTools).toEqual(expect.arrayContaining(['mcp__hive__search_code', 'mcp__hive__demo_get_issue']));
+      expect(promptTools(job)).not.toContain('canvas_get');
+      const { body } = await api<{ run: { status: string }; events: { data: { type: string; text?: string } }[] }>('GET', `/api/agents/runs/${job.runId}`, owner.token);
+      expect(body.run.status).toBe('succeeded');
+      const notes = body.events.flatMap((e) => (e.data.type === 'thinking' ? [e.data.text] : []));
+      expect(notes).toContain('App broken unavailable: settings cannot be read');
+      expect(notes).toContain('App missing unavailable: the app is not installed or is turned off');
+      await dev.close();
+    } finally {
+      canvasFails = false;
+    }
   });
 });
