@@ -35,12 +35,6 @@ export function agentRunSandbox(value: unknown): AgentRunSandbox | null {
   return (AGENT_RUN_SANDBOXES as readonly unknown[]).includes(value) ? (value as AgentRunSandbox) : null;
 }
 
-export interface AgentsRuntimeResponse {
-  server: 'core' | 'sdk' | 'unavailable' | 'off';
-  sandbox?: AgentRunSandbox;
-  serverAgents?: boolean;
-}
-
 export interface AgentRunDetails extends AgentRun {
   provider: string;
   model: string | null;

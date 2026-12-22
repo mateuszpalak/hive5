@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Actor, AuthTokenResponse, CreateTaskInput, Id, Task, TasksService, UpdateTaskInput } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import type { AgentRun } from '@hive/contracts';
 import type { AgentDetails } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
@@ -58,7 +59,8 @@ async function messagesIn(channelId: Id): Promise<string[]> {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
   t.services.provide('agentTasks', fakeTasks);

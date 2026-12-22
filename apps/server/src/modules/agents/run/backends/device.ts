@@ -22,7 +22,7 @@ import { buildSystemPrompt } from '../../prompt.ts';
 import * as repo from '../../repo.ts';
 import { deviceCannotRunRepo, runnerJobRepo } from '../../repo-routing.ts';
 import { runQueue } from '../../runner-choice.ts';
-import { runMcpUrls } from '../../run-mcp.ts';
+import { runMcpUrl } from '../../run-mcp.ts';
 import type { LiveRun, RunIO } from '../../runner.ts';
 import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
 import { readOnlyToolNames } from '../../sandbox-policy.ts';
@@ -91,7 +91,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
   const project = route.project;
   const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
   const token = d.tokens ? await d.tokens.issue(live.runId) : null;
-  const mcpUrl = runMcpUrls(ctx).public;
+  const mcpUrl = runMcpUrl(ctx);
   const network = (await egressFor(d, agent, options, token ? [mcpUrl] : [], true))?.network ?? null;
   const job: RunnerJob = {
     runId: live.runId,
@@ -203,7 +203,7 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
     return false;
   }
   if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
-    const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or move the run to the server.`;
+    const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or choose another one.`;
     io.emit({ type: 'error', message: error });
     await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
     return false;

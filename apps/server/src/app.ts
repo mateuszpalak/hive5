@@ -63,11 +63,19 @@ export interface HiveApp {
   close(): Promise<void>;
 }
 
+const SERVER_RUNTIME_REMOVED =
+  'HIVE_LEGACY_SERVER_RUNTIME no longer has an effect: agents run only on the devices of the person who pays for the run. Remove it from the environment (docs/SELF-HOSTING.md).';
 const NON_SPA_PREFIXES = ['/api/', '/auth/', '/ws', '/mcp', '/webhooks/', '/a2a/'];
+
+function startupLog(config: HiveConfig, given: Logger | undefined): Logger {
+  const log = given ?? createLogger({ level: config.logLevel, pretty: !config.isProd && process.stdout.isTTY });
+  if (config.removedServerRuntimeRequested) log.warn(SERVER_RUNTIME_REMOVED);
+  return log;
+}
 
 export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const { config } = opts;
-  const log = opts.log ?? createLogger({ level: config.logLevel, pretty: !config.isProd && process.stdout.isTTY });
+  const log = startupLog(config, opts.log);
   const db = createDb(config.databaseUrl);
 
   if (opts.migrate !== false) {

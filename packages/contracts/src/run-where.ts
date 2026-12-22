@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate, JsonObject } from './primitives.ts';
 import type { RunProvenance } from './runs.ts';
 import type { WorkflowRunStatus, WorkflowStepStatus } from './workflows.ts';
-import type { RunRunnerDevice, RunRunnerServerMode } from './run-runner.ts';
+import type { RunRunnerDevice } from './run-runner.ts';
 import { RUN_RUNNER_BLOCK_REASONS, resolveRunRunner } from './run-runner.ts';
 
 export type RunWhere = 'my-device' | `device:${string}`;
@@ -107,7 +107,6 @@ export function unattendedRunnerOf(input: {
   runWhere: string | null | undefined;
   devices: readonly RunRunnerDevice[] | null;
   preferredDeviceId?: Id | null;
-  serverMode?: RunRunnerServerMode | null;
   now?: Date;
 }): UnattendedRunner {
   const res = resolveRunRunner({
@@ -117,14 +116,11 @@ export function unattendedRunnerOf(input: {
     devices: input.devices ?? [],
     start: 'unattended',
     queue: 'workflow',
-    serverMode: input.serverMode ?? null,
     ...(input.now ? { now: input.now } : {}),
   });
   switch (res.kind) {
     case 'device':
       return { kind: 'run', runnerTarget: `device:${res.deviceId}` };
-    case 'server':
-      return { kind: 'run', runnerTarget: 'server' };
     case 'wait':
       return { kind: 'hold', hold: { state: 'waiting', deviceId: res.deviceId, anyDevice: res.anyDevice, deadline: res.deadline } };
     case 'blocked':

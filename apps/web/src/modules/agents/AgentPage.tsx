@@ -8,8 +8,6 @@ import {
   DecideAndReportFields,
   decideAndReportMessages,
   RunnerSettingsLink,
-  ServerSandboxWarning,
-  useServerAgents,
   useRunnerDeviceList,
   useBreadcrumbTail,
   useServerCapability,
@@ -49,8 +47,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
   const projectId = project?.id ?? '';
   const [runner, setRunner] = useState<string | null>(null);
   const ownDevices = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
-  const serverAgents = useServerAgents();
-  const shellRunnerServer = tr('start.server');
   const [planFirst, setPlanFirst] = useState(false);
   const providers = useAgentOptions().data?.providers;
   const planSupport = providerPlanSupport(providers, agent.provider);
@@ -176,13 +172,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
                   <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
                 )}
                 <span className="flex-1" aria-hidden />
-                <WhereChips
-                  devices={ownDevices}
-                  runnerTarget={runner ?? undefined}
-                  onDevice={(target) => setRunner(target ?? null)}
-                  server={serverAgents || runner === 'server' ? { label: shellRunnerServer } : null}
-                  labelled
-                />
+                <WhereChips devices={ownDevices} runnerTarget={runner ?? undefined} onDevice={(target) => setRunner(target ?? null)} labelled />
                 <RunAutonomyChip value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
                 {agent.model && (
                   <span className="hidden max-w-40 shrink-0 truncate px-2 text-xs text-muted sm:inline" title={agent.model}>
@@ -200,8 +190,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
           )}
         </div>
         {decideAvailable && <DecideAndReportFields draft={decide} onChange={setDecide} plan={planContext} errors={decideCheck.errors} />}
-        <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
-        <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} project={project} />
+        <AgentNetworkSummary agent={agent} project={project} />
       </form>
     </ListSection>
   );

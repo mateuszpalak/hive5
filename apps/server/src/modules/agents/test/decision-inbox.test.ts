@@ -72,7 +72,7 @@ const notifications: { notification: HiveEventMap['notification']['notification'
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'chat', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'chat', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   t.bus.on('agent.decision.changed', (p) => void changed.push(p));
   t.bus.on('notification', (p, meta) => {
     const audience = (meta as { audience?: { users?: Id[] } } | undefined)?.audience;

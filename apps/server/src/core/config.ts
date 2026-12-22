@@ -59,10 +59,7 @@ const envSchema = z.object({
     .default('')
     .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'expected an e-mail address'),
 
-  HIVE_LEGACY_SERVER_RUNTIME: z
-    .string()
-    .optional()
-    .transform((v) => v?.trim() === '1'),
+  HIVE_LEGACY_SERVER_RUNTIME: z.string().default(''),
 });
 
 export const SECRET_ENV_KEYS = [
@@ -107,7 +104,7 @@ export interface HiveConfig {
   desktopUpdateManifestUrl: string;
   desktopUpdatePreviewManifestUrl: string;
   support: SupportContact;
-  legacyServerRuntime: boolean;
+  removedServerRuntimeRequested: boolean;
   moduleEnv: ModuleEnv;
 }
 
@@ -222,7 +219,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
     desktopUpdatePreviewManifestUrl: e.HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL.trim(),
     support: { ...(e.HIVE_SUPPORT_URL ? { url: e.HIVE_SUPPORT_URL } : {}), ...(e.HIVE_SUPPORT_EMAIL ? { email: e.HIVE_SUPPORT_EMAIL } : {}) },
-    legacyServerRuntime: e.HIVE_LEGACY_SERVER_RUNTIME,
+    removedServerRuntimeRequested: !['', '0'].includes(e.HIVE_LEGACY_SERVER_RUNTIME.trim()),
     moduleEnv: moduleEnvOf(env, SECRET_ENV_KEYS),
   };
 }

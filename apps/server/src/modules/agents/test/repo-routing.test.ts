@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,11 +17,12 @@ import {
   type UpdateTaskInput,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { buildSystemPrompt, type PromptInput } from '../prompt.ts';
 import { repoChoiceOptions, repoFromAnswer } from '../repo-routing.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
-import { projectRepoSource, runBranchName, WorkspaceManager } from '../workspace.ts';
+import { projectRepoSource } from '../workspace.ts';
 
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
@@ -78,57 +78,12 @@ describe('decision card for the repository', () => {
   });
 });
 
-describe('per-repository workspaces', () => {
-  let root: string;
-  let gateway: string;
-  let payments: string;
-  beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), 'hive-repo-ws-'));
-    gateway = await gitRepo(join(root, 'gateway'), 'gateway.txt');
-    payments = await gitRepo(join(root, 'payments'), 'payments.txt');
-  });
-  afterAll(() => rm(root, { recursive: true, force: true }));
-  const project = { id: '22222222-2222-2222-2222-222222222222', settings: {} };
-
+describe('per-repository sources', () => {
   it('derives sources of project repositories', () => {
     expect(projectRepoSource({ sourceKind: 'github', source: 'acme/web' })).toEqual({ kind: 'url', url: 'https://github.com/acme/web.git' });
     expect(projectRepoSource({ sourceKind: 'path', source: '/srv/x' })).toEqual({ kind: 'path', path: '/srv/x' });
     expect(projectRepoSource({ sourceKind: 'path', source: 'rel' })).toBeNull();
     expect(projectRepoSource({ sourceKind: 'url', source: 'ftp://x' })).toBeNull();
-    expect(runBranchName('abcdef12-3456')).toBe('hive/run-abcdef12');
-  });
-
-  it('clones each repository into repos/<repoId> and refuses a worktree made from another repository', async () => {
-    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
-    const a = repoRow({ slug: 'gateway', source: `file://${gateway}` });
-    const b = repoRow({ slug: 'payments', source: `file://${payments}`, defaultBranch: 'main' });
-    const task = { id: '11111111-1111-1111-1111-111111111111', number: 5 };
-    const info = await ws.forTask({ task, project, repo: b });
-    expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/task-5', cwd: join(root, 'data', 'workspaces', task.id) });
-    expect(existsSync(join(info.cwd, 'payments.txt'))).toBe(true);
-    expect(existsSync(join(root, 'data', 'repos', b.id, '.git'))).toBe(true);
-    expect((await ws.forTask({ task, project, repo: b })).cwd).toBe(info.cwd);
-    await expect(ws.forTask({ task, project, repo: a })).rejects.toThrow(/different repository/);
-  });
-
-  it('gives a run without a task its own worktree of the chosen repository', async () => {
-    const ws = new WorkspaceManager({ dataDir: join(root, 'data2') });
-    const a = repoRow({ slug: 'gateway', source: `file://${gateway}` });
-    const runId = '33333333-3333-3333-3333-333333333333';
-    const info = await ws.forRun({ runId, project, repo: a });
-    expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/run-33333333', cwd: join(root, 'data2', 'workspaces', 'runs', runId) });
-    expect(await readFile(join(info.cwd, 'gateway.txt'), 'utf8')).toBe('gateway.txt');
-  });
-
-  it('reuses the clone made before D36 (repos/<projectId>) only for the repository it was cloned from', async () => {
-    const dataDir = join(root, 'data3');
-    const legacy = new WorkspaceManager({ dataDir });
-    await legacy.repoFor({ id: project.id, settings: { repoUrl: `file://${gateway}` } });
-    const ws = new WorkspaceManager({ dataDir });
-    const same = repoRow({ source: `file://${gateway}` });
-    expect(await ws.repoForRepo(same)).toBe(join(dataDir, 'repos', project.id));
-    const other = repoRow({ source: `file://${payments}` });
-    expect(await ws.repoForRepo(other)).toBe(join(dataDir, 'repos', other.id));
   });
 });
 
@@ -166,7 +121,7 @@ describe('repository map in the system prompt', () => {
   });
 });
 
-describe('repository routing of server runs', () => {
+describe('repository routing of device runs', () => {
   let t: TestApp;
   let owner: AuthTokenResponse;
   let pluginsDir: string;
@@ -179,6 +134,7 @@ describe('repository routing of server runs', () => {
   const updates: { taskId: string; patch: UpdateTaskInput; actor: Actor }[] = [];
   const tasks = new Map<string, Task>();
   let boardDefaults: string[] = [];
+  let devices: FakeDevices;
   const channels = new Map<string, { id: string; orgId: string; kind: 'public' | 'dm' | 'group_dm'; projectId: string | null }>();
 
   const pending = (input: RequestDecisionInput): Decision => ({
@@ -246,7 +202,7 @@ describe('repository routing of server runs', () => {
     await handle?.done;
     return (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${started.body.run.id}`)).body.run;
   };
-  const originOf = (cwd: string) => git(['remote', 'get-url', 'origin'], cwd);
+  const jobRepoOf = (runId: string) => devices.jobOf(runId)?.repo ?? null;
   const runFromChannel = async (kind: 'public' | 'dm' | 'group_dm', pid: string) => {
     const channel = { id: crypto.randomUUID(), orgId: agent.orgId, kind, projectId: pid };
     channels.set(channel.id, channel);
@@ -270,6 +226,7 @@ describe('repository routing of server runs', () => {
     shopDir = await gitRepo(join(root, 'shop'), 'shop.txt');
     pluginsDir = await writeFakePlugins();
     t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+    devices = installFakeDevices(t);
     t.services.provide('tasks', fakeTasks);
     t.services.provide('chatTasks', fakeTasks);
     t.services.provide('agentTasks', fakeTasks);
@@ -312,15 +269,13 @@ describe('repository routing of server runs', () => {
     expect(requests[0]).toMatchObject({ asker: { kind: 'agent', id: agent.id, onBehalfOf: owner.user.id }, addressee: null, channelId: null });
     expect(requests[0]!.options.map((o) => o.label)).toEqual(['gateway (gateway)', 'payments (payments)']);
     const chosen = repo('payments');
-    expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', task.id));
-    expect(existsSync(join(done.cwd!, 'payments.txt'))).toBe(true);
-    expect(originOf(done.cwd!)).toContain('payments');
+    expect(jobRepoOf(done.id)?.slug).toBe('payments');
     expect(updates).toEqual([{ taskId: task.id, patch: { repoId: chosen.id }, actor: { kind: 'agent', id: agent.id } }]);
     const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
     expect(session.systemPrompt).toContain('**(you work here)**');
 
     const again = await run({ taskId: task.id, projectId });
-    expect(again.cwd).toBe(done.cwd);
+    expect(jobRepoOf(again.id)).toEqual(jobRepoOf(done.id));
     expect(requests).toHaveLength(1);
   });
 
@@ -328,25 +283,24 @@ describe('repository routing of server runs', () => {
     const viaBoard = newTask();
     boardDefaults = [repo('gateway').id];
     const b = await run({ taskId: viaBoard.id });
-    expect(existsSync(join(b.cwd!, 'gateway.txt'))).toBe(true);
+    expect(jobRepoOf(b.id)?.slug).toBe('gateway');
 
     const viaTask = newTask({ repoId: repo('payments').id });
     const tsk = await run({ taskId: viaTask.id });
-    expect(existsSync(join(tsk.cwd!, 'payments.txt'))).toBe(true);
+    expect(jobRepoOf(tsk.id)?.slug).toBe('payments');
 
     const r = await run({ repoId: repo('gateway').id });
-    expect(r.cwd).toBe(join(t.config.dataDir, 'workspaces', 'runs', r.id));
-    expect(existsSync(join(r.cwd!, 'gateway.txt'))).toBe(true);
+    expect(jobRepoOf(r.id)?.slug).toBe('gateway');
     expect(requests).toHaveLength(0);
     expect(updates).toHaveLength(0);
   });
 
-  it('never guesses: without an answer the run stays in the agent directory', async () => {
+  it('never guesses: without an answer the device gets no repository', async () => {
     answerKey = null;
     const task = newTask();
     const done = await run({ taskId: task.id });
     expect(requests).toHaveLength(1);
-    expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'agents', agent.id));
+    expect(jobRepoOf(done.id)).toBeNull();
     expect(updates).toHaveLength(0);
   });
 
@@ -356,17 +310,15 @@ describe('repository routing of server runs', () => {
     expect((await api('POST', `/api/agents/${agent.id}/runs`, { prompt: 'x', repoId: crypto.randomUUID() })).status).toBe(400);
   });
 
-  it('gives a project channel run the project only repository in its own worktree (D102)', async () => {
+  it('gives a project channel run the project only repository (D102)', async () => {
     const shop = await singleRepoProject();
     const done = await runFromChannel('public', shop.id);
     expect(done.status).toBe('succeeded');
-    expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'runs', done.id));
-    expect(done.branch).toBe(`hive/run-${done.id.slice(0, 8)}`);
-    expect(existsSync(join(done.cwd!, 'shop.txt'))).toBe(true);
+    expect(jobRepoOf(done.id)?.slug).toBe('shop');
     expect(done.noRepository).toBe(false);
     expect(requests).toHaveLength(0);
     const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
-    expect(session.systemPrompt).toContain('git worktree of the **shop** (`shop`) repository');
+    expect(session.systemPrompt).toContain('local repository shop (shop) on the device');
     expect(session.systemPrompt).not.toContain('No repository:');
   });
 
@@ -374,8 +326,7 @@ describe('repository routing of server runs', () => {
     const done = await runFromChannel('public', projectId);
     expect(done.status).toBe('succeeded');
     expect(requests).toHaveLength(0);
-    expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'agents', agent.id));
-    expect(done.branch).toBeNull();
+    expect(jobRepoOf(done.id)).toBeNull();
     expect(done.noRepository).toBe(true);
     const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
     expect(session.systemPrompt).toContain('the repository chip in the message composer');
@@ -385,8 +336,7 @@ describe('repository routing of server runs', () => {
     const shop = await singleRepoProject();
     for (const kind of ['dm', 'group_dm'] as const) {
       const done = await runFromChannel(kind, shop.id);
-      expect(done.cwd).toBe(join(t.config.dataDir, 'workspaces', 'agents', agent.id));
-      expect(done.branch).toBeNull();
+      expect(jobRepoOf(done.id)).toBeNull();
     }
     expect(requests).toHaveLength(0);
   });

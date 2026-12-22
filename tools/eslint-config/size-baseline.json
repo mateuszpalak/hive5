@@ -31,7 +31,7 @@
   },
   "apps/server/src/modules/agents/index.ts": {
     "functions": {
-      "register": 161
+      "register": 151
     }
   },
   "apps/server/src/modules/agents/learning.ts": {
@@ -51,17 +51,17 @@
   },
   "apps/server/src/modules/agents/providers.ts": {
     "functions": {
-      "createProvidersService": 301
+      "createProvidersService": 229
     }
   },
   "apps/server/src/modules/agents/routes.ts": {
     "functions": {
-      "registerRoutes": 449
+      "registerRoutes": 437
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
     "functions": {
-      "RunManager.start": 131
+      "RunManager.start": 130
     }
   },
   "apps/server/src/modules/agents/service.ts": {
@@ -229,10 +229,10 @@
     }
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 831
+    "lines": 829
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 858
+    "lines": 856
   },
   "packages/contracts/src/stop-rules.ts": {
     "lines": 829
@@ -243,12 +243,12 @@
     }
   },
   "scripts/e2e-smoke.ts": {
-    "lines": 1671,
+    "lines": 1659,
     "functions": {
-      "d60Part": 196,
+      "d60Part": 194,
       "deviceDecideAndReport": 188,
-      "devicePart": 156,
-      "main": 218,
+      "devicePart": 152,
+      "main": 213,
       "v3Part": 214
     }
   }

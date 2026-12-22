@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProviderAccountStatus, ProviderInfo } from '@hive/contracts';
 import { LimitMeter } from '@/ui';
@@ -26,7 +26,6 @@ const claude: ProviderInfo = {
 const codex: ProviderInfo = { ...claude, id: 'codex', name: 'Codex', version: '1.0.0', status: 'experimental', login: 'device_code', models: [{ id: 'default', label: 'Domyślny model Codex' }] };
 
 let statuses: Record<string, ProviderAccountStatus> = {};
-const posts: { url: string; body: unknown }[] = [];
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -37,13 +36,6 @@ vi.mock('@/shell', async () => ({
     get: async (url: string) => {
       const status = /\/providers\/([^/]+)\/status$/.exec(url)?.[1];
       if (status) return { status: statuses[status] ?? { provider: status, connected: false, checkedAt: '' } };
-      return {};
-    },
-    post: async (url: string, body: unknown) => {
-      posts.push({ url, body });
-      if (url.endsWith('/login'))
-        return { login: { loginId: 'l1', url: 'https://auth.example/device', userCode: 'ABCD-1234', mode: 'device_code', expiresAt: new Date(Date.now() + 600_000).toISOString() } };
-      if (url.endsWith('/login/complete')) return { status: { provider: 'codex', connected: true, account: { email: 'ala@example.com' }, checkedAt: '' } };
       return {};
     },
   },
@@ -58,7 +50,6 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => () => {},
 }));
 
-const { LoginDialog } = await import('./AiAccountsPanel');
 const { ProviderModelFields } = await import('./ProviderFields');
 
 function wrap(node: ReactNode) {
@@ -69,18 +60,9 @@ function wrap(node: ReactNode) {
 afterEach(() => {
   cleanup();
   statuses = {};
-  posts.length = 0;
 });
 
 describe('Codex provider UI (PLQ-427)', () => {
-  it('signs in with a device code: shows the code, confirms without pasting anything', async () => {
-    wrap(<LoginDialog provider={codex} open onClose={() => {}} />);
-    expect((await screen.findByTestId('device-code')).textContent).toBe('ABCD-1234');
-    expect(screen.queryByPlaceholderText('Wklej kod autoryzacyjny')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Gotowe: sprawdź' }));
-    await waitFor(() => expect(posts.find((p) => p.url.endsWith('/login/complete'))?.body).toEqual({ loginId: 'l1', code: 'device_code' }));
-  });
-
   it('switching to Codex picks a Codex model and shows which account is used', async () => {
     statuses = { codex: { provider: 'codex', connected: false, error: 'Na serwerze nie ma programu „codex” (Codex CLI)', checkedAt: '' } };
     function Form() {

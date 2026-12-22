@@ -52,7 +52,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 const JUDGE_DEVICE = ['seq', 'resume', 'approvals', 'judge'];
 
 async function startApp(env: Record<string, string>): Promise<{ t: TestApp; base: string }> {
-  const t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_AGENT_RUNTIME: 'sdk', ...env } });
+  const t = await createTestApp({ modules: ['agents', 'runners'], env: { ...env } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   return { t, base: `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}` };
@@ -74,7 +74,7 @@ afterAll(async () => {
   await rm(pluginsDir, { recursive: true, force: true });
 });
 
-describe('quickJudge on the payer device (default: no server model calls)', () => {
+describe('quickJudge on the payer device (no server model calls)', () => {
   let t: TestApp;
   let base: string;
   let ala: AuthTokenResponse;
@@ -83,7 +83,7 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
   const devices: FakeDevice[] = [];
 
   beforeAll(async () => {
-    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '0' }));
+    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir }));
     ala = await t.login('ala@judge-device.test', 'Ala');
     bob = await t.login('bob@judge-device.test', 'Bob');
     orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -187,40 +187,5 @@ describe('quickJudge on the payer device (default: no server model calls)', () =
 
   it('too long a prompt is refused before anything is sent', async () => {
     expect(await judge({ prompt: 'x'.repeat(200_001) })).toEqual({ ok: false, reason: 'error', error: 'The judging prompt is too long' });
-  });
-});
-
-describe('quickJudge in the transitional server mode (HIVE_LEGACY_SERVER_RUNTIME=1, D60 h2)', () => {
-  let t: TestApp;
-  let base: string;
-  let ala: AuthTokenResponse;
-  let orgId: Id;
-  let fake: FakeDevice | null = null;
-
-  beforeAll(async () => {
-    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '1' }));
-    ala = await t.login('ala@judge-legacy.test', 'Ala');
-    orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
-  });
-
-  afterAll(async () => {
-    await fake?.close();
-    await t?.close();
-  });
-
-  it('the payer device first; the server login only when no device of theirs is online', async () => {
-    const state = fakeState();
-    state.connected = true;
-    const before = state.sessions.length;
-    const judge = () => t.services.optional('agents')!.quickJudge!({ orgId, payerUserId: ala.user.id, system: 'Router', prompt: 'p' });
-    expect(await judge()).toEqual({ ok: true, text: 'Hi! p', model: null });
-    expect(state.sessions.length).toBe(before + 1);
-
-    const paired = await pair(t, ala.token, 'Ala laptop');
-    fake = new FakeDevice(base);
-    await fake.connect(paired.token, JUDGE_DEVICE);
-    await waitFor(() => t.services.optional('runners')!.supportsFeature(paired.device.id, 'judge'));
-    expect(await judge()).toEqual({ ok: true, text: 'judged: p', model: 'haiku' });
-    expect(state.sessions.length).toBe(before + 1);
   });
 });

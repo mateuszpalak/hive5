@@ -79,7 +79,7 @@ async function reads(runId: Id, who: AuthTokenResponse): Promise<boolean> {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@shares.test', 'Ala');
   bartek = await t.login('bartek@shares.test', 'Bartek');

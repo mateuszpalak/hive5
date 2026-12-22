@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,7 +12,7 @@ import { scanCatalog } from '../catalog.ts';
 import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSkills } from '../skills.ts';
 import { aggregateStatus, viewerStatus } from '../status.ts';
 import { buildHiveTools, canAgentRead } from '../tools.ts';
-import { githubAuthEnv, repoSource, taskBranchName, WorkspaceManager } from '../workspace.ts';
+import { githubAuthEnv, repoSource } from '../workspace.ts';
 import { createLogger } from '../../../core/logger.ts';
 
 const SILENT_LOG = createLogger({ level: 'silent' });
@@ -268,86 +267,21 @@ describe('malformed catalog manifests', () => {
   });
 });
 
-describe('git worktree workspaces', () => {
-  let root: string;
-  let repo: string;
-  const git = (args: string[], cwd: string) =>
-    execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
-
-  beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), 'hive-ws-'));
-    repo = join(root, 'origin');
-    await mkdir(repo);
-    git(['init', '-q', '-b', 'main'], repo);
-    await writeFile(join(repo, 'README.md'), 'hello');
-    git(['add', '.'], repo);
-    git(['commit', '-qm', 'init'], repo);
-  });
-  afterAll(() => rm(root, { recursive: true, force: true }));
-
-  it('derives repo sources and branch names', () => {
+describe('project repositories', () => {
+  it('derives repo sources', () => {
     expect(repoSource({ settings: { githubRepo: 'acme/hive' } })).toEqual({ kind: 'url', url: 'https://github.com/acme/hive.git' });
     expect(repoSource({ settings: { repoPath: '/srv/repo' } })).toEqual({ kind: 'path', path: '/srv/repo' });
     expect(repoSource({ settings: { repoPath: 'relative' } })).toBeNull();
     expect(repoSource({ settings: { githubRepo: 'bad repo; rm' } })).toBeNull();
-    expect(taskBranchName({ id: 'abcdef123456', number: 12 })).toBe('hive/task-12');
-    expect(taskBranchName({ id: 'abcdef123456' })).toBe('hive/task-abcdef12');
   });
 
-  it('creates a worktree per task from a local repo and from a clone', async () => {
-    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
-    const task = { id: '11111111-1111-1111-1111-111111111111', number: 3 };
-    const info = await ws.forTask({ task, project: { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: repo, defaultBranch: 'main' } } });
-    expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/task-3', cwd: join(root, 'data', 'workspaces', task.id) });
-    expect(await readFile(join(info.cwd, 'README.md'), 'utf8')).toBe('hello');
-    expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], info.cwd)).toBe('hive/task-3');
-    expect(await ws.forTask({ task, project: { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: repo } } })).toMatchObject({ cwd: info.cwd, branch: 'hive/task-3' });
-    await mkdir(join(info.cwd, '.claude/skills/x'), { recursive: true });
-    await writeFile(join(info.cwd, '.claude/skills/x/SKILL.md'), 'x');
-    expect(git(['status', '--porcelain'], info.cwd)).toBe('');
-
-    const cloned = await ws.forTask({ task: { id: '33333333-3333-3333-3333-333333333333' }, project: { id: '44444444-4444-4444-4444-444444444444', settings: { repoUrl: `file://${repo}` } } });
-    expect(cloned.branch).toBe('hive/task-33333333');
-    expect(existsSync(join(root, 'data', 'repos', '44444444-4444-4444-4444-444444444444', '.git'))).toBe(true);
-    expect(await readFile(join(cloned.cwd, 'README.md'), 'utf8')).toBe('hello');
-  });
-
-  it('uses the GitHub integration mapping and token without persisting the token', async () => {
+  it('uses the GitHub integration mapping and passes the token as an auth header', () => {
     expect(repoSource({ settings: {} }, { repo: 'acme/private' })).toEqual({ kind: 'url', url: 'https://github.com/acme/private.git' });
-    expect(githubAuthEnv('ghp_secret')).toMatchObject({ GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader' });
-    expect(githubAuthEnv(null)).toEqual({});
-    const calls: { args: string[]; env: Record<string, string> | undefined }[] = [];
-    const fakeGit = async (args: string[], cwd: string, env?: Record<string, string>) => {
-      calls.push({ args, env });
-      if (args[0] === 'clone') {
-        await mkdir(join(args[3]!, '.git'), { recursive: true });
-        return '';
-      }
-      if (args[0] === 'worktree') {
-        await mkdir(join(args.includes('-b') ? args[4]! : args[2]!, '.git'), { recursive: true });
-        return '';
-      }
-      if (args[0] === 'rev-parse' && args.includes('--git-common-dir')) return join(cwd, '.git');
-      return '';
-    };
-    const ws = new WorkspaceManager({ dataDir: join(root, 'data3'), git: fakeGit });
-    const info = await ws.forTask({
-      task: { id: '66666666-6666-6666-6666-666666666666', number: 9 },
-      project: { id: '77777777-7777-7777-7777-777777777777', settings: {} },
-      github: { repo: 'acme/private', token: 'ghp_secret' },
+    expect(githubAuthEnv('ghp_secret')).toMatchObject({
+      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+      GIT_CONFIG_VALUE_0: expect.stringContaining(Buffer.from('x-access-token:ghp_secret').toString('base64')),
     });
-    expect(info.env).toEqual({ HIVE_GIT_TOKEN: 'ghp_secret' });
-    const clone = calls.find((c) => c.args[0] === 'clone')!;
-    expect(clone.args.join(' ')).not.toContain('ghp_secret');
-    expect(clone.env?.['GIT_CONFIG_VALUE_0']).toContain(Buffer.from('x-access-token:ghp_secret').toString('base64'));
-    const helper = calls.find((c) => c.args[0] === 'config')!;
-    expect(helper.args.join(' ')).not.toContain('ghp_secret');
-  });
-
-  it('refuses unsafe ids and projects without a repo', async () => {
-    const ws = new WorkspaceManager({ dataDir: join(root, 'data2') });
-    await expect(ws.scratch('../etc')).rejects.toThrow();
-    await expect(ws.forTask({ task: { id: '55555555-5555-5555-5555-555555555555' }, project: { id: 'p', settings: {} } })).rejects.toThrow(/repository/);
+    expect(githubAuthEnv(null)).toEqual({});
   });
 });
 

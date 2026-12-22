@@ -30,7 +30,6 @@ import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
 import { ServerContractBanner } from './ServerContractBanner';
 import { ConnectionBanner } from './ConnectionBanner';
-import { ModuleSlot } from '@/lib/slots';
 import { GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 import { SoundBridge } from './SoundBridge';
 import { NoticeIsland } from './notice-island/NoticeIsland';
@@ -163,7 +162,6 @@ function FullShell() {
           {!ownPhoneHeader && <PhoneTopBar item={active} onOpenPanel={() => setDrawer(true)} />}
           <ServerContractBanner />
           <ConnectionBanner />
-          <ModuleSlot name="shell.banner" props={{}} />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
               <ModuleRouteGate>

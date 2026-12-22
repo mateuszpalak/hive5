@@ -1,4 +1,4 @@
-import { agentServerMode, isModuleOn, notifyUsers, sm } from '../../sdk.ts';
+import { isModuleOn, notifyUsers, sm } from '../../sdk.ts';
 import { automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
@@ -319,7 +319,7 @@ export class AutomationEngine {
     const runners = this.#ctx.services.optional('runners');
     const devices = runners ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
     const preferredDeviceId = runners ? await runners.preferredDeviceOf(automation.ownerId, automation.orgId) : null;
-    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId, serverMode: agentServerMode(this.#ctx.config) });
+    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId });
   }
 
   async #holdRun(automation: AutomationDef, run: AutomationRunRecord, hold: RunnerHold): Promise<void> {

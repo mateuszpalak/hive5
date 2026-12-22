@@ -88,7 +88,7 @@ async function parkForPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
 
 async function continuePlan(d: RunGatesDeps, runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
   const h = await d.rehydrate(runId);
-  if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
+  if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
   const exhausted = await d.parking.payerExhausted(h.live, h.agent);
   if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
   h.live.planPhase = input.phase;
@@ -145,7 +145,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
   };
 }
 
-async function refusal(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number }) {
+async function refusal(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean }) {
   const { ctx } = d;
   return refusalFor(ctx.db, { runId: live.runId, ...input }, async (approval, waitedMs) => {
     await recordRefusal(ctx.db, approval, waitedMs);
@@ -254,12 +254,10 @@ export function createRunGates(d: RunGatesDeps) {
     planFirstFor: (agent: AgentDetails, context: AgentRunContext) => planFirstFor(d, agent, context),
     permissionMode,
     planTools: (live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]) => planTools(d, live, agent, io, tools),
-    submitPlan: (live: LiveRun, agent: AgentDetails, io: RunIO, raw: unknown, source: RunPlanSource) => submitPlan(d, live, agent, io, raw, source),
     emitPlan: (plan: RunPlan) => emitPlan(d, plan),
     parkForPlan: (live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }) => parkForPlan(d, live, agent, io, out),
     continuePlan: (runId: Id, input: { phase: RunPlanPhase; prompt: string }) => continuePlan(d, runId, input),
     approvalRequester: (live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id) => approvalRequester(d, live, agent, io, actingUserId),
-    refusal: (live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number }) => refusal(d, live, agent, io, input),
   };
 }
 

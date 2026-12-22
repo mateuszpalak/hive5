@@ -13,6 +13,7 @@ import {
   type RunPlan,
 } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 let t: TestApp;
@@ -95,7 +96,8 @@ const notices: { kind: string; link?: string; title: string }[] = [];
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['nope'] });
-  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@plan.test', 'Ala');
@@ -135,7 +137,7 @@ describe('plan-first runs', () => {
     expect(parked).toMatchObject({ status: 'blocked', planPhase: 'planning' });
     expect(agentRunDetailsSchema.safeParse(parked).success).toBe(true);
 
-    expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only', planMode: true });
+    expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only' });
     expect(fakeState().prompts[0]).toContain('"Plan first" mode');
     expect(fakeState().tried).toEqual(['bash:false,post:refused']);
     expect(posted).toEqual([]);
@@ -153,7 +155,7 @@ describe('plan-first runs', () => {
     expect(revise.body.plan).toMatchObject({ status: 'revision_requested', feedback: 'Add tests', decidedBy: { id: ala.user.id, name: 'Ala' } });
     const v2 = await pendingPlan(run.runId);
     expect(v2).toMatchObject({ version: 2, status: 'pending' });
-    expect(fakeState().sessions[1]).toMatchObject({ permissionMode: 'read_only', planMode: true });
+    expect(fakeState().sessions[1]).toMatchObject({ permissionMode: 'read_only' });
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
     expect(fakeState().prompts[1]).toContain('Add tests');
     expect(fakeState().tried).toEqual(['bash:false,post:refused', 'bash:false,post:refused']);

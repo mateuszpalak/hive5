@@ -39,7 +39,6 @@ export {
   type HostRunnerSlotProps,
   type DeviceToolsSlotProps,
   type OnboardingStepSlotProps,
-  type ShellBannerSlotProps,
   type ShellTopBarSlotProps,
   type PaletteSource,
   type PaletteSourceInput,
@@ -114,7 +113,6 @@ export {
   RunnerField,
   RunnerSelect,
   RunWhereField,
-  ServerSandboxWarning,
   useAgentList,
   useChatChannels,
   useCatalogItem,
@@ -123,7 +121,6 @@ export {
   useProviderConnected,
   useProviderNames,
   useRunnerDeviceList,
-  useServerAgents,
   startDm,
 } from './app/module-provided';
 export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';

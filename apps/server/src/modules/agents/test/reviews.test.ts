@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -15,8 +15,9 @@ import {
   type TasksService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { reviewMirrorDir } from '../workspace-git.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { deviceCwd, deviceMirror, devicesWithRepository } from './device-git.ts';
 import { parseHunks, ReviewGit } from '../review-git.ts';
 import { isReviewStarter, pullRequestUrl, revisionContext, revisionPrompt } from '../reviews.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
@@ -89,6 +90,8 @@ async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: Au
   return handle.runId;
 }
 
+const checkoutOf = async (runId: string): Promise<string> => deviceCwd((await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${runId}`)[0]!.cwd);
+
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'hive-review-'));
   repo = join(root, 'repo');
@@ -100,6 +103,7 @@ beforeAll(async () => {
   git(['commit', '-q', '-m', 'init'], repo);
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t, devicesWithRepository({ root, repo, branchOf: (taskId) => `hive/task-${tasks.get(taskId)!.number}` }));
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
   t.services.provide('agentTasks', fakeTasks);
@@ -149,10 +153,10 @@ describe('result review: versions, accept gate, revise, commit', () => {
       ['src/pay.ts', 'modified'],
     ]);
 
-    const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
+    const cwd = await checkoutOf(run1);
     expect(git(['status', '--porcelain'], cwd)).toContain('src/new.ts');
-    expect(git(['rev-parse', 'hive/task-7'], repo)).toBe(git(['rev-parse', 'main'], repo));
-    const mirror = reviewMirrorDir(join(t.config.dataDir, 'review-git'), await realpath(cwd));
+    expect(git(['rev-parse', 'hive/task-7'], cwd)).toBe(git(['rev-parse', 'main'], repo));
+    const mirror = deviceMirror(cwd);
     expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${review.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${review.id}/base`, `refs/hive/results/${review.id}/v1`]);
     expect(git(['for-each-ref', '--format=%(refname)', 'refs/hive'], repo)).toBe('');
 
@@ -168,18 +172,18 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const early = await api<{ code: string }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
     expect(early.status).toBe(409);
 
-    const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, member.token, {
+    const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, {
       version: 1,
       feedback: `Restore b = 2 and add c.\n${write('src/pay.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 4;\n')}`,
     });
     expect(revise.status).toBe(201);
     expect(revise.body.review.status).toBe('revising');
     const revisionRun = await t.services.agents.getRun(revise.body.runId);
-    expect(revisionRun).toMatchObject({ actingUserId: member.user.id, context: { taskId: task.id, review: { reviewId: review.id, version: 1 }, resumeRunId: run1 } });
+    expect(revisionRun).toMatchObject({ actingUserId: owner.user.id, context: { taskId: task.id, review: { reviewId: review.id, version: 1 }, resumeRunId: run1 } });
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, owner.token, { version: 1 })).status).toBe(409);
     await finish(revise.body.runId);
     expect(fakeState().prompts.at(-1)).toContain('A revision of version v1');
-    expect(fakeState().sessions.at(-1)!.resumeSessionId).toBeUndefined();
+    expect(fakeState().sessions.at(-1)!.resumeSessionId).toMatch(/^fake-session-/);
 
     const second = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review;
     expect(second).toMatchObject({ status: 'pending', latestVersion: 2, revisionRunId: null });
@@ -187,7 +191,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
       [1, 'superseded'],
       [2, 'pending'],
     ]);
-    expect(second.versions[1]).toMatchObject({ runId: revise.body.runId, feedbackBy: { id: member.user.id, name: 'Jan Reviewer' } });
+    expect(second.versions[1]).toMatchObject({ runId: revise.body.runId, feedbackBy: { id: owner.user.id, name: 'Ola Owner' } });
     expect(second.versions[1]!.feedback).toContain('Restore b = 2');
 
     const delta = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${review.id}/diff?version=2&against=1`, owner.token);
@@ -223,22 +227,11 @@ describe('result review: versions, accept gate, revise, commit', () => {
     git(['checkout', '-q', 'hive/task-7'], cwd);
     git(['branch', '-q', '-D', 'elsewhere'], cwd);
 
-    const [start] = await t.db<{ startCommit: string }[]>`SELECT start_commit FROM agent_workspace_starts WHERE workspace = ${cwd}`;
-    expect(start?.startCommit).toBe(git(['rev-parse', 'main'], repo));
-    const otherTree = git(['commit-tree', git(['rev-parse', 'HEAD:src'], repo), '-m', 'unrelated'], repo);
-    await t.db`UPDATE agent_workspace_starts SET start_commit = ${otherTree} WHERE workspace = ${cwd}`;
-    const unreviewed = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
-    expect(unreviewed.status).toBe(409);
-    expect(unreviewed.body.error.message).toContain('never reviewed');
-    await t.db`DELETE FROM agent_workspace_starts WHERE workspace = ${cwd}`;
-    expect((await api('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 })).status).toBe(409);
-    await t.db`INSERT INTO agent_workspace_starts (workspace, org_id, branch, start_commit) VALUES (${cwd}, ${orgId}, 'hive/task-7', ${start!.startCommit})`;
-
     const merged = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 2 });
     expect(merged.status).toBe(200);
     expect(merged.body.review).toMatchObject({ status: 'merged', canDecide: false, merge: { branch: 'hive/task-7', pushed: false, pullRequestUrl: null, by: { id: owner.user.id } } });
-    expect(git(['rev-parse', 'hive/task-7'], repo)).toBe(merged.body.review.merge!.commitSha);
-    expect(git(['log', '-1', '--format=%s', 'hive/task-7'], repo)).toContain('result v2 (accepted by Ola Owner)');
+    expect(git(['rev-parse', 'hive/task-7'], cwd)).toBe(merged.body.review.merge!.commitSha);
+    expect(git(['log', '-1', '--format=%s', 'hive/task-7'], cwd)).toContain('result v2 (accepted by Ola Owner)');
     expect(git(['status', '--porcelain'], cwd)).toBe('');
     expect(await readFile(join(cwd, 'src', 'pay.ts'), 'utf8')).toContain('export const c = 4;');
 
@@ -256,8 +249,8 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const results = await Promise.all([1, 2].map(() => api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 })));
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     const merged = results.find((r) => r.status === 200)!.body.review.merge!.commitSha!;
-    expect(git(['rev-parse', 'hive/task-83'], repo)).toBe(merged);
-    expect(git(['rev-parse', 'hive/task-83^'], repo)).toBe(git(['rev-parse', 'main'], repo));
+    expect(git(['rev-parse', 'hive/task-83'], await checkoutOf(run))).toBe(merged);
+    expect(git(['rev-parse', 'hive/task-83^'], await checkoutOf(run))).toBe(git(['rev-parse', 'main'], repo));
     const [audit] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE action = 'agent.result.merged' AND target = ${review.id}`;
     expect(audit?.n).toBe(1);
   });
@@ -307,7 +300,7 @@ describe('result review: versions, accept gate, revise, commit', () => {
     const again = await api<{ review: ResultReview }>('POST', `/api/agents/reviews/${review.id}/merge`, owner.token, { version: 1 });
     expect(again.status).toBe(200);
     expect(again.body.review.merge!.commitSha).toBe(sha);
-    expect(git(['rev-parse', 'hive/task-85'], repo)).toBe(sha);
+    expect(git(['rev-parse', 'hive/task-85'], await checkoutOf(run))).toBe(sha);
   });
 
   it('hands the review back when the revision changes nothing and resumes the session of the same account', async () => {
@@ -360,7 +353,7 @@ describe("PLQ-618: accepting and committing stay with the run's starter and exec
     expect(['a', 'e', 'r', 'z'].map((u) => isReviewStarter(runs, u))).toEqual([true, true, false, false]);
   });
 
-  it('a DM member reads, comments and revises, but accept and commit answer 403 until the starter decides', async () => {
+  it('a DM member reads, comments and revises (on their own device), but accept and commit answer 403 until the starter decides', async () => {
     const agent = await createAgent();
     const task = newTask(31);
     const dm = groupDmOfOwnerAndReviewer();
@@ -380,16 +373,17 @@ describe("PLQ-618: accepting and committing stay with the run's starter and exec
     });
     expect(revise.status).toBe(201);
     await finish(revise.body.runId);
-    const v2 = await review(run1, member.token);
-    expect(v2).toMatchObject({ latestVersion: 2, canAccept: false });
-    expect((await decide('accept', v2.id, member.token, 2)).status).toBe(403);
+    expect(await t.services.agents.getRun(revise.body.runId)).toMatchObject({ actingUserId: member.user.id, status: 'succeeded' });
+    const handedBack = await review(run1, member.token);
+    expect(handedBack).toMatchObject({ status: 'pending', latestVersion: 1, canAccept: false });
+    expect((await decide('accept', handedBack.id, member.token, 1)).status).toBe(403);
 
-    expect((await decide('accept', v2.id, owner.token, 2)).status).toBe(200);
-    const merge = await decide('merge', v2.id, member.token, 2);
+    expect((await decide('accept', handedBack.id, owner.token, 1)).status).toBe(200);
+    const merge = await decide('merge', handedBack.id, member.token, 1);
     expect(merge.status).toBe(403);
     expect(merge.body.error?.message).toBe(refusal);
     expect((await review(run1, owner.token)).status).toBe('accepted');
-    expect((await decide('merge', v2.id, owner.token, 2)).status).toBe(200);
+    expect((await decide('merge', handedBack.id, owner.token, 1)).status).toBe(200);
   });
 
   it('a person the run is shared with reads but does not decide; the handoff executor accepts and commits', async () => {

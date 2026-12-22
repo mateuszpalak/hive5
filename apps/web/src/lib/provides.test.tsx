@@ -16,7 +16,6 @@ import {
   useOrgAgents,
   useProviderNames,
   useRunnerDeviceList,
-  useServerAgents,
 } from '@/app/module-provided';
 
 afterEach(() => {
@@ -36,7 +35,6 @@ describe('module contributions', () => {
     );
     expect(screen.getByTestId('host').innerHTML).toBe('');
     expect(renderHook(() => useRunnerDeviceList()).result.current.data).toBeUndefined();
-    expect(renderHook(() => useServerAgents()).result.current).toBe(false);
     expect(renderHook(() => useAgentList()).result.current).toEqual({ data: undefined, isLoading: false });
     expect(paletteSources('search')).toEqual([]);
     expect(onboardingFactSource('devices')).toBeUndefined();
@@ -51,23 +49,23 @@ describe('module contributions', () => {
           useRunnerDevices: () => ({ data: [{ id: 'd1' } as never] }),
         },
       },
-      { id: 'agents', provides: { useServerAgents: () => true } },
+      { id: 'agents', provides: { useProviderNames: () => ({ claude: 'Claude' }) } },
     ]);
     render(<RunnerField label="Where to run" value={null} onChange={() => {}} />);
     expect(screen.getByText('Where to run')).toBeTruthy();
     expect(renderHook(() => useRunnerDeviceList()).result.current.data).toHaveLength(1);
-    expect(renderHook(() => useServerAgents()).result.current).toBe(true);
+    expect(renderHook(() => useProviderNames()).result.current).toEqual({ claude: 'Claude' });
   });
 
   it('keeps the first provider of a key and reports the duplicate', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const first = () => true;
+    const first = () => ({ claude: 'Claude' });
     registerModuleContributions([
-      { id: 'agents', provides: { useServerAgents: first } },
-      { id: 'other', provides: { useServerAgents: () => false } },
+      { id: 'agents', provides: { useProviderNames: first } },
+      { id: 'other', provides: { useProviderNames: () => ({}) } },
     ]);
-    expect(provided('useServerAgents')).toBe(first);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('useServerAgents'));
+    expect(provided('useProviderNames')).toBe(first);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('useProviderNames'));
     warn.mockRestore();
   });
 

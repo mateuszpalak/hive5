@@ -1,7 +1,5 @@
 import {
   isRunTerminal,
-  agentRunSandbox,
-  type AgentRunSandbox,
   reviewerNotice,
   parseRunnerTarget,
   type RunRunnerBlockReason,
@@ -18,7 +16,6 @@ import {
   type RunStatus,
   isUuid,
 } from '@hive/contracts';
-import type { Hive5CoreClient } from '@hive/hive5-core-client';
 import type { Tx } from '../../sdk.ts';
 import type { AgentsContext } from './settings.ts';
 import { badRequest, HttpError, notFound, sm } from '../../sdk.ts';
@@ -28,7 +25,6 @@ import type { PermissionRules } from './permission-rules.ts';
 import type { StopRules } from './stop-rules.ts';
 import { buildGuardSpec, guardSettingsOf, type RunGuardSpec } from './guards.ts';
 import { agentOwnerId, deriveProvenance, parseOwnerCommand } from './policy.ts';
-import type { AgentRuntimeMode, CoreBridge } from './core-bridge.ts';
 import type { RunTokens, RunToolSet } from './run-mcp.ts';
 
 import type { ProvidersServiceImpl } from './providers.ts';
@@ -39,18 +35,15 @@ import { createRunParking, type RunParking } from './run/parking.ts';
 import { createRunTools, type RunTools } from './run/tools.ts';
 import { openPauseOf, settlePause } from './limit-pause.ts';
 import { resolveRunModel } from './run-model.ts';
-import { RUNNER_SERVER, type AgentDetails } from './types.ts';
+import type { AgentDetails } from './types.ts';
 import { pendingPlanOf } from './plans.ts';
 import { checkLongFlowRequest, insertRunLongFlow } from './decide-and-report.ts';
 import { bindFinishRun } from './refuse-and-continue.ts';
 import type { FlowBudgets } from './flow-budget.ts';
-import type { WorkspaceManager } from './workspace.ts';
 import { resolveRunProject } from './run-project.ts';
 import type { ResultReviews } from './reviews.ts';
-import { chooseServerBackend, type BackendChoice, type RunBackend, type RunBackendDeps, type RunBackendKind } from './run/backends/backend.ts';
-import { createCoreBackend, type CoreBackend } from './run/backends/core.ts';
+import type { RunBackendDeps } from './run/backends/backend.ts';
 import { claudeImportOf, createDeviceBackend, type AdoptedDeviceRun, type DeviceBackend } from './run/backends/device.ts';
-import { createSdkBackend } from './run/backends/sdk.ts';
 import { createRunFinalize, type RunFinalize } from './run/finalize.ts';
 import { promptInput } from './run/prompt-input.ts';
 import { createRunRouting, type RunRouting } from './run/routing.ts';
@@ -58,7 +51,6 @@ import { createRunInvocation, type RunInvocation } from './run/invocation.ts';
 import { LiveRun, withRunModel } from './run/live.ts';
 
 export { LiveRun } from './run/live.ts';
-export { coreSupportsProvider } from './run/backends/backend.ts';
 export { transcriptInPrompt } from './run/prompt-input.ts';
 export { FLOW_BUDGET_RESUME_PROMPT, limitResumePrompt, RESTART_RESUME_PROMPT } from './run/parking.ts';
 
@@ -73,9 +65,6 @@ export interface RunManagerDeps {
   ctx: AgentsContext;
   providers: ProvidersServiceImpl;
   approvals: ApprovalCenter;
-  workspaces: WorkspaceManager;
-  core?: CoreBridge | null;
-  runtime?: AgentRuntimeMode;
   tokens?: RunTokens | null;
   rules?: PermissionRules | null;
   stopRules?: StopRules | null;
@@ -88,14 +77,11 @@ export class RunManager {
   readonly #d: RunManagerDeps;
   readonly #live = new Map<Id, LiveRun>();
   readonly #ios = new Map<Id, RunIO>();
-  readonly #coreRuns = new Map<Id, { sessionId: string | null; client: Hive5CoreClient }>();
   readonly #deviceRuns = new Set<Id>();
   readonly #tools: RunTools;
   readonly #parking: RunParking;
   readonly #gates: RunGates;
-  readonly #core: CoreBackend;
   readonly #device: DeviceBackend;
-  readonly #backends: Record<RunBackendKind, RunBackend>;
   readonly #finish: RunFinalize;
   readonly #routing: RunRouting;
   readonly #invocation: RunInvocation;
@@ -113,14 +99,12 @@ export class RunManager {
       ...deps,
       live: this.#live,
       ios: this.#ios,
-      coreRuns: this.#coreRuns,
       deviceRuns: this.#deviceRuns,
       tools: this.#tools,
       notify: (userId, n) => this.#finish.notify(userId, n),
       rehydrate: (runId) => this.#rehydrate(runId),
       finalize: (live, agent, io, out, options) => this.#finish.finalize(live, agent, io, out, options),
-      executeOnServer: (live, agent, options, io) => this.#executeOnServer(live, agent, options, io),
-      executeOnDevice: (live, agent, options, io) => this.#run({ kind: 'device', client: null }, live, agent, options, io),
+      execute: (live, agent, options, io) => this.#dispatch(live, agent, options, io),
       emitPlan: (plan) => this.emitPlan(plan),
     });
     this.#gates = createRunGates({
@@ -133,7 +117,6 @@ export class RunManager {
       ...deps,
       live: this.#live,
       ios: this.#ios,
-      coreRuns: this.#coreRuns,
       deviceRuns: this.#deviceRuns,
       tools: this.#tools,
       gates: this.#gates,
@@ -143,29 +126,23 @@ export class RunManager {
       ...deps,
       gates: this.#gates,
       tools: this.#tools,
-      coreRuns: this.#coreRuns,
       deviceRuns: this.#deviceRuns,
-      setCwd: (runId, cwd) => this.#finish.setCwd(runId, cwd),
       finalize: (live, agent, io, out, options) => this.#finish.finalize(live, agent, io, out, options),
       notify: (userId, n) => this.#finish.notify(userId, n),
       rehydrate: (runId) => this.#rehydrate(runId),
-      workspace: (agent, options, opts) => this.#routing.workspace(agent, options, opts),
       deviceRoute: (agent, options, live, io) => this.#routing.deviceRoute(agent, options, live, io),
       promptInput: (agent, options, workspace, skills, tools, runId) => promptInput(this.#d, agent, options, workspace, skills, tools, runId),
       resumeSession: (agent, options, runner) => this.#routing.resumeSession(agent, options, runner),
       guards: (agent, options) => this.#guards(agent, options),
       drainQueue: (deviceId) => void this.#routing.drainQueues(deviceId),
     };
-    this.#core = createCoreBackend(backendDeps);
     this.#device = createDeviceBackend(backendDeps);
-    this.#backends = { sdk: createSdkBackend(backendDeps), core: this.#core, device: this.#device };
     this.#invocation = createRunInvocation({ ctx: deps.ctx, cancel: (runId, reason) => this.cancel(runId, reason) });
     this.#routing = createRunRouting({
       ...deps,
       device: this.#device,
       rehydrate: (runId) => this.#rehydrate(runId),
       finalize: (live, agent, io, out, options) => this.#finish.finalize(live, agent, io, out, options),
-      executeOnServer: (live, agent, options, io) => this.#executeOnServer(live, agent, options, io),
       payerExhausted: (live, agent) => this.#parking.payerExhausted(live, agent),
     });
   }
@@ -194,7 +171,7 @@ export class RunManager {
       if (existing) return existing;
     }
     const reviewerSpec = options.provider || options.model ? null : options.reviewer !== undefined ? options.reviewer : (stored.reviewModels?.[0] ?? null);
-    const chosen = reviewerSpec ? await this.#routing.chooseReviewer(stored, reviewerSpec, executorId, options, context) : null;
+    const chosen = reviewerSpec ? await this.#routing.chooseReviewer(stored, reviewerSpec, executorId, context) : null;
     const runModel = await resolveRunModel({
       agent: stored,
       provider: options.provider ?? chosen?.provider,
@@ -222,13 +199,13 @@ export class RunManager {
     if (options.runnerTarget?.trim() && !parseRunnerTarget(options.runnerTarget.trim())) throw badRequest(sm('invalidRunnerAllowedServerMyDevice'));
     if (options.runnerTarget?.trim()) context['runnerTarget'] = options.runnerTarget.trim();
     if (options.maxTurns) context['maxTurns'] = options.maxTurns;
-    const placed = await this.#routing.placeRun({ payerId: executorId, orgId: agent.orgId, agent, option: options.runnerTarget, context });
+    const placed = await this.#routing.placeRun({ payerId: executorId, orgId: agent.orgId, option: options.runnerTarget, context });
     if (placed.kind === 'blocked' && (placed.reason === 'invalid_choice' || placed.reason === 'device_unavailable')) {
       throw badRequest(placed.reason === 'invalid_choice' ? sm('invalidRunnerAllowedServerMyDevice') : sm('noAccessDeviceRemoved'));
     }
     delete context['requestedRunner'];
     if (placed.kind === 'wait' && placed.anyDevice) context['requestedRunner'] = 'my-device';
-    const runner = placed.kind === 'server' ? RUNNER_SERVER : placed.kind === 'blocked' ? (placed.choice ?? 'my-device') : `device:${placed.deviceId}`;
+    const runner = placed.kind === 'blocked' ? (placed.choice ?? 'my-device') : `device:${placed.deviceId}`;
     const blocked = placed.kind === 'blocked' ? placed.reason : null;
     const claudeImport = claudeImportOf(context);
     if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest(sm('claudeCodeConversationContinuedOnlyDevice'));
@@ -269,7 +246,6 @@ export class RunManager {
     if (planFirst) context.planFirst = true;
     else delete context.planFirst;
 
-    const runtime: 'sdk' | 'core' | 'device' = runner !== RUNNER_SERVER ? 'device' : options.cwd ? 'sdk' : (await this.serverRuntime()) === 'sdk' ? 'sdk' : 'core';
     const run = await repo.insertRun(ctx.db, {
       agentId,
       orgId: agent.orgId,
@@ -280,7 +256,7 @@ export class RunManager {
       provider: runModel.provider,
       model: runModel.model,
       runner,
-      runtime,
+      runtime: 'device',
       idempotencyKey,
       provenance: context.provenance,
       planPhase: planFirst ? 'planning' : null,
@@ -311,10 +287,6 @@ export class RunManager {
     const runOptions = { ...options, prompt, context, provider: runModel.provider, ...(runModel.model ? { model: runModel.model } : {}) };
     void this.#execute(live, agent, runOptions, blocked).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
     return live;
-  }
-
-  get serverAgents(): boolean {
-    return this.#d.ctx.config.legacyServerRuntime;
   }
 
   async #existingRun(agentId: Id, key: string): Promise<LiveRun | null> {
@@ -409,37 +381,11 @@ export class RunManager {
   async close(): Promise<void> {
     this.#closing = true;
     const active = [...this.#live.values()].filter((r) => !r.finished);
-    const survivors = active.filter((r) => this.#coreRuns.has(r.runId));
-    for (const r of survivors) {
-      this.#d.core?.unbind(r.runId);
-      this.#d.approvals.detachRun(r.runId);
-    }
     const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
     for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
-    const rest = active.filter((r) => !this.#coreRuns.has(r.runId) && !this.#deviceRuns.has(r.runId) && !r.parked);
+    const rest = active.filter((r) => !this.#deviceRuns.has(r.runId) && !r.parked);
     await Promise.all(rest.map((r) => this.cancel(r.runId, 'The server is shutting down')));
     await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
-  }
-
-  async serverRuntime(): Promise<'core' | 'sdk' | 'unavailable' | 'off'> {
-    if (!this.serverAgents) return 'off';
-    const mode = this.#d.runtime ?? 'sdk';
-    if (mode === 'sdk' || !this.#d.core) return 'sdk';
-    const client = await this.#d.core.connect();
-    if (client) return 'core';
-    return mode === 'core' ? 'unavailable' : 'sdk';
-  }
-
-  async serverSandbox(): Promise<AgentRunSandbox> {
-    if (this.#d.ctx.settings.coreIsolation.sandbox === 'none') return 'none';
-    if ((await this.serverRuntime()) !== 'core') return 'none';
-    const client = await this.#d.core?.connect();
-    if (!client) return 'none';
-    try {
-      return agentRunSandbox((await client.status()).isolation.sandbox) ?? 'none';
-    } catch {
-      return 'none';
-    }
   }
 
   async refreshAgentStatus(agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }): Promise<void> {
@@ -447,41 +393,28 @@ export class RunManager {
   }
 
   async #execute(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, blocked: RunRunnerBlockReason | null = null): Promise<void> {
-    const run = await repo.getRun(this.#d.ctx.db, live.runId);
     const io = this.#finish.openIO(live, agent);
     this.#ios.set(live.runId, io);
-    if (blocked) {
-      const error = runnerBlockedError(blocked, runQueue(options.context));
-      io.emit({ type: 'error', message: error });
-      await this.#finish.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
-      return;
-    }
+    if (blocked) return this.#block(live, agent, options, io, runnerBlockedError(blocked, runQueue(options.context)));
     if (live.reviewer) {
       const names = Object.fromEntries((await this.#d.providers.info().catch(() => [])).map((p) => [p.id, p.name]));
       io.emit({ type: 'thinking', text: reviewerNotice(live.reviewer, names) });
     }
     const exhausted = await this.#parking.payerExhausted(live, agent);
-    if (exhausted) {
-      io.emit({ type: 'error', message: exhausted });
-      await this.#finish.finalize(live, agent, io, { status: 'failed', result: null, error: exhausted, usage: null }, options);
-      return;
-    }
+    if (exhausted) return this.#block(live, agent, options, io, exhausted);
     const first = live.planPhase === 'planning' ? { ...options, prompt: `${options.prompt}\n\n${PLAN_FIRST_INSTRUCTIONS}` } : options;
-    if (run && run.runner.startsWith('device:')) return this.#run({ kind: 'device', client: null }, live, agent, first, io);
-    return this.#executeOnServer(live, agent, first, io);
+    return this.#dispatch(live, agent, first, io);
   }
 
-  async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
-    return this.#run(await chooseServerBackend(this.#d, this.serverAgents, agent, options, runQueue(options.context)), live, agent, options, io);
+  async #dispatch(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
+    const run = await repo.getRun(this.#d.ctx.db, live.runId);
+    if (run?.runner.startsWith('device:')) return this.#device.execute({ live, agent, options, io });
+    return this.#block(live, agent, options, io, runnerBlockedError('server_disabled', runQueue(options.context)));
   }
 
-  async #run(choice: BackendChoice, live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
-    if (choice.kind === 'blocked') {
-      io.emit({ type: 'error', message: choice.error });
-      await this.#finish.finalize(live, agent, io, { status: 'failed', result: null, error: choice.error, usage: null }, options);
-      return;
-    }
-    return this.#backends[choice.kind].execute({ live, agent, options, io, client: choice.client });
+  async #block(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO, error: string): Promise<void> {
+    io.emit({ type: 'error', message: error });
+    await this.#finish.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
   }
 
   async announceRestartPauses(pauseIds: readonly Id[]): Promise<void> {
@@ -510,10 +443,6 @@ export class RunManager {
 
   async toolsForRun(runId: Id): Promise<RunToolSet | null> {
     return this.#tools.forRun(runId);
-  }
-
-  async reattachCoreRuns(): Promise<Id[]> {
-    return this.#core.reattachAll();
   }
 
   async keepDeviceRuns(graceMs: number): Promise<Id[]> {
@@ -556,10 +485,6 @@ export class RunManager {
     const blocked = await this.#routing.expireRunnerWaits(now);
     await this.#routing.drainQueues();
     return blocked;
-  }
-
-  async moveToServer(runId: Id): Promise<void> {
-    return this.#routing.moveToServer(runId);
   }
 
   async onDeviceOnline(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {

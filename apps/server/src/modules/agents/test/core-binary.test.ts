@@ -26,7 +26,9 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
   let pluginsDir: string;
   let user: AuthTokenResponse;
   let restart: () => Promise<void>;
-  let socket: string;
+  let port = 0;
+  let deviceTarget: string;
+  let client: Hive5CoreClient;
 
   const api = async <T = unknown>(method: string, url: string, payload?: unknown) => {
     const res = await hive.app.inject({ method: method as 'GET', url, headers: { authorization: `Bearer ${user.token}` }, ...(payload !== undefined ? { payload: payload as object } : {}) });
@@ -41,12 +43,13 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
       await new Promise((r) => setTimeout(r, 50));
     }
   };
+  const deviceOnline = () => waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices')).body.devices.find((d) => `device:${d.id}` === deviceTarget)?.online);
   const runOf = async (runId: string) => (await api<{ run: AgentRunDetails & { runtime?: string }; events: PersistedRunEvent[]; approvals: AgentApproval[] }>('GET', `/api/agents/runs/${runId}`)).body;
 
   beforeAll(async () => {
     base = await mkdtemp(join(tmpdir(), 'hcb-'));
     const state = join(base, 'core');
-    socket = join(base, 'core.sock');
+    const socket = join(base, 'core.sock');
     const dataDir = join(base, 'data');
     await mkdir(join(dataDir, 'workspaces'), { recursive: true });
     await mkdir(state, { recursive: true });
@@ -68,21 +71,28 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
       HIVE_PLUGINS_DIR: pluginsDir,
       HIVE_CATALOG_DIR: join(base, 'catalog'),
       LOG_LEVEL: 'silent',
-      HIVE_AGENT_RUNTIME: 'core',
-      HIVE_LEGACY_SERVER_RUNTIME: '1',
-      HIVE5_CORE_SOCKET: socket,
-      HIVE5_CORE_SANDBOX: process.env['HIVE5_CORE_TEST_SANDBOX'] ?? 'none',
     });
     restart = async () => {
       await hive.close();
       hive = await buildApp({ config, log: createLogger({ level: 'silent' }), modules: ['agents', 'runners'] });
+      await hive.app.listen({ host: '127.0.0.1', port });
     };
     hive = await buildApp({ config, log: createLogger({ level: 'silent' }), modules: ['agents', 'runners'] });
     user = (await hive.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email: 'bin@example.com', name: 'Bin', client: 'desktop' } })).json() as AuthTokenResponse;
     fakeState().connected = true;
+    await hive.app.listen({ host: '127.0.0.1', port: 0 });
+    const addr = hive.app.server.address();
+    port = typeof addr === 'object' && addr ? addr.port : 0;
+    const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', { name: 'Test laptop', os: 'linux' })).body;
+    deviceTarget = `device:${reg.device.id}`;
+    client = await Hive5CoreClient.connect({ socketPath: socket, clientName: 'test', clientVersion: '0' });
+    await client.call('runner.configure', { server: `http://127.0.0.1:${port}`, deviceToken: reg.token, enable: true });
+    await deviceOnline();
   });
 
   afterAll(async () => {
+    await client?.call('runner.disable', {}).catch(() => {});
+    await client?.close();
     await hive?.close();
     daemon?.kill('SIGTERM');
     if (databaseUrl) await dropDatabase(databaseUrl);
@@ -90,8 +100,7 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     if (pluginsDir) await rm(pluginsDir, { recursive: true, force: true });
   });
 
-  it('runs a server turn through the daemon', async () => {
-    expect((await api<{ server: string }>('GET', '/api/agents/runtime')).body.server).toBe('core');
+  it('runs a turn on the device', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Binary', permissions: 'full' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'hi' })).body.run.id;
     const done = await waitFor(async () => {
@@ -100,11 +109,12 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     });
     expect(done.run.error).toBeNull();
     expect(done.run.status).toBe('succeeded');
-    expect(done.run.runtime).toBe('core');
+    expect(done.run.runtime).toBe('device');
+    expect(done.run.runner).toBe(deviceTarget);
     expect(done.run.result).toContain('hi');
   });
 
-  it('relays an ask-first tool permission', async () => {
+  it('executes runs as the device runner (protocol v2, approvals relayed)', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Asking', permissions: 'ask_first' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'tool:Bash:ls' })).body.run.id;
     const blocked = await waitFor(async () => {
@@ -122,44 +132,16 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
 
   it('survives a hive-server restart in the middle of a turn', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Persistent', permissions: 'full' })).body.agent;
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'slow:2' })).body.run.id;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'slow:4' })).body.run.id;
     await waitFor(async () => {
-      const [row] = await hive.db<{ coreSessionId: string | null }[]>`SELECT core_session_id FROM agent_runs WHERE id = ${runId}`;
-      return row?.coreSessionId ?? null;
+      return (await runOf(runId)).run.status === 'running';
     });
     await restart();
-    expect((await runOf(runId)).run.status).toBe('running');
+    await deviceOnline();
     const done = await waitFor(async () => {
       const r = await runOf(runId);
       return r.run.finishedAt ? r : null;
     });
     expect(done.run.status).toBe('succeeded');
-  });
-
-  it('executes device runs as the device runner (protocol v2, approvals relayed)', async () => {
-    await hive.app.listen({ host: '127.0.0.1', port: 0 });
-    const addr = hive.app.server.address();
-    const url = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
-    const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', { name: 'Ten laptop', os: 'linux' })).body;
-    const client = await Hive5CoreClient.connect({ socketPath: socket, clientName: 'test', clientVersion: '0' });
-    await client.call('runner.configure', { server: url, deviceToken: reg.token, enable: true });
-    await waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices')).body.devices.find((d) => d.id === reg.device.id)?.online);
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Local', permissions: 'ask_first', runnerTarget: `device:${reg.device.id}` })).body.agent;
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'tool:Bash:ls' })).body.run.id;
-    const blocked = await waitFor(async () => {
-      const r = await runOf(runId);
-      return r.approvals.length ? r : r.run.finishedAt ? r : null;
-    });
-    expect(blocked.run.error).toBeNull();
-    expect(blocked.approvals).toHaveLength(1);
-    expect((await api('POST', `/api/agents/approvals/${blocked.approvals[0]!.id}`, { decision: 'approve' })).status).toBe(200);
-    const done = await waitFor(async () => {
-      const r = await runOf(runId);
-      return r.run.finishedAt ? r : null;
-    });
-    expect(done.run.error).toBeNull();
-    expect(done.run.status).toBe('succeeded');
-    await client.call('runner.disable', {});
-    await client.close();
   });
 });

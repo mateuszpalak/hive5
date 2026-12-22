@@ -1,7 +1,9 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import type { AgentActivityRow, AgentTurnUsage, AuthTokenResponse, Channel, ChatService, KnowledgeService, Message, UsageReport, UsageTotals } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { renderServerMessage } from '../../../sdk.ts';
 import { activityFromEvents, ActivityTracker, approvalObject, countOf, isTestCommand, lineDiff, testCounts } from '../activity.ts';
 import { agentsDashboard } from '../dashboard.ts';
@@ -355,6 +357,7 @@ async function runDetail(runId: string) {
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.services.provide('knowledge', fakeKnowledge);
   ola = await t.login('ola@example.com', 'Ola');
@@ -617,9 +620,9 @@ describe('usage per turn and readable activity', () => {
     off();
     const res = await api<{ rows: AgentActivityRow[] }>('GET', `/api/agents/runs/${h.runId}/activity`, jan.token);
     expect(res.body.rows.map((r) => [r.verb, r.object, r.outcome, r.status, r.collapsedKind])).toEqual([
-      ['read', 'src/a.ts', null, 'ok', 'read'],
-      ['read', 'src/b.ts', null, 'ok', 'read'],
-      ['edited', 'src/pay.ts', '+2 −1', 'ok', null],
+      ['read', expect.stringMatching(/src\/a\.ts$/), null, 'ok', 'read'],
+      ['read', expect.stringMatching(/src\/b\.ts$/), null, 'ok', 'read'],
+      ['edited', expect.stringMatching(/src\/pay\.ts$/), '+2 −1', 'ok', null],
       ['tested', 'npm test', '2 errors', 'error', null],
       ['guarded', 'unfinished TODO', 'Unfinished TODO (1)', 'error', null],
       ['replied', null, 'Fixed', 'ok', null],
@@ -664,7 +667,7 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
     t.services.provide('canvas', {
       agentTools: (input: Record<string, unknown>) => {
         canvasInputs.push(input);
-        return [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: { revision: 0 } }) }];
+        return [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: z.object({}), handler: async () => ({ content: { revision: 0 } }) }];
       },
     } as never);
   });
@@ -725,11 +728,11 @@ describe('optional modules that are off in the org (PLQ-640, D86)', () => {
   beforeAll(() => {
     if (!t.services.has('canvas')) {
       t.services.provide('canvas', {
-        agentTools: () => [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: { revision: 0 } }) }],
+        agentTools: () => [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: z.object({}), handler: async () => ({ content: { revision: 0 } }) }],
       } as never);
     }
     t.services.provide('a2a', {
-      agentTools: () => [{ name: 'list_remote_agents', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: [] }) }],
+      agentTools: () => [{ name: 'list_remote_agents', description: 'x', readOnly: true, inputSchema: z.object({}), handler: async () => ({ content: [] }) }],
     } as never);
   });
 

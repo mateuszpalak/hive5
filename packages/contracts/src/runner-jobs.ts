@@ -122,7 +122,7 @@ export interface RunnerExecution {
 
 export interface Runner {
   readonly id: string;
-  readonly kind: 'server' | 'device';
+  readonly kind: 'device';
   isAvailable(): boolean;
   start(job: RunnerJob, sink: RunnerSink): Promise<RunnerExecution>;
 }

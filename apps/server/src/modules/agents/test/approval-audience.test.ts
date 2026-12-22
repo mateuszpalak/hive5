@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentApproval, AuthTokenResponse, Channel, ChatService, Id, WsServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { redactApproval } from '../approvals.ts';
 
@@ -58,7 +59,8 @@ const receivers = (approvalId: Id, type: string, withInput: boolean) =>
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@approval-audience.test', 'Ala');
   bartek = await t.login('bartek@approval-audience.test', 'Bartek');

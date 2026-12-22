@@ -5,8 +5,7 @@ export const runnerSelectMessages = defineMessages(
   {
     'runner.default': 'Default: your preferred device',
     'runner.help': 'Without a choice the run goes to your preferred device, else to any of your online devices. Set it in',
-    'runner.server': 'Hive5 server',
-    'runner.serverOff': 'Hive5 server (off: runs on your device instead)',
+    'runner.serverGone': 'Hive5 server (removed: choose a device)',
     'runner.where': 'Where the agent runs',
     'runner.unknownDevice': 'Unknown device',
     'runWhere.label': 'Where to run',
@@ -23,8 +22,7 @@ export const runnerSelectMessages = defineMessages(
   {
     'runner.default': 'Domyślnie: Twoje preferowane urządzenie',
     'runner.help': 'Bez wyboru przebieg trafia na Twoje preferowane urządzenie, a gdy jest offline, na dowolne Twoje urządzenie online. Ustawisz je w',
-    'runner.server': 'Serwer Hive5',
-    'runner.serverOff': 'Serwer Hive5 (wyłączony: zamiast niego Twoje urządzenie)',
+    'runner.serverGone': 'Serwer Hive5 (usunięty: wybierz urządzenie)',
     'runner.where': 'Gdzie działa agent',
     'runner.unknownDevice': 'Nieznane urządzenie',
     'runWhere.label': 'Gdzie uruchamiać',

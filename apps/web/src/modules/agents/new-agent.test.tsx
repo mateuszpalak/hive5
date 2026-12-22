@@ -108,8 +108,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, hasRole: () => admin }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
   useServerCapability: () => true,
-  ServerSandboxWarning: () => null,
-  useServerAgents: () => false,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
   useLeaveGuard: () => ({ allowLeave: () => {}, dialog: null }),
   useBreadcrumbTail: () => {},

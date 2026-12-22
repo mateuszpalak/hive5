@@ -24,14 +24,14 @@ const AGENT_MESSAGE = (minutes: number) =>
 
 export async function refusalFor(
   db: Queryable,
-  input: { runId: Id; kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number },
+  input: { runId: Id; kind: 'tool' | 'request'; stopRule: boolean },
   onRefused: (approval: AgentApproval, waitedMs: number) => Promise<void>,
 ): Promise<RefuseWhenUnanswered | null> {
   if (input.stopRule || input.kind !== 'tool') return null;
   const longFlow = await getRunLongFlow(db, input.runId);
   if (longFlow?.toolApprovalPolicy !== 'refuse_after_15m') return null;
   const minutes = Math.round(TOOL_APPROVAL_REFUSE_AFTER_MS / 60_000);
-  const askedAt = input.askedAt ?? approvalClock.now();
+  const askedAt = approvalClock.now();
   return {
     at: askedAt + TOOL_APPROVAL_REFUSE_AFTER_MS,
     comment: `Refused automatically: nobody answered within ${minutes} minutes ("refuse after 15 minutes and continue").`,

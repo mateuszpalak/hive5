@@ -34,7 +34,7 @@ function expectContract<S extends z.ZodType>(schema: S, body: unknown): z.output
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents', 'dashboard', 'marketplace'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'dashboard', 'marketplace'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   ala = await t.login('ala@shell-contracts.test', 'Ala');
 });
 

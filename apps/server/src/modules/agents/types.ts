@@ -149,9 +149,4 @@ export const decideApprovalBodySchema = z.object({
   lesson: z.boolean().optional(),
 });
 
-export const loginCompleteBodySchema = z.object({
-  loginId: z.string().min(1).max(200),
-  code: z.string().min(1).max(4096),
-});
-
 export type { AgentStatus };

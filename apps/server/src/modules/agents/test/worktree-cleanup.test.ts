@@ -2,11 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse, HiveNotification, ProjectRepo, Task, TasksService, WorktreeCleanup, WorktreeCleanupListing } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { insertRun } from '../repo.ts';
 import { WorkspaceManager } from '../workspace.ts';
 import { githubRepoOf } from '../worktree-cleanup.ts';
 import type { AgentDetails } from '../types.ts';
@@ -40,23 +41,35 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 }
 
 let nextTask = 10;
-async function runWorktree(context: Record<string, string>, label: string): Promise<{ cwd: string; branch: string; sha: string }> {
-  const handle = await t.services.agents.runAgent(agent.id, { prompt: 'hello', actingUserId: owner.user.id, context });
-  await (t.services.agents as unknown as { getHandle(id: string): { done: Promise<unknown> } | null }).getHandle(handle.runId)?.done;
-  await t.bus.idle();
-  const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${handle.runId}`)[0]!.cwd;
+async function leftoverWorktree(over: { taskId?: string; projectId: string; repoId?: string; base: string; branch: string }, label: string): Promise<{ cwd: string; branch: string; sha: string }> {
+  const { base, branch, ...context } = over;
+  const run = await insertRun(t.db, {
+    agentId: agent.id,
+    orgId,
+    actingUserId: owner.user.id,
+    prompt: 'hello',
+    context,
+    provider: 'claude',
+    model: null,
+    runner: 'server',
+    runtime: 'sdk',
+    projectId: over.projectId,
+  });
+  const cwd = join(t.config.dataDir, 'workspaces', 'users', owner.user.id, ...(over.taskId ? [over.taskId] : ['runs', run.id]));
+  await mkdir(dirname(cwd), { recursive: true });
+  git(['worktree', 'add', '-q', '-b', branch, cwd, 'main'], base);
+  await t.db`UPDATE agent_runs SET status = 'succeeded', finished_at = now(), cwd = ${cwd}, branch = ${branch}, repo_id = ${over.repoId ?? null} WHERE id = ${run.id}`;
   await writeFile(join(cwd, `feature-${label}.ts`), 'export {};\n');
   git(['add', '.'], cwd);
   git(['commit', '-q', '-m', `feature ${label}`], cwd);
-  return { cwd, branch: git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd), sha: git(['rev-parse', 'HEAD'], cwd) };
+  return { cwd, branch, sha: git(['rev-parse', 'HEAD'], cwd) };
 }
 
-async function taskWorktree(over: Partial<Task> = {}): Promise<{ task: Task; cwd: string; branch: string; sha: string }> {
+async function taskWorktree(over: Partial<Task> = {}, base = repo): Promise<{ task: Task; cwd: string; branch: string; sha: string }> {
   const n = nextTask++;
   const task = { id: crypto.randomUUID(), number: n, title: `Task ${n}`, description: '', status: 'todo', orgId, projectId, repoId: null, ...over } as unknown as Task;
   tasks.set(task.id, task);
-  const wt = await runWorktree({ taskId: task.id, projectId: task.projectId }, String(n));
-  expect(wt.branch).toBe(`hive/task-${n}`);
+  const wt = await leftoverWorktree({ taskId: task.id, projectId: task.projectId, ...(task.repoId ? { repoId: task.repoId } : {}), base, branch: `hive/task-${n}` }, String(n));
   return { task, ...wt };
 }
 
@@ -122,7 +135,7 @@ beforeEach(() => {
   notifications.length = 0;
 });
 
-describe('worktree cleanup after a merged PR', () => {
+describe('cleanup of the worktrees earlier server runs left, after a merged PR', () => {
   it('asks by default; the runner removes it and the branch stays', async () => {
     expect((await listing()).onMerge).toBe('ask');
     const { cwd, branch, sha } = await taskWorktree();
@@ -245,7 +258,7 @@ describe('worktree cleanup with project repositories (D36)', () => {
   });
 
   it('matches a task worktree by its repository, not the project settings', async () => {
-    const { cwd, branch, sha } = await taskWorktree({ projectId: platformId, repoId: payments.id });
+    const { cwd, branch, sha } = await taskWorktree({ projectId: platformId, repoId: payments.id }, paymentsDir);
     expect(git(['rev-parse', '--git-common-dir'], cwd)).toBe(join(paymentsDir, '.git'));
     await merged(branch, sha, { repo: 'acme/shop' });
     expect((await listing()).cleanups.some((c) => c.branch === branch)).toBe(false);
@@ -259,8 +272,7 @@ describe('worktree cleanup with project repositories (D36)', () => {
   });
 
   it('also cleans up the worktree of a repository run without a task (hive/run-…)', async () => {
-    const { cwd, branch, sha } = await runWorktree({ projectId: platformId, repoId: payments.id }, 'run');
-    expect(branch).toMatch(/^hive\/run-/);
+    const { cwd, branch, sha } = await leftoverWorktree({ projectId: platformId, repoId: payments.id, base: paymentsDir, branch: 'hive/run-0a1b2c3d' }, 'run');
     await setMode('auto');
     try {
       await merged(branch, sha, { repo: 'acme/payments' });
@@ -286,7 +298,10 @@ describe('WorkspaceManager.removeAgentWorktree', () => {
       const ws = new WorkspaceManager({ dataDir });
       const project = { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: base } };
       const owner = '33333333-3333-3333-3333-333333333333';
-      const info = await ws.forTask({ task: { id: '44444444-4444-4444-4444-444444444444', number: 5 }, project, owner });
+      const info = { cwd: join(dataDir, 'workspaces', 'users', owner, '44444444-4444-4444-4444-444444444444') };
+      await mkdir(dirname(info.cwd), { recursive: true });
+      git(['clone', '-q', base, info.cwd], dataDir);
+      git(['checkout', '-q', '-b', 'hive/task-5'], info.cwd);
       expect(ws.isAgentWorktree(info.cwd)).toBe(true);
       await writeFile(join(info.cwd, 'b.txt'), 'b\n');
       git(['add', '.'], info.cwd);

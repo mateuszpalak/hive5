@@ -45,7 +45,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 }
 
 async function startApp(env: Record<string, string>): Promise<{ t: TestApp; base: string }> {
-  const t = await createTestApp({ modules: ['agents', 'runners', 'dashboard'], env: { HIVE_AGENT_RUNTIME: 'sdk', HIVE_DASHBOARD_BACKGROUND: '0', ...env } });
+  const t = await createTestApp({ modules: ['agents', 'runners', 'dashboard'], env: { HIVE_DASHBOARD_BACKGROUND: '0', ...env } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
   const addr = t.app.server.address();
   return { t, base: `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}` };
@@ -83,7 +83,7 @@ describe('accountFromDevices', () => {
   });
 });
 
-describe('without the transitional server mode (default)', () => {
+describe('AI accounts live on the devices', () => {
   let t: TestApp;
   let base: string;
   let ala: AuthTokenResponse;
@@ -92,7 +92,7 @@ describe('without the transitional server mode (default)', () => {
   const devices: FakeDevice[] = [];
 
   beforeAll(async () => {
-    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '0' }));
+    ({ t, base } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir }));
     ala = await t.login('ala@provider-logins.test', 'Ala');
     bob = await t.login('bob@provider-logins.test', 'Bob');
     orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -286,6 +286,7 @@ describe('without the transitional server mode (default)', () => {
     await mkdir(serverLoginDir(ala.user.id), { recursive: true });
     await writeFile(join(serverLoginDir(ala.user.id), '.credentials.json'), '{"fake":true}');
     expect((await status(ala)).serverLogin).toEqual({ stored: true, allowed: false });
+    await api('GET', '/api/agents/providers/claude/limits?force=1', ala.token);
     expect(existsSync(serverLoginDir(ala.user.id))).toBe(true);
 
     const before = fakeState().loggedOut.length;
@@ -314,58 +315,5 @@ describe('without the transitional server mode (default)', () => {
     expect(existsSync(serverLoginDir(bob.user.id))).toBe(false);
     const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE action = 'provider.server_logins_removed' AND org_id = ${orgId}`;
     expect(audit).toHaveLength(1);
-  });
-});
-
-describe('with the transitional server mode (HIVE_LEGACY_SERVER_RUNTIME=1)', () => {
-  let t: TestApp;
-  let ala: AuthTokenResponse;
-
-  beforeAll(async () => {
-    ({ t } = await startApp({ HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '1' }));
-    ala = await t.login('ala@provider-logins-legacy.test', 'Ala');
-  });
-
-  afterAll(async () => {
-    await t?.close();
-  });
-
-  const api = async <T>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> => {
-    const res = await t.app.inject({ method: method as 'GET', url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
-    return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
-  };
-
-  it('signs in on the server, reads limits there and removes the login (today behaviour)', async () => {
-    fakeState().connected = false;
-    const s0 = await api<{ status: ProviderAccountStatus }>('GET', '/api/agents/providers/claude/status', ala.token);
-    expect(s0.body.status).toMatchObject({ connected: false, source: 'server', serverLogin: { allowed: true } });
-
-    const start = await api<{ login: { loginId: string; url: string } }>('POST', '/api/agents/providers/claude/login', ala.token);
-    expect(start.body.login.url).toMatch(/^https:\/\/claude\.ai/);
-    const bad = await api<{ error: { code: string; message: string } }>('POST', '/api/agents/providers/claude/login/complete', ala.token, { loginId: start.body.login.loginId, code: 'bad' });
-    expect(bad.status).toBe(400);
-    expect(bad.body.error).toMatchObject({ code: 'provider_refused', message: 'The code was refused' });
-    const changed = t.bus.waitFor('agent.provider.changed', (p) => p.userId === ala.user.id);
-    const ok = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/login/complete', ala.token, { loginId: start.body.login.loginId, code: 'ok#state' });
-    expect(ok.body.status.connected).toBe(true);
-    await changed;
-
-    const limits = await api<{ limits: ProviderLimits }>('GET', '/api/agents/providers/claude/limits?force=1', ala.token);
-    expect(limits.body.limits).toMatchObject({ windows: [{ id: 'five_hour', usedPercent: 37 }], origin: { kind: 'server' } });
-
-    const out = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/logout', ala.token);
-    expect(out.body.status.connected).toBe(false);
-    expect(fakeState().loggedOut).toContain(ala.user.id);
-  });
-
-  it('never deletes a stored server login on its own', async () => {
-    const dir = join(t.config.dataDir, 'users', ala.user.id, 'claude');
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, '.credentials.json'), '{"fake":true}');
-    await api('GET', '/api/agents/providers/claude/status', ala.token);
-    await api('GET', '/api/agents/providers/claude/limits', ala.token);
-    expect(existsSync(join(dir, '.credentials.json'))).toBe(true);
-    const s = await api<{ status: ProviderAccountStatus }>('GET', '/api/agents/providers/claude/status', ala.token);
-    expect(s.body.status.serverLogin).toEqual({ stored: true, allowed: true });
   });
 });

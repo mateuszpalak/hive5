@@ -14,6 +14,7 @@ import {
   type Message,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { activityFromEvents } from '../activity.ts';
 import { limitResumePrompt } from '../runner.ts';
 import { agentsSettings } from '../settings.ts';
@@ -142,7 +143,8 @@ const pausesIn = async (ch: Channel) => (await api<{ pauses: LimitPause[] }>('GE
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['codex'] });
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@limits.test', 'Ala');

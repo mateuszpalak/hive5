@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { continueRunMode, type AuthTokenResponse, type Channel, type ChatService, type ContinueRunPreview, type ContinueRunResponse, type Id, type Message } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { changedFiles, continuationContext, continuationPrompt } from '../continue-run.ts';
 import { runnerBlockedError } from '../runner-choice.ts';
 
 let t: TestApp;
+let devices: FakeDevices;
 let pluginsDir: string;
 let root: string;
 let ala: AuthTokenResponse;
@@ -97,7 +99,8 @@ const runRow = async (id: Id) =>
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'hive-continue-run-'));
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  devices = installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@continue.test', 'Ala');
   bartek = await t.login('bartek@continue.test', 'Bartek');
@@ -167,8 +170,8 @@ describe('how a continuation runs', () => {
   it('another reader: a new session with the context, on their own limit and devices (D9, D60 c1)', async () => {
     const ch = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const runId = await finishedRun('Refactor the date helpers', bartek, ch);
-    const dev = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek laptop', os: 'linux' });
-    await t.db`UPDATE agent_runs SET runner = ${`device:${dev.body.device.id}`}, context = context || ${t.db.json({ runnerTarget: `device:${dev.body.device.id}`, conversationKey: 'k1' })} WHERE id = ${runId}`;
+    const dev = devices.add(bartek.user.id, orgId);
+    await t.db`UPDATE agent_runs SET runner = ${`device:${dev.id}`}, context = context || ${t.db.json({ runnerTarget: `device:${dev.id}`, conversationKey: 'k1' })} WHERE id = ${runId}`;
     fakeState().sessions.length = 0;
     const res = await continueRun(cezary.token, runId, { text: 'Now the formatter' });
     expect(res.status).toBe(201);
@@ -180,7 +183,7 @@ describe('how a continuation runs', () => {
     expect(row.context['conversationKey']).toBeUndefined();
     expect(row.context['channelId']).toBe(ch.id);
     expect(row.context['continuation']).toEqual({ runId, session: 'new' });
-    expect(row.runner).not.toBe(`device:${dev.body.device.id}`);
+    expect(row.runner).not.toBe(`device:${dev.id}`);
     await settled(agents().getHandle(res.body.run.id));
     expect(fakeState().sessions.at(-1)?.resumeSessionId ?? null).toBeNull();
     const prompt = fakeState().prompts.at(-1)!;
@@ -190,15 +193,15 @@ describe('how a continuation runs', () => {
   });
 
   it('the payer on their device: the same device (waits while it is offline), or fresh on their own devices', async () => {
-    const dev = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek desktop', os: 'linux' });
+    const dev = devices.add(bartek.user.id, orgId, { online: false });
     const runId = await finishedRun('Write docs', bartek);
-    await t.db`UPDATE agent_runs SET runner = ${`device:${dev.body.device.id}`}, context = context || ${t.db.json({ runnerTarget: `device:${dev.body.device.id}` })} WHERE id = ${runId}`;
+    await t.db`UPDATE agent_runs SET runner = ${`device:${dev.id}`}, context = context || ${t.db.json({ runnerTarget: `device:${dev.id}` })} WHERE id = ${runId}`;
     const same = await continueRun(bartek.token, runId, { text: 'And a changelog' });
     expect(same.status).toBe(201);
     const row = await runRow(same.body.run.id);
-    expect(row.context['runnerTarget']).toBe(`device:${dev.body.device.id}`);
+    expect(row.context['runnerTarget']).toBe(`device:${dev.id}`);
     expect(row.context['resumeRunId']).toBe(runId);
-    expect(row.runner).toBe(`device:${dev.body.device.id}`);
+    expect(row.runner).toBe(`device:${dev.id}`);
     const until = Date.now() + 5000;
     while ((await runRow(same.body.run.id)).status !== 'waiting_for_runner' && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
     expect((await runRow(same.body.run.id)).status).toBe('waiting_for_runner');
@@ -221,10 +224,11 @@ describe('how a continuation runs', () => {
     git(['add', '.'], repoDir);
     git(['commit', '-q', '-m', 'init'], repoDir);
     const runId = await finishedRun('Change a', bartek);
-    await t.db`UPDATE agent_runs SET cwd = ${repoDir} WHERE id = ${runId}`;
+    const workspace = `${(await runRow(runId)).runner}:${repoDir}`;
+    await t.db`UPDATE agent_runs SET cwd = ${workspace} WHERE id = ${runId}`;
     const [rev] = await t.db<{ id: Id }[]>`
       INSERT INTO agent_result_reviews (org_id, agent_id, workspace, base_sha, status)
-      VALUES (${orgId}, ${agentId}, ${repoDir}, ${git(['rev-parse', 'HEAD'], repoDir)}, 'pending') RETURNING id`;
+      VALUES (${orgId}, ${agentId}, ${workspace}, ${git(['rev-parse', 'HEAD'], repoDir)}, 'pending') RETURNING id`;
     await t.db`
       INSERT INTO agent_result_versions (review_id, org_id, version, run_id, commit_sha, tree_sha, status)
       VALUES (${rev!.id}, ${orgId}, 1, ${runId}, ${git(['rev-parse', 'HEAD'], repoDir)}, ${git(['rev-parse', 'HEAD^{tree}'], repoDir)}, 'pending')`;
@@ -243,7 +247,16 @@ describe('how a continuation would go (GET, PLQ-613)', () => {
 
   it('tells the payer "same session", another reader "new session", a DM, a workflow step and a working run; refuses tokens and outsiders', async () => {
     const runId = await finishedRun('Draft the release notes', bartek);
-    expect((await preview(bartek.token, runId)).body).toEqual({ runId, mode: 'same_session', payer: true, outsideWorkflow: false, direct: false, windowEndsAt: null, waiting: false, canEnd: false });
+    expect((await preview(bartek.token, runId)).body).toEqual({
+      runId,
+      mode: 'same_session',
+      payer: true,
+      outsideWorkflow: false,
+      direct: false,
+      windowEndsAt: expect.any(String),
+      waiting: false,
+      canEnd: true,
+    });
 
     const group = channel('group_dm', [bartek.user.id, cezary.user.id]);
     const inGroup = await finishedRun('Sum up the thread', bartek, group);

@@ -9,13 +9,12 @@ import type {
   AgentRunResponse,
   AgentRunsResponse,
   AgentsResponse,
-  AgentsRuntimeResponse,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
+import { approvalRisk, providerLabel, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
 import { activityFromEvents } from './activity.ts';
 import { decodeRunEvents } from './run-event-codec.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
@@ -31,7 +30,7 @@ import type { DiffComments } from './diff-comments.ts';
 import { runHasNoRepository } from './no-repository.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
+import { agentPatchSchema, decideApprovalBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
 import { createAgentFromBody } from './template-agent.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
@@ -396,11 +395,6 @@ export function registerRoutes(
     return { ok: true };
   });
 
-  app.get('/runtime', signedIn, async (): Promise<AgentsRuntimeResponse> => {
-    const [server, sandbox] = await Promise.all([runs.serverRuntime(), runs.serverSandbox()]);
-    return { server, sandbox, serverAgents: runs.serverAgents };
-  });
-
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
     if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedRun'));
   };
@@ -410,13 +404,6 @@ export function registerRoutes(
     assertRunOwner(run, user, role);
     const started = await runs.resume(run.id);
     if (!started) throw badRequest(sm('deviceStillOfflineStartHive5App'));
-    return { run: await repo.getRun(db, run.id) };
-  });
-
-  app.post('/runs/:runId/move-to-server', signedIn, async (req) => {
-    const { run, role, user } = await runFor(req);
-    assertRunOwner(run, user, role);
-    await runs.moveToServer(run.id);
     return { run: await repo.getRun(db, run.id) };
   });
 
@@ -502,16 +489,13 @@ export function registerRoutes(
     return { status: await providers.status(auth.user(req).id, provider) };
   });
 
-  app.post('/providers/:provider/login', { ...signedIn, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-    const { provider } = routeParams(req, providerParam);
-    return { login: await providers.startLogin(auth.user(req).id, provider) };
-  });
-
-  app.post('/providers/:provider/login/complete', { ...signedIn, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
-    const { provider } = routeParams(req, providerParam);
-    const body = parseRequest(loginCompleteBodySchema, req.body);
-    return { status: await providers.completeLogin(auth.user(req).id, provider, body) };
-  });
+  for (const path of ['/providers/:provider/login', '/providers/:provider/login/complete']) {
+    app.post(path, signedIn, async (req) => {
+      const { provider } = routeParams(req, providerParam);
+      await providers.plugin(provider);
+      throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: providerLabel(provider) }));
+    });
+  }
 
   app.post('/providers/:provider/logout', signedIn, async (req) => {
     const { provider } = routeParams(req, providerParam);

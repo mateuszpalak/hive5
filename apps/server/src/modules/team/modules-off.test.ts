@@ -41,7 +41,7 @@ beforeAll(async () => {
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-team-off-catalog-'));
   t = await createTestApp({
     modules: ['agents', 'team', 'dashboard', 'runners', 'chat'],
-    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_TEAM_BACKGROUND: '0' },
   });
   ala = await t.login('ala@example.com', 'Ala');
   bartek = await t.login('bartek@example.com', 'Bartek');

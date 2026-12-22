@@ -16,7 +16,6 @@ import {
   type RunStatus,
   type TokenUsage,
 } from '@hive/contracts';
-import type { Hive5CoreClient } from '@hive/hive5-core-client';
 import type { Localizable } from '../../../sdk.ts';
 import { HttpError, sm } from '../../../sdk.ts';
 import type { FlowBudgets } from '../flow-budget.ts';
@@ -54,17 +53,15 @@ type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
 type RunOptions = RunAgentOptions & { context: AgentRunContext };
 type FinalizeOut = { status: RunStatus; result: string | null; error: string | null; usage: TokenUsage | null; providerSessionId?: string | null; interrupted?: 'restart' };
 
-export interface RunParkingDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'approvals' | 'core' | 'flowBudgets'> {
+export interface RunParkingDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'approvals' | 'flowBudgets'> {
   live: ReadonlyMap<Id, LiveRun>;
   ios: ReadonlyMap<Id, RunIO>;
-  coreRuns: Map<Id, { sessionId: string | null; client: Hive5CoreClient }>;
   deviceRuns: Set<Id>;
   tools: Pick<RunTools, 'forget'>;
   notify(userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }): Promise<void>;
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
   finalize(live: LiveRun, agent: AgentDetails, io: RunIO, out: FinalizeOut, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): Promise<void>;
-  executeOnServer(live: LiveRun, agent: AgentDetails, options: RunOptions, io: RunIO): Promise<void>;
-  executeOnDevice(live: LiveRun, agent: AgentDetails, options: RunOptions, io: RunIO): Promise<void>;
+  execute(live: LiveRun, agent: AgentDetails, options: RunOptions, io: RunIO): Promise<void>;
   emitPlan(plan: RunPlan): Promise<void>;
 }
 
@@ -102,7 +99,6 @@ async function atStepBoundary(d: RunParkingDeps, live: LiveRun, agent: Pick<Agen
   d.ios
     .get(live.runId)
     ?.emit({ type: 'thinking', text: `The ${providerLabel(agent.provider)} limit (${hit.label}) reached ${Math.round(hit.usedPercent)}%; pausing the work after the finished step.` });
-  await live.session?.interrupt().catch(() => {});
   await live.execution?.interrupt(`Paused at ${LIMIT_PAUSE_PERCENT}% of the limit`).catch(() => {});
 }
 
@@ -131,7 +127,6 @@ async function flowAtStepBoundary(d: RunParkingDeps, live: LiveRun, agent: Pick<
   }
   live.flowPausing = { flowId: verdict.flowId, stop: verdict.stop };
   d.ios.get(live.runId)?.emit({ type: 'thinking', text: 'The flow reached its budget; pausing the work after the finished step.' });
-  await live.session?.interrupt().catch(() => {});
   await live.execution?.interrupt('Paused at the flow budget').catch(() => {});
 }
 
@@ -192,17 +187,10 @@ async function park(d: RunParkingDeps, live: LiveRun, agent: AgentDetails, io: R
 async function detachParked(d: RunParkingDeps, live: LiveRun, out: { providerSessionId?: string | null }): Promise<void> {
   const { runId } = live;
   live.parked = true;
-  live.session = null;
   live.execution = null;
   if (out.providerSessionId) await repo.updateRun(d.ctx.db, runId, { providerSessionId: out.providerSessionId });
   d.tools.forget(runId);
   d.deviceRuns.delete(runId);
-  const core = d.coreRuns.get(runId);
-  if (core) {
-    d.coreRuns.delete(runId);
-    d.core?.unbind(runId);
-    if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
-  }
   await d.approvals.cancelRun(runId).catch(() => {});
 }
 
@@ -221,8 +209,7 @@ async function resumeParked(d: RunParkingDeps, h: { live: LiveRun; agent: AgentD
     context: run.context,
     ...(run.model ? { model: run.model } : {}),
   };
-  const exec = run.runner.startsWith('device:') ? d.executeOnDevice(live, agent, options, io) : d.executeOnServer(live, agent, options, io);
-  void exec.catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'continuing a parked run crashed'));
+  void d.execute(live, agent, options, io).catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'continuing a parked run crashed'));
 }
 
 async function cancelPendingPlan(d: RunParkingDeps, runId: Id): Promise<void> {
@@ -254,7 +241,7 @@ async function isParked(d: RunParkingDeps, runId: Id): Promise<boolean> {
 async function continuePaused(d: RunParkingDeps, runId: Id, mode: 'now' | 'reset', reason: LimitPauseReason = 'limit'): Promise<void> {
   const { ctx } = d;
   const h = await d.rehydrate(runId);
-  if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', sm('runNotPaused'));
+  if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.execution) throw new HttpError(409, 'not_paused', sm('runNotPaused'));
   const { live, agent, run } = h;
   const exhausted = await payerExhausted(d, live, agent);
   if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);

@@ -1,19 +1,15 @@
 import { Globe, GlobeLock, Unplug } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
 import {
   AGENT_NETWORK_MODES,
-  agentsRuntimeResponseSchema,
   DEFAULT_AGENT_NETWORK,
   effectiveAgentEgress,
   providerEgressDomains,
   type AgentNetworkMode,
-  type AgentEffectiveEgress,
   type AgentNetworkSetting,
   type AgentRunNetwork,
-  type AgentsRuntimeResponse,
   type EgressSettingsResponse,
 } from '@hive/contracts';
-import { api, useServerCapability } from '@/shell';
+import { useServerCapability } from '@/shell';
 import { Badge, cn, Field, Select } from '@/ui';
 import { EntryAdder, EntryChips, useEgressSettings } from './egress';
 import { networkMessages } from './network.messages';
@@ -150,53 +146,14 @@ function lineOf(t: ReturnType<typeof networkMessages.useT>['t'], access: AgentNe
   return t('line.allowlist', { count: entries });
 }
 
-export type ServerNetworkGap = 'open' | 'refused' | 'bypass';
-export function serverNetworkGap(
-  eff: Pick<AgentEffectiveEgress, 'restricted' | 'restrictedBy'>,
-  target: string | null | undefined,
-  runtime: AgentsRuntimeResponse | null | undefined,
-): ServerNetworkGap | null {
-  if (!eff.restricted || target !== 'server' || !runtime) return null;
-  if (runtime.server === 'sdk') return eff.restrictedBy === 'default' ? 'open' : 'refused';
-  if (runtime.server === 'core' && (runtime.sandbox ?? 'none') === 'none') return 'bypass';
-  return null;
-}
-
-function useServerRuntime(enabled: boolean): AgentsRuntimeResponse | null {
-  const q = useQuery({
-    queryKey: ['agents', 'runtime', 'network'],
-    queryFn: async (): Promise<AgentsRuntimeResponse | null> => {
-      try {
-        return await api.get('/api/agents/runtime', agentsRuntimeResponseSchema);
-      } catch {
-        return null;
-      }
-    },
-    enabled,
-    staleTime: 60_000,
-  });
-  return q.data ?? null;
-}
-
-export function AgentNetworkSummary({
-  agent,
-  target,
-  project = null,
-}: {
-  agent: Pick<AgentDetails, 'provider' | 'network'>;
-  target?: string | null | undefined;
-  project?: { id: string; name: string } | null;
-}) {
+export function AgentNetworkSummary({ agent, project = null }: { agent: Pick<AgentDetails, 'provider' | 'network'>; project?: { id: string; name: string } | null }) {
   const { t } = networkMessages.useT();
   const supported = useServerCapability('agent-network') !== false;
   const { query } = useEgressSettings();
-  const runtime = useServerRuntime(supported && target === 'server');
   if (!supported || !query.data) return null;
   const override = project ? (query.data.projects.find((p) => p.projectId === project.id) ?? null) : null;
   const eff = effectiveAgentEgress(query.data.org, override?.policy ?? null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
   const where = !eff.restricted ? '' : !project ? t('line.orgOnly') : override ? t('line.inProject', { name: project.name }) : t('line.inProjectOrg', { name: project.name });
-  const restrictedBy = eff.restrictedBy === 'org' && query.data.updatedAt === null ? 'default' : eff.restrictedBy;
-  const gap = serverNetworkGap({ restricted: eff.restricted, restrictedBy }, target, runtime);
   return (
     <div className="flex min-w-0 flex-col gap-1 text-xs text-muted" data-testid="agent-network">
       <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
@@ -205,12 +162,6 @@ export function AgentNetworkSummary({
           {lineOf(t, eff.access, eff.restricted, eff.entries.length)} {eff.downgraded ? t('line.downgraded', { mode: t(`mode.${eff.requested}`) }) : where}
         </span>
       </div>
-      {gap && (
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="agent-network-server">
-          <Badge tone="warning">{t(gap === 'refused' ? 'server.chipRefused' : 'server.chip')}</Badge>
-          <span className="min-w-0 [overflow-wrap:anywhere]">{t(`server.${gap}`)}</span>
-        </p>
-      )}
     </div>
   );
 }

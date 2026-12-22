@@ -5,7 +5,6 @@ import { ApprovalCenter, createApprovalAudience } from './approvals.ts';
 import { registerToolRefusalRoutes } from './refuse-and-continue.ts';
 import { createChainBrakes } from './chain-brake.ts';
 import { createFlowBudgets } from './flow-budget.ts';
-import { CoreBridge, coreSocketPath } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
 import { createDecisionReport } from './decision-report.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
@@ -34,7 +33,6 @@ import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
 import { createAgentsService } from './service.ts';
 import { WorkspaceManager } from './workspace.ts';
-import { trustedCommonDirs } from './review-git.ts';
 import { deleteProjectData } from './project-delete.ts';
 import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
@@ -48,12 +46,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus, createApprovalAudience(ctx), ctx.log);
-  const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir, trustCommonDir: trustedCommonDirs(ctx), log: ctx.log });
-  const runtime = ctx.settings.runtime;
-  const core =
-    !ctx.config.legacyServerRuntime || runtime === 'sdk'
-      ? null
-      : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir, ctx.settings.coreSocket), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
+  const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
   const autonomy = createAutonomy(ctx);
@@ -72,7 +65,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   const reviews = new ResultReviews(ctx, { startRun: startTurn });
   const egress = createEgress(ctx);
   const flowBudgets = createFlowBudgets(ctx, { providers });
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews, egress, flowBudgets });
+  const runs = new RunManager({ ctx, providers, approvals, tokens, rules, stopRules, reviews, egress, flowBudgets });
   const comments = new DiffComments(ctx, reviews, { start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
   const decisionChanges = new DecisionChanges(ctx, {
     start: async (agentId, options) => ({ runId: (await runs.start(agentId, options)).runId }),
@@ -169,10 +162,6 @@ export async function register(ctx: AgentsContext): Promise<void> {
       }),
     );
     ctx.services.optional('inbox')?.register(decisionReport.inbox);
-    const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
-      ctx.log.error({ err }, 're-attaching hive5-core runs failed');
-      return [] as string[];
-    });
     let keptDevice: string[] = [];
     if (ctx.services.has('runners')) {
       ctx.services.provide('runOrphans', { adopt: (orphan) => runs.adoptDeviceRun(orphan) });
@@ -180,7 +169,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
     }
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
     const planning = await planWaitingRunIds(ctx.db).catch(() => [] as string[]);
-    const recovered = await repo.recoverRestartedRuns(ctx.db, [...kept, ...keptDevice, ...paused, ...planning]);
+    const recovered = await repo.recoverRestartedRuns(ctx.db, [...keptDevice, ...paused, ...planning]);
     if (recovered.failed) ctx.log.warn({ failed: recovered.failed }, 'marked runs interrupted by a restart as failed');
     if (recovered.pauseIds.length) {
       ctx.log.warn({ paused: recovered.pauseIds.length }, 'runs interrupted by a restart wait for "Continue"');
@@ -210,6 +199,5 @@ export async function register(ctx: AgentsContext): Promise<void> {
     if (pauseTimer) clearInterval(pauseTimer);
     await runs.close();
     await approvals.close();
-    await core?.close();
   });
 }

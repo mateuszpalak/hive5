@@ -1,6 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -20,9 +18,8 @@ import {
   type RunWorktree,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { reviewMirrorDir } from '../workspace-git.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
-import { ReviewGit } from '../review-git.ts';
+import { answerReviewRequest, deviceMirror, snapshotBeforeTurn, testGit } from './device-git.ts';
 
 let t: TestApp;
 let base: string;
@@ -33,13 +30,6 @@ let repo: string;
 let remote: string;
 let projectId: string;
 let plainProjectId: string;
-
-const git = (args: string[], cwd: string) =>
-  execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
-  }).trim();
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
   const res = await t.app.inject({ method: method as 'GET', url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
@@ -56,54 +46,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
   }
 }
 
-const local = new ReviewGit();
-let legacyDaemon = false;
-const deviceMirror = (cwd: string): string => reviewMirrorDir(join(tmpdir(), 'hive-review-git'), realpathSync(cwd));
-
-async function answer(req: DeviceReviewRequest): Promise<unknown> {
-  const { cwd } = req;
-  switch (req.op) {
-    case 'snapshot':
-      return local.snapshot(cwd);
-    case 'commit':
-      return { sha: await local.commit(cwd, req) };
-    case 'updateRef':
-      await local.updateRef(cwd, req.ref, req.sha);
-      return {};
-    case 'deleteRef':
-      await local.deleteRef(cwd, req.ref);
-      return {};
-    case 'branch': {
-      const branch = await local.branchOf(cwd);
-      return branch ? { branch } : {};
-    }
-    case 'tree':
-      return { tree: await local.treeOf(cwd, req.commit) };
-    case 'hasCommit':
-      return { exists: await local.hasCommit(cwd, req.sha) };
-    case 'files':
-      return { files: await local.files(cwd, req.from, req.to) };
-    case 'patches':
-      return {
-        patches: req.paths.map((p) => ({
-          path: p.path,
-          patch: git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '-U3', req.from, req.to, '--', ...(p.oldPath ? [p.oldPath] : []), p.path], deviceMirror(cwd)),
-        })),
-      };
-    case 'commitToBranch': {
-      if (!legacyDaemon) return local.commitToBranch(cwd, req);
-      const { sha, branch } = await local.commitToBranch(cwd, { tree: req.tree, message: req.message });
-      return { sha, branch };
-    }
-    case 'push':
-      git(['push', '-q', 'origin', `refs/heads/${req.branch}:refs/heads/${req.branch}`], cwd);
-      return {};
-    case 'origin': {
-      const url = git(['remote', 'get-url', 'origin'], cwd);
-      return url ? { url } : {};
-    }
-  }
-}
+const daemon = { ignoresParent: false };
 
 class Device {
   readonly messages: RunnerServerMessage[] = [];
@@ -131,7 +74,7 @@ class Device {
     if (this.failOp === req.op) return this.send({ t: 'review.git.result', requestId, error: 'fatal: /home/someone/secret-repo/.git: permission denied' });
     if (this.evil) return this.send({ t: 'review.git.result', requestId, result: { files: [{ path: '', change: 'exploded' }], head: 'HEAD', tree: '../../etc', sha: 'x', patches: 'no' } });
     try {
-      this.send({ t: 'review.git.result', requestId, result: await answer(req as DeviceReviewRequest) });
+      this.send({ t: 'review.git.result', requestId, result: await answerReviewRequest(req as DeviceReviewRequest, daemon) });
     } catch (err) {
       this.send({ t: 'review.git.result', requestId, error: err instanceof Error ? err.message : String(err) });
     }
@@ -156,13 +99,13 @@ beforeAll(async () => {
   repo = join(root, 'shop');
   remote = join(root, 'remote.git');
   await mkdir(join(repo, 'src'), { recursive: true });
-  git(['init', '-q', '--bare', '-b', 'main', remote], root);
-  git(['init', '-q', '-b', 'main'], repo);
+  testGit(['init', '-q', '--bare', '-b', 'main', remote], root);
+  testGit(['init', '-q', '-b', 'main'], repo);
   await writeFile(join(repo, 'src', 'pay.ts'), 'export const a = 1;\nexport const b = 2;\n');
   await writeFile(join(repo, 'README.md'), 'hello\n');
-  git(['add', '.'], repo);
-  git(['commit', '-q', '--no-gpg-sign', '-m', 'init'], repo);
-  git(['remote', 'add', 'origin', remote], repo);
+  testGit(['add', '.'], repo);
+  testGit(['commit', '-q', '--no-gpg-sign', '-m', 'init'], repo);
+  testGit(['remote', 'add', 'origin', remote], repo);
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   await t.app.listen({ host: '127.0.0.1', port: 0 });
@@ -198,9 +141,8 @@ async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<v
   dev.send({ t: 'run.accepted', runId, sandbox: 'bwrap' });
   if (opts.snapshot === 'unsupported') dev.send({ t: 'run.snapshot', runId, cwd: repo, commit: 'a'.repeat(40), head: 'a'.repeat(40) });
   else {
-    const snap = await local.snapshot(repo);
-    const commit = await local.commit(repo, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
-    dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head: snap.head, branch: opts.branch ?? 'main' });
+    const { commit, head } = await snapshotBeforeTurn(repo, runId);
+    dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head, branch: opts.branch ?? 'main' });
     await waitFor(async () => (await t.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`)[0]?.startCommit === commit);
     expect((await t.db<{ branch: string | null }[]>`SELECT branch FROM agent_runs WHERE id = ${runId}`)[0]?.branch).toBe(opts.branch ?? 'main');
   }
@@ -216,7 +158,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();
     await dev.connect(device.token);
-    const head = git(['rev-parse', 'HEAD'], repo);
+    const head = testGit(['rev-parse', 'HEAD'], repo);
 
     const runId = await deviceRun(dev, agent, async () => {
       await writeFile(join(repo, 'src', 'pay.ts'), 'export const a = 1;\nexport const b = 3;\n');
@@ -231,10 +173,10 @@ describe('result reviews of device runs (PLQ-572)', () => {
       ['src/pay.ts', 'modified'],
     ]);
     expect(got.versions[0]).toMatchObject({ additions: 2, deletions: 1, runId });
-    expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
-    const mirror = reviewMirrorDir(join(tmpdir(), 'hive-review-git'), await realpath(repo));
-    expect(git(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
-    await waitFor(() => git(['for-each-ref', 'refs/hive/runs'], mirror) === '');
+    expect(testGit(['rev-parse', 'HEAD'], repo)).toBe(head);
+    const mirror = deviceMirror(repo);
+    expect(testGit(['for-each-ref', '--format=%(refname)', `refs/hive/results/${got.id}`], mirror).split('\n')).toEqual([`refs/hive/results/${got.id}/base`, `refs/hive/results/${got.id}/v1`]);
+    await waitFor(() => testGit(['for-each-ref', 'refs/hive/runs'], mirror) === '');
 
     const diff = await api<{ diff: ResultDiff }>('GET', `/api/agents/reviews/${got.id}/diff?version=1`, owner.token);
     expect(diff.status).toBe(200);
@@ -257,10 +199,10 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(merged.status).toBe(200);
     expect(reviewResponseSchema.safeParse(merged.body).success).toBe(true);
     expect(merged.body.review).toMatchObject({ status: 'merged', merge: { branch: 'main', pushed: true, pushError: null } });
-    expect(git(['rev-parse', 'HEAD'], repo)).toBe(merged.body.review.merge!.commitSha);
-    expect(git(['rev-parse', 'main'], remote)).toBe(merged.body.review.merge!.commitSha);
-    expect(git(['log', '-1', '--format=%s', 'HEAD'], repo)).toContain('result v1 (accepted by Ola Owner)');
-    expect(git(['status', '--porcelain'], repo)).toBe('');
+    expect(testGit(['rev-parse', 'HEAD'], repo)).toBe(merged.body.review.merge!.commitSha);
+    expect(testGit(['rev-parse', 'main'], remote)).toBe(merged.body.review.merge!.commitSha);
+    expect(testGit(['log', '-1', '--format=%s', 'HEAD'], repo)).toContain('result v1 (accepted by Ola Owner)');
+    expect(testGit(['status', '--porcelain'], repo)).toBe('');
     const push = dev.asked.find((a) => a.op === 'push');
     expect(push).toEqual({ op: 'push', branch: 'main', sha: merged.body.review.merge!.commitSha, githubRepo: 'acme/shop', cwd: repo });
     expect(dev.asked.some((a) => a.op === 'origin')).toBe(false);
@@ -281,15 +223,15 @@ describe('result reviews of device runs (PLQ-572)', () => {
     );
     const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
     expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
-    legacyDaemon = true;
+    daemon.ignoresParent = true;
     try {
       const merged = await api<{ error: { message: string } }>('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 });
       expect(merged.status).toBe(409);
       expect(merged.body.error.message).toContain('never reviewed');
       expect(dev.asked.some((a) => a.op === 'push')).toBe(false);
     } finally {
-      legacyDaemon = false;
-      git(['reset', '-q', '--hard', 'HEAD~1'], repo);
+      daemon.ignoresParent = false;
+      testGit(['reset', '-q', '--hard', 'HEAD~1'], repo);
       await dev.close();
     }
   });
@@ -298,7 +240,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();
     await dev.connect(device.token);
-    const initial = git(['rev-parse', 'HEAD'], repo);
+    const initial = testGit(['rev-parse', 'HEAD'], repo);
     const mergeVersion = async (runId: string): Promise<string> => {
       const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
       expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
@@ -309,16 +251,16 @@ describe('result reviews of device runs (PLQ-572)', () => {
     try {
       const first = await mergeVersion(await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'one.ts'), 'export const one = 1;\n'), { project: plainProjectId }));
       await writeFile(join(repo, 'secret.txt'), 'AKIA-AFTER-MERGE\n');
-      git(['add', 'secret.txt'], repo);
-      git(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed secret'], repo);
-      const secret = git(['rev-parse', 'HEAD'], repo);
-      git(['rm', '-q', 'secret.txt'], repo);
-      git(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed removal'], repo);
+      testGit(['add', 'secret.txt'], repo);
+      testGit(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed secret'], repo);
+      const secret = testGit(['rev-parse', 'HEAD'], repo);
+      testGit(['rm', '-q', 'secret.txt'], repo);
+      testGit(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed removal'], repo);
       const second = await mergeVersion(await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'two.ts'), 'export const two = 2;\n'), { project: plainProjectId }));
-      expect(git(['rev-parse', `${second}^`], repo)).toBe(first);
-      expect(() => git(['merge-base', '--is-ancestor', secret, second], repo)).toThrow();
+      expect(testGit(['rev-parse', `${second}^`], repo)).toBe(first);
+      expect(() => testGit(['merge-base', '--is-ancestor', secret, second], repo)).toThrow();
     } finally {
-      git(['reset', '-q', '--hard', initial], repo);
+      testGit(['reset', '-q', '--hard', initial], repo);
       await dev.close();
     }
   });
@@ -327,27 +269,27 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();
     await dev.connect(device.token);
-    const initial = git(['rev-parse', 'HEAD'], repo);
+    const initial = testGit(['rev-parse', 'HEAD'], repo);
     const branch = `never-merged-${crypto.randomUUID().slice(0, 6)}`;
-    git(['checkout', '-q', '-b', branch], repo);
+    testGit(['checkout', '-q', '-b', branch], repo);
     try {
       const rejectedRun = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'rejected.ts'), 'export const rejected = 1;\n'), { project: plainProjectId, branch });
       const rejected = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${rejectedRun}/review`, owner.token)).body.review);
       await t.db`UPDATE agent_result_reviews SET status = 'merged', merged_at = now() WHERE id = ${rejected.id}`;
-      git(['add', 'src/rejected.ts'], repo);
-      git(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed C1'], repo);
-      const c1 = git(['rev-parse', 'HEAD'], repo);
+      testGit(['add', 'src/rejected.ts'], repo);
+      testGit(['commit', '-q', '--no-gpg-sign', '-m', 'unreviewed C1'], repo);
+      const c1 = testGit(['rev-parse', 'HEAD'], repo);
       const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'src', 'accepted.ts'), 'export const accepted = 1;\n'), { project: plainProjectId, branch });
       const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
       expect((await api('POST', `/api/agents/reviews/${got.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
       expect((await api('POST', `/api/agents/reviews/${got.id}/merge`, owner.token, { version: 1 })).status).toBe(409);
-      expect(() => git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], remote)).toThrow();
-      expect(() => git(['merge-base', '--is-ancestor', c1, 'main'], remote)).toThrow();
+      expect(() => testGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], remote)).toThrow();
+      expect(() => testGit(['merge-base', '--is-ancestor', c1, 'main'], remote)).toThrow();
     } finally {
-      git(['checkout', '-q', '-f', 'main'], repo);
-      git(['reset', '-q', '--hard', initial], repo);
-      git(['clean', '-qfd'], repo);
-      git(['branch', '-q', '-D', branch], repo);
+      testGit(['checkout', '-q', '-f', 'main'], repo);
+      testGit(['reset', '-q', '--hard', initial], repo);
+      testGit(['clean', '-qfd'], repo);
+      testGit(['branch', '-q', '-D', branch], repo);
       await dev.close();
     }
   });
@@ -368,8 +310,8 @@ describe('result reviews of device runs (PLQ-572)', () => {
         expect((await api('POST', `/api/agents/runs/${odd}/comments`, owner.token, { path, side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(201);
       }
     } finally {
-      git(['checkout', '-q', '--', '.'], repo);
-      git(['clean', '-qfd'], repo);
+      testGit(['checkout', '-q', '--', '.'], repo);
+      testGit(['clean', '-qfd'], repo);
       await dev.close();
     }
   });
@@ -387,8 +329,8 @@ describe('result reviews of device runs (PLQ-572)', () => {
       expect(dev.asked.some((r) => r.op === 'patches')).toBe(true);
     } finally {
       dev.failOp = null;
-      git(['checkout', '-q', '--', '.'], repo);
-      git(['clean', '-qfd'], repo);
+      testGit(['checkout', '-q', '--', '.'], repo);
+      testGit(['clean', '-qfd'], repo);
       await dev.close();
     }
   });
@@ -406,8 +348,8 @@ describe('result reviews of device runs (PLQ-572)', () => {
       expect(dev.asked.some((r) => r.op === 'snapshot')).toBe(true);
     } finally {
       dev.failOp = null;
-      git(['checkout', '-q', '--', '.'], repo);
-      git(['clean', '-qfd'], repo);
+      testGit(['checkout', '-q', '--', '.'], repo);
+      testGit(['clean', '-qfd'], repo);
       await dev.close();
     }
   });
@@ -416,7 +358,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const { device, agent } = await deviceAgent();
     const dev = new Device();
     await dev.connect(device.token, ['seq', 'resume', 'approvals', 'steer', 'repo_paths', 'result_snapshots']);
-    const head = git(['rev-parse', 'HEAD'], repo);
+    const head = testGit(['rev-parse', 'HEAD'], repo);
     try {
       const runId = await deviceRun(dev, agent, () => writeFile(join(repo, 'README.md'), 'hello from an older core\n'), { project: plainProjectId });
       const got = await waitFor(async () => (await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review);
@@ -425,9 +367,9 @@ describe('result reviews of device runs (PLQ-572)', () => {
       expect(merged.status).toBe(409);
       expect(merged.body.error.message).toContain('Update Hive5 Core on this device');
       expect(dev.asked.some((a) => a.op === 'commitToBranch')).toBe(false);
-      expect(git(['rev-parse', 'HEAD'], repo)).toBe(head);
+      expect(testGit(['rev-parse', 'HEAD'], repo)).toBe(head);
     } finally {
-      git(['checkout', '-q', '--', 'README.md'], repo);
+      testGit(['checkout', '-q', '--', 'README.md'], repo);
       await dev.close();
     }
   });
@@ -451,7 +393,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(merged.body.review.merge).toMatchObject({ pushed: false, pullRequestUrl: null });
     expect(merged.body.review.merge!.pushError).toContain('not linked to GitHub');
     expect(dev.asked.some((a) => a.op === 'push')).toBe(false);
-    git(['reset', '-q', '--hard', 'HEAD~1'], repo);
+    testGit(['reset', '-q', '--hard', 'HEAD~1'], repo);
     await dev.close();
   });
 
@@ -487,7 +429,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     const live = await api<{ worktree: RunWorktree }>('GET', `/api/agents/runs/${runId}/worktree`, owner.token);
     expect(live.body.worktree).toMatchObject({ available: false });
     expect(live.body.worktree.reason).toContain('offline');
-    git(['checkout', '-q', '--', '.'], repo);
+    testGit(['checkout', '-q', '--', '.'], repo);
   });
 
   it('keeps no review for devices without the feature (older Hive5 Core)', async () => {
@@ -499,7 +441,7 @@ describe('result reviews of device runs (PLQ-572)', () => {
     expect(row).toEqual({ cwd: null, startCommit: null });
     expect((await api<{ review: ResultReview | null }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review).toBeNull();
     expect(dev.messages.some((m) => m.t === 'review.git')).toBe(false);
-    git(['checkout', '-q', '--', '.'], repo);
+    testGit(['checkout', '-q', '--', '.'], repo);
     await dev.close();
   });
 });

@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_FLOW_BUDGET, TOOL_APPROVAL_REFUSE_AFTER_MS, type ApproveAndFinishResponse, type AuthTokenResponse, type Id, type RunToolRefusalsResponse } from '@hive/contracts';
 import { createTestApp, createTestClock, installClock, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { APPROVAL_REFUSE_RETRY_MS, ApprovalCenter, approvalClock } from '../approvals.ts';
 import type { AgentApproval, AgentRunDetails } from '../types.ts';
@@ -69,7 +70,8 @@ const thinking = async (runId: Id) =>
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   ala = await t.login('ala@rac.test', 'Ala');
   bartek = await t.login('bartek@rac.test', 'Bartek');
   cezary = await t.login('cezary@rac.test', 'Cezary');
