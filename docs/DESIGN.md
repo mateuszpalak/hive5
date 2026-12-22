@@ -274,6 +274,10 @@ agent page with its live avatar) follow the same rules:
   `aria-checked` drives the look: `line-strong` edge, picked = honey edge on `panel` with
   `shadow-ring-honey`; `layout="row"` is the 40 px one-line version whose picked state takes the
   `waiting` ground; `unavailable` dims it (say why on the row).
+- **CopyField** (`ui/CopyField.tsx`): a command, token or snippet to copy: the text in 11 px mono on
+  `panel` with a `line` edge, wrapped (never cut), and a ghost "Copy" button that reads "Copied" for
+  a moment. Every other copy action goes through `copyWithToast` or `useCopy` (`ui/copy.ts`), so a
+  copy that fails always shows the same "Could not copy" toast.
 - **LimitMeter** (`ui/LimitMeter.tsx`): a 3 px bar on `raised`, honey for the limit, `danger` when it
   is almost used up; the used percentage in mono above it (as on the Claude account page, D128) and
   the reset time under it. The bar fills with what is used.

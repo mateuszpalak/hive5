@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, MoreHorizontal, Plus } from 'lucide-react';
 import type { Device } from '@hive/contracts';
 import { SettingsPageAction, platform, useSession } from '@/shell';
-import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Menu, Select, Spinner, toast } from '@/ui';
+import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Menu, Select, Spinner, toast, copyWithToast } from '@/ui';
 import { detectOs, useDevices, useRegisterDevice, useRevokeDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
@@ -172,17 +172,7 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
         <div className="space-y-3 text-sm">
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1.5 font-mono text-xs">{token}</code>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('register.copyToken')}
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(token)
-                  .then(() => toast.success(t('register.tokenCopied')))
-                  .catch(() => toast.error(t('copyFailed')))
-              }
-            >
+            <Button size="icon-sm" variant="ghost" aria-label={t('register.copyToken')} onClick={() => void copyWithToast(token, { copied: t('register.tokenCopied') })}>
               <Copy className="size-4" />
             </Button>
           </div>

@@ -91,6 +91,7 @@ export { ModuleSlot, slotEntries, moduleMenuItems } from './lib/slots';
 export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openShortcutsHelp, type PaletteMode } from './lib/commands';
 export { fuzzyScore, foldText } from './lib/fuzzy';
 export { matchesMedia, prefersReducedMotion, useMediaQuery, usePrefersReducedMotion } from './lib/use-media-query';
+export { copyText } from './lib/clipboard';
 export { useDebounced } from './lib/use-debounced';
 export { api, ApiError, apiUrl, ContractError } from './lib/api';
 export { downloadAttachment, openAttachment, type AttachmentActionOptions } from './lib/attachment-actions';

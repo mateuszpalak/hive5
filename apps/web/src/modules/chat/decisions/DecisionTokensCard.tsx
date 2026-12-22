@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Hash, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { DEFAULT_DECISION_TOKEN_DAYS, type DecisionTokenInfo, errorMessage } from '@hive/contracts';
 import { formatDate, formatDateTime, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, toast, copyWithToast } from '@/ui';
 import { chatApi } from '../api';
 import { useChannels } from '../hooks';
 import { chatDecisionMessages } from './messages';
@@ -159,10 +159,10 @@ export function DecisionTokensCard() {
         <div className="space-y-3">
           <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs leading-5 whitespace-pre text-fg">{snippet}</pre>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button icon={<Copy className="size-4" />} onClick={() => void navigator.clipboard.writeText(created ?? '').then(() => toast.success(tr('tokenCopied')))}>
+            <Button icon={<Copy className="size-4" />} onClick={() => void copyWithToast(created ?? '', { copied: tr('tokenCopied') })}>
               {tr('copyToken')}
             </Button>
-            <Button variant="primary" icon={<Copy className="size-4" />} onClick={() => void navigator.clipboard.writeText(snippet).then(() => toast.success(tr('commandsCopied')))}>
+            <Button variant="primary" icon={<Copy className="size-4" />} onClick={() => void copyWithToast(snippet, { copied: tr('commandsCopied') })}>
               {tr('copyCommands')}
             </Button>
           </div>

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
+import { KeyRound, Trash2 } from 'lucide-react';
 import type { ApiTokenInfo } from '@hive/contracts';
 import { formatDate, useSession } from '@/shell';
-import { Button, ConfirmDialog, Input, ListEmpty, Spinner, Tabs, toast } from '@/ui';
+import { Button, ConfirmDialog, Input, ListEmpty, Spinner, Tabs, toast, CopyField } from '@/ui';
 import { useApiTokens, useMcpInfo, useTokenMutations } from './api';
 import { KnowledgeTabPage, TabBox } from './TabPage';
 import { formatDateTime } from './labels';
@@ -22,32 +22,6 @@ export function mcpJson(url: string, token: string, orgId: string | null): strin
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (orgId) headers['x-hive-org'] = orgId;
   return JSON.stringify({ mcpServers: { hive: { type: 'http', url, headers } } }, null, 2);
-}
-
-function CopyBlock({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex items-start gap-1.5">
-      <pre className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-line bg-panel px-3 py-2.5 font-mono text-xs leading-relaxed text-ink scrollbar-thin" aria-label={label}>
-        {text}
-      </pre>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        className="mt-1.5 shrink-0"
-        aria-label={tr('copy', { label })}
-        onClick={() =>
-          void navigator.clipboard.writeText(text).then(() => {
-            setCopied(true);
-            toast.success(tr('copied'));
-            setTimeout(() => setCopied(false), 1500);
-          })
-        }
-      >
-        {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
-      </Button>
-    </div>
-  );
 }
 
 export function McpPage() {
@@ -97,7 +71,7 @@ export function McpPage() {
               {fresh && (
                 <>
                   <p className="text-small text-muted">{tr('newTokenVisibleOnlyNow')}</p>
-                  <CopyBlock text={fresh} label={tr('token')} />
+                  <CopyField text={fresh} label={tr('token')} />
                 </>
               )}
             </form>
@@ -116,10 +90,10 @@ export function McpPage() {
                 onChange={setFormat}
               />
               {format === 'cli' ? (
-                <CopyBlock text={claudeCodeCommand(url, token, orgId)} label={tr('claudeCodeCommand')} />
+                <CopyField text={claudeCodeCommand(url, token, orgId)} label={tr('claudeCodeCommand')} />
               ) : (
                 <>
-                  <CopyBlock text={mcpJson(url, token, orgId)} label={tr('mcpJsonFile')} />
+                  <CopyField text={mcpJson(url, token, orgId)} label={tr('mcpJsonFile')} />
                   <p className="text-small text-muted">{tr('aFileInTheProject')}</p>
                 </>
               )}

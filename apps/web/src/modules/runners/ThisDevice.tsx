@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { CheckCircle2, Copy, Cpu, FileText, Link2, Link2Off, LogIn, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { Device, PairingStartResponse } from '@hive/contracts';
 import { platform, useSession, runnerStateLabel, type LocalCoreSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListSection, Markdown, Select, SettingRow, Spinner, StatusDot, Switch, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListSection, Markdown, Select, SettingRow, Spinner, StatusDot, Switch, toast, copyWithToast } from '@/ui';
 import { pairingApi, runnerKeys, useClaudeLogin, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { mappedDirectories } from './repo-paths';
 import { ProjectPaths } from './ProjectPaths';
@@ -15,11 +15,7 @@ import { errorMessage } from '@hive/contracts';
 
 const { t, rich } = runnersMessages;
 
-const copy = (text: string) =>
-  void navigator.clipboard
-    .writeText(text)
-    .then(() => toast.success(t('copied')))
-    .catch(() => toast.error(t('copyFailed')));
+const copy = (text: string) => void copyWithToast(text, { copied: t('copied') });
 
 export function ThisDeviceCard({ devices }: { devices: Device[] }) {
   const local = useLocalCore();

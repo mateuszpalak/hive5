@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import { CornerDownRight } from 'lucide-react';
 import { markdownToPlain, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
-import { Avatar, cn, toast } from '@/ui';
+import { Avatar, cn, copyWithToast } from '@/ui';
 import { fullDateLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
 import { FeedbackPanel } from './AgentFeedback';
@@ -62,12 +62,7 @@ function menuActionsFor(
   a: MessageActions,
   o: { inThread: boolean | undefined; streaming: boolean; canWrite: boolean; mine: boolean; canModerate: boolean; edit: () => void },
 ): MessageMenuActions {
-  const copyText = () => {
-    void navigator.clipboard
-      ?.writeText(fromMarkup(m.body).text)
-      .then(() => toast.success(tr('message.textCopied')))
-      .catch(() => toast.error(tr('message.textCopyFailed')));
-  };
+  const copyText = () => void copyWithToast(fromMarkup(m.body).text, { copied: tr('message.textCopied') });
   return {
     ...(m.body ? { copyText } : {}),
     ...(a.onReply && !o.inThread ? { replyInThread: () => a.onReply!(m) } : {}),

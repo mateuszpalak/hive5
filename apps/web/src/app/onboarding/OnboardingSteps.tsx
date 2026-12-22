@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { parseLocalePreference, type LocalePreference } from '@/lib/i18n';
 import { coreKeys } from '@/lib/query';
 import type { OnboardingStepSlotProps } from '@/module-api';
-import { Avatar, Button, cn, DEFAULT_MASCOT, Field, Input, ListGroup, ListRow, PlushArt, Select, toast } from '@/ui';
+import { Avatar, Button, cn, DEFAULT_MASCOT, Field, Input, ListGroup, ListRow, PlushArt, Select, toast, copyWithToast } from '@/ui';
 import { startDm, useAgentList } from '../module-provided';
 import { inviteMessage } from '../OrgInvites';
 import { useSession } from '../session';
@@ -262,10 +262,7 @@ export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
     }
   };
   const copy = (res: OrgInviteResponse) =>
-    void navigator.clipboard
-      ?.writeText(inviteMessage({ orgName: org.name, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }))
-      .then(() => toast.success(t('team.copied')))
-      .catch(() => toast.error(t('team.copyFailed')));
+    void copyWithToast(inviteMessage({ orgName: org.name, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }), { copied: t('team.copied') });
 
   return (
     <StepFrame title={t('team.title')} lead={t('team.body', { org: org.name })} headingRef={headingRef}>

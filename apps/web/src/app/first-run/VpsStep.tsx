@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Radar, TerminalSquare } from 'lucide-react';
 import { normalizeServerUrl, platform } from '@/platform';
-import { Button, Field, Input, Spinner, toast } from '@/ui';
+import { Button, Field, Input, Spinner, copyWithToast } from '@/ui';
 import { firstRunMessages } from './messages';
 import { SecretInput } from './SecretInput';
 import { StepHeader } from './StepHeader';
@@ -80,7 +80,7 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack?: (()
   }
 
   function copy() {
-    void navigator.clipboard.writeText(VPS_INSTALL_COMMAND).then(() => toast.success(t('vps.copied')));
+    void copyWithToast(VPS_INSTALL_COMMAND, { copied: t('vps.copied') });
   }
 
   return (

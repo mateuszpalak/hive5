@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Laptop, Loader2, MinusCircle, RefreshCw, TriangleAlert, Webhook, XCircle } from 'lucide-react';
 import { formatDateParts } from '@/shell';
-import { Badge, Input, Select, cn, toast } from '@/ui';
+import { Badge, Input, Select, cn, copyWithToast } from '@/ui';
 import { RUN_STATUS } from './logic';
 import type { RunStatus, TriggerKind } from './types';
 import { automationsMessages } from './messages';
@@ -58,7 +58,7 @@ export function VariableChips({ variables, onInsert }: { variables: string[]; on
           onClick={() => {
             const token = `{{${v}}}`;
             if (onInsert) onInsert(token);
-            else void navigator.clipboard?.writeText(token).then(() => toast.success(tr('copied', { token })));
+            else void copyWithToast(token, { copied: tr('copied', { token }) });
           }}
         >
           {`{{${v}}}`}

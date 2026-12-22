@@ -71,7 +71,6 @@ export const onboardingMessages = defineMessages(
     'team.invited': 'Invited',
     'team.copy': 'Copy invite text',
     'team.copied': 'Invite text copied',
-    'team.copyFailed': 'Could not copy the invite text',
     'team.failed': 'Could not invite {email}',
     'team.list': 'Invited people',
 
@@ -158,7 +157,6 @@ export const onboardingMessages = defineMessages(
     'team.invited': 'Zaproszono',
     'team.copy': 'Kopiuj treść zaproszenia',
     'team.copied': 'Skopiowano treść zaproszenia',
-    'team.copyFailed': 'Nie udało się skopiować treści zaproszenia',
     'team.failed': 'Nie udało się zaprosić {email}',
     'team.list': 'Zaproszone osoby',
 

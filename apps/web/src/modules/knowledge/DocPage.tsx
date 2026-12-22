@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
 import { ApiError, PageBar, platform, useMediaQuery, useBreadcrumbTail } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast, copyWithToast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
 import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler, useScopeLabel } from './components';
 import { DocInspector } from './DocInspector';
@@ -22,14 +22,8 @@ function DocBar({ detail, tab, onTab, onDelete }: { detail: DocDetail; tab: Tab;
   const navigate = useNavigate();
   const scopeLabel = useScopeLabel();
   const { doc } = detail;
-  const copyLink = async () => {
-    await navigator.clipboard.writeText(platform.absoluteUrl(`/knowledge/doc/${doc.id}`));
-    toast.success(t('linkCopied'));
-  };
-  const copyMarkdownLink = async () => {
-    await navigator.clipboard.writeText(`[${doc.title}](/knowledge/doc/${doc.id})`);
-    toast.success(t('markdownLinkCopied'), { description: t('pasteItIntoAnotherDocument') });
-  };
+  const copyLink = () => copyWithToast(platform.absoluteUrl(`/knowledge/doc/${doc.id}`), { copied: t('linkCopied') });
+  const copyMarkdownLink = () => copyWithToast(`[${doc.title}](/knowledge/doc/${doc.id})`, { copied: t('markdownLinkCopied'), copiedDescription: t('pasteItIntoAnotherDocument') });
   const scopeSearch = doc.scope.kind === 'project' ? { scope: 'project', projectId: doc.scope.projectId } : { scope: doc.scope.kind };
   useBreadcrumbTail({ label: scopeLabel(doc.scope), to: '/knowledge', search: scopeSearch }, doc.title);
   return (

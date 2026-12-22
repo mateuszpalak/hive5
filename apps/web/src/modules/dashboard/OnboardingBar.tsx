@@ -4,7 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import { CircleCheck, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { orgMembersResponseSchema, openedDmResponseSchema, reopenOnboardingFlowPatch, type Id, errorMessage } from '@hive/contracts';
 import { agentTeamTemplate, api, coreKeys, openNewAgent, useAgentList, useChatChannels, useProviderConnected, useSession } from '@/shell';
-import { Avatar, Button, cn, toast } from '@/ui';
+import { Avatar, Button, cn, toast, copyWithToast } from '@/ui';
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
 import './onboarding.css';
 import { dashboardMessages } from './messages';
@@ -207,12 +207,7 @@ function StepActions({ step, target }: { step: OnboardingStepId; target: { id: I
           <Button
             variant="primary"
             icon={<Copy className="size-4" />}
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(window.location.origin)
-                .then(() => toast.success(t('onboarding.copied'), { description: t('onboarding.copiedHint') }))
-                .catch(() => toast.error(t('onboarding.copyFailed'), { description: window.location.origin }))
-            }
+            onClick={() => void copyWithToast(window.location.origin, { copied: t('onboarding.copied'), copiedDescription: t('onboarding.copiedHint'), failedDescription: window.location.origin })}
           >
             {t('onboarding.copyLink')}
           </Button>

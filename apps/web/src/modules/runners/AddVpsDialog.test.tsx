@@ -204,7 +204,7 @@ describe('AddVpsDialog (PLQ-534)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Use a one-time token instead' }));
     expect((await screen.findByTestId('install-command')).textContent).toBe(minted().command);
     expect(screen.getByText(/works once and expires at/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(minted().command);
     expect(screen.getByText('Waiting for the server to connect…')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Use the command without a secret' }));
