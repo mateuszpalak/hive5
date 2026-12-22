@@ -3,7 +3,6 @@ import type { WorkflowNodeKind } from '@hive/contracts';
 import { usePanelCollapsed } from '@/shell';
 
 export interface PaletteTarget {
-  decideSupported: boolean;
   onAdd: (kind: WorkflowNodeKind) => void;
 }
 
@@ -29,12 +28,12 @@ export function usePaletteTarget(): PaletteTarget | null {
   );
 }
 
-export function useProvidePaletteTarget(decideSupported: boolean, onAdd: (kind: WorkflowNodeKind) => void): boolean {
+export function useProvidePaletteTarget(onAdd: (kind: WorkflowNodeKind) => void): boolean {
   const add = useRef(onAdd);
   useEffect(() => {
     add.current = onAdd;
   });
-  const target = useMemo<PaletteTarget>(() => ({ decideSupported, onAdd: (kind) => add.current(kind) }), [decideSupported]);
+  const target = useMemo<PaletteTarget>(() => ({ onAdd: (kind) => add.current(kind) }), []);
   useEffect(() => {
     current = target;
     emit();

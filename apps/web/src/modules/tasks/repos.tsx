@@ -1,5 +1,5 @@
 import { resolveRepoRoute, type Id, type ProjectRepo, type RepoRoute, type Task, type TaskBoard } from '@hive/contracts';
-import { useProjectRepos, useServerCapability } from '@/shell';
+import { useProjectRepos } from '@/shell';
 import type { SelectHTMLAttributes } from 'react';
 import { Select, type ControlSize } from '@/ui';
 import { tasksMessages } from './messages';
@@ -7,8 +7,7 @@ import { tasksMessages } from './messages';
 const { t } = tasksMessages;
 
 export function useTaskRepos(projectId: Id | null | undefined): ProjectRepo[] {
-  const supported = useServerCapability('task-repos') === true;
-  const { repos } = useProjectRepos(supported ? projectId : null);
+  const { repos } = useProjectRepos(projectId);
   return repos;
 }
 

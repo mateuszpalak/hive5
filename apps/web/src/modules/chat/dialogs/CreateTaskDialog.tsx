@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ListTodo } from 'lucide-react';
 import type { Actor, TaskPriority } from '@hive/contracts';
-import { useServerCapability, useSession } from '@/shell';
+import { useSession } from '@/shell';
 import { Button, Dialog, EmptyState, Field, Input, Select, Switch, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { stripMarkup } from '../mentions';
@@ -28,8 +28,6 @@ export function defaultTitle(body: string): string {
 
 export function CreateTaskDialog({ message, channel, onClose }: { message: ChatMessage | null; channel: ChannelSummary | undefined; onClose: () => void }) {
   const { org, projects, project, settings } = useSession();
-  const boardsSupported = useServerCapability('task-boards') === true;
-  const boardChoiceSupported = useServerCapability('task-board-choice') === true;
   const navigate = useNavigate();
   const open = message !== null;
   const hasThread = !!message && (message.threadId !== null || message.replyCount > 0);
@@ -45,7 +43,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
   const boards = useQuery({
     queryKey: chatKeys.taskBoards(org.id, projectId),
     queryFn: () => chatApi.taskBoards({ projectId }),
-    enabled: open && boardsSupported && boardChoiceSupported && Boolean(projectId),
+    enabled: open && Boolean(projectId),
     staleTime: 30_000,
   });
   const boardOptions = boards.data?.boards ?? [];

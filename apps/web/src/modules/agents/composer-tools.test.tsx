@@ -7,7 +7,6 @@ import { setLocalePreference } from '@/lib/i18n';
 let agent: { id: string; name: string; model: string; provider: string; planFirst?: boolean } | undefined;
 let channelDefault = false;
 let providerCanPlan = true;
-let serverPlans = true;
 let compact = false;
 const openInMainWindow = vi.fn(async (_path: string) => {});
 
@@ -25,7 +24,6 @@ vi.mock('./composer-context', () => ({
   ComposerWhere: ({ continuedSession }: { continuedSession?: boolean }) => (continuedSession ? null : <span data-testid="where">where</span>),
 }));
 vi.mock('./plan-first', () => ({
-  usePlanFirstSupported: () => serverPlans,
   useChannelPlanFirst: (_id: string, enabled: boolean) => ({ data: enabled ? { planFirst: channelDefault } : undefined }),
   providerPlanSupport: () => ({ status: providerCanPlan ? 'supported' : 'unsupported', reason: 'no plan mode' }),
 }));
@@ -50,7 +48,6 @@ afterEach(() => {
   agent = undefined;
   channelDefault = false;
   providerCanPlan = true;
-  serverPlans = true;
   compact = false;
   openInMainWindow.mockClear();
   setLocalePreference('en');
@@ -99,12 +96,7 @@ describe('D82: agent controls in the composer bar', () => {
     expect(screen.getByText('gpt')).toBeTruthy();
   });
 
-  it('no "Plan" without the server feature or the right to write; no autonomy chip when archived', () => {
-    serverPlans = false;
-    render(<ComposerAgentTools {...props()} />);
-    expect(screen.queryByTestId('composer-plan')).toBeNull();
-    cleanup();
-    serverPlans = true;
+  it('no "Plan" without the right to write; no autonomy chip when archived', () => {
     render(<ComposerAgentTools {...props({ canWrite: false, archived: true })} />);
     expect(screen.queryByTestId('composer-plan')).toBeNull();
     expect(screen.queryByRole('button', { name: /autonomy/ })).toBeNull();

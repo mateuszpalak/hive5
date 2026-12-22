@@ -7,7 +7,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/composer-options')),
   api: { get: vi.fn() },
   lazyRecord: (keys: string[], f: (k: string) => string) => Object.fromEntries(keys.map((k) => [k, f(k)])),
-  useServerCapability: () => true,
   useSession: () => ({ user: { id: 'me' }, org: { id: 'o' } }),
 }));
 vi.mock('@tanstack/react-query', async (orig) => ({

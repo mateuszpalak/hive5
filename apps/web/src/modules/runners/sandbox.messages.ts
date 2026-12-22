@@ -20,7 +20,6 @@ export const sandboxMessages = defineMessages(
     'hint.windows':
       'Windows has no Hive5 sandbox: agents can read and change every file of the user account. Hive5 recommends running agents in WSL2 (Linux on Windows), where they get the bubblewrap sandbox.',
     'hint.oldRunner': 'This device runs a Hive5 version without the sandbox: update the Hive5 app or runner on it.',
-    'hint.serverOld': 'The Hive5 server cannot store sandbox settings yet: update the server first.',
     edit: 'Sandbox settings',
     'dialog.title': 'Sandbox on {device}',
     'dialog.description': 'The sandbox limits what an agent running on this device can read and change. It is on by default.',
@@ -76,7 +75,6 @@ export const sandboxMessages = defineMessages(
     'hint.windows':
       'Windows nie ma sandboxa Hive5: agenty mogą czytać i zmieniać każdy plik konta użytkownika. Hive5 zaleca uruchamianie agentów w WSL2 (Linux w Windows), gdzie działa sandbox bubblewrap.',
     'hint.oldRunner': 'To urządzenie ma wersję Hive5 bez sandboxa: zaktualizuj na nim aplikację lub runner Hive5.',
-    'hint.serverOld': 'Serwer Hive5 nie zapisuje jeszcze ustawień sandboxa: najpierw zaktualizuj serwer.',
     edit: 'Ustawienia sandboxa',
     'dialog.title': 'Sandbox na {device}',
     'dialog.description': 'Sandbox ogranicza, co agent działający na tym urządzeniu może czytać i zmieniać. Domyślnie jest włączony.',

@@ -5,7 +5,6 @@ const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
 export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): RunnersService {
   return {
-    protocolOf: (deviceId) => hub.protocolOf(deviceId),
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
     releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),
     freeSlots: (deviceId) => hub.freeSlots(deviceId),

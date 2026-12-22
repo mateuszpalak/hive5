@@ -279,18 +279,16 @@ describe('settings groups and scope (PLQ-682)', () => {
   });
 
   it('sorts the panels by group, then by order', () => {
-    const ids = settingsPanelInfos(() => true, { modules: true }).map((p) => p.id);
+    const ids = settingsPanelInfos(() => true).map((p) => p.id);
     expect(ids).toEqual(['profile', 'appearance', 'notifications', 'tokens', 'agents-autonomy', 'org', 'projects', 'modules', 'integrations', 'app', 'experimental']);
   });
 });
 
 describe('Settings → Modules tab (PLQ-639, D86)', () => {
-  const ids = (role: 'admin' | 'member', opts: Parameters<typeof settingsPanelInfos>[1]) => settingsPanelInfos((r) => r === 'member' || role === 'admin', opts).map((p) => p.id);
+  const ids = (role: 'admin' | 'member') => settingsPanelInfos((r) => r === 'member' || role === 'admin').map((p) => p.id);
 
-  it('is shown only to admins and owners on a server with the capability org-modules', () => {
-    expect(ids('admin', { modules: true })).toContain('modules');
-    expect(ids('member', { modules: true })).not.toContain('modules');
-    expect(ids('admin', { modules: false })).not.toContain('modules');
-    expect(ids('admin', {})).not.toContain('modules');
+  it('is shown only to admins and owners', () => {
+    expect(ids('admin')).toContain('modules');
+    expect(ids('member')).not.toContain('modules');
   });
 });

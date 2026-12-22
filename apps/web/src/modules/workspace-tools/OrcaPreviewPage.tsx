@@ -1,15 +1,12 @@
-import { useServerCapability } from '@/shell';
 import { orcaMessages } from './orca.messages';
 import { toolSessionTexts, ToolSessionPage } from './ToolSessionPage';
 
 const { t } = orcaMessages;
 
 export function OrcaPreviewPage() {
-  const serverLive = useServerCapability('orca-live') === true;
   return (
     <ToolSessionPage
       source="orca"
-      serverLive={serverLive}
       texts={toolSessionTexts(orcaMessages.tKey, t('readOnly'))}
       title={(session) => session.title ?? session.agent ?? t('session')}
       liveNote={t('live.billing')}
@@ -23,7 +20,7 @@ export function OrcaPreviewPage() {
         testId: 'orca-screen',
         hint: (device) => (
           <>
-            {serverLive && device.online ? `${t('preview.deviceOld', { device: device.deviceName })} ` : ''}
+            {device.online ? `${t('preview.deviceOld', { device: device.deviceName })} ` : ''}
             {t('preview.answer')} {t('preview.billing')}
           </>
         ),

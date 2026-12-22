@@ -70,15 +70,16 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   (`packages/contracts/src/runner-install.ts`, shared with the desktop app, PLQ-533).
 - **Tailscale** lives in the optional module `tailscale` since D98 (`apps/server/src/modules/tailscale`);
   its routes keep the `/api/runners/tailscale` paths and its table keeps the name from migration 807.
-- **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; runners
-  without `protocol` in their hello speak v1. Per-run `seq` with `run.ack` (every 50 messages / 1 s
+- **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; a device
+  whose hello says less than 2 (or nothing) gets `error protocol_outdated` and close 4426 "update the
+  Hive5 app", and no runs (D147). Per-run `seq` with `run.ack` (every 50 messages / 1 s
   / at `run.done`), duplicates ignored; `run.rejected` → failed run with a readable hint;
   `run.approval.request` → the agents module asks the run's requester, `run.approval.decision` goes
-  back. Disconnects keep v2 runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
+  back. Disconnects keep runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
   fail. After a server restart unknown runs are offered to the agents module (the `runOrphans` port, D95).
 - Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner` + v2
-  extras `protocolOf`, `supportsFeature` (PLQ-455).
+  extra `supportsFeature` (PLQ-455).
 - **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces
   feature `repo_paths`; jobs carry the routed repository (`RunnerJob.repo`) and the device maps it
   through `runner.json` `repos` (the project key stays the primary repository's fallback). The
@@ -90,7 +91,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   restricted job to a device without `egress_proxy`; the default restriction is dropped (with a
   transcript line) on a device without `egress_mcp` (HIVE5-CORE §10.1).
 - Tests: `test/runners-v2.test.ts` (pairing, v2 protocol), `test/runners-restart.test.ts` (adoption
-  after a restart); v1 flow in `agents/test/runners.test.ts`.
+  after a restart); offline device and move to the server in `agents/test/runners.test.ts`.
 - **External workspace tools** (herdr, Orca, Rex; D54, D98): the routes, live views, the Orca
   handoff and the device settings push live in the optional module `workspace-tools`
   (`apps/server/src/modules/workspace-tools`). Runners keeps the transport: the hub handles the

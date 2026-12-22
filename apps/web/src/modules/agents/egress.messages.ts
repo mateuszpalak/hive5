@@ -8,7 +8,6 @@ export const egressMessages = defineMessages(
     title: 'Network access of agents',
     description:
       'Agents reach the internet only through Hive5 Core’s network proxy, and only the domains on this list. Private, local and cloud metadata addresses are always blocked. The one exception is the address of this Hive5 server that a run uses for Hive5’s own tools.',
-    unsupported: 'This server does not support the network allowlist yet. Update Hive5.',
     loadFailed: 'Could not load the network settings.',
     adminOnly: 'Only organization admins change these settings.',
     'state.restricted': 'Restricted to the allowlist',
@@ -71,7 +70,6 @@ export const egressMessages = defineMessages(
     title: 'Dostęp agentów do sieci',
     description:
       'Agenty łączą się z internetem tylko przez proxy sieciowe Hive5 Core i tylko z domenami z tej listy. Adresy prywatne, lokalne i adresy metadanych chmury są zawsze zablokowane. Jedynym wyjątkiem jest adres tego serwera Hive5, którego przebieg używa do narzędzi Hive5.',
-    unsupported: 'Ten serwer nie obsługuje jeszcze listy dozwolonych adresów. Zaktualizuj Hive5.',
     loadFailed: 'Nie udało się wczytać ustawień sieci.',
     adminOnly: 'Te ustawienia zmieniają tylko administratorzy organizacji.',
     'state.restricted': 'Ograniczone do listy',

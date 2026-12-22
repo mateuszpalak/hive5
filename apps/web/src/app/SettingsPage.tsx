@@ -6,7 +6,6 @@ import { reopenOnboardingFlowPatch, type ApiTokenInfo } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
-import { useServerCapability } from '@/lib/server-contract';
 import { Badge, BoxedListSections, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, toast, type NavTabItem, copyWithToast } from '@/ui';
 import type { SettingsGroup, SettingsScope } from '@/module-api';
 import { ModulesPanel } from './ModulesPanel';
@@ -86,7 +85,6 @@ function OrgPanel() {
   const { org, user, hasRole } = useSession();
   const isAdmin = hasRole('admin');
   const isOwner = hasRole('owner');
-  const invitesSupported = useServerCapability('org-invites') !== false;
   const [inviting, setInviting] = useState(false);
   const members = useQuery({ queryKey: coreKeys.members(org.id), queryFn: () => api.get(`/api/orgs/${org.id}/members`, orgMembersResponseSchema) });
   return (
@@ -98,9 +96,9 @@ function OrgPanel() {
             {members.data && <span className="text-xs font-normal text-subtle tabular-nums">{settingsMessages.t('org.memberCount', { count: members.data.members.length })}</span>}
           </>
         }
-        description={isAdmin && invitesSupported ? settingsMessages.t('org.descriptionInvite') : settingsMessages.t('org.description')}
+        description={isAdmin ? settingsMessages.t('org.descriptionInvite') : settingsMessages.t('org.description')}
       >
-        {isAdmin && invitesSupported && (
+        {isAdmin && (
           <SettingsPageAction>
             <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setInviting(true)}>
               {settingsMessages.t('org.invite')}
@@ -109,19 +107,12 @@ function OrgPanel() {
         )}
         <ListGroup aria-label={settingsMessages.t('org.members')}>
           {members.data?.members.map((m) => (
-            <MemberRow
-              key={m.userId}
-              m={m}
-              canEdit={isAdmin}
-              isOwner={isOwner}
-              canRemove={isAdmin && invitesSupported && m.userId !== user.id && (isOwner || m.role !== 'owner')}
-              removeSlot={isAdmin && invitesSupported}
-            />
+            <MemberRow key={m.userId} m={m} canEdit={isAdmin} isOwner={isOwner} canRemove={isAdmin && m.userId !== user.id && (isOwner || m.role !== 'owner')} removeSlot={isAdmin} />
           ))}
         </ListGroup>
       </ListSection>
-      {isAdmin && invitesSupported && <PendingInvites orgId={org.id} orgName={org.name} />}
-      {isAdmin && invitesSupported && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
+      {isAdmin && <PendingInvites orgId={org.id} orgName={org.name} />}
+      {isAdmin && <InviteDialog open={inviting} onClose={() => setInviting(false)} orgId={org.id} orgName={org.name} />}
     </div>
   );
 }

@@ -131,16 +131,6 @@ describe('read-only Hive tools on a device job (PLQ-667)', () => {
     expect(job.allowedTools!.every((name) => name.startsWith('mcp__hive__'))).toBe(true);
     await dev.close();
   });
-
-  it('a device without allowed_tools gets the job it knows (no allowedTools)', async () => {
-    const { device, agent } = await deviceAgent('read_only');
-    const dev = new Device();
-    await dev.connect(device.token, FEATURES);
-    const job = await deviceJob(dev, agent.id);
-    expect(job.permissionMode).toBe('read_only');
-    expect(job.allowedTools).toBeUndefined();
-    await dev.close();
-  });
 });
 
 describe('app, canvas and remote agent tools on a device job (PLQ-818)', () => {

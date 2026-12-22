@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, HiveNotification, Id } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { installFakeDevices } from '../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
 import type { TeamServiceImpl } from './service.ts';
 
@@ -40,9 +41,10 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-team-off-catalog-'));
   t = await createTestApp({
-    modules: ['agents', 'team', 'dashboard', 'runners', 'chat'],
+    modules: ['agents', 'team', 'dashboard', 'chat'],
     env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_TEAM_BACKGROUND: '0' },
   });
+  installFakeDevices(t);
   ala = await t.login('ala@example.com', 'Ala');
   bartek = await t.login('bartek@example.com', 'Bartek');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -65,7 +67,7 @@ afterAll(async () => {
 async function blockedRun(): Promise<Id> {
   const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, ala.token, { prompt: 'Work' });
   const runId = started.body.run.id;
-  await waitFor(async () => ((await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run.status !== 'running' ? true : null));
+  await waitFor(async () => ((await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run.status === 'succeeded' ? true : null));
   await t.bus.idle();
   await team().onRunFinished({ runId, status: 'failed', result: null, error: 'Your Claude limit is used up (5-hour window, resets at 15:00).' });
   return runId;
@@ -91,7 +93,7 @@ describe('team turned off in an org (PLQ-641, D86)', () => {
       ['GET', '/api/team/limits', ala.token, undefined],
       ['PUT', '/api/team/settings', bartek.token, { visibility: 'nobody' }],
       ['POST', '/api/team/handoffs', ala.token, { executorId: bartek.user.id, agentId, prompt: 'x', source: { kind: 'manual' } }],
-      ['POST', `/api/team/handoffs/${pending.id}/decide`, bartek.token, { decision: 'accept', runnerTarget: 'server' }],
+      ['POST', `/api/team/handoffs/${pending.id}/decide`, bartek.token, { decision: 'accept', runnerTarget: 'my-device' }],
     ] as const) {
       const res = await api<{ error: { code: string } }>(method, url, token, body);
       expect(res.status, `${method} ${url}`).toBe(404);
@@ -99,7 +101,7 @@ describe('team turned off in an org (PLQ-641, D86)', () => {
     }
     await expect(team().limits(orgId, ala.user.id)).rejects.toMatchObject({ status: 404, code: 'module_off' });
     await expect(team().create(orgId, ala.user.id, { executorId: bartek.user.id, agentId, prompt: 'x', source: { kind: 'manual' } })).rejects.toMatchObject({ code: 'module_off' });
-    await expect(team().decide(pending.id, bartek.user.id, { decision: 'accept', runnerTarget: 'server' })).rejects.toMatchObject({ code: 'module_off' });
+    await expect(team().decide(pending.id, bartek.user.id, { decision: 'accept', runnerTarget: 'my-device' })).rejects.toMatchObject({ code: 'module_off' });
     expect(await team().canSeeLimits(orgId, ala.user.id, bartek.user.id)).toBe(false);
     expect(await team().canSeeLimits(orgId, ala.user.id, ala.user.id)).toBe(true);
     expect(await team().pendingFor(orgId, bartek.user.id)).toEqual([]);

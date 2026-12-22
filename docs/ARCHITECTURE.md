@@ -756,7 +756,7 @@ What each service offers beyond the basics (all typed in contracts):
 | `automations` | `emitTrigger`, `createAutomation`, `runNow` |
 | `apps` | `tools` (app tools with project ↔ repo mapping), `runAction`, `checkAction`, `appSettings`, `registerAppMapping`, `withProject` |
 | `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
-| `runners` | `resolveDevice`, `deviceRunner`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
+| `runners` | `resolveDevice`, `deviceRunner`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
 | `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
 | `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 
@@ -810,9 +810,25 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
   check). A lower server revision shows a persistent strip "The server needs an update (version X,
   Y needed)" with what does not work; a higher one shows "Update the app" (desktop: the
   updater, browser: reload). The status bar's connection item says the same.
-- Gate UI on capabilities, never on versions: `useServerCapability('dm-tabs')` from `@/shell` is
-  `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1); then
-  keep the old behaviour. When it is `false`, hide or disable the feature and say why.
+- Gate UI on capabilities, never on versions: `useServerCapability('<id>')` from `@/shell` is
+  `true`/`false`, or `null` when unknown (not loaded yet); then keep the old behaviour. When it is
+  `false`, hide or disable the feature and say why.
+
+**How long a compatibility gate lives (D147).** Supported versions are the current minor version of the
+app and the previous one, from the first release (v0.1.0) on: app 0.3.x works with servers and devices
+from 0.2.0. Nothing older than v0.1.0 is supported.
+
+- **Mark:** a capability or runner feature that an older supported version lacks is listed with the
+  release that introduced it: `GATED_SERVER_CAPABILITIES` (`server-contract.ts`) or
+  `GATED_RUNNER_FEATURES` (`runner-protocol.ts`). `useServerCapability` accepts only listed
+  capabilities, so a gate on something every supported server has does not compile. A capability
+  that v0.1.0 has needs no gate.
+- **Remove:** `scripts/compat-gates.test.ts` fails once every supported version has the
+  feature (added in 0.1.1: from app version 0.3.0). The pull request that raises the version then
+  removes the gate, its dead branch, texts and tests, and the entry. A new major version (x.0) expires
+  nothing by itself; its first pull request decides.
+- **Keep announcing:** the id stays in `SERVER_CAPABILITIES` / `RUNNER_FEATURES` and is still sent,
+  because older apps read it.
 
 ### API responses are validated by the client (PLQ-422)
 

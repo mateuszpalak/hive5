@@ -13,7 +13,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/app/settings/header-actions')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, projects: [{ id: 'p1', name: 'Sklep' }], hasRole: (r: string) => r === 'admin' && admin }),
-  useServerCapability: () => true,
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 

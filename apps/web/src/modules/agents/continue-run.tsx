@@ -15,7 +15,7 @@ import {
   type RunStatus,
   errorMessage,
 } from '@hive/contracts';
-import { api, formatDateParts, formatTime, useServerCapability, useSession } from '@/shell';
+import { api, formatDateParts, formatTime, useSession } from '@/shell';
 import { Badge, Button, cn, ComposerField, Input, Switch, toast } from '@/ui';
 import type { AgentRunDetails } from './types';
 import { continueMessages } from './continue.messages';
@@ -29,11 +29,10 @@ export const continueKeys = { preview: (runId: Id) => ['agents', 'continue-previ
 export const isContinuable = (status: RunStatus) => CONTINUABLE_RUN_STATUSES.includes(status);
 
 export function useContinuePreview(runId: Id, enabled: boolean) {
-  const supported = useServerCapability('run-continue') === true;
   return useQuery({
     queryKey: continueKeys.preview(runId),
     queryFn: () => api.get(`/api/agents/runs/${runId}/continue`, continueRunPreviewSchema),
-    enabled: supported && enabled,
+    enabled,
     staleTime: 15_000,
     retry: false,
   });

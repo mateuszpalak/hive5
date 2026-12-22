@@ -4063,3 +4063,15 @@ Consequences:
 - Upgrade notes: `docs/SELF-HOSTING.md` "Upgrading from the server agent runtime".
 
 PRs: PLQ-593.
+
+## D147 (2026-12-22) No compatibility with versions older than the first release
+
+Context: the web app had about 70 checks for servers without a capability, and the runner protocol still had a fallback to version 1. The first release (v0.1.0, 2026-12-16) already reports every one of those capabilities and speaks runner protocol 2, so no released version needs either. On 2026-12-22 the owner approved dropping compatibility with versions older than 0.1.0 as part of the simplification work.
+
+Decision: nothing older than v0.1.0 is supported. Both sides of the runner protocol refuse a version below 2 with a readable message that names the side to update, and neither retries in a tight loop. The web app has no gate for a capability that v0.1.0 has. What was added after v0.1.0 stays gated (today the runner features `provider_limits` and `host_metrics`, added in 0.1.1), and the server keeps announcing every capability, because released apps read them. Opt-in switches (herdr, Orca, Rex: D12, D46, D54) are not compatibility gates and stay.
+
+Proposal for the owner to confirm: the support window is the current minor version and the previous one, counted from the first release. A gate names the release that introduced the feature, and a test fails when the gate has expired.
+
+Consequences: `docs/ARCHITECTURE.md` (Contract revision and capabilities) has the rule, `docs/HIVE5-CORE.md` §10 the refusal. Changing the window changes `oldestSupportedRelease` and that section.
+
+PRs: #89 (no Linear issue).

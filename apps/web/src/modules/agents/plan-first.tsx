@@ -14,7 +14,7 @@ import {
   type RunPlanAction,
   errorMessage,
 } from '@hive/contracts';
-import { api, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
+import { api, lazyRecord, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, cn, Markdown, Spinner, Switch, Textarea, toast } from '@/ui';
 import { relativeTime } from './format';
 import { composerMessages } from './composer.messages';
@@ -30,23 +30,18 @@ export const planKeys = {
   channelSetting: (channelId: Id) => ['agents', 'plan-first', 'channel', channelId] as const,
 };
 
-export const usePlanFirstSupported = () => useServerCapability('plan-first') !== false;
-
 export function useChannelPlans(channelId: Id) {
-  const supported = usePlanFirstSupported();
   return useQuery({
     queryKey: planKeys.channel(channelId),
-    enabled: supported,
     queryFn: async () => (await api.get(`/api/agents/plans/channel/${channelId}`, runPlansResponseSchema)).plans,
     staleTime: 30_000,
   });
 }
 
 export function useRunPlans(runId: Id, enabled = true) {
-  const supported = usePlanFirstSupported();
   return useQuery({
     queryKey: planKeys.run(runId),
-    enabled: enabled && supported,
+    enabled,
     queryFn: async () => (await api.get(`/api/agents/runs/${runId}/plans`, runPlansResponseSchema)).plans,
     staleTime: 30_000,
   });
@@ -333,8 +328,7 @@ export function PlanFirstSwitch({
   label?: string;
   help?: string;
 }) {
-  const supported = usePlanFirstSupported();
-  const unavailable = !supported ? t('plan.unsupported') : support.status === 'unsupported' ? support.reason : null;
+  const unavailable = support.status === 'unsupported' ? support.reason : null;
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -356,9 +350,8 @@ export function useChannelPlanFirst(channelId: Id, enabled: boolean) {
 }
 
 export function ChannelPlanFirstOption({ channelId, canWrite, archived }: ChannelSlotProps) {
-  const supported = usePlanFirstSupported();
   const qc = useQueryClient();
-  const q = useChannelPlanFirst(channelId, supported);
+  const q = useChannelPlanFirst(channelId, true);
   const save = useMutation({
     mutationFn: (planFirst: boolean) => api.put(`/api/agents/plan-first/channels/${channelId}`, { planFirst }, planFirstChannelResponseSchema),
     onSuccess: ({ setting }) => {
@@ -367,7 +360,7 @@ export function ChannelPlanFirstOption({ channelId, canWrite, archived }: Channe
     },
     onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
-  if (!supported || !q.data) return null;
+  if (!q.data) return null;
   const on = q.data.planFirst;
   if (!on && (!canWrite || archived)) return null;
   const label = composerMessages.t('channelPlan');

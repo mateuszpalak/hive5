@@ -71,6 +71,6 @@ function RecentRuns({ openId }: { openId: string }) {
 export function WorkflowsPanelBlock() {
   const openId = useOpenRunId();
   const palette = usePaletteTarget();
-  if (palette) return <PanelStepPalette decideSupported={palette.decideSupported} onAdd={palette.onAdd} />;
+  if (palette) return <PanelStepPalette onAdd={palette.onAdd} />;
   return openId ? <RecentRuns openId={openId} /> : null;
 }

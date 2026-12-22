@@ -15,7 +15,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
   useBreadcrumbTail: () => undefined,
-  useServerCapability: () => true,
   useFeatures: () => ({ features: h.features(), isLoading: false }),
   useFeature: (id: string) => h.isFeatureOn(h.features(), id),
   isFeatureOn: h.isFeatureOn,

@@ -12,9 +12,12 @@ import {
 
 const runId = '6f1c2b8e-1d4a-4c3b-9a55-0c7d2e3f4a5b';
 
-describe('runner protocol v2 stays compatible with v1', () => {
-  it('accepts v1 messages unchanged', () => {
+describe('runner protocol v2', () => {
+  it('still parses a hello without a protocol, so an old device gets a readable refusal', () => {
     expect(runnerClientMessageSchema.parse({ t: 'hello', runnerVersion: '0.1.0' })).toEqual({ t: 'hello', runnerVersion: '0.1.0' });
+  });
+
+  it('fills the defaults of run messages', () => {
     expect(runnerClientMessageSchema.parse({ t: 'run.done', runId, status: 'succeeded' })).toMatchObject({ result: null, error: null });
     expect(runnerClientMessageSchema.parse({ t: 'run.event', runId, event: { type: 'text_delta', text: 'a' } })).toMatchObject({ event: { text: 'a' } });
   });

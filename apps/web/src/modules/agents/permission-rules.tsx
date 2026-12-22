@@ -13,7 +13,7 @@ import {
   type PermissionRuleScope,
   errorMessage,
 } from '@hive/contracts';
-import { api, compareText, useServerCapability, useSession } from '@/shell';
+import { api, compareText, useSession } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
@@ -54,10 +54,8 @@ export function useApproveWithRule() {
 
 export function usePermissionRules(agentId?: Id) {
   const { org } = useSession();
-  const supported = useServerCapability('permission-rules') !== false;
   return useQuery({
     queryKey: ruleKeys.list(org.id, agentId),
-    enabled: supported,
     queryFn: async () => (await api.get('/api/agents/permission-rules', permissionRulesResponseSchema, agentId ? { query: { agentId } } : undefined)).rules,
   });
 }
@@ -75,8 +73,7 @@ export function useRevokeRule() {
 }
 
 export function useCanAlwaysAllow(approval: Pick<AgentApproval, 'kind' | 'tool'>, highRisk: boolean): boolean {
-  const supported = useServerCapability('permission-rules') !== false;
-  return supported && approval.kind === 'tool' && Boolean(approval.tool) && !highRisk;
+  return approval.kind === 'tool' && Boolean(approval.tool) && !highRisk;
 }
 
 const scopeLabel = (s: PermissionRuleScope) => ({ title: t(`perm.scope.${s}`), hint: t(`perm.scope.${s}Hint`) });
@@ -256,9 +253,7 @@ function RulesBody({ query, showAgent, empty, compact = false }: { query: Return
 }
 
 export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
-  const supported = useServerCapability('permission-rules') !== false;
   const query = usePermissionRules(agentId);
-  if (!supported) return null;
   return (
     <ListSection title={t('perm.title')} description={t('perm.agentHelp')}>
       <RulesBody query={query} showAgent={false} empty={t('perm.agentEmpty')} compact />
@@ -287,19 +282,12 @@ export function filterRulesByRepo(rules: readonly AgentPermissionRule[], filter:
 }
 
 export function PermissionRulesPanel() {
-  const supported = useServerCapability('permission-rules') !== false;
   const { hasRole } = useSession();
   const query = usePermissionRules();
   const [repoFilter, setRepoFilter] = useState<RepoFilter>('all');
   const repoOptions = ruleRepoOptions(query.data ?? []);
   const activeFilter: RepoFilter = repoFilter === 'all' || repoOptions.some((o) => o.value === repoFilter) ? repoFilter : 'all';
   const shown = { ...query, data: query.data ? filterRulesByRepo(query.data, activeFilter) : query.data } as ReturnType<typeof usePermissionRules>;
-  if (!supported)
-    return (
-      <ListSection title={t('perm.title')}>
-        <ListEmpty icon={<ShieldCheck />}>{t('perm.unsupported')}</ListEmpty>
-      </ListSection>
-    );
   return (
     <ListSection title={t('perm.title')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')}>
       {repoOptions.length > 0 && (

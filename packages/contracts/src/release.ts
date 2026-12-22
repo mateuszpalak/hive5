@@ -43,6 +43,16 @@ export function compareReleaseVersions(a: string, b: string): number {
   return Math.sign(x.major - y.major || x.minor - y.minor || x.patch - y.patch || comparePre(x.pre, y.pre));
 }
 
+export function oldestSupportedRelease(current: string): string | null {
+  const v = parseReleaseVersion(current);
+  return v && v.minor > 0 ? `${v.major}.${v.minor - 1}.0` : null;
+}
+
+export function gateExpired(introducedIn: string, current: string): boolean {
+  const oldest = oldestSupportedRelease(current);
+  return oldest !== null && compareReleaseVersions(introducedIn, oldest) <= 0;
+}
+
 export function lastSeenReleaseOf(settings: Pick<UserSettings, 'lastSeenRelease'> | null | undefined): string | null {
   const v = settings?.lastSeenRelease;
   return typeof v === 'string' && parseReleaseVersion(v) ? v : null;

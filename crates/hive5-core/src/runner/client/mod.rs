@@ -26,7 +26,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::daemon::Daemon;
 use crate::runner::outbox::{Outbox, RunsFile};
-use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
+use crate::runner::{RunnerConfig, RunnerShared};
 use crate::types::{CoreEvent, EventFilter, Labels, PermissionMode, RunnerState, SystemPromptMode};
 
 const KEPT_SWEEP_EVERY: Duration = Duration::from_secs(5);
@@ -145,6 +145,7 @@ struct JobPrivateConversation {
 enum Outcome {
     Stop(RunnerState, Option<String>),
     Reconnect(Option<String>),
+    RetrySlowly(Option<String>),
 }
 
 struct StartDone {
@@ -164,7 +165,6 @@ struct Runner {
     replays: HashMap<String, replay::Replay>,
     replay_generation: u64,
     replay_tx: Option<mpsc::UnboundedSender<replay::ReplayDone>>,
-    protocol: u32,
     ws_tx: Option<ws_queue::WsTx>,
     pending_text: HashMap<String, (String, Instant)>,
     starting: HashMap<String, Vec<Arc<CoreEvent>>>,
@@ -193,6 +193,7 @@ struct Runner {
 }
 
 const LIVE_OWNER: &str = "runner";
+const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
 async fn load_runs(dir: PathBuf) -> Result<(RunsFile, Outbox, bool), String> {
     tokio::task::spawn_blocking(move || {
@@ -239,7 +240,6 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         replays: HashMap::new(),
         replay_generation: 0,
         replay_tx: None,
-        protocol: RUNNER_PROTOCOL,
         ws_tx: None,
         pending_text: HashMap::new(),
         starting: HashMap::new(),
@@ -299,30 +299,44 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
             Err(ConnectError::Other(e)) => Outcome::Reconnect(Some(e)),
         };
         r.ws_tx = None;
+        if matches!(outcome, Outcome::RetrySlowly(_)) {
+            backoff = MAX_BACKOFF;
+        }
         match outcome {
             Outcome::Stop(state, err) => parked = Some((state, err)),
-            Outcome::Reconnect(err) => {
+            Outcome::Reconnect(err) | Outcome::RetrySlowly(err) => {
                 if stopping(&stop) {
                     break;
                 }
                 r.shared.set_state(RunnerState::Offline, err);
                 let jitter = rand::thread_rng().gen_range(0.8..1.2);
                 let wait = backoff.mul_f64(jitter);
-                backoff = (backoff * 2).min(Duration::from_secs(30));
-                let until = Instant::now() + wait;
-                loop {
-                    tokio::select! {
-                        () = tokio::time::sleep_until(until) => break,
-                        Some(ev) = bus_rx.recv() => r.on_event(&ev),
-                        Some(done) = start_rx.recv() => r.on_start_done(done),
-                        _ = stop.changed() => break,
-                    }
-                }
+                backoff = (backoff * 2).min(MAX_BACKOFF);
+                r.wait_offline(Instant::now() + wait, &mut bus_rx, &mut start_rx, &mut stop).await;
                 r.save_if_dirty();
             }
         }
     }
     r.shut_down(&mut start_rx, &sub_id);
+}
+
+impl Runner {
+    async fn wait_offline(
+        &mut self,
+        until: Instant,
+        bus_rx: &mut mpsc::UnboundedReceiver<Arc<CoreEvent>>,
+        start_rx: &mut mpsc::UnboundedReceiver<StartDone>,
+        stop: &mut watch::Receiver<bool>,
+    ) {
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep_until(until) => break,
+                Some(ev) = bus_rx.recv() => self.on_event(&ev),
+                Some(done) = start_rx.recv() => self.on_start_done(done),
+                _ = stop.changed() => break,
+            }
+        }
+    }
 }
 
 pub(crate) fn spawn_runs_saver(path: PathBuf) -> (watch::Sender<Option<RunsFile>>, tokio::task::JoinHandle<()>) {
@@ -406,6 +420,7 @@ fn close_outcome(code: u16, reason: &str) -> Outcome {
     match code {
         4401 => Outcome::Stop(RunnerState::Unauthorized, Some("The server rejected the device token".into())),
         4403 => Outcome::Stop(RunnerState::Revoked, Some("The device was disconnected from Hive5".into())),
+        4426 => Outcome::Stop(RunnerState::Offline, Some("This Hive5 app is too old for the server; update the Hive5 app".into())),
         4409 => Outcome::Stop(RunnerState::Offline, Some("Another instance uses this device token".into())),
         c if c == u16::from(CloseCode::Away) => Outcome::Reconnect(Some("The server is restarting".into())),
         _ => Outcome::Reconnect(if reason.is_empty() { None } else { Some(reason.to_string()) }),

@@ -33,7 +33,7 @@ class FakeDevice {
       this.ws.once('open', () => resolve());
       this.ws.once('error', reject);
     });
-    this.ws.send(JSON.stringify({ t: 'hello', runnerVersion: '0.1.0-test', os: 'linux' }));
+    this.ws.send(JSON.stringify({ t: 'hello', protocol: 2, runnerVersion: '0.1.0-test', os: 'linux' }));
   }
   starts(): string[] {
     return this.messages.flatMap((m) => (m.t === 'run.start' ? [m.job.runId] : []));

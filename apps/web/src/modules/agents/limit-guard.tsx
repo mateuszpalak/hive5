@@ -11,7 +11,7 @@ import {
   type LimitPauseAction,
   errorMessage,
 } from '@hive/contracts';
-import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { api, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
 import { guardMessages } from './guard.messages';
 import { flowBudgetKeys } from './flow-budget';
@@ -29,30 +29,25 @@ export const limitKeys = {
 };
 
 export function useChannelLimitPauses(channelId: Id) {
-  const supported = useServerCapability('limit-pause') !== false;
   return useQuery({
     queryKey: limitKeys.channelPauses(channelId),
-    enabled: supported,
     queryFn: async () => (await api.get(`/api/agents/limit-pauses/channel/${channelId}`, limitPausesResponseSchema)).pauses,
     staleTime: 30_000,
   });
 }
 
 export function useRunLimitPause(runId: Id, enabled = true) {
-  const supported = useServerCapability('limit-pause') !== false;
   return useQuery({
     queryKey: limitKeys.runPause(runId),
-    enabled: enabled && supported,
+    enabled,
     queryFn: async () => (await api.get(`/api/agents/runs/${runId}/limit-pause`, runLimitPauseResponseSchema)).pause,
     staleTime: 30_000,
   });
 }
 
 export function useChannelChainBrakes(channelId: Id) {
-  const supported = useServerCapability('chain-brake') !== false;
   return useQuery({
     queryKey: limitKeys.channelBrakes(channelId),
-    enabled: supported,
     queryFn: async () => (await api.get(`/api/agents/chain-brakes/channel/${channelId}`, chainBrakesResponseSchema)).brakes,
     staleTime: 30_000,
   });

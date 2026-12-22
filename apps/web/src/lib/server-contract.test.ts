@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_CONTRACT_REVISION, SERVER_CAPABILITIES } from '@hive/contracts';
-import { CAPABILITY_LABEL, compatibilityTitle, contractState, serverContract, serverSupports } from './server-contract';
+import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, serverHas } from '@hive/contracts';
+import { CAPABILITY_LABEL, compatibilityTitle, contractState, serverContract } from './server-contract';
 import { WsClient } from './ws';
 
 afterEach(() => serverContract.reset());
@@ -8,10 +8,10 @@ afterEach(() => serverContract.reset());
 describe('server contract store (PLQ-421)', () => {
   it('is unknown until the server says, and unknown stays unknown for servers that do not report capabilities', () => {
     expect(serverContract.get()).toBeNull();
-    expect(serverSupports('dm-tabs')).toBeNull();
+    expect(serverHas(serverContract.get(), 'dm-tabs')).toBeNull();
     serverContract.announce({});
     expect(serverContract.get()).toEqual({ revision: 0, capabilities: null });
-    expect(serverSupports('dm-tabs')).toBeNull();
+    expect(serverHas(serverContract.get(), 'dm-tabs')).toBeNull();
   });
 
   it('notifies only when the contract changes', () => {
@@ -22,8 +22,8 @@ describe('server contract store (PLQ-421)', () => {
     expect(l).toHaveBeenCalledTimes(1);
     serverContract.announce({ contractRevision: 1, capabilities: ['herdr'] });
     expect(l).toHaveBeenCalledTimes(2);
-    expect(serverSupports('dm-tabs')).toBe(false);
-    expect(serverSupports('herdr')).toBe(true);
+    expect(serverHas(serverContract.get(), 'dm-tabs')).toBe(false);
+    expect(serverHas(serverContract.get(), 'herdr')).toBe(true);
     off();
   });
 
@@ -47,7 +47,7 @@ describe('server contract store (PLQ-421)', () => {
     expect(serverContract.get()?.revision).toBe(0);
     sockets[0]!.onmessage?.({ data: JSON.stringify({ t: 'hello', userId: 'me', connectionId: 'c2', online: [], contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] }) });
     expect(serverContract.get()?.revision).toBe(API_CONTRACT_REVISION);
-    expect(serverSupports('limit-pause')).toBe(true);
+    expect(serverHas(serverContract.get(), 'limit-pause')).toBe(true);
     c.stop();
   });
 

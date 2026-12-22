@@ -4,18 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { localSessionsResponseSchema, type DeviceLocalSessions, type LocalSession } from '@hive/contracts';
 
 const get = vi.fn();
-let capability: boolean | null = true;
 let herdr = true;
 let orca = true;
-let orcaCapability: boolean | null = true;
 let rex = true;
-let rexCapability: boolean | null = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ org: { id: 'org-1' } }),
   useWsEvent: vi.fn(),
-  useServerCapability: (id: string) => (id === 'orca-import' ? orcaCapability : id === 'rex' ? rexCapability : capability),
   useFeature: (id: string) => (id === 'herdr' && herdr) || (id === 'orca' && orca) || (id === 'rex' && rex),
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -33,12 +29,9 @@ const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new Qu
 afterEach(() => {
   cleanup();
   get.mockReset();
-  capability = true;
   herdr = true;
   orca = true;
-  orcaCapability = true;
   rex = true;
-  rexCapability = true;
 });
 
 const pane = (extra: Partial<LocalSession> = {}): LocalSession => ({
@@ -108,13 +101,8 @@ describe('LocalSessionsSection', () => {
     expect(screen.getByText('codex', { selector: '.font-medium' }).closest('a')?.getAttribute('href')).toBe('/herdr/d1/herdr%3Ahc%3At5t');
   });
 
-  it('says „tylko podgląd” when the device or the server cannot relay a live view', async () => {
+  it('says „tylko podgląd” when the device cannot relay a live view', async () => {
     get.mockResolvedValue({ devices: [device({ live: false })] });
-    wrap(<LocalSessionsSection />);
-    expect(await screen.findByText('· tylko podgląd')).toBeTruthy();
-    cleanup();
-    capability = false;
-    get.mockResolvedValue({ devices: [device({ live: true })] });
     wrap(<LocalSessionsSection />);
     expect(await screen.findByText('· tylko podgląd')).toBeTruthy();
   });
@@ -142,19 +130,13 @@ const orcaSession = (extra: Partial<LocalSession> = {}): LocalSession => ({
 });
 
 describe('LocalSessionsSection for Orca (PLQ-544)', () => {
-  it('asks for nothing while the Orca feature is off or the server does not know Orca (D54)', async () => {
+  it('asks for nothing while the Orca feature is off (D54)', async () => {
     orca = false;
     get.mockResolvedValue({ devices: [device({ source: 'orca', sessions: [orcaSession()] })] });
     const { container } = wrap(<LocalSessionsSection source="orca" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(get).not.toHaveBeenCalled();
     expect(container.textContent).toBe('');
-    cleanup();
-    orca = true;
-    orcaCapability = null;
-    wrap(<LocalSessionsSection source="orca" />);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(get).not.toHaveBeenCalled();
   });
 
   it('lists Orca agents under "W Orca", read-only, each linked to its preview', async () => {
@@ -207,19 +189,13 @@ describe('LocalSessionsSection for Rex (PLQ-547)', () => {
     ...extra,
   });
 
-  it('asks for nothing while the Rex feature is off or the server does not know Rex (D54)', async () => {
+  it('asks for nothing while the Rex feature is off (D54)', async () => {
     rex = false;
     get.mockResolvedValue({ devices: [device({ source: 'rex', sessions: [rexSession()] })] });
     const { container } = wrap(<LocalSessionsSection source="rex" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(get).not.toHaveBeenCalled();
     expect(container.textContent).toBe('');
-    cleanup();
-    rex = true;
-    rexCapability = null;
-    wrap(<LocalSessionsSection source="rex" />);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(get).not.toHaveBeenCalled();
   });
 
   it('lists Rex agents under "W Rex", each linked to its page; live when the device relays it', async () => {

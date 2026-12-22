@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Hash, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { DEFAULT_DECISION_TOKEN_DAYS, type DecisionTokenInfo, errorMessage } from '@hive/contracts';
-import { formatDate, formatDateTime, useServerCapability, useSession } from '@/shell';
+import { formatDate, formatDateTime, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, toast, copyWithToast } from '@/ui';
 import { chatApi } from '../api';
 import { useChannels } from '../hooks';
@@ -25,8 +25,7 @@ export function decisionTokenSnippet(origin: string, token: string): string {
 export function DecisionTokensCard() {
   const { org } = useSession();
   const qc = useQueryClient();
-  const supported = useServerCapability('decisions') !== false;
-  const tokens = useQuery({ queryKey: decisionTokensKey(org.id), queryFn: chatApi.decisionTokens, enabled: supported });
+  const tokens = useQuery({ queryKey: decisionTokensKey(org.id), queryFn: chatApi.decisionTokens });
   const { data: channels } = useChannels();
   const pickable = (channels ?? []).filter((c) => (c.kind === 'public' || c.kind === 'private') && c.isMember && !c.archivedAt);
   const [name, setName] = useState('');
@@ -58,7 +57,6 @@ export function DecisionTokensCard() {
   });
 
   const snippet = created ? decisionTokenSnippet(window.location.origin, created) : '';
-  if (!supported) return null;
 
   const openCreate = () => {
     create.reset();

@@ -10,6 +10,7 @@ import {
   serverHas,
   type AnnouncedContract,
   type ContractCompatibility,
+  type GatedServerCapability,
   type ServerCapability,
   type ServerContract,
 } from '@hive/contracts';
@@ -80,15 +81,11 @@ export function useContractMismatch(): ContractMismatch | null {
   return useSyncExternalStore(subscribeMismatch, getMismatch, getMismatch);
 }
 
-export function serverSupports(capability: ServerCapability): boolean | null {
-  return serverHas(current, capability);
-}
-
 export function useServerContract(): ServerContract | null {
   return useSyncExternalStore(serverContract.subscribe, serverContract.get, serverContract.get);
 }
 
-export function useServerCapability(capability: ServerCapability): boolean | null {
+export function useServerCapability(capability: GatedServerCapability): boolean | null {
   return serverHas(useServerContract(), capability);
 }
 

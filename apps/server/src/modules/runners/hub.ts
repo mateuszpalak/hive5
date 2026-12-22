@@ -11,6 +11,7 @@ import {
   LOCAL_LIVE_RUNNER_FEATURES,
   RUNNER_FEATURES,
   RUNNER_JUDGE_ERROR_CODES,
+  RUNNER_PROTOCOL_MIN_VERSION,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
@@ -41,10 +42,10 @@ import {
   type TokenUsage,
 } from '@hive/contracts';
 import { DeviceRequestError, type Logger } from '../../sdk.ts';
-import { rejectionMessage } from './rejections.ts';
+import { DEVICE_OUTDATED, rejectionMessage } from './rejections.ts';
 import { SERVER_RUNNER_FEATURES } from './server-features.ts';
 
-export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
+export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, outdated: 4426, shutdown: 1001 } as const;
 
 const HEARTBEAT_MS = 30_000;
 const ACK_EVERY = 50;
@@ -119,9 +120,8 @@ interface Connection {
   deviceId: Id;
   socket: WebSocket;
   alive: boolean;
-  protocol: number;
   features: Set<string>;
-  helloReceived: boolean;
+  refused: boolean;
   sandbox: DeviceSandboxStatus | null;
   onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void;
 }
@@ -202,10 +202,6 @@ export class RunnerHub {
 
   onlineIds(): Id[] {
     return [...this.#connections.keys()];
-  }
-
-  protocolOf(deviceId: Id): number | null {
-    return this.#connections.get(deviceId)?.protocol ?? null;
   }
 
   localSessions(deviceId: Id, source: ExternalWorkspaceSource = 'herdr'): DeviceLocalState | null {
@@ -558,7 +554,7 @@ export class RunnerHub {
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
-    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, onHello };
+    const conn: Connection = { deviceId, socket, alive: true, features: new Set(), refused: false, sandbox: null, onHello };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
@@ -575,7 +571,15 @@ export class RunnerHub {
     this.#connections.get(deviceId)?.socket.close(code, reason);
   }
 
+  #refuseOutdated(conn: Connection): void {
+    conn.refused = true;
+    this.#log.warn({ deviceId: conn.deviceId }, 'refused a device with an outdated runner protocol');
+    this.#send(conn, { t: 'error', code: 'protocol_outdated', message: DEVICE_OUTDATED });
+    conn.socket.close(RUNNER_CLOSE.outdated, DEVICE_OUTDATED);
+  }
+
   async #onMessage(conn: Connection, raw: string): Promise<void> {
+    if (conn.refused) return;
     let msg: RunnerClientMessage;
     try {
       msg = runnerClientMessageSchema.parse(JSON.parse(raw));
@@ -589,14 +593,13 @@ export class RunnerHub {
 
   readonly #handlers = {
     hello: async (conn, msg) => {
-      conn.helloReceived = true;
-      conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
+      if ((msg.protocol ?? 1) < RUNNER_PROTOCOL_MIN_VERSION) return this.#refuseOutdated(conn);
       conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
       conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
       if (msg.maxConcurrentRuns) this.#maxRuns.set(conn.deviceId, msg.maxConcurrentRuns);
       else this.#maxRuns.delete(conn.deviceId);
       conn.onHello(msg);
-      if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
+      await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
     },
     ping: (conn, msg) => {
       this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
@@ -817,11 +820,6 @@ export class RunnerHub {
       if (run.deviceId !== conn.deviceId) continue;
       if (run.ackTimer) clearTimeout(run.ackTimer);
       run.ackTimer = null;
-      if (conn.protocol < 2) {
-        this.#end(run);
-        run.sink.done({ status: 'failed', result: null, error: 'The device disconnected during the run; start it again or move it to the server.' });
-        continue;
-      }
       run.graceTimer ??= setTimeout(() => {
         if (this.#runs.get(run.runId) !== run) return;
         this.#end(run);

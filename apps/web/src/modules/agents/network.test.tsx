@@ -12,7 +12,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, projects: [] }),
-  useServerCapability: () => true,
 }));
 
 import { AgentNetworkPanel } from './egress';

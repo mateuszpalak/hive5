@@ -124,7 +124,7 @@ describe('quickJudge on the payer device (no server model calls)', () => {
     const old = await device(ala, 'Old laptop', ['seq', 'resume', 'approvals']);
     expect(await judge()).toMatchObject({ ok: false, reason: 'device_outdated' });
     await old.fake.close();
-    await waitFor(() => !t.services.optional('runners')!.protocolOf(old.id));
+    await waitFor(async () => (await t.services.get('runners').devicesOf(ala.user.id, orgId)).every((d) => d.id !== old.id || !d.online));
   });
 
   it('runs one bounded judge job on the payer own device (cheapest model, timeout)', async () => {

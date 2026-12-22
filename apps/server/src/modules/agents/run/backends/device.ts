@@ -212,24 +212,10 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   if (!networked) return false;
   job = networked;
   await recordNetwork(d, live.runId, agent, options, Boolean(job.network), io.emit, true);
-  if (ctx.services.optional('runners')?.supportsFeature(deviceId!, 'resume_window') && job.resumeWindowMs) {
-    await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
-  } else {
-    const { resumeWindowMs: _window, continuesRunId: _continues, ...older } = job;
-    job = older;
-  }
-  if (job.privateConversation && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'private_retention')) {
-    const { privateConversation: _private, ...older } = job;
-    job = older;
-  }
-  if (job.allowedTools && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'allowed_tools')) {
-    const { allowedTools: _allowed, ...older } = job;
-    job = older;
-  }
+  if (job.resumeWindowMs) await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
-  const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
-  const sent: RunnerJob = job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
+  const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
   live.execution = await runner.start(sent, sink);
   d.deviceRuns.add(live.runId);
   return true;

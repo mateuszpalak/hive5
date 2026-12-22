@@ -141,7 +141,6 @@ export class FakeDevices {
       },
       deviceRunner: (deviceId) => this.#runner(deviceId),
       preferredDeviceOf: async (userId) => this.preferred.get(userId) ?? null,
-      protocolOf: () => 2,
       supportsFeature: (_deviceId, feature) => this.features.has(feature),
       judge: async (request) => (await this.#options.judge?.(request)) ?? { ok: false, reason: 'no_device' },
       providerLogins: async (userId) => {

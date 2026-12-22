@@ -1,4 +1,4 @@
-import { RunnerField, useServerCapability, useSession } from '@/shell';
+import { RunnerField, useSession } from '@/shell';
 import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Check, Plus, Trash2, Workflow } from 'lucide-react';
@@ -334,7 +334,6 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
   const [run, setRun] = useState(true);
   const [runner, setRunner] = useState<string | null>(null);
   const { settings } = useSession();
-  const resumeServer = useServerCapability('run-resume-window') === true;
   const waitDefault = runEndOf(settings).mode === 'wait';
   const [waitForMe, setWaitForMe] = useState(waitDefault);
 
@@ -376,7 +375,7 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
                     run,
                     ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
                     ...(run && runner ? { runnerTarget: runner } : {}),
-                    ...(run && resumeServer && waitForMe ? { waitForMe: true } : {}),
+                    ...(run && waitForMe ? { waitForMe: true } : {}),
                     ...(repoId && repoId !== routedId ? { repoId } : {}),
                   },
                   { onSuccess: onClose },
@@ -420,7 +419,7 @@ export function AssignAgentDialog({ open, onClose, task, board }: { open: boolea
             </Field>
           )}
           {run && <RunnerField label={tr('whereToRun')} value={runner} onChange={setRunner} />}
-          {run && resumeServer && (
+          {run && (
             <label className="flex items-center gap-3 text-sm" title={tr('waitForMeHelp')}>
               <Switch checked={waitForMe} onChange={setWaitForMe} label={tr('waitForMe')} />
               <span>

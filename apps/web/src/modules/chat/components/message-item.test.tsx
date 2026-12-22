@@ -8,7 +8,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/plain-text')),
   ...(await vi.importActual<object>('@/lib/composer-tokens')),
   useSession: () => ({ user: { id: 'me', name: 'Ala' }, org: { id: 'o1' }, settings: {} }),
-  useServerCapability: () => false,
   ModuleSlot: () => null,
   HandoffButton: () => null,
   DeviceWaitNotice: () => null,

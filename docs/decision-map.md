@@ -1058,3 +1058,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `SandboxBadge.tsx`
 - `packages/contracts/src/`: `run-runner.ts`, `run-where.ts`
 - `docker/`: `hive-entrypoint.sh`
+
+## D147: No compatibility with versions older than the first release
+
+- `packages/contracts/src/`: `server-contract.ts`, `runner-protocol.ts`, `release.ts`
+- `scripts/compat-gates.test.ts`
+- `apps/web/src/lib/server-contract.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-v2.test.ts`
+- `crates/hive5-core/`: `src/runner/mod.rs`, `src/runner/client/mod.rs`, `src/runner/client/session.rs`, `tests/runner.rs`

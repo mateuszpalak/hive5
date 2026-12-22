@@ -1,5 +1,4 @@
 import type { Device } from '@hive/contracts';
-import { useServerCapability } from '@/shell';
 import { toast } from '@/ui';
 import { useSetTool } from './api';
 import { orcaMessages } from './orca.messages';
@@ -10,8 +9,6 @@ const { t } = orcaMessages;
 
 export function OrcaToggle({ device }: { device: Device }) {
   const save = useSetTool('orca');
-  const serverSupports = useServerCapability('orca-import') === true;
-  const serverExports = useServerCapability('orca-export') === true;
   const current = { export: device.integrations?.orca?.export ?? false, import: device.integrations?.orca?.import ?? false };
   const update = (next: { export: boolean; import: boolean }, on: boolean) =>
     save.mutate(
@@ -23,31 +20,8 @@ export function OrcaToggle({ device }: { device: Device }) {
     );
   return (
     <div className="mt-2 space-y-1.5 text-xs" aria-label={t('settings.label')}>
-      <ToolSwitch
-        checked={current.export}
-        disabled={save.isPending || !serverSupports || !serverExports}
-        onChange={(on) => update({ ...current, export: on }, on)}
-        label={t('settings.export')}
-        hint={t('settings.exportHint')}
-      />
-      <ToolSwitch
-        checked={current.import}
-        disabled={save.isPending || !serverSupports}
-        onChange={(on) => update({ ...current, import: on }, on)}
-        label={t('settings.import')}
-        hint={t('settings.importHint')}
-      />
-      {!serverSupports ? (
-        <p className="text-warning" role="note">
-          {t('settings.serverOld')}
-        </p>
-      ) : (
-        !serverExports && (
-          <p className="text-muted" role="note">
-            {t('settings.exportServerOld')}
-          </p>
-        )
-      )}
+      <ToolSwitch checked={current.export} disabled={save.isPending} onChange={(on) => update({ ...current, export: on }, on)} label={t('settings.export')} hint={t('settings.exportHint')} />
+      <ToolSwitch checked={current.import} disabled={save.isPending} onChange={(on) => update({ ...current, import: on }, on)} label={t('settings.import')} hint={t('settings.importHint')} />
     </div>
   );
 }

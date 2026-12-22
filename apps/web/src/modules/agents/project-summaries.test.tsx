@@ -9,7 +9,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, projects: [{ id: 'p1', name: 'Shop' }] }),
-  useServerCapability: () => true,
   ProjectOverrideRow: ({ title, tab, state, children }: { title: string; tab: string; state: string; children?: React.ReactNode }) => (
     <section aria-label={title} data-tab={tab}>
       {state === 'ready' ? children : state}

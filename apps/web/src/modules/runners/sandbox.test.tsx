@@ -4,13 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { deviceResponseSchema, type Device } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
-const h = vi.hoisted(() => ({ patch: vi.fn(), success: vi.fn(), capability: true as boolean | null }));
+const h = vi.hoisted(() => ({ patch: vi.fn(), success: vi.fn() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { patch: (...a: unknown[]) => h.patch(...a) },
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
-  useServerCapability: () => h.capability,
 }));
 vi.mock('@/ui', async () => ({
   ...(await vi.importActual<object>('@/ui')),
@@ -117,16 +116,6 @@ describe('device sandbox in Settings → Devices', () => {
     expect(screen.getByText('Agents on this device will run without a sandbox.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(h.patch).toHaveBeenCalledWith('/api/runners/devices/d1', { sandbox: { enabled: false, paths: [{ path: '~/datasets', access: 'write' }] } }, deviceResponseSchema));
-  });
-
-  it('cannot save on a server without the capability', () => {
-    setLocalePreference('en');
-    h.capability = false;
-    wrap(<DeviceSandboxSummary device={base} mine />);
-    fireEvent.click(screen.getByRole('button', { name: 'Sandbox settings' }));
-    expect(screen.getByText(/cannot store sandbox settings yet/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
-    h.capability = true;
   });
 
   it('speaks Polish', () => {

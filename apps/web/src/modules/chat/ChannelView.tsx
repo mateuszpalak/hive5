@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { MessageCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { ApiError, ModuleSlot, useCompactChrome, useServerCapability, useSession } from '@/shell';
+import { ApiError, ModuleSlot, useCompactChrome, useSession } from '@/shell';
 import { Button, cn, EmptyState, FullPageSpinner } from '@/ui';
 import type { ComposerHandle } from './components/Composer';
 import { MessageList } from './components/MessageList';
@@ -67,8 +67,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const lookup = useLookup();
   const compact = useCompactChrome();
   const conversationId = compact ? null : (search.c ?? null);
-  const dmTabs = useServerCapability('dm-tabs') !== false;
-  const tabsEnabled = Boolean(!compact && dmTabs && channel && isDirect(channel) && channel.isMember);
+  const tabsEnabled = Boolean(!compact && channel && isDirect(channel) && channel.isMember);
   const tabList = useConversations(channelId, tabsEnabled).data;
   const currentTab = conversationId ? tabList?.conversations.find((c) => c.id === conversationId) : undefined;
   const messages = useMessages(channelId, conversationId);

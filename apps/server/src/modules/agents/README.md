@@ -645,10 +645,9 @@ continuesRunId}` (capability `run-continue`). A continuation is a **new run** li
 Migration `287_agents_resume_window.sql` (`agent_runs.resume_window_ms`, `resume_released_at`;
 NULL for every older row, so they keep the old rule). Capability `run-resume-window`.
 
-- **Window.** Every device run sent to a device with runner feature `resume_window` gets
+- **Window.** Every device run gets
   `job.resumeWindowMs` = the payer's `runEnd.window` (`runEndOf`, Settings → Agent work → "When a run
-  ends": 1 h / 24 h / 7 days, default 24 h) and records it in `resume_window_ms` (`dispatch` in `run/backends/device.ts`); an
-  older device gets neither field nor a recorded window. The window ends at `finished_at + window`
+  ends": 1 h / 24 h / 7 days, default 24 h) and records it in `resume_window_ms` (`dispatch` in `run/backends/device.ts`). The window ends at `finished_at + window`
   (`resumeWindowEndsAt`) or when `resume_released_at` is set. For the payer, `same_session` needs
   the window open (else `new_session`); a run without a recorded window keeps the old rule (the
   provider session is there).
