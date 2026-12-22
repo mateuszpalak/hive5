@@ -10,7 +10,7 @@ import {
   type StoredDevice,
 } from '@hive/contracts';
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
-import { badRequest, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, notFound, sm, isModuleOn, moduleOff } from '../../sdk.ts';
 import { LIVE_SOURCES, LiveViews } from './live.ts';
 import type { WorkspaceToolsContext } from './settings.ts';
 
@@ -28,8 +28,6 @@ export const IMPORT_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<type
   rex: sm('showingRexSessionsTurnedOffDevice'),
 };
 const WORKSPACE_FEATURE_IDS: readonly string[] = Object.values(EXTERNAL_WORKSPACE_FEATURES);
-
-export const moduleOff = () => new HttpError(404, 'module_off', sm('moduleOff', { module: MODULE_ID }), { module: MODULE_ID });
 
 type Guard = preHandlerAsyncHookHandler;
 
@@ -54,9 +52,7 @@ export function createWorkspaceRuntime(ctx: WorkspaceToolsContext, devices: Devi
     audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
   });
 
-  async function moduleOn(orgId: Id): Promise<boolean> {
-    return (await ctx.services.optional('modules')?.isEnabled(orgId, MODULE_ID)) ?? true;
-  }
+  const moduleOn = (orgId: Id): Promise<boolean> => isModuleOn(ctx, orgId, MODULE_ID);
 
   async function workspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<boolean> {
     if (!(await moduleOn(orgId))) return false;
@@ -64,7 +60,7 @@ export function createWorkspaceRuntime(ctx: WorkspaceToolsContext, devices: Devi
   }
 
   async function assertWorkspaceOn(source: ExternalWorkspaceSource, orgId: Id, userId: Id): Promise<void> {
-    if (!(await moduleOn(orgId))) throw moduleOff();
+    if (!(await moduleOn(orgId))) throw moduleOff(MODULE_ID);
     if (!(await workspaceOn(source, orgId, userId))) throw badRequest(WORKSPACE_OFF_MESSAGE[source]);
   }
 
@@ -92,7 +88,7 @@ export function createWorkspaceRuntime(ctx: WorkspaceToolsContext, devices: Devi
   }
 
   const onlyWhenOn: Guard = async (req: FastifyRequest) => {
-    if (!(await moduleOn(ctx.auth.org(req).id))) throw moduleOff();
+    if (!(await moduleOn(ctx.auth.org(req).id))) throw moduleOff(MODULE_ID);
   };
 
   return {

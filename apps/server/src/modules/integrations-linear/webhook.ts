@@ -1,9 +1,9 @@
 import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload, type JsonObject, type Task, type TaskUpdateOrigin, errorMessage, isUuid } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
+import { moduleOff } from '../../sdk.ts';
 import { applyParsed } from './apply.ts';
-import { moduleOff } from './plugin.ts';
 import { storedLinearContext, storedLinearObject } from './stored-json.ts';
-import { LINEAR, SYSTEM, type LinearDeps, type Ready } from './types.ts';
+import { LINEAR, SYSTEM, type LinearDeps, type Ready, MODULE_ID } from './types.ts';
 
 export type TaskUpdatedEvent = { task: Task; changes: (keyof Task)[]; origin?: TaskUpdateOrigin | undefined };
 
@@ -28,7 +28,7 @@ async function forwardToAutomations(d: LinearDeps, r: Ready, orgId: Id, req: Web
 export async function handleWebhook(d: LinearDeps, req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }> {
   const orgId = await orgForWebhook(d, req);
   if (!orgId) return { status: 400, body: apiErrorBody('bad_request', 'Missing parameter ?org=<organization ID>') };
-  if (!(await d.isOn(orgId))) throw moduleOff();
+  if (!(await d.isOn(orgId))) throw moduleOff(MODULE_ID);
   const r = await d.resolve(orgId);
   if (!r) return { status: 404, body: apiErrorBody('not_found', 'The Linear app is not installed') };
   if (!r.ok) return { status: 409, body: apiErrorBody('misconfigured', r.error) };

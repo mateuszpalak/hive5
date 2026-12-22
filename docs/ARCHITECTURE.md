@@ -546,7 +546,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   `module_off`** while the module is off there. Requests without a session or for an org the
   person is not in fall through to the route's own guard. Routes a module registers on `rootApp`
   (`/a2a/…`, `/webhooks/<app>`, `/mcp`) are not covered: each module checks
-  `services.modules.isEnabled` there itself.
+  `isModuleOn(ctx, orgId, id)` there itself and refuses with `moduleOff(id)` (both from `sdk.ts`).
 - **Clients:** the WS `hello` carries `modulesOff: [{ orgId, ids }]`; a switch emits
   `modules.changed { orgId, moduleId, enabled, modules }` to the org. Capability `org-modules`.
 - **Off means:** data kept, migrations still run, routes 404. A module's agent tools, schedulers

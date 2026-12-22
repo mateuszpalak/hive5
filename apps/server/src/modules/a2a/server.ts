@@ -30,7 +30,7 @@ import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
 import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus, errorMessage } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
-import { routeParams } from '../../sdk.ts';
+import { routeParams, isModuleOn } from '../../sdk.ts';
 import { buildAgentCard, cardToJson, cardToLegacyJson, humanize, LEGACY_PROTOCOL_VERSION, skillId, type AdvertisedSkill } from './card.ts';
 import { agentMessage, fromSdkState, partsToText, textPart } from './mapping.ts';
 import * as repo from './repo.ts';
@@ -312,14 +312,10 @@ function isArchived(agent: Agent): boolean {
   return Boolean((agent as Agent & { archivedAt?: string | null }).archivedAt);
 }
 
-export async function a2aOn(ctx: Pick<ModuleContext, 'services'>, orgId: Id): Promise<boolean> {
-  return (await ctx.services.optional('modules')?.isEnabled(orgId, 'a2a')) ?? true;
-}
-
 export async function resolvePublished(ctx: ModuleContext, orgSlug: string, agentSlug: string): Promise<Published | null> {
   const org = await repo.orgBySlug(ctx.db, orgSlug);
   if (!org) return null;
-  if (!(await a2aOn(ctx, org.id))) return null;
+  if (!(await isModuleOn(ctx, org.id, 'a2a'))) return null;
   const agents = ctx.services.optional('agents');
   if (!agents) return null;
   const agent = await agents.getAgentBySlug(org.id, agentSlug);

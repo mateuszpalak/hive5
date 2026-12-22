@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { apiErrorBody, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError, routeParams, sm } from '../../sdk.ts';
+import { routeParams, moduleOff } from '../../sdk.ts';
 import type { AppsCore } from './service.ts';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -64,7 +64,7 @@ export function registerWebhookRoutes(ctx: ModuleContext, apps: AppsCore): void 
       }
       const automations = ctx.services.optional('appAutomations');
       if (!automations || !(await automations.isOn(result.orgId))) {
-        throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'automations' }), { module: 'automations' });
+        throw moduleOff('automations');
       }
       const runIds: Id[] = [];
       for (const event of result.events) {

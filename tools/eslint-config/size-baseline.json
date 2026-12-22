@@ -86,7 +86,7 @@
   },
   "apps/server/src/modules/canvas/service.ts": {
     "functions": {
-      "createCanvasService": 203
+      "createCanvasService": 201
     }
   },
   "apps/server/src/modules/chat/agent-runner.ts": {

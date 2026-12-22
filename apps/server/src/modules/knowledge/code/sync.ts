@@ -1,5 +1,5 @@
 import type { Id, ProjectRepo } from '@hive/contracts';
-import type { Db, Logger } from '../../../sdk.ts';
+import { isModuleOn, type Db, type Logger } from '../../../sdk.ts';
 import { chunkCode } from './chunker.ts';
 import type { CodeIndexConfig } from './config.ts';
 import { classifyPath, isBinary, languageOf, looksMinified, type SkipReason } from './files.ts';
@@ -99,7 +99,7 @@ export function createCodeSync(deps: CodeDeps, repos: CodeRepos) {
     if (!row?.enabled || !config.enabled) return;
     const repo = await loadRepo(repoId);
     if (!repo) return;
-    if (!((await ctx.services.optional('modules')?.isEnabled(repo.orgId, 'knowledge')) ?? true)) return;
+    if (!(await isModuleOn(ctx, repo.orgId, 'knowledge'))) return;
     const { src, branch } = resolve(repo);
     if (!src) {
       if (row.source) await wipe(repoId);

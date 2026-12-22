@@ -1,9 +1,9 @@
 import { Readable } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Id } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import { moduleOff, type ModuleContext } from '../../sdk.ts';
 import type { LinearBridge } from './bridge.ts';
-import { moduleOff } from './plugin.ts';
+import { MODULE_ID } from './types.ts';
 
 export const LINEAR_WEBHOOK_PATH = '/api/plugins/linear/webhook';
 const STATUS_PATH = '/api/tasks/linear/status';
@@ -15,7 +15,7 @@ export function registerLinearRoutes(ctx: ModuleContext, linear: LinearBridge): 
   const { auth, rootApp } = ctx;
   const orgOf = async (req: FastifyRequest): Promise<Id> => {
     const orgId = auth.org(req).id;
-    if (!(await linear.isOn(orgId))) throw moduleOff();
+    if (!(await linear.isOn(orgId))) throw moduleOff(MODULE_ID);
     return orgId;
   };
 

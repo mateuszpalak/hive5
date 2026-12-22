@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { CANVAS_MCP_TOOLS, ORG_HEADER, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project, isUuid } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
-import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm, toolErrorText } from '../../sdk.ts';
+import { ServiceUnavailableError, badRequest, forbidden, notFound, sm, toolErrorText, isModuleOn, moduleOff } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
@@ -399,10 +399,6 @@ export const MCP_TOOLS = [
   }),
 ];
 
-async function moduleOn(t: McpToolContext, moduleId: string): Promise<boolean> {
-  return (await t.ctx.services.optional('modules')?.isEnabled(t.orgId, moduleId)) ?? true;
-}
-
 export function buildMcpServer(t: McpToolContext, version: string, modulesOff: ReadonlySet<string> = new Set()): McpServer {
   const server = new McpServer(
     { name: 'hive', version },
@@ -416,7 +412,7 @@ export function buildMcpServer(t: McpToolContext, version: string, modulesOff: R
     if (tool.module && modulesOff.has(tool.module)) continue;
     server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, openWorldHint: false } }, (async (args: unknown) => {
       try {
-        if (tool.module && !(await moduleOn(t, tool.module))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: tool.module }), { module: tool.module });
+        if (tool.module && !(await isModuleOn(t.ctx, t.orgId, tool.module))) throw moduleOff(tool.module);
         const text = await tool.run(args as never, t);
         return { content: [{ type: 'text', text }] };
       } catch (err) {
