@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Attachment, Id } from '@hive/contracts';
 import { platform, useSession } from '@/shell';
-import { toast } from '@/ui';
+import { toast, copyWithToast } from '@/ui';
 import { chatApi, chatKeys } from './api';
 import { applyMessage, removeMessage, setReactions, toggleReactionLocal, type MessagesData } from './cache';
 import type { MessageActions } from './components/MessageItem';
@@ -145,10 +145,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
       onCopyLink: (m) => {
         const path = messageLink(m);
         const url = platform.isNative ? path : `${window.location.origin}${path}`;
-        void navigator.clipboard
-          ?.writeText(url)
-          .then(() => toast.success(chatMessages.t('linkCopied')))
-          .catch(() => toast.error(chatMessages.t('linkCopyFailed')));
+        void copyWithToast(url, { copied: chatMessages.t('linkCopied') });
       },
       onRemind: (m) => openReminderDialog({ mode: 'message', message: m }),
       onCancelAgent: (m) => {

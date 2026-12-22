@@ -9,6 +9,7 @@ import {
   type DeviceWorkspaceSettings,
   type ExternalWorkspaceSource,
   type Id,
+  isUuid,
 } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
@@ -94,7 +95,7 @@ export class DevicesRepo {
   }
 
   async get(id: Id): Promise<DeviceRecord | null> {
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    if (!isUuid(id)) return null;
     const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.id = $1`, [id]);
     return rows[0] ? toDevice(rows[0], false) : null;
   }

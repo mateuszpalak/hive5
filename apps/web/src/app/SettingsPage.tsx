@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { useServerCapability } from '@/lib/server-contract';
-import { Badge, BoxedListSections, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, toast, type NavTabItem } from '@/ui';
+import { Badge, BoxedListSections, Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, NavTabs, toast, type NavTabItem, copyWithToast } from '@/ui';
 import type { SettingsGroup, SettingsScope } from '@/module-api';
 import { ModulesPanel } from './ModulesPanel';
 import { useSession } from './session';
@@ -218,7 +218,7 @@ function TokensPanel() {
       <Dialog open={created !== null} onClose={() => setCreated(null)} title={t('tokens.newTitle')} description={t('tokens.newDescription')}>
         <div className="flex gap-2">
           <Input readOnly value={created ?? ''} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-          <Button onClick={() => void navigator.clipboard.writeText(created ?? '').then(() => toast.success(t('tokens.copied')))}>{t('tokens.copy')}</Button>
+          <Button onClick={() => void copyWithToast(created ?? '', { copied: t('tokens.copied') })}>{t('tokens.copy')}</Button>
         </div>
       </Dialog>
       <ConfirmDialog

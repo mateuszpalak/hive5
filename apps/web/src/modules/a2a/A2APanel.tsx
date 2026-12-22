@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { SettingsPageAction, formatDateParts, useSession } from '@/shell';
-import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast, copyWithToast } from '@/ui';
 import {
   useCancelRemoteTask,
   useCardPreview,
@@ -41,10 +41,7 @@ const { t } = a2aMessages;
 const when = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : '–');
 
 function copy(text: string, what: string) {
-  void navigator.clipboard
-    .writeText(text)
-    .then(() => toast.success(t('copied', { what })))
-    .catch(() => toast.error(t('copyFailed')));
+  void copyWithToast(text, { copied: t('copied', { what }) });
 }
 
 export function A2APanel() {

@@ -1,8 +1,8 @@
-import { roleAtLeast, type Actor, type Audience, type Channel, type ChatService, type Id, type Mention, type MemberKind, type StoredAttachment } from '@hive/contracts';
+import { roleAtLeast, type Actor, type Audience, type Channel, type ChatService, type Id, type Mention, type MemberKind, type StoredAttachment, isUuid } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { forbidden, notFound, sm } from '../../../sdk.ts';
 import type { ChannelRow, DirectoryAgent, DirectoryUser, MemberRow } from '../types.ts';
-import { CHANNEL_COLS, MESSAGE_COLS, bindDeps, isUuid, toChannel, toMessage, type Access, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
+import { CHANNEL_COLS, MESSAGE_COLS, bindDeps, toChannel, toMessage, type Access, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
 
 interface AccessDeps {
   ctx: ModuleContext;

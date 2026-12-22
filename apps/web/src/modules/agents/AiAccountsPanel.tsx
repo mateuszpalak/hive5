@@ -3,7 +3,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Check, CircleHelp, Copy, Download, ExternalLink, Laptop, RefreshCw, Server, Sparkles, Store, Trash2, WifiOff } from 'lucide-react';
 import { platform, slotEntries, useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, LimitMeter, ListEmpty, ListGroup, ListRow, ListSection, Spinner, toast, useCopy } from '@/ui';
 import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useRemoveServerLogins, useServerLogins, useUpdateProvider } from './api';
 import { deviceAccounts, type DeviceAccount } from './device-accounts';
 import { relativeTime } from './format';
@@ -55,11 +55,11 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
   const { start, complete } = useProviderLogin(provider.id);
   const [login, setLogin] = useState<ProviderLoginStart | null>(null);
   const [code, setCode] = useState('');
-  const [copied, setCopied] = useState(false);
+  const link = useCopy(2000);
   const left = useCountdown(login?.expiresAt ?? null);
   const expired = login !== null && left === '0:00';
   const deviceCode = login?.mode === 'device_code';
-  const [codeCopied, setCodeCopied] = useState(false);
+  const userCode = useCopy(2000);
 
   useEffect(() => {
     if (!open) return;
@@ -129,18 +129,8 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                 <Button type="button" variant="primary" icon={<ExternalLink className="size-4" />} onClick={() => void platform.openExternal(login.url)}>
                   {tr('accounts.openBrowser')}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(login.url).then(() => {
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 2000);
-                    })
-                  }
-                >
-                  {copied ? tr('copied') : tr('accounts.copyLink')}
+                <Button type="button" variant="outline" icon={link.copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => void link.copy(login.url)}>
+                  {link.copied ? tr('copied') : tr('accounts.copyLink')}
                 </Button>
               </div>
               <p className="truncate text-xs text-subtle" title={login.url}>
@@ -154,18 +144,8 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                   <code className="rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-lg tracking-widest select-all" data-testid="device-code">
                     {login.userCode}
                   </code>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    icon={codeCopied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                    onClick={() =>
-                      void navigator.clipboard?.writeText(login.userCode ?? '').then(() => {
-                        setCodeCopied(true);
-                        setTimeout(() => setCodeCopied(false), 2000);
-                      })
-                    }
-                  >
-                    {codeCopied ? tr('copied') : tr('accounts.copyCode')}
+                  <Button type="button" variant="outline" icon={userCode.copied ? <Check className="size-4" /> : <Copy className="size-4" />} onClick={() => void userCode.copy(login.userCode ?? '')}>
+                    {userCode.copied ? tr('copied') : tr('accounts.copyCode')}
                   </Button>
                 </div>
                 <p className={complete.isError || expired ? 'text-xs text-danger' : 'text-xs text-muted'} role={complete.isError ? 'alert' : undefined}>

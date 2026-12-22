@@ -1,8 +1,8 @@
-import { agentServerMode, notifyUsers, sm } from '../../sdk.ts';
+import { agentServerMode, isModuleOn, notifyUsers, sm } from '../../sdk.ts';
 import { automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
-import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf, errorMessage } from '@hive/contracts';
+import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf, errorMessage, isUuid } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
@@ -12,7 +12,7 @@ import type { AutomationsRepo, RunsRepo } from './repo.ts';
 import { slotOf } from './schedule.ts';
 import { getPath, renderTemplate } from './template.ts';
 import { createActionRunner, type ActionRunner } from './engine/actions.ts';
-import { isUuid, StepNoChanges, truncate } from './engine/shared.ts';
+import { StepNoChanges, truncate } from './engine/shared.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, RunStep, RunTriggerKind } from './types.ts';
 
 export function needsUnattendedRunner(automation: Pick<AutomationDef, 'actions'>, provenance: RunProvenance | null): boolean {
@@ -91,8 +91,8 @@ export class AutomationEngine {
     this.#runAction = createActionRunner(ctx, this.#abort.signal);
   }
 
-  async #moduleOn(orgId: Id): Promise<boolean> {
-    return (await this.#ctx.services.optional('modules')?.isEnabled(orgId, 'automations')) ?? true;
+  #moduleOn(orgId: Id): Promise<boolean> {
+    return isModuleOn(this.#ctx, orgId, 'automations');
   }
 
   async emitTrigger(input: EmitTriggerInput, opts: { via?: 'webhook' | 'poll' } = {}): Promise<{ runIds: Id[] }> {

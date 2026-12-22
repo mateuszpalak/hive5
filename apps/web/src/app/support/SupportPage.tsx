@@ -10,7 +10,7 @@ import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { prefersReducedMotion } from '@/lib/use-media-query';
 import type { WsStatus } from '@/lib/ws';
 import { platform } from '@/platform';
-import { BoxedListSections, Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsWell, Textarea, toast } from '@/ui';
+import { BoxedListSections, Button, ListGroup, ListRow, ListSection, NavTabs, PageHeader, SettingsWell, Textarea, toast, copyWithToast } from '@/ui';
 import { ShortcutKeys } from '../CommandPalette';
 import { buildReport } from './report';
 import { supportMessages } from './messages';
@@ -156,11 +156,7 @@ function ReportSection({ serverVersion, email }: { serverVersion: string | null;
     if (hash === REPORT_ID) focusReport();
   }, [hash]);
 
-  const copy = () =>
-    void navigator.clipboard.writeText(value).then(
-      () => toast.success(supportMessages.t('report.copied')),
-      () => toast.error(supportMessages.t('report.copyFailed'), { description: supportMessages.t('report.copyManually') }),
-    );
+  const copy = () => void copyWithToast(value, { copied: supportMessages.t('report.copied'), failedDescription: supportMessages.t('report.copyManually') });
 
   return (
     <div id={REPORT_ID} className="scroll-mt-4">

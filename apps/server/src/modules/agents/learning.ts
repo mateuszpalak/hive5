@@ -17,6 +17,7 @@ import {
   type Id,
   type OrgRole,
   type RunProvenance,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext, ServerLocale } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, notifyUsers, renderServerMessage, sm, parseRequest } from '../../sdk.ts';
@@ -77,7 +78,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     if (!agent) throw notFound(sm('agentNotFound'));
     const role = await ctx.auth.getOrgRole(userId, agent.orgId);
     if (!role) throw notFound(sm('agentReplyNotFound'));
-    const runId = typeof message.metadata['runId'] === 'string' && /^[0-9a-f-]{36}$/i.test(message.metadata['runId']) ? message.metadata['runId'] : null;
+    const runId = uuidOrNull(message.metadata['runId']);
     return { message, agent, runId };
   }
 

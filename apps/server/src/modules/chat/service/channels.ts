@@ -12,12 +12,13 @@ import {
   type JsonObject,
   type Mention,
   type MemberKind,
+  isUuid,
 } from '@hive/contracts';
 import type { ServerMessage } from '../../../sdk.ts';
 import { badRequest, forbidden, projectArchived, renderServerMessage, sm } from '../../../sdk.ts';
 import type { ChannelMemberRole, ChannelRow, ChannelSummary } from '../types.ts';
 import type { ChatDeps } from './access.ts';
-import { CHANNEL_COLS, DEFAULT_CHANNEL_NAME, TAB_READ_JOIN, TAB_READ_SQL, bindDeps, dmKey, isUniqueViolation, isUuid, normalizeChannelName, systemI18n, toChannel, type ChatMessage } from './core.ts';
+import { CHANNEL_COLS, DEFAULT_CHANNEL_NAME, TAB_READ_JOIN, TAB_READ_SQL, bindDeps, dmKey, isUniqueViolation, normalizeChannelName, systemI18n, toChannel, type ChatMessage } from './core.ts';
 import { validateMembers } from './members.ts';
 
 const DEFAULT_CHANNEL_NAMES = [DEFAULT_CHANNEL_NAME, 'ogólny'];

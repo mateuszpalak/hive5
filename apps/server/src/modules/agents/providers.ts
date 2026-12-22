@@ -12,6 +12,7 @@ import {
   type ProviderLimitsOrigin,
   type ProvidersService,
   providerLabel,
+  isUuid,
 } from '@hive/contracts';
 import { ProviderError, type ProviderErrorCode, type ProviderManifest, type ProviderPlugin, type ProviderUserContext } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
@@ -34,8 +35,6 @@ export const COMING_SOON_PROVIDERS: ProviderInfo[] = [
     changelog: [],
   },
 ];
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ProvidersServiceImpl extends ProvidersService {
   info(): Promise<ProviderInfo[]>;
@@ -113,7 +112,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
   }
 
   async function runnerOf(runId: Id | undefined): Promise<{ kind: 'device'; deviceId: Id } | { kind: 'server' } | null> {
-    if (!runId || !UUID_RE.test(runId)) return null;
+    if (!isUuid(runId)) return null;
     const [row] = await ctx.db<{ runner: string }[]>`SELECT runner FROM agent_runs WHERE id = ${runId}`.catch(() => []);
     if (!row) return null;
     if (row.runner.startsWith('device:')) return { kind: 'device', deviceId: row.runner.slice('device:'.length) };
@@ -182,7 +181,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
   }
 
   function configDir(userId: Id, provider: string): string {
-    if (!UUID_RE.test(userId) || !SLUG_RE.test(provider)) throw new Error('Invalid user or provider');
+    if (!isUuid(userId) || !SLUG_RE.test(provider)) throw new Error('Invalid user or provider');
     return join(ctx.config.dataDir, 'users', userId, provider);
   }
 

@@ -16,6 +16,7 @@ import {
   type RunPlanPhase,
   type RunAgentOptions,
   type RunStatus,
+  isUuid,
 } from '@hive/contracts';
 import type { Hive5CoreClient } from '@hive/hive5-core-client';
 import type { Tx } from '../../sdk.ts';
@@ -44,7 +45,6 @@ import { checkLongFlowRequest, insertRunLongFlow } from './decide-and-report.ts'
 import { bindFinishRun } from './refuse-and-continue.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import type { WorkspaceManager } from './workspace.ts';
-import { isUuid } from './repo-routing.ts';
 import { resolveRunProject } from './run-project.ts';
 import type { ResultReviews } from './reviews.ts';
 import { chooseServerBackend, type BackendChoice, type RunBackend, type RunBackendDeps, type RunBackendKind } from './run/backends/backend.ts';
@@ -290,9 +290,9 @@ export class RunManager {
       const existing = idempotencyKey ? await this.#existingRun(agentId, idempotencyKey) : null;
       if (existing) return existing;
     }
-    if (options.approveOnce && isUuid(options.approveOnce)) await bindFinishRun(ctx.db, options.approveOnce, { runId: run.id, actingUserId: options.actingUserId });
+    if (isUuid(options.approveOnce)) await bindFinishRun(ctx.db, options.approveOnce, { runId: run.id, actingUserId: options.actingUserId });
     if (longFlow && options.longFlow) {
-      const flowId = options.longFlow.flowId && isUuid(options.longFlow.flowId) ? options.longFlow.flowId : run.id;
+      const flowId = isUuid(options.longFlow.flowId) ? options.longFlow.flowId : run.id;
       await insertRunLongFlow(ctx.db, { runId: run.id, orgId: agent.orgId, flowId, settings: longFlow, enabledBy: options.longFlow.enabledBy });
     }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId, provider: runModel.provider, model: runModel.model });

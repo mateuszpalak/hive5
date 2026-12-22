@@ -1,4 +1,4 @@
-import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
+import { RUNNER_RESUME_GRACE_MS, isUuid } from '@hive/contracts';
 import type { ModuleManifestInput } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter, createApprovalAudience } from './approvals.ts';
@@ -109,7 +109,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   const access = createRunAccess(ctx);
   ctx.bus.registerTopicAuthorizer('agent.run', async (userId, topic) => {
     const runId = topic.slice('agent.run:'.length);
-    if (!/^[0-9a-f-]{36}$/i.test(runId)) return false;
+    if (!isUuid(runId)) return false;
     const run = await repo.getRun(ctx.db, runId);
     return run !== null && (await access.canRead(userId, run));
   });

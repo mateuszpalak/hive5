@@ -1,10 +1,10 @@
-import type { Audience, Id, KnowledgeService, MemoryItem, MemoryVisibility, PendingMemoryChoice, SearchMode } from '@hive/contracts';
+import { isUuid, uuidOrNull, type Audience, type Id, type KnowledgeService, type MemoryItem, type MemoryVisibility, type PendingMemoryChoice, type SearchMode } from '@hive/contracts';
 import type { Db } from '../../../sdk.ts';
 import { badRequest, sm } from '../../../sdk.ts';
 import type { SemanticUnavailable } from '../semantic/index.ts';
 import { fuseRrf } from '../semantic/rrf.ts';
 import { normalizeTags, prefixTsQuery } from '../text.ts';
-import { UUID_RE, clampLimit, type KnowledgeDeps } from './deps.ts';
+import { clampLimit, type KnowledgeDeps } from './deps.ts';
 
 export const MAX_MEMORY = 20_000;
 
@@ -97,14 +97,14 @@ export function createMemoryRecall(deps: Pick<KnowledgeDeps, 'db' | 'requestedMo
   const { db, requestedMode, retrievalPlan } = deps;
 
   async function recallDetailed(input: RecallInput): Promise<RecallResult> {
-    const pendingFor = input.pendingFor && UUID_RE.test(input.pendingFor) ? input.pendingFor : null;
-    const projectId = input.projectId && UUID_RE.test(input.projectId) ? input.projectId : undefined;
+    const pendingFor = uuidOrNull(input.pendingFor);
+    const projectId = isUuid(input.projectId) ? input.projectId : undefined;
     const shared = input.sharedOnly
       ? db`AND (m.visibility = 'team' OR (m.visibility = 'pending' AND m.pending_user_id = ${pendingFor}))`
       : db`AND (m.visibility <> 'pending' OR m.pending_user_id = ${pendingFor})`;
     const projectTier = projectId ? db`CASE WHEN m.project_id = ${projectId} THEN 0 WHEN m.project_id IS NULL THEN 1 ELSE 2 END,` : db``;
     const requested = await requestedMode(input.orgId, input.mode);
-    if (!UUID_RE.test(input.owner.id)) return { memories: [], mode: requested, fallback: null };
+    if (!isUuid(input.owner.id)) return { memories: [], mode: requested, fallback: null };
     const limit = clampLimit(input.limit, 20, 200);
     const query = input.query?.trim().slice(0, 500) ?? '';
     if (!query) {
@@ -176,8 +176,7 @@ export function createMemoryStore(deps: Pick<KnowledgeDeps, 'ctx' | 'db'>) {
       const content = input.content.trim();
       if (!content) throw badRequest(sm('contentRequired'));
       if (content.length > MAX_MEMORY) throw badRequest(sm('entryMostCharacters', { MAX_MEMORY }));
-      if (!UUID_RE.test(input.owner.id)) throw badRequest(sm('invalidMemoryOwner'));
-      const uuidOrNull = (v: Id | null | undefined): Id | null => (v && UUID_RE.test(v) ? v : null);
+      if (!isUuid(input.owner.id)) throw badRequest(sm('invalidMemoryOwner'));
       const pendingFor = input.owner.kind === 'agent' ? uuidOrNull(input.pendingFor) : null;
       const tags = normalizeTags(input.tags);
       const visibility: MemoryVisibility = pendingFor ? 'pending' : input.owner.kind === 'agent' ? (input.visibility === 'pending' ? 'owner' : (input.visibility ?? 'team')) : 'owner';
@@ -192,7 +191,7 @@ export function createMemoryStore(deps: Pick<KnowledgeDeps, 'ctx' | 'db'>) {
     },
 
     async getMemory(input: { orgId: Id; owner: MemoryOwner; memoryId: Id }): Promise<MemoryItem | null> {
-      if (!UUID_RE.test(input.memoryId)) return null;
+      if (!isUuid(input.memoryId)) return null;
       const [row] = await db<MemoryRow[]>`
         SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories
         WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}`;
@@ -200,7 +199,7 @@ export function createMemoryStore(deps: Pick<KnowledgeDeps, 'ctx' | 'db'>) {
     },
 
     async forget(input: { orgId: Id; owner: MemoryOwner; memoryId: Id; sharedOnly?: boolean }): Promise<boolean> {
-      if (!UUID_RE.test(input.memoryId)) return false;
+      if (!isUuid(input.memoryId)) return false;
       const [row] = await db<MemoryRow[]>`
         DELETE FROM knowledge_memories
         WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
@@ -212,7 +211,7 @@ export function createMemoryStore(deps: Pick<KnowledgeDeps, 'ctx' | 'db'>) {
     },
 
     async updateMemory(input: { orgId: Id; owner: MemoryOwner; memoryId: Id; content?: string; tags?: string[]; visibility?: MemoryVisibility; sharedOnly?: boolean }): Promise<MemoryItem | null> {
-      if (!UUID_RE.test(input.memoryId)) return null;
+      if (!isUuid(input.memoryId)) return null;
       const content = input.content?.trim();
       if (content !== undefined && !content) throw badRequest(sm('contentRequired'));
       if (content && content.length > MAX_MEMORY) throw badRequest(sm('entryMostCharacters', { MAX_MEMORY }));
@@ -232,7 +231,7 @@ export function createMemoryStore(deps: Pick<KnowledgeDeps, 'ctx' | 'db'>) {
     },
 
     async resolvePendingMemory(input: { orgId: Id; userId: Id; memoryId: Id; choice: PendingMemoryChoice }): Promise<{ memory: MemoryItem; previous: MemoryItem } | null> {
-      if (!UUID_RE.test(input.memoryId) || !UUID_RE.test(input.userId)) return null;
+      if (!isUuid(input.memoryId) || !isUuid(input.userId)) return null;
       const result = await db.begin(async (tx) => {
         const [before] = await tx<MemoryRow[]>`
           SELECT ${tx.unsafe(MEMORY_COLS)} FROM knowledge_memories

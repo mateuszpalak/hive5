@@ -1,6 +1,6 @@
 import type { Handoff, Id, JsonObject, ProviderLimits } from '@hive/contracts';
 import type { ModuleContext, Localizable, ServerMessage } from '../../../sdk.ts';
-import { HttpError, notifyUsers, sm, renderServerMessage } from '../../../sdk.ts';
+import { isModuleOn, moduleOff, notifyUsers, renderServerMessage } from '../../../sdk.ts';
 import * as repo from '../repo.ts';
 import { PROVIDER } from './policy.ts';
 
@@ -9,11 +9,9 @@ export type TeamDeps = ReturnType<typeof createTeamDeps>;
 export function createTeamDeps(ctx: ModuleContext) {
   const { db } = ctx;
 
-  async function moduleOn(orgId: Id): Promise<boolean> {
-    return (await ctx.services.optional('modules')?.isEnabled(orgId, 'team')) ?? true;
-  }
+  const moduleOn = (orgId: Id): Promise<boolean> => isModuleOn(ctx, orgId, 'team');
   async function assertModuleOn(orgId: Id): Promise<void> {
-    if (!(await moduleOn(orgId))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'team' }), { module: 'team' });
+    if (!(await moduleOn(orgId))) throw moduleOff('team');
   }
 
   async function agentName(agentId: Id | null): Promise<string | null> {

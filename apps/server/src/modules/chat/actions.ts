@@ -1,6 +1,6 @@
 import type { Actor, Id, KnowledgeDoc, KnowledgeScope, Task, TaskPriority } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, projectArchived, renderServerMessage, sm } from '../../sdk.ts';
+import { badRequest, notFound, projectArchived, renderServerMessage, sm, moduleOff } from '../../sdk.ts';
 import { systemI18n, type Chat } from './service.ts';
 import { suggestTitle } from './transcript.ts';
 
@@ -102,7 +102,7 @@ export class ChatActions {
 
   async saveToKnowledge(input: SaveToKnowledgeInput): Promise<KnowledgeDoc> {
     if ((await this.#ctx.services.optional('modules')?.offIds(input.orgId))?.includes('knowledge')) {
-      throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'knowledge' }), { module: 'knowledge' });
+      throw moduleOff('knowledge');
     }
     const { message, access } = await this.#load(input.userId, input.orgId, input.messageId);
     let scope: KnowledgeScope;

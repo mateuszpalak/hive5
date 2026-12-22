@@ -12,6 +12,7 @@ import {
   type IsoDate,
   type MessageChoices,
   type RequestDecisionInput,
+  isUuid,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
@@ -275,7 +276,7 @@ export class ChatDecisions implements ChatDecisionsService {
   }
 
   async #row(decisionId: Id): Promise<DecisionRow | null> {
-    if (!/^[0-9a-f-]{36}$/i.test(decisionId)) return null;
+    if (!isUuid(decisionId)) return null;
     const [row] = await this.#chat.db.unsafe<DecisionRow[]>(`${ROW_SQL} WHERE d.id = $1`, [decisionId]);
     return row ?? null;
   }

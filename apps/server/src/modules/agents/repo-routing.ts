@@ -11,6 +11,8 @@ import {
   type RepoRoute,
   type RunnerJobRepo,
   type Task,
+  isUuid,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
@@ -22,12 +24,6 @@ export interface RunRepoPlan {
   repos: ProjectRepo[];
   route: RepoRoute;
   source: RunRepoSource;
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_RE.test(value);
 }
 
 async function fromDirectConversation(ctx: ModuleContext, context: AgentRunContext): Promise<boolean> {
@@ -49,7 +45,7 @@ export async function planRunRepo(ctx: ModuleContext, orgId: Id, context: AgentR
   const tasks = ctx.services.optional('agentTasks');
   const task = context.taskId ? await tasks?.getTask(context.taskId).catch(() => null) : null;
   if (task && task.orgId !== orgId) return null;
-  const runRepoId = isUuid(context.repoId) ? context.repoId : null;
+  const runRepoId = uuidOrNull(context.repoId);
   const source: RunRepoSource = task ? 'task' : runRepoId ? 'run' : 'project';
   const projectId = source === 'task' ? task?.projectId : source === 'run' && runRepoId ? (await ctx.identity.getProjectRepo(runRepoId))?.projectId : await projectOnlyId(ctx, context);
   if (!projectId) return null;

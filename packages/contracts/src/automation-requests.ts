@@ -2,12 +2,13 @@ import { z } from 'zod';
 import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from './automations.ts';
 import { jsonObjectSchema } from './json.ts';
 import { runWhereSchema } from './run-where.ts';
+import { isUuid } from './uuid.ts';
 
 const uuid = z.string().uuid();
 const idOrTemplate = z
   .string()
   .max(200)
-  .refine((v) => v === '' || /^[0-9a-f-]{36}$/i.test(v) || /\{\{.+\}\}/.test(v), 'An identifier or a {{…}} variable is required');
+  .refine((v) => v === '' || isUuid(v) || /\{\{.+\}\}/.test(v), 'An identifier or a {{…}} variable is required');
 const uniqueIds = (actions: { id?: string | undefined }[], ctx: z.RefinementCtx) => {
   const ids = actions.flatMap((a) => (a.id ? [a.id] : []));
   if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Duplicate action ids' });

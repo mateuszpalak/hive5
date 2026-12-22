@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UUID_RE } from './uuid.ts';
 
 export const CHAT_SEARCH_OPERATORS = ['from', 'in', 'has', 'is', 'before', 'after', 'on'] as const;
 export type ChatSearchOperator = (typeof CHAT_SEARCH_OPERATORS)[number];
@@ -326,7 +327,7 @@ const csv = <T>(item: z.ZodType<T, string>, max: number) =>
     )
     .pipe(z.array(item).max(max));
 
-const UUID = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+const UUID = z.string().regex(UUID_RE);
 
 export const chatSearchParamsSchema = z.object({
   q: z.string().max(300).default(''),

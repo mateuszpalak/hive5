@@ -1,5 +1,5 @@
 import type { AppsService, AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
-import { roleAtLeast } from '@hive/contracts';
+import { roleAtLeast, isUuid } from '@hive/contracts';
 import { badRequest, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import { isAvailableApp } from './integrations.ts';
@@ -54,13 +54,13 @@ export function createAutomationsService(deps: {
         throw badRequest(trigger.kind === 'poll' ? sm('unknownPollingSource', { source: trigger.source }) : sm('unknownWebhookSource', { source: trigger.source }));
     }
     for (const action of input.actions ?? []) {
-      if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
+      if (action.kind === 'create_task' && isUuid(action.projectId)) {
         const project = await ctx.identity.getProject(action.projectId);
         if (!project || project.orgId !== orgId) throw badRequest(sm('taskProjectDoesNotBelongOrganization'));
         if (project.archivedAt) throw projectArchived();
       }
       const channelRef = action.kind === 'post_message' ? action.channelId : action.kind === 'run_agent' ? (action.postToChannelId ?? '') : '';
-      if (/^[0-9a-f-]{36}$/i.test(channelRef)) {
+      if (isUuid(channelRef)) {
         const chat = ctx.services.optional('chat');
         const channel = chat ? await chat.getChannel(channelRef).catch(() => null) : null;
         if (!chat || !channel || channel.orgId !== orgId || !(await chat.canWrite(effectiveOwnerId, channelRef))) {

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Save } from 'lucide-react';
 import { api, useSession } from '@/shell';
-import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
+import { Button, Field, Input, Select, Spinner, Switch, toast, copyWithToast } from '@/ui';
 import { useInstallationSettings, usePatchInstallation } from './api';
 import type { SettingsFieldView, CatalogKind } from './types';
 import { marketplaceMessages } from './messages';
@@ -164,17 +164,7 @@ export function SettingsForm({ kind, slug }: { kind: CatalogKind; slug: string }
           <p className="mt-0.5 text-xs text-muted">{t('setItUpInThe')}</p>
           <div className="mt-2 flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded bg-surface px-2 py-1 font-mono text-xs">{webhookUrl}</code>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('copyTheWebhookAddress')}
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(webhookUrl)
-                  .then(() => toast.success(t('addressCopied')))
-                  .catch(() => toast.error(t('couldNotCopy')))
-              }
-            >
+            <Button size="icon-sm" variant="ghost" aria-label={t('copyTheWebhookAddress')} onClick={() => void copyWithToast(webhookUrl, { copied: t('addressCopied') })}>
               <Copy className="size-4" />
             </Button>
           </div>

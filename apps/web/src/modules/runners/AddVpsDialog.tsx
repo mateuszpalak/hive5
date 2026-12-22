@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
-import { Copy, Server } from 'lucide-react';
+import { Server } from 'lucide-react';
 import { buildRunnerPairCommand, type Device } from '@hive/contracts';
 import { formatTime, platform } from '@/shell';
-import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Switch, toast } from '@/ui';
+import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Switch, CopyField } from '@/ui';
 import { addVpsReducer, deviceNameFrom, installCommandBody, pairedDevice, sshAddressFor, validatePick, vpsCandidates, type PickForm } from './add-vps';
 import { problemText, sshStepView, StatusLine, useSshInstall } from './ssh-install';
 import { useDevices, useMembers } from './api';
@@ -241,7 +241,7 @@ export function AddVpsDialog({ onClose, desktop = platform.vps.available }: { on
         {state.reason && <p className="text-muted">{problemText(state.reason)}</p>}
         <p className="font-medium">{t('command.title')}</p>
         <p className="text-muted">{t('command.body')}</p>
-        <CommandBox command={cmd.command} />
+        <CopyField text={cmd.command} testId="install-command" />
         <p className="text-xs text-muted">
           {t('command.once', { time: formatTime(cmd.pairingToken.expiresAt) })} {cmd.tailscaleAuthKey || cmd.args.tailscaleAuthKey ? t('command.authKey') : ''}
         </p>
@@ -286,29 +286,6 @@ function pairCommandFor(form: PickForm, defaultServer: string): string | null {
   } catch {
     return null;
   }
-}
-
-function CommandBox({ command }: { command: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <code className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 p-2 font-mono text-xs break-all" data-testid="install-command">
-        {command}
-      </code>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={t('copy')}
-        onClick={() =>
-          void navigator.clipboard
-            .writeText(command)
-            .then(() => toast.success(t('copied')))
-            .catch(() => toast.error(t('copyFailed')))
-        }
-      >
-        <Copy className="size-4" />
-      </Button>
-    </div>
-  );
 }
 
 function DoneView({ name, os }: { name: string; os: string }) {

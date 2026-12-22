@@ -35,8 +35,6 @@ export interface RepoRow {
 
 export type IndexedRepo = ProjectRepo & { projectName: string };
 
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function resolve(repo: Pick<ProjectRepo, 'sourceKind' | 'source' | 'defaultBranch'>): { src: RepoSource | null; branch: string | null } {
   return { src: repoSourceOf(repo), branch: validBranch(repo.defaultBranch) };
 }

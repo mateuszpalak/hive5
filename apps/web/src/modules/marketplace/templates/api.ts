@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   channelPinsResponseSchema,
@@ -10,7 +9,7 @@ import {
   type CreateChannelFromTemplateBody,
   type Id,
 } from '@hive/contracts';
-import { api, useSession, useWsEvent } from '@/shell';
+import { api, useSession, useWsEvent, useDebounced } from '@/shell';
 import { mkKeys } from '../api';
 
 const B = '/api/marketplace';
@@ -28,15 +27,6 @@ export function useChannelTemplates(enabled = true) {
     queryFn: () => api.get(`${B}/channel-templates`, channelTemplatesResponseSchema).then((r) => r.templates),
     enabled,
   });
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 
 export function useTemplatePreview(input: CreateChannelFromTemplateBody | null) {

@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, RefreshCw, Server } from 'lucide-react';
+import { RefreshCw, Server } from 'lucide-react';
 import {
   hostRunnerInfoSchema,
   providerStatusResponseSchema,
@@ -12,7 +12,7 @@ import {
   type RunnerInstallCommandResponse,
 } from '@hive/contracts';
 import { api, formatTime, platform, useSession, vpsHostSchema, type HostRunnerSlotProps } from '@/shell';
-import { Badge, Button, cn, ConfirmDialog, Field, Input, ListSection, toast } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, Field, Input, ListSection, toast, CopyField } from '@/ui';
 import { addVpsReducer, pairedDevice, tokenProblem, type AddVpsState } from './add-vps';
 import { DeviceClaudeLogin } from './ProviderLogin';
 import { useDevices } from './api';
@@ -443,33 +443,6 @@ function Connected({ device }: { device: Pick<Device, 'id' | 'name' | 'os' | 'on
         <li>{t('step.repos')}</li>
       </ol>
       {signedIn && <p className="font-medium">{t('done')}</p>}
-    </div>
-  );
-}
-
-function CopyField({ text, label, testId }: { text: string; label?: string; testId?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pr-1 pl-3">
-      <code className="min-w-0 flex-1 font-mono text-xs break-all" aria-label={label} data-testid={testId}>
-        {text}
-      </code>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        onClick={() =>
-          void navigator.clipboard?.writeText(text).then(
-            () => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
-            },
-            () => toast.error(t('copyFailed')),
-          )
-        }
-      >
-        {copied ? t('copied') : t('copy')}
-      </Button>
     </div>
   );
 }

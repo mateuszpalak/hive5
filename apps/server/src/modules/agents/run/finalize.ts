@@ -9,6 +9,7 @@ import {
   type RunAgentOptions,
   type RunStatus,
   type TokenUsage,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { Localizable, Tx } from '../../../sdk.ts';
 import { notifyUsers, sm } from '../../../sdk.ts';
@@ -28,8 +29,6 @@ import type { RunParking } from './parking.ts';
 import type { RunTools } from './tools.ts';
 
 const KEEP_FINISHED_MS = 10 * 60_000;
-
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'core' | 'tokens' | 'reviews'> {
   live: Map<Id, LiveRun>;

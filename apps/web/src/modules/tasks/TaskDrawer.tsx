@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Link2, MoreHorizontal, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform } from '@/shell';
-import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState } from '@/ui';
+import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -63,14 +63,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
 function DrawerHeader({ detail, onClose, onDelete }: { detail: TaskDetailResponse; onClose: () => void; onDelete: () => void }) {
   const { task, key } = detail;
   const linearIdentifier = (task.context['linear'] as { identifier?: string } | undefined)?.identifier;
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(platform.absoluteUrl(`/tasks/${task.id}`));
-      toast.success(t('linkCopied'));
-    } catch {
-      toast.error(t('couldNotCopyTheLink'));
-    }
-  };
+  const copyLink = () => copyWithToast(platform.absoluteUrl(`/tasks/${task.id}`), { copied: t('linkCopied') });
   return (
     <header className="flex h-topbar shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
       <span className="font-mono text-xs text-muted">{key}</span>

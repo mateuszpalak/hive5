@@ -1,4 +1,4 @@
-import { canUseOwnerCommands, roleAtLeast, type AgentRunContext, type Id, type OrgRole, type RunAgentOptions } from '@hive/contracts';
+import { canUseOwnerCommands, roleAtLeast, type AgentRunContext, type Id, type OrgRole, type RunAgentOptions, uuidOrNull } from '@hive/contracts';
 import { HttpError, sm } from '../../../sdk.ts';
 import { agentOwnerId, decideInvocation, invocationPolicyOf, OWNER_COMMAND_HELP, refusalMessage, type OwnerCommand } from '../policy.ts';
 import * as repo from '../repo.ts';
@@ -18,8 +18,6 @@ export interface ChatTrigger {
 export interface RunInvocationDeps extends Pick<RunManagerDeps, 'ctx'> {
   cancel(runId: Id, reason?: string): Promise<boolean>;
 }
-
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 async function chatTrigger(d: RunInvocationDeps, context: AgentRunContext): Promise<ChatTrigger | null> {
   const id = uuidOrNull(context['chatMessageId']);

@@ -6,7 +6,7 @@ import { inviteJoinLink, type InviteRole, type OrgInvite, type OrgInviteResponse
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { formatDate, lazyRecord } from '@/lib/i18n';
-import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListRow, Select, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListRow, Select, toast, copyWithToast } from '@/ui';
 import { settingsMessages } from './settings.messages';
 
 const { t } = settingsMessages;
@@ -29,10 +29,7 @@ export function inviteMessage(opts: { orgName: string; email: string; serverUrl:
 }
 
 function copy(text: string) {
-  void navigator.clipboard
-    ?.writeText(text)
-    .then(() => toast.success(t('invite.copied')))
-    .catch(() => toast.error(t('invite.copyFailed')));
+  void copyWithToast(text, { copied: t('invite.copied') });
 }
 
 export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean; onClose: () => void; orgId: string; orgName: string }) {

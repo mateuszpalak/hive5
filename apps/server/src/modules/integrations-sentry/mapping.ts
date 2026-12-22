@@ -1,15 +1,11 @@
 import { jsonObjectSchema, type AppProjectMapping, type Id, type JsonObject } from '@hive/contracts';
-import { badRequest, decodeJsonArray, sm, type ModuleContext } from '../../sdk.ts';
+import { badRequest, decodeJsonArray, sm, type ModuleContext, isModuleOn } from '../../sdk.ts';
 
 export const MODULE_ID = 'integrations-sentry';
 
 interface LegacyRow {
   projectId: string;
   sentryProject: string;
-}
-
-async function isOn(ctx: ModuleContext, orgId: Id): Promise<boolean> {
-  return (await ctx.services.optional('modules')?.isEnabled(orgId, MODULE_ID)) ?? true;
 }
 
 async function legacyRows(ctx: ModuleContext, orgId: Id): Promise<LegacyRow[]> {
@@ -56,7 +52,7 @@ async function projectOf(ctx: ModuleContext, orgId: Id, base: JsonObject, sentry
 
 export function createSentryMapping(ctx: ModuleContext): AppProjectMapping {
   async function withMapping(orgId: Id, settings: JsonObject): Promise<JsonObject> {
-    if (!(await isOn(ctx, orgId))) return settings;
+    if (!(await isModuleOn(ctx, orgId, MODULE_ID))) return settings;
     const explicit = decodeJsonArray(jsonObjectSchema, settings['projects'], { log: ctx.log, column: 'integration_settings.sentry.projects', rowId: orgId });
     const keyOf = (e: JsonObject) => String(e['sentryProject'] ?? '').toLowerCase();
     const known = new Set(explicit.map(keyOf));
@@ -68,7 +64,7 @@ export function createSentryMapping(ctx: ModuleContext): AppProjectMapping {
     const base: JsonObject = { ...payload };
     delete base['projectId'];
     const value = payload['sentryProject'];
-    if (typeof value !== 'string' || !value.trim() || !(await isOn(ctx, orgId))) return base;
+    if (typeof value !== 'string' || !value.trim() || !(await isModuleOn(ctx, orgId, MODULE_ID))) return base;
     return projectOf(ctx, orgId, base, value.trim());
   }
 

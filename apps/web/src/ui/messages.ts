@@ -78,6 +78,10 @@ export const uiMessages = defineMessages(
     'form.leaveDescription': 'Your changes on this page have not been saved and will be lost.',
     'form.leave': 'Discard changes',
     'avatars.more': '{count} more',
+    'copy.action': 'Copy',
+    'copy.labelled': 'Copy: {label}',
+    'copy.done': 'Copied',
+    'copy.failed': 'Could not copy',
   },
   {
     close: 'Zamknij',
@@ -155,5 +159,9 @@ export const uiMessages = defineMessages(
     'form.leaveDescription': 'Zmiany na tej stronie nie zostały zapisane i przepadną.',
     'form.leave': 'Odrzuć zmiany',
     'avatars.more': 'i jeszcze {count}',
+    'copy.action': 'Kopiuj',
+    'copy.labelled': 'Kopiuj: {label}',
+    'copy.done': 'Skopiowano',
+    'copy.failed': 'Nie udało się skopiować',
   },
 );

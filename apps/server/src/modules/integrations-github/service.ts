@@ -1,6 +1,6 @@
 import type { CiChecksQuery, CiChecksResult, GithubAccess, GithubService, Id } from '@hive/contracts';
 import { z } from 'zod';
-import { decodeJsonArray, type ModuleContext } from '../../sdk.ts';
+import { decodeJsonArray, type ModuleContext, isModuleOn } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
 
 export const MODULE_ID = 'integrations-github';
@@ -11,9 +11,7 @@ const repoMappingSchema = z
   .looseObject({ projectId: z.unknown().optional(), repo: z.unknown().optional() })
   .transform((r) => (typeof r.repo === 'string' ? { projectId: r.projectId, repo: r.repo } : null));
 
-export async function isGithubOn(ctx: ModuleContext, orgId: Id): Promise<boolean> {
-  return (await ctx.services.optional('modules')?.isEnabled(orgId, MODULE_ID)) ?? true;
-}
+export const isGithubOn = (ctx: ModuleContext, orgId: Id): Promise<boolean> => isModuleOn(ctx, orgId, MODULE_ID);
 
 export function createGithubService(ctx: ModuleContext): GithubService {
   async function settingsOf(orgId: Id) {

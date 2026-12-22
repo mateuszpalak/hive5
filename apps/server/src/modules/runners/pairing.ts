@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { Id, IsoDate } from '@hive/contracts';
+import { isUuid, type Id, type IsoDate } from '@hive/contracts';
 import { createSecretBox, type Queryable, type SecretBox } from '../../sdk.ts';
 
 export const PAIRING_TTL_MS = 10 * 60_000;
@@ -67,7 +67,7 @@ export class PairingsRepo {
   }
 
   async get(id: Id): Promise<PairingRow | null> {
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    if (!isUuid(id)) return null;
     const [row] = await this.#db<PairingRow[]>`SELECT * FROM runner_pairings WHERE id = ${id}`;
     return row ? this.#expired(row) : null;
   }

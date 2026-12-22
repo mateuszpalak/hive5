@@ -3,9 +3,7 @@ import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookReques
 import { appFetch, badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
-import { errorMessage } from '@hive/contracts';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { errorMessage, isUuid } from '@hive/contracts';
 
 export type IntegrationRuntime = ReturnType<typeof createIntegrationRuntime>;
 
@@ -68,7 +66,7 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
     const plugin = await store.plugin(slug);
     if (!plugin?.webhook) return 'unknown_app';
     let candidates: Id[];
-    if (orgHint) candidates = UUID_RE.test(orgHint) ? [orgHint] : [];
+    if (orgHint) candidates = isUuid(orgHint) ? [orgHint] : [];
     else candidates = (await ctx.db<{ id: Id }[]>`SELECT id FROM orgs ORDER BY created_at LIMIT 100`).map((r) => r.id);
     for (const orgId of candidates) {
       const loaded = await load(orgId, slug);

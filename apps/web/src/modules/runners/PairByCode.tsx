@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
 import type { Device } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Button, Field, Input, Spinner, toast } from '@/ui';
+import { Button, Field, Input, Spinner, CopyField } from '@/ui';
 import { useDevices } from './api';
 import { ApprovePairingDialog } from './ApprovePairing';
 import { pairCodeMessages } from './pair-code.messages';
@@ -49,7 +48,7 @@ export function PairByCodeSteps({ command, onOnline }: { command: string; onOnli
       <ol className="list-decimal space-y-3 pl-5">
         <li className="space-y-1.5">
           <p>{t('step.run')}</p>
-          <CopyCommand text={command} />
+          <CopyField text={command} testId="pair-command" />
           <p className="text-xs text-muted">{t('step.runNote')}</p>
         </li>
         <li className="space-y-1.5">
@@ -96,33 +95,6 @@ export function PairByCodeSteps({ command, onOnline }: { command: string; onOnli
           }}
         />
       )}
-    </div>
-  );
-}
-
-function CopyCommand({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border bg-surface-2 py-1 pr-1 pl-3">
-      <code className="min-w-0 flex-1 py-1.5 font-mono text-xs break-all" data-testid="pair-command">
-        {text}
-      </code>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        onClick={() =>
-          void navigator.clipboard?.writeText(text).then(
-            () => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
-            },
-            () => toast.error(t('copyFailed')),
-          )
-        }
-      >
-        {copied ? t('copied') : t('copy')}
-      </Button>
     </div>
   );
 }

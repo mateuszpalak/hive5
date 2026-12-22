@@ -1,9 +1,9 @@
-import { isHttpUrl, type Actor, type ChatService, type CreateTaskInput, type Id, type Json, type JsonObject, type Task, type TaskSourceKind } from '@hive/contracts';
+import { isHttpUrl, type Actor, type ChatService, type CreateTaskInput, type Id, type Json, type JsonObject, type Task, type TaskSourceKind, isUuid, uuidOrNull } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { actionProvenance } from '../provenance.ts';
 import { getPath, renderDeep, renderTemplate } from '../template.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord } from '../types.ts';
-import { isNoChangesResult, isUuid, NO_CHANGES_HINT, StepNoChanges, truncate } from './shared.ts';
+import { isNoChangesResult, NO_CHANGES_HINT, StepNoChanges, truncate } from './shared.ts';
 
 export type ActionRunner = (automation: AutomationDef, run: AutomationRunRecord, action: AutomationActionDef, vars: JsonObject, unattendedRunner: string | null) => Promise<JsonObject>;
 
@@ -78,7 +78,7 @@ const runAgent: ActionHandler<'run_agent'> = async ({ ctx, signal }, automation,
   const runnerTarget = unattendedRunner;
   const repoId = await repoOf(ctx, automation.orgId, projectId, vars);
   const ownerDm = action.replyToOwnerDm ? await ownerDmChannel(services.chat, automation, agentId) : null;
-  const contextChannel = ownerDm ?? (action.postToChannelId && isUuid(action.postToChannelId) ? action.postToChannelId : null);
+  const contextChannel = ownerDm ?? uuidOrNull(action.postToChannelId);
   const handle = await agents.runAgent(agentId, {
     prompt,
     actingUserId: automation.ownerId,
@@ -136,8 +136,8 @@ const runWorkflow: ActionHandler<'run_workflow'> = async ({ ctx }, automation, r
   const wfRun = await workflows.startRun({
     workflowId,
     orgId: automation.orgId,
-    projectId: isUuid(projectId) ? projectId : null,
-    taskId: isUuid(taskId) ? taskId : null,
+    projectId: uuidOrNull(projectId),
+    taskId: uuidOrNull(taskId),
     context,
     startedBy: owner,
     provenance: actionProvenance(automation.id, run),

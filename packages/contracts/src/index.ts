@@ -1,4 +1,5 @@
 export * from './primitives.ts';
+export * from './uuid.ts';
 export * from './identity.ts';
 export * from './projects.ts';
 export * from './user-settings.ts';

@@ -1,6 +1,4 @@
-import type { Id } from '@hive/contracts';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuid, uuidOrNull, type Id } from '@hive/contracts';
 
 export interface ChatPermalink {
   channelId: Id;
@@ -20,11 +18,8 @@ export function parsePermalink(href: string | undefined, origin: string): ChatPe
   }
   if (url.origin !== origin) return null;
   const m = /^\/chat\/([^/]+)\/?$/.exec(url.pathname);
-  if (!m || !UUID.test(m[1]!)) return null;
-  const pick = (k: string) => {
-    const v = url.searchParams.get(k);
-    return v && UUID.test(v) ? v : null;
-  };
+  if (!m || !isUuid(m[1]!)) return null;
+  const pick = (k: string) => uuidOrNull(url.searchParams.get(k));
   const messageId = pick('message');
   const threadId = pick('thread');
   const conversationId = pick('c');
