@@ -292,10 +292,8 @@ on held steps.
   device; a stored `config.runner` is ignored); a handed-off step uses the executor's choice.
 - **Where.** `stepRunner` (`executors/runner-hold.ts`) passes the workflow's "Where to run" as `choice` to
   `resolveRunRunner` (through `unattendedRunnerOf`, contracts `run-where.ts`) with start
-  `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`) and
-  `agentServerMode` (sdk, the one place for the transitional server mode, `HIVE_LEGACY_SERVER_RUNTIME`). b1: only a device with a
-  working sandbox and the network restriction; the server runtime has neither, so it never takes such
-  a run. Still no owner authority (D5); only the place changed (it used to be forced to `server`).
+  `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`). b1: only a
+  device with a working sandbox and the network restriction. Still no owner authority (D5); only the place changed (it used to be forced to `server`).
   Agent steps, multi-model reviews (the same runner for every reviewer) and decision points (no
   runner: a person chooses) use it.
 - **No runner (a1).** The step is `blocked` with `meta.runnerHold` / `output.runnerHold`

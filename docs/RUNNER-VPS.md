@@ -76,9 +76,9 @@ the owner's preferred device (Settings → Devices → "Make preferred"). Under 
 its owner's runs: it cannot be shared with other members (PLQ-573). A team VPS on which every
 member runs under their own uid with their own provider login is a later step (D60, option c3).
 
-**Unattended starts.** Event, schedule and webhook starts of a workflow or automation will run on
+**Unattended starts.** Event, schedule and webhook starts of a workflow or automation run on
 the author's runner chosen in its settings, and only where the sandbox works (bubblewrap here)
-together with the network restriction (D60, PLQ-574; until then they run on the server). Install
+together with the network restriction (D60, PLQ-574). Install
 bubblewrap (`--install-deps`) on a VPS that should take them.
 
 ### What the installer does
@@ -118,8 +118,7 @@ host bubblewrap, the seccomp filter and the delegated cgroups work, which they d
    person). Use the address people open (`HIVE_PUBLIC_URL`): device jobs call the run tools at
    `<HIVE_PUBLIC_URL>/mcp/run`, so the runner must reach it.
 3. `sudo -iu hive5 claude` and log in with that person's own account.
-4. Pick the device as the runner (or `my-device`). Until PLQ-575 the server runtime still runs
-   agents whose target is `server`; from then it is an opt-in, off by default, for one release.
+4. Pick the device as the runner (or `my-device`). The server itself runs no agents (D60, D146).
 
 Hive5 offers this step itself (PLQ-577): right after the first admin is created, and for every admin
 without a device of their own, the Dashboard's "Add a device" card has "Run agents on this server's

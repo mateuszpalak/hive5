@@ -335,12 +335,12 @@ a decision, add or move the path here.
 ## D53: Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later
 
 - `apps/server/src/modules/agents/`: `egress.ts`, `index.ts`, `routes.ts`, `runner.ts`
-- `apps/server/src/modules/agents/test/`: `agents.test.ts`, `core-runtime.test.ts`, `egress.test.ts`
+- `apps/server/src/modules/agents/test/`: `agents.test.ts`, `egress.test.ts`
 - `apps/server/src/modules/runners/`: `repo.ts`, `service.ts`
 - `apps/server/src/modules/runners/routes/`: `devices.ts`
 - `apps/server/src/modules/runners/test/`: `runners-sandbox.test.ts`
 - `apps/web/src/app/`: `module-provided.tsx`
-- `apps/web/src/modules/agents/`: `RunWhere.tsx`, `ServerSandbox.tsx`, `egress.tsx`, `module.tsx`
+- `apps/web/src/modules/agents/`: `RunWhere.tsx`, `SandboxBadge.tsx`, `egress.tsx`, `module.tsx`
 - `apps/web/src/modules/runners/`: `SandboxSettings.tsx`, `api.ts`, `sandbox.messages.ts`, `sandbox.test.tsx`, `sandbox.ts`
 - `crates/hive5-core/src/`: `config.rs`, `seatbelt.rs`, `seccomp.rs`
 - `crates/hive5-core/src/egress/`: `mod.rs`
@@ -365,7 +365,6 @@ a decision, add or move the path here.
 
 ## D55: Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
 
-- `apps/server/src/core/`: `server-mode.ts`
 - `apps/web/src/modules/agents/`: `network.tsx`
 
 ## D57: "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click
@@ -409,21 +408,21 @@ a decision, add or move the path here.
 - `apps/desktop/src-tauri/src/`: `core.rs`
 - `apps/landing/public/`: `compose.yml`
 - `apps/server/src/`: `sdk.ts`
-- `apps/server/src/core/`: `config.ts`, `server-mode.ts`
+- `apps/server/src/core/`: `config.ts`
 - `apps/server/src/modules/agents/`: `continue-run.ts`, `decision-changes.ts`, `index.ts`, `providers.ts`, `quick-judge.ts`, `repo.ts`, `review-git.ts`, `reviews.ts`, `routes.ts`, `runner-choice.ts`, `runner.ts`, `types.ts`
-- `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `core-runtime.test.ts`, `device-reviews.test.ts`, `device-routing.test.ts`, `egress.test.ts`, `provider-logins.test.ts`, `quick-judge-device.test.ts`, `quick-judge.test.ts`, `runner-choice.test.ts`, `runners.test.ts`, `server-runtime-off.test.ts`
+- `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `device-reviews.test.ts`, `device-routing.test.ts`, `egress.test.ts`, `provider-logins.test.ts`, `quick-judge-device.test.ts`, `quick-judge.test.ts`, `runner-choice.test.ts`, `runners.test.ts`, `server-runtime-off.test.ts`
 - `apps/server/src/modules/automations/`: `automations.test.ts`, `engine.ts`, `index.ts`, `provenance.test.ts`, `provenance.ts`, `repo.ts`, `run-where.test.ts`, `schemas.ts`, `service.ts`, `types.ts`
 - `apps/server/src/modules/chat/`: `agent-runner.ts`, `index.ts`, `routes.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`, `repo.ts`, `service.ts`
 - `apps/server/src/modules/runners/test/`: `runners-provider-login.test.ts`
 - `apps/server/src/modules/team/`: `service.ts`
 - `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `executors.ts`, `gates.test.ts`, `index.ts`, `modules-off.test.ts`, `routes.ts`, `run-where.test.ts`, `service.ts`, `store.ts`
-- `apps/server/test/`: `fake-runners.ts`, `helpers.ts`
+- `apps/server/test/`: `fake-device.ts`, `fake-runners.ts`, `helpers.ts`
 - `apps/web/src/`: `module-api.ts`, `shell.ts`
 - `apps/web/src/app/`: `DeviceWait.tsx`, `LoginPage.tsx`, `devices.messages.ts`, `module-provided.tsx`, `offer-host-runner.ts`
 - `apps/web/src/app/first-run/`: `VpsStep.tsx`
 - `apps/web/src/app/onboarding/`: `steps.ts`
-- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `AgentPage.tsx`, `AiAccountsPanel.tsx`, `OnboardingAiStep.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `ServerSandbox.tsx`, `WorkBlock.tsx`, `ai-accounts.test.tsx`, `api.ts`, `composer-context.tsx`, `continue-run.tsx`, `module.tsx`, `network.tsx`, `profile.messages.ts`, `server-mode.test.tsx`
+- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `AgentPage.tsx`, `AiAccountsPanel.tsx`, `OnboardingAiStep.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `SandboxBadge.tsx`, `WorkBlock.tsx`, `ai-accounts.test.tsx`, `api.ts`, `composer-context.tsx`, `continue-run.tsx`, `module.tsx`, `network.tsx`, `profile.messages.ts`
 - `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `AutomationEditor.tsx`, `logic.ts`, `types.ts`
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
 - `apps/web/src/modules/chat/components/message/`: `payer.tsx`
@@ -1047,3 +1046,15 @@ a decision, add or move the path here.
 
 - `.github/workflows/`: `release.yml`
 - `crates/hive5-core/`: `Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`
+
+## D146: The server agent runtime is removed
+
+- `apps/server/src/`: `app.ts`
+- `apps/server/src/core/`: `config.ts`
+- `apps/server/src/modules/agents/`: `runner-choice.ts`, `providers.ts`, `review-parent.ts`, `workspace.ts`
+- `apps/server/src/modules/agents/run/`: `routing.ts`, `backends/device.ts`
+- `apps/server/src/modules/agents/test/`: `server-runtime-off.test.ts`, `server-results.test.ts`, `device-run.test.ts`
+- `apps/server/test/`: `startup-log.test.ts`, `fake-device.ts`
+- `apps/web/src/modules/agents/`: `SandboxBadge.tsx`
+- `packages/contracts/src/`: `run-runner.ts`, `run-where.ts`
+- `docker/`: `hive-entrypoint.sh`

@@ -119,7 +119,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   15 minutes; the hub stores it in `runner_devices.provider_logins` (jsonb per provider, merged,
   with `checkedAt`). `RunnersService.providerLogins(userId, provider)` lists the person's own
   devices (every org, not revoked) with what each reported (`loggedIn: null` = never reported);
-  `ProvidersService.status` answers "has an account" from it outside the transitional server mode.
+  `ProvidersService.status` answers "has an account" from it.
 - **provider login from Hive5** (PLQ-589, D64 f1 4a, D60, HIVE5-CORE.md §10.10,
   `test/runners-provider-login.test.ts`): feature `provider_login`; `POST /devices/:id/provider-login`
   (owner only, online, feature) → the hub sends `provider.login.start` and waits up to 45 s for

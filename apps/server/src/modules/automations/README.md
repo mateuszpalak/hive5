@@ -95,8 +95,8 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   `automation_runs.runner_hold` (`RunnerHold`), and a waiting run keeps its dedupe key. An automatic
   start (`needsUnattendedRunner`: a `run_agent` action and `isUnattendedProvenance`) is placed
   before any action runs: `resolveRunRunner` (start `unattended`, queue `workflow`) through
-  `unattendedRunnerOf` with the owner's devices and `agentServerMode`; only a device with a working
-  sandbox and the network restriction (b1), never the server; no owner authority as before (D5).
+  `unattendedRunnerOf` with the owner's devices; only a device with a working
+  sandbox and the network restriction (b1); no owner authority as before (D5).
   The action's own `runner` is ignored (D65): a start by hand runs on the owner's preferred device.
   No device: the run is `waiting` (24 h; `runner.device.changed` online → `resumeWaiting` runs
   it) or `blocked` (the owner gets a Notice Island notification, kind `approval`). Missed schedule

@@ -5,7 +5,7 @@
 read-only for module agents. See `docs/ARCHITECTURE.md`.
 
 ## Scope
-Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/blocked/done/idle statuses, running through a provider plugin (Claude Agent SDK, the acting user's `CLAUDE_CONFIG_DIR`), hive tools as in-process MCP, skills materialized into `.claude/skills`, guidelines injected into the instructions, a workspace (git worktree) for tasks.
+Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/blocked/done/idle statuses, runs dispatched to a device of the payer, hive tools through the run-scoped `/mcp/run`, guidelines injected into the instructions, result reviews.
 
 ## Contract
 - Entry: `index.ts` exporting `register(ctx: ModuleContext)` (types from `../../sdk.ts`).
@@ -32,7 +32,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's
   single default → the project's only repository; ambiguous → a decision card in the agent's name before the worktree
   exists, the answer is saved on the task, no answer = the agent's directory. D102: a run with only `projectId` (no task,
-  no `repoId`) gets the project's only repository on the server and on a device alike (`planRunRepo`, source
+  no `repoId`) gets the project's only repository (`planRunRepo`, source
   `project`); several repositories → the agent's directory and a note pointing at the composer repository chip, no
   question; a run from a DM or group DM (`channelId` of a direct channel, or an unknown channel) never gets one this way. Base clones: `repos/<repoId>` (the
   pre-D36 `repos/<projectId>` is reused for its own origin); projects without `project_repos` rows still use
@@ -56,7 +56,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   `context.otherReviewers` makes "different from the author" avoid the models other reviewers of the same review took; `runAgent({ reviewer })` overrides it (`null` = none) and an explicit
   `provider` / `model` overrides both. `#chooseReviewer` resolves "different from the author" with `chooseReviewer`
   (contracts): authors = `context.authorModels` + the runs behind the task's result versions
-  (`codeAuthorsOfTask`); candidates = available providers, skipped when the payer has no account (server runs only)
+  (`codeAuthorsOfTask`); candidates = available providers, skipped when the payer has no account
   or a window is at or above 95 %. A concrete reviewer is used as is (the payer check blocks it, D9). The choice is
   stored in `context.reviewer`, put on the handle and said in the transcript (`thinking` event).
 - **Review UI data** (PLQ-542, D28, D52): result versions carry `author` (provider / model of the run that wrote
@@ -67,19 +67,18 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 - **Device limit readings** (D129, `device-events.ts`): `runner.device.limits` is stored with
   `recordLimits(owner, provider, limits, {deviceId})` under the device's account key, each window with its own
   `fetchedAt`; untrusted, only feeds the meters and the existing limit checks.
-- **Accounts** (PLQ-576, D60, `providers.ts`): the server keeps no provider login. Outside the transitional
-  server mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) `providers.status` answers "has an account" from the person's own
+- **Accounts** (PLQ-576, D60, `providers.ts`): the server keeps no provider login. `providers.status` answers "has an account" from the person's own
   devices (`RunnersService.providerLogins`, the device's `device.providers` report, HIVE5-CORE.md §10.9): a device
   reporting `loggedIn: true` counts, so does one that never reported (older app; the device checks its login when
   the run starts); `source: 'devices'`, `devices`, `serverLogin {stored, allowed}`. Sign-in on the server
   (`/login`, `/login/complete`) answers 409 `server_login_disabled`; `limits` returns only the stored readings
   pushed by device runs (`rate_limit` events), never a CLI read; each reading carries `origin` (`device` with its
-  name, from the run's `runner`, or `server`). With the transitional mode on, today's server login
-  (`CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`) and CLI limit reads stay. Stored server logins are
-  never deleted automatically while the transitional mode exists: `DELETE /providers/:provider/server-login`
+  name, from the run's `runner`, or `server` for old readings). Logins stored for the removed server
+  runtime (`<HIVE_DATA_DIR>/users/<userId>/<provider>`) are never read for a run and never deleted
+  automatically: `DELETE /providers/:provider/server-login`
   (the person's own; `/logout` does the same) and, for org admins, `GET|DELETE /providers/server-logins`
   (counts per provider; removes every org member's, audited `provider.server_logins_removed`). The payer check of
-  a decision change (`decision-changes.ts`) then covers device runs too.
+  a decision change (`decision-changes.ts`) reads the same status.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Run status sets**: `ACTIVE_RUN_STATUSES` / `TERMINAL_RUN_STATUSES` come from `packages/contracts/src/runs.ts`; `DISPATCHED_RUN_STATUSES`
   (`status.ts`) leaves out `waiting_for_runner` (such a run has no session and survives a restart). SQL that can use a partial index on
@@ -91,8 +90,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   runs out (default 30 min, max 24 h → `{status: 'timed_out'}`) or the run stops (the card is withdrawn). Returns
   `{status, choice, key, text, answered_by, answered_at}`; the answer posts no reply, so no new turn starts. Over `/mcp/run`
   calls of `request_decision` / `request_approval` are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
-  drops a silent response after 300 s); the in-process SDK server has no tool-call timeout (`MCP_TOOL_TIMEOUT` unset =
-  unbounded). Rows and HTTP live in the chat module (`chat/decisions.ts`).
+  drops a silent response after 300 s). Rows and HTTP live in the chat module (`chat/decisions.ts`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
   expire: they stay pending until decided or until the run ends (then `cancelled`), so the cards show how long the
@@ -109,76 +107,43 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
 
 ## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)
 
-**D60 (PLQ-568): agents run only on the payer's own runners.** Target state: no agent session and
-no model call for a person runs in or next to the server; `core` and `sdk` below are the
-**transitional server runtime**. What changes here, and where (until a part lands, the code works
-as described in the rest of this section; overview in `docs/ARCHITECTURE.md` "Where agents run"):
+**Agents run only on the payer's own devices (D60, D146).** No agent session and no model call for a
+person runs in or next to the server; the old server runtime (`core` / `sdk`) is removed. Overview in
+`docs/ARCHITECTURE.md` "Where agents run".
 
-- PLQ-570 / PLQ-573 (done): the runner is chosen by `resolveRunRunner` (contracts) in
-  `RunManager.#placeRun`, when a run starts and again in `resume` (a waiting run's device
-  connected): the run's choice (`runner-choice.ts`), else the payer's preferred device, else any of
-  their online devices; only the payer's own devices (c1). The transitional server mode
-  (`HIVE_LEGACY_SERVER_RUNTIME=1`, PLQ-571; off by default) takes a run without a fixed device when no own
-  device is online, keeps a stored `server` (agent, conversation, team default) and offers
-  "Move to the server"; with it off a stored or attended `server` means "no choice" and
-  `moveToServer` answers 409 `server_disabled`. While the mode is on, unattended starts run on the
-  server as before (PLQ-574 moves them). No usable device at all: the run is created and fails at
-  once with a `no_runner` reason (`runnerBlockedError`, `payerBlockReason`), so the caller gets
-  "Hand off..."; an offline device: `waiting_for_runner` until `runner_wait_until` (chat 30 min,
-  workflows / automations 24 h, migration 279), then the same `no_runner` failure
-  (`expireRunnerWaits`, on the limit-pause sweeper). New agents default to `my-device`.
-  A run started by a workflow, an automation or for a task waits in the same state with
+- The runner is chosen by `resolveRunRunner` (contracts) in `run/routing.ts` `placeRun`, when a run
+  starts and again in `resume` (a waiting run's device connected): the run's choice
+  (`runner-choice.ts`), else the payer's preferred device, else any of their online devices; only the
+  payer's own devices (c1). No usable device at all: the run is created and fails at once with a
+  `no_runner` reason (`runnerBlockedError`, `payerBlockReason`), so the caller gets "Hand off..."; an
+  offline device: `waiting_for_runner` until `runner_wait_until` (chat 30 min, workflows / automations
+  24 h, migration 279), then the same `no_runner` failure (`expireRunnerWaits`, on the limit-pause
+  sweeper). A run started by a workflow, an automation or for a task waits in the same state with
   `runner_wait_reason = 'busy'` when its device has no free slot (`maxConcurrentRuns`), first in,
   first out per device, and starts when a run there ends (`run/queue.ts`, migration 294, D99).
-- PLQ-574: unattended workflow and automation starts stop forcing `server`.
-- PLQ-571: `quickJudge` (`quick-judge.ts`) becomes a tool-less job on the payer's device.
-- PLQ-572: `reviews.beginRun` and the result snapshots work for device runs (today only the
-  `core` and `sdk` paths call it), so D28 / D52 / D57 review works on devices.
-- PLQ-575 (done): without `HIVE_LEGACY_SERVER_RUNTIME=1` no server runtime exists: `index.ts`
-  builds no `CoreBridge`, `RunManager.#executeOnServer` (the one entry to the `core` and `sdk`
-  backends, `chooseServerBackend` in `run/backends/backend.ts`) blocks the run with `runnerBlockedError('server_disabled')`, `GET /runtime`
-  answers `server: 'off'`. `HIVE_AGENT_RUNTIME` stays a separate setting that only picks the server
-  runtime inside the mode. Test: `test/server-runtime-off.test.ts`.
-- PLQ-576 (done): no sign-in on the server outside the transitional mode, limits only from devices, "Remove
-  server login" (the stored logins go with the server runtime, not automatically).
+- **`server` as a choice** (a stored team `defaultRunner`, an old run that is continued, revised or
+  commented) is blocked with `runnerBlockedError('server_disabled')`, never moved to another runner or
+  payer (D9). An agent's own stored `runnerTarget: 'server'` is not a choice of the payer and is
+  ignored. Test: `test/server-runtime-off.test.ts`.
+- **Old server runs** (`runner = 'server'`, `runtime` `core` / `sdk`) stay readable. An accepted result
+  can still be committed from its worktree (`review-git.ts`, the trusted parent from
+  `agent_workspace_starts`; `test/server-results.test.ts`), and `worktree-cleanup.ts` still removes
+  such worktrees. The tables and columns of the runtime (`agent_core_cursor`, `core_last_seq`) stay.
 
-Each execution path is a `RunBackend` (`run/backends/backend.ts`): `sdk.ts`, `core.ts` and `device.ts`.
-`RunManager` looks the backend up by kind: a run on a `device:` runner uses `device`, any other run
-asks `chooseServerBackend` (blocked without the server mode, `core` when Hive5 Core answers and
-supports the provider, else `sdk`).
-Placement and finishing sit beside it: `run/routing.ts` (runner choice `placeRun`, repository
-routing, the workspace, the reviewer choice and the "waiting for a device" paths: resume, expiry,
-"Move to the server"), `run/finalize.ts` (the run's event IO, usage and activity rows, agent status
-and `finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
+The execution path is `run/backends/device.ts` (types in `run/backends/backend.ts`). Beside it:
+`run/routing.ts` (runner choice, repository routing, the reviewer choice and the "waiting for a device"
+paths: resume, expiry), `run/finalize.ts` (the run's event IO, usage and activity rows, agent status and
+`finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
 `run/prompt-input.ts` and `run/live.ts` (`LiveRun`).
 
-Server runs (transitional server mode only, `HIVE_LEGACY_SERVER_RUNTIME=1`, D60 h2) execute in one of two runtimes (`agent_runs.runtime`):
-
-- **`core`**: a session of the **hive5-core** daemon (`core-bridge.ts`, `run/backends/core.ts`).
-  `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
-  `<HIVE_DATA_DIR>/core/run/hive5-core.sock` answers, else SDK). The session runs as a per-user uid
-  (`isolation.runAsKey = user:<id>`, `HIVE5_CORE_REQUIRE_ISOLATION=1` to require it,
-  `HIVE5_CORE_SANDBOX=auto|bwrap|seatbelt|none`; `seatbelt` is macOS, HIVE5-CORE.md §9.10), with only explicit env additions (`sandbox-policy.ts`:
-  `HIVE_GIT_TOKEN`; never DATABASE_URL/SESSION_SECRET/…), in a **per-user workspace**
-  (`workspaces/agents/<agent>/users/<user>`, tasks: standalone clone `workspaces/users/<user>/<task>`)
-  whose repository Claude Code settings are neutralised first (`WorkspaceManager.neutralizeClaudeSettings`).
-  Hive5 tools reach the session through the run-scoped MCP **`POST /mcp/run`** (`run-mcp.ts`,
-  `hive_run_…` tokens, HMAC in `agent_run_tokens`, expire 15 min after the run). Read-only tools are
-  `allowedTools`; ask-first prompts arrive as `approval.requested` → `ApprovalCenter` (row with
-  `external_id` = core request id) → `session.approve`. Steer works (`POST /runs/:id/steer`).
-- **`sdk`**: fallback: in-process Agent SDK through the provider plugin (`plugins/claude/0.1.0`:
-  no repository settings, clean allowlisted env, skills as a local plugin).
-
-**Restarts**: one event subscription (`hive.source = server`) with a persisted cursor
-(`agent_core_cursor`) and per-run dedupe (`agent_runs.core_last_seq`). On boot `reattachCoreRuns()`
-re-binds every active `core` run to its session, adopts pending approvals, replays missed events and
-fails runs whose session vanished; `RunManager.close()` only detaches core runs (they keep running).
-A daemon restart ends a turn `interrupted`; with the recovery prompt the daemon resumes it (`--resume`).
+**Known gaps of device runs** (they worked only on the server runtime): a job carries no Hive5 skills
+(`agent.skills`, `skills.ts`), so a device agent does not get them; a "remember" rule for a file path
+(`permission-rules.ts`) matches only when `agent_runs.cwd` is an absolute path, and a device run stores
+`device:<id>:<path>`, so such a rule asks again.
 
 **Device runs** (`runtime = device`): the job carries `project`, `workspace`, `mcp` (public
 `/mcp/run` URL + run token), `idempotencyKey`, and (runner feature `allowed_tools`, PLQ-667) the
-read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them as on the
-server; a device without the feature gets the job without it. The prompt and `allowedTools` come from
+read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them; a device without the feature gets the job without it. The prompt and `allowedTools` come from
 the same `RunTools.build` as `/mcp/run` (Hive, remote A2A, canvas and app tools). The set is not cached
 for the endpoint: a job can wait up to 24 hours for its device while apps and modules change, so
 `/mcp/run` builds its own at the first call, after it checked the run status. Ask-first approvals on the device are relayed through
@@ -186,37 +151,27 @@ the runners hub (`ApprovalRelaySink.approval`) to the run's requester. On boot `
 keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them and
 `adoptDeviceRun()` re-binds them (pending approvals are asked again), the rest fail.
 
-**Codex agents** (`provider = 'codex'`, PLQ-427, D29): the same three runtimes. `core` only when
-the daemon announces the `codex` feature (`coreSupportsProvider`; the session gets
-`agent.provider: 'codex'` and `codexHome = providers.configDir(executor, 'codex')`, Claude-only
-fields are left out), otherwise the in-process plugin `plugins/codex` (Hive5 tools as Codex
-dynamic tools, approvals through `requestApproval`). Devices run Codex with the user's own
+**Codex agents** (`provider = 'codex'`, PLQ-427, D29): the same device path. Devices run Codex with the user's own
 `~/.codex`. Codex events use Claude's tool names (`Bash`, `Edit`, `Write`, `mcp__…`), so approval
 cards, risk chips, the work block and `agent_turn_usage` (provider `codex`) work unchanged; rate
 limits arrive as `rate_limit` with provider `codex` (unknown windows `usedPercent: null` →
 "unknown"). The chain brake's percent rule reads the window of the provider of the agent that runs
 the turn (PLQ-440, D40).
 
-Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable', sandbox: 'none' | 'bwrap' | 'seatbelt' }`
-(`sandbox` since PLQ-556: whether server runs get an OS sandbox; the in-process SDK never does). The run
-detail includes `run.runtime` and `run.sandbox` (PLQ-556, migration `247_agents_run_sandbox.sql`:
-what the run's session got: `none`, `bwrap` or `seatbelt` (PLQ-554); device runs record what the
-device reports in `run.accepted.sandbox` (the device sink's `isolation`), `NULL` for older devices
-and runs). Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
-was removed (Hive5 Core replaces it).
+`run.runtime` and `run.sandbox` (PLQ-556, migration `247_agents_run_sandbox.sql`) say what the run's
+session got: `none`, `bwrap` or `seatbelt` (PLQ-554); device runs record what the device reports in
+`run.accepted.sandbox` (the device sink's `isolation`), `NULL` for older devices and runs.
 
 ## Model calls for a person: `quickJudge` on the payer's device (PLQ-571, D60 f2)
 
 `agents.quickJudge` (`quick-judge.ts`; router scoring D18, workflow draft PLQ-528, review judge D52)
-does not call a model in the server process any more: it checks the payer's last known limit and
+does not call a model in the server process: it checks the payer's last known limit and
 sends a judge job (`RunnersService.judge`, HIVE5-CORE §10.7) to an online device the payer owns,
 which runs one tool-less Claude Code turn on its own login (the Claude plugin's cheapest model, else
 the alias `haiku`; a draft gets the CLI default). No online own device → `no_device`, only older
 devices → `device_outdated`; CLI errors map to `limit` / `no_account` (`payerBlockReason`),
-`timeout` and `busy` / `unavailable`. The old in-process call (`createServerQuickJudge`) stays only
-behind the transitional server mode `HIVE_LEGACY_SERVER_RUNTIME=1` (D60 h2, off by default,
-PLQ-575), for a payer without an online device. Tests: `test/quick-judge-device.test.ts`
-(fake device), `test/quick-judge.test.ts` (the transitional path).
+`timeout` and `busy` / `unavailable`. Tests: `test/quick-judge-device.test.ts`,
+`test/quick-judge.test.ts`.
 
 ## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)
 
@@ -392,9 +347,8 @@ and agent pages and in the agents overview; Dashboard and Inbox show the same ri
   without. High risk is approved by press-and-hold (1.2 s, progress ring; Space/Enter can be held; under
   `prefers-reduced-motion` a second click confirms instead). The traits are a hint for the person deciding, never a
   permission check.
-- **Rejection reason** (optional) goes back to the agent in the current turn (`request_approval` result, Hive5 Core
-  and device runners: the deny message); the in-process SDK fallback's plugin contract returns a boolean, so there the
-  reason reaches the agent through the lesson only. Unless the person unticks "Remember as a lesson", the reason is
+- **Rejection reason** (optional) goes back to the agent in the current turn (`request_approval` result, device
+  runners: the deny message). Unless the person unticks "Remember as a lesson", the reason is
   stored as a lesson (`lessons.ts`, tags `lekcja`, `odmowa`) with the same rule as every other lesson (see
   "Agents learn from people"):
   - rejected by the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team (`team`):
@@ -580,15 +534,14 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 Migration `223_agents_result_reviews.sql`; contracts in `packages/contracts/src/result-review.ts`;
 git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-routes.ts`.
 
-- **Versions**: for server runs in a task worktree (`WorkspaceInfo.kind = 'worktree'`) the run
-  manager calls `ResultReviews.beginRun` once the workspace is ready (a snapshot of the whole
+- **Versions**: when the run's repository workspace is ready the review gets a start snapshot of the whole
   worktree (temporary index, `git add -A`, skip-worktree paths kept at HEAD) committed on
-  `refs/hive/runs/<runId>` and stored in `agent_runs.start_commit`) and `completeRun` in
-  `#finalize`. When the turn changed the tree, the snapshot after it becomes the next version on
+  `refs/hive/runs/<runId>` and stored in `agent_runs.start_commit`), and `completeRun` runs in
+  `finalize`. When the turn changed the tree, the snapshot after it becomes the next version on
   `refs/hive/results/<review>/v<n>` (the agent's branch, index and files are never touched). The
   first version opens the worktree's review with the start snapshot as its base, so files that were
   already dirty are not attributed to the agent. A run continued after a limit pause keeps its
-  first start snapshot. Device runs: see below (PLQ-572).
+  first start snapshot. The git work happens on the device: see below (PLQ-572).
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Every decision needs an app session (`client !== 'api'`: personal API
   tokens are refused) and read access to every run of the review. Accepting and `merge` write to
@@ -648,11 +601,11 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
 - **Sending** (the composer's tokens): `POST /reviews/:id/revise {version, feedback, commentIds}`:
   "Revise" with the comments in the prompt (`diffCommentsMessage`: `file:lines`, the quoted code,
   the comment); `POST /runs/:runId/comments/send {commentIds, text}`: while the run works a steer
-  (only its acting user, only runs that take steers: device / hive5-core), after it the next turn:
+  (only its acting user, only devices that take steers), after it the next turn:
   "Revise" of the worktree's open review when it has a version, else a resumed turn of the run
   (`followUpContext`), always on the sender's limit (D9). `POST /diff-comments/sent {commentIds,
   chatMessageId}` records comments the chat composer sent (the message must be the sender's).
-- **Live worktree**: `GET /runs/:runId/worktree`: server runs whose `cwd` is a git repository: a
+- **Live worktree**: `GET /runs/:runId/worktree`: runs whose workspace is a git repository: a
   snapshot (temporary index, nothing on the agent's branch) diffed against the open review's base,
   else the turn's start snapshot, else HEAD. `GET /runs/:runId` carries `worktree: boolean`.
 - **Web**: diff line selection (click, Shift+click, drag, Enter / Shift+↑↓), inline comment box,
@@ -756,7 +709,7 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   decides it in place with the same `PlanCard` (slot `dashboard.decision`: unfolded under the
   Dashboard row with "Przejrzyj plan", in the Inbox details panel). mod+J goes through it like any
   other decision. `agent.plan.changed` refreshes the Dashboard, the Inbox and the status bar.
-- **Known gaps:** hive5-core and device runs get no Claude plan mode of their own (they plan
+- **Known gaps:** device runs get no Claude plan mode of their own (they plan
   read-only and hand over with `submit_plan`).
 
 ## Decide and report (PLQ-561, D57)
@@ -816,7 +769,7 @@ storage and the switch-on check in `decide-and-report.ts`.
   concurrent duplicate waits up to 10 s for the first one's delivery). `applied | failed` records
   are changed through a new record with `supersedes` (the old one `superseded`, `chosen_key` = the
   choice in force). The clicker pays (D9): checked up front with `resolveRunPayer` (acting user =
-  clicker): no connected account (server runs) → 409 `payer_no_account`, a used-up window → 409
+  clicker): no connected account → 409 `payer_no_account`, a used-up window → 409
   `limit_exhausted`, nothing changes, no fallback ("Hand off…" in the UI). Delivery: the deciding
   run still active → `steer` when the clicker is its payer and the runtime takes it, else `queued`
   (delivered on `agent.run.finished`, and by a sweep at startup); after the run → `turn` (the
@@ -904,8 +857,7 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   asked; a hive5-core approval adopted after a restart keeps its original deadline.
 - **What the agent hears:** `ApprovalOutcome.agentMessage` ("Nobody was available … find another
   way, or finish and say which step still needs this call"), sent as the deny message to
-  hive5-core and devices. The in-process SDK runtime only gets "denied" (its provider callback is
-  a boolean).
+  the device.
 - **Report:** a row in `agent_tool_refusals`, a `thinking` line in the transcript, a notification
   to the person the run asked, and the run page card (`GET /runs/:runId/tool-refusals`, same
   visibility as the run, D11).
@@ -977,23 +929,18 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   entries beyond the defaults (so the daemon's own default list stays the source of truth).
 - **Runs:** the effective policy is read right before the run starts (the project is the run's
   `projectId`, else the project of its task / repository).
-  - hive5-core server runs: `isolation.network = {mode: 'proxy', allow, includeDefaults,
-    mcpOrigins: [origin of the run MCP URL]}` (PLQ-560, capability `egress-mcp`): the session
-    reaches exactly that origin (`127.0.0.1:<port>`) through the daemon's bridge (bwrap) or an
-    allowed port (Seatbelt), HIVE5-CORE §9.7.
   - device runs: `RunnerJob.network` with `mcpOrigins: [origin of the server's public MCP URL]`,
     also when it is a LAN or tailnet address (feature `egress_mcp`). `dispatch` (`run/backends/device.ts`) adapts the job to
     the device (HIVE5-CORE §10.1).
-  - **Executors that cannot enforce it** (the in-process runtime, a daemon without `egress-proxy`
-    or `egress-mcp`, a device without `egress_proxy` or `egress_mcp`):
+  - **Devices that cannot enforce it** (without `egress_proxy` or `egress_mcp`):
     - explicit restriction (`org`, `project`): never unrestricted. No proxy at all → the run fails
-      ("update Hive5 Core / the Hive5 app"); a proxy without `egress-mcp` / `egress_mcp` → the
-      PLQ-555 policy without `mcpOrigins` (a device gets the exact host of the MCP URL on its
+      ("update the Hive5 app"); a proxy without `egress_mcp` → the
+      PLQ-555 policy without `mcpOrigins` (the device gets the exact host of the MCP URL on its
       allowlist when it is a domain; Hive5 tools stay unreachable inside a sandbox on loopback or
       a private address).
     - default restriction (`default`): the run keeps the direct network and the transcript says
       why ("Network: not restricted. … Update it, or save the setting to require the
-      restriction."), so older devices, older daemons and the built-in runtime keep working.
+      restriction."), so older devices keep working.
   - The transcript gets one `thinking` line ("Network: only the allowlist …") without the domains.
 - **Default: on** (D53 default deny, switched on by PLQ-560, D55). An org without a stored row is
   restricted to the default list. Saving the settings (also unchanged: the Save button is enabled
@@ -1024,7 +971,7 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   permits it. An unchanged setting is not checked again, so an agent whose permission was
   withdrawn stays editable (its runs get the stricter result). Changes are audited as
   `agent.safeguards.updated` with `fields: ['network']`.
-- **Runs**: server (hive5-core and the in-process runtime), device jobs (`RunnerJob.network`) and
+- **Runs**: device jobs (`RunnerJob.network`) and
   every caller (chat, workflows, automations, reviews) go through `#egressFor`, so all of them honour
   it. Each run records what it got in `agent_runs.network` (`AgentRunNetwork`: requested and applied
   mode, restricted, entry count, downgrade reason) and adds a transcript line when the agent's setting

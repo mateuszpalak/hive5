@@ -12,19 +12,16 @@ start. Building from source instead: [`GUIDE.md`](GUIDE.md#production-with-docke
 | `hive-postgres` | `pgvector/pgvector:pg17` | volume `hive-pg` | only inside the compose network (no published port) |
 | `hive-server` | `ghcr.io/mateuszpalak/hive5-server:${HIVE_IMAGE_TAG:-latest}` | volume `hive-data` (`/data`) | `${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}` |
 
-The server image holds the API, the built web UI, `git`, the Claude Code and Codex CLIs and the
-Hive5 Core daemon. Its entrypoint starts `hive5-core` as root with an empty environment (it drops
-every agent session to its own uid) and the server as `node` ([`docker/README.md`](../docker/README.md)).
+The server image holds the API, the built web UI and `git` (for the code index and result reviews).
+Its entrypoint starts the server as `node` ([`docker/README.md`](../docker/README.md)).
 Migrations run when the server starts. Both containers restart `unless-stopped` and have
 healthchecks (`pg_isready`, `GET /api/health`).
 
-**Where agents run (D60).** The target is that agents run only on runners their payer owns (a
-desktop app or a VPS) and the server keeps the data, chat, knowledge, embeddings, the code index and
-the reviews, and coordinates the runners. To run agents on this machine, register the host as
-your runner: [Agents on this host](#agents-on-this-host). The agent runtime inside the server
-image (the `hive5-core` daemon above, or the in-process Agent SDK) is **transitional**: it still
-runs agents whose runner is "Hive5 server" today, becomes an opt-in, off by default, in PLQ-575
-and is removed one release later.
+**Where agents run (D60, D146).** Agents run only on runners their payer owns (a desktop app or a
+VPS). The server keeps the data, chat, knowledge, embeddings, the code index and the reviews, and
+coordinates the runners. To run agents on this machine, register the host as your runner:
+[Agents on this host](#agents-on-this-host). The agent runtime that used to live inside the server
+image is gone: [upgrade notes](#upgrading-from-the-server-agent-runtime).
 
 ## Requirements
 
@@ -222,13 +219,9 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
-(`loopback,uniquelocal`), `HIVE_LEGACY_SERVER_RUNTIME` (`0`), `HIVE_AGENT_RUNTIME` (`auto`),
-`HIVE5_CORE_RUN_AS` (`1`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
+(`loopback,uniquelocal`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
 the person who pays for the run (the Hive5 app or a VPS runner, `RUNNER-VPS.md`, D60); a person
-without a device gets "Add device" / "Hand off...". The server starts no agent session: the
-container does not even start the Hive5 Core session daemon. `HIVE_LEGACY_SERVER_RUNTIME=1` is the
-transitional server mode (see "The server runtime is transitional" below); `HIVE_AGENT_RUNTIME`
-and `HIVE5_CORE_RUN_AS` matter only in that mode. Other server settings
+without a device gets "Add device" / "Hand off...". Other server settings
 (`HIVE_SUPPORT_URL`, `HIVE_SUPPORT_EMAIL`, `HIVE_CORS_ORIGINS`, ...) are passed through from `.env`.
 Test login (`ALLOW_DEV_LOGIN`) is always off in this stack.
 
@@ -286,42 +279,35 @@ sees the claim on the first screen; the SSH card (PLQ-584) is what "Install anot
 and it is the path when the host runner was not set up (`--no-host-runner`, an older install, or
 the download failed). An install that already has a paired runner on the host is left alone.
 
-**The server runtime is transitional (D60, PLQ-575).** By default the `hive-server` container
-runs no agents: its entrypoint does not start the Hive5 Core session daemon and hive-server
-starts no in-process Agent SDK session either. An existing install that still needs agents on the
-server while its people pair their devices can turn on the **transitional server mode** for one
-release; it is then removed. In `.env`:
+Why the `hive-server` container does not run agents itself:
+[`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53).
 
-```sh
-HIVE_LEGACY_SERVER_RUNTIME=1   # exactly 1; anything else is off
-```
+### Upgrading from the server agent runtime
 
-and `docker compose up -d`. The entrypoint then starts the session daemon, agents whose runner is
-"Hive5 server" (and runs of a person with no online device) run inside the container with **no
-sandbox**: Docker's default seccomp and AppArmor profiles deny the user namespaces bubblewrap
-needs, so the session sees what its uid can see and shares the server's network. Hive5 shows a
-**"No sandbox"** chip wherever the server is chosen and on the run page, and admins see a strip
-saying the mode is transitional. `HIVE_AGENT_RUNTIME` picks the server runtime: `auto` (Hive5 Core, else
-the in-process Agent SDK), `core` or `sdk`. The daemon's sandbox setting (`HIVE5_CORE_SANDBOX`) is
-no longer in `compose.yml` and defaults to `none` in the container; a container that grants user
-namespaces can set it in a `compose.override.yml` next to `compose.yml`:
+Until D146 `HIVE_LEGACY_SERVER_RUNTIME=1` turned on agents inside the `hive-server` container. That
+mode is removed. An install that never set the variable changes nothing.
 
-```yaml
-services:
-  hive-server:
-    environment:
-      HIVE5_CORE_SANDBOX: auto
-```
-
-Why the container itself does not get user namespaces:
-[`HIVE5-CORE.md` §9.9](HIVE5-CORE.md#99-production-server-coordinate-runners-plq-556-d53). With the
-mode off again, a run recorded on the server before (for example one interrupted by the restart)
-is blocked with "Hand off..." when someone continues it. Provider logins left the server in
-PLQ-576: sign in on your runner (D64: "Log in to Claude" in the desktop app for this computer,
-PLQ-587; in Hive5 for a remote runner through a runner job, PLQ-589; or `claude` in a terminal);
-outside the transitional mode the server offers no sign-in and reads limits only from your devices. Logins stored on the server earlier stay
-until someone removes them (Settings → AI accounts → "Remove server login"; admins can remove every
-member's).
+- **The variable has no effect.** The server starts normally and logs one warning that
+  `HIVE_LEGACY_SERVER_RUNTIME` no longer has an effect. Delete it from `.env`, together with
+  `HIVE_AGENT_RUNTIME`, `HIVE5_CORE_RUN_AS` and any `HIVE5_CORE_*` value in a `compose.override.yml`:
+  the server reads none of them.
+- **Before the upgrade** let the running agents finish: a server run still active at the restart is
+  interrupted: it ends as failed or waits for "Continue", which then asks for a device. Pair a device for every person who runs agents (the Hive5 app, or
+  `runner.sh` on this host for one person, [above](#agents-on-this-host)).
+- **Runs that name the server are blocked, not moved.** Continuing, revising or commenting on an old
+  server run, and accepting a handoff while your "Run on by default" (Settings → Team limits) is still the server,
+  answers that agents do not run on this server any more and offers another device or "Hand off...".
+  Choose a device there once. "Continue" with a fresh session works on a device.
+- **History stays.** Old server runs, their transcripts, costs and result reviews stay readable, and an
+  accepted result of an old server run can still be committed from its worktree in `/data/workspaces`.
+  No row is changed or deleted.
+- **Provider logins stored on the server** (`/data/users/<user>/<provider>`) are not used any more and
+  not deleted automatically. Each person removes theirs in Settings → AI accounts → "Remove server
+  login"; an admin can remove every member's. Sign in on the device instead (D64: "Log in to Claude" in
+  the desktop app, from Hive5 for a remote runner, or `claude` in a terminal).
+- **The image** no longer contains `hive5-core`, bubblewrap or the Claude Code and Codex CLIs. The old
+  daemon state in `/data/core` is not used; you may delete that folder. While it exists, the entrypoint
+  gives files of the old per-user session uids back to `node`, so logins and worktrees can be removed.
 
 ## Updates, logs, backups
 

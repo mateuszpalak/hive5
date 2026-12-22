@@ -197,25 +197,23 @@ with `resolveRunRunner` (below, PLQ-573).
 
 `packages/contracts/src/runner-jobs.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`) and the
 `RunnerJob` a runner receives; `runner-protocol.ts` holds the `/ws/runner` protocol. The agents module prepares every run
-(instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
-(provider session in this process) or a device runner from the `runners` service. Runs whose device
+(instructions, guidelines, memories, tools) and executes it on a device runner from the `runners` service. Runs whose device
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
 started when the device connects (`runner.device.changed`; the runner is resolved again first). A
 waiting run has a deadline (`agent_runs.runner_wait_until`: chat 30 min, workflow steps and
 automations 24 h); "Hand off..." is offered right away, and after the deadline the run fails with
 a `no_runner` reason (`payerBlockReason`), so the chat, the run page and workflow steps offer
-"Hand off..." (D60, a1). "Move to the server" exists only in the transitional server mode.
+"Hand off..." (D60, a1).
 
-**Server runs today (D53, PLQ-556).** Agents that run on the server itself have no OS sandbox
-(bwrap does not work in the `hive-server` container). `GET /api/agents/runtime` reports
-`sandbox: 'none' | 'bwrap'` for server runs, each server run records what it got in
-`agent_runs.sandbox`, and the web shows a "No sandbox" warning chip (`ServerSandboxWarning`
-from `@/shell`, `NoSandboxBadge` in the agents module) where the server is chosen and on the run page. Details and the
-user-namespace investigation: `docs/HIVE5-CORE.md` §9.9. D60 replaces this mode (below).
+**No server runs (D60, D146).** The agent runtime inside `hive-server` is removed. A run or an
+attended choice that names `server` is blocked with `runnerBlockedError('server_disabled')` ("Hand
+off..." / choose a device), never moved to another runner or payer (D9). Rows with `runner = 'server'`
+stay readable: transcript, cost, `agent_runs.sandbox` and the "No sandbox" badge on the run page
+(`SandboxBadge.tsx`), and an accepted result can still be committed from its server worktree.
 
 ### Where agents run (D60, PLQ-568)
 
-**Target state.** The server keeps the database, chat, knowledge, embeddings (local model), the
+The server keeps the database, chat, knowledge, embeddings (local model), the
 code index, decisions, result reviews and the `/ws/runner` hub. Every agent session and every
 model call made for a person runs on a runner the run's **payer** (`resolveRunPayer`, D9) owns:
 their desktop app or their VPS. The server keeps no provider login.
@@ -224,15 +222,15 @@ their desktop app or their VPS. The server keeps no provider login.
 |---|---|---|---|
 | runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/run/routing.ts` `placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
 | whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | done (PLQ-573) | PLQ-573 |
-| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_LEGACY_SERVER_RUNTIME=1` and "no choice" once it is off | PLQ-573 |
-| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); with `HIVE_LEGACY_SERVER_RUNTIME=1` a run without a fixed device goes to the server instead of waiting | PLQ-573 |
-| event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | done (PLQ-574, PLQ-573): "Where to run" of the workflow / automation (`runWhere`, migrations 515, 612), held steps wait up to 24 h then blocked (`runnerHold`); a device job of an unattended start always carries the network restriction; even with `HIVE_LEGACY_SERVER_RUNTIME=1` the server takes no unattended start | PLQ-574 |
-| judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | done (PLQ-571): `judge.start` job on the payer's own device (§10.7 of HIVE5-CORE.md); the in-process call only with `HIVE_LEGACY_SERVER_RUNTIME=1` and no online device | PLQ-571 |
+| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); an agent's stored `server` is not used as a choice, a person's (team `defaultRunner`, an attended start) blocks the run until they pick a device (D146) | PLQ-573 |
+| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573) | PLQ-573 |
+| event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | done (PLQ-574, PLQ-573): "Where to run" of the workflow / automation (`runWhere`, migrations 515, 612), held steps wait up to 24 h then blocked (`runnerHold`); a device job of an unattended start always carries the network restriction | PLQ-574 |
+| judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | done (PLQ-571): `judge.start` job on the payer's own device (§10.7 of HIVE5-CORE.md) | PLQ-571 |
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | done (PLQ-572): `run.snapshot` and `review.git` on the device (§10.8 of HIVE5-CORE.md), commit and push after acceptance on the device; only runs in a mapped repository | PLQ-572 |
-| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | done (PLQ-575): off by default, the server starts no agent session (no `CoreBridge`, `RunManager.#executeOnServer` blocks a server run with "Hand off...", `GET /api/agents/runtime` says `server: 'off'`), the container starts no session daemon, compose files without `HIVE5_CORE_SANDBOX`, the server option and its "No sandbox" chip only in the mode; `HIVE_LEGACY_SERVER_RUNTIME=1` opts in (admins see a transitional-mode strip), `HIVE_AGENT_RUNTIME` then picks `core` / `sdk` | PLQ-575 |
-| provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`) and read their plan limits every 5 minutes (`device.limits`, D129) besides the readings from device runs; the server login stays only in the transitional mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) and is removed by "Remove server login", never automatically | PLQ-576 |
+| server runtime (`core` / `sdk`) | removed | done (PLQ-575 turned it off by default, PLQ-593 / D146 removed it): no `HIVE_LEGACY_SERVER_RUNTIME`, `HIVE_AGENT_RUNTIME`, `GET /api/agents/runtime` or session daemon in the container | PLQ-593 |
+| provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`) and read their plan limits every 5 minutes (`device.limits`, D129) besides the readings from device runs; a login stored on the server earlier is unused and removed by "Remove server login", never automatically | PLQ-576 |
 | UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | done (PLQ-574, PLQ-577): the agent form shows "On a device of the person who pays" (no device pin; requirements are not enforced by `resolveRunRunner` yet); "Add a device" card on the Dashboard (desktop app, "Add server (VPS)", this host for admins, opened right after the first admin is created); one "waiting for a device" notice with the countdown in chat, the run page, workflow steps and automation history (`apps/web/src/modules/runners/AddDevice.tsx`, `apps/web/src/app/DeviceWait.tsx`); the forced network restriction of unattended runs is recorded (`AgentRunNetwork.forced`) | PLQ-577 |
-| end to end | `npm run smoke` with a real `hive5-core` device runner and no server runtime; post-merge verification (D21) | done (PLQ-578): against a server without `HIVE_LEGACY_SERVER_RUNTIME` the smoke runs the D60 part ("End-to-end smoke test" below); with it the transitional mode is checked as before | PLQ-578 |
+| end to end | `npm run smoke` with a real `hive5-core` device runner and no server runtime; post-merge verification (D21) | done (PLQ-578): the D60 part of the smoke ("End-to-end smoke test" below) | PLQ-578 |
 
 Until a part has landed, the code behaves as in the "today" column; module READMEs say the same.
 A self-hosted install registers its host as one person's runner (`docs/SELF-HOSTING.md`,
@@ -247,19 +245,13 @@ integration shows Hive5 sessions in herdr and herdr sessions in Hive5, HIVE5-COR
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
 a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
-- Server runs (transitional under D60, off by default from PLQ-575): `agents` module →
-  `CoreBridge` (one subscription, cursor in the DB) →
-  `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
-  agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
-  `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin),
-  read only with `HIVE_LEGACY_SERVER_RUNTIME=1`; without it neither runtime exists.
-  Steering (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for core and device runs; SDK
-  runs are turn based (409 `not_steerable`); the chat then queues the message for the next turn
-  (idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
+- Tools of a run go through `POST /mcp/run` (run tokens `hive_run_…`). Steering
+  (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for runs whose device has the feature
+  (otherwise 409 `not_steerable`, and the chat queues the message for the next turn,
+  idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
   device-code pairing); the device is `hive5-core runner` (desktop sidecar or standalone).
-- Docker: the daemon runs as root with an empty env inside `hive-server` (`docker/hive-entrypoint.sh`),
-  hive-server as `node`; sessions survive hive-server restarts.
+- Docker: `hive-server` contains no daemon and runs as `node` (D146).
 
 ### v2 modules and shared types
 
@@ -338,7 +330,7 @@ module contributions, so a module that is switched off takes its UI with it:
   actions with one provider each. The consumer imports the same-named facade from `@/shell`
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
-  `NoDeviceHint`, `AddDeviceCard`; agents: `useServerAgents`, `ServerSandboxWarning`, `useAgentList`,
+  `NoDeviceHint`, `AddDeviceCard`; agents: `useAgentList`,
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
   `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
@@ -350,8 +342,7 @@ module contributions, so a module that is switched off takes its UI with it:
   search hits). The shell keeps its own items, the debounce and the ranking.
 - **`WebModule.onboardingFacts`**: the onboarding (D76) reads my devices (runners), my Claude account
   and the agents (agents) through the owning module; the shell reads only members and invites.
-- The slot `shell.banner` puts a strip above the content (the agents module's transitional server
-  mode warning). Chat's Alt+↑/↓, Esc "mark as read" and the activity heartbeat run in the chat
+- Chat's Alt+↑/↓, Esc "mark as read" and the activity heartbeat run in the chat
   module's `Background`.
 
 What stays in the shell: `runnerLabel` / `RunnerSettingsLink` (no API call), the "waiting for a
@@ -1080,7 +1071,7 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 running server over HTTP + WebSocket: dev logins, public/private channels + DM with realtime
 delivery, thread → task (transcript kept), kanban move, marketplace install with dependencies,
 Feature delivery up to and through the first approval gate (without a Claude account an agent step
-waits as `blocked` with `payerBlocked: no_account`, D9; `no_runner` with the server runtime off), knowledge search + `/mcp`, an
+waits as `blocked` with `payerBlocked: no_account`, D9; `no_runner` without a device), knowledge search + `/mcp`, an
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
 device runner (`hive5-core pair` + `hive5-core runner`, fake or (`SMOKE_CLAUDE=$(which claude)`)
@@ -1101,15 +1092,13 @@ takes the recommended edge (the fake CLI answers a `reply:` line) and its "Chang
 a personal API token refused (403). Devices call the run MCP at `<HIVE_BASE_URL>/mcp/run`: leave
 `HIVE_BASE_URL` unset on the test server (it then follows `PORT`) or point it at that server; another
 instance answers the run token with 401 (PLQ-646).
-D60 (PLQ-578): the smoke reads the server's mode (`GET /api/agents/runtime`, `serverAgents`;
-`SMOKE_SERVER_RUNTIME=on|off` makes a mismatch fail). Without `HIVE_LEGACY_SERVER_RUNTIME` (the
-default) agent steps before a device exists wait with `payerBlocked: no_runner`, and with the real
+D60 (PLQ-578): agent steps before a device exists wait with `payerBlocked: no_runner`, and with the real
 `hive5-core` paired as Ala's device: the device reports its provider login (`device.providers`), a chat
 @mention runs on it, a GitHub-signed webhook starts a workflow whose agent step runs on the author's
 device with the network restriction forced (b1, an unsigned delivery is refused), a code result is
 reviewed, accepted, committed and pushed on the device (a mapped repository with a bare `origin`, i1),
 a person without a device is blocked at once, and with the runner stopped a run waits 30 minutes
-("Move to the server" 409) and, with the deadline moved through `SMOKE_DATABASE_URL`, is blocked with
+and, with the deadline moved through `SMOKE_DATABASE_URL`, is blocked with
 `no_runner`. The judge job on the device is the workflow draft check. With the real Claude CLI the chat
 and review checks are skipped (fewer real turns). Start the server with `HIVE_LIMIT_PAUSE_SWEEP_MS=1000`
 so the expired wait is picked up quickly.
@@ -1136,8 +1125,7 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 ## Deployment
 
 `sg docker -c 'docker compose -p hive up -d --build'` → `hive-postgres` (volume `hive-pg`,
-127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI,
-`hive5-core` built in a Rust stage, bubblewrap; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
+127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26 and git; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL}` (required in `.env`; empty = hive-server refuses to start) and

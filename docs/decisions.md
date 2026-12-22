@@ -1558,6 +1558,7 @@ follows in code and product), **links**.
 - **Links:** PLQ-568, PLQ-569 to PLQ-578, D2, D3, D5, D9, D11, D14, D18, D19, D28, D48, D50, D52,
   D53, D55, D57; `docs/HIVE5-CORE.md` §9.9, §11; `docs/RUNNER-VPS.md`; `docs/SELF-HOSTING.md`.
 - Amended by D65 (where the run-location choice lives).
+- Superseded in part by D146 (the transitional server mode is removed).
 
 <a id="d61"></a>
 ## D61 (2026-12-03) No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
@@ -4045,3 +4046,20 @@ Decision: the Inbox gets a source "Assigned to me" (kind `task_assigned`, filter
 Consequences: `assignedTasksSource` in `apps/server/src/modules/dashboard/inbox-sources.ts`, read from `task_activity`. The Inbox counter (D62) and the bell (D108) count these items. A new Inbox tab "Assigned to me".
 
 PRs: PLQ-814.
+
+<a id="d146"></a>
+## D146 (2026-12-22) The server agent runtime is removed
+
+Context: D60 moved agents to the payer's own runners and kept the old runtime inside `hive-server` for a transition, behind `HIVE_LEGACY_SERVER_RUNTIME=1` (h2, off by default since PLQ-575). The flag kept two extra execution paths (the hive5-core session daemon in the container, the in-process Agent SDK), a second sign-in and an unsandboxed way to run agents. The owner approved the removal on 2026-12-22 as part of the simplification work (PLQ-593).
+
+Decision: supersedes the transition part of D60 (h2). The server has no agent runtime and no mode that turns one on: the flag, `HIVE_AGENT_RUNTIME`, `agentServerMode`, the `core` and `sdk` backends, the server-side `quickJudge`, the server sign-in, `GET /api/agents/runtime`, "Move to the server" and the daemon, bubblewrap and provider CLIs of the server image are gone. When the old variable is still set, the server starts and logs one warning that it has no effect. A run or a person's choice that names `server` is blocked with "Hand off..." / choose a device, never moved to another runner or payer (D9). hive5-core stays the desktop sidecar and the device / VPS runner.
+
+Consequences:
+
+- Rows with `runner = 'server'` stay readable; no data migration. An accepted result of an old server run can still be committed from its server worktree, and the worktree cleanup (D28 reviews, merged pull requests) still works.
+- A team `default_runner` stored as `server` blocks accepted handoffs until the person picks a device. Before, with the mode off, it meant "no choice".
+- Provider logins stored on the server are unused and are not deleted automatically: the person or an admin removes them ("Remove server login"). The entrypoint gives files of the old per-user session uids back to `node`, so the removal works.
+- Two things worked only on the server runtime and are still missing on devices: an agent's Hive5 skills are not sent with a device job, and "remember" rules for a file path do not match a device run. They already did not work with the mode off; both need their own change.
+- Upgrade notes: `docs/SELF-HOSTING.md` "Upgrading from the server agent runtime".
+
+PRs: PLQ-593.
