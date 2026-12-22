@@ -4056,4 +4056,4 @@ Proposal for the owner to confirm: the support window is the current minor versi
 
 Consequences: `docs/ARCHITECTURE.md` (Contract revision and capabilities) has the rule, `docs/HIVE5-CORE.md` §10 the refusal. Changing the window changes `oldestSupportedRelease` and that section.
 
-PRs: `chore/drop-pre-release-compat` (no Linear issue).
+PRs: #89 (no Linear issue).
