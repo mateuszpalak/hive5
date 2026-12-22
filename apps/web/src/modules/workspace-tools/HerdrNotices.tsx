@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useRouterState } from '@tanstack/react-router';
+import { EXTERNAL_WORKSPACE_SOURCES, type ExternalWorkspaceSource } from '@hive/contracts';
 import { isLinkOnScreen, noticeIsland, useServerCapability, type IslandNotice } from '@/shell';
-import { blockedNotices, useLocalSessions } from './herdr-live';
-import { blockedOrcaNotices, useOrcaSessions } from './orca';
-import { blockedRexNotices, useRexSessions } from './rex';
+import { blockedNotices, useToolSessions } from './tools';
 
 function useNoticeSync(notices: readonly IslandNotice[]) {
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
@@ -25,31 +24,13 @@ function useNoticeSync(notices: readonly IslandNotice[]) {
 
 const NONE: readonly IslandNotice[] = [];
 
-export function HerdrNoticeWatcher() {
-  const herdr = useServerCapability('herdr') !== false;
-  const { data } = useLocalSessions({ enabled: herdr });
-  useNoticeSync(useMemo(() => (data ? blockedNotices(data) : NONE), [data]));
-  return null;
-}
-
-export function OrcaNoticeWatcher() {
-  const { data } = useOrcaSessions();
-  useNoticeSync(useMemo(() => (data ? blockedOrcaNotices(data) : NONE), [data]));
-  return null;
-}
-
-export function RexNoticeWatcher() {
-  const { data } = useRexSessions();
-  useNoticeSync(useMemo(() => (data ? blockedRexNotices(data) : NONE), [data]));
+export function ToolNoticeWatcher({ source }: { source: ExternalWorkspaceSource }) {
+  const herdrServer = useServerCapability('herdr') !== false;
+  const { data } = useToolSessions(source, { enabled: source !== 'herdr' || herdrServer });
+  useNoticeSync(useMemo(() => (data ? blockedNotices(source, data) : NONE), [source, data]));
   return null;
 }
 
 export function LocalNoticeWatcher() {
-  return (
-    <>
-      <HerdrNoticeWatcher />
-      <OrcaNoticeWatcher />
-      <RexNoticeWatcher />
-    </>
-  );
+  return EXTERNAL_WORKSPACE_SOURCES.map((source) => <ToolNoticeWatcher key={source} source={source} />);
 }

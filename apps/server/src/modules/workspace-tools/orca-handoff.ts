@@ -150,7 +150,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
     const d = await loadDevice(orgId, deviceId);
     if (d.ownerId !== userId) throw forbidden(sm('orcaHandoffOnlyOwnDevice'));
     if (!devices.isOnline(d.id)) throw badRequest(sm('deviceOfflineStartHive5App'));
-    if (!devices.supportsOrcaHandoff(d.id)) throw badRequest(sm('orcaHandoffNotSupported'));
+    if (!devices.supportsFeature(d.id, 'orca_handoff')) throw badRequest(sm('orcaHandoffNotSupported'));
     return d;
   }
 
@@ -168,7 +168,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
       rows.map((r) => r.deviceId),
     );
     const own = (await devices.ownDevices(org.id, user.id)).filter((d) => d.ownerId === user.id);
-    const deviceList: OrcaHandoffDevice[] = own.map((d) => ({ id: d.id, name: d.name, online: devices.isOnline(d.id), supported: devices.supportsOrcaHandoff(d.id) }));
+    const deviceList: OrcaHandoffDevice[] = own.map((d) => ({ id: d.id, name: d.name, online: devices.isOnline(d.id), supported: devices.supportsFeature(d.id, 'orca_handoff') }));
     const key = await taskKey(task);
     const repoRow = task.repoId ? await ctx.identity.getProjectRepo(task.repoId) : null;
     return {
@@ -318,7 +318,7 @@ function pollOrcaHandoffs(rt: WorkspaceRuntime, repo: HandoffsRepo): void {
           }
           continue;
         }
-        if (!devices.isOnline(row.deviceId) || !devices.supportsOrcaHandoff(row.deviceId) || !(await workspaceOn('orca', row.orgId, row.userId))) continue;
+        if (!devices.isOnline(row.deviceId) || !devices.supportsFeature(row.deviceId, 'orca_handoff') || !(await workspaceOn('orca', row.orgId, row.userId))) continue;
         let state: OrcaHandoffState;
         try {
           state = orcaHandoffStateSchema.parse(
