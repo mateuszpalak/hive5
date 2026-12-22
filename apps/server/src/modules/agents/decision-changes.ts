@@ -15,6 +15,8 @@ import {
   type RunAgentOptions,
   type RunStatus,
   clipText,
+  DEFAULT_PROVIDER,
+  providerLabel,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -25,7 +27,6 @@ import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-repo
 import * as repo from './repo.ts';
 import { followUpContext, type ResultReviews, type ReviewActor } from './reviews.ts';
 import type { FlowBudgets } from './flow-budget.ts';
-import { providerLabel } from './runner.ts';
 import type { AgentRunDetails } from './types.ts';
 
 const ACTIVE_RUN: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
@@ -198,7 +199,7 @@ export class DecisionChanges {
 
   async #assertPayer(clickerId: Id, run: AgentRunDetails): Promise<void> {
     const payer = resolveRunPayer({ actingUserId: clickerId, executorUserId: null, context: followUpContext(run) }).userId;
-    const provider = run.provider || 'claude';
+    const provider = run.provider || DEFAULT_PROVIDER;
     const { providers } = this.#deps;
     const onDevice = run.runner.startsWith('device:');
     if (!onDevice || !this.#ctx.config.legacyServerRuntime) {
@@ -297,7 +298,7 @@ export class DecisionChanges {
   }
 
   async #startRevision(d: AgentDecision, run: AgentRunDetails, actor: ReviewActor, requestId: string): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: Id }> {
-    const provider = run.provider || 'claude';
+    const provider = run.provider || DEFAULT_PROVIDER;
     const sameSession = await this.#sessionOf(run, actor.id, provider);
     const delivery: AgentDecisionChangeDelivery = sameSession ? 'turn' : 'new_run';
     const cwd = run.cwd && run.runner.startsWith('device:') === Boolean(parseDeviceWorkspace(run.cwd)) ? run.cwd : null;

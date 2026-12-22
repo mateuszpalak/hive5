@@ -1,26 +1,19 @@
 import { useState } from 'react';
 import { ArrowRight, CircleSlash, Play, Waypoints } from 'lucide-react';
-import type { ChainBrake, Id } from '@hive/contracts';
+import { errorMessage, providerLabel, type ChainBrake, type Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { AgentStateCard, Badge, Button, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { guardMessages } from './guard.messages';
 import { useDecideBrake } from './limit-guard';
-import { errorMessage } from '@hive/contracts';
 
 const { t } = guardMessages;
 
 const CHAIN_VISIBLE = 6;
 
-function chainProviderLabel(provider: string): string {
-  if (!provider || provider === 'claude') return 'Claude';
-  if (provider === 'codex') return 'Codex';
-  return provider;
-}
-
 export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent' | 'provider'>): string {
   const parts = [t('chain.cost', { cost: formatCost(brake.costUsd) })];
-  const label = chainProviderLabel(brake.provider);
+  const label = providerLabel(brake.provider);
   if (brake.percentUsed !== null) parts.push(t('chain.percent', { percent: brake.percentUsed, provider: label, allowed: brake.allowedPercent }));
   else if (brake.payerFiveHourPercent != null) parts.push(t('chain.payerPercent', { provider: label, percent: brake.payerFiveHourPercent }));
   else parts.push(t('chain.unknown', { provider: label }));

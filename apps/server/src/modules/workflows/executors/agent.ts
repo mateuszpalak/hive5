@@ -1,6 +1,7 @@
 import {
   describeProvenance,
   payerBlockReason,
+  providerLabel,
   reviewerNotice,
   toJsonObject,
   type Agent,
@@ -189,8 +190,9 @@ export const agentExecutor: Executor = async (ec) => {
     const blocked = res.status === 'failed' ? payerBlockReason(res.error) : null;
     if (blocked) {
       const payerId = handedOff?.executorUserId ?? actingUserId;
+      const payingProvider = providerLabel(handle.provider ?? agent.provider);
       ec.log(
-        `The step waits: ${blocked === 'limit' ? 'the Claude limit is used up' : 'no connected Claude account'} for the person whose limit the workflow uses; hand it off to someone with free limit`,
+        `The step waits: ${blocked === 'limit' ? `the ${payingProvider} limit is used up` : `no connected ${payingProvider} account`} for the person whose limit the workflow uses; hand it off to someone with free limit`,
       );
       const info: JsonObject = { payerBlocked: blocked, payerId, agentRunId: res.runId, agentId: agent.id, error: lastError };
       return { status: 'blocked', output: info, meta: info };

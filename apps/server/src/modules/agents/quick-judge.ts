@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { exhaustedLimitWindow, payerBlockReason, RUNNER_JUDGE_LIMITS, type AgentsService, type QuickJudgeInput, type QuickJudgeResult, type RunnerJudgeOutcome, errorMessage } from '@hive/contracts';
+import {
+  DEFAULT_PROVIDER,
+  exhaustedLimitWindow,
+  payerBlockReason,
+  RUNNER_JUDGE_LIMITS,
+  type AgentsService,
+  type QuickJudgeInput,
+  type QuickJudgeResult,
+  type RunnerJudgeOutcome,
+  errorMessage,
+} from '@hive/contracts';
 import type { ProviderModel } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
@@ -19,7 +29,7 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
   const legacy = ctx.config.legacyServerRuntime;
   return async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
     const payer = input.payerUserId;
-    const provider = input.provider ?? 'claude';
+    const provider = input.provider ?? DEFAULT_PROVIDER;
     const limits = (await providers.latestLimits([payer], provider).catch(() => null))?.get(payer) ?? null;
     if (exhaustedLimitWindow(limits)) return { ok: false, reason: 'limit' };
     if (input.system.length > RUNNER_JUDGE_LIMITS.systemChars || input.prompt.length > RUNNER_JUDGE_LIMITS.promptChars) return { ok: false, reason: 'error', error: 'The judging prompt is too long' };
@@ -61,7 +71,7 @@ async function deviceCheapestModel(providers: ProvidersServiceImpl): Promise<str
 
 export function createServerQuickJudge(ctx: ModuleContext, providers: ProvidersServiceImpl): AgentsService['quickJudge'] {
   return async (input: QuickJudgeInput): Promise<QuickJudgeResult> => {
-    const provider = input.provider ?? 'claude';
+    const provider = input.provider ?? DEFAULT_PROVIDER;
     const payer = input.payerUserId;
     try {
       const account = await providers.serverStatus(payer, provider);

@@ -12,11 +12,12 @@ import {
   type Id,
   type OrgRole,
   type ProvidersService,
+  DEFAULT_PROVIDER,
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
 import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
 import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage, parseRequest } from '../../sdk.ts';
-import { createWindowReader, DEFAULT_PROVIDER, type FiveHourReading } from './window-share.ts';
+import { createWindowReader, type FiveHourReading } from './window-share.ts';
 
 interface ChainRow {
   id: Id;

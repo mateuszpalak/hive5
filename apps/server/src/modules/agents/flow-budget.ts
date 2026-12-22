@@ -19,13 +19,15 @@ import {
   type OrgRole,
   type ProvidersService,
   type WindowTally,
+  DEFAULT_PROVIDER,
+  providerLabel,
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
 import type { ModuleContext, ServerLocale, ServerMessage } from '../../sdk.ts';
 import { conflict, forbidden, HttpError, notFound, renderLocalizable, renderServerMessage, sm } from '../../sdk.ts';
 import { getRunLongFlow } from './decide-and-report.ts';
 import { openPauseOf, pauseLink } from './limit-pause.ts';
-import { createWindowReader, DEFAULT_PROVIDER } from './window-share.ts';
+import { createWindowReader } from './window-share.ts';
 
 interface FlowRow {
   flowId: Id;
@@ -46,14 +48,13 @@ interface FlowRow {
 const iso = (v: string | null): string | null => (v ? new Date(v).toISOString() : null);
 
 export function flowHitMessage(hit: FlowBudgetHit): ServerMessage {
-  const provider = !hit.provider || hit.provider === DEFAULT_PROVIDER ? 'Claude' : hit.provider === 'codex' ? 'Codex' : hit.provider;
   switch (hit.limit) {
     case 'decisions':
       return sm('card.flowBudget.decisions', { used: hit.used, allowed: hit.allowed });
     case 'runs':
       return sm('card.flowBudget.runs', { used: hit.used, allowed: hit.allowed });
     case 'window':
-      return sm('card.flowBudget.window', { used: hit.used, allowed: hit.allowed, provider });
+      return sm('card.flowBudget.window', { used: hit.used, allowed: hit.allowed, provider: providerLabel(hit.provider) });
     case 'duration':
       return sm('card.flowBudget.duration', { used: hit.used, allowed: hit.allowed });
   }

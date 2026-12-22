@@ -1,5 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { BACKGROUND_RUN_MS, RUN_WAITING_HASH, resumeWindowEndsAt, type AgentRunContext, type AgentRunEvent, type Id, type RunAgentOptions, type RunStatus, type TokenUsage } from '@hive/contracts';
+import {
+  BACKGROUND_RUN_MS,
+  DEFAULT_PROVIDER,
+  RUN_WAITING_HASH,
+  resumeWindowEndsAt,
+  type AgentRunContext,
+  type AgentRunEvent,
+  type Id,
+  type RunAgentOptions,
+  type RunStatus,
+  type TokenUsage,
+} from '@hive/contracts';
 import type { Localizable, Tx } from '../../../sdk.ts';
 import { renderLocalizable, sm } from '../../../sdk.ts';
 import { runParticipants } from '../access.ts';
@@ -187,7 +198,7 @@ function openIO(d: FinalizeCtx, live: LiveRun, agent: Pick<AgentDetails, 'id' | 
       if (event.type === 'done') closed = true;
       if (event.type === 'rate_limit') {
         void d.providers
-          .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits, { runId })
+          .recordLimits(live.executorUserId, event.limits.provider || DEFAULT_PROVIDER, event.limits, { runId })
           .catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
         d.parking.noteLimits(live, event.limits);
       }

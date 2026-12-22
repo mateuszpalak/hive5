@@ -15,6 +15,7 @@ import {
   type ReleaseRunResponse,
   type RunContinuation,
   clipText,
+  DEFAULT_PROVIDER,
 } from '@hive/contracts';
 import { z } from 'zod';
 import { conflict, forbidden, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
@@ -84,7 +85,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
   async function sessionExists(run: AgentRunDetails, payerId: Id): Promise<boolean> {
     const window = await windowOf(run);
     if (window.recorded && !window.endsAt) return false;
-    const provider = run.provider || 'claude';
+    const provider = run.provider || DEFAULT_PROVIDER;
     const key = run.context['conversationKey'];
     if (typeof key === 'string' && (await repo.findConversationSession(db, run.agentId, payerId, key, provider, run.runner))) return true;
     return Boolean(await repo.findRunSession(db, run.id, { agentId: run.agentId, executorId: payerId, provider }));

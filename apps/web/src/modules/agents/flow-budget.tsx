@@ -3,6 +3,7 @@ import { CircleSlash, Gauge, Play } from 'lucide-react';
 import {
   flowBudgetResponseSchema,
   limitPauseResponseSchema,
+  providerLabel,
   type FlowBudgetAction,
   type FlowBudgetHit,
   type FlowBudgetState,
@@ -22,12 +23,6 @@ export const flowBudgetKeys = {
   one: (flowId: Id) => ['agents', 'flow-budget', flowId] as const,
   all: ['agents', 'flow-budget'] as const,
 };
-
-function providerLabel(provider: string | null): string {
-  if (!provider || provider === 'claude') return 'Claude';
-  if (provider === 'codex') return 'Codex';
-  return provider;
-}
 
 export function flowHitLine(hit: FlowBudgetHit): string {
   switch (hit.limit) {

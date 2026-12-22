@@ -15,7 +15,7 @@ import {
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { activityFromEvents } from '../activity.ts';
-import { LIMIT_RESUME_PROMPT } from '../runner.ts';
+import { limitResumePrompt } from '../runner.ts';
 import { agentsSettings } from '../settings.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
@@ -158,7 +158,7 @@ afterAll(async () => {
   await rm(pluginsDir, { recursive: true, force: true });
 });
 
-const notices: { kind: string; link?: string }[] = [];
+const notices: { kind: string; body?: string; link?: string }[] = [];
 
 beforeEach(async () => {
   notices.length = 0;
@@ -196,8 +196,38 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect(done.status).toBe('succeeded');
     expect(fakeState().sessions).toHaveLength(2);
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
-    expect(fakeState().prompts.at(-1)).toBe(LIMIT_RESUME_PROMPT);
+    expect(fakeState().prompts.at(-1)).toBe(limitResumePrompt('claude'));
     expect((await pausesIn(ch)).filter((p) => p.status === 'pending')).toHaveLength(0);
+  });
+
+  it.each([
+    { provider: 'claude', label: 'Claude', session: 'kept' },
+    { provider: 'claude', label: 'Claude', session: 'lost' },
+    { provider: 'codex', label: 'Codex', session: 'kept' },
+    { provider: 'codex', label: 'Codex', session: 'lost' },
+  ])('PLQ-819: a paused $provider run (session $session) names the $label limit in the note, the notification and the resume prompt', async ({ provider, label, session }) => {
+    const ch = channel([ala.user.id]);
+    const setProviderLimits = provider === 'codex' ? setCodexLimits : setLimits;
+    await setProviderLimits(ala.user.id, 96);
+    const run = await chatTurn(ch, ala.user.id, 'long', { agentId: provider === 'codex' ? codexAgentId : agentId });
+    const pause = await waitFor(async () => (await pausesIn(ch))[0]);
+    const notice = await waitFor(async () => notices.find((n) => n.link?.endsWith(`limitPause=${pause.id}`)));
+    expect(notice.body).toContain(`Your limit for ${label} (Session (5 hours)) is almost used up.`);
+    const events = await t.db<{ data: { text?: string } }[]>`SELECT data FROM agent_run_events WHERE run_id = ${run.runId} ORDER BY seq`;
+    expect(events.map((e) => e.data.text ?? '')).toContain(`The ${label} limit (Session (5 hours)) reached 96%; pausing the work after the finished step.`);
+
+    if (session === 'lost') await t.db`UPDATE agent_runs SET provider_session_id = NULL WHERE id = ${run.runId}`;
+    expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'continue' })).status).toBe(200);
+    expect((await run.done).status).toBe('succeeded');
+    const resumed = fakeState().prompts.at(-1)!;
+    if (session === 'kept') {
+      expect(resumed).toBe(limitResumePrompt(provider));
+      expect(resumed).toContain(`because the ${label} limit of the person`);
+    } else {
+      expect(resumed).toMatch(/^long\n/);
+      expect(resumed).toContain(`paused at 95% of the ${label} limit.`);
+    }
+    await setProviderLimits(ala.user.id, 10);
   });
 
   it('"Resume after reset" schedules the continuation for the window reset', async () => {

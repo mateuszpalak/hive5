@@ -650,6 +650,21 @@ describe('engine', () => {
     await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/agent step/);
   });
 
+  it.each([
+    { provider: 'claude', label: 'Claude' },
+    { provider: 'codex', label: 'Codex' },
+  ])('PLQ-819: a $provider step blocked on the payer names the $label limit in its log', async ({ provider, label }) => {
+    const slug = `blocked-${provider}`;
+    const agent = agents.add({ ...agentFixture(orgId, slug), provider }, () => ({ error: `Your limit for ${label} is used up` }));
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: agent.id, instruction: 'x' }, 'Work'), n('end', 'end')],
+      edges: [e('start', 'work'), e('work', 'end')],
+    });
+    const r = await start(id);
+    const run = await waitFor(r.id, (x) => x.status === 'blocked');
+    expect(current(run)['work']!.log).toContain(`The step waits: the ${label} limit is used up`);
+  });
+
   it('PLQ-414, PLQ-717: event / schedule starts act on (and pay from) the workflow author, never the org owner; the run shows who pays', async () => {
     agents.add(agentFixture(orgId, 'author-pays'), () => ({ result: 'ok' }));
     const graph = { nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'author-pays', instruction: 'x' }, 'Work'), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] };
