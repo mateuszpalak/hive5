@@ -324,7 +324,8 @@ export class ChatReminders implements ChatRemindersService {
   dashboard(): DashboardContributor {
     return {
       id: 'chat.reminders',
-      collect: async (q) => ({ counters: { reminders: await this.summary(q.userId, q.orgId) } }),
+      decisions: null,
+      overview: async (q) => ({ counters: { reminders: await this.summary(q.userId, q.orgId) } }),
     };
   }
 

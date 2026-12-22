@@ -198,7 +198,7 @@ describe('reminders', () => {
     });
     expect(await chat.reminders.inbox().collect({ ...q, filter: 'drafts' })).toEqual([]);
     expect(await chat.reminders.inbox().collect({ ...q, userId: bob.id })).toEqual([]);
-    const dash = await chat.reminders.dashboard().collect({ orgId, userId: ala.id, role: 'owner', projectId: null } as never);
+    const dash = await chat.reminders.dashboard().overview!({ orgId, userId: ala.id, role: 'owner', projectId: null } as never);
     expect(dash.counters?.reminders?.due).toBeGreaterThanOrEqual(1);
     await api('DELETE', `/reminders/${r.id}`, ala.token);
   });

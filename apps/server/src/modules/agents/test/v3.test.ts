@@ -593,8 +593,8 @@ describe('usage per turn and readable activity', () => {
 
     const usage = t.services.agents.usage!;
     expect((await usage.dashboard({ orgId, userId: jan.user.id, isAdmin: false })).today).toMatchObject({ turns: expect.any(Number) });
-    const contribution = await agentsDashboard(t.db).collect({ orgId, userId: jan.user.id, role: 'member', projectId: null });
-    expect(contribution.counters?.usage).toMatchObject({ scope: 'mine', today: expect.objectContaining({ costUsd: expect.any(Number) }) });
+    const overview = await agentsDashboard(t.db).overview!({ orgId, userId: jan.user.id, role: 'member', projectId: null });
+    expect(overview.counters?.usage).toMatchObject({ scope: 'mine', today: expect.objectContaining({ costUsd: expect.any(Number) }) });
     const mine = await api<UsageReport & { scope: string }>('GET', '/api/agents/usage?days=1', jan.token);
     expect(mine.body).toMatchObject({ scope: 'mine' });
     expect(mine.body.totals.turns).toBeGreaterThanOrEqual(2);

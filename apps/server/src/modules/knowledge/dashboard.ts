@@ -12,7 +12,8 @@ const TYPE_LABEL: Record<string, ServerMessage> = {
 export function knowledgeDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'knowledge',
-    async collect(q) {
+    decisions: null,
+    async overview(q) {
       const docs = await db<{ id: Id; type: string; title: string; version: number; updatedAt: string; projectId: Id | null }[]>`
         SELECT id, type, title, version, updated_at, project_id FROM knowledge_docs
         WHERE org_id = ${q.orgId} AND scope_kind IN ('org', 'project') AND type IN ('prd', 'adr', 'acceptance_criteria', 'artifact', 'note')

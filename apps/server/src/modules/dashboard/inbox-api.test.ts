@@ -1,6 +1,19 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ConversationResponse, DashboardUsageResponse, HiveEventMap, Id, InboxContributor, InboxItem, InboxResponse, InboxService, Reminder, RemindersWidgetResponse } from '@hive/contracts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type {
+  ConversationResponse,
+  DashboardData,
+  DashboardUsageResponse,
+  HiveEventMap,
+  Id,
+  InboxContributor,
+  InboxItem,
+  InboxResponse,
+  InboxService,
+  Reminder,
+  RemindersWidgetResponse,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { decisionToItem } from './inbox.ts';
 
 let t: TestApp;
 let ala: { token: string; id: Id };
@@ -29,7 +42,7 @@ const post = (token: string, channel: Id, body: string, threadId?: Id) =>
 const mention = (u: { id: Id }, name: string) => `@[${name}](user:${u.id})`;
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['chat', 'dashboard'], env: { HIVE_DASHBOARD_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['chat', 'agents', 'dashboard'], env: { HIVE_DASHBOARD_BACKGROUND: '0' } });
   const a = await t.login('ala@example.com', 'Ala');
   const b = await t.login('bob@example.com', 'Bob');
   ala = { token: a.token, id: a.user.id };
@@ -282,30 +295,36 @@ describe('agent activity and usage', () => {
     expect((await inbox(bob.token, '?filter=agent_activity')).body.items).toHaveLength(1);
   });
 
-  it('cost today / 7 days per agent; owners see the org, members their own runs', async () => {
-    const [{ hasTurns } = { hasTurns: false }] = await t.db<{ hasTurns: boolean }[]>`SELECT to_regclass('agent_turn_usage') IS NOT NULL AS has_turns`;
-    if (hasTurns) {
-      const [run] = await t.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE prompt = 'Review the PR'`;
-      await t.db`
-        INSERT INTO agent_turn_usage (run_id, agent_id, org_id, user_id, turn, provider, input_tokens, output_tokens, cost_usd) VALUES
-          (${run!.id}, ${agentId}, ${orgId}, ${ala.id}, 1, 'claude', 500, 100, 0.1),
-          (${run!.id}, ${agentId}, ${orgId}, ${ala.id}, 2, 'claude', 500, 100, NULL)`;
-    }
+  it('cost today / 7 days per agent; owners see the org, members their own turns', async () => {
+    const runOf = async (prompt: string) => (await t.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE prompt = ${prompt}`)[0]!.id;
+    const review = await runOf('Review the PR');
+    await t.db`
+      INSERT INTO agent_turn_usage (run_id, agent_id, org_id, user_id, turn, provider, input_tokens, output_tokens, cost_usd, created_at) VALUES
+        (${review}, ${agentId}, ${orgId}, ${ala.id}, 1, 'claude', 500, 100, 0.1, now()),
+        (${review}, ${agentId}, ${orgId}, ${ala.id}, 2, 'claude', 500, 100, NULL, now()),
+        (${await runOf('Stare')}, ${agentId}, ${orgId}, ${ala.id}, 1, 'claude', 1000, 200, 1, now() - interval '3 days'),
+        (${await runOf('Bob')}, ${agentId}, ${orgId}, ${bob.id}, 1, 'claude', 1000, 200, NULL, now())`;
     const own = await api<DashboardUsageResponse>('GET', '/api/dashboard/usage?tzOffset=0', ala.token);
     expect(own.status).toBe(200);
-    expect(own.body).toMatchObject({ scope: 'org', source: hasTurns ? 'turns' : 'runs' });
+    expect(own.body).toMatchObject({ scope: 'org', source: 'service' });
     expect(own.body.last7Days.perDay).toHaveLength(7);
-    if (hasTurns) {
-      expect(own.body.today.totals).toMatchObject({ turns: 3, costUsd: 0.1, costPartial: true, inputTokens: 2000 });
-      expect(own.body.last7Days.totals).toMatchObject({ turns: 4, costUsd: 1.1, inputTokens: 3000 });
-    } else {
-      expect(own.body.today.totals).toMatchObject({ turns: 2, costUsd: 0.25, costPartial: true });
-      expect(own.body.last7Days.totals).toMatchObject({ turns: 3, costUsd: 1.25, inputTokens: 3000 });
-    }
-    expect(own.body.last7Days.perAgent).toEqual([{ agentId, name: 'Reviewer', totals: expect.objectContaining({ costUsd: hasTurns ? 1.1 : 1.25 }) }]);
+    expect(own.body.today.totals).toMatchObject({ turns: 3, costUsd: 0.1, costPartial: true, inputTokens: 2000 });
+    expect(own.body.last7Days.totals).toMatchObject({ turns: 4, costUsd: 1.1, inputTokens: 3000 });
+    expect(own.body.last7Days.perAgent).toEqual([{ agentId, name: 'Reviewer', totals: expect.objectContaining({ costUsd: 1.1 }) }]);
     const mine = await api<DashboardUsageResponse>('GET', '/api/dashboard/usage', bob.token);
     expect(mine.body).toMatchObject({ scope: 'mine', today: { totals: { turns: 1, costUsd: 0, costPartial: true } } });
     expect((await api('GET', '/api/dashboard/usage?tzOffset=5000', ala.token)).status).toBe(400);
+  });
+
+  it('a failing usage service fails only the cost widget', async () => {
+    const report = vi.spyOn(t.services.agents.usage, 'report').mockRejectedValue(new Error('usage down'));
+    try {
+      expect((await api('GET', '/api/dashboard/usage', ala.token)).status).toBe(500);
+      expect((await api('GET', '/api/dashboard', ala.token)).body).toMatchObject({ unavailable: [] });
+      expect((await inbox(ala.token)).body.unavailable).toEqual([]);
+    } finally {
+      report.mockRestore();
+    }
   });
 });
 
@@ -372,100 +391,39 @@ describe('reminders (chat module service)', () => {
     const [row] = await t.db<{ status: string }[]>`SELECT status FROM chat_reminders WHERE id = ${id}`;
     expect(row!.status).toBe('done');
   });
-});
 
-describe('reminders (event mirror without the chat module)', () => {
-  let t2: TestApp;
-  let owner: { token: string; id: Id };
-  let org2: Id;
-  beforeAll(async () => {
-    t2 = await createTestApp({ modules: ['dashboard'], env: { HIVE_DASHBOARD_BACKGROUND: '0' } });
-    const a = await t2.login('ola@example.com', 'Ola');
-    owner = { token: a.token, id: a.user.id };
-    org2 = (await t2.identity.listOrgs(owner.id))[0]!.id;
-    await t2.app.inject({ method: 'PUT', url: '/api/me/features/inbox', headers: t2.bearer(owner.token), payload: { enabled: true } });
-  });
-  afterAll(() => t2?.close());
-  const call = async <T = any>(method: string, url: string, payload?: unknown): Promise<{ status: number; body: T }> => {
-    const res = await t2.app.inject({ method: method as 'GET', url, headers: t2.bearer(owner.token), ...(payload !== undefined ? { payload: payload as object } : {}) });
-    return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
-  };
-  const reminder = (over: Partial<Reminder> = {}): Reminder => ({
-    id: crypto.randomUUID(),
-    orgId: org2,
-    userId: owner.id,
-    target: { kind: 'note' },
-    note: 'Call the customer',
-    remindAt: new Date(Date.now() - 60_000).toISOString(),
-    status: 'fired',
-    snoozeCount: 0,
-    firedAt: new Date().toISOString(),
-    completedAt: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    ...over,
-  });
-
-  it('builds the list from reminder events; snooze / done update the mirror', async () => {
-    const r = reminder();
-    const later = reminder({ status: 'pending', remindAt: new Date(Date.now() + 3600_000).toISOString(), firedAt: null, note: 'Later' });
-    await t2.bus.emit('reminder.fired', { reminder: r });
-    await t2.bus.emit('reminder.changed', { reminder: later, change: 'created' });
-    await t2.bus.idle();
-    const widget = await call<RemindersWidgetResponse>('GET', '/api/dashboard/reminders');
-    expect(widget.body).toMatchObject({ source: 'mirror' });
-    expect(widget.body.due.map((x) => x.id)).toEqual([r.id]);
-    expect(widget.body.upcoming.map((x) => x.id)).toEqual([later.id]);
-    expect((await call<InboxResponse>('GET', '/api/dashboard/inbox?filter=reminders')).body.items).toEqual([expect.objectContaining({ id: `reminder:${r.id}`, title: 'Call the customer' })]);
-
-    const sn = await call('POST', `/api/dashboard/inbox/reminders/${r.id}/snooze`, { remindAt: new Date(Date.now() + 3600_000).toISOString() });
-    expect(sn.body).toMatchObject({ propagated: false, reminder: { status: 'pending', snoozeCount: 1 } });
-    expect((await call<InboxResponse>('GET', '/api/dashboard/inbox?filter=reminders')).body.items).toHaveLength(0);
-    const done = await call('POST', `/api/dashboard/inbox/reminders/${later.id}/done`);
-    expect(done.body).toMatchObject({ propagated: false, reminder: { status: 'done' } });
-    expect((await call<RemindersWidgetResponse>('GET', '/api/dashboard/reminders')).body.upcoming.map((x) => x.id)).toEqual([r.id]);
-    await t2.bus.emit('reminder.changed', { reminder: r, change: 'deleted' });
-    await t2.bus.idle();
-    expect((await call<RemindersWidgetResponse>('GET', '/api/dashboard/reminders')).body.upcoming).toHaveLength(0);
-  });
-  it('uses the agents usage service when it is available', async () => {
-    const calls: { from: string; to: string; userId?: string }[] = [];
-    const totals = (cost: number) => ({ turns: 1, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: cost, costPartial: false });
-    const fake = {
-      usage: {
-        report: async (f: { orgId: Id; userId?: Id; from: Date; to: Date }) => {
-          calls.push({ from: f.from.toISOString(), to: f.to.toISOString(), ...(f.userId ? { userId: f.userId } : {}) });
-          return { totals: totals(0.5), perDay: [], perAgent: [{ agentId: 'a1', name: 'Pisarz', totals: totals(0.5) }], from: f.from.toISOString(), to: f.to.toISOString() };
-        },
-      },
-    };
-    (t2.services.provide as (n: string, impl: unknown) => void)('agents', fake);
-    const res = await call<DashboardUsageResponse>('GET', '/api/dashboard/usage?tzOffset=-60');
-    expect(res.body).toMatchObject({ source: 'service', scope: 'org', today: { totals: { costUsd: 0.5 } }, last7Days: { totals: { costUsd: 3.5, turns: 7 } } });
-    expect(res.body.last7Days.perAgent).toEqual([{ agentId: 'a1', name: 'Pisarz', totals: expect.objectContaining({ costUsd: 3.5 }) }]);
-    expect(calls).toHaveLength(7);
-    expect(calls.every((c, k) => k === 0 || c.from === calls[k - 1]!.to)).toBe(true);
-    expect(calls.every((c) => !c.userId)).toBe(true);
+  it('a failing reminders service leaves the other Inbox sources usable', async () => {
+    const list = vi.spyOn(t.services.chat.reminders, 'list').mockRejectedValue(new Error('reminders down'));
+    try {
+      expect((await api('GET', '/api/dashboard/reminders', ala.token)).status).toBe(500);
+      const res = await inbox(ala.token);
+      expect(res.status).toBe(200);
+      expect(res.body.unavailable).toEqual(['chat.reminders']);
+      expect(res.body.items.some((i) => i.kind === 'agent_activity')).toBe(true);
+      expect((await api<{ count: number }>('GET', '/api/dashboard/inbox/count', ala.token)).body.count).toBeGreaterThan(0);
+    } finally {
+      list.mockRestore();
+    }
   });
 });
 
 describe('contributors', () => {
   it('merges dashboard decisions and registered inbox contributors; failures are reported', async () => {
+    const gateAt = new Date().toISOString();
     t.services.get('dashboard').register({
       id: 'fake-workflows',
-      collect: async () => ({
-        decisions: [
-          {
-            key: 'workflow_gate:r1:g',
-            kind: 'workflow_gate',
-            title: 'Approve the rollout',
-            link: '/workflows/runs/r1',
-            createdAt: new Date().toISOString(),
-            ref: { runId: 'r1', nodeId: 'g' },
-            from: 'Ala',
-          },
-        ],
-      }),
+      overview: null,
+      decisions: async () => [
+        {
+          key: 'workflow_gate:r1:g',
+          kind: 'workflow_gate',
+          title: 'Approve the rollout',
+          link: '/workflows/runs/r1',
+          createdAt: gateAt,
+          ref: { runId: 'r1', nodeId: 'g' },
+          from: 'Ala',
+        },
+      ],
     });
     const svc = t.services.get('inbox') as InboxService;
     const extra: InboxContributor = {
@@ -484,5 +442,19 @@ describe('contributors', () => {
       },
     });
     expect(res.body.unavailable).toEqual(['zepsuty']);
+  });
+
+  it('the Inbox decisions are the dashboard decisions without chat messages', async () => {
+    const [run] = await t.db<{ id: Id; agentId: Id }[]>`SELECT id, agent_id FROM agent_runs WHERE prompt = 'Deploy'`;
+    await t.db`
+      INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail)
+      VALUES (${run!.id}, ${run!.agentId}, ${orgId}, ${ala.id}, 'request', 'Deploy to production?', ${`Asked by ${mention(bob, 'Bob')}`})`;
+    await post(bob.token, channelId, `${mention(ala, 'Ala')} one more thing`);
+    const { decisions } = (await api<DashboardData>('GET', '/api/dashboard', ala.token)).body;
+    expect(new Set(decisions.map((d) => d.kind))).toEqual(new Set(['tool_approval', 'workflow_gate', 'mention', 'dm']));
+    const expected = decisions.filter((d) => d.kind !== 'mention' && d.kind !== 'dm').map(decisionToItem);
+    const listed = (await inbox(ala.token)).body.items.filter((i) => i.kind === 'decision');
+    const essence = (items: InboxItem[]) => items.map(({ id, title, preview, link, at, ref }) => ({ id, title, preview, link, at, ref })).sort((a, b) => a.id.localeCompare(b.id));
+    expect(essence(listed)).toEqual(essence(expected));
   });
 });

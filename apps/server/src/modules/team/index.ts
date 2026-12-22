@@ -49,21 +49,20 @@ export async function register(ctx: TeamContext): Promise<void> {
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register({
       id: 'team',
-      async collect(q) {
+      overview: null,
+      async decisions(q) {
         const pending = await service.pendingFor(q.orgId, q.userId);
         const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
-        return {
-          decisions: pending.map((h) => ({
-            key: `handoff:${h.id}`,
-            kind: 'handoff' as const,
-            title: t(sm('card.handoffRequest', { title: h.source.title })),
-            detail: [h.agentName ? t(sm('card.handoffAgent', { name: h.agentName })) : null, h.estimate || null].filter(Boolean).join(' · ') || undefined,
-            link: `/team?handoff=${h.id}`,
-            createdAt: h.createdAt,
-            ref: { handoffId: h.id },
-            from: h.requesterName,
-          })),
-        };
+        return pending.map((h) => ({
+          key: `handoff:${h.id}`,
+          kind: 'handoff' as const,
+          title: t(sm('card.handoffRequest', { title: h.source.title })),
+          detail: [h.agentName ? t(sm('card.handoffAgent', { name: h.agentName })) : null, h.estimate || null].filter(Boolean).join(' · ') || undefined,
+          link: `/team?handoff=${h.id}`,
+          createdAt: h.createdAt,
+          ref: { handoffId: h.id },
+          from: h.requesterName,
+        }));
       },
     });
     if (ctx.settings.background) {

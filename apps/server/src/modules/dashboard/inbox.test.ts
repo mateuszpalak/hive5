@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { DashboardDecision, InboxItem, Reminder } from '@hive/contracts';
-import { applyState, buildResponse, collapseItems, countBadge, countUnread, decisionToItem, reminderToItem, type InboxItemState } from './inbox.ts';
+import type { AgentsUsageService, DashboardDecision, Id, InboxItem } from '@hive/contracts';
+import { applyState, buildResponse, collapseItems, countBadge, countUnread, decisionToItem, type InboxItemState } from './inbox.ts';
 import { plainText } from './inbox-sources.ts';
-import { buildUsageResponse, lastDays, localMidnight, type UsageBucket } from './usage.ts';
+import { buildUsageResponse, dashboardUsage, lastDays, localMidnight, type UsageBucket } from './usage.ts';
 
 const CH = '11111111-1111-4111-8111-111111111111';
-const MSG = '22222222-2222-4222-8222-222222222222';
 
 const item = (id: string, at: string, extra: Partial<InboxItem> = {}): InboxItem => ({
   id,
@@ -74,59 +73,6 @@ describe('decisionToItem', () => {
       ).id,
     ).toBe('workflow:r:n');
     expect(decisionToItem(decision({ kind: 'workflow_review', key: 'x:1', ref: {} })).id).toBe('decision:x:1');
-  });
-});
-
-describe('reminderToItem', () => {
-  const base: Reminder = {
-    id: 'rem-1',
-    orgId: 'o',
-    userId: 'u',
-    target: { kind: 'note' },
-    note: 'Call the customer\ndetails',
-    remindAt: '2026-11-26T09:00:00.000Z',
-    status: 'fired',
-    snoozeCount: 0,
-    firedAt: '2026-11-26T09:00:01.000Z',
-    completedAt: null,
-    createdAt: '2026-11-25T09:00:00.000Z',
-    updatedAt: '2026-11-26T09:00:01.000Z',
-  };
-  it('notes have no reply target; messages are answered in the thread', () => {
-    expect(reminderToItem(base)).toMatchObject({
-      id: 'reminder:rem-1',
-      kind: 'reminder',
-      title: 'Call the customer',
-      reply: { kind: 'none' },
-      at: base.firedAt,
-      tags: ['reminders'],
-    });
-    const msg = reminderToItem(
-      {
-        ...base,
-        note: '',
-        target: {
-          kind: 'message',
-          channelId: CH,
-          messageId: MSG,
-          threadId: null,
-        },
-        preview: {
-          channelName: '#general',
-          authorName: 'Ala',
-          excerpt: 'content',
-          link: '/chat/x',
-        },
-      },
-      'p1',
-    );
-    expect(msg).toMatchObject({
-      title: 'Reminder: message from Ala (#general)',
-      preview: 'content',
-      link: '/chat/x',
-      projectId: 'p1',
-      reply: { kind: 'message', channelId: CH, threadId: MSG },
-    });
   });
 });
 
@@ -307,7 +253,6 @@ describe('usage buckets', () => {
       now,
       tzOffsetMin: 0,
       scope: 'mine',
-      source: 'runs',
     });
     expect(res.today.totals).toMatchObject({
       turns: 4,
@@ -327,5 +272,28 @@ describe('usage buckets', () => {
     });
     expect(res.last7Days.perDay.map((d) => d.totals.costUsd)).toEqual([0, 0, 2, 0, 0, 0, 1.5]);
     expect(res.from).toBe('2026-11-20T00:00:00.000Z');
+  });
+
+  it('asks the usage service for seven adjacent local days', async () => {
+    const calls: { from: string; to: string; userId: Id | undefined }[] = [];
+    const totals = { turns: 1, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.5, costPartial: false };
+    const usage: Pick<AgentsUsageService, 'report'> = {
+      report: async ({ from, to, userId }) => {
+        const range = { from: from.toISOString(), to: to.toISOString() };
+        calls.push({ ...range, userId });
+        return { totals, perDay: [], perUser: [], perAgent: [{ agentId: 'a1', name: 'Pisarz', totals }], ...range };
+      },
+    };
+    const asOwner = await dashboardUsage(usage, { orgId: 'o', userId: 'u', admin: true, tzOffsetMin: -60, now });
+    expect(asOwner).toMatchObject({ source: 'service', scope: 'org', today: { totals: { costUsd: 0.5 } }, last7Days: { totals: { costUsd: 3.5, turns: 7 } } });
+    expect(asOwner.last7Days.perAgent).toEqual([{ agentId: 'a1', name: 'Pisarz', totals: expect.objectContaining({ costUsd: 3.5 }) }]);
+    expect(calls).toHaveLength(7);
+    expect(calls.every((c, k) => k === 0 || c.from === calls[k - 1]!.to)).toBe(true);
+    expect(calls.at(-1)!.to).toBe(now.toISOString());
+    expect(calls.every((c) => c.userId === undefined)).toBe(true);
+
+    calls.length = 0;
+    expect((await dashboardUsage(usage, { orgId: 'o', userId: 'u', admin: false, tzOffsetMin: 0, now })).scope).toBe('mine');
+    expect(calls.every((c) => c.userId === 'u')).toBe(true);
   });
 });

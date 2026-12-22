@@ -4,7 +4,8 @@ import { renderServerMessage, sm, type Queryable, type ServerMessage } from '../
 export function chatDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'chat',
-    async collect(q) {
+    overview: null,
+    async decisions(q) {
       const rows = await db.unsafe<
         { id: Id; channelId: Id; threadId: Id | null; body: string; createdAt: string; kind: string; channelName: string; authorName: string | null; projectId: Id | null; mention: boolean }[]
       >(
@@ -60,7 +61,7 @@ export function chatDashboard(db: Queryable): DashboardContributor {
         });
         if (decisions.length >= 25) break;
       }
-      return { decisions };
+      return decisions;
     },
   };
 }

@@ -11,10 +11,7 @@ import {
   type InboxItemKind,
   type InboxResponse,
   type IsoDate,
-  type Reminder,
-  type ServerLocale,
 } from '@hive/contracts';
-import { renderServerMessage, sm } from '../../sdk.ts';
 import { stripMentionMarkup } from './text.ts';
 
 export interface InboxItemState {
@@ -70,50 +67,6 @@ export function decisionToItem(d: DashboardDecision): InboxItem {
     from,
     reply: { kind: 'decision', ref },
     ref,
-  };
-}
-
-export function reminderToItem(r: Reminder, projectId: Id | null = null, locale: ServerLocale = 'en'): InboxItem {
-  const reminder = renderServerMessage(locale, sm('notify.reminder'));
-  const conversationId = inboxConversationId.reminder(r.id);
-  const base = {
-    id: conversationId,
-    conversationId,
-    kind: 'reminder' as const,
-    tags: [...INBOX_KIND_TAGS.reminder],
-    at: r.firedAt ?? r.remindAt,
-    unread: true,
-    needsAction: false,
-    projectId,
-    ref: { reminderId: r.id },
-  };
-  if (r.target.kind === 'message') {
-    const t = r.target;
-    const thread = t.threadId ?? t.messageId;
-    const p = r.preview;
-    const title = renderServerMessage(
-      locale,
-      p ? (p.channelName ? sm('card.reminderFromIn', { name: p.authorName, channel: p.channelName }) : sm('notify.reminderFrom', { name: p.authorName })) : sm('card.reminderMessage'),
-    );
-    return {
-      ...base,
-      title,
-      preview: [r.note, r.preview?.excerpt].filter(Boolean).join(': '),
-      link: r.preview?.link ?? messageLink(t.channelId, t.messageId, t.threadId),
-      channelId: t.channelId,
-      threadId: thread,
-      messageId: t.messageId,
-      from: { kind: 'system', name: reminder },
-      reply: { kind: 'message', channelId: t.channelId, threadId: thread },
-    };
-  }
-  return {
-    ...base,
-    title: r.note.split('\n')[0]!.slice(0, 140) || reminder,
-    preview: r.note,
-    link: `/dashboard?tab=inbox&item=${encodeURIComponent(conversationId)}`,
-    from: { kind: 'system', name: reminder },
-    reply: { kind: 'none' },
   };
 }
 

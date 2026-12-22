@@ -1,46 +1,21 @@
-import {
-  INBOX_KIND_TAGS,
-  inboxConversationId,
-  type DashboardContributor,
-  type DashboardDecision,
-  type Id,
-  type InboxContributor,
-  type InboxItem,
-  type InboxQuery,
-  type Reminder,
-  type ServerMessage,
-} from '@hive/contracts';
+import { INBOX_KIND_TAGS, inboxConversationId, type DashboardContributor, type DashboardDecision, type Id, type InboxContributor, type InboxItem, type ServerMessage } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
-import { aggregate } from './aggregate.ts';
-import { decisionToItem, messageLink, reminderToItem } from './inbox.ts';
+import { aggregateDecisions } from './aggregate.ts';
+import { decisionToItem, messageLink } from './inbox.ts';
 import type { InboxRepo } from './inbox-repo.ts';
-import type { RemindersServiceShim } from './shims.ts';
 import { plainText } from './text.ts';
-
-export const BUILTIN_SOURCE_IDS = ['decisions', 'agent-activity', 'tasks-assigned', 'drafts', 'reminders'] as const;
 
 export { plainText } from './text.ts';
 
 const CHAT_MESSAGE_DECISIONS = new Set<DashboardDecision['kind']>(['mention', 'dm']);
 
-export function decisionsSource(db: Queryable, contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
+export function decisionsSource(contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
     id: 'decisions',
     async collect(q) {
-      const merged = await aggregate(
-        contributors(),
-        {
-          orgId: q.orgId,
-          userId: q.userId,
-          role: q.role,
-          projectId: q.projectId,
-          ...(q.locale ? { locale: q.locale } : {}),
-        },
-        onError,
-      );
-      const all = contributors().length;
-      if (all > 0 && merged.unavailable.length === all) throw new Error(`dashboard contributors unavailable: ${merged.unavailable.join(', ')}`);
-      return merged.decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
+      const { orgId, userId, role, projectId, locale } = q;
+      const decisions = await aggregateDecisions(contributors(), { orgId, userId, role, projectId, ...(locale ? { locale } : {}) }, onError);
+      return decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
     },
   };
 }
@@ -220,40 +195,6 @@ export function draftsSource(db: Queryable, repo: InboxRepo): InboxContributor {
           },
         ];
       });
-    },
-  };
-}
-
-export async function listReminders(reminders: RemindersServiceShim | null, repo: InboxRepo, orgId: Id, userId: Id): Promise<{ reminders: Reminder[]; source: 'service' | 'mirror' }> {
-  if (reminders) {
-    const list = await reminders.listForUser({
-      orgId,
-      userId,
-      statuses: ['pending', 'fired'],
-    });
-    return {
-      reminders: list.filter((r) => r.userId === userId && r.orgId === orgId),
-      source: 'service',
-    };
-  }
-  return {
-    reminders: await repo.mirroredReminders(orgId, userId),
-    source: 'mirror',
-  };
-}
-
-export function remindersSource(db: Queryable, reminders: () => RemindersServiceShim | null, repo: InboxRepo): InboxContributor {
-  return {
-    id: 'reminders',
-    async collect(q: InboxQuery) {
-      const { reminders: list } = await listReminders(reminders(), repo, q.orgId, q.userId);
-      const now = Date.now();
-      const due = list.filter((r) => r.status === 'fired' || (r.status === 'pending' && Date.parse(r.remindAt) <= now));
-      const channelIds = [...new Set(due.flatMap((r) => (r.target.kind === 'message' ? [r.target.channelId] : [])))];
-      const projects = channelIds.length
-        ? new Map((await db<{ id: Id; projectId: Id | null }[]>`SELECT id, project_id FROM chat_channels WHERE id = ANY(${channelIds}::uuid[])`).map((c) => [c.id, c.projectId]))
-        : new Map<Id, Id | null>();
-      return due.map((r) => reminderToItem(r, r.target.kind === 'message' ? (projects.get(r.target.channelId) ?? null) : null, q.locale ?? 'en'));
     },
   };
 }
