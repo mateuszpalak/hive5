@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearch } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, ExternalLink, Paperclip } from 'lucide-react';
-import { useMediaQuery, useSession, useWsEvent } from '@/shell';
+import { useAttachmentSrc, useMediaQuery, useSession, useWsEvent } from '@/shell';
 import { Button, Dialog, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner } from '@/ui';
 import { download, openOriginal } from './actions';
 import { filesApi, filesKeys, type FilesFilter } from './api';
@@ -12,7 +12,6 @@ import { formatBytes, placeLabel } from './format';
 import { filesMessages } from './messages';
 import { FILE_TABS, type FilesTab } from './tabs';
 import type { FileItem } from './types';
-import { useFileSrc } from './useFileSrc';
 
 const WIDE_QUERY = '(min-width: 80rem)';
 
@@ -117,7 +116,7 @@ export function FilesPage() {
 
 function PreviewDialog({ item, author, onClose }: { item: FileItem | null; author: string; onClose: () => void }) {
   const { t } = filesMessages.useT();
-  const src = useFileSrc(item ? item.attachment.url : null);
+  const { src } = useAttachmentSrc(item ? item.attachment.url : null);
   const a = item?.attachment;
   return (
     <Dialog

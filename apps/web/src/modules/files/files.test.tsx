@@ -5,11 +5,11 @@ import type { FileItem } from './types';
 
 const get = vi.fn();
 const route = vi.hoisted(() => ({ search: {} as Record<string, unknown>, listeners: new Set<() => void>() }));
+vi.mock('@/lib/api', () => ({ apiUrl: (p: string) => `http://hive.test${p}` }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/attachment-src')),
   api: { get: (...a: unknown[]) => get(...a), post: vi.fn() },
-  apiUrl: (p: string) => `http://hive.test${p}`,
-  platform: { isNative: false, token: () => null, openExternal: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),
   useMediaQuery: () => false,
   useWsEvent: vi.fn(),
