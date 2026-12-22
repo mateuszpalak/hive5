@@ -12,7 +12,6 @@ import {
   useServerAgents,
   useRunnerDeviceList,
   useBreadcrumbTail,
-  useServerCapability,
   useSession,
   type PlanContext,
 } from '@/shell';
@@ -41,7 +40,6 @@ const { t: tr } = profileMessages;
 
 function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal?: number }) {
   const { project, settings, user } = useSession();
-  const resumeServer = useServerCapability('run-resume-window') === true;
   const [waitForMe, setWaitForMe] = useState(() => runEndOf(settings).mode === 'wait');
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
@@ -56,7 +54,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
   const planSupport = providerPlanSupport(providers, agent.provider);
   const providerName = providers?.find((p) => p.id === agent.provider)?.name ?? null;
   const planFirstOn = Boolean(agent.planFirst) || planFirst;
-  const planServer = useServerCapability('plan-first') !== false;
   const decideAvailable = useDecideAndReportAvailable();
   const [decide, setDecide] = useState(() => decideAndReportDraft());
   const decideOn = decideAvailable && decide.on;
@@ -85,7 +82,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
         ...(autonomy ? { autonomyLevel: autonomy } : {}),
         ...(!decideOn && planFirst && !agent.planFirst ? { planFirst: true } : {}),
         ...(decideOn && decideCheck.settings ? { longFlow: decideCheck.settings } : {}),
-        ...(resumeServer && waitForMe ? { waitForMe: true } : {}),
+        ...(waitForMe ? { waitForMe: true } : {}),
       },
       {
         onSuccess: (run) => {
@@ -127,7 +124,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
         {tr('start.run')}
       </Button>
     );
-  const planAvailable = planServer && !decideOn && planSupport.status === 'supported';
+  const planAvailable = !decideOn && planSupport.status === 'supported';
   return (
     <ListSection title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')}>
       <form
@@ -172,9 +169,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
                     onToggle={() => setPlanFirst((v) => !v)}
                   />
                 )}
-                {resumeServer && (
-                  <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
-                )}
+                <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
                 <span className="flex-1" aria-hidden />
                 <WhereChips
                   devices={ownDevices}

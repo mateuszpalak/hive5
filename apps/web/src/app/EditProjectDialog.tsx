@@ -7,18 +7,13 @@ import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { Button, ConfirmDialog, Dialog, Field, Input, Textarea, toast } from '@/ui';
 import { ModuleSlot } from '@/lib/slots';
-import { useServerCapability } from '@/lib/server-contract';
 import { ProjectReposSection } from './ProjectRepos';
 import { useSession } from './session';
 import { projectMessages } from './project.messages';
 
-const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
-
 interface Draft {
   name: string;
   description: string;
-  githubRepo: string;
-  defaultBranch: string;
   linearTeamId: string;
   linearProjectId: string;
   sentryProject: string;
@@ -31,22 +26,19 @@ export function draftOf(project: Project): Draft {
   return {
     name: project.name,
     description: project.description,
-    githubRepo: text(s.githubRepo),
-    defaultBranch: text(s.defaultBranch),
     linearTeamId: text(s.linearTeamId),
     linearProjectId: text(s.linearProjectId),
     sentryProject: text(s.sentryProject),
   };
 }
 
-export function projectPatch(project: Project, d: Draft, legacyRepo = true): UpdateProjectBody {
+export function projectPatch(project: Project, d: Draft): UpdateProjectBody {
   const before = draftOf(project);
   const body: UpdateProjectBody = {};
   if (d.name.trim() !== before.name) body.name = d.name.trim();
   if (d.description !== before.description) body.description = d.description;
   const settings: Record<string, string> = {};
-  const keys = legacyRepo ? (['githubRepo', 'defaultBranch', 'linearTeamId', 'linearProjectId', 'sentryProject'] as const) : (['linearTeamId', 'linearProjectId', 'sentryProject'] as const);
-  for (const key of keys) {
+  for (const key of ['linearTeamId', 'linearProjectId', 'sentryProject'] as const) {
     if (d[key].trim() !== before[key]) settings[key] = d[key].trim();
   }
   if (Object.keys(settings).length) body.settings = settings;
@@ -59,9 +51,6 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const reposSupported = useServerCapability('project-repos') === true;
-  const repoWebhooks = useServerCapability('repo-webhooks') === true;
-  const linearBoards = useServerCapability('linear-boards') === true;
   useEffect(() => setDraft(project ? draftOf(project) : null), [project]);
 
   const save = useMutation({
@@ -77,8 +66,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
 
   if (!project || !draft) return null;
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value });
-  const patch = projectPatch(project, draft, !reposSupported);
-  const repoInvalid = !reposSupported && draft.githubRepo.trim() !== '' && !GITHUB_REPO_RE.test(draft.githubRepo.trim());
+  const patch = projectPatch(project, draft);
   const archived = project.archivedAt !== null;
 
   return (
@@ -87,7 +75,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
         open
         onClose={onClose}
         title={t('edit.title', { name: project.name })}
-        description={reposSupported ? t('edit.descriptionRepos') : t('edit.descriptionRepo')}
+        description={t('edit.descriptionRepos')}
         footer={
           <>
             <Button
@@ -101,7 +89,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
             <Button variant="ghost" onClick={onClose}>
               {t('cancel')}
             </Button>
-            <Button variant="primary" loading={save.isPending} disabled={!draft.name.trim() || repoInvalid || Object.keys(patch).length === 0} onClick={() => save.mutate(patch)}>
+            <Button variant="primary" loading={save.isPending} disabled={!draft.name.trim() || Object.keys(patch).length === 0} onClick={() => save.mutate(patch)}>
               {t('save')}
             </Button>
           </>
@@ -110,29 +98,19 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
         <div className="space-y-4">
           <Field label={t('name')}>{(p) => <Input {...p} value={draft.name} onChange={set('name')} />}</Field>
           <Field label={t('description')}>{(p) => <Textarea {...p} value={draft.description} onChange={set('description')} rows={3} />}</Field>
-          {reposSupported && <ProjectReposSection project={project} />}
+          <ProjectReposSection project={project} />
           <div className="grid gap-4 sm:grid-cols-2">
-            {!reposSupported && (
-              <>
-                <Field label={t('edit.githubRepo')} help={t('edit.githubRepoHelp')} error={repoInvalid ? t('edit.githubRepoFormat') : undefined}>
-                  {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder={t('edit.githubRepoPlaceholder')} autoComplete="off" />}
-                </Field>
-                <Field label={t('edit.defaultBranch')} help={t('edit.defaultBranchHelp')}>
-                  {(p) => <Input {...p} value={draft.defaultBranch} onChange={set('defaultBranch')} placeholder="main" autoComplete="off" />}
-                </Field>
-              </>
-            )}
-            {(!linearBoards || text(project.settings?.linearTeamId) !== '') && (
-              <Field label={t('edit.linearTeam')} help={linearBoards ? t('edit.linearTeamHelp') : undefined}>
+            {text(project.settings?.linearTeamId) !== '' && (
+              <Field label={t('edit.linearTeam')} help={t('edit.linearTeamHelp')}>
                 {(p) => <Input {...p} value={draft.linearTeamId} onChange={set('linearTeamId')} autoComplete="off" />}
               </Field>
             )}
             <Field label={t('edit.linearProject')}>{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
-            <Field label={t('edit.sentryProject')} help={repoWebhooks ? t('edit.sentryHelpRepos') : t('edit.sentryHelp')}>
+            <Field label={t('edit.sentryProject')} help={t('edit.sentryHelpRepos')}>
               {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="backend" autoComplete="off" />}
             </Field>
           </div>
-          {linearBoards && <p className="text-xs text-muted">{t('edit.linearBoardsNote')}</p>}
+          <p className="text-xs text-muted">{t('edit.linearBoardsNote')}</p>
           <p className="text-xs text-muted">{t('edit.githubTokenNote')}</p>
           <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
         </div>

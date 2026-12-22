@@ -15,7 +15,7 @@ import {
   type Id,
   errorMessage,
 } from '@hive/contracts';
-import { api, ApiError, lazyRecord, useServerCapability, useWsEvent, type DecisionSlotProps, type WorkflowRunDecisionsSlotProps } from '@/shell';
+import { api, ApiError, lazyRecord, useWsEvent, type DecisionSlotProps, type WorkflowRunDecisionsSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
 import { decisionsMessages } from './decisions.messages';
@@ -54,10 +54,8 @@ export function DecisionsRealtime() {
 }
 
 export function useRunDecisions(runId: Id) {
-  const supported = useServerCapability('decide-and-report');
   return useQuery({
     queryKey: decisionKeys.run(runId),
-    enabled: supported !== false,
     queryFn: () => api.get(`/api/agents/runs/${runId}/decisions`, runDecisionsResponseSchema),
   });
 }
@@ -352,10 +350,8 @@ export function RunDecisions({ runId, className }: { runId: Id; className?: stri
 }
 
 export function WorkflowRunDecisionsSlot({ workflowRunId, flowId }: WorkflowRunDecisionsSlotProps) {
-  const supported = useServerCapability('decide-and-report');
   const q = useQuery({
     queryKey: decisionKeys.flow(flowId),
-    enabled: supported !== false,
     queryFn: () => api.get(`/api/agents/flows/${flowId}/decisions`, flowDecisionsResponseSchema),
   });
   if (q.isLoading) return <Spinner />;

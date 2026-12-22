@@ -35,7 +35,6 @@ vi.mock('@/shell', async () => {
     commandErrorMessage: platform.commandErrorMessage,
     vpsErrorCode: platform.vpsErrorCode,
     vpsHostSchema: platform.vpsHostSchema,
-    useServerCapability: () => true,
     useSession: () => session,
     useWsEvent: vi.fn(),
     api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), delete: async () => ({ cancelled: true }) },

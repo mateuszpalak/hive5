@@ -12,7 +12,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
-  useServerCapability: () => true,
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Hash, Lock, MessageCircle, MessagesSquare } from 'lucide-react';
-import { markdownToPlain, useServerCapability, useSession } from '@/shell';
+import { markdownToPlain, useSession } from '@/shell';
 import { Avatar, cn } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { channelTitle, isDirect, type NameLookup } from '../format';
@@ -110,8 +110,7 @@ function ConversationPill({ link }: { link: ChatPermalink }) {
   const { user } = useSession();
   const lookup = useLookup();
   const channel = useChannelSummary(link.channelId);
-  const dmTabs = useServerCapability('dm-tabs') !== false;
-  const tabs = useConversations(link.channelId, Boolean(dmTabs && channel && isDirect(channel) && channel.isMember));
+  const tabs = useConversations(link.channelId, Boolean(channel && isDirect(channel) && channel.isMember));
   if (!channel || !isDirect(channel) || !channel.isMember) return <Unavailable label={tr('ref.conversationUnavailable')} />;
   const tab = tabs.data?.conversations.find((c) => c.id === link.conversationId);
   if (tabs.isSuccess && !tab) return <Unavailable label={tr('ref.conversationUnavailable')} />;

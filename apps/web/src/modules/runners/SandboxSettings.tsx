@@ -1,7 +1,6 @@
 import { useId, useState } from 'react';
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { DEFAULT_DEVICE_SANDBOX, MAX_DEVICE_SANDBOX_PATHS, type Device, type DeviceSandboxPath, errorMessage } from '@hive/contracts';
-import { useServerCapability } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, Select, Switch, toast } from '@/ui';
 import { useSetDeviceSandbox } from './api';
 import { deviceSandboxState, isSensitiveSandboxPath, newPathProblem, normalizeSandboxPath, type NewPathProblem } from './sandbox';
@@ -80,7 +79,6 @@ export function SandboxDialog({ device, onClose }: { device: Device; onClose: ()
   const [problem, setProblem] = useState<NewPathProblem | null>(null);
   const save = useSetDeviceSandbox();
   const problemId = useId();
-  const serverSupports = useServerCapability('device-sandbox') !== false;
   const windows = deviceSandboxState({ ...device, sandbox: { enabled: true, paths: [] } }).state === 'windows';
 
   const add = () => {
@@ -115,19 +113,13 @@ export function SandboxDialog({ device, onClose }: { device: Device; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             {t('cancel')}
           </Button>
-          <Button variant="primary" loading={save.isPending} disabled={!serverSupports} onClick={submit}>
+          <Button variant="primary" loading={save.isPending} onClick={submit}>
             {t('save')}
           </Button>
         </>
       }
     >
       <div className="space-y-4 text-sm">
-        {!serverSupports && (
-          <p className="flex flex-wrap items-center gap-2 text-xs text-muted" role="note">
-            <Badge tone="warning">{t('chip.unavailable')}</Badge>
-            {t('hint.serverOld')}
-          </p>
-        )}
         {windows && (
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted" role="note">
             <Badge tone="warning">{t('chip.none')}</Badge>

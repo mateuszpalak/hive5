@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { EXTERNAL_WORKSPACE_SOURCES, type ExternalWorkspaceSource } from '@hive/contracts';
-import { isLinkOnScreen, noticeIsland, useServerCapability, type IslandNotice } from '@/shell';
+import { isLinkOnScreen, noticeIsland, type IslandNotice } from '@/shell';
 import { blockedNotices, useToolSessions } from './tools';
 
 function useNoticeSync(notices: readonly IslandNotice[]) {
@@ -25,8 +25,7 @@ function useNoticeSync(notices: readonly IslandNotice[]) {
 const NONE: readonly IslandNotice[] = [];
 
 export function ToolNoticeWatcher({ source }: { source: ExternalWorkspaceSource }) {
-  const herdrServer = useServerCapability('herdr') !== false;
-  const { data } = useToolSessions(source, { enabled: source !== 'herdr' || herdrServer });
+  const { data } = useToolSessions(source);
   useNoticeSync(useMemo(() => (data ? blockedNotices(source, data) : NONE), [source, data]));
   return null;
 }

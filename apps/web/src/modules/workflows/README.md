@@ -22,8 +22,7 @@ requirement with state and source, criteria checkboxes, CI refresh, agent opinio
 section of the approval node editor (`ConfigPanel.tsx`), run provenance in the run header and list
 (`ProvenanceInline`), pure helpers in `gate-logic.ts`.
 
-PLQ-528, draft from a description: "Describe workflow" (`DescribeWorkflowDialog.tsx`, shown only when
-the server has the `workflow-draft` capability) calls `POST /api/workflows/draft` (cancellable with an
+PLQ-528, draft from a description: "Describe workflow" (`DescribeWorkflowDialog.tsx`) calls `POST /api/workflows/draft` (cancellable with an
 `AbortSignal`) and opens `/workflows/draft`: the same editor with the draft as an **unsaved** graph.
 The draft lives only in memory (`draft.ts` `draftStore`); nothing reaches the server until Save
 (`POST /api/workflows`), and leaving inside the app asks first (`useBlocker`). `DraftPanel.tsx` shows
@@ -32,7 +31,7 @@ created), validation issues linked to their nodes and "Change something" (a refi
 current graph as `previous`; nodes that stay keep their position). Gates a refinement removed or
 changed add up (`mergeGateChanges`), are marked on the node and listed again before saving.
 
-PLQ-561 (D57) part 5, shown only when the server has the `workflow-decide-and-report` capability:
+PLQ-561 (D57) part 5:
 the **Decision point** node (palette, neutral chip: advisory, never a gate; inspector `DecisionForm`
 with question, recommending agent and context; its outgoing connections are its options and their
 panel asks for the option name, not a condition), `DecisionBox.tsx` on the run page (options with the

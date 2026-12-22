@@ -86,7 +86,7 @@ export { downloadAttachment, openAttachment, type AttachmentActionOptions } from
 export { fetchAttachment, useAttachmentSrc } from './lib/attachment-src';
 export { errorCodeMessage, type ErrorCode } from './lib/api-errors';
 export { ws } from './lib/ws';
-export { CAPABILITY_LABEL, serverSupports, useServerCapability, useServerContract } from './lib/server-contract';
+export { CAPABILITY_LABEL, useServerCapability, useServerContract } from './lib/server-contract';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';

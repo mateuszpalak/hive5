@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, Plus, Star, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useServerCapability, useSession } from '@/shell';
+import { useSession } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, Select, Tabs, cn } from '@/ui';
 import { useBoardMutations } from './api';
 import { boardSwitcherKind, toggleRepo } from './logic';
@@ -42,11 +42,11 @@ export const LINEAR_TEAM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const draftOf = (b: TaskBoard): Draft => ({ name: b.name, team: b.team ?? '', linearTeam: b.linearTeam ?? '' });
 
-export function boardPatch(b: TaskBoard, d: Draft, withLinear: boolean): { name?: string; team?: string | null; linearTeam?: string | null } {
+export function boardPatch(b: TaskBoard, d: Draft): { name?: string; team?: string | null; linearTeam?: string | null } {
   const out: { name?: string; team?: string | null; linearTeam?: string | null } = {};
   if (d.name.trim() !== b.name) out.name = d.name.trim();
   if ((d.team.trim() || null) !== b.team) out.team = d.team.trim() || null;
-  if (withLinear && (d.linearTeam.trim() || null) !== (b.linearTeam ?? null)) out.linearTeam = d.linearTeam.trim() || null;
+  if ((d.linearTeam.trim() || null) !== (b.linearTeam ?? null)) out.linearTeam = d.linearTeam.trim() || null;
   return out;
 }
 
@@ -58,7 +58,6 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
   const [newName, setNewName] = useState('');
   const [newTeam, setNewTeam] = useState('');
   const [newLinear, setNewLinear] = useState('');
-  const linear = useServerCapability('linear-boards') === true;
   const [copyFrom, setCopyFrom] = useState('');
   const [deleting, setDeleting] = useState<TaskBoard | null>(null);
   const [moveTo, setMoveTo] = useState('');
@@ -70,13 +69,13 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
 
   const dirty = (b: TaskBoard) => {
     const d = drafts[b.id];
-    return !!d && Object.keys(boardPatch(b, d, linear)).length > 0;
+    return !!d && Object.keys(boardPatch(b, d)).length > 0;
   };
   const invalidLinear = (v: string) => v.trim() !== '' && !LINEAR_TEAM_RE.test(v.trim());
   const save = (b: TaskBoard) => {
     const d = drafts[b.id];
     if (!d?.name.trim() || invalidLinear(d.linearTeam)) return;
-    m.update.mutate({ boardId: b.id, patch: boardPatch(b, d, linear) });
+    m.update.mutate({ boardId: b.id, patch: boardPatch(b, d) });
   };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
@@ -92,7 +91,7 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
       {
         name: newName.trim(),
         ...(newTeam.trim() ? { team: newTeam.trim() } : {}),
-        ...(linear && newLinear.trim() ? { linearTeam: newLinear.trim() } : {}),
+        ...(newLinear.trim() ? { linearTeam: newLinear.trim() } : {}),
         ...(copyFrom ? { copyColumnsFrom: copyFrom } : {}),
       },
       {
@@ -138,19 +137,17 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
                 </div>
                 <Input value={d.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label={tr('boardName')} className="min-w-36 flex-1" />
                 <Input value={d.team} onChange={(e) => set({ team: e.target.value })} maxLength={80} placeholder={tr('teamOptional')} aria-label={tr('team')} className="min-w-32 flex-1" />
-                {linear && (
-                  <Input
-                    value={d.linearTeam}
-                    onChange={(e) => set({ linearTeam: e.target.value })}
-                    maxLength={64}
-                    placeholder={tr('linearTeam')}
-                    aria-label={tr('linearTeamOfTheBoard', { name: b.name })}
-                    aria-invalid={invalidLinear(d.linearTeam) || undefined}
-                    title={tr('keyEGEngOr')}
-                    className="w-32 shrink-0"
-                    autoComplete="off"
-                  />
-                )}
+                <Input
+                  value={d.linearTeam}
+                  onChange={(e) => set({ linearTeam: e.target.value })}
+                  maxLength={64}
+                  placeholder={tr('linearTeam')}
+                  aria-label={tr('linearTeamOfTheBoard', { name: b.name })}
+                  aria-invalid={invalidLinear(d.linearTeam) || undefined}
+                  title={tr('keyEGEngOr')}
+                  className="w-32 shrink-0"
+                  autoComplete="off"
+                />
                 <span className="w-10 shrink-0 text-right text-xs text-subtle tabular-nums" title={tr('tasks')}>
                   {counts[b.id] ?? 0}
                 </span>
@@ -231,11 +228,9 @@ export function BoardsDialog({ open, onClose, projectId, boards, counts }: { ope
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={tr('name')}>{(p) => <Input {...p} value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} placeholder={tr('eGPaymentsTeam')} />}</Field>
             <Field label={tr('team')}>{(p) => <Input {...p} value={newTeam} onChange={(e) => setNewTeam(e.target.value)} maxLength={80} placeholder={tr('optional')} />}</Field>
-            {linear && (
-              <Field label={tr('linearTeam')} className="sm:col-span-2" help={tr('keyEGEngOr2')} error={invalidLinear(newLinear) ? tr('lettersDigitsAndOnly') : undefined}>
-                {(p) => <Input {...p} value={newLinear} onChange={(e) => setNewLinear(e.target.value)} maxLength={64} placeholder={tr('optionalEGEng')} autoComplete="off" />}
-              </Field>
-            )}
+            <Field label={tr('linearTeam')} className="sm:col-span-2" help={tr('keyEGEngOr2')} error={invalidLinear(newLinear) ? tr('lettersDigitsAndOnly') : undefined}>
+              {(p) => <Input {...p} value={newLinear} onChange={(e) => setNewLinear(e.target.value)} maxLength={64} placeholder={tr('optionalEGEng')} autoComplete="off" />}
+            </Field>
             <Field label={tr('columns')} className="sm:col-span-2">
               {(p) => (
                 <Select {...p} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>

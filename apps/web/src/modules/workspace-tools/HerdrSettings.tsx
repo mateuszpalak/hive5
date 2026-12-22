@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Device, DeviceHerdrSettings } from '@hive/contracts';
-import { platform, useServerCapability, type LocalHerdrStatus } from '@/shell';
+import { platform, type LocalHerdrStatus } from '@/shell';
 import { toast } from '@/ui';
 import { useSetHerdr } from './api';
 import { herdrMessages } from './herdr.messages';
@@ -35,14 +35,9 @@ export function herdrDiagnosis(s: LocalHerdrStatus | undefined, failed: boolean)
   return { tone: 'warn', text: where ? t('diag.notFoundWhere', { where }) : t('diag.notFound') };
 }
 
-export function serverStoresHerdr(capability: boolean | null, device: Pick<Device, 'herdr'>): boolean {
-  return capability ?? device.herdr !== undefined;
-}
-
 export function HerdrToggles({ device, here }: { device: Device; here: boolean }) {
   const setHerdr = useSetHerdr();
   const qc = useQueryClient();
-  const serverSupports = serverStoresHerdr(useServerCapability('herdr'), device);
   const local = here && platform.core.available;
   const status = useQuery({
     queryKey: ['runners', 'local', 'herdr'],
@@ -51,45 +46,30 @@ export function HerdrToggles({ device, here }: { device: Device; here: boolean }
     refetchInterval: 5000,
     retry: false,
   });
-  const setLocal = useMutation({
-    mutationFn: (next: DeviceHerdrSettings) => platform.core.configureHerdr(next),
-    onSuccess: (s) => qc.setQueryData(['runners', 'local', 'herdr'], s),
-  });
-  const current = serverSupports ? (device.herdr ?? OFF) : (status.data?.settings ?? OFF);
-  const pending = setHerdr.isPending || setLocal.isPending;
-  const canSave = serverSupports || local;
+  const current = device.herdr ?? OFF;
 
   const save = (next: DeviceHerdrSettings) => {
     const done = () => toast.success(next.export || next.import ? t('settings.saved') : t('settings.off'));
     const failed = (err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) });
-    if (serverSupports) {
-      setHerdr.mutate(
-        { id: device.id, herdr: next },
-        {
-          onSuccess: () => {
-            done();
-            void qc.invalidateQueries({ queryKey: ['runners', 'local', 'herdr'] });
-          },
-          onError: failed,
+    setHerdr.mutate(
+      { id: device.id, herdr: next },
+      {
+        onSuccess: () => {
+          done();
+          void qc.invalidateQueries({ queryKey: ['runners', 'local', 'herdr'] });
         },
-      );
-    } else {
-      setLocal.mutate(next, { onSuccess: done, onError: failed });
-    }
+        onError: failed,
+      },
+    );
   };
 
   const diagnosis = local ? herdrDiagnosis(status.data, status.isError) : null;
   return (
     <div className="mt-2 space-y-1.5 text-xs" aria-label={t('settings.label')}>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <ToolSwitch checked={current.export} disabled={pending || !canSave} onChange={(v) => save({ ...current, export: v })} label={t('settings.export')} hint={t('settings.exportHint')} />
-        <ToolSwitch checked={current.import} disabled={pending || !canSave} onChange={(v) => save({ ...current, import: v })} label={t('settings.import')} hint={t('settings.importHint')} />
+        <ToolSwitch checked={current.export} disabled={setHerdr.isPending} onChange={(v) => save({ ...current, export: v })} label={t('settings.export')} hint={t('settings.exportHint')} />
+        <ToolSwitch checked={current.import} disabled={setHerdr.isPending} onChange={(v) => save({ ...current, import: v })} label={t('settings.import')} hint={t('settings.importHint')} />
       </div>
-      {!serverSupports && (
-        <p className="text-warning" role="note">
-          {local ? t('settings.serverOldLocal') : t('settings.serverOld')}
-        </p>
-      )}
       {diagnosis && (
         <p className={diagnosis.tone === 'ok' ? 'text-muted' : 'text-warning'} data-testid="herdr-diagnosis">
           {diagnosis.text}

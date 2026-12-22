@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react';
 import type { WorkflowDraftResponse, WorkflowGraph } from '@hive/contracts';
 
-const env = vi.hoisted(() => ({ capability: true as boolean | null, navigate: vi.fn() }));
+const env = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock('@/shell', async () => {
   const i18n = await vi.importActual<object>('@/lib/i18n');
@@ -12,7 +12,6 @@ vi.mock('@/shell', async () => {
     ...i18n,
     api: apiModule.api,
     ApiError: apiModule.ApiError,
-    useServerCapability: () => env.capability,
     useSession: () => ({ projects: [{ id: '00000000-0000-4000-8000-0000000000a1', name: 'Hive' }], project: null }),
   };
 });
@@ -25,7 +24,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-import { DescribeWorkflowButton, DescribeWorkflowDialog } from './DescribeWorkflowDialog';
+import { DescribeWorkflowDialog } from './DescribeWorkflowDialog';
 import { DraftPanel, type DraftView } from './DraftPanel';
 import { draftStore, keepNodePositions, mergeGateChanges } from './draft';
 
@@ -73,7 +72,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const apiError = (status: number, code: string, message: string, details?: unknown) => json({ error: { code, message, ...(details ? { details } : {}) } }, status);
 
 beforeEach(() => {
-  env.capability = true;
   draftStore.set(null);
 });
 
@@ -87,20 +85,6 @@ function describeAndGenerate(text = 'When a bug appears, fix it and I approve') 
   fireEvent.change(screen.getByLabelText('Co ma robić workflow?'), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Generuj szkic' }));
 }
-
-describe('Describe workflow button', () => {
-  it('is hidden without the workflow-draft capability', () => {
-    env.capability = false;
-    const { container, rerender } = render(<DescribeWorkflowButton />);
-    expect(container.textContent).toBe('');
-    env.capability = null;
-    rerender(<DescribeWorkflowButton />);
-    expect(screen.queryByRole('button', { name: /Opisz/ })).toBeNull();
-    env.capability = true;
-    rerender(<DescribeWorkflowButton />);
-    expect(screen.getByRole('button', { name: /Opisz/ })).toBeTruthy();
-  });
-});
 
 describe('DescribeWorkflowDialog', () => {
   it('generates a draft and opens the editor with it, unsaved (no POST /api/workflows)', async () => {

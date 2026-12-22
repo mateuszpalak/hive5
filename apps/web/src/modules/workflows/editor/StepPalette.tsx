@@ -6,13 +6,12 @@ import { workflowsMessages } from '../messages';
 const { t: tr } = workflowsMessages;
 
 interface StepPaletteProps {
-  decideSupported: boolean;
   onAdd: (kind: WorkflowNodeKind) => void;
   className?: string;
 }
 
-function StepButtons({ decideSupported, onAdd, panel }: Omit<StepPaletteProps, 'className'> & { panel: boolean }) {
-  return PALETTE.filter((kind) => kind !== 'decision' || decideSupported).map((kind) => {
+function StepButtons({ onAdd, panel }: Omit<StepPaletteProps, 'className'> & { panel: boolean }) {
+  return PALETTE.map((kind) => {
     const meta = NODE_KIND_META[kind];
     const Icon = meta.icon;
     return (
@@ -33,7 +32,7 @@ function StepButtons({ decideSupported, onAdd, panel }: Omit<StepPaletteProps, '
   });
 }
 
-export function StepPalette({ decideSupported, onAdd, className }: StepPaletteProps) {
+export function StepPalette({ onAdd, className }: StepPaletteProps) {
   return (
     <div
       aria-label={tr('addStep')}
@@ -44,18 +43,18 @@ export function StepPalette({ decideSupported, onAdd, className }: StepPalettePr
       )}
     >
       <p className="hidden px-1.5 pb-1.5 text-sm font-semibold text-ink md:block">{tr('addStep')}</p>
-      <StepButtons decideSupported={decideSupported} onAdd={onAdd} panel={false} />
+      <StepButtons onAdd={onAdd} panel={false} />
       <p className="hidden px-1.5 pt-2 text-xs text-pretty text-muted md:block">{tr('selectANodeAndThe')}</p>
     </div>
   );
 }
 
-export function PanelStepPalette({ decideSupported, onAdd }: Omit<StepPaletteProps, 'className'>) {
+export function PanelStepPalette({ onAdd }: Omit<StepPaletteProps, 'className'>) {
   return (
     <section aria-label={tr('addStep')}>
       <h3 className="px-2 pb-1.5 text-xs font-medium text-subtle">{tr('addStep')}</h3>
       <div role="group" aria-label={tr('addStep')} className="flex flex-col gap-1">
-        <StepButtons decideSupported={decideSupported} onAdd={onAdd} panel />
+        <StepButtons onAdd={onAdd} panel />
       </div>
       <p className="px-2 pt-2 text-xs text-pretty text-muted">{tr('selectANodeAndThe')}</p>
     </section>

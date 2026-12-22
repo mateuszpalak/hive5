@@ -6,12 +6,10 @@ import type { ToolRefusal } from '@hive/contracts';
 const post = vi.fn();
 const get = vi.fn();
 let session = { user: { id: 'u1', name: 'Ala' }, admin: false };
-let capability: boolean | null = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, hasRole: (r: string) => r === 'admin' && session.admin }),
-  useServerCapability: () => capability,
   useWsEvent: () => {},
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -41,7 +39,6 @@ const wrap = (ui: React.ReactNode) => {
 
 beforeEach(() => {
   session = { user: { id: 'u1', name: 'Ala' }, admin: false };
-  capability = true;
 });
 afterEach(() => {
   cleanup();
@@ -86,15 +83,10 @@ describe('RunToolRefusals (PLQ-561 part 8)', () => {
     expect(screen.queryByRole('button', { name: 'Zatwierdź i dokończ' })).toBeNull();
   });
 
-  it('renders nothing without refusals or on a server without the capability', async () => {
+  it('renders nothing without refusals', async () => {
     get.mockResolvedValue({ refusals: [] });
     const { container } = wrap(<RunToolRefusals runId="r1" runActive={false} />);
     await waitFor(() => expect(get).toHaveBeenCalled());
     expect(container.textContent).toBe('');
-    cleanup();
-    capability = false;
-    get.mockClear();
-    wrap(<RunToolRefusals runId="r1" runActive={false} />);
-    expect(get).not.toHaveBeenCalled();
   });
 });

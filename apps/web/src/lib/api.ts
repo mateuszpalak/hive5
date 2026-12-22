@@ -5,7 +5,7 @@ import { platform } from '@/platform';
 import { contractErrorMessage as contractErrorText, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
 import { getLocale } from './i18n';
 import { libMessages } from './messages';
-import { reportContractMismatch, serverContract, serverSupports } from './server-contract';
+import { reportContractMismatch, serverContract } from './server-contract';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -142,7 +142,6 @@ async function networkError(method: string, path: string): Promise<ApiError> {
   } catch {
     return offline;
   }
-  if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST') return new ApiError(0, 'blocked', libMessages.t('api.blockedMethod', { method }));
   return new ApiError(0, 'blocked', libMessages.t('api.blockedPath', { method, path: path.split('?')[0] ?? path }));
 }
 

@@ -10,13 +10,11 @@ import type { AgentRunDetails } from './types';
 const post = vi.fn();
 const get = vi.fn();
 const navigate = vi.fn();
-let capability: boolean | null = true;
 let hash = '';
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' } }),
-  useServerCapability: () => capability,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, params, className }: { children: ReactNode; params?: { runId?: string }; className?: string }) => (
@@ -35,7 +33,6 @@ afterEach(() => {
   post.mockReset();
   get.mockReset();
   navigate.mockReset();
-  capability = true;
   hash = '';
   setLocalePreference('pl');
 });
@@ -144,22 +141,16 @@ describe('run page: Add an instruction', () => {
     expect(screen.getByRole('button', { name: 'Wyślij' })).toBeTruthy();
   });
 
-  it('nothing while the run works, without the capability, or when the server says it cannot continue', async () => {
+  it('nothing while the run works, or when the server says it cannot continue', async () => {
     get.mockResolvedValue(preview());
     const { container, unmount } = wrap(<RunContinueBox run={run()} status="running" />);
     expect(container.innerHTML).toBe('');
     expect(get).not.toHaveBeenCalled();
     unmount();
-    capability = null;
-    const second = wrap(<RunContinueBox run={run()} status="succeeded" />);
-    expect(second.container.innerHTML).toBe('');
-    expect(get).not.toHaveBeenCalled();
-    second.unmount();
-    capability = true;
     get.mockResolvedValue(preview({ mode: null }));
-    const third = wrap(<RunContinueBox run={run()} status="succeeded" />);
+    const second = wrap(<RunContinueBox run={run()} status="succeeded" />);
     await waitFor(() => expect(get).toHaveBeenCalled());
-    expect(third.container.querySelector('[data-testid="run-continue"]')).toBeNull();
+    expect(second.container.querySelector('[data-testid="run-continue"]')).toBeNull();
   });
 
   it('a same-session continuation whose device never came online: "Start fresh on another device" continues the source fresh (g1)', async () => {

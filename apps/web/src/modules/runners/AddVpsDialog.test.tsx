@@ -17,7 +17,6 @@ const vps = {
   onInstallEvent: vi.fn(),
 };
 const session = { org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: vi.fn(() => true) };
-const caps: Record<string, boolean | null> = { 'runner-install-command': true, tailscale: true };
 const modulesOff = new Set<string>();
 
 vi.mock('@/shell', async () => {
@@ -27,7 +26,6 @@ vi.mock('@/shell', async () => {
     commandErrorMessage: platform.commandErrorMessage,
     vpsErrorCode: platform.vpsErrorCode,
     vpsHostSchema: platform.vpsHostSchema,
-    useServerCapability: (c: string) => caps[c] ?? null,
     useSession: () => session,
     useModuleEnabled: (id: string) => !modulesOff.has(id),
     useWsEvent: vi.fn(),
@@ -87,7 +85,6 @@ beforeEach(() => {
   vps.tailscaleStatus.mockResolvedValue({ installed: true, running: true, loggedIn: true, backendState: 'Running', tailnet: 't', magicDnsSuffix: 't.ts.net', selfNode: null, peers: [], detail: null });
   vps.onInstallEvent.mockResolvedValue(() => {});
   session.hasRole.mockReturnValue(true);
-  caps['runner-install-command'] = true;
   modulesOff.clear();
 });
 
@@ -278,11 +275,5 @@ describe('AddVpsButton', () => {
     expect(screen.getByText('Ask an admin')).toBeTruthy();
     expect(await screen.findByText('Admins: Ala')).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
-  });
-
-  it('is hidden on a server without the install command', () => {
-    caps['runner-install-command'] = false;
-    wrap(<AddVpsButton />);
-    expect(screen.queryByRole('button', { name: 'Add server (VPS)' })).toBeNull();
   });
 });

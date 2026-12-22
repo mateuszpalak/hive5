@@ -95,7 +95,6 @@ vi.mock('@/shell', async () => ({
 
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, settings: { agentSetup: { old: { createdAt: 'x' } } }, updateSettings, hasRole: () => false }),
   api: { get: (url: string) => get(url), post: (url: string, body: Record<string, unknown>) => post(url, body) },
-  useServerCapability: () => true,
 }));
 
 const { NewAgentDialog } = await import('./NewAgentDialog');

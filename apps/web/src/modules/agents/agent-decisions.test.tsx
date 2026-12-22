@@ -11,7 +11,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ApiError: (await vi.importActual<{ ApiError: unknown }>('@/lib/api')).ApiError,
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
-  useServerCapability: () => true,
   useWsEvent: () => {},
 }));
 const toasts = { success: vi.fn(), error: vi.fn(), info: vi.fn() };

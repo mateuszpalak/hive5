@@ -23,7 +23,7 @@ applied at most every 80 ms (a timer, so hidden tabs keep up), consecutive `text
 one, and `status`, `approval_request` and `done` apply at once. Events received before a refetch
 starts are dropped when it lands, later ones stay; every run has its own buffer.
 
-"Add an instruction" (PLQ-613, D67, `continue-run.tsx`, gated on capability `run-continue`): after a
+"Add an instruction" (PLQ-613, D67, `continue-run.tsx`): after a
 run ends, the run page shows it where the correction field (`SteerBox`) was, with a neutral chip
 "Done, can continue", what the server says it will be (`GET /api/agents/runs/:id/continue`: same
 session / new session with context / "Revise"), "Start fresh" for the payer and "Runs outside the

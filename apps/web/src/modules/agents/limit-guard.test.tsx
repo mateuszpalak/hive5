@@ -13,7 +13,6 @@ vi.mock('@/shell', async () => ({
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
   useWsEvent: () => {},
-  useServerCapability: () => undefined,
   HandoffDialog: ({ onSent }: { onSent?: (h: { id: string }) => void }) => (
     <button type="button" onClick={() => onSent?.({ id: '33333333-3333-4333-8333-333333333333' })}>
       wyślij zlecenie

@@ -13,7 +13,7 @@ import {
   type AgentsRuntimeResponse,
   type EgressSettingsResponse,
 } from '@hive/contracts';
-import { api, useServerCapability } from '@/shell';
+import { api } from '@/shell';
 import { Badge, cn, Field, Select } from '@/ui';
 import { EntryAdder, EntryChips, useEgressSettings } from './egress';
 import { networkMessages } from './network.messages';
@@ -42,9 +42,7 @@ export function NetworkAccessField({
   compact?: boolean;
 }) {
   const { t } = networkMessages.useT();
-  const supported = useServerCapability('agent-network') !== false;
-  const { query } = useEgressSettings();
-  if (!supported) return <p className="text-xs text-muted">{t('unsupported')}</p>;
+  const query = useEgressSettings();
   const data = query.data;
   const allowed = (mode: AgentNetworkMode) => permitted(mode, data) || saved?.mode === mode;
   const kept = data && !permitted(value.mode, data) && saved?.mode === value.mode;
@@ -188,10 +186,9 @@ export function AgentNetworkSummary({
   project?: { id: string; name: string } | null;
 }) {
   const { t } = networkMessages.useT();
-  const supported = useServerCapability('agent-network') !== false;
-  const { query } = useEgressSettings();
-  const runtime = useServerRuntime(supported && target === 'server');
-  if (!supported || !query.data) return null;
+  const query = useEgressSettings();
+  const runtime = useServerRuntime(target === 'server');
+  if (!query.data) return null;
   const override = project ? (query.data.projects.find((p) => p.projectId === project.id) ?? null) : null;
   const eff = effectiveAgentEgress(query.data.org, override?.policy ?? null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
   const where = !eff.restricted ? '' : !project ? t('line.orgOnly') : override ? t('line.inProject', { name: project.name }) : t('line.inProjectOrg', { name: project.name });

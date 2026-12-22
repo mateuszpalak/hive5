@@ -6,16 +6,14 @@ import type { AutoDecisionsResponse, AutonomyView } from '@hive/contracts';
 
 const get = vi.fn();
 const put = vi.fn();
-let capability: boolean | null = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1', name: 'Acme' }, hasRole: () => false }),
-  useServerCapability: () => capability,
 }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: unknown }) => children }));
 
-import { AutoDecisionsPage, AutonomyButton, AutonomyChip, AutonomyPicker } from './autonomy';
+import { AutoDecisionsPage, AutonomyChip, AutonomyPicker } from './autonomy';
 
 const view = (over: Partial<AutonomyView> = {}): AutonomyView => ({
   effective: { level: 'auto', reason: 'set', source: { scope: 'project', scopeId: 'p1', forEveryone: true, settingId: 's1', scopeName: 'Hive5' } },
@@ -33,7 +31,6 @@ function wrap(ui: React.ReactNode) {
 }
 
 beforeEach(() => {
-  capability = true;
   current = view();
   get.mockImplementation(async (url: string) => {
     if (url === '/api/agents/autonomy') return current;
@@ -99,13 +96,6 @@ describe('autonomy levels UI (PLQ-430)', () => {
     expect(((await screen.findByRole('radio', { name: /Auto/ })) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Dziedzicz/ }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: null }, autonomyUpdateResponseSchema));
-  });
-
-  it('renders nothing on servers without autonomy levels', () => {
-    capability = false;
-    const { container } = wrap(<AutonomyButton place={{ channelId: 'c1' }} title="x" />);
-    expect(container.textContent).toBe('');
-    expect(get).not.toHaveBeenCalled();
   });
 
   it('„Co Hive5 zdecydował za Ciebie” lists today’s decisions with the counter', async () => {

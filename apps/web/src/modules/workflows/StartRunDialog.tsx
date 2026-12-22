@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
 import { jsonObjectSchema, jsonValueSchema, type Id, type Json, type JsonObject, type LongFlowSettingsInput, type WorkflowGraph, type WorkflowLongFlowDefault, errorMessage } from '@hive/contracts';
-import { checkDecideAndReport, DecideAndReportFields, decideAndReportMessages, useServerCapability, useSession, type DecideAndReportDraft } from '@/shell';
+import { checkDecideAndReport, DecideAndReportFields, decideAndReportMessages, useSession, type DecideAndReportDraft } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { useProjectTasks, useStartRun } from './api';
 import { longFlowDraft, longFlowSettingsOf } from './LongFlowSettings';
@@ -93,7 +93,6 @@ export function StartRunDialog({
   workflow: { id: Id; name: string; projectId: Id | null; graph?: WorkflowGraph; longFlow?: WorkflowLongFlowDefault | null };
   initialTaskId?: string | undefined;
 }) {
-  const longFlowSupported = useServerCapability('workflow-decide-and-report') === true;
   const [longFlow, setLongFlow] = useState<DecideAndReportDraft>(() => longFlowDraft(workflow.longFlow?.settings));
   const longFlowCheck = checkDecideAndReport(longFlow);
   const inputs = startInputs(workflow.graph);
@@ -134,11 +133,11 @@ export function StartRunDialog({
       toast.error(tr('fillInTheRequiredData'), { description: missing.map((i) => i.label).join(', ') });
       return;
     }
-    if (longFlowSupported && longFlow.on && !longFlowCheck.settings) {
+    if (longFlow.on && !longFlowCheck.settings) {
       toast.error(decideAndReportMessages.t('invalid'));
       return;
     }
-    const chosenLongFlow = longFlowSupported ? startLongFlow(longFlow, workflow.longFlow) : undefined;
+    const chosenLongFlow = startLongFlow(longFlow, workflow.longFlow);
     try {
       const run = await start.mutateAsync({
         workflowId: workflow.id,
@@ -212,12 +211,10 @@ export function StartRunDialog({
               </Field>
             ) : null,
           )}
-        {longFlowSupported && (
-          <div className="space-y-2">
-            <DecideAndReportFields draft={longFlow} onChange={setLongFlow} errors={longFlowCheck.errors} />
-            {workflow.longFlow && !longFlow.on && <p className="text-xs text-muted">{tr('longFlow.offForThisRun')}</p>}
-          </div>
-        )}
+        <div className="space-y-2">
+          <DecideAndReportFields draft={longFlow} onChange={setLongFlow} errors={longFlowCheck.errors} />
+          {workflow.longFlow && !longFlow.on && <p className="text-xs text-muted">{tr('longFlow.offForThisRun')}</p>}
+        </div>
         <details className="group rounded-xl bg-fill" open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="flex min-h-control-lg cursor-pointer list-none items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />

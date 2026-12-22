@@ -14,7 +14,7 @@ import {
   type Id,
   errorMessage,
 } from '@hive/contracts';
-import { api, lazyRecord, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
+import { api, lazyRecord, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
@@ -40,16 +40,11 @@ export const autonomyKeys = {
   decisions: (orgId: Id, today: boolean) => ['agents', 'autonomy', orgId, 'decisions', today] as const,
 };
 
-export function useAutonomySupported(): boolean {
-  return useServerCapability('autonomy-levels') !== false;
-}
-
 export function useAutonomy(place: AutonomyPlaceQuery, enabled = true) {
   const { org } = useSession();
-  const supported = useAutonomySupported();
   return useQuery({
     queryKey: autonomyKeys.place(org.id, place),
-    enabled: enabled && supported,
+    enabled,
     staleTime: 15_000,
     queryFn: () => api.get('/api/agents/autonomy', autonomyViewSchema, { query: { ...place } }),
   });
@@ -235,7 +230,6 @@ function CompactLevels({ levels, value, disabled, onChange }: { levels: readonly
 }
 
 export function AutonomyCard({ place, title = t('autonomy.title'), description, compact = false }: { place: AutonomyPlaceQuery; title?: string; description?: string; compact?: boolean }) {
-  if (!useAutonomySupported()) return null;
   return (
     <ListSection title={title} description={description ?? t('autonomy.cardHelp')}>
       <AutonomyPicker place={place} compact={compact} />
@@ -246,7 +240,7 @@ export function AutonomyCard({ place, title = t('autonomy.title'), description, 
 export function AutonomyButton({ place, title, fact, chip = false, className }: { place: AutonomyPlaceQuery; title: string; fact?: string; chip?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const query = useAutonomy(place);
-  if (!useAutonomySupported() || !query.data) return null;
+  if (!query.data) return null;
   const view = query.data;
   return (
     <>
@@ -292,7 +286,6 @@ export function AutonomyButton({ place, title, fact, chip = false, className }: 
 
 export function OrgAutonomyCard() {
   const { org } = useSession();
-  if (!useAutonomySupported()) return null;
   return (
     <ListSection title={t('autonomy.orgTitle')} description={t('autonomy.orgHelp', { org: org.name })}>
       <AutonomyPicker place={{}} key={org.id} />
@@ -304,7 +297,6 @@ export type RunAutonomyChoice = AutonomyLevel | '';
 
 export function RunAutonomyChip({ value, onChange, place }: { value: RunAutonomyChoice; onChange: (v: RunAutonomyChoice) => void; place: AutonomyPlaceQuery }) {
   const query = useAutonomy(place);
-  if (!useAutonomySupported()) return null;
   const inherited = query.data ? query.data.label : t('autonomy.asUsual');
   const items: MenuItem[] = [
     { label: t('autonomy.runDefault', { label: inherited }), onSelect: () => onChange('') },
@@ -339,10 +331,8 @@ const PAGE = 50;
 
 export function useAutoDecisions(today: boolean) {
   const { org } = useSession();
-  const supported = useAutonomySupported();
   return useInfiniteQuery({
     queryKey: autonomyKeys.decisions(org.id, today),
-    enabled: supported,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {
       const tz = browserTimeZone();
@@ -384,7 +374,6 @@ function DecisionRow({ entry }: { entry: AutoDecisionEntry }) {
 
 export function AutoDecisionsPage() {
   const [tab, setTab] = useState<'today' | 'all'>('today');
-  const supported = useAutonomySupported();
   const query = useAutoDecisions(tab === 'today');
   const pages = query.data?.pages ?? [];
   const entries = pages.flatMap((p) => p.entries);
@@ -393,34 +382,30 @@ export function AutoDecisionsPage() {
     <div className="flex h-full flex-col">
       <PageHeader title={t('decided.title')} description={t('decided.description')} />
       <AgentsTabs value="decided" />
-      {supported && (
-        <SectionToolbar
-          filters={
-            <>
-              <Tabs
-                variant="segmented"
-                value={tab}
-                onChange={setTab}
-                items={[
-                  { id: 'today', label: t('decided.today') },
-                  { id: 'all', label: t('decided.all') },
-                ]}
-              />
-              {today && (
-                <p className="ml-1 text-sm whitespace-nowrap text-muted tabular-nums" aria-live="polite">
-                  {t('decided.todayCount')} <span className="font-semibold text-ink">{today.count}</span> {timesLabel(today.count)}
-                </p>
-              )}
-            </>
-          }
-        />
-      )}
+      <SectionToolbar
+        filters={
+          <>
+            <Tabs
+              variant="segmented"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: 'today', label: t('decided.today') },
+                { id: 'all', label: t('decided.all') },
+              ]}
+            />
+            {today && (
+              <p className="ml-1 text-sm whitespace-nowrap text-muted tabular-nums" aria-live="polite">
+                {t('decided.todayCount')} <span className="font-semibold text-ink">{today.count}</span> {timesLabel(today.count)}
+              </p>
+            )}
+          </>
+        }
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
           <div className="max-w-3xl space-y-3">
-            {!supported ? (
-              <ListEmpty>{t('decided.unsupported')}</ListEmpty>
-            ) : query.isLoading ? (
+            {query.isLoading ? (
               <div className="grid place-items-center py-10">
                 <Spinner />
               </div>
@@ -435,7 +420,7 @@ export function AutoDecisionsPage() {
                 ))}
               </ul>
             )}
-            {supported && query.hasNextPage && (
+            {query.hasNextPage && (
               <Button variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
                 {t('decided.older')}
               </Button>
@@ -449,7 +434,6 @@ export function AutoDecisionsPage() {
 }
 
 export function ProjectAutonomySlot({ projectId, projectName }: ProjectSlotProps) {
-  if (!useAutonomySupported()) return null;
   return (
     <section aria-label={t('autonomy.project')} className="space-y-2 border-t border-border pt-4">
       <h3 className="text-sm font-semibold">{t('autonomy.title')}</h3>

@@ -5,7 +5,6 @@ import { EXTERNAL_WORKSPACE_SOURCES, type DeviceLocalSessions, type ExternalWork
 
 const h = vi.hoisted(() => ({
   features: new Set<string>(),
-  capabilities: new Set<string>(),
   handlers: new Map<string, (e: { source?: string }) => void>(),
   get: vi.fn(async (_url: string) => ({ devices: [] })),
 }));
@@ -14,7 +13,6 @@ vi.mock('@/shell', async () => ({
   api: { get: h.get },
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'me' } }),
   useFeature: (id: string) => h.features.has(id),
-  useServerCapability: (id: string) => (h.capabilities.has(id) ? true : null),
   useWsEvent: (type: string, handler: (e: { source?: string }) => void) => void h.handlers.set(type, handler),
 }));
 
@@ -23,7 +21,6 @@ import { blockedNotices, toolSessionLink, toolSessionsKey, useToolSessions } fro
 const ALL_TOOLS_KEY = ['runners', 'local-sessions', 'o1'];
 
 interface Expected {
-  capability: string | null;
   url: string;
   key: string[];
   refreshedBy: (ExternalWorkspaceSource | undefined)[];
@@ -33,7 +30,6 @@ interface Expected {
 
 const EXPECTED: Record<ExternalWorkspaceSource, Expected> = {
   herdr: {
-    capability: null,
     url: '/api/runners/local-sessions',
     key: ALL_TOOLS_KEY,
     refreshedBy: [undefined, 'herdr', 'orca', 'rex'],
@@ -41,14 +37,13 @@ const EXPECTED: Record<ExternalWorkspaceSource, Expected> = {
     waiting: 'herdr: claude czeka',
   },
   orca: {
-    capability: 'orca-import',
     url: '/api/runners/local-sessions?source=orca',
     key: [...ALL_TOOLS_KEY, 'orca'],
     refreshedBy: [undefined, 'orca'],
     refreshedByDevice: false,
     waiting: 'Orca: claude czeka',
   },
-  rex: { capability: 'rex', url: '/api/runners/local-sessions?source=rex', key: [...ALL_TOOLS_KEY, 'rex'], refreshedBy: ['rex'], refreshedByDevice: false, waiting: 'Rex: claude czeka' },
+  rex: { url: '/api/runners/local-sessions?source=rex', key: [...ALL_TOOLS_KEY, 'rex'], refreshedBy: ['rex'], refreshedByDevice: false, waiting: 'Rex: claude czeka' },
 };
 
 function mountHook(source: ExternalWorkspaceSource) {
@@ -61,7 +56,6 @@ function mountHook(source: ExternalWorkspaceSource) {
 afterEach(() => {
   cleanup();
   h.features.clear();
-  h.capabilities.clear();
   h.handlers.clear();
   h.get.mockClear();
 });
@@ -71,20 +65,12 @@ describe.each(EXTERNAL_WORKSPACE_SOURCES)('workspace tool %s (D54)', (source) =>
 
   it('asks for nothing while its own experimental feature is off', () => {
     for (const other of EXTERNAL_WORKSPACE_SOURCES) if (other !== source) h.features.add(other);
-    if (expected.capability) h.capabilities.add(expected.capability);
     mountHook(source);
     expect(h.get).not.toHaveBeenCalled();
   });
 
-  it('asks an older server only when the tool needs no capability', () => {
-    h.features.add(source);
-    mountHook(source);
-    expect(h.get).toHaveBeenCalledTimes(expected.capability === null ? 1 : 0);
-  });
-
   it('reads its own list', () => {
     h.features.add(source);
-    if (expected.capability) h.capabilities.add(expected.capability);
     mountHook(source);
     expect(h.get.mock.calls.map(([url]) => url)).toEqual([expected.url]);
     expect(toolSessionsKey('o1', source)).toEqual(expected.key);

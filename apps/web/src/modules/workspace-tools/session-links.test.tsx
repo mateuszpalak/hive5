@@ -34,7 +34,6 @@ vi.mock('@/shell', async () => {
     SidebarDetailLink: parts.SidebarDetailLink,
     api: { get: vi.fn() },
     useFeature: () => true,
-    useServerCapability: () => true,
     useSession: () => ({ org: { id: 'o1' }, user: { id: 'me' } }),
     useWsEvent: () => undefined,
   };
