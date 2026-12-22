@@ -245,9 +245,9 @@ export class ChatDecisions implements ChatDecisionsService {
   async #emitChanged(row: DecisionRow): Promise<void> {
     const channel = await this.#chat.getChannelRow(row.channelId);
     const decision = await this.#toDecision(row);
-    const audience = [...(channel ? [this.#chat.audience(channel)].flat() : []), ...(row.onBehalfOf ? [{ users: [row.onBehalfOf] }] : [])];
+    const audience = [...(channel ? [this.#chat.audience(channel)].flat() : []), ...(row.onBehalfOf ? [{ users: [row.onBehalfOf], org: row.orgId }] : [])];
     await this.#ctx.bus.emit('chat.decision.changed', { decision }, { audience });
-    if (row.addressedTo) await this.#ctx.bus.emit('inbox.changed', { userId: row.addressedTo }, { audience: { users: [row.addressedTo] } });
+    if (row.addressedTo) await this.#ctx.bus.emit('inbox.changed', { userId: row.addressedTo }, { audience: { users: [row.addressedTo], org: row.orgId } });
   }
 
   #wake(decisionId: Id): void {

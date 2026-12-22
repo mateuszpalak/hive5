@@ -22,7 +22,7 @@ export function createChat(ctx: ModuleContext): Chat {
   const chat: Chat = {
     now: () => new Date(),
     activity: new ActivityTracker(),
-    audienceCache: new ChannelAudienceCache((channelId) => chat.getChannelUserIds(channelId)),
+    audienceCache: new ChannelAudienceCache((channelId) => chat.getCurrentChannelUserIds(channelId)),
     get db() {
       return ctx.db;
     },

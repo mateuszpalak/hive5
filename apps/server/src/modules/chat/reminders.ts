@@ -53,7 +53,7 @@ const REMINDER_SELECT = `
          c.name AS p_channel_name, c.kind AS p_channel_kind, c.project_id AS p_project_id,
          coalesce(u.name, CASE m.author_kind WHEN 'system' THEN 'Hive5' WHEN 'agent' THEN 'Agent' END) AS p_author_name, m.author_kind AS p_author_kind,
          CASE WHEN m.deleted_at IS NULL THEN m.body END AS p_body,
-         (c.id IS NOT NULL AND c.org_id = r.org_id AND (c.kind = 'public' OR EXISTS (
+         (c.id IS NOT NULL AND c.org_id = r.org_id AND EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = r.org_id AND om.user_id = r.user_id) AND (c.kind = 'public' OR EXISTS (
            SELECT 1 FROM chat_channel_members cm WHERE cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = r.user_id
          ))) AS p_readable
   FROM chat_reminders r
@@ -122,7 +122,7 @@ export class ChatReminders implements ChatRemindersService {
   }
 
   async #emit(reminder: Reminder, change: 'created' | 'updated' | 'deleted'): Promise<void> {
-    const audience = { users: [reminder.userId] };
+    const audience = { users: [reminder.userId], org: reminder.orgId };
     await this.#ctx.bus.emit('reminder.changed', { reminder, change }, { audience });
     await this.#ctx.bus.emit('inbox.changed', { userId: reminder.userId, conversationId: inboxConversationId.reminder(reminder.id) }, { audience });
   }
@@ -279,7 +279,8 @@ export class ChatReminders implements ChatRemindersService {
     const claimed = await this.#db<{ id: Id }[]>`
       UPDATE chat_reminders SET status = 'fired', fired_at = ${now}
       WHERE id IN (
-        SELECT id FROM chat_reminders WHERE status = 'pending' AND remind_at <= ${now}
+        SELECT id FROM chat_reminders r WHERE status = 'pending' AND remind_at <= ${now}
+          AND EXISTS (SELECT 1 FROM org_members om WHERE om.org_id = r.org_id AND om.user_id = r.user_id)
         ORDER BY remind_at LIMIT ${limit} FOR UPDATE SKIP LOCKED
       )
       RETURNING id`;
@@ -298,7 +299,7 @@ export class ChatReminders implements ChatRemindersService {
   }
 
   async #notifyFired(reminder: ChatReminder): Promise<void> {
-    const audience = { users: [reminder.userId] };
+    const audience = { users: [reminder.userId], org: reminder.orgId };
     await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;

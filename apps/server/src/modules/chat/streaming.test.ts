@@ -109,7 +109,7 @@ describe('streaming against Postgres', () => {
   it('looks the audience up once for many frames and follows additions and removals', async () => {
     const channelId = await createChannel('cached-audience');
     chat.audienceCache.invalidate();
-    const lookups = vi.spyOn(chat, 'getChannelUserIds');
+    const lookups = vi.spyOn(chat, 'getCurrentChannelUserIds');
     for (let i = 0; i < 20; i++) expect(await streamFrame(channelId)).toEqual(both());
     expect(lookups).toHaveBeenCalledTimes(1);
     lookups.mockRestore();
@@ -122,10 +122,10 @@ describe('streaming against Postgres', () => {
 
   it('sends a removed member nothing when the lookup started before the removal', async () => {
     const channelId = await createChannel('removal-race');
-    const read = chat.getChannelUserIds;
+    const read = chat.getCurrentChannelUserIds;
     chat.audienceCache.invalidate();
     const [snapshotTaken, release] = [gate(), gate()];
-    const lookups = vi.spyOn(chat, 'getChannelUserIds').mockImplementationOnce(async (id) => {
+    const lookups = vi.spyOn(chat, 'getCurrentChannelUserIds').mockImplementationOnce(async (id) => {
       const beforeRemoval = await read(id);
       snapshotTaken.open();
       await release.opened;

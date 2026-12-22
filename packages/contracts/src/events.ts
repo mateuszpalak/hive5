@@ -164,7 +164,7 @@ export interface HiveEventMap {
 export type HiveEventType = keyof HiveEventMap & string;
 export type HiveEventPayload<K extends HiveEventType> = HiveEventMap[K];
 
-export type AudienceSpec = { users: Id[] } | { org: Id } | { channel: Id } | { project: Id } | { topic: string };
+export type AudienceSpec = { users: Id[]; org?: Id } | { org: Id } | { channel: Id } | { project: Id } | { topic: string };
 
 export type Audience = AudienceSpec | AudienceSpec[];
 

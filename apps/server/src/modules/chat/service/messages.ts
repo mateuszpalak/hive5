@@ -206,9 +206,9 @@ async function createMessage(d: MessageDeps, input: PostMessageInput & { alsoSen
   if (tab?.changed) await d.ctx.bus.emit('chat.conversation.updated', { conversation: tab.changed }, { audience: d.self.audience(channel) });
   else if (tab?.reopenedFor.length && conversationId) {
     const conversation = await d.self.conversations.get(conversationId);
-    if (conversation) await d.ctx.bus.emit('chat.conversation.updated', { conversation }, { audience: { users: tab.reopenedFor } });
+    if (conversation) await d.ctx.bus.emit('chat.conversation.updated', { conversation }, { audience: { users: tab.reopenedFor, org: channel.orgId } });
   }
-  if (follows.length) await d.self.prefs.emitSubscriptions(follows);
+  if (follows.length) await d.self.prefs.emitSubscriptions(channel.orgId, follows);
   if (!isPlaceholder) await d.self.notify(channel, message, mentions);
   return message;
 }

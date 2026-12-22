@@ -70,7 +70,9 @@ export function registerOrgRoutes(app: FastifyInstance, deps: CoreRoutesDeps): v
     }
     const removed = await identity.removeMember(org.id, userId, actor.id);
     if (!removed) throw notFound(sm('userNotMemberOrganization'));
+    await hub.revalidateTopics(userId);
     await hub.refreshUser(userId);
+    await bus.lookupsInFlightSettled();
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.removed', target: userId, data: { role: current }, ip: req.ip });
     await bus.emit('org.member.removed', { orgId: org.id, userId }, { audience: [{ org: org.id }, { users: [userId] }] });
     if (removed.remainingOrgs === 0) await sessions.revokeAllForUser(userId);

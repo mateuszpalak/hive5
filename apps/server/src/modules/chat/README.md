@@ -149,6 +149,14 @@ removal runs inside `whileRemoving` (lookups wait until it ends, a lookup alread
 `invalidate` after it commits, a new channel needs nothing because an empty list is never kept. Entries live at most 5 s, which bounds a
 write made outside this process. Access checks (`getChannelUserIds`, `canRead`) always read the database.
 
+**Current organization members only** (D11, D14). Rows in `chat_channel_members` stay when a person leaves the organization,
+so a person who is added again is back in their channels and DMs. `getChannelUserIds` returns those rows as they are;
+everything that delivers uses `getCurrentChannelUserIds` (channel member and organization member now): the audience
+resolver and `notify`. Frames for named people use the audience `{ users, org }`, which the bus narrows to current
+organization members. The cache is cleared by `ctx.identity.onMembershipChange`, which runs synchronously when a person is
+added or removed. The removal request then rechecks the person's WebSocket topics and waits for audience lookups in flight before
+it answers. A due reminder of a person outside the organization stays pending until they return, and its message preview is empty.
+
 ## HTTP (`/api/chat`, all require the `member` role in the org)
 | method | path | description |
 |---|---|---|

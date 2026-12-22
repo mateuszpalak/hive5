@@ -58,6 +58,16 @@ async function getChannelUserIds(d: AccessDeps, channelId: Id): Promise<Id[]> {
   return rows.map((r) => r.memberId);
 }
 
+async function getCurrentChannelUserIds(d: AccessDeps, channelId: Id): Promise<Id[]> {
+  if (!isUuid(channelId)) return [];
+  const rows = await d.ctx.db<{ memberId: Id }[]>`
+      SELECT cm.member_id FROM chat_channel_members cm
+      JOIN chat_channels c ON c.id = cm.channel_id
+      JOIN org_members om ON om.org_id = c.org_id AND om.user_id = cm.member_id
+      WHERE cm.channel_id = ${channelId} AND cm.member_kind = 'user'`;
+  return rows.map((r) => r.memberId);
+}
+
 async function access(d: AccessDeps, userId: Id, channelId: Id): Promise<Access> {
   const channel = await getChannelRow(d, channelId);
   if (!channel) throw notFound(sm('channelNotFound'));
@@ -172,6 +182,7 @@ export function createAccess(ctx: ModuleContext, self: ChatCore) {
     getMessage,
     getMember,
     getChannelUserIds,
+    getCurrentChannelUserIds,
     access,
     requireRead,
     canRead,

@@ -787,7 +787,9 @@ ctx.bus.onAny((type, payload) => …);                                 // automa
 
 - `emit` without `audience` = internal only. With an audience the event is also sent over WS:
   `{ users: [ids] }`, `{ org: id }`, `{ project: id }` (org members), `{ channel: id }`
-  (resolved by the chat module), `{ topic: 'workflow.run:<id>' }` (subscribers), or an array.
+  (channel members who are in the organization now, resolved by the chat module),
+  `{ topic: 'workflow.run:<id>' }` (subscribers), or an array. `{ users: [ids], org: id }` keeps only
+  the listed people who are organization members now: use it when the frame carries organization data.
 - Listeners run asynchronously and never block the emitter; failures are logged. In tests use
   `await t.bus.idle()` or `await t.bus.waitFor('task.created', pred)`.
 - Owners register resolvers/authorizers in `register()`:
