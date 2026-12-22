@@ -3,7 +3,7 @@ import { agentManifestSchema } from '@hive/plugin-sdk';
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, HttpError, notFound, resolveItemFile, sm, parseRequest } from '../../sdk.ts';
-import { getRunLongFlow, listDecisions, recordDecision } from './decide-and-report.ts';
+import { recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
 import type { ChainBrakes } from './chain-brake.ts';
@@ -29,7 +29,7 @@ interface AgentsServiceDeps {
   proposeInstructionsChange: AgentsService['proposeInstructionsChange'];
 }
 
-type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'getRunLongFlow' | 'recordDecision' | 'listDecisions';
+type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'recordDecision';
 
 function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
   return {
@@ -38,9 +38,7 @@ function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsSe
     checkChain: (input) => deps.chains.check(input).then((r) => ({ allowed: r.allowed })),
     checkFlowBudget: (input) => deps.flowBudgets.checkStart(input),
     getFlowBudget: (flowId) => deps.flowBudgets.get(flowId),
-    getRunLongFlow: (runId) => getRunLongFlow(ctx.db, runId),
     recordDecision: (input) => recordDecision(ctx, input),
-    listDecisions: (query) => listDecisions(ctx.db, query),
   };
 }
 

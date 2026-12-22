@@ -35,10 +35,8 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const TOKEN_EXPIRY_SKEW_MS = 60_000;
 const SCOPE_RE = /^[a-z_]+(?::[a-z_]+){0,3}$/;
 
-const DEVICE_READ_SCOPES = new Set(['devices:core:read', 'devices:core', 'devices:read', 'devices', 'all:read', 'all']);
 const AUTH_KEY_SCOPES = new Set(['auth_keys', 'all']);
 
-export const scopesAllowDevices = (scopes: readonly string[]) => scopes.some((s) => DEVICE_READ_SCOPES.has(s));
 export const scopesAllowAuthKeys = (scopes: readonly string[]) => scopes.some((s) => AUTH_KEY_SCOPES.has(s));
 
 const tokenResponseSchema = z.object({

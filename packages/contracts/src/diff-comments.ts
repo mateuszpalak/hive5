@@ -9,12 +9,6 @@ export type DiffCommentState = (typeof DIFF_COMMENT_STATES)[number];
 export const DIFF_COMMENT_SENT_VIA = ['turn', 'steer', 'chat'] as const;
 export type DiffCommentSentVia = (typeof DIFF_COMMENT_SENT_VIA)[number];
 
-export const DIFF_COMMENT_SENT_LABELS = {
-  turn: 'sent as the next turn',
-  steer: 'sent while working',
-  chat: 'sent in the chat',
-} as const satisfies Record<DiffCommentSentVia, string>;
-
 export interface DiffComment extends DiffLineRange {
   id: Id;
   runId: Id;

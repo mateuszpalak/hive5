@@ -18,14 +18,6 @@ export const KIND_DIRS: Record<CatalogKind, string> = {
   'channel-template': 'channel-templates',
 };
 
-export function isOrgItemKind(kind: string): kind is OrgItemKind {
-  return (ORG_ITEM_KINDS as readonly string[]).includes(kind);
-}
-
-export function isMarketplaceKind(kind: string): kind is CatalogKind {
-  return (CATALOG_KINDS as readonly string[]).includes(kind);
-}
-
 export function isCodeKind(kind: CatalogKind): kind is 'app' | 'provider' {
   return kind === 'app' || kind === 'provider';
 }

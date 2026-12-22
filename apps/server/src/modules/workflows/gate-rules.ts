@@ -365,7 +365,3 @@ export function waitingFor(card: GateCard): string[] {
 export function cardSummary(card: Pick<GateCard, 'requirements'>): { met: number; total: number } {
   return { met: card.requirements.filter((r) => r.state === 'met').length, total: card.requirements.length };
 }
-
-export function hasCiRequirements(card: Pick<GateCard, 'requirements'> | null | undefined): boolean {
-  return !!card?.requirements.some((r) => r.kind === 'ci_check');
-}

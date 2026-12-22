@@ -195,11 +195,6 @@ export function useRegisterDevice() {
   return useMutation({ mutationFn: (input: { name: string; os: string }) => api.post('/api/runners/devices', input, registerDeviceResponseSchema), onSuccess: invalidate });
 }
 
-export function useRenameDevice() {
-  const invalidate = useInvalidate();
-  return useMutation({ mutationFn: (input: { id: string; name: string }) => api.patch(`/api/runners/devices/${input.id}`, { name: input.name }, deviceResponseSchema), onSuccess: invalidate });
-}
-
 export function useSetMyDevice() {
   const invalidate = useInvalidate();
   return useMutation({

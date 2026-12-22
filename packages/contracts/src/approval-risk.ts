@@ -6,22 +6,6 @@ export interface ApprovalRisk {
   traits: ApprovalRiskTrait[];
 }
 
-export const APPROVAL_RISK_LABEL: Record<ApprovalRiskTrait, string> = {
-  production: 'production',
-  irreversible: 'irreversible',
-  external: 'leaves the company',
-  cost: 'cost',
-  personal_data: 'personal data',
-};
-
-export const APPROVAL_RISK_HINT: Record<ApprovalRiskTrait, string> = {
-  production: 'Touches the production environment or a deployment.',
-  irreversible: 'This operation cannot easily be undone (deletion, history rewrite).',
-  external: 'Data or a message leaves Hive5 (network, external service, e-mail).',
-  cost: 'May incur a cost (payments, cloud resources, publishing).',
-  personal_data: 'The arguments contain personal data (e-mail, phone, PESEL, IBAN).',
-};
-
 const ORDER: ApprovalRiskTrait[] = ['production', 'irreversible', 'external', 'cost', 'personal_data'];
 
 export interface ApprovalRiskInput {

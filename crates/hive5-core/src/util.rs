@@ -64,10 +64,6 @@ pub fn parse_iso(s: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
 }
 
-pub fn now_unix_ms() -> i64 {
-    i64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
-}
-
 #[expect(clippy::cast_possible_truncation, reason = "a float to integer `as` cast saturates at the bounds and maps NaN to 0, which is the wanted conversion")]
 pub const fn saturating_f64_to_i128(x: f64) -> i128 {
     x as i128
@@ -96,10 +92,6 @@ pub fn uuid() -> String {
 
 pub fn obj(v: &Value) -> Option<&Map<String, Value>> {
     v.as_object()
-}
-
-pub fn str_field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
 }
 
 pub fn truncate_chars(s: &str, max: usize) -> String {

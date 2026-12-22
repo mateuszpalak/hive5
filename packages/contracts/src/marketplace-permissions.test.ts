@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canConfigureInstallation, canInstallMarketplaceItem, canInstallMarketplaceKind, canManageInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
+import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
 
 const member = { id: 'u-member', role: 'member' as const };
 const admin = { id: 'u-admin', role: 'admin' as const };
@@ -8,11 +8,11 @@ const owner = { id: 'u-owner', role: 'owner' as const };
 describe('Marketplace permissions (D74)', () => {
   it('members install every kind but providers; admins and owners install everything', () => {
     for (const kind of ['agent', 'skill', 'guideline', 'workflow', 'automation', 'channel-template', 'app'] as const) {
-      expect(canInstallMarketplaceKind('member', kind), kind).toBe(true);
+      expect(canInstallMarketplaceItem('member', { kind, slug: 'example' }), kind).toBe(true);
     }
-    expect(canInstallMarketplaceKind('member', 'provider')).toBe(false);
-    expect(canInstallMarketplaceKind('admin', 'provider')).toBe(true);
-    expect(canInstallMarketplaceKind('owner', 'provider')).toBe(true);
+    expect(canInstallMarketplaceItem('member', { kind: 'provider', slug: 'example' })).toBe(false);
+    expect(canInstallMarketplaceItem('admin', { kind: 'provider', slug: 'example' })).toBe(true);
+    expect(canInstallMarketplaceItem('owner', { kind: 'provider', slug: 'example' })).toBe(true);
   });
 
   it('the installer or an admin manages an installation', () => {

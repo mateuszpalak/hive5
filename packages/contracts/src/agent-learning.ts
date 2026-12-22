@@ -5,16 +5,6 @@ import type { UserSettings } from './user-settings.ts';
 export type AgentReplyStyle = (typeof AGENT_REPLY_STYLES)[number];
 export const AGENT_REPLY_STYLES = ['simple', 'technical'] as const;
 
-export const AGENT_REPLY_STYLE_LABELS: Record<AgentReplyStyle, string> = {
-  simple: 'Prosto',
-  technical: 'Technicznie',
-};
-
-export const AGENT_REPLY_STYLE_HINTS: Record<AgentReplyStyle, string> = {
-  simple: 'Short and in plain language, without jargon, file paths or tool names.',
-  technical: 'With details: file names, commands, code and the reasons for decisions.',
-};
-
 export const AGENT_REPLY_STYLE_PROMPT: Record<AgentReplyStyle, string> = {
   simple: 'Reply simply, without jargon: in plain language, briefly, with the conclusion first. Do not mention tool names, file paths or commands unless this person asks for them.',
   technical: 'Reply technically, with details: give file names, commands, code snippets, the tools used and the reasons for decisions.',
@@ -29,14 +19,6 @@ export type AgentFeedbackRating = 'up' | 'down';
 
 export type AgentFeedbackReason = (typeof AGENT_FEEDBACK_REASONS)[number];
 export const AGENT_FEEDBACK_REASONS = ['too_long', 'wrong', 'off_topic', 'tone', 'too_shallow'] as const;
-
-export const AGENT_FEEDBACK_REASON_LABELS: Record<AgentFeedbackReason, string> = {
-  too_long: 'Too long',
-  wrong: 'Not true',
-  off_topic: 'Off topic',
-  tone: 'Wrong tone',
-  too_shallow: 'Not specific enough',
-};
 
 export const AGENT_FEEDBACK_REASON_LESSONS: Record<AgentFeedbackReason, string> = {
   too_long: 'the reply was too long: write shorter',

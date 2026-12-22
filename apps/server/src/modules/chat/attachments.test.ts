@@ -262,12 +262,12 @@ describe('deleting', () => {
     await utimes(blobPath(f.sha256!), old, old);
     await utimes(blobPath(stray.sha256), old, old);
     const { chat } = t.services;
-    expect(await chat.getAttachment!(f.id)).not.toBeNull();
+    expect(await chat.readAttachment(f.id)).not.toBeNull();
     const svc = chat as unknown as { attachments: { gc(): Promise<{ orphans: number; blobs: number }> } };
     const r = await svc.attachments.gc();
     expect(r.orphans).toBeGreaterThanOrEqual(1);
     expect(r.blobs).toBeGreaterThanOrEqual(1);
-    expect(await chat.getAttachment!(f.id)).toBeNull();
+    expect(await chat.readAttachment(f.id)).toBeNull();
     expect(await t.services.files.has('chat', stray.sha256)).toBe(false);
   });
 });

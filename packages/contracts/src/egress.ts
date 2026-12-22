@@ -36,7 +36,6 @@ export type EgressDefaultGroup = (typeof EGRESS_DEFAULT_GROUPS)[number]['id'];
 
 export const EGRESS_DEFAULT_ALLOWLIST: readonly string[] = EGRESS_DEFAULT_GROUPS.flatMap((g) => g.domains);
 
-export const EGRESS_MAX_ENTRIES = 512;
 export const EGRESS_MAX_LIST = 200;
 
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

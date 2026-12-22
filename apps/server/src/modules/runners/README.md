@@ -19,7 +19,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   in memory), `maxRunsSettable` whether the online runner has the feature. Audited
   `runner.device.max_runs`.
 - **D60 (PLQ-568, PLQ-573): a device runs only its owner's runs (c1).** `resolveDevice`,
-  `onlineDeviceOf`, `devicesOf` and `runCandidates` (the inputs of `resolveRunRunner`: online
+  `devicesOf` and `runCandidates` (the inputs of `resolveRunRunner`: online
   state, sandbox switch and reported sandbox, `egress_proxy`, preferred device) see only the
   person's own devices (`repo.ownIn`). `POST /devices/:id/shares` is refused (`deviceSharingEnded`);
   old `runner_device_shares` rows grant nothing and can still be removed (`DELETE …/shares/:userId`).
@@ -77,7 +77,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   back. Disconnects keep v2 runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
   fail. After a server restart unknown runs are offered to the agents module (the `runOrphans` port, D95).
-- Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner`, `onlineDeviceOf` + v2
+- Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner` + v2
   extras `protocolOf`, `supportsFeature` (PLQ-455).
 - **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces
   feature `repo_paths`; jobs carry the routed repository (`RunnerJob.repo`) and the device maps it

@@ -47,8 +47,8 @@ knowledge"), `routes/` (HTTP, one file per resource), `attachments.ts` + `attach
   in total); the rest go to `agents.runAgent({ attachments })` with
   `context.inlinedAttachmentIds`: the agents module materializes them through
   `files.prepareRunInput` (images as image input, other files in
-  `<workspace>/.hive/attachments/<runId>/`). `ChatService.getAttachment/readAttachment` read
-  records/bytes for other modules. Transcripts show `📎 file names`.
+  `<workspace>/.hive/attachments/<runId>/`). `ChatService.readAttachment` reads
+  the record and bytes for other modules. Transcripts show `📎 file names`.
 
 ## Mentions
 Markup in the body: `@[Ala Kowalska](user:<uuid>)`, `@[Code Reviewer](agent:<uuid>)`. A plain `@slug`

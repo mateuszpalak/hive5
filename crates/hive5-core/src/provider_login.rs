@@ -252,10 +252,6 @@ impl Logins {
         }
     }
 
-    pub fn is_waiting(&self, id: &str) -> bool {
-        self.current().is_some_and(|p| p.id == id && !p.exited() && !p.submitted.load(Ordering::SeqCst))
-    }
-
     pub async fn start<F>(self: &Arc<Self>, d: &Arc<Daemon>, login_id: &str, provider: &str, on_done: F) -> Result<Started, LoginError>
     where
         F: FnOnce(Outcome) + Send + 'static,

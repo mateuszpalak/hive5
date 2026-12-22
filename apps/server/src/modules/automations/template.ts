@@ -35,13 +35,6 @@ export function renderTemplate(template: string, vars: unknown): string {
   });
 }
 
-export function hasTemplate(value: string): boolean {
-  TOKEN_RE.lastIndex = 0;
-  const found = TOKEN_RE.test(value);
-  TOKEN_RE.lastIndex = 0;
-  return found;
-}
-
 export function renderDeep<T>(value: T, vars: unknown): T {
   if (typeof value === 'string') return renderTemplate(value, vars) as T;
   if (Array.isArray(value)) return value.map((v) => renderDeep(v, vars)) as T;

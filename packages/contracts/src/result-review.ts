@@ -8,13 +8,6 @@ export type ResultVersionStatus = (typeof RESULT_VERSION_STATUSES)[number];
 export const RESULT_REVIEW_STATUSES = ['pending', 'revising', 'accepted', 'merged'] as const;
 export type ResultReviewStatus = (typeof RESULT_REVIEW_STATUSES)[number];
 
-export const RESULT_REVIEW_STATUS_LABELS = {
-  pending: 'Waiting for review',
-  revising: 'The agent is revising',
-  accepted: 'Accepted',
-  merged: 'Saved on the branch',
-} as const satisfies Record<ResultReviewStatus, string>;
-
 export type ResultFileChangeKind = 'added' | 'modified' | 'deleted' | 'renamed';
 
 export interface ResultFileChange {

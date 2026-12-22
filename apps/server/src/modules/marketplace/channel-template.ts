@@ -1,17 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { CHANNEL_TEMPLATE_KIND, templateVariables, type ChannelTemplateSpec } from '@hive/contracts';
+import { templateVariables, type ChannelTemplateSpec } from '@hive/contracts';
 import { parseManifest, type Manifest } from '@hive/plugin-sdk';
 import { hashPluginDir, IntegrityError, MANIFEST_FILE } from '@hive/plugin-sdk/node';
 
 export { channelTemplateManifestSchema, type ChannelTemplateManifest } from '@hive/plugin-sdk';
 
 export type CatalogManifest = Manifest;
-
-export function isChannelTemplateRaw(raw: unknown): boolean {
-  return typeof raw === 'object' && raw !== null && (raw as { kind?: unknown }).kind === CHANNEL_TEMPLATE_KIND;
-}
 
 export function parseCatalogManifest(raw: unknown): CatalogManifest {
   return parseManifest(raw);

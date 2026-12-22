@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Role, TaskState, type Artifact, type Message, type Part } from '@a2a-js/sdk';
-import { A2A_TERMINAL_STATES, type A2ATaskState, type RemoteAgentTask, type RunStatus } from '@hive/contracts';
+import { A2A_TERMINAL_STATES, type A2ATaskState, type RemoteAgentTask } from '@hive/contracts';
 
 export function fromSdkState(state: TaskState | undefined): A2ATaskState {
   switch (state) {
@@ -22,46 +22,6 @@ export function fromSdkState(state: TaskState | undefined): A2ATaskState {
       return 'rejected';
     default:
       return 'unknown';
-  }
-}
-
-export function toSdkState(state: A2ATaskState): TaskState {
-  switch (state) {
-    case 'submitted':
-      return TaskState.TASK_STATE_SUBMITTED;
-    case 'working':
-      return TaskState.TASK_STATE_WORKING;
-    case 'input-required':
-      return TaskState.TASK_STATE_INPUT_REQUIRED;
-    case 'auth-required':
-      return TaskState.TASK_STATE_AUTH_REQUIRED;
-    case 'completed':
-      return TaskState.TASK_STATE_COMPLETED;
-    case 'canceled':
-      return TaskState.TASK_STATE_CANCELED;
-    case 'failed':
-      return TaskState.TASK_STATE_FAILED;
-    case 'rejected':
-      return TaskState.TASK_STATE_REJECTED;
-    default:
-      return TaskState.TASK_STATE_UNSPECIFIED;
-  }
-}
-
-export function runStatusToA2A(status: RunStatus): A2ATaskState {
-  switch (status) {
-    case 'queued':
-      return 'submitted';
-    case 'running':
-    case 'blocked':
-    case 'waiting_for_runner':
-      return 'working';
-    case 'succeeded':
-      return 'completed';
-    case 'failed':
-      return 'failed';
-    case 'cancelled':
-      return 'canceled';
   }
 }
 

@@ -6,7 +6,7 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 
 - UI kit: `@/ui` (Button, Input, Dialog, Menu, Avatar, Badge, StatusDot, Tabs, Markdown, EmptyState, toast …).
 - Shell API: `@/shell` (`useSession`, `api`, `useWsEvent`, `useWsTopic`, `usePresence`, `useTyping`,
-  `SidebarHeading/SidebarItem`, `platform`, `ComingSoon`).
+  `SidebarHeading/SidebarItem`, `platform`).
 - Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …), never import `@tauri-apps/*`.
 - Query keys start with `['agents', …]`. UI copy follows the language rule in `AGENTS.md` §2. Must work at phone width.
 - Scope & server contract: `apps/server/src/modules/agents/README.md`.

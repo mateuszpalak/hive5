@@ -8,17 +8,6 @@ export const INBOX_ITEM_KINDS = ['decision', 'task_assigned', 'agent_activity', 
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
 export const INBOX_FILTERS = ['all', 'needs_action', 'assigned', 'agent_activity', 'agent_decisions', 'reminders', 'drafts', 'project'] as const;
 
-export const INBOX_FILTER_LABELS: Record<InboxFilter, string> = {
-  all: 'All',
-  needs_action: 'Needs a decision',
-  assigned: 'Assigned to me',
-  agent_activity: 'Agent activity',
-  agent_decisions: 'Agent decisions',
-  reminders: 'Reminders',
-  drafts: 'Drafts',
-  project: 'Project',
-};
-
 export const INBOX_KIND_TAGS: Record<InboxItemKind, InboxFilter[]> = {
   decision: ['needs_action'],
   task_assigned: ['assigned'],
@@ -94,17 +83,6 @@ export interface InboxCountResponse {
   count: number;
   unread: number;
   needsAction: number;
-}
-
-export function mergeInboxItems(lists: readonly InboxItem[][]): InboxItem[] {
-  const byId = new Map<string, InboxItem>();
-  for (const list of lists) {
-    for (const item of list) {
-      const prev = byId.get(item.id);
-      if (!prev || prev.at < item.at) byId.set(item.id, item);
-    }
-  }
-  return [...byId.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
 export function inboxItemMatches(item: InboxItem, filter: InboxFilter, projectId: Id | null): boolean {

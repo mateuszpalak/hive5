@@ -3,11 +3,9 @@ import {
   MARKETPLACE_KINDS,
   MARKETPLACE_KINDS_V3,
   agentApprovals,
-  attributedApprover,
   canInvokeAgent,
   canUseOwnerCommands,
   canvasSetBodySchema,
-  channelDaysLeft,
   channelTemplateSpecSchema,
   computeChannelExpiry,
   countedHumanApprovers,
@@ -16,7 +14,6 @@ import {
   inboxItemMatches,
   isGateCardSatisfied,
   makeProvenance,
-  mergeInboxItems,
   parseOwnerCommand,
   previewFeaturesFileSchema,
   provenanceHasOwnerAuthority,
@@ -25,7 +22,6 @@ import {
   resolveFeature,
   runProvenanceSchema,
   shouldNotify,
-  sumUsage,
   templateVariables,
   type GateApprovalRecord,
   type InboxItem,
@@ -64,12 +60,9 @@ describe('reminders', () => {
 });
 
 describe('channels: TTL and notifications', () => {
-  it('computes expiry and days left', () => {
+  it('computes expiry', () => {
     expect(computeChannelExpiry('2026-11-01T10:00:00.000Z', 7)).toBe('2026-11-08T10:00:00.000Z');
     expect(computeChannelExpiry('2026-11-01T10:00:00.000Z', null)).toBeNull();
-    expect(channelDaysLeft('2026-11-08T10:00:00.000Z', new Date('2026-11-06T11:00:00.000Z'))).toBe(2);
-    expect(channelDaysLeft('2026-11-08T10:00:00.000Z', new Date('2026-11-09T00:00:00.000Z'))).toBe(0);
-    expect(channelDaysLeft(null)).toBeNull();
   });
 
   it('is quiet by default', () => {
@@ -120,30 +113,11 @@ describe('agent safeguards', () => {
     expect(canUseOwnerCommands({ callerId: U2, ownerId: U1, callerIsAdmin: false })).toBe(false);
     expect(canUseOwnerCommands({ callerId: U2, ownerId: U1, callerIsAdmin: true })).toBe(true);
   });
-
-  it('sums usage with unknown costs', () => {
-    const row = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0 };
-    expect(
-      sumUsage([
-        { ...row, costUsd: 0.1 },
-        { ...row, costUsd: 0.2 },
-        { ...row, costUsd: null },
-      ]),
-    ).toEqual({
-      turns: 3,
-      inputTokens: 30,
-      outputTokens: 15,
-      cacheReadTokens: 3,
-      cacheWriteTokens: 0,
-      costUsd: 0.3,
-      costPartial: true,
-    });
-  });
 });
 
 describe('gate rules', () => {
   const at = (m: number) => `2026-11-26T10:${String(m).padStart(2, '0')}:00.000Z`;
-  it('never counts agent approvals as human ones and attributes them to the owner', () => {
+  it('never counts agent approvals as human ones', () => {
     const approvals: GateApprovalRecord[] = [
       { actor: { kind: 'agent', id: A1 }, agentOwnerId: U1, decision: 'approve', at: at(1) },
       { actor: { kind: 'user', id: U2 }, decision: 'approve', at: at(2) },
@@ -151,7 +125,6 @@ describe('gate rules', () => {
       { actor: { kind: 'user', id: U3 }, decision: 'reject', at: at(4) },
     ];
     expect(countedHumanApprovers(approvals)).toEqual([U2]);
-    expect(attributedApprover(approvals[0]!)).toBe(U1);
     expect(agentApprovals(approvals)).toHaveLength(1);
     expect(countedHumanApprovers([...approvals, { actor: { kind: 'user', id: U1 }, decision: 'approve', at: at(5) }], { authorUserIds: [U1] })).toEqual([U2]);
     expect(isGateCardSatisfied([{ state: 'met' }, { state: 'pending' }])).toBe(false);
@@ -191,12 +164,9 @@ describe('inbox', () => {
     reply: { kind: 'none' },
     ...over,
   });
-  it('merges by id and filters', () => {
+  it('filters', () => {
     const a = item({ id: inboxConversationId.thread(U1, U2), at: '2026-11-26T10:00:00.000Z' });
-    const a2 = { ...a, at: '2026-11-26T11:00:00.000Z', preview: 'newer' };
     const b = item({ id: 'b', kind: 'decision', tags: ['needs_action'], needsAction: true, projectId: U3, at: '2026-11-26T09:00:00.000Z' });
-    const merged = mergeInboxItems([[a], [b, a2]]);
-    expect(merged.map((i) => i.preview)).toEqual(['newer', '']);
     expect(inboxItemMatches(b, 'needs_action', null)).toBe(true);
     expect(inboxItemMatches(a, 'needs_action', null)).toBe(false);
     expect(inboxItemMatches(b, 'project', U3)).toBe(true);

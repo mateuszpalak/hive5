@@ -57,7 +57,3 @@ export function approvalsFirst(rows: AgentActivityRow[]): AgentActivityRow[] {
   }
   return out;
 }
-
-export function activityCounts(rows: readonly AgentActivityRow[]): { errors: number; edits: number } {
-  return { errors: rows.filter((r) => r.status === 'error').length, edits: rows.filter((r) => r.verb === 'edited' || r.verb === 'created').length };
-}

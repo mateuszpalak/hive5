@@ -69,14 +69,6 @@ export function moveWidget<T>(list: T[], index: number, delta: -1 | 1): T[] {
 }
 
 export type ResolvedWidget = { id: WidgetId; label: string; visible: boolean };
-export function moveVisibleWidget<T extends { id: string; visible: boolean }>(list: T[], id: string, delta: -1 | 1): T[] {
-  const from = list.findIndex((w) => w.id === id);
-  if (from < 0) return list;
-  let to = from + delta;
-  while (to >= 0 && to < list.length && !list[to]!.visible) to += delta;
-  if (to < 0 || to >= list.length) return list;
-  return reorderWidget(list, id, list[to]!.id);
-}
 
 export function reorderWidget<T extends { id: string }>(list: T[], activeId: string, overId: string): T[] {
   const from = list.findIndex((w) => w.id === activeId);
@@ -86,13 +78,6 @@ export function reorderWidget<T extends { id: string }>(list: T[], activeId: str
   const [item] = copy.splice(from, 1);
   copy.splice(to, 0, item!);
   return copy;
-}
-
-export function positionLabel(list: { id: string; label: string; visible: boolean }[], id: string): string {
-  const visible = list.filter((w) => w.visible);
-  const i = visible.findIndex((w) => w.id === id);
-  const w = list.find((x) => x.id === id);
-  return w && i >= 0 ? t('customize.position', { label: w.label, index: i + 1, total: visible.length }) : '';
 }
 
 export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop' | 'end'; label: string; tone: 'primary' | 'ghost' };

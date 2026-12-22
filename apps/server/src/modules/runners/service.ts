@@ -32,10 +32,6 @@ export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): Runner
         },
       };
     },
-    async onlineDeviceOf(userId, orgId) {
-      const own = (await repo.ownIn(orgId, userId)).filter((d) => d.myDevice !== false);
-      return own.find((d) => hub.isOnline(d.id))?.id ?? null;
-    },
     async judge(input) {
       const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => hub.isOnline(d.id));
       if (!own.length) return { ok: false, reason: 'no_device' };

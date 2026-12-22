@@ -52,11 +52,6 @@ export async function sharesGrant(targets: RunShareTargets | undefined, userId: 
   return false;
 }
 
-export async function runSharedWith(db: Queryable, run: RunAccessTarget, userId: Id, readsChannel: (channelId: Id) => Promise<boolean> = async () => false): Promise<boolean> {
-  if (!run.id) return false;
-  return sharesGrant((await loadRunShareTargets(db, [run.id])).get(run.id), userId, readsChannel);
-}
-
 export type ChannelReadCheck = (userId: Id, channelId: Id) => Promise<{ canRead: boolean; direct: boolean }>;
 
 export interface RunAccessDeps {

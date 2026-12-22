@@ -10,20 +10,8 @@ export type ChannelTemplateKind = typeof CHANNEL_TEMPLATE_KIND;
 export const MARKETPLACE_KINDS_V3 = MARKETPLACE_KINDS;
 export type MarketplaceKindV3 = (typeof MARKETPLACE_KINDS_V3)[number];
 
-export function catalogDirOfKind(kind: MarketplaceKindV3): string {
-  return `${kind}s`;
-}
-
 export type ChannelTemplateType = (typeof CHANNEL_TEMPLATE_TYPES)[number];
 export const CHANNEL_TEMPLATE_TYPES = ['incident', 'feature', 'sprint', 'project', 'custom'] as const;
-
-export const CHANNEL_TEMPLATE_TYPE_LABELS: Record<ChannelTemplateType, string> = {
-  incident: 'Incident',
-  feature: 'New feature',
-  sprint: 'Sprint',
-  project: 'Project',
-  custom: 'Custom',
-};
 
 export const BUILTIN_CHANNEL_TEMPLATES = ['incident', 'feature', 'sprint', 'project-home'] as const;
 

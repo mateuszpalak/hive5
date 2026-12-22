@@ -10,10 +10,6 @@ interface AccessDeps {
   agentDirCache: Map<Id, { at: number; agents: DirectoryAgent[] }>;
 }
 
-function getAttachment(d: AccessDeps, attachmentId: Id): Promise<StoredAttachment | null> {
-  return d.self.attachments.get(attachmentId);
-}
-
 function readAttachment(d: AccessDeps, attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null> {
   return d.self.attachments.read(attachmentId);
 }
@@ -163,7 +159,6 @@ function importClaudeConversation(d: AccessDeps, input: Parameters<ChatService['
 export function createAccess(ctx: ModuleContext, self: ChatCore) {
   const deps: AccessDeps = { ctx, self, agentDirCache: new Map() };
   return bindDeps(deps, {
-    getAttachment,
     readAttachment,
     audience,
     channelEventAudience,

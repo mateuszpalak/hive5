@@ -10,9 +10,7 @@ import {
   failedRuns,
   gateDecisionLink,
   inlineDecisionLabel,
-  moveVisibleWidget,
   moveWidget,
-  positionLabel,
   reorderWidget,
   resolveWidgets,
   splitDecisions,
@@ -37,7 +35,7 @@ describe('dashboard widgets', () => {
     expect(moveWidget(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
   });
 
-  it('reorders by drag and by visible step, skipping hidden widgets', () => {
+  it('reorders by drag', () => {
     const list = [
       { id: 'a', label: 'A', visible: true },
       { id: 'b', label: 'B', visible: false },
@@ -47,12 +45,6 @@ describe('dashboard widgets', () => {
     expect(reorderWidget(list, 'a', 'd').map((w) => w.id)).toEqual(['b', 'c', 'd', 'a']);
     expect(reorderWidget(list, 'd', 'a').map((w) => w.id)).toEqual(['d', 'a', 'b', 'c']);
     expect(reorderWidget(list, 'a', 'zz')).toBe(list);
-    expect(moveVisibleWidget(list, 'a', 1).map((w) => w.id)).toEqual(['b', 'c', 'a', 'd']);
-    expect(moveVisibleWidget(list, 'c', -1).map((w) => w.id)).toEqual(['c', 'a', 'b', 'd']);
-    expect(moveVisibleWidget(list, 'a', -1)).toBe(list);
-    expect(moveVisibleWidget(list, 'd', 1)).toBe(list);
-    expect(positionLabel(list, 'c')).toBe('C: pozycja 2 z 3.');
-    expect(positionLabel(list, 'b')).toBe('');
   });
 
   it('maps decisions to actions and requests', () => {

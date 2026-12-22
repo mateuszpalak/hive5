@@ -228,9 +228,6 @@
       "HerdrLiveView": 219
     }
   },
-  "packages/contracts/src/permission-rules.ts": {
-    "lines": 603
-  },
   "packages/contracts/src/server-messages.en.ts": {
     "lines": 831
   },

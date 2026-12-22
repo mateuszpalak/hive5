@@ -220,7 +220,7 @@ agent page with its live avatar) follow the same rules:
   emoji and `bee:<n>` hue values are ignored by the UI (no data migration, D122). An uploaded image is
   a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
   checked by the server).
-- **Plush scenes** (`PlushArt`, `HiveScene`) stay for sign-in, first run, onboarding, the desktop pet
+- **Plush scenes** (`PlushArt`) stay for sign-in, first run, onboarding, the desktop pet
   and the splash (D114); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
   banner (`public/marketplace/kind-*.webp`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
@@ -281,7 +281,7 @@ agent page with its live avatar) follow the same rules:
   row, and **one per shortcut**: a combo is one key cap ("Ctrl+Shift+K", "⌘⇧K"), never a cap per key
   (`ShortcutKeys` in `app/CommandPalette.tsx` formats it with `formatShortcut`).
 - **Card** (`ui/Card.tsx`): `line-strong` edge, `rounded-lg`, 12 px padding; `flush` for a card with
-  a `CardHeader` strip (`panel`, `line` divider) and rows.
+  a header strip (`panel`, `line` divider) and rows.
 - **EmptyState** (`ui/EmptyState.tsx`, PLQ-706): a 44 px icon tile (`panel` with a `line-strong`
   edge, `muted` icon), a 15 px semibold title, one sentence of what goes here, one main action and
   at most one secondary, and an optional `hint` line in `subtle`. No exclamation marks, no
