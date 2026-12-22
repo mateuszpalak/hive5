@@ -8,6 +8,7 @@ const route = vi.hoisted(() => ({ search: {} as Record<string, unknown>, listene
 vi.mock('@/lib/api', () => ({ apiUrl: (p: string) => `http://hive.test${p}` }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/use-debounced')),
   ...(await vi.importActual<object>('@/lib/attachment-src')),
   api: { get: (...a: unknown[]) => get(...a), post: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),

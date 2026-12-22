@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { CircleUser, FolderKanban, Keyboard, Languages, LifeBuoy, Monitor, Moon, Sparkles, Sun, Users } from 'lucide-react';
 import { freeText, parseChatSearch } from '@hive/contracts';
@@ -15,18 +15,10 @@ import { useSession } from './session';
 import { moreEntries, useNavItems } from './shell/nav';
 import { GROUP_LABEL, useSettingsPanelInfos } from './settings/panels';
 import { type LocalePreference } from '@/lib/i18n';
+import { useDebounced } from '@/lib/use-debounced';
 import { shellMessages } from './messages';
 import { whatsNewMessages } from './whats-new/messages';
 import { APP_VERSION } from './whats-new/version';
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 const THEMES: { id: ThemePreference; icon: typeof Sun }[] = [
   { id: 'light', icon: Sun },
