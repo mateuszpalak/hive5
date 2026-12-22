@@ -39,9 +39,7 @@ vi.mock('@/shell', async () => {
     useWsEvent: () => undefined,
   };
 });
-vi.mock('./herdr-live', async (orig) => ({ ...(await orig<object>()), useLocalSessions: () => ({ data: fixtures.herdr }) }));
-vi.mock('./orca', async (orig) => ({ ...(await orig<object>()), useOrcaSessions: () => ({ data: fixtures.orca }) }));
-vi.mock('./rex', async (orig) => ({ ...(await orig<object>()), useRexSessions: () => ({ data: fixtures.rex }) }));
+vi.mock('./tools', async (orig) => ({ ...(await orig<object>()), useToolSessions: (source: LocalSession['source']) => ({ data: fixtures[source] }) }));
 
 const { DeviceSessionsSlot } = await import('./DeviceSessionsSlot');
 

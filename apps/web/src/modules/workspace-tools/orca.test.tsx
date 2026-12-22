@@ -37,8 +37,8 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: () => '/dashboard',
 }));
 
-import { blockedOrcaNotices, orcaPreviewLink } from './orca';
-import { OrcaNoticeWatcher } from './HerdrNotices';
+import { blockedNotices, toolSessionLink } from './tools';
+import { ToolNoticeWatcher } from './HerdrNotices';
 import { OrcaPreviewPage } from './OrcaPreviewPage';
 import { OrcaToggle } from './OrcaSettings';
 
@@ -90,16 +90,16 @@ afterEach(() => {
 
 describe('Orca notices', () => {
   it('a waiting Orca agent becomes a sticky notice that opens its preview', () => {
-    const [n] = blockedOrcaNotices(devices(), new Date('2026-12-02T08:00:00Z'));
+    const [n] = blockedNotices('orca', devices(), new Date('2026-12-02T08:00:00Z'));
     expect(n).toMatchObject({ key: 'orca:d1:orca:local:term_25e1785c', kind: 'orca', sticky: true, title: 'Orca: claude czeka', body: 'Fix the login redirect · Laptop' });
-    expect(n!.link).toBe(orcaPreviewLink('d1', 'orca:local:term_25e1785c'));
+    expect(n!.link).toBe(toolSessionLink('orca', 'd1', 'orca:local:term_25e1785c'));
     expect(n!.link).toBe('/orca/d1/orca%3Alocal%3Aterm_25e1785c');
-    expect(blockedOrcaNotices(devices('working'))).toEqual([]);
+    expect(blockedNotices('orca', devices('working'))).toEqual([]);
   });
 
   it('nothing is asked for and nothing is pushed while the Orca feature is off (D54)', async () => {
     respond();
-    wrap(<OrcaNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="orca" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(get).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ describe('Orca notices', () => {
   it('with the feature on, a blocked agent reaches the Notice Island', async () => {
     h.state.orca = true;
     respond();
-    wrap(<OrcaNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="orca" />);
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=orca', localSessionsResponseSchema);
     expect(push.mock.calls[0]![0]).toMatchObject({ kind: 'orca', title: 'Orca: claude czeka' });

@@ -231,7 +231,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workspace-tools/`: `live.ts`
 - `apps/server/src/modules/workspace-tools/`: `routes.ts`
 - `apps/server/src/modules/workspace-tools/test/`: `herdr-live-lease.test.ts`, `herdr-live.test.ts`, `orca.test.ts`, `rex.test.ts`
-- `apps/web/src/modules/workspace-tools/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
+- `apps/web/src/modules/workspace-tools/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `tools.ts`
 - `crates/hive5-core/src/daemon/`: `attach.rs`, `mod.rs`
 - `crates/hive5-core/src/workspace/`: `herdr_live.rs`, `orca.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `herdr.rs`, `orca.rs`, `runner.rs`
@@ -356,7 +356,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workspace-tools/test/`: `orca-handoff.test.ts`, `orca.test.ts`, `rex.test.ts`
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
 - `apps/web/src/modules/runners/`: `DevicesPanel.tsx`, `module.tsx`, `orca-handoff.test.tsx`, `orca.test.tsx`, `rex.test.tsx`
-- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `orca-handoff.messages.ts`, `orca.ts`, `rex.ts`
+- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `orca-handoff.messages.ts`, `tools.ts`
 - `apps/web/src/modules/tasks/`: `comment-body.test.tsx`
 - `crates/hive5-core/src/runner/client/`: `live.rs`, `server.rs`, `session.rs`
 - `crates/hive5-core/src/workspace/`: `mod.rs`, `orca.rs`, `orca_handoff.rs`, `orca_live.rs`, `rex.rs`
