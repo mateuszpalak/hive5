@@ -2,6 +2,7 @@ import type { Id, IsoDate } from './primitives.ts';
 import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
 import { analyzeShellCommand, patternWords, shellProgramName, type ShellAnalysis, type ShellCommand } from './shell-analysis.ts';
 import { GIT_VALUE_OPTS, quoteWords } from './shell-words.ts';
+import { SHELLS } from './shell-wrappers.ts';
 
 export type BuiltinStopRuleId =
   | 'git_force_push'
@@ -150,17 +151,8 @@ function dangerousTarget(t: string, env: PermissionEnv): boolean {
 
 const DOWNLOADERS = new Set(['curl', 'wget', 'fetch', 'http', 'https', 'xh', 'aria2c', 'lwp-request', 'get', 'invoke-webrequest', 'iwr', 'irm', 'invoke-restmethod']);
 const CODE_RUNNERS = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'dash',
-  'ksh',
-  'mksh',
-  'ash',
-  'fish',
-  'csh',
-  'tcsh',
-  'busybox',
+  ...SHELLS,
+  'parallel',
   'python',
   'python2',
   'python3',
@@ -344,35 +336,39 @@ function worldWritable(mode: string): boolean {
   });
 }
 
-const INFRA: Record<string, { skip: ReadonlySet<string>; subs: readonly string[] }> = {
-  terraform: { skip: new Set(), subs: ['apply', 'destroy'] },
-  tofu: { skip: new Set(), subs: ['apply', 'destroy'] },
-  terragrunt: { skip: new Set(), subs: ['apply', 'destroy', 'run-all', 'run'] },
-  pulumi: { skip: new Set(['-s', '--stack', '-C', '--cwd']), subs: ['up', 'update', 'destroy'] },
-  cdk: { skip: new Set(['-a', '--app', '--profile']), subs: ['deploy', 'destroy'] },
-};
+const INFRA = new Map<string, { skip: ReadonlySet<string>; subs: readonly string[] }>(
+  Object.entries({
+    terraform: { skip: new Set(), subs: ['apply', 'destroy'] },
+    tofu: { skip: new Set(), subs: ['apply', 'destroy'] },
+    terragrunt: { skip: new Set(), subs: ['apply', 'destroy', 'run-all', 'run'] },
+    pulumi: { skip: new Set(['-s', '--stack', '-C', '--cwd']), subs: ['up', 'update', 'destroy'] },
+    cdk: { skip: new Set(['-a', '--app', '--profile']), subs: ['deploy', 'destroy'] },
+  }),
+);
 
 const KUBECTL_VALUE = new Set(['-n', '--namespace', '--context', '--cluster', '--kubeconfig', '-s', '--server', '--user', '--token', '--as', '--as-group', '--request-timeout', '-v']);
 
-const PUBLISHERS: Record<string, readonly string[][]> = {
-  npm: [['publish'], ['unpublish']],
-  pnpm: [['publish']],
-  yarn: [['publish'], ['npm', 'publish']],
-  bun: [['publish']],
-  cargo: [['publish']],
-  gem: [['push']],
-  twine: [['upload']],
-  poetry: [['publish']],
-  uv: [['publish']],
-  deno: [['publish']],
-  jsr: [['publish']],
-  vsce: [['publish']],
-  ovsx: [['publish']],
-  changeset: [['publish']],
-  dotnet: [['nuget', 'push']],
-  flit: [['publish']],
-  hatch: [['publish']],
-};
+const PUBLISHERS = new Map<string, readonly string[][]>(
+  Object.entries({
+    npm: [['publish'], ['unpublish']],
+    pnpm: [['publish']],
+    yarn: [['publish'], ['npm', 'publish']],
+    bun: [['publish']],
+    cargo: [['publish']],
+    gem: [['push']],
+    twine: [['upload']],
+    poetry: [['publish']],
+    uv: [['publish']],
+    deno: [['publish']],
+    jsr: [['publish']],
+    vsce: [['publish']],
+    ovsx: [['publish']],
+    changeset: [['publish']],
+    dotnet: [['nuget', 'push']],
+    flit: [['publish']],
+    hatch: [['publish']],
+  }),
+);
 
 const DEFAULT_BRANCH_NAMES = ['main', 'master'];
 
@@ -718,7 +714,7 @@ export const STOP_RULES: readonly StopRule[] = [
     description: 'terraform / tofu / terragrunt apply and destroy, pulumi up / destroy, cdk deploy / destroy.',
     examples: ['terraform apply -auto-approve', 'terraform -chdir=infra destroy', 'pulumi up --yes'],
     matchCommand: (cmd) => {
-      const spec = INFRA[prog(cmd)];
+      const spec = INFRA.get(prog(cmd));
       if (!spec) return false;
       const s = subcommand(cmd.argv, 1, spec.skip);
       if (!s) return false;
@@ -732,7 +728,7 @@ export const STOP_RULES: readonly StopRule[] = [
     description: 'Sends a package to a public registry (npm, pnpm, yarn, cargo, gem, PyPI…). Publishing cannot be fully undone.',
     examples: ['npm publish', 'pnpm publish --access public', 'cargo publish', 'twine upload dist/*'],
     matchCommand: (cmd) => {
-      const shapes = PUBLISHERS[prog(cmd)];
+      const shapes = PUBLISHERS.get(prog(cmd));
       if (!shapes) return false;
       const args = cmd.argv.slice(1);
       if (args.includes('--dry-run') || args.includes('-n') || args.includes('--dryrun')) return false;
@@ -838,7 +834,7 @@ function compileCustom(pattern: string): ((cmd: ShellCommand) => boolean) | null
       if (shellProgramName(cmd.argv[0] ?? '') !== name) return false;
       for (const [k, re] of envWords) {
         const v =
-          cmd.env[k] ??
+          (Object.hasOwn(cmd.env, k) ? cmd.env[k] : undefined) ??
           cmd.argv
             .slice(1)
             .find((a) => a.startsWith(`${k}=`))
