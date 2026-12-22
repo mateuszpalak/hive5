@@ -93,7 +93,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
       <span className="mt-0.5 shrink-0" aria-hidden>
         {row.status === 'running' ? <Spinner className="size-3.5" /> : <Icon className={cn('size-3.5', error ? 'text-danger' : row.status === 'blocked' ? 'text-on-waiting' : 'text-subtle')} />}
       </span>
-      <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
+      <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
         <span className="text-muted">
           {activityVerbText(row)}
           {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
