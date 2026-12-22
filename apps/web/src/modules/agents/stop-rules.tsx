@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
 import { stopRuleResponseSchema, stopRulesListingSchema, parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, errorMessage } from '@hive/contracts';
-import { api, ProjectOverrideRow, SettingsPageAction, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
+import { api, ProjectOverrideRow, SettingsPageAction, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Input, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -16,10 +16,8 @@ export const stopRuleKeys = {
 
 export function useStopRules() {
   const { org } = useSession();
-  const supported = useServerCapability('stop-rules') !== false;
   return useQuery({
     queryKey: stopRuleKeys.list(org.id),
-    enabled: supported,
     queryFn: () => api.get('/api/agents/stop-rules', stopRulesListingSchema),
   });
 }
@@ -198,15 +196,8 @@ function AddStopRuleDialog({ open, onClose }: { open: boolean; onClose: () => vo
 }
 
 export function StopRulesPanel() {
-  const supported = useServerCapability('stop-rules') !== false;
   const query = useStopRules();
   const [adding, setAdding] = useState(false);
-  if (!supported)
-    return (
-      <ListSection title={t('stop.title')}>
-        <ListEmpty icon={<OctagonPause />}>{t('stop.unsupported')}</ListEmpty>
-      </ListSection>
-    );
   const data = query.data;
   return (
     <div className="space-y-5">
@@ -249,9 +240,7 @@ export function StopRulesPanel() {
 }
 
 export function ProjectStopRulesSummary({ projectId }: ProjectSlotProps) {
-  const supported = useServerCapability('stop-rules') !== false;
   const query = useStopRules();
-  if (!supported) return null;
   const own = query.data?.custom.filter((r) => r.projectId === projectId) ?? [];
   return (
     <ProjectOverrideRow icon={OctagonPause} title={t('stop.title')} tab="agents-stop-rules" state={query.isLoading ? 'loading' : query.data ? 'ready' : 'error'}>

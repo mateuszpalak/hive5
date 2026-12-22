@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { orcaHandoffResponseSchema, type OrcaHandoff, type OrcaHandoffOptions, type OrcaHandoffsResponse } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
-  const state = { orca: true, capability: true as boolean | null };
+  const state = { orca: true };
   const features = () => [{ id: 'orca', name: 'Orca integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.orca, enabled: state.orca }];
   const isFeatureOn = (list: { id: string; enabled: boolean }[], id: string) => list.find((f) => f.id === id)?.enabled ?? false;
   return { state, features, isFeatureOn, get: vi.fn(), post: vi.fn(), del: vi.fn(), success: vi.fn() };
@@ -15,7 +15,6 @@ vi.mock('@/shell', async () => ({
   api: { get: (...a: unknown[]) => h.get(...a), post: (...a: unknown[]) => h.post(...a), delete: (...a: unknown[]) => h.del(...a) },
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
-  useServerCapability: (id: string) => (id === 'orca-handoff' ? h.state.capability : true),
   useFeatures: () => ({ features: h.features(), isLoading: false }),
   useFeature: (id: string) => h.isFeatureOn(h.features(), id),
 }));
@@ -70,19 +69,13 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   h.state.orca = true;
-  h.state.capability = true;
 });
 
 describe('Orca handoff panel', () => {
-  it('shows nothing while the experimental feature is off or the server is older', async () => {
+  it('shows nothing while the experimental feature is off', async () => {
     h.state.orca = false;
     const { container } = wrap(<OrcaHandoffPanel taskId="t1" projectId="p1" />);
     expect(container.innerHTML).toBe('');
-    h.state.orca = true;
-    h.state.capability = false;
-    cleanup();
-    const again = wrap(<OrcaHandoffPanel taskId="t1" projectId="p1" />);
-    expect(again.container.innerHTML).toBe('');
     expect(get).not.toHaveBeenCalled();
   });
 

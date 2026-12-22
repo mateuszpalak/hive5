@@ -11,7 +11,7 @@ import {
   type WorktreeMergeCleanup,
   errorMessage,
 } from '@hive/contracts';
-import { api, lazyRecord, useServerCapability, useSession } from '@/shell';
+import { api, lazyRecord, useSession } from '@/shell';
 import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -36,10 +36,8 @@ const status = (s: WorktreeCleanupStatus) => ({ label: t(`wt.status.${s}`), tone
 
 export function useWorktreeCleanups() {
   const { org } = useSession();
-  const supported = useServerCapability('worktree-cleanup') !== false;
   return useQuery({
     queryKey: worktreeCleanupKeys.list(org.id),
-    enabled: supported,
     queryFn: () => api.get('/api/agents/worktree-cleanups', worktreeCleanupListingSchema),
   });
 }
@@ -129,15 +127,8 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
 }
 
 export function WorktreeCleanupPanel() {
-  const supported = useServerCapability('worktree-cleanup') !== false;
   const query = useWorktreeCleanups();
   const setMode = useSetMode();
-  if (!supported)
-    return (
-      <ListSection title={t('wt.title')}>
-        <ListEmpty icon={<FolderGit2 />}>{t('wt.unsupported')}</ListEmpty>
-      </ListSection>
-    );
   const data = query.data;
   const pending = data?.cleanups.filter((c) => c.status === 'pending') ?? [];
   const history = data?.cleanups.filter((c) => c.status !== 'pending') ?? [];

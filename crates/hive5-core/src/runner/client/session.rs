@@ -8,11 +8,17 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{close_outcome, sleep_opt, Outcome, Runner, StartDone, Ws, KEPT_SWEEP_EVERY, LIVE_OWNER};
 use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
-use crate::runner::RUNNER_PROTOCOL;
+use crate::runner::{RUNNER_PROTOCOL, RUNNER_PROTOCOL_MIN};
 use crate::types::{CoreEvent, RunnerState, VERSION};
 
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
+
+const SERVER_TOO_OLD: &str = "The Hive5 server is too old for this app; update the Hive5 server";
+
+fn server_protocol(hello: &Value) -> u32 {
+    hello.get("protocol").and_then(Value::as_u64).map_or(1, |p| u32::try_from(p).unwrap_or(u32::MAX))
+}
 
 fn log_server_contract(hello: &Value) {
     match crate::protocol::server_contract(hello) {
@@ -72,17 +78,15 @@ impl Runner {
                 return Outcome::Reconnect(Some("The server did not say hello".into()));
             }
         };
+        if server_protocol(&hello) < RUNNER_PROTOCOL_MIN {
+            writer.abort();
+            return Outcome::RetrySlowly(Some(SERVER_TOO_OLD.into()));
+        }
         self.apply_hello(&hello);
         self.ws_tx = Some(tx.clone());
         let (replay_tx, mut replay_rx) = mpsc::unbounded_channel();
         self.replay_tx = Some(replay_tx);
         let mine = self.runner_hello();
-        if self.protocol < 2 {
-            let ids: Vec<String> = self.runs.runs.keys().cloned().collect();
-            for id in ids {
-                self.abandon(&id);
-            }
-        }
         self.send(&mine);
         self.finish_failed_starts();
         self.shared.set_state(RunnerState::Online, None);
@@ -158,10 +162,7 @@ impl Runner {
 
     fn apply_hello(&mut self, hello: &Value) {
         log_server_contract(hello);
-        let server_proto = hello.get("protocol").and_then(Value::as_u64).map_or(1, |p| u32::try_from(p).unwrap_or(u32::MAX));
-        self.protocol = server_proto.clamp(1, RUNNER_PROTOCOL);
-        let protocol = self.protocol;
-        let server_has = |name: &str| protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == name));
+        let server_has = |name: &str| hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == name));
         self.local_sessions = server_has("local_sessions");
         self.claude_sessions = server_has("claude_sessions");
         self.local_live = server_has("local_sessions") && server_has("local_sessions_live");
@@ -186,45 +187,42 @@ impl Runner {
     }
 
     fn runner_hello(&self) -> Value {
-        let mut mine = json!({"t": "hello", "runnerVersion": VERSION, "os": crate::runner::pairing::os_name()});
-        if self.protocol >= 2 {
-            let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
-            mine["protocol"] = json!(RUNNER_PROTOCOL);
-            mine["features"] = json!([
-                "seq",
-                "resume",
-                "approvals",
-                "steer",
-                "attachments",
-                "mcp",
-                "local_sessions",
-                "claude_sessions",
-                "local_sessions_live",
-                "repo_paths",
-                "local_sessions_orca",
-                "egress_proxy",
-                "local_sessions_rex",
-                "local_sessions_orca_live",
-                "sandbox_settings",
-                "egress_mcp",
-                "orca_handoff",
-                "judge",
-                "result_snapshots",
-                "provider_status",
-                "provider_limits",
-                "provider_login",
-                "resume_window",
-                "private_retention",
-                "allowed_tools",
-                "max_runs_config",
-                "review_parent",
-                "host_metrics"
-            ]);
-            let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
-            mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});
-            mine["activeRuns"] = json!(active);
-            mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
-        }
+        let mut mine = json!({"t": "hello", "protocol": RUNNER_PROTOCOL, "runnerVersion": VERSION, "os": crate::runner::pairing::os_name()});
+        let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
+        mine["features"] = json!([
+            "seq",
+            "resume",
+            "approvals",
+            "steer",
+            "attachments",
+            "mcp",
+            "local_sessions",
+            "claude_sessions",
+            "local_sessions_live",
+            "repo_paths",
+            "local_sessions_orca",
+            "egress_proxy",
+            "local_sessions_rex",
+            "local_sessions_orca_live",
+            "sandbox_settings",
+            "egress_mcp",
+            "orca_handoff",
+            "judge",
+            "result_snapshots",
+            "provider_status",
+            "provider_limits",
+            "provider_login",
+            "resume_window",
+            "private_retention",
+            "allowed_tools",
+            "max_runs_config",
+            "review_parent",
+            "host_metrics"
+        ]);
+        let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
+        mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});
+        mine["activeRuns"] = json!(active);
+        mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         mine
     }
 

@@ -8,7 +8,7 @@ import { AutonomyButton, useAutonomy } from './autonomy';
 import { ComposerWhere, useComposerDeviceName } from './composer-context';
 import { composerMessages } from './composer.messages';
 import { guardMessages } from './guard.messages';
-import { providerPlanSupport, useChannelPlanFirst, usePlanFirstSupported } from './plan-first';
+import { providerPlanSupport, useChannelPlanFirst } from './plan-first';
 
 const { t } = composerMessages;
 
@@ -70,15 +70,14 @@ export function AskAutonomyTool({ agentId, projectId }: DashboardAskToolsSlotPro
 }
 
 export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, archived }: ComposerToolsSlotProps) {
-  const supported = usePlanFirstSupported();
-  const channelDefault = useChannelPlanFirst(channelId, supported && !direct).data?.planFirst === true;
+  const channelDefault = useChannelPlanFirst(channelId, !direct).data?.planFirst === true;
   const agent = useAgent(agentId ?? undefined).data?.agent;
   const providers = useProviders().data;
   const options = useComposerOptions(composerKey);
   const providerCan = !agent || !providers || providerPlanSupport(providers, agent.provider).status === 'supported';
   const agentDefault = agent?.planFirst === true;
   const fixed = channelDefault || agentDefault;
-  const usable = supported && canWrite && !archived && providerCan;
+  const usable = canWrite && !archived && providerCan;
   const offered = usable && !fixed;
 
   useEffect(() => (offered ? composerOptions.offerPlan(composerKey) : undefined), [offered, composerKey]);

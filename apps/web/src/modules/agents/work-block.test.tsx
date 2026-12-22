@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import { activityTool, summarizeActivity, type AgentActivityRow, type AgentRunWorkSummary } from '@hive/contracts';
 
 const get = vi.fn();
-let continueCapability: boolean | null = null;
 const handlers = new Map<string, (p: unknown) => void>();
 const topics: (string | null | undefined)[] = [];
 vi.mock('@/shell', async () => ({
@@ -15,7 +14,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: (name: string, fn: (p: unknown) => void) => void handlers.set(name, fn),
   useWsTopic: (topic: string | null | undefined) => void topics.push(topic),
-  useServerCapability: () => continueCapability,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, params, ...rest }: { children: ReactNode; to: string; params: { runId: string } }) => (
@@ -211,15 +209,10 @@ describe('AgentWorkBlock', () => {
     expect(get.mock.calls.some(([url]) => String(url).endsWith('/activity'))).toBe(false);
   });
   it('PLQ-613: the private view offers no "Add instruction" and never asks how a continuation would go', async () => {
-    continueCapability = true;
-    try {
-      summaries = { priv2: { ...summary('priv2', []), private: true } };
-      render(wrap(<AgentWorkBlock {...props('priv2')} />));
-      await screen.findByTestId('agent-work-private');
-      expect(screen.queryByText('Dodaj polecenie')).toBeNull();
-      expect(get.mock.calls.some(([url]) => String(url).endsWith('/continue'))).toBe(false);
-    } finally {
-      continueCapability = null;
-    }
+    summaries = { priv2: { ...summary('priv2', []), private: true } };
+    render(wrap(<AgentWorkBlock {...props('priv2')} />));
+    await screen.findByTestId('agent-work-private');
+    expect(screen.queryByText('Dodaj polecenie')).toBeNull();
+    expect(get.mock.calls.some(([url]) => String(url).endsWith('/continue'))).toBe(false);
   });
 });

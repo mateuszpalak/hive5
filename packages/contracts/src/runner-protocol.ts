@@ -11,7 +11,7 @@ import { deviceMetricsSchema } from './device-metrics.ts';
 import { deviceProviderReportSchema, type DeviceProviderLoginProvider } from './device-provider-login.ts';
 
 export const RUNNER_PROTOCOL_VERSION = 2;
-export const RUNNER_PROTOCOL_MIN_VERSION = 1;
+export const RUNNER_PROTOCOL_MIN_VERSION = 2;
 
 export const RUNNER_FEATURES = [
   'seq',
@@ -45,6 +45,8 @@ export const RUNNER_FEATURES = [
   'host_metrics',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
+
+export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1' } as const satisfies Partial<Record<RunnerFeature, string>>;
 
 export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
 

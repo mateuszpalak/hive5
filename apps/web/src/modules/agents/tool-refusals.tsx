@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleSlash, ExternalLink } from 'lucide-react';
 import { approveAndFinishResponseSchema, runToolRefusalsResponseSchema, TOOL_APPROVAL_REFUSE_AFTER_MS, type Id, type ToolRefusal, errorMessage } from '@hive/contracts';
-import { api, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { api, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, toast } from '@/ui';
 import { relativeTime } from './format';
 import { toolRefusalMessages } from './tool-refusals.messages';
@@ -13,10 +13,8 @@ const { t } = toolRefusalMessages;
 const refusalKeys = { run: (runId: Id) => ['agents', 'tool-refusals', runId] as const };
 
 function useRunToolRefusals(runId: Id) {
-  const supported = useServerCapability('decide-and-report') !== false;
   return useQuery({
     queryKey: refusalKeys.run(runId),
-    enabled: supported,
     queryFn: async () => (await api.get(`/api/agents/runs/${runId}/tool-refusals`, runToolRefusalsResponseSchema)).refusals,
     staleTime: 30_000,
   });

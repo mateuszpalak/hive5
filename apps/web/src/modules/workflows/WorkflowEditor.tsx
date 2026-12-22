@@ -4,7 +4,7 @@ import { Link, useBlocker, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider, useEdgesState, useNodesState, useReactFlow } from '@xyflow/react';
 import { Sparkles } from 'lucide-react';
 import { workflowVersionResponseSchema, type WorkflowDraftResponse, errorMessage, optionalErrorMessage } from '@hive/contracts';
-import { api, useLeaveGuard, useServerCapability, useSession } from '@/shell';
+import { api, useLeaveGuard, useSession } from '@/shell';
 import { cn, EmptyState, FullPageSpinner, toast } from '@/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCatalog, useWorkflow, wfKeys } from './api';
@@ -120,7 +120,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const minimapFits = useMinimapFits();
   const minimapShown = minimapPref && minimapFits;
   const fit = useFitGraph({ minimap: minimapShown, controlButtons: minimapFits ? 4 : 3 });
-  const decideSupported = useServerCapability('workflow-decide-and-report') === true;
   const [showLongFlow, setShowLongFlow] = useState(false);
   const canSetLongFlow = detail.workflow.createdBy === user.id || hasRole('admin');
   const [showRunWhere, setShowRunWhere] = useState(false);
@@ -136,7 +135,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
   const saving = useEditorSave({ detail, isDraft, name, graph, view, draftDef, leaving, setIssues }, saved);
   useSaveShortcut(dirty, saving.doSave);
   const edits = useGraphEdits({ nodes, setNodes, setEdges, names, selection, setSelection, flow });
-  const panelCollapsed = useProvidePaletteTarget(decideSupported, edits.addNode);
+  const panelCollapsed = useProvidePaletteTarget(edits.addNode);
 
   const restoreVersion = async (version: number) => {
     try {
@@ -237,7 +236,6 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
         errors={errors}
         dirty={dirty}
         saving={saving.save.isPending || saving.create.isPending}
-        decideSupported={decideSupported}
         showDraftButton={isDraft && !draftPanelOpen}
         onShowDraft={() => (setSelection(null), setShowDraft(true))}
         onShowIssues={() => setShowIssues(true)}
@@ -250,7 +248,7 @@ function Editor({ detail, catalog, draft }: { detail: WorkflowDetail; catalog: C
       />
 
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        <StepPalette decideSupported={decideSupported} onAdd={edits.addNode} className={cn(!panelCollapsed && 'md:hidden')} />
+        <StepPalette onAdd={edits.addNode} className={cn(!panelCollapsed && 'md:hidden')} />
         <EditorCanvas
           nodes={nodes}
           edges={edges}

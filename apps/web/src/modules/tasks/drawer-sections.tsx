@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CONTINUABLE_RUN_STATUSES } from '@hive/contracts';
 import { ExternalLink, MessageSquare, MessageSquarePlus, Workflow } from 'lucide-react';
-import { platform, useServerCapability } from '@/shell';
+import { platform } from '@/shell';
 import { Badge, Button, Markdown, Textarea } from '@/ui';
 import { activityText, linkView, relativeTime, RUN_STATUS_LABEL, RUN_STATUS_TONE } from './format';
 import { ActorAvatar, actorDisplayName, useActorLookup } from './parts';
@@ -108,7 +108,6 @@ export function Description({ value, onSave }: { value: string; onSave: (v: stri
 }
 
 export function AgentRunsSection({ runs }: { runs: TaskAgentRun[] }) {
-  const canContinue = useServerCapability('run-continue') === true;
   if (runs.length === 0) return null;
   return (
     <DrawerSection title={t('agentRuns')}>
@@ -121,7 +120,7 @@ export function AgentRunsSection({ runs }: { runs: TaskAgentRun[] }) {
             </Link>
             <span className="font-mono text-xs text-muted">{relativeTime(r.startedAt)}</span>
             <Badge tone={RUN_STATUS_TONE[r.status]}>{RUN_STATUS_LABEL[r.status]}</Badge>
-            {canContinue && CONTINUABLE_RUN_STATUSES.includes(r.status) && (
+            {CONTINUABLE_RUN_STATUSES.includes(r.status) && (
               <Link
                 to="/agents/runs/$runId"
                 params={{ runId: r.runId }}

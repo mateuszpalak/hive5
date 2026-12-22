@@ -1047,3 +1047,11 @@ a decision, add or move the path here.
 
 - `.github/workflows/`: `release.yml`
 - `crates/hive5-core/`: `Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`
+
+## D147: No compatibility with versions older than the first release
+
+- `packages/contracts/src/`: `server-contract.ts`, `runner-protocol.ts`, `release.ts`
+- `scripts/compat-gates.test.ts`
+- `apps/web/src/lib/server-contract.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-v2.test.ts`
+- `crates/hive5-core/`: `src/runner/mod.rs`, `src/runner/client/mod.rs`, `src/runner/client/session.rs`, `tests/runner.rs`

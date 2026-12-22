@@ -1,23 +1,22 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Server } from 'lucide-react';
 import { buildRunnerPairCommand, type Device } from '@hive/contracts';
-import { formatTime, platform } from '@/shell';
+import { formatTime, platform, useSession } from '@/shell';
 import { Badge, Button, cn, Dialog, Disclosure, Field, Input, Switch, CopyField } from '@/ui';
 import { addVpsReducer, deviceNameFrom, installCommandBody, pairedDevice, sshAddressFor, validatePick, vpsCandidates, type PickForm } from './add-vps';
 import { problemText, sshStepView, StatusLine, useSshInstall } from './ssh-install';
 import { useDevices, useMembers } from './api';
 import { pairCodeMessages } from './pair-code.messages';
 import { PairByCodeSteps } from './PairByCode';
-import { mintInstallCommand, useCanAddVps, useLocalTailscale, usePairingTokens, useTailscaleDevices, useTailscaleStatus } from './vps-api';
+import { mintInstallCommand, useLocalTailscale, usePairingTokens, useTailscaleDevices, useTailscaleStatus } from './vps-api';
 import { vpsMessages } from './vps.messages';
 
 const { t, rich } = vpsMessages;
 const pc = pairCodeMessages.t;
 
 export function AddVpsButton({ initialOpen = false }: { initialOpen?: boolean } = {}) {
-  const { admin, supported } = useCanAddVps();
+  const admin = useSession().hasRole('admin');
   const [open, setOpen] = useState(initialOpen);
-  if (supported === false) return null;
   return (
     <>
       <Button size="sm" variant="secondary" icon={<Server className="size-4" />} onClick={() => setOpen(true)}>

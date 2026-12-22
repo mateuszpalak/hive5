@@ -18,7 +18,7 @@ import {
   type Id,
   type ProjectRepo,
 } from '@hive/contracts';
-import { api, platform, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { api, platform, useSession, useWsEvent } from '@/shell';
 import type { PairingApi } from './pairing';
 
 export const runnerKeys = {
@@ -66,15 +66,13 @@ export function useProjects() {
 export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: boolean } {
   const { org } = useSession();
   const qc = useQueryClient();
-  const supported = useServerCapability('device-repo-paths') === true;
-  useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: runnerKeys.repos(org.id) }), supported);
+  useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: runnerKeys.repos(org.id) }));
   const query = useQuery({
     queryKey: runnerKeys.repos(org.id),
     queryFn: async () => (await api.get('/api/repos', projectReposResponseSchema)).repos,
-    enabled: supported,
     staleTime: 30_000,
   });
-  return { repos: supported ? (query.data ?? null) : null, isLoading: supported && query.isLoading };
+  return { repos: query.data ?? null, isLoading: query.isLoading };
 }
 
 export function useLocalCore() {

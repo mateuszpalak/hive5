@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminal } from 'lucide-react';
 import { localSessionsResponseSchema, PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type ExternalWorkspaceSource, type LocalSession } from '@hive/contracts';
-import { api, lazyRecord, useFeature, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { api, lazyRecord, useFeature, useSession, useWsEvent } from '@/shell';
 import { Badge, ListGroup, ListRow, type BadgeTone } from '@/ui';
 import { dashboardMessages } from './messages';
 
@@ -13,10 +13,10 @@ export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions',
 export const toolSessionsKey = (orgId: string, source: ExternalWorkspaceSource) => (source === 'herdr' ? localSessionsKey(orgId) : ([...localSessionsKey(orgId), source] as const));
 
 const TOOLS = {
-  herdr: { feature: PREVIEW_FEATURE_IDS.herdr, capability: null, url: '/api/runners/local-sessions', link: '/herdr/$deviceId/$sessionId' },
-  orca: { feature: PREVIEW_FEATURE_IDS.orca, capability: 'orca-import', url: '/api/runners/local-sessions?source=orca', link: '/orca/$deviceId/$sessionId' },
-  rex: { feature: PREVIEW_FEATURE_IDS.rex, capability: 'rex', url: '/api/runners/local-sessions?source=rex', link: '/rex/$deviceId/$sessionId' },
-} as const satisfies Record<ExternalWorkspaceSource, { feature: string; capability: 'orca-import' | 'rex' | null; url: string; link: string }>;
+  herdr: { feature: PREVIEW_FEATURE_IDS.herdr, url: '/api/runners/local-sessions', link: '/herdr/$deviceId/$sessionId' },
+  orca: { feature: PREVIEW_FEATURE_IDS.orca, url: '/api/runners/local-sessions?source=orca', link: '/orca/$deviceId/$sessionId' },
+  rex: { feature: PREVIEW_FEATURE_IDS.rex, url: '/api/runners/local-sessions?source=rex', link: '/rex/$deviceId/$sessionId' },
+} as const satisfies Record<ExternalWorkspaceSource, { feature: string; url: string; link: string }>;
 
 const WORDS = {
   herdr: { title: 'local.title', empty: 'local.empty', session: 'local.session', notRunning: 'local.notRunning', outdated: 'local.outdated' },
@@ -27,9 +27,7 @@ const WORDS = {
 export function useLocalSessions(source: ExternalWorkspaceSource = 'herdr') {
   const { org } = useSession();
   const tool = TOOLS[source];
-  const feature = useFeature(tool.feature);
-  const capability = useServerCapability(tool.capability ?? 'herdr');
-  const on = feature && (tool.capability === null || capability === true);
+  const on = useFeature(tool.feature);
   const qc = useQueryClient();
   const key = toolSessionsKey(org.id, source);
   useWsEvent('runner.local_sessions.changed', (e) => {
@@ -62,14 +60,12 @@ export function deviceHint(d: DeviceLocalSessions, source: ExternalWorkspaceSour
 export function LocalSessionsSection({ source = 'herdr' }: { source?: ExternalWorkspaceSource }) {
   const { t } = dashboardMessages.useT();
   const devices = useLocalSessions(source);
-  const serverLive = useServerCapability('herdr-live') !== false;
-  const serverOrcaLive = useServerCapability('orca-live') === true;
   const list = devices.data ?? [];
   if (list.length === 0) return null;
   const sessions = list.flatMap((d) => d.sessions.map((s) => ({ device: d, session: s })));
   const hints = list.map((d) => deviceHint(d, source)).filter((h): h is string => h !== null);
   const many = list.length > 1;
-  const live = (source === 'herdr' ? serverLive : source === 'orca' ? serverOrcaLive : source === 'rex') && list.some((d) => d.live === true);
+  const live = list.some((d) => d.live === true);
   const titleId = `local-sessions-title-${source}`;
   return (
     <section aria-labelledby={titleId} className="space-y-2" data-source={source}>

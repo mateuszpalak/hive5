@@ -80,7 +80,6 @@ export interface ToolScreen {
 
 export interface ToolSessionPageProps {
   source: ExternalWorkspaceSource;
-  serverLive: boolean;
   texts: ToolSessionTexts;
   title: (session: LocalSession) => string;
   screen: ToolScreen;
@@ -89,7 +88,7 @@ export interface ToolSessionPageProps {
   liveNote?: string;
 }
 
-export function ToolSessionPage({ source, serverLive, texts, title, screen, liveTexts, note, liveNote }: ToolSessionPageProps) {
+export function ToolSessionPage({ source, texts, title, screen, liveTexts, note, liveNote }: ToolSessionPageProps) {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };
   const sessionId = raw.includes('%') ? safeDecode(raw) : raw;
   const features = useFeatures();
@@ -101,7 +100,7 @@ export function ToolSessionPage({ source, serverLive, texts, title, screen, live
     return <ExperimentOff title={texts.off.title} hint={texts.off.hint} openExperimental={texts.off.open} openDevices={texts.off.devices} />;
   const session = found?.session ?? null;
   const device = found?.device ?? null;
-  const live = serverLive && device?.live === true;
+  const live = device?.live === true;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader

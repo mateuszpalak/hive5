@@ -7,7 +7,6 @@ export function RexSessionPage() {
   return (
     <ToolSessionPage
       source="rex"
-      serverLive
       texts={toolSessionTexts(rexMessages.tKey, t('previewOnly'))}
       title={(session) => session.title ?? session.agent ?? t('session')}
       note={t('preview.billing')}

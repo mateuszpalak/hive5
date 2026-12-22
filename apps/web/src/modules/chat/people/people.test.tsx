@@ -36,7 +36,6 @@ vi.mock('@/shell', async () => {
         ? { data: undefined, isLoading: false, isError: true, error: state.membersError, refetch: vi.fn() }
         : { data: { members: state.members }, isLoading: false, isError: false, error: null, refetch: vi.fn() },
     useOnlineUsers: () => state.online,
-    useServerCapability: () => true,
     useMediaQuery: () => state.wide,
     ORG_ROLE_LABEL: { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' },
     InviteDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">Zaproszenie</div> : null),

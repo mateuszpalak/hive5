@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { deviceResponseSchema, localSessionsResponseSchema, localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
-  const state = { rex: false, capability: true as boolean | null };
+  const state = { rex: false };
   const features = () => [{ id: 'rex', name: 'Rex integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.rex, enabled: state.rex }];
   const isFeatureOn = (list: { id: string; enabled: boolean }[], id: string) => list.find((f) => f.id === id)?.enabled ?? false;
   return { state, features, isFeatureOn, get: vi.fn(), patch: vi.fn(), push: vi.fn(), dismiss: vi.fn(), success: vi.fn(), liveProps: vi.fn() };
@@ -16,7 +16,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
   useBreadcrumbTail: () => undefined,
-  useServerCapability: (id: string) => (id === 'rex' ? h.state.capability : true),
   useFeatures: () => ({ features: h.features(), isLoading: false }),
   useFeature: (id: string) => h.isFeatureOn(h.features(), id),
   isFeatureOn: h.isFeatureOn,
@@ -83,7 +82,6 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   h.state.rex = false;
-  h.state.capability = true;
 });
 
 describe('Rex notices', () => {
@@ -110,15 +108,6 @@ describe('Rex notices', () => {
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     expect(get).toHaveBeenCalledWith('/api/runners/local-sessions?source=rex', localSessionsResponseSchema);
     expect(push.mock.calls[0]![0]).toMatchObject({ kind: 'rex', title: 'Rex: claude czeka' });
-  });
-
-  it('a server without Rex is never asked', async () => {
-    h.state.rex = true;
-    h.state.capability = null;
-    respond();
-    wrap(<ToolNoticeWatcher source="rex" />);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(get).not.toHaveBeenCalled();
   });
 });
 
@@ -168,12 +157,5 @@ describe('RexToggles', () => {
     await vi.waitFor(() => expect(h.success).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj sesje z Rex' }));
     await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { rex: { export: false, import: false } } }, deviceResponseSchema));
-  });
-
-  it('cannot be switched on a server without Rex', () => {
-    h.state.capability = null;
-    wrap(<RexToggles device={device} />);
-    for (const name of ['Pokazuj sesje w Rex', 'Pokazuj sesje z Rex']) expect((screen.getByRole('switch', { name }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('note').textContent).toContain('Serwer Hive5 nie obsługuje jeszcze integracji z Rex');
   });
 });

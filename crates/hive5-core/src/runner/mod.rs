@@ -19,6 +19,7 @@ use crate::types::{CoreRunnerInfo, RunnerState};
 use crate::util::now_iso;
 
 pub const RUNNER_PROTOCOL: u32 = 2;
+pub const RUNNER_PROTOCOL_MIN: u32 = 2;
 pub const DEFAULT_MAX_RUNS: u32 = 2;
 pub const MAX_RUNS_LIMIT: u32 = 64;
 const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);

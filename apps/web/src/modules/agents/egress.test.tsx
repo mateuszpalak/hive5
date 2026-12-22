@@ -19,7 +19,6 @@ vi.mock('@/shell', async () => ({
       { id: 'p2', name: 'Docs' },
     ],
   }),
-  useServerCapability: () => true,
 }));
 
 import { AgentNetworkPanel } from './egress';

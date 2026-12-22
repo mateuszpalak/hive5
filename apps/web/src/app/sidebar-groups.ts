@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SidebarGroup, SidebarGroupScope, SidebarLayout, UpdateSidebarLayoutBody } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { useWsEvent } from '@/lib/hooks';
-import { useServerCapability } from '@/lib/server-contract';
 import { toast } from '@/ui';
 import { useSession } from './session';
 import { shellMessages } from './messages';
@@ -105,11 +104,9 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
   const key = sidebarLayoutKey(org.id, scope);
-  const supported = useServerCapability('sidebar-groups') !== false;
   const query = useQuery({
     queryKey: key,
     queryFn: async () => (await api.get(`/api/sidebar-layouts/${scope}`, sidebarLayoutResponseSchema)).layout,
-    enabled: supported,
     staleTime: 60_000,
   });
   useWsEvent('sidebar.layout.changed', (p) => {

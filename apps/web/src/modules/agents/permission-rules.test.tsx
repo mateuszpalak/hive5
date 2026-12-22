@@ -7,13 +7,11 @@ import type { AgentApproval, AgentPermissionRule, PermissionRuleOptions } from '
 const post = vi.fn();
 const get = vi.fn();
 const del = vi.fn();
-let capability: boolean | null = true;
 let admin = false;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, hasRole: (r: string) => r === 'admin' && admin }),
-  useServerCapability: () => capability,
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 
@@ -86,7 +84,6 @@ const wrap = (ui: React.ReactNode) => {
 };
 
 beforeEach(() => {
-  capability = true;
   admin = false;
   options = eligible;
   rules = [
@@ -172,15 +169,13 @@ describe('„Zawsze pozwalaj na…” on the approval card', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('is hidden for high-risk calls, agent requests, people who may not decide and old servers', () => {
-    const cases: { approval: AgentApproval; cap?: boolean | null }[] = [
+  it('is hidden for high-risk calls, agent requests and people who may not decide', () => {
+    const cases: { approval: AgentApproval }[] = [
       { approval: { ...base, id: 'h', input: { command: 'git push --force origin main' }, title: 'push' } },
       { approval: { ...base, id: 'q', kind: 'request', tool: null, input: null, title: 'Czy mogę wysłać e-mail?' } },
       { approval: { ...base, id: 'o', actingUserId: 'someone-else' } },
-      { approval: base, cap: false },
     ];
     for (const c of cases) {
-      capability = c.cap ?? true;
       const { unmount } = wrap(<ApprovalCard approval={c.approval} />);
       expect(screen.queryByRole('button', { name: /Zawsze pozwalaj na/ }), c.approval.id).toBeNull();
       unmount();
@@ -212,15 +207,6 @@ describe('„Reguły zgód” lists', () => {
     wrap(<AgentPermissionRulesCard agentId="ag1" />);
     expect(await screen.findByText(/Brak reguł: agent pyta/)).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/agents/permission-rules', permissionRulesResponseSchema, { query: { agentId: 'ag1' } });
-  });
-
-  it('tells about old servers in Settings and hides the agent card', () => {
-    capability = false;
-    const { unmount } = wrap(<PermissionRulesPanel />);
-    expect(screen.getByText(/nie obsługuje jeszcze reguł/)).toBeTruthy();
-    unmount();
-    const { container } = wrap(<AgentPermissionRulesCard agentId="ag1" />);
-    expect(container.textContent).toBe('');
   });
 });
 

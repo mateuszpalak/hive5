@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { deviceResponseSchema, localSessionsResponseSchema, localSessionScreenResponseSchema, type Device, type DeviceLocalSessions } from '@hive/contracts';
 
 const h = vi.hoisted(() => {
-  const state = { orca: false, capability: true as boolean | null, live: true as boolean | null };
+  const state = { orca: false };
   const features = () => [{ id: 'orca', name: 'Orca integration', description: '', platforms: ['web', 'desktop'], default: false, orgEnabled: true, userEnabled: state.orca, enabled: state.orca }];
   const isFeatureOn = (list: { id: string; enabled: boolean }[], id: string) => list.find((f) => f.id === id)?.enabled ?? false;
   return { state, features, isFeatureOn, get: vi.fn(), patch: vi.fn(), push: vi.fn(), dismiss: vi.fn(), success: vi.fn() };
@@ -16,7 +16,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
   useBreadcrumbTail: () => undefined,
-  useServerCapability: (id: string) => (id === 'orca-import' ? h.state.capability : id === 'orca-live' || id === 'orca-export' ? h.state.live : true),
   useFeatures: () => ({ features: h.features(), isLoading: false }),
   useFeature: (id: string) => h.isFeatureOn(h.features(), id),
   isFeatureOn: h.isFeatureOn,
@@ -84,8 +83,6 @@ afterEach(() => {
   dismiss.mockReset();
   h.success.mockReset();
   h.state.orca = false;
-  h.state.capability = true;
-  h.state.live = true;
 });
 
 describe('Orca notices', () => {
@@ -150,16 +147,6 @@ describe('OrcaPreviewPage', () => {
     expect(screen.getByText(/poza rozliczeniem Hive5/)).toBeTruthy();
     expect(get).not.toHaveBeenCalledWith(expect.stringContaining('/screen'));
   });
-
-  it('keeps the preview on a server without the Orca live relay', async () => {
-    h.state.orca = true;
-    h.state.live = null;
-    respond('blocked', true);
-    wrap(<OrcaPreviewPage />);
-    expect(await screen.findByTestId('orca-screen')).toBeTruthy();
-    expect(screen.queryByTestId('live-view')).toBeNull();
-    expect(screen.queryByText(/nie pokazuje jeszcze terminali Orca na żywo/)).toBeNull();
-  });
 });
 
 describe('OrcaToggle', () => {
@@ -173,20 +160,5 @@ describe('OrcaToggle', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj sesje w Orca' }));
     await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { integrations: { orca: { export: true, import: false } } }, deviceResponseSchema));
     await vi.waitFor(() => expect(h.success).toHaveBeenCalled());
-  });
-
-  it('cannot be switched on a server without Orca', () => {
-    h.state.capability = null;
-    wrap(<OrcaToggle device={device} />);
-    expect((screen.getByRole('switch', { name: 'Pokazuj sesje z Orca' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('switch', { name: 'Pokazuj sesje w Orca' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('note').textContent).toContain('Serwer Hive5 nie obsługuje jeszcze integracji z Orca');
-  });
-
-  it('keeps the export off on a server that cannot store it', () => {
-    h.state.live = null;
-    wrap(<OrcaToggle device={device} />);
-    expect((screen.getByRole('switch', { name: 'Pokazuj sesje w Orca' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('switch', { name: 'Pokazuj sesje z Orca' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

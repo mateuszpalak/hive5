@@ -9,7 +9,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: vi.fn() },
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' } }),
-  useServerCapability: () => true,
 }));
 
 const { SteerBox } = await import('./RunWhere');

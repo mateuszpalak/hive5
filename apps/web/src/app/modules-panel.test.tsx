@@ -14,7 +14,6 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<typeof import('@/lib/api')>()), api: { get: h.get, put: h.put } }));
 vi.mock('@/lib/hooks', () => ({ useWsEvent: () => {} }));
-vi.mock('@/lib/server-contract', () => ({ useServerCapability: () => true }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: h.toastError, success: h.toastSuccess } }));
 vi.mock('./session', () => ({
   useSession: () => ({ user: { id: 'me' }, org: { id: 'org-1', role: h.role }, hasRole: (r: string) => r === 'member' || h.role === 'admin' }),

@@ -20,7 +20,6 @@ interface ToolbarProps {
   errors: GraphIssue[];
   dirty: boolean;
   saving: boolean;
-  decideSupported: boolean;
   showDraftButton: boolean;
   onShowDraft: () => void;
   onShowIssues: () => void;
@@ -125,7 +124,7 @@ export function EditorToolbar(props: ToolbarProps) {
   );
 }
 
-function MoreActionsMenu({ detail, decideSupported, onLongFlow, onRunWhere, inTopBar = false }: ToolbarProps & { inTopBar?: boolean }) {
+function MoreActionsMenu({ detail, onLongFlow, onRunWhere, inTopBar = false }: ToolbarProps & { inTopBar?: boolean }) {
   return (
     <Menu
       align="end"
@@ -135,7 +134,7 @@ function MoreActionsMenu({ detail, decideSupported, onLongFlow, onRunWhere, inTo
         </Button>
       )}
       items={[
-        ...(decideSupported ? [{ label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: onLongFlow }] : []),
+        { label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: onLongFlow },
         { label: tr('runWhere.button'), icon: <Laptop />, onSelect: onRunWhere },
       ]}
     />

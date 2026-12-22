@@ -144,14 +144,4 @@ describe('retention of private conversations on the device (PLQ-595)', () => {
     await dev.next('run.release', (m) => m.runId === dmRun.runId);
     await dev.close();
   });
-
-  it('a device without private_retention gets the job it knows (no privateConversation)', async () => {
-    const { device, agent } = await deviceAgent();
-    const dev = new Device();
-    await dev.connect(device.token, FEATURES);
-    const { job } = await deviceRun(dev, agent.id, channel('dm').id);
-    expect(job.privateConversation).toBeUndefined();
-    expect(job.resumeWindowMs).toBeGreaterThan(0);
-    await dev.close();
-  });
 });

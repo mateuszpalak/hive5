@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Download, GitBranch, Laptop, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { ClaudeCliSession, Device, Id } from '@hive/contracts';
-import { compareText, formatRelative, getLocale, useBreadcrumbTail, useServerCapability, useSession } from '@/shell';
+import { compareText, formatRelative, getLocale, useBreadcrumbTail, useSession } from '@/shell';
 import { Button, EmptyState, Field, FullPageSpinner, PageHeader, SearchField, Select, toast } from '@/ui';
 import { useClaudeSessions, useDevices, useImportAgents, useImportClaudeSession } from './api';
 import { runnersMessages } from './messages';
@@ -48,8 +48,7 @@ export function ClaudeImportPage() {
   const own = useMemo(() => importDevices(devices.data ?? [], user.id), [devices.data, user.id]);
   const [picked, setPicked] = useState<Id | null>(null);
   const device = own.find((d) => d.id === picked) ?? own.find((d) => d.online) ?? own[0] ?? null;
-  const supported = useServerCapability('claude-code-import') !== false;
-  const sessions = useClaudeSessions(supported && device?.online ? device.id : null);
+  const sessions = useClaudeSessions(device?.online ? device.id : null);
   const agents = useImportAgents();
   const [agentId, setAgentId] = useState<Id | null>(null);
   const agent = agents.data?.find((a) => a.id === agentId) ?? agents.data?.[0] ?? null;
@@ -82,16 +81,14 @@ export function ClaudeImportPage() {
         title={tr('import.title')}
         description={tr('import.description')}
         actions={
-          supported && device?.online ? (
+          device?.online ? (
             <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={sessions.isFetching} onClick={() => void sessions.refetch()}>
               {tr('refresh')}
             </Button>
           ) : null
         }
       />
-      {!supported ? (
-        <EmptyState icon={<SquareTerminal />} title={tr('import.unsupported')} description={tr('import.unsupportedHint')} />
-      ) : devices.isLoading ? (
+      {devices.isLoading ? (
         <FullPageSpinner />
       ) : !own.length ? (
         <EmptyState

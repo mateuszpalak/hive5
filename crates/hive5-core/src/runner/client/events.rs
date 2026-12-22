@@ -5,30 +5,24 @@ use serde_json::{json, Value};
 use tokio::time::Instant;
 
 use super::Runner;
-use crate::daemon::ApproveParams;
 use crate::types::CoreEvent;
 
 const TEXT_COALESCE: Duration = Duration::from_millis(50);
 
 impl Runner {
     fn emit_run(&mut self, run_id: &str, mut msg: Value) -> Option<u64> {
-        let v2 = self.protocol >= 2;
         let run = self.runs.runs.get_mut(run_id)?;
-        let mut seq = None;
-        if v2 {
-            run.seq += 1;
-            msg["seq"] = json!(run.seq);
-            seq = Some(run.seq);
-            if let Err(e) = self.outbox.append(run_id, &msg) {
-                tracing::warn!(error = %e, run = run_id, "outbox append failed");
-            }
-            self.dirty = true;
-            if self.is_replaying(run_id) {
-                return seq;
-            }
+        run.seq += 1;
+        let seq = run.seq;
+        msg["seq"] = json!(seq);
+        if let Err(e) = self.outbox.append(run_id, &msg) {
+            tracing::warn!(error = %e, run = run_id, "outbox append failed");
         }
-        self.send(&msg);
-        seq
+        self.dirty = true;
+        if !self.is_replaying(run_id) {
+            self.send(&msg);
+        }
+        Some(seq)
     }
 
     fn run_of(&self, ev: &CoreEvent) -> Option<String> {
@@ -80,26 +74,15 @@ impl Runner {
                 self.flush_text(&run_id);
                 let a = ev.data.get("approval").cloned().unwrap_or(Value::Null);
                 let request_id = a.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
-                if self.protocol >= 2 {
-                    let mut msg = json!({
-                        "t": "run.approval.request", "runId": run_id, "requestId": request_id,
-                        "tool": a.get("tool").cloned().unwrap_or_else(|| json!("")), "input": a.get("input").cloned().unwrap_or(json!({})),
-                        "title": a.get("title").cloned().unwrap_or_else(|| json!("Approval request")),
-                    });
-                    if let Some(detail) = a.get("detail").and_then(Value::as_str) {
-                        msg["detail"] = json!(crate::util::truncate_chars(detail, 20_000));
-                    }
-                    self.emit_run(&run_id, msg);
-                } else if let Some(sid) = ev.session_id.clone() {
-                    let _ = self.d.approve(&ApproveParams {
-                        session_id: sid,
-                        request_id,
-                        decision: "deny".into(),
-                        message: Some("The server does not support approvals from the device".into()),
-                        updated_input: None,
-                        decided_by: Some("hive5-core-runner".into()),
-                    });
+                let mut msg = json!({
+                    "t": "run.approval.request", "runId": run_id, "requestId": request_id,
+                    "tool": a.get("tool").cloned().unwrap_or_else(|| json!("")), "input": a.get("input").cloned().unwrap_or(json!({})),
+                    "title": a.get("title").cloned().unwrap_or_else(|| json!("Approval request")),
+                });
+                if let Some(detail) = a.get("detail").and_then(Value::as_str) {
+                    msg["detail"] = json!(crate::util::truncate_chars(detail, 20_000));
                 }
+                self.emit_run(&run_id, msg);
             }
             "agent.turn.finished" => {
                 self.flush_text(&run_id);
@@ -136,14 +119,9 @@ impl Runner {
 
     fn finish_run(&mut self, run_id: &str, msg: Value, kill_session: Option<String>) {
         let seq = self.emit_run(run_id, msg);
-        let v2 = self.protocol >= 2;
         if let Some(r) = self.runs.runs.get_mut(run_id) {
             r.finished = true;
             r.done_seq = seq;
-        }
-        if !v2 {
-            self.runs.runs.remove(run_id);
-            self.outbox.remove(run_id);
         }
         self.dirty = true;
         self.update_active();
