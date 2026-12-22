@@ -25,11 +25,9 @@ import { runMcpUrls } from '../../run-mcp.ts';
 import type { LiveRun, RunIO } from '../../runner.ts';
 import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
 import { readOnlyToolNames } from '../../sandbox-policy.ts';
-import { buildHiveTools } from '../../tools.ts';
 import { enterSlotQueue, mustQueue, queuesAtLimit } from '../queue.ts';
 import type { AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
-import { decisionTools, modulesOffIn, statusAndQuestionTools } from '../tools.ts';
 import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote, pendingAttachments, recordNetwork, type BackendRun, type RunBackendDeps } from './backend.ts';
 
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
@@ -80,27 +78,15 @@ function deviceWorkspace(route: Awaited<ReturnType<RunBackendDeps['deviceRoute']
 async function buildJob(d: RunBackendDeps, { live, agent, options, io }: BackendRun, runner: string): Promise<{ job: RunnerJob; repoId: Id | null } | null> {
   const { ctx } = d;
   const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
-  const tools = buildHiveTools({
-    services: ctx.services,
-    log: ctx.log,
-    agent,
-    orgId: agent.orgId,
-    actingUserId: options.actingUserId,
-    runId: live.runId,
-    context: options.context,
-    capabilities: caps,
-    ...statusAndQuestionTools(ctx, agent, options, live.runId),
-    ...(await decisionTools(ctx, live.runId)),
-    modulesOff: await modulesOffIn(ctx, agent.orgId),
-    requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
-  });
+  const set = await d.tools.build(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
   const route = await d.deviceRoute(agent, options, live, io);
   if (live.abort.signal.aborted || live.finished) {
     await d.finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
     return null;
   }
+  for (const u of set.unavailable) io.emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
   if (route.note) io.emit({ type: 'thinking', text: route.note });
-  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), [], d.gates.planTools(live, agent, io, tools), live.runId));
+  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), [], set.tools, live.runId));
   const claudeImport = claudeImportOf(options.context);
   const resumeSessionId = live.resumeSessionId ?? (await d.resumeSession(agent, options, runner)) ?? claudeImport?.sessionId ?? null;
   const project = route.project;
@@ -143,7 +129,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
     resumeWindowMs: await resumeWindowMs(d, live.executorUserId),
     ...(options.context.continuation?.session === 'same' ? { continuesRunId: options.context.continuation.runId } : {}),
     ...(await privateConversation(d, options.context)),
-    allowedTools: readOnlyToolNames(tools),
+    allowedTools: readOnlyToolNames(set.tools),
   };
   return { job, repoId: route.repo?.id ?? null };
 }
