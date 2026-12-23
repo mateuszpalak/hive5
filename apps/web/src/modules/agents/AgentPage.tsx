@@ -26,6 +26,7 @@ import { composerMessages } from './composer.messages';
 import { BarToggle } from './composer-tools';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
+import { PendingAccessCard } from './PendingAccessCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
 import { INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
@@ -346,6 +347,7 @@ export function AgentPage() {
                 )}
               </div>
             )}
+            <PendingAccessCard agent={agent} />
             {(pending.length > 0 || canManage) && (
               <div className="space-y-3 empty:hidden">
                 {pending.map((a) => (

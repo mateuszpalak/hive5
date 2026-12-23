@@ -19,6 +19,11 @@ export function isAdminOnlyItem(item: { kind: MarketplaceKindV3; slug: string })
   return ADMIN_ONLY_INSTALL_KINDS.includes(item.kind) || ADMIN_ONLY_ITEMS.some((i) => i.kind === item.kind && i.slug === item.slug);
 }
 
+export function canUpdateInstallation(actor: MarketplaceActor, installation: { kind: MarketplaceKindV3; slug: string; installedBy: Id | null | '' }): boolean {
+  if (!canInstallMarketplaceItem(actor.role, installation)) return false;
+  return roleAtLeast(actor.role, 'admin') || (!!installation.installedBy && installation.installedBy === actor.id);
+}
+
 function isAdminManagedInstallation(installation: { kind?: MarketplaceKindV3; slug?: string }): boolean {
   if (!installation.kind) return false;
   return ADMIN_ONLY_MANAGE_KINDS.includes(installation.kind) || ADMIN_ONLY_ITEMS.some((i) => i.kind === installation.kind && i.slug === installation.slug);

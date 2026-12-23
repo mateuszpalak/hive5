@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Id } from '@hive/contracts';
@@ -46,7 +45,9 @@ function createCatalogStore(ctx: ModuleContext) {
 
   async function materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string> {
     const dir = orgItemDir(orgId, row.kind, row.slug, row.version);
-    if (existsSync(join(dir, MANIFEST_FILE))) return dir;
+    const manifest = `${JSON.stringify({ ...row.manifest, sha256: row.sha256 }, null, 2)}\n`;
+    const isCurrent = async () => (await readFile(join(dir, MANIFEST_FILE), 'utf8').catch(() => null)) === manifest;
+    if (await isCurrent()) return dir;
     const tmp = `${dir}.tmp-${process.pid}-${Date.now()}`;
     await rm(tmp, { recursive: true, force: true });
     for (const [path, content] of Object.entries(row.files)) {
@@ -56,15 +57,20 @@ function createCatalogStore(ctx: ModuleContext) {
       await writeFile(full, content);
     }
     await mkdir(tmp, { recursive: true });
-    await writeFile(join(tmp, MANIFEST_FILE), `${JSON.stringify({ ...row.manifest, sha256: row.sha256 }, null, 2)}\n`);
+    await writeFile(join(tmp, MANIFEST_FILE), manifest);
     await mkdir(dirname(dir), { recursive: true });
     try {
+      if (!(await isCurrent())) await rm(dir, { recursive: true, force: true });
       await rename(tmp, dir);
     } catch (err) {
       await rm(tmp, { recursive: true, force: true });
-      if (!existsSync(join(dir, MANIFEST_FILE))) throw err;
+      if (!(await isCurrent())) throw err;
     }
     return dir;
+  }
+
+  async function removeOrgItemFiles(orgId: Id, kind: CatalogKind, slug: string): Promise<void> {
+    await rm(join(ctx.dataDir, 'orgs', orgId, KIND_DIRS[kind], slug), { recursive: true, force: true });
   }
 
   async function orgVersions(orgId: Id, q: Queryable = db): Promise<CatalogVersion[]> {
@@ -100,7 +106,7 @@ function createCatalogStore(ctx: ModuleContext) {
     return index.with(own.filter((v) => !index.has(v.kind, v.slug)));
   }
 
-  return { catalog, reloadCatalog, orgItemDir, materializeOrgVersion, orgIndex };
+  return { catalog, reloadCatalog, orgItemDir, materializeOrgVersion, removeOrgItemFiles, orgIndex };
 }
 
 function createItemFiles(ctx: ModuleContext, store: ReturnType<typeof createCatalogStore>) {

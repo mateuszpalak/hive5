@@ -1078,3 +1078,11 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D153: Marketplace updates: installer or admin, and never wider access without the agent's owner
+
+- `packages/contracts/src/`: `marketplace-permissions.ts`, `agent-pending-access.ts`
+- `apps/server/src/modules/marketplace/`: `service/install.ts`, `service/deps.ts`, `installation-updates.test.ts`, `guideline-permissions.test.ts`, `migrations/305_marketplace_guideline_approval.sql`
+- `apps/server/src/modules/agents/`: `catalog-agent.ts`, `pending-access.ts`, `migrations/212_agents_pending_access.sql`
+- `apps/server/src/modules/automations/`: `catalog-bridge.ts`, `integrations.test.ts`
+- `apps/web/src/modules/agents/`: `PendingAccessCard.tsx`

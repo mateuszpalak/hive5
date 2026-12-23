@@ -2162,6 +2162,7 @@ follows in code and product), **links**.
   their own admin guards.
 - **Links:** D9, D42.
 - Extended by D86 (Tailscale is installed from the Marketplace by an admin only).
+- Narrowed by D153 (updates: the installer or an admin; organization guidelines: admins only).
 
 <a id="d75"></a>
 ## D75 (2026-12-05) The conversation header has a Members button; DMs have no details dialog
@@ -4111,3 +4112,19 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d153"></a>
+## D153 (2026-12-23) Marketplace updates: installer or admin, and never wider access without the agent's owner
+
+Context: D74 let every member update an installation someone else made. The author of an organization item could therefore publish a new version and apply it to another person's agent, with new instructions, skills, apps and a higher permission mode (PLQ-878). The owner decided on 2026-12-23. Narrows D74.
+
+Decision:
+
+- **Who updates.** Only the person who installed an item, or an organization admin, updates that installation: from the update button, by installing another version, or as a dependency of another item. When the installer has left the organization, only an admin.
+- **An update does not widen an agent.** The new text and settings of the version are applied, but a higher permission mode, new skills and new apps wait for the agent's owner. The agent works with its old access until then. Only the owner decides (an admin only when the agent has no owner), in the app, never with an API token. Narrower access is applied at once. An agent item cannot change network access.
+- **The same principle elsewhere.** An automation whose trigger, project or actions are changed by someone who is neither its owner nor an admin is turned off, and its owner turns it on again. A workflow from the Marketplace belongs to its installer, so the first rule is enough. A skill grants nothing (D148). Organization guidelines are installed, updated, turned on or off and uninstalled by admins only (PLQ-860), because they are mandatory in every run.
+- **Exception:** the built-in Guide (D107) is updated by the server from the Hive5 catalog and gets its new skills at once.
+
+Consequences: migration 212 (`agents.pending_access`); no existing row changes. `POST /api/agents/:id/pending-access`. The events `marketplace.updated` and `marketplace.settings.updated` say who made the change (`updatedBy`). The files of an organization item are deleted with it and written again when they do not match its published version.
+
+PRs: PLQ-878, PLQ-860.

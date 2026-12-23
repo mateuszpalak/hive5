@@ -1,8 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { agentManifestSchema } from '@hive/plugin-sdk';
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, HttpError, notFound, resolveItemFile, sm, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, HttpError, notFound, sm, parseRequest } from '../../sdk.ts';
 import { recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
@@ -10,6 +8,7 @@ import type { ChainBrakes } from './chain-brake.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
+import { catalogUpdateFor, readAgentManifest } from './catalog-agent.ts';
 import { liveAgent } from './live-agent.ts';
 import * as repo from './repo.ts';
 import { assertProviderModel } from './run-model.ts';
@@ -190,41 +189,14 @@ export function createAgentsService(
     },
 
     async installFromManifest(input: { orgId: Id; manifest: Record<string, unknown>; dir?: string | null; actingUserId: Id | null }) {
-      const m = parseRequest(agentManifestSchema, input.manifest);
-      let instructions = m.agent.instructions ?? '';
-      if (!instructions && m.agent.instructionsFile && input.dir) {
-        const file = await resolveItemFile(input.dir, m.agent.instructionsFile);
-        if (!file.ok && file.reason !== 'missing') {
-          ctx.log.warn({ slug: m.slug, entry: m.agent.instructionsFile, reason: file.reason }, 'agent instructionsFile is not a file inside the item directory; not installing it');
-          throw badRequest(sm('instructionsfileOutsideItemDirectory'));
-        }
-        instructions = file.ok ? await readFile(file.path, 'utf8') : '';
-      } else if (!instructions && input.dir) {
-        const file = await resolveItemFile(input.dir, 'AGENT.md');
-        if (file.ok) instructions = await readFile(file.path, 'utf8');
-        else if (file.reason === 'outside') ctx.log.warn({ slug: m.slug, entry: 'AGENT.md' }, 'AGENT.md leaves the item directory; ignoring it');
-      }
-      const definition: AgentInput = {
-        name: m.name,
-        avatar: m.agent.avatar,
-        role: m.agent.role,
-        description: m.description,
-        persona: m.agent.persona,
-        instructions,
-        model: m.agent.model,
-        provider: m.agent.provider,
-        skills: m.agent.skills,
-        apps: m.agent.apps,
-        permissions: m.agent.permissions,
-      };
+      const { m, definition } = await readAgentManifest(ctx, input);
       const existing = await repo.findAgentFromTemplate(ctx.db, input.orgId, m.slug);
       if (existing && (existing.source !== 'marketplace' || existing.sourceSlug !== m.slug)) {
         ctx.log.info({ orgId: input.orgId, slug: m.slug, agentId: existing.id }, 'marketplace agent already in the team; not creating a copy');
         return existing;
       }
       if (existing) {
-        const parsed = agentPatchSchema.parse({ ...definition, version: m.version });
-        const updated = await repo.updateAgentRow(ctx.db, existing.id, parsed);
+        const updated = await repo.updateAgentRow(ctx.db, existing.id, catalogUpdateFor(existing, definition, m.version));
         await emitAgent('agent.updated', updated!);
         return updated!;
       }

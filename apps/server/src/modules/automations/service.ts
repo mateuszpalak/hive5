@@ -18,6 +18,15 @@ export interface AutomationsCore extends AutomationsService {
   withNextRun(automation: AutomationDef): AutomationDef;
 }
 
+export function normalizeTrigger(trigger: AutomationTriggerDef): AutomationTriggerDef {
+  if (trigger.kind !== 'schedule') return trigger;
+  const catchUp = trigger.catchUp ? { catchUp: trigger.catchUp } : {};
+  if (trigger.preset && trigger.preset.type !== 'cron') {
+    return { ...scheduleFromPreset(trigger.preset, trigger.timezone ? { timezone: trigger.timezone } : {}), ...catchUp };
+  }
+  return { kind: 'schedule', cron: trigger.cron.trim(), timezone: trigger.timezone || 'Europe/Warsaw', preset: { type: 'cron' }, ...catchUp };
+}
+
 export function createAutomationsService(deps: {
   ctx: ModuleContext;
   repo: AutomationsRepo;
@@ -27,15 +36,6 @@ export function createAutomationsService(deps: {
   polls?: PollManager;
 }): AutomationsCore {
   const { ctx, repo, engine, scheduler, apps, polls } = deps;
-
-  function normalizeTrigger(trigger: AutomationTriggerDef): AutomationTriggerDef {
-    if (trigger.kind !== 'schedule') return trigger;
-    const catchUp = trigger.catchUp ? { catchUp: trigger.catchUp } : {};
-    if (trigger.preset && trigger.preset.type !== 'cron') {
-      return { ...scheduleFromPreset(trigger.preset, trigger.timezone ? { timezone: trigger.timezone } : {}), ...catchUp };
-    }
-    return { kind: 'schedule', cron: trigger.cron.trim(), timezone: trigger.timezone || 'Europe/Warsaw', preset: { type: 'cron' }, ...catchUp };
-  }
 
   async function validateRefs(
     orgId: Id,

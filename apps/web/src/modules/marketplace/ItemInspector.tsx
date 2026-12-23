@@ -6,7 +6,7 @@ import { usePatchInstallation } from './api';
 import { AppSettingsNote } from './AppSettingsNote';
 import { builtinMessages } from './builtin.messages';
 import { formatDate } from './lib';
-import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem, isPermanentItem, useMarketplaceActor } from './permissions';
+import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, canUpdateInstallation, isAdminOnlyItem, isPermanentItem, useMarketplaceActor } from './permissions';
 import type { CatalogItemDetail, InstallationView } from './types';
 import { itemPageMessages } from './item-form.messages';
 import { marketplaceMessages } from './messages';
@@ -16,6 +16,7 @@ const { t: tr } = marketplaceMessages;
 
 export interface ItemAccess {
   canInstall: boolean;
+  canUpdate: boolean;
   canManage: boolean;
   canConfigure: boolean;
 }
@@ -25,6 +26,7 @@ export function useItemAccess(item: CatalogItemDetail): ItemAccess {
   const installed = item.installed;
   return {
     canInstall: canInstallMarketplaceItem(actor.role, item),
+    canUpdate: !!installed && canUpdateInstallation(actor, installed),
     canManage: !!installed && canManageInstallation(actor, installed),
     canConfigure: !!installed && canConfigureInstallation(actor, installed),
   };

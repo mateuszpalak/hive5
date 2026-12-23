@@ -97,7 +97,9 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   request has waited, not a countdown. See "Approvals in the conversation" below.
 - **Live stream**: WS topic `agent.run:<runId>` (`agent.run.event`); transcript `GET /api/agents/runs/:runId` (all events except text deltas).
 - **Marketplace**: `marketplace.installed|updated|uninstalled` with `kind: agent` create/update/archive agents
-  (`source: marketplace`). PLQ-629: an install never adds a second copy of a catalog agent the team already
+  (`source: marketplace`). An update never widens an agent (D153, `catalog-agent.ts`): a higher permission mode, new skills
+  and new apps wait in `agents.pending_access` (migration 212) until the agent's owner decides with
+  `POST /api/agents/:id/pending-access` (`pending-access.ts`, refused for API tokens). PLQ-629: an install never adds a second copy of a catalog agent the team already
   has (an active agent whose `source_slug` or `slug` is the item's slug): the existing agent stays as it is.
   `POST /api/agents` takes `template` (catalog slug, kept as `sourceSlug`) from the "New agent" dialog and
   answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. PLQ-683: an agent made from a template also records the catalog item as installed in the Marketplace

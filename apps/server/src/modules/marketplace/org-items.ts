@@ -229,6 +229,10 @@ function storedManifest(row: OrgItemRow, log: JsonColumnLog): z.output<typeof st
   return decodeJsonColumn(storedManifestSchema, row.manifest, {}, { log, column: 'marketplace_org_items.manifest', rowId: row.id });
 }
 
+function assertCanEdit(row: { createdBy: Id | null }, actor: Actor) {
+  if (row.createdBy !== actor.id && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAuthorAdminEditItem'));
+}
+
 export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServiceImpl) {
   const { db } = ctx;
 
@@ -250,10 +254,6 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
     const [row] = await db<OrgItemRow[]>`SELECT * FROM marketplace_org_items WHERE id = ${id} AND org_id = ${orgId}`;
     if (!row) throw notFound(sm('organizationItemNotFound'));
     return row;
-  }
-
-  function assertCanEdit(row: { createdBy: Id | null }, actor: Actor) {
-    if (row.createdBy !== actor.id && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAuthorAdminEditItem'));
   }
 
   function inputFromRow(row: OrgItemRow): Omit<BuildInput, 'version' | 'changelog' | 'author'> {
@@ -440,6 +440,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       const [installed] = await db`SELECT 1 FROM installations WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
       if (installed) throw conflict(sm('itemInstalledUninstallFirst'));
       await db`DELETE FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
+      await marketplace.removeOrgItemFiles(orgId, kind, slug);
       await ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'marketplace.org_item.delete', target: `${kind}:${slug}` });
     },
   };

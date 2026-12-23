@@ -59,7 +59,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
   const viewingOther = item.version !== item.latestVersion;
   const hasSettings = installed && (item.kind === 'provider' || item.kind === 'automation');
   const access = useItemAccess(item);
-  const { canInstall, canConfigure } = access;
+  const { canInstall, canUpdate: mayUpdate, canConfigure } = access;
 
   const tabs: TabItem<Tab>[] = [
     { id: 'overview', label: tr('description') },
@@ -90,7 +90,7 @@ export function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVer
       },
     );
 
-  const canUpdate = !!installed && canInstall && (item.updateAvailable || (viewingOther && item.version !== installed.version));
+  const canUpdate = mayUpdate && (item.updateAvailable || (viewingOther && item.version !== installed?.version));
   const primary = installed ? (
     canUpdate ? (
       <Button variant="primary" icon={<ArrowUpCircle className="size-4" />} onClick={() => setDialog('update')}>

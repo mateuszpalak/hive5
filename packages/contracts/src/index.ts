@@ -90,6 +90,7 @@ export * from './release.ts';
 export * from './onboarding-flow.ts';
 export * from './marketplace-catalog.ts';
 export * from './marketplace-permissions.ts';
+export * from './agent-pending-access.ts';
 export * from './guide.ts';
 export * from './org-setup.ts';
 export * from './action-proposals.ts';
