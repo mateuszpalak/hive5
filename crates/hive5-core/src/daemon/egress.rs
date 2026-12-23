@@ -80,6 +80,7 @@ impl Daemon {
             permission_socket: None,
             config: None,
             seatbelt_config: None,
+            tty: None,
         }
     }
 

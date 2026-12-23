@@ -1498,7 +1498,10 @@ pub fn seatbelt_spec(
     }
     let home = env.get("HOME").filter(|h| !h.is_empty()).map(|h| canonical(Path::new(h)));
     let mut deny = Vec::new();
-    for d in [Some(PathBuf::from("/Users")), Some(PathBuf::from("/Volumes")), home.clone(), helpers.state_dir.as_deref().map(canonical)].into_iter().flatten() {
+    for shared in ["/Users", "/Volumes"].iter().chain(crate::seatbelt::SHARED_TEMP_DIRS) {
+        push(&mut deny, PathBuf::from(shared));
+    }
+    for d in [home.clone(), helpers.state_dir.as_deref().map(canonical)].into_iter().flatten() {
         push(&mut deny, d);
     }
     let mut read_only = Vec::new();
@@ -1596,6 +1599,7 @@ pub fn seatbelt_spec(
         network,
         mcp_ports,
         keychain_home: if helpers.keychain { home } else { None },
+        tty: helpers.tty.clone(),
     }
 }
 
@@ -3125,7 +3129,8 @@ mod tests {
         let binds = vec![session_dir.clone(), h.join(".claude"), h.join(".claude.json")];
         let prog = h.join(".local/bin/claude");
         let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[prog.to_string_lossy().into_owned()], &helpers, &env);
-        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state] {
+        let shared_temp = ["/private/tmp", "/private/var/tmp", "/private/var/folders"].map(PathBuf::from);
+        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state].into_iter().chain(shared_temp) {
             assert!(spec.deny_read.contains(&d), "{d:?} must be unreadable: {spec:?}");
         }
         for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), private_tmp.clone()] {
@@ -3140,6 +3145,9 @@ mod tests {
         assert!(!spec.writable.contains(&h) && !spec.read_only.contains(&h), "never the whole home");
         assert_eq!(spec.network, Network::Proxy(Some(52011)));
         assert_eq!(spec.keychain_home.as_deref(), Some(h.as_path()));
+        assert_eq!(spec.tty, None);
+        let terminal = crate::sandbox::Helpers { tty: Some("/dev/ttys004".into()), ..helpers.clone() };
+        assert_eq!(seatbelt_spec(&plan, &repo, &[], &[], &[], &terminal, &env).tty, Some(PathBuf::from("/dev/ttys004")));
         let closed = seatbelt_spec(&plan, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env);
         assert_eq!((closed.network, closed.keychain_home), (Network::Proxy(None), None));
         let direct = Plan { egress: None, ..plan.clone() };

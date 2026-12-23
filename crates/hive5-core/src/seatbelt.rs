@@ -25,7 +25,13 @@ pub struct Spec {
     pub network: Network,
     pub mcp_ports: Vec<u16>,
     pub keychain_home: Option<PathBuf>,
+    pub tty: Option<PathBuf>,
 }
+
+pub const SHARED_TEMP_DIRS: &[&str] = &["/private/tmp", "/private/var/tmp", "/private/var/folders"];
+
+const TERMINALS: &str = "(regex #\"^/dev/ttys[0-9]+$\")";
+const OPENED_BY_THIS_SANDBOX: &str = "(extension \"com.apple.sandbox.pty\")";
 
 pub const MACH_SERVICES: &[&str] = &[
     "com.apple.system.opendirectoryd.libinfo",
@@ -84,7 +90,7 @@ fn try_profile(bin: &Path, profile: &str, params: &[(String, String)]) -> Result
 pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
     let tmp = canonical(Path::new("/tmp"));
     let base = Spec {
-        deny_read: vec![PathBuf::from("/Users"), PathBuf::from("/Volumes")],
+        deny_read: ["/Users", "/Volumes"].iter().chain(SHARED_TEMP_DIRS).map(PathBuf::from).collect(),
         read_only: vec![PathBuf::from("/usr/bin")],
         writable: vec![tmp.clone(), tmp.join(".hive5-core-probe.json")],
         files: vec![tmp.join(".hive5-core-probe.json")],
@@ -97,6 +103,7 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
         network: Network::Direct,
         mcp_ports: vec![],
         keychain_home: None,
+        tty: Some(PathBuf::from("/dev/ttys000")),
     };
     vec![
         Spec { keychain_home: home.map(Path::to_path_buf), ..base.clone() },
@@ -155,6 +162,10 @@ fn sibling_regex(path: &Path) -> Option<String> {
     Some(out)
 }
 
+fn is_terminal_device(path: &Path) -> bool {
+    path.to_str().and_then(|p| p.strip_prefix("/dev/ttys")).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The SBPL profile and its `-D` parameters.
 pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
     let mut params: Vec<(String, String)> = Vec::new();
@@ -180,6 +191,11 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         params.push(("SECURITY_PLIST".into(), plist.to_string_lossy().into_owned()));
     }
 
+    let tty = spec.tty.as_ref().filter(|t| is_terminal_device(t));
+    if let Some(tty) = tty {
+        params.push(("TTY".into(), tty.to_string_lossy().into_owned()));
+    }
+
     let mut p = String::new();
     let mut line = |s: &str| {
         p.push_str(s);
@@ -195,7 +211,7 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
     line("(allow ipc-posix-sem ipc-posix-shm)");
     line("(allow user-preference-read)");
     line("(allow pseudo-tty)");
-    line("(allow file-ioctl (literal \"/dev/tty\") (literal \"/dev/ptmx\") (regex #\"^/dev/ttys[0-9]+$\") (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/random\") (literal \"/dev/urandom\") (literal \"/dev/dtracehelper\"))");
+    line("(allow file-ioctl (literal \"/dev/tty\") (literal \"/dev/ptmx\") (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/random\") (literal \"/dev/urandom\") (literal \"/dev/dtracehelper\"))");
     let mut mach: Vec<&str> = MACH_SERVICES.to_vec();
     if spec.network != Network::None && spec.network != Network::Proxy(None) {
         mach.extend(MACH_SERVICES_NETWORK);
@@ -224,9 +240,14 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         }
     }
     writes.extend(["/dev/null", "/dev/zero", "/dev/tty", "/dev/ptmx", "/dev/dtracehelper"].iter().map(|d| format!("(literal \"{d}\")")));
-    writes.push("(regex #\"^/dev/ttys[0-9]+$\")".into());
     writes.push("(regex #\"^/dev/fd/[0-9]+$\")".into());
     line(&format!("(allow file-write* {})", writes.join(" ")));
+    line("; terminals: the session's own one and those it opens itself, never another terminal of the user");
+    line(&format!("(deny file-read-data file-write* file-ioctl {TERMINALS})"));
+    line(&format!("(allow file-read* file-write* file-ioctl (require-all {TERMINALS} {OPENED_BY_THIS_SANDBOX}))"));
+    if tty.is_some() {
+        line("(allow file-read* file-write* file-ioctl (literal (param \"TTY\")))");
+    }
     if let Some((k, _)) = &keychain {
         line("; the login keychain (Claude Code keeps its login there on macOS)");
         line(&format!("(allow file-read* file-write* {k})"));
@@ -291,7 +312,43 @@ mod tests {
             network: Network::Proxy(Some(52011)),
             mcp_ports: vec![],
             keychain_home: Some("/Users/me".into()),
+            tty: None,
         }
+    }
+
+    #[test]
+    fn terminals_of_other_programs_are_closed() {
+        let any = "(regex #\"^/dev/ttys[0-9]+$\")";
+        let (p, params) = profile(&Spec { tty: Some("/dev/ttys004".into()), ..spec() });
+        let deny = p.find(&format!("(deny file-read-data file-write* file-ioctl {any})")).expect(&p);
+        let opened_inside = p.find(&format!("(allow file-read* file-write* file-ioctl (require-all {any} (extension \"com.apple.sandbox.pty\")))")).expect(&p);
+        let own = p.find("(allow file-read* file-write* file-ioctl (literal (param \"TTY\")))").expect(&p);
+        assert!(p.find("(allow file-read*)\n").unwrap() < deny && p.find("(allow file-write* ").unwrap() < deny, "later rules win: {p}");
+        assert!(deny < opened_inside && deny < own, "{p}");
+        assert_eq!(p.matches("ttys").count(), 2, "no other rule names a terminal: {p}");
+        assert_eq!(param(&params, "TTY"), "/dev/ttys004");
+    }
+
+    #[test]
+    fn only_a_terminal_device_is_opened_as_the_own_terminal() {
+        for tty in [None, Some("/dev/disk0"), Some("/dev/ttys"), Some("/dev/ttys0/../disk0"), Some("/dev/pts/3")] {
+            let (p, params) = profile(&Spec { tty: tty.map(PathBuf::from), ..spec() });
+            assert!(!p.contains("TTY") && !params.iter().any(|(k, _)| k == "TTY"), "{tty:?}: {p}");
+        }
+    }
+
+    #[test]
+    fn shared_temp_folders_are_unreadable_except_the_session_paths() {
+        let own = PathBuf::from("/private/tmp/hive5-core-501/t/abc");
+        let s = Spec { deny_read: SHARED_TEMP_DIRS.iter().map(PathBuf::from).collect(), writable: vec![own.clone()], ..spec() };
+        let (p, params) = profile(&s);
+        let deny = p.lines().find(|l| l.starts_with("(deny file-read-data")).expect("deny rule");
+        for (i, dir) in SHARED_TEMP_DIRS.iter().enumerate() {
+            assert!(deny.contains(&format!("(subpath (param \"DENY_{i}\"))")), "{deny}");
+            assert_eq!(param(&params, &format!("DENY_{i}")), *dir);
+        }
+        assert!(deny.contains("(require-not (subpath (param \"WRITE_0\")))"), "{deny}");
+        assert_eq!(Path::new(param(&params, "WRITE_0")), own);
     }
 
     #[test]
@@ -343,7 +400,7 @@ mod tests {
             assert!(deny.contains(&format!("(require-not (subpath (param \"{k}\")))")), "{k}: {deny}");
         }
         let (p, _) = profile(&Spec { deny_read: vec![], ..spec() });
-        assert!(!p.contains("(deny file-read-data"));
+        assert!(!p.contains("(deny file-read-data file-read-xattr"));
     }
 
     #[test]
@@ -481,6 +538,8 @@ mod tests {
             "(remote ip \"*:*\")",
             "(literal (param \"SOCK_0\"))",
             "(subpath (param \"SOCKDIR_0\"))",
+            "(literal (param \"TTY\"))",
+            "(extension \"com.apple.sandbox.pty\")",
         ] {
             assert!(all.contains(needle), "{needle}");
         }
