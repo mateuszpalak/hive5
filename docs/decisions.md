@@ -381,6 +381,7 @@ follows in code and product), **links**.
     Runs are reserved atomically. `MAX_AGENT_DEPTH` = 24 is the hard ceiling behind the brake.
 - **Consequences:** migration 215; both cards use a neutral surface with the amber `waiting` chip
   (D15); both are decisions on Dashboard / Inbox and play the decision sound.
+- **Partly superseded by D170** (who may continue).
 - **Links:** PR #52.
 
 <a id="d20"></a>
@@ -1402,6 +1403,7 @@ follows in code and product), **links**.
   runs, flow budget, refuse-and-continue, smoke). A stop rule for merging a PR and pushing to the
   default branch was a separate task (answer e, D58). Extends D19 and D30; does not change D5, D7, D17,
   D28, D31, D33, D35.
+- **Partly superseded by D170** (who may continue a flow at its budget).
 - **Links:** PLQ-561, D5, D7, D9, D10, D11, D16, D17, D19, D28, D30, D31, D32, D33, D35, D40.
   Delivered in PRs #209-#218 with migrations 259, 264, 268, 271, 274 (agents) and 507, 511
   (workflows).
@@ -4390,3 +4392,28 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: no migration. Symlinks inside the repository are not visible to the server, so Auto cannot recognize one that leads outside. Reading other files outside the working directory is still not asked about on a device without a sandbox.
 
 PRs: PLQ-888.
+
+<a id="d170"></a>
+## D170 (2026-12-23) Only the payer continues work that stopped at a limit
+
+Context: PLQ-894. An admin could continue a run paused at 95 % of somebody else's limit, a braked agent chain (D19) or a flow at its budget (D57), and so spend that person's limit. That contradicts D9, "the caller pays". The owner decided on 2026-12-23. Partly supersedes D19 and D57.
+
+Decision:
+
+- **Continuing** ("Continue now", "Resume after renewal", "Continue (+N)", and "Continue" after a restart) belongs only to the person whose limit pays. Not to an admin, and not to the person who started the agent when somebody else pays.
+- **Stopping** stays as it was: an admin can cancel a paused run, stop a chain or end a flow, and the person who started the agent can cancel or hand off a paused run. A handoff needs the new payer's consent (D9).
+
+Consequences: `403 onlyPayerContinues`. The cards show an admin only the ways to stop and name the person who can continue. When the payer has left, the work can only be stopped or handed off. No migration: open pauses follow the new rule.
+
+PRs: PLQ-894.
+
+<a id="d172"></a>
+## D172 (2026-12-23) The engineering choices of the security audit are accepted
+
+Context: the pull requests of the audit (PLQ-857) recorded D154 to D161, D163 and D165 to D169 as engineering choices for the owner to review.
+
+Decision: the owner accepted all of them on 2026-12-23, as written.
+
+Consequences: they are owner decisions like any other entry; changing one needs a new entry.
+
+PRs: PLQ-894.

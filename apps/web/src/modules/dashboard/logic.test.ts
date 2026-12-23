@@ -137,6 +137,7 @@ describe('limit decisions', () => {
     const p = { kind: 'limit_pause' as const, ref: { pauseId: 'p1', runId: 'r1' } };
     expect(decisionActions(p).map((a) => a.label)).toEqual(['Kontynuuj teraz', 'Wznów po odnowieniu']);
     expect(actionRequest(p, 'after_reset')).toEqual({ path: '/api/agents/limit-pauses/p1/decide', body: { action: 'after_reset' } });
+    expect(decisionActions({ ...p, ref: { ...p.ref, resumedBy: 'payer' } })).toEqual([]);
     const b = { kind: 'chain_brake' as const, ref: { brakeId: 'b1', channelId: 'c1', grant: '6' } };
     expect(decisionActions(b).map((a) => a.label)).toEqual(['Kontynuuj (+6)', 'Zatrzymaj łańcuch']);
     expect(actionRequest(b, 'stop')).toEqual({ path: '/api/agents/chain-brakes/b1/decide', body: { action: 'stop' } });

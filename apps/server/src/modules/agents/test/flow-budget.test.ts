@@ -139,7 +139,7 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect((await api('POST', `/api/agents/flow-budgets/${run.id}/decide`, ala.token, { action: 'continue' })).status).toBe(409);
   });
 
-  it('only the payer or an admin decides, in the app (not the person behind the run, not an API token)', async () => {
+  it('only the payer continues and an admin can only end, in the app (not the person behind the run, not an API token)', async () => {
     const run = (await startRun(bartek.token, budget({ maxUnreviewedDecisions: 1 }))).body.run;
     await agents().recordDecision({ runId: run.id, decision: decision(1) });
     const pause = await waitPause(run.id);
@@ -150,6 +150,10 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect(viaToken.status).toBe(403);
     expect(viaToken.body.error.key).toBe('flowBudgetAppOnly');
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, token.token, { action: 'continue' })).status).toBe(403);
+    for (const url of [`/api/agents/limit-pauses/${pause.id}/decide`, `/api/agents/flow-budgets/${run.id}/decide`]) {
+      const byAdmin = await api<{ error: { key: string } }>('POST', url, ala.token, { action: 'continue' });
+      expect([byAdmin.status, byAdmin.body.error.key]).toEqual([403, 'onlyPayerContinues']);
+    }
     expect((await agents().getFlowBudget(run.id))!.status).toBe('parked');
     const res = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'cancel' });
     expect(res.status).toBe(200);

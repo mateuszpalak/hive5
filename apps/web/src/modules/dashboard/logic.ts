@@ -99,6 +99,7 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
     case 'human_task':
       return [{ id: 'complete', label: t('action.complete'), tone: 'primary' }];
     case 'limit_pause':
+      if (d.ref?.['resumedBy'] === 'payer') return [];
       return [
         { id: 'continue', label: t('action.continue'), tone: 'primary' },
         { id: 'after_reset', label: t('action.afterReset'), tone: 'ghost' },

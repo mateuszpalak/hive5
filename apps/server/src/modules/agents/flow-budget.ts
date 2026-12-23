@@ -3,7 +3,6 @@ import {
   flowBudgetHits,
   flowBudgetSchema,
   raisedFlowBudget,
-  roleAtLeast,
   tallyShare,
   tallyWindowShare,
   type DashboardDecision,
@@ -23,10 +22,11 @@ import {
   providerLabel,
 } from '@hive/contracts';
 import type { ModuleContext, ServerLocale, ServerMessage } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound, notifyUsers, renderServerMessage, sm } from '../../sdk.ts';
+import { conflict, HttpError, notFound, notifyUsers, renderServerMessage, sm } from '../../sdk.ts';
 import { getRunLongFlow } from './decide-and-report.ts';
 import { openPauseOf, pauseLink } from './limit-pause.ts';
 import { createWindowReader } from './window-share.ts';
+import { assertMayDecidePaidWork } from './payer-decision.ts';
 
 interface FlowRow {
   flowId: Id;
@@ -199,7 +199,7 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
     async decide(flowId: Id, by: { userId: Id; role: OrgRole | null }, action: FlowBudgetAction): Promise<{ flow: FlowBudgetState; parkedRunId: Id | null; previous: FlowBudget }> {
       const r = await row(flowId);
       if (!r || !by.role) throw notFound(sm('flowNotFound'));
-      if (r.payerId !== by.userId && !roleAtLeast(by.role, 'admin')) throw forbidden(sm('flowBudgetPayerOrAdmin'));
+      assertMayDecidePaidWork({ by, payerId: r.payerId, resumes: action === 'continue', refusal: sm('flowBudgetPayerOrAdmin') });
       if (r.status !== 'parked') throw conflict(sm('decisionAlreadyMade'));
       const previous = budgetOf(r);
       let next = previous;
