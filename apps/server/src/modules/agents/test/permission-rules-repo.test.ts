@@ -3,11 +3,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AgentPermissionRule, AuthTokenResponse, PermissionRuleOptions, ProjectRepo, RunnerJob } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { installFakeDevices } from '../../../../test/fake-device.ts';
+import type { AgentPermissionRule, AuthTokenResponse, PermissionRuleOptions, ProjectRepo } from '@hive/contracts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
+import { devicesWithRepository } from './device-git.ts';
 
 const git = (args: string[], cwd: string) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
@@ -33,6 +34,8 @@ let root: string;
 let projectId: string;
 let repos: ProjectRepo[];
 let agent: AgentDetails;
+let devices: FakeDevices;
+let reportsDirectory = true;
 
 async function api<T = unknown>(method: string, url: string, payload?: unknown): Promise<{ status: number; body: T }> {
   const res = await t.app.inject({ method: method as 'GET', url, headers: t.bearer(ala.token), ...(payload !== undefined ? { payload: payload as object } : {}) });
@@ -66,6 +69,12 @@ async function finished(runId: string): Promise<boolean[]> {
   return JSON.parse(done.result ?? '[]') as boolean[];
 }
 
+async function finishedText(runId: string): Promise<string | null> {
+  const done = await handleOf(runId).done;
+  await t.bus.idle();
+  return done.result;
+}
+
 const repo = (slug: string) => repos.find((r) => r.slug === slug)!;
 const edit = (path: string): Call => ({ tool: 'Edit', input: { file_path: `{cwd}/${path}` } });
 const bash = (command: string): Call => ({ tool: 'Bash', input: { command } });
@@ -95,11 +104,21 @@ async function runRejecting(calls: Call[], body: Record<string, unknown>): Promi
   return finished(runId);
 }
 
-const absoluteWorkingDirectory = async (job: RunnerJob) => {
-  const cwd = await mkdtemp(join(tmpdir(), 'hive-rule-cwd-'));
-  await t.db`UPDATE agent_runs SET cwd = ${cwd} WHERE id = ${job.runId}`;
-  return { cwd };
-};
+function repositoriesOnDevices(sources: Record<string, string>): FakeDevices {
+  const checkouts = new Map(Object.entries(sources).map(([slug, dir]) => [slug, devicesWithRepository({ root, repo: dir, branchOf: (taskId) => `hive/${taskId}` })]));
+  return installFakeDevices(t, {
+    prepare: async (job, deviceId) => {
+      const workspace = await checkouts.get(job.repo?.slug ?? '')?.prepare(job, deviceId);
+      return workspace && !reportsDirectory ? { cwd: workspace.cwd } : (workspace ?? null);
+    },
+    reviewGit: checkouts.get('web')!.reviewGit,
+  });
+}
+
+async function sessionDirectory(runId: string): Promise<string | null> {
+  const [row] = await t.db<{ sessionCwd: string | null }[]>`SELECT session_cwd FROM agent_runs WHERE id = ${runId}`;
+  return row!.sessionCwd;
+}
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'hive-rule-repo-'));
@@ -107,7 +126,7 @@ beforeAll(async () => {
   const payments = await gitRepo(join(root, 'payments'));
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
-  installFakeDevices(t, { prepare: absoluteWorkingDirectory });
+  devices = repositoriesOnDevices({ web, payments });
   ala = await t.login('ala@example.com', 'Ala');
   projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Shop' })).body.project.id;
   for (const [slug, dir] of [
@@ -131,6 +150,7 @@ beforeEach(() => {
   const s = fakeState();
   s.connected = true;
   s.sessions.length = 0;
+  reportsDirectory = true;
 });
 
 describe('file rules per repository (PLQ-458)', { timeout: 60_000 }, () => {
@@ -186,5 +206,73 @@ describe('file rules per repository (PLQ-458)', { timeout: 60_000 }, () => {
     await expect(
       t.db`INSERT INTO agent_permission_rules (org_id, project_id, repo_id, agent_id, kind, pattern) VALUES (${org!.orgId}, ${projectId}, ${repo('web').id}, ${agent.id}, 'bash_exact', 'ls')`,
     ).rejects.toThrow(/agent_permission_rules_repo_kind_check/);
+  });
+});
+
+describe('file rules on device runs (D149)', { timeout: 60_000 }, () => {
+  const web = () => ({ repoId: repo('web').id });
+  const editAt = (file_path: string): Call => ({ tool: 'Edit', input: { file_path } });
+
+  it('a remembered path works in another worktree and on another device, and an outside path still asks', async () => {
+    const { rule } = await createRule(edit('docs/guide.md'), web(), (o) => o.proposals.find((p) => p.pattern === 'docs/**')!.key);
+    const [source] = await t.db<{ runId: string; runner: string; cwd: string; sessionCwd: string }[]>`
+      SELECT r.id AS run_id, r.runner, r.cwd, r.session_cwd FROM agent_runs r JOIN agent_approvals a ON a.run_id = r.id WHERE a.id = ${rule.sourceApprovalId}`;
+    expect(source!.cwd).toBe(`${source!.runner}:${source!.sessionCwd}`);
+
+    const sameDevice = await start([edit('docs/other.md')], web());
+    expect(await finished(sameDevice)).toEqual([true]);
+    expect(await sessionDirectory(sameDevice)).not.toBe(source!.sessionCwd);
+    expect(await t.db`SELECT rule_id FROM agent_approvals WHERE run_id = ${sameDevice}`).toEqual([{ ruleId: rule.id }]);
+
+    const [member] = await t.db<{ orgId: string }[]>`SELECT org_id FROM projects WHERE id = ${projectId}`;
+    const second = devices.add(ala.user.id, member!.orgId);
+    const otherDevice = await start([edit('docs/deep/x.md')], { ...web(), runnerTarget: `device:${second.id}` });
+    expect(await finished(otherDevice)).toEqual([true]);
+    expect(devices.jobOf(otherDevice)).toBeDefined();
+    const [placed] = await t.db<{ runner: string }[]>`SELECT runner FROM agent_runs WHERE id = ${otherDevice}`;
+    expect(placed!.runner).toBe(`device:${second.id}`);
+
+    const outside = [edit('../docs/a.md'), edit('docs/../../docs/a.md'), editAt('{cwd}-evil/docs/a.md'), editAt(`${source!.sessionCwd}/docs/guide.md`), editAt('/etc/docs/a.md')];
+    expect(await runRejecting(outside, web())).toEqual(outside.map(() => false));
+  });
+
+  it('asks while the device reports no working directory', async () => {
+    await createRule(edit('notes/a.md'), web(), (o) => o.proposals[0]!.key);
+    reportsDirectory = false;
+    const runId = await start([edit('notes/a.md')], web());
+    const approval = await asked(runId);
+    const opts = await api<{ options: PermissionRuleOptions }>('GET', `/api/agents/approvals/${approval.id}/rule-options`);
+    expect(opts.body.options).toMatchObject({ eligible: false });
+    await api('POST', `/api/agents/approvals/${approval.id}`, { decision: 'reject' });
+    expect(await finished(runId)).toEqual([false]);
+  });
+
+  it.each([
+    { reportsAgain: true, stopped: false },
+    { reportsAgain: false, stopped: true },
+  ])('a continued run uses only the directory its new session reports ($reportsAgain)', async ({ reportsAgain, stopped }) => {
+    const full = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: `Planner ${reportsAgain}`, permissions: 'full' })).body.agent;
+    const handle = await t.services.agents.runAgent(full.id, { prompt: 'plan the cleanup', actingUserId: ala.user.id, context: { projectId, repoId: repo('web').id, planFirst: true } });
+    const plan = await waitUntil(async () => (await t.db<{ id: string; version: number }[]>`SELECT id, version FROM agent_run_plans WHERE run_id = ${handle.runId} AND status = 'pending'`)[0], {
+      message: 'no plan',
+    });
+    await waitUntil(async () => (await t.db`SELECT 1 FROM agent_runs WHERE id = ${handle.runId} AND status = 'blocked'`).length === 1, { message: 'not parked' });
+    const first = await sessionDirectory(handle.runId);
+    expect(first).toBeTruthy();
+    fakeState().planBash = `rm -r ${first}/src`;
+    reportsDirectory = reportsAgain;
+    try {
+      expect((await api('POST', `/api/agents/plans/${plan.id}/decide`, { action: 'approve', version: plan.version })).status).toBe(200);
+      if (stopped) {
+        const approval = await asked(handle.runId);
+        expect(approval.stopRule).toMatchObject({ id: 'rm_recursive' });
+        await api('POST', `/api/agents/approvals/${approval.id}`, { decision: 'reject' });
+      }
+      await finishedText(handle.runId);
+      expect(await sessionDirectory(handle.runId)).toBe(reportsAgain ? first : null);
+      expect(await t.db`SELECT id FROM agent_approvals WHERE run_id = ${handle.runId} AND stop_rule IS NOT NULL`).toHaveLength(stopped ? 1 : 0);
+    } finally {
+      delete fakeState().planBash;
+    }
   });
 });

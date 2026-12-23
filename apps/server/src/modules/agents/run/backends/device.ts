@@ -212,6 +212,7 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   if (!networked) return false;
   job = networked;
   await recordNetwork(d, live.runId, agent, options, Boolean(job.network), io.emit, true);
+  await repo.clearSessionDirectory(ctx.db, live.runId);
   if (job.resumeWindowMs) await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
@@ -226,6 +227,7 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
   let usage: TokenUsage | null = null;
   let seqTimer: NodeJS.Timeout | null = null;
   let lastSeq = 0;
+  let directoryRecorded: Promise<void> = Promise.resolve();
   const requestApproval = d.gates.approvalRequester(live, agent, io, live.executorUserId);
   const sink: DeviceSink = {
     event: (event) => {
@@ -234,6 +236,7 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       io.emit(event);
     },
     approval: async (req) => {
+      await directoryRecorded;
       const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
       return {
         decision: outcome.approved ? 'allow' : 'deny',
@@ -246,7 +249,10 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       void repo.updateRun(ctx.db, live.runId, { sandbox }).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the sandbox of a device run'));
     },
     snapshot: (info) => {
-      void (d.reviews?.beginDeviceRun(live.runId, info) ?? Promise.resolve()).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'));
+      directoryRecorded = repo
+        .recordSessionDirectory(ctx.db, { runId: live.runId, deviceId, cwd: info.cwd })
+        .catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the working directory of a device run'));
+      void directoryRecorded.then(() => d.reviews?.beginDeviceRun(live.runId, info)).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'));
     },
     progress: (seq) => {
       lastSeq = Math.max(lastSeq, seq);

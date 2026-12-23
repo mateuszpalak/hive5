@@ -2,6 +2,7 @@ import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
 import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
+import { touchedPaths, touchedRelativePaths } from './working-directory.ts';
 
 export type PermissionRuleKind = (typeof PERMISSION_RULE_KINDS)[number];
 export const PERMISSION_RULE_KINDS = ['bash_exact', 'bash_prefix', 'edit_path', 'write_path', 'mcp_tool', 'web_domain'] as const;
@@ -336,40 +337,6 @@ function record(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-function normalizeSegments(path: string): string[] | null {
-  const out: string[] = [];
-  for (const seg of path.split('/')) {
-    if (!seg || seg === '.') continue;
-    if (seg === '..') {
-      if (!out.length) return null;
-      out.pop();
-      continue;
-    }
-    out.push(seg);
-  }
-  return out;
-}
-
-export function workspaceRelativePath(filePath: string, env: PermissionEnv): string | null {
-  if (!filePath || filePath.includes('\0') || filePath.includes('\\') || /[\r\n]/.test(filePath)) return null;
-  if (filePath.startsWith('~')) return null;
-  if (filePath.startsWith('/')) {
-    if (!env.cwd || !env.cwd.startsWith('/')) return null;
-    const root = normalizeSegments(env.cwd);
-    const full = normalizeSegments(filePath);
-    if (!root || !full || full.length <= root.length) return null;
-    for (let i = 0; i < root.length; i += 1) if (root[i] !== full[i]) return null;
-    return full.slice(root.length).join('/');
-  }
-  const rel = normalizeSegments(filePath);
-  return rel && rel.length ? rel.join('/') : null;
-}
-
-function callPath(call: PermissionToolCall): string {
-  const rec = record(call.input);
-  return str(rec['file_path']) || str(rec['filePath']) || str(rec['notebook_path']) || str(rec['notebookPath']);
-}
-
 const PATH_PATTERN = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\0\\\r\n*?[\]{}]+?(\/\*\*)?$/;
 
 function pathMatches(pattern: string, rel: string): boolean {
@@ -477,9 +444,10 @@ const OTHER_STOPS: readonly PermissionStopCheck[] = [
   },
   (call, env) => {
     if (!writeKind(call.tool)) return null;
-    const rel = workspaceRelativePath(callPath(call), env);
-    if (rel === null) return "The file is outside the run's working directory; it always needs approval.";
-    if (SENSITIVE_PATH.test(rel)) return 'Files with secrets and tool configuration always need approval.';
+    if (touchedPaths(call) === null) return 'A patch that changes, moves or deletes existing files always needs approval.';
+    const inside = touchedRelativePaths(call, env);
+    if (inside === null) return "The file is outside the run's working directory; it always needs approval.";
+    if (inside.some((rel) => SENSITIVE_PATH.test(rel))) return 'Files with secrets and tool configuration always need approval.';
     return null;
   },
   (call) => {
@@ -529,8 +497,7 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
     case 'write_path': {
       if (!PATH_RULE_TOOLS[rule.kind].includes(call.tool) || !PATH_PATTERN.test(rule.pattern)) return false;
       if ((rule.repoId !== undefined || env.repoId !== undefined) && (rule.repoId ?? null) !== (env.repoId ?? null)) return false;
-      const rel = workspaceRelativePath(callPath(call), env);
-      return rel !== null && pathMatches(rule.pattern, rel);
+      return touchedRelativePaths(call, env)?.every((rel) => pathMatches(rule.pattern, rel)) ?? false;
     }
     case 'mcp_tool':
       return MCP_TOOL.test(rule.pattern) && call.tool === rule.pattern;
@@ -596,7 +563,8 @@ export function proposePermissionRules(
     }
   } else if (writeKind(tool)) {
     const kind = writeKind(tool)!;
-    const rel = workspaceRelativePath(callPath(call), env)!;
+    const [rel, ...others] = touchedRelativePaths(call, env)!;
+    if (!rel || others.length) return { ok: false, reason: 'This change touches several files; approval is one-time only.' };
     if (rel.length > MAX_RULE_PATTERN || !PATH_PATTERN.test(rel)) return { ok: false, reason: 'This path cannot be saved as a rule.' };
     const where = env.repoName ? `in repository ${env.repoName}` : 'in the working directory';
     const only = env.repoName ? ` Only in repository ${env.repoName}.` : '';

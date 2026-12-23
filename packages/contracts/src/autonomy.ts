@@ -1,6 +1,7 @@
 import { approvalRisk } from './approval-risk.ts';
 import type { Id, IsoDate } from './primitives.ts';
-import { workspaceRelativePath, type PermissionEnv, type PermissionToolCall } from './permission-rules.ts';
+import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
+import { workspaceRelativePath } from './working-directory.ts';
 
 export type AutonomyLevel = (typeof AUTONOMY_LEVELS)[number];
 export const AUTONOMY_LEVELS = ['ask', 'auto', 'full'] as const;

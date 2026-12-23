@@ -139,3 +139,4 @@ export * from './schemas/a2a.ts';
 export * from './schemas/chat.ts';
 export * from './schemas/canvas.ts';
 export * from './schemas/core.ts';
+export * from './working-directory.ts';

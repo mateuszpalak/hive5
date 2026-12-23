@@ -235,7 +235,7 @@
     "lines": 856
   },
   "packages/contracts/src/stop-rules.ts": {
-    "lines": 829
+    "lines": 815
   },
   "scripts/check-comments.ts": {
     "functions": {

@@ -375,6 +375,14 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
+export async function clearSessionDirectory(db: Queryable, runId: Id): Promise<void> {
+  await db`UPDATE agent_runs SET session_cwd = NULL WHERE id = ${runId} AND session_cwd IS NOT NULL`;
+}
+
+export async function recordSessionDirectory(db: Queryable, input: { runId: Id; deviceId: Id; cwd: string }): Promise<void> {
+  await db`UPDATE agent_runs SET session_cwd = ${input.cwd} WHERE id = ${input.runId} AND runner = ${`device:${input.deviceId}`} AND session_cwd IS NULL`;
+}
+
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, branch, provider_session_id,
   result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until, runner_wait_reason, project_id`;
 

@@ -21,7 +21,7 @@ export async function eraseConversationRuns(ctx: ModuleContext, input: { orgId: 
     await tx`DELETE FROM agent_run_tokens WHERE run_id = ANY(${ids}::uuid[])`;
     await tx`
       UPDATE agent_runs SET
-        prompt = '', result = NULL, error = NULL, cwd = NULL, runner_job = NULL,
+        prompt = '', result = NULL, error = NULL, cwd = NULL, session_cwd = NULL, runner_job = NULL,
         provider_session_id = NULL, core_session_id = NULL, event_count = 0,
         resume_released_at = coalesce(resume_released_at, now()),
         context = jsonb_strip_nulls(jsonb_build_object(
