@@ -918,6 +918,8 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
   `sha256("info:secret")` key and `iv.tag.ct`. `encrypt` / `decrypt` / `isEncrypted` use the
   `{ $enc }` envelope stored in JSON columns. The `info` string of a module never changes: data
   sealed with it must stay readable (each module tests a stored ciphertext).
+- Text written by people or agents that goes into a prompt: `quotedData(tag, text)`, `neutralizeMessageBody`, `promptLine` and
+  `promptName` from `sdk.ts` (`core/prompt-data.ts`); it is quoted data and cannot close its block.
 - Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
   another (a failure does not block the next one) and forgets a key once its queue is empty.
 
