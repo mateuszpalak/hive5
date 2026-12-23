@@ -4148,6 +4148,22 @@ Consequences: an install whose proxy runs in another container or on another mac
 
 PRs: PLQ-892.
 
+<a id="d161"></a>
+## D161 (2026-12-23) Changing the password signs out everything else, API tokens too
+
+Context: PLQ-890. Only an operator could change a password (D134), so a person who lost a device had no way to end its session.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- A person with a password changes it in Settings, with the current password. Wrong attempts count towards the sign-in limits of D134.
+- The change ends every other session of the account and revokes its personal API tokens, as the operator's reset does. Only the session that made the change stays. Scripts and MCP clients need a new token.
+- An API token can neither change the password nor create another API token.
+- An account that signs in with Google only still gets a first password from an operator (D134).
+
+Consequences: `GET|POST /api/me/password`, audit entry `auth.password.changed`. Tokens of paired devices are separate and stay.
+
+PRs: `fix/plq-890-session-hygiene` (PLQ-890).
+
 <a id="d169"></a>
 ## D169 (2026-12-23) Images from other hosts are links, and the server sends a content security policy
 

@@ -885,10 +885,14 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
   agents may do without asking: such a route calls `requirePersonInApp(auth.user(req))` from the SDK
-  (403 for client `api`, D151).
+  (403 for client `api`, D151). An API token cannot create another one.
 - Web flow: `GET /auth/google/start` stores a hash of `state` in the short-lived httpOnly cookie `hive_oauth_state`, and
   the callback needs it, so a callback link works only in the browser that started the login. A start on another
   host name first moves to the host of `HIVE_BASE_URL`, where the callback arrives. Native clients have PKCE instead.
+- The desktop app drops its session token when the server origin changes and when the server answers
+  401 `unauthorized` to it.
+- `GET /api/me/password` says whether the account can change its password; `POST /api/me/password
+  {currentPassword, newPassword}` changes it and ends every other session and API token (D161).
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in
@@ -909,7 +913,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
 - Roles: `owner > admin > member` (`roleAtLeast` in contracts).
 
 Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST|DELETE /api/me/tokens`,
-`GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
+`GET|POST /api/me/password`, `GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
 `PATCH|DELETE /api/orgs/:orgId/members/:userId`, `GET|POST /api/orgs/:orgId/invites`,
 `POST /api/orgs/:orgId/invites/:id/resend`, `DELETE /api/orgs/:orgId/invites/:id`, `GET|POST /api/projects`, `GET|PATCH /api/projects/:id`, `GET /api/audit`.
 

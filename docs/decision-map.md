@@ -1095,6 +1095,12 @@ a decision, add or move the path here.
 - `deploy/compose.yml`, `docker-compose.yml`, `apps/landing/public/compose.yml`
 - `scripts/entrypoint-trust-proxy.test.ts`, `apps/landing/src/compose.test.ts`
 
+## D161: Changing the password signs out everything else, API tokens too
+
+- `apps/server/src/core/`: `identity.ts`, `auth/sessions.ts`, `auth/routes/change-password.ts`, `routes/me.ts`
+- `apps/server/test/`: `change-password.test.ts`
+- `apps/web/src/app/settings/PasswordSection.tsx`
+
 ## D169: Images from other hosts are links, and the server sends a content security policy
 
 - `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`

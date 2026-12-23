@@ -226,6 +226,19 @@ export class Identity {
     await this.#db`DELETE FROM users WHERE id = ${userId} AND NOT EXISTS (SELECT 1 FROM org_members WHERE user_id = ${userId})`;
   }
 
+  async changePassword(input: { userId: Id; currentHash: string; passwordHash: string; keepSessionId: Id }): Promise<Id[] | null> {
+    return this.#db.begin(async (tx) => {
+      const changed = await tx`
+        UPDATE users SET password_hash = ${input.passwordHash}, password_changed_at = now()
+        WHERE id = ${input.userId} AND password_hash = ${input.currentHash} AND disabled_at IS NULL RETURNING id`;
+      if (!changed.length) return null;
+      await tx`UPDATE auth_codes SET used_at = now() WHERE user_id = ${input.userId} AND used_at IS NULL`;
+      const revoked = await tx<{ id: Id }[]>`
+        UPDATE sessions SET revoked_at = now() WHERE user_id = ${input.userId} AND id <> ${input.keepSessionId} AND revoked_at IS NULL RETURNING id`;
+      return revoked.map((r) => r.id);
+    });
+  }
+
   async resetPassword(email: string, passwordHash: string): Promise<{ userId: Id; revokedSessions: number } | null> {
     return this.#db.begin(async (tx) => {
       const [user] = await tx<{ id: Id }[]>`

@@ -1,6 +1,6 @@
 import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { appFetch, badRequest, connectionTestFailed, createPluginKv, DUPLICATE_DELIVERY, isJsonObject, notFound, oncePerDelivery, readWebhookEvents, type ModuleContext, sm } from '../../sdk.ts';
+import { badRequest, connectionTestFailed, createPluginKv, DUPLICATE_DELIVERY, isJsonObject, notFound, oncePerDelivery, readWebhookEvents, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
 import { errorMessage, isUuid } from '@hive/contracts';

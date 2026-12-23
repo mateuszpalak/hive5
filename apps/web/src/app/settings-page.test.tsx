@@ -196,6 +196,29 @@ describe('API tokens (D63, D69)', () => {
   });
 });
 
+describe('changing the password (D161)', () => {
+  it('is hidden without a password and otherwise sends both passwords, with the length checked first', async () => {
+    renderPage();
+    expect(screen.queryByRole('button', { name: /^Zmień hasło/ })).toBeNull();
+    cleanup();
+    vi.mocked(api.get).mockImplementation((async (url: string) => (url === '/api/me/password' ? { changeable: true } : { features: [], tokens: [], members: [], projects: [] })) as never);
+    vi.mocked(api.post).mockReset().mockResolvedValueOnce({ revokedSessions: 1 });
+    nav.search = {};
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /^Zmień hasło/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Zmień hasło' });
+    const submit = within(dialog).getByRole('button', { name: 'Zmień hasło' });
+    fireEvent.change(within(dialog).getByLabelText('Obecne hasło'), { target: { value: 'stare hasło 123' } });
+    fireEvent.change(within(dialog).getByLabelText('Nowe hasło'), { target: { value: 'krótkie' } });
+    fireEvent.click(submit);
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText('Nowe hasło'), { target: { value: 'nowe długie hasło' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/me/password', { currentPassword: 'stare hasło 123', newPassword: 'nowe długie hasło' }, expect.anything()));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
 describe('collectSettingsCards', () => {
   it('sorts by order, then module id', () => {
     const C = () => null;
