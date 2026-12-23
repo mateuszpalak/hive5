@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useSession } from '@/shell';
 import { ChevronRight, Code2, ExternalLink, Search } from 'lucide-react';
-import { Collapse, Dialog, ListEmpty, SearchField, Select, Spinner, cn } from '@/ui';
+import { Collapse, Dialog, ListEmpty, SearchField, Select, Spinner, cn, ExternalAnchor } from '@/ui';
 import { useCodeFile, useCodeIndex, useCodeSearch } from './api';
 import { CodeLines, CoverageList } from './code';
 import { CodeHitCard } from './CodeHitCard';
@@ -188,9 +188,9 @@ function FileDialog({ hit, onClose }: { hit: CodeSearchHit | null; onClose: () =
               <span className="font-mono">{file.data.commit.slice(0, 7)}</span>
             </span>
             {file.data.url && (
-              <a href={file.data.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-fg">
+              <ExternalAnchor href={file.data.url} className="inline-flex items-center gap-1 hover:text-fg">
                 {t('openOnGithub')} <ExternalLink className="size-3" />
-              </a>
+              </ExternalAnchor>
             )}
           </p>
           <CodeLines text={file.data.content} startLine={file.data.startLine} focus={hit ? { from: hit.startLine, to: hit.endLine } : undefined} className="max-h-[65vh] overflow-y-auto" />

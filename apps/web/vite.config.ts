@@ -36,7 +36,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: ['es2023', 'safari16', 'chrome120'],
-    sourcemap: true,
+    sourcemap: false,
     chunkSizeWarningLimit: 1500,
     rolldownOptions: {
       input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), companion: fileURLToPath(new URL('./companion.html', import.meta.url)) },
