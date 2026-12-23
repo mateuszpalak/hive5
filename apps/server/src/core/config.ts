@@ -5,6 +5,7 @@ import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { SETUP_TOKEN_PREFIX, type SupportContact } from '@hive/contracts';
 import { envCsv as csv, moduleEnvOf, type ModuleEnv } from './settings.ts';
+import { assertDevLoginIsLocal, isReachableByOthers, resolveSessionSecret } from './startup-guards.ts';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const SERVER_SRC = resolve(REPO_ROOT, 'apps/server/src');
@@ -79,6 +80,7 @@ const DEV_DATABASE_URL = 'postgres://hive:hive@127.0.0.1:5442/hive';
 export interface HiveConfig {
   env: 'development' | 'production' | 'test';
   isProd: boolean;
+  reachableByOthers: boolean;
   host: string;
   port: number;
   logLevel: string;
@@ -178,18 +180,15 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     throw new Error(`Invalid configuration (.env): ${issues}`);
   }
   const e = parsed.data;
-  let sessionSecret = e.SESSION_SECRET;
-  if (!sessionSecret) {
-    if (e.NODE_ENV === 'production') throw new Error('SESSION_SECRET is required in production');
-    sessionSecret = 'dev-insecure-session-secret-change-me';
-  }
-  if (e.NODE_ENV === 'production' && sessionSecret.length < 32) {
-    throw new Error('SESSION_SECRET must have at least 32 characters');
-  }
   const baseUrl = (e.HIVE_BASE_URL ?? `http://localhost:${e.PORT}`).replace(/\/+$/, '');
+  const dataDir = absolute(e.HIVE_DATA_DIR);
+  const reachableByOthers = isReachableByOthers({ host: e.HOST, baseUrl });
+  assertDevLoginIsLocal({ allowDevLogin: e.ALLOW_DEV_LOGIN, env: e.NODE_ENV, reachableByOthers });
+  const sessionSecret = resolveSessionSecret({ configured: e.SESSION_SECRET, env: e.NODE_ENV, reachableByOthers, dataDir });
   return {
     env: e.NODE_ENV,
     isProd: e.NODE_ENV === 'production',
+    reachableByOthers,
     host: e.HOST,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
@@ -204,7 +203,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     allowedDomains: e.HIVE_ALLOWED_DOMAINS.map((d) => d.replace(/^@/, '')),
     sessionSecret,
     sessionTtlDays: e.SESSION_TTL_DAYS,
-    dataDir: absolute(e.HIVE_DATA_DIR),
+    dataDir,
     webDist: absolute(e.HIVE_WEB_DIST),
     pluginsDir: absolute(e.HIVE_PLUGINS_DIR),
     catalogDir: absolute(e.HIVE_CATALOG_DIR),

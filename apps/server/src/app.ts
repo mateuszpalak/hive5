@@ -156,7 +156,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   });
 
   app.setErrorHandler((err: FastifyError | Error, req, reply) => {
-    const { status, body, unexpected } = toApiError(err, { exposeInternal: !config.isProd });
+    const { status, body, unexpected } = toApiError(err, { exposeInternal: !config.isProd && !config.reachableByOthers });
     if (unexpected) req.log.error({ err }, 'unhandled error');
     return reply.status(status).send(body);
   });
