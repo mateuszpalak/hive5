@@ -51,7 +51,7 @@ let n = 0;
 const minted = (expiresInMs = 15 * 60_000): RunnerInstallCommandResponse => {
   n += 1;
   return {
-    command: `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=${TOKEN}${n} sh -s -- --server https://hive.example.com`,
+    command: `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf "%s\\n" ${TOKEN}${n} | sudo sh runner.sh --server https://hive.example.com --token-stdin`,
     args: { serverUrl: 'https://hive.example.com', pairingToken: `${TOKEN}${n}` },
     scriptUrl: 'https://hive5.run/runner.sh',
     pairingToken: { id: `tok-${n}`, useAsMyDevice: true, status: 'active', deviceId: null, expiresAt: new Date(Date.now() + expiresInMs).toISOString() } as RunnerPairingTokenInfo,

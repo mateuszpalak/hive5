@@ -1089,6 +1089,12 @@ a decision, add or move the path here.
 - `scripts/`: `desktop-release-manifest.ts`, `desktop-release-manifest.test.ts`
 - `packaging/core/`: `release.sh`, `Dockerfile`
 
+## D159: The server container trusts `X-Forwarded-For` only from its gateway and runs with fewer privileges
+
+- `docker/`: `hive-entrypoint.sh`
+- `deploy/compose.yml`, `docker-compose.yml`, `apps/landing/public/compose.yml`
+- `scripts/entrypoint-trust-proxy.test.ts`, `apps/landing/src/compose.test.ts`
+
 ## D169: Images from other hosts are links, and the server sends a content security policy
 
 - `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`

@@ -20,4 +20,13 @@ describe('compose.yml served by the landing page', () => {
     expect(compose).toContain('HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-');
     expect(compose.match(/^\s+ports:/gm)).toHaveLength(1);
   });
+
+  it.each(['deploy/compose.yml', 'docker-compose.yml'])('%s starts the server with only the capabilities its entrypoint needs', (path) => {
+    const compose = read(path);
+    expect(compose.match(/no-new-privileges:true/g)).toHaveLength(2);
+    expect(compose).toContain('cap_drop: [ALL]');
+    expect(compose).toContain('cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETPCAP, SETUID]');
+    expect(compose).toContain('pids_limit:');
+    expect(compose).toContain('HIVE_TRUST_PROXY_CUSTOM: ${HIVE_TRUST_PROXY:+1}');
+  });
 });

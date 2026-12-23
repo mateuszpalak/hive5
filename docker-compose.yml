@@ -5,6 +5,8 @@ services:
     image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     container_name: hive-postgres
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hive}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - run docker/rotate-postgres-password.sh}
@@ -28,6 +30,11 @@ services:
     container_name: hive-server
     restart: unless-stopped
     user: '0:0'
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETPCAP, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 1024
     stop_grace_period: 60s
     depends_on:
       hive-postgres:
@@ -45,6 +52,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-hive}
       HIVE_SECRETS_FILE: /run/secrets/hive-env
       HIVE_TRUST_PROXY: ${HIVE_TRUST_PROXY:-loopback,uniquelocal}
+      HIVE_TRUST_PROXY_CUSTOM: ${HIVE_TRUST_PROXY:+1}
       HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0

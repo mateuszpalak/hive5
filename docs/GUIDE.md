@@ -127,7 +127,7 @@ no longer has an effect).
 **Secrets outside the process environment.** The container reads `SESSION_SECRET` and `GOOGLE_CLIENT_SECRET` from
 the mounted `.env` (`/run/secrets/hive-env`, `HIVE_SECRETS_FILE`), and in the process's environment variables
 they are empty: an agent cannot read them through `/proc/<pid>/environ`. `X-Forwarded-For` is
-trusted only from loopback and the Docker network (`HIVE_TRUST_PROXY`), so login and webhook limits
+trusted only from loopback and the Docker network's gateway (the host; `HIVE_TRUST_PROXY` overrides it, D159), so login and webhook limits
 count per real client address.
 
 **First login in production** (to do by hand): without `GOOGLE_CLIENT_ID/SECRET` and

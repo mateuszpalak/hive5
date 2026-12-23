@@ -50,7 +50,7 @@ const probe = (over: Partial<VpsProbe> = {}): VpsProbe => ({
   ...over,
 });
 const minted = (authKey = false): RunnerInstallCommandResponse => ({
-  command: `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=${TOKEN} sh -s -- --server https://hive.example.com`,
+  command: `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf "%s\\n" ${TOKEN} | sudo sh runner.sh --server https://hive.example.com --token-stdin`,
   args: { serverUrl: 'https://hive.example.com', pairingToken: TOKEN, ...(authKey ? { tailscaleAuthKey: 'tskey-auth-abcdefgh123' } : {}) },
   scriptUrl: 'https://hive5.run/runner.sh',
   pairingToken: { id: 'tok-1', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() } as RunnerInstallCommandResponse['pairingToken'],
