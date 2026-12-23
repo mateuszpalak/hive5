@@ -31,6 +31,7 @@ export default defineWebModule({
       icon: BookOpen,
       order: 50,
       useViews: knowledgePanelViews,
+      foldableGroups: { openByDefault: [] },
       panelAction: NewDocumentAction,
       pageHasPanelAction: true,
     },

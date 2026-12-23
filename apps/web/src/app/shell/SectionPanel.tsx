@@ -4,7 +4,7 @@ import type { NavItem, NavView, SidebarSection } from '@/module-api';
 import { ChevronRight } from 'lucide-react';
 import { cn, Collapse } from '@/ui';
 import { useSidebarFilter } from '../sidebar-filter';
-import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from '../SidebarFilters';
+import { SIDEBAR_PANEL_ID, SIDEBAR_FILTER_TRIGGER_ID, SidebarFilters } from '../SidebarFilters';
 import { shellMessages } from '../messages';
 import { activeView, HOME_PATH, sectionBlocks, useNoViews } from './nav';
 import { OrgProjectSwitcher } from './OrgSwitcher';
@@ -21,7 +21,7 @@ function SectionBlocks({ blocks }: { blocks: SidebarSection[] }) {
   return (
     <div>
       <SidebarFilters />
-      <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="mt-2 space-y-4">
+      <div id={SIDEBAR_PANEL_ID} role="group" aria-labelledby={SIDEBAR_FILTER_TRIGGER_ID} className="mt-2 space-y-4">
         {list}
       </div>
     </div>

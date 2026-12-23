@@ -158,7 +158,6 @@ export function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focu
                   on={planFirstOn}
                   fixed={Boolean(agent.planFirst)}
                   title={agent.planFirst ? tr('start.alwaysPlan') : tr('start.planHint')}
-                  keys={composerMessages.t('planShortcut')}
                   testId="start-plan"
                   onToggle={() => setPlanFirst((v) => !v)}
                 />

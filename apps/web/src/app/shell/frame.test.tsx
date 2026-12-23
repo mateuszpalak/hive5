@@ -41,7 +41,7 @@ vi.mock('../modules', () => ({
   sidebarCountHooks: [],
   moduleOf: () => undefined,
 }));
-vi.mock('../SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, sidebarTabId: () => 't' }));
+vi.mock('../SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, SIDEBAR_FILTER_TRIGGER_ID: 't' }));
 vi.mock('../status-bar/data', () => ({
   useStatusDashboard: () => ({ data: { limits: { windows: [{ id: 'five_hour', label: '5-hour window', usedPercent: 62, resetsAt: null }] } } }),
 }));

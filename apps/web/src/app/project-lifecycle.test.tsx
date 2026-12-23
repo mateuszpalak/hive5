@@ -19,7 +19,7 @@ vi.mock('@/lib/hooks', () => ({ useWsStatus: () => 'open', useWsEvent: () => {},
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn() }));
 vi.mock('./modules', () => ({ sidebarSections: [] }));
 vi.mock('./TopNav', () => ({ mainNavItems: () => [], footerNavItems: () => [] }));
-vi.mock('./SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, sidebarTabId: () => 't' }));
+vi.mock('./SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, SIDEBAR_FILTER_TRIGGER_ID: 't' }));
 vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {}, stop: vi.fn() } }));
 vi.mock('@/lib/auth', () => ({ logout: vi.fn(async () => {}) }));
 vi.mock('@/lib/theme', () => ({ useTheme: () => ['system', vi.fn()] }));

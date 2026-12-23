@@ -1078,3 +1078,8 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D150: Calmer screens: the rail and panel stay, repeated and secondary content folds away
+
+- `apps/web/src/app/`: `shell/SectionPanel.tsx`, `shell/TopBar.tsx`, `shell/panel-groups.ts`, `SidebarFilters.tsx`
+- `apps/web/src/modules/`: `agents/AgentCard.tsx`, `agents/agent/`, `tasks/TasksToolbar.tsx`, `tasks/TaskCard.tsx`, `tasks/TaskDrawer.tsx`, `workflows/WorkflowRow.tsx`, `workflows/GateRulesCard.tsx`, `automations/panel.tsx`, `knowledge/tree.tsx`, `marketplace/ItemCard.tsx`
