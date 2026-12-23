@@ -6,7 +6,8 @@ export const guardMessages = defineMessages(
     'level.ask.title': 'Ask about everything',
     'level.ask.description': 'The agent asks about every operation that has no "Always allow" rule.',
     'level.auto.title': 'Decides small things on its own',
-    'level.auto.description': 'Low-risk operations in the working directory go through without asking. Deletion, network, medium and high risk: it asks.',
+    'level.auto.description':
+      'Low-risk operations in the working directory go through without asking. Deletion, network, scripts, medium and high risk: it asks. This saves questions, it does not isolate the agent: tests and project tasks it starts can do whatever the agent can.',
     'level.full.title': 'Full autonomy',
     'level.full.description':
       'The agent asks about nothing except the blocks: high risk, administrator privileges, secrets with network access, files outside the working directory and requests for a decision always wait for a person.',
@@ -152,7 +153,8 @@ export const guardMessages = defineMessages(
     'level.ask.title': 'Pytaj o wszystko',
     'level.ask.description': 'Agent pyta o każdą operację, na którą nie ma reguły „Zawsze pozwalaj”.',
     'level.auto.title': 'Sam decyduje o drobnych sprawach',
-    'level.auto.description': 'Operacje niskiego ryzyka w katalogu roboczym przechodzą bez pytania. Usuwanie, sieć, średnie i wysokie ryzyko: pyta.',
+    'level.auto.description':
+      'Operacje niskiego ryzyka w katalogu roboczym przechodzą bez pytania. Usuwanie, sieć, skrypty, średnie i wysokie ryzyko: pyta. To oszczędza pytań, ale nie izoluje agenta: uruchomione przez niego testy i zadania projektu mogą wszystko to, co agent.',
     'level.full.title': 'Pełna autonomia',
     'level.full.description':
       'Agent nie pyta o nic poza blokadami: wysokie ryzyko, uprawnienia administratora, sekrety z siecią, pliki poza katalogiem roboczym i prośby o decyzję zawsze czekają na człowieka.',

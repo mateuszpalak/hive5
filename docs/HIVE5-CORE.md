@@ -384,7 +384,7 @@ claude -p --verbose
        --mcp-config <state>/sessions/<id>/mcp.json --strict-mcp-config
        --permission-prompt-tool mcp__hive5_core__approve
        --allowedTools <read-only built-ins + spec.allowedTools>
-       --disallowedTools <interactive built-ins + (read_only: write built-ins) + spec.disallowedTools>
+       --disallowedTools <interactive built-ins + (read_only: write built-ins) + (not full: credential reads) + spec.disallowedTools>
 ```
 
 - The executable is `config.claudePath` or `claude` on the session's PATH; missing →
@@ -461,7 +461,8 @@ claude -p --verbose
   ToolSearch, BashOutput, ListMcpResourcesTool, ReadMcpResourceTool`) + `spec.allowedTools` run
   without asking; interactive built-ins (`AskUserQuestion, ExitPlanMode, EnterPlanMode`) are
   always disallowed; write built-ins (`Write, Edit, MultiEdit, NotebookEdit, Bash, KillShell,
-  Task, Agent`) are disallowed in `read_only`. Everything else reaches the permission prompt tool,
+  Task, Agent`) are disallowed in `read_only`. Outside `full`, reading known credential files in the home directory
+  is disallowed (`CREDENTIAL_READS`, D158). Everything else reaches the permission prompt tool,
   which decides by mode: `full` → allow, `read_only` → deny (message "Read-only mode"),
   `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
   full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).

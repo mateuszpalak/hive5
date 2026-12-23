@@ -1180,3 +1180,9 @@ a decision, add or move the path here.
 - `apps/landing/`: `public/runner.sh`, `src/installers.test.ts`
 - `apps/web/src/modules/runners/`: `sandbox.messages.ts`, `sandbox.test.tsx`
 - `packaging/core/`: `test-runner-sh.sh`
+
+## D158: Auto and prefix rules save questions, they are not isolation
+
+- `packages/contracts/src/`: `shell-code-execution.ts`, `autonomy.ts`, `permission-rules.ts`
+- `apps/web/src/modules/agents/guard.messages.ts`
+- `crates/hive5-core/src/agent/policy.rs`
