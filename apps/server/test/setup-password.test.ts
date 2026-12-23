@@ -113,14 +113,12 @@ describe('first-admin setup with HIVE_SETUP_TOKEN', () => {
       expect(rows).toHaveLength(0);
     });
 
-    it(`limits attempts to ${CREDENTIAL_RATE_LIMIT} a minute per client, then locks the attacked e-mail for every client`, async () => {
+    it(`limits attempts to ${CREDENTIAL_RATE_LIMIT} a minute per client, whichever e-mails it tries`, async () => {
       const ip = nextIp();
-      const target = 'target@example.com';
       for (let i = 0; i < CREDENTIAL_RATE_LIMIT; i++) {
-        expectError(await login({ email: target, password: `wrong password ${i}` }, ip), 401, 'invalid_credentials');
+        expectError(await login({ email: `target${i}@example.com`, password: 'wrong password' }, ip), 401, 'invalid_credentials');
       }
       expectError(await login({ email: admin.email, password: PASSWORD }, ip), 429, 'rate_limited');
-      expectError(await login({ email: target, password: PASSWORD }), 429, 'rate_limited');
       expect((await login({ email: admin.email, password: PASSWORD })).statusCode).toBe(200);
     });
   });

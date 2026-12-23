@@ -6,10 +6,8 @@ import { hashPassword, isPasswordLongEnough, verifyPassword } from '../passwords
 import type { AuthUser } from '../guards.ts';
 import type { AuthRouteKit } from './kit.ts';
 
-const MS_PER_MINUTE = 60_000;
-
 export function registerChangePasswordRoutes(app: FastifyInstance, kit: AuthRouteKit): void {
-  const { deps, credentialLimit, lockout } = kit;
+  const { deps, credentialLimit, loginDelay } = kit;
   const { config, db, identity, sessions, log } = deps;
 
   const signedIn = (user: AuthUser | null): AuthUser => {
@@ -28,19 +26,19 @@ export function registerChangePasswordRoutes(app: FastifyInstance, kit: AuthRout
     if (!config.passwordAuth) throw new HttpError(403, 'feature_disabled', sm('passwordAuthDisabled'));
     const body = parseRequest(changePasswordBodySchema, req.body ?? {});
     if (!isPasswordLongEnough(body.newPassword)) throw new HttpError(400, 'weak_password', sm('passwordTooShort', { min: PASSWORD_MIN_LENGTH }));
-    const lockedMs = lockout.lockedForMs(user.email);
-    if (lockedMs > 0) throw new HttpError(429, 'rate_limited', sm('tooManyLoginAttempts', { minutes: Math.ceil(lockedMs / MS_PER_MINUTE) }));
+    const session = `session:${user.sessionId}`;
+    loginDelay.assertMayTry(user.email, session);
     const credentials = await identity.passwordCredentials(user.email);
     if (!credentials) throw new HttpError(409, 'conflict', sm('passwordNotSet'));
     const revoked = (await verifyPassword(body.currentPassword, credentials.passwordHash))
       ? await identity.changePassword({ userId: user.id, currentHash: credentials.passwordHash, passwordHash: await hashPassword(body.newPassword), keepSessionId: user.sessionId })
       : null;
     if (!revoked) {
-      lockout.recordFailure(user.email);
+      loginDelay.recordFailure(user.email, session);
       log.warn({ ip: req.ip, userId: user.id }, 'password change rejected');
       throw forbidden(sm('currentPasswordWrong'));
     }
-    lockout.recordSuccess(user.email);
+    loginDelay.recordSuccess(user.email, session);
     sessions.announceRevoked(revoked);
     await writeAudit(db, { orgId: null, actor: { kind: 'user', id: user.id }, action: 'auth.password.changed', data: { revokedSessions: revoked.length }, ip: req.ip });
     return { revokedSessions: revoked.length };

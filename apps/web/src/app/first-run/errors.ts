@@ -36,8 +36,6 @@ export function passwordLoginErrorText(err: unknown): string {
       return t('error.invalidCredentials');
     case 'forbidden':
       return t('error.forbidden');
-    case 'rate_limited':
-      return t('error.rateLimited');
     case 'network':
       return t('error.network');
     default:

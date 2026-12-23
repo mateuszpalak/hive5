@@ -3929,6 +3929,7 @@ follows in code and product), **links**.
   users) and `signup`; the sign-in page has "Create an account". No migration: the columns from
   `030_core_password_login.sql` are enough. D50's follow-up "letting invited people set a password
   (and resetting one)" is done.
+- **Partly superseded by D171** (the limit of failed sign-ins per account).
 - **Partly superseded by D150** (who may sign up with a password, and what a first Google login does).
 - **Links:** D41, D50, D64; PLQ-787.
 
@@ -4390,3 +4391,19 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: no migration. Symlinks inside the repository are not visible to the server, so Auto cannot recognize one that leads outside. Reading other files outside the working directory is still not asked about on a device without a sandbox.
 
 PRs: PLQ-888.
+
+<a id="d171"></a>
+## D171 (2026-12-23) Failed sign-ins delay the client that made them, not the account
+
+Context: PLQ-881. Ten failed sign-ins locked an e-mail for 15 minutes for everybody (D134), so anybody who knew an address could keep its owner out, even with the right password. The owner decided on 2026-12-23. Partly supersedes D134.
+
+Decision:
+
+- Failures count for the pair of e-mail and client address (an IPv6 /64 network counts as one client). The first 4 are free, then the wait is 5 s and doubles with every failure, up to 15 minutes. A successful sign-in or an hour without a failure clears it. Unknown e-mails count the same way, so the wait does not tell whether an account exists.
+- During the wait that client is refused with the right password too; the owner of the account signs in from any other address without a wait.
+- Wrong current passwords while changing the password (D161) count for the session, so a taken-over session cannot reset the wait by changing its address.
+- The limit of 10 attempts a minute per client stays.
+
+Consequences: there is no limit per account across addresses any more. Guessing from many addresses at once is slowed only per address; the minimum of 12 characters (D134) has to carry that. The server must see real client addresses (D159, `HIVE_TRUST_PROXY`): behind an untrusted proxy all its visitors are one client. No migration, the counters stay in memory.
+
+PRs: PLQ-881.

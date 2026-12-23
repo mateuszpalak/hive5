@@ -1011,7 +1011,7 @@ a decision, add or move the path here.
 
 - `apps/server/src/`: `password-cli.ts`; root `package.json` (`password:reset`)
 - `apps/server/src/core/`: `config.ts`, `identity.ts`
-- `apps/server/src/core/auth/`: `lockout.ts`, `routes/kit.ts`, `routes/password.ts`, `routes/config.ts`
+- `apps/server/src/core/auth/`: `login-delay.ts`, `routes/kit.ts`, `routes/password.ts`, `routes/config.ts`
 - `apps/server/test/`: `password-signup.test.ts`, `setup-password.test.ts`
 - `apps/web/src/app/`: `LoginPage.tsx`; `apps/web/src/app/first-run/`: `PasswordSignupForm.tsx`, `errors.ts`, `messages.ts`
 - `apps/web/src/lib/`: `auth.ts`
@@ -1193,3 +1193,8 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `shell-code-execution.ts`, `autonomy.ts`, `permission-rules.ts`
 - `apps/web/src/modules/agents/guard.messages.ts`
 - `crates/hive5-core/src/agent/policy.rs`
+
+## D171: Failed sign-ins delay the client that made them, not the account
+
+- `apps/server/src/core/auth/`: `login-delay.ts`, `routes/password.ts`, `routes/change-password.ts`, `routes/kit.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `change-password.test.ts`

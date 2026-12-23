@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { passwordChangedSchema, passwordStatusSchema, type AuthTokenResponse, type Me } from '@hive/contracts';
+import { FREE_FAILURES } from '../src/core/auth/login-delay.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
 const OLD = 'correct horse battery';
@@ -58,10 +59,12 @@ describe('changing the password (PLQ-890, D161)', () => {
     expect((await signIn('ola@firma.example', OLD)).statusCode).toBe(200);
   });
 
-  it('guessing the current password from a taken-over session runs into the sign-in lockout', async () => {
+  it('guessing the current password from a taken-over session runs into the sign-in delay, from any address, and holds back only that session', async () => {
     const mine = await account('ewa@firma.example');
-    for (let i = 0; i < 10; i++) expect((await post('/api/me/password', { currentPassword: `guess ${i}`, newPassword: NEW }, mine)).statusCode).toBe(403);
+    const other = ((await signIn('ewa@firma.example', OLD)).json() as AuthTokenResponse).token;
+    for (let i = 0; i <= FREE_FAILURES; i++) expect((await post('/api/me/password', { currentPassword: `guess ${i}`, newPassword: NEW }, mine)).statusCode).toBe(403);
     expect((await post('/api/me/password', { currentPassword: OLD, newPassword: NEW }, mine)).statusCode).toBe(429);
+    expect((await post('/api/me/password', { currentPassword: OLD, newPassword: NEW }, other)).statusCode).toBe(200);
   });
 
   it('is offered only to an account with a password', async () => {
