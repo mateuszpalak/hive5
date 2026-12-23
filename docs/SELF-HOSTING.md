@@ -238,6 +238,11 @@ hive.example.com {
 }
 ```
 
+The server sends the security headers itself (`Content-Security-Policy`, `X-Frame-Options`,
+`X-Content-Type-Options`, `Referrer-Policy`, and `Strict-Transport-Security` when `HIVE_PUBLIC_URL`
+is `https://`; D169), so the proxy needs none. A proxy that adds its own content security policy
+narrows this one.
+
 `X-Forwarded-For` is trusted only from loopback and private networks (`HIVE_TRUST_PROXY`), which
 covers a proxy on the host. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).

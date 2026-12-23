@@ -17,6 +17,7 @@ export { BoxedListSections, ListEmpty, ListGroup, ListRow, ListSection, SettingR
 export { SearchField, SectionToolbar, type SearchFieldProps, type SectionToolbarProps, type SectionToolbarWidth } from './SectionToolbar';
 export { Disclosure, type DisclosureProps } from './Disclosure';
 export { Markdown } from './Markdown';
+export { externalImagesAsLinks } from './external-images';
 export { EmptyState, EmptyStateIcon, ILLUSTRATIONS, PlushArt, type EmptyStateProps, type EmptyStateTone } from './EmptyState';
 export { ErrorState, errorDetail, type ErrorStateProps } from './ErrorState';
 export { Skeleton, SkeletonList, SKELETON_DELAY_MS, useShownAfter, type SkeletonListProps } from './Skeleton';

@@ -1,7 +1,7 @@
 {
   "apps/server/src/app.ts": {
     "functions": {
-      "buildApp": 135
+      "buildApp": 125
     }
   },
   "apps/server/src/modules/agents/activity.ts": {
