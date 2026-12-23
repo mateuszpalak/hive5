@@ -66,6 +66,7 @@ export default defineWebModule({
       badgeTone: 'waiting',
       useViews: useAgentsViews,
       panelAction: NewAgentAction,
+      pageHasPanelAction: true,
     },
   ],
   sidebarSections: [{ id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection }],

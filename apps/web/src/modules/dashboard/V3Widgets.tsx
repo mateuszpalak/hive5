@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, CheckCircle2, StickyNote } from 'lucide-react';
-import { remindersWidgetResponseSchema, dashboardUsageResponseSchema, type Reminder, errorMessage } from '@hive/contracts';
+import { remindersWidgetResponseSchema, dashboardUsageResponseSchema, type DashboardUsageResponse, type Reminder, errorMessage } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { Button, cn, ListGroup, ListRow, Spinner, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
@@ -97,6 +97,10 @@ export function RemindersWidget() {
   );
 }
 
+function hasUsage({ today, last7Days }: DashboardUsageResponse): boolean {
+  return [today, last7Days].some(({ totals, perAgent }) => totals.turns > 0 || totals.costUsd > 0 || totals.costPartial || perAgent.length > 0);
+}
+
 export function UsageWidget() {
   const { t } = dashboardMessages.useT();
   const home = homeMessages.useT();
@@ -113,6 +117,7 @@ export function UsageWidget() {
   });
   useWsEvent('agent.usage.recorded', () => void qc.invalidateQueries({ queryKey: key }));
   const d = q.data;
+  if (q.isLoading || (d && !hasUsage(d))) return null;
   const today = new Map((d?.today.perAgent ?? []).map((a) => [a.agentId, a.totals]));
   const days = d?.last7Days.perDay ?? [];
   const maxDay = Math.max(0.000001, ...days.map((x) => x.totals.costUsd));
@@ -122,11 +127,7 @@ export function UsageWidget() {
       title={t('usage.title')}
       extra={week ? <span className="ml-auto font-mono text-xs text-muted">{home.t('cost.summary', { cost: formatCost(week.costUsd, week.costPartial) })}</span> : undefined}
     >
-      {q.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Spinner />
-        </div>
-      ) : !d ? (
+      {!d ? (
         <HomeEmpty>{t('usage.loadFailed')}</HomeEmpty>
       ) : (
         <div className="space-y-3 pt-3">

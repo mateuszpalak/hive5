@@ -28,6 +28,7 @@ export interface NavView {
   count?: number;
   waiting?: boolean;
   group?: string;
+  groupId?: string;
   note?: string;
   icon?: LucideIcon;
   onSelect?: () => void;
@@ -52,6 +53,8 @@ export interface NavItem {
   commands?: PaletteCommand[];
   useViews?: () => readonly NavView[];
   panelAction?: ComponentType;
+  pageHasPanelAction?: boolean;
+  foldableGroups?: { openByDefault: readonly string[] };
 }
 
 export interface PaletteCommandContext {

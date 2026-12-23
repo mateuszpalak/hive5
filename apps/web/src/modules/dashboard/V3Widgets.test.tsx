@@ -63,6 +63,39 @@ describe('UsageWidget', () => {
   });
 });
 
+describe('UsageWidget without work', () => {
+  const usage = (extra: Partial<UsageTotals> = {}): DashboardUsageResponse => {
+    const none = totals(0, { turns: 0, inputTokens: 0, outputTokens: 0, ...extra });
+    return {
+      scope: 'org',
+      source: 'turns',
+      today: { totals: none, perAgent: [] },
+      last7Days: { totals: none, perAgent: [], perDay: [] },
+      from: '2026-11-20T00:00:00.000Z',
+      generatedAt: '2026-11-26T12:00:00.000Z',
+    };
+  };
+
+  it('shows nothing when no agent worked and nothing was spent', async () => {
+    get.mockResolvedValue(usage());
+    const { container } = wrap(<UsageWidget />);
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    await waitFor(() => expect(container.innerHTML).toBe(''));
+  });
+
+  it('stays when agents worked at no known cost', async () => {
+    get.mockResolvedValue(usage({ turns: 2, costPartial: true }));
+    wrap(<UsageWidget />);
+    expect(await screen.findByText('Cała organizacja')).toBeTruthy();
+  });
+
+  it('says so when the cost could not be loaded', async () => {
+    get.mockRejectedValue(new Error('offline'));
+    wrap(<UsageWidget />);
+    expect(await screen.findByRole('region')).toBeTruthy();
+  });
+});
+
 describe('RemindersWidget', () => {
   it('lists due reminders with „Gotowe” and upcoming ones with their time', async () => {
     const r = (id: string, extra: Partial<Reminder>): Reminder => ({
