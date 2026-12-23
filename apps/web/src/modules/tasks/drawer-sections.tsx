@@ -27,7 +27,7 @@ export function DrawerSection({ title, action, children }: { title: string; acti
 
 export function Prop({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-8 grid-cols-[86px_minmax(0,1fr)] items-center gap-2.5">
+    <div className="grid min-h-control-md grid-cols-[86px_minmax(0,1fr)] items-center gap-2.5">
       <dt className="text-muted">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
@@ -146,7 +146,7 @@ export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; s
   return (
     <>
       <DrawerSection title={t('context')}>
-        <div className="space-y-2">
+        <div className="space-y-1">
           {conversation && (
             <details className="group rounded-md border border-line">
               <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 text-sm [&::-webkit-details-marker]:hidden">
@@ -169,7 +169,8 @@ export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; s
           {task.links.map((l, i) => {
             const v = linkView(l);
             const icon = !v.to ? <ExternalLink aria-hidden /> : l.kind === 'workflow_run' ? <Workflow aria-hidden /> : <MessageSquare aria-hidden />;
-            const row = 'flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm text-ink hover:bg-selected [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted';
+            const row =
+              '-mx-1.5 flex min-h-control-md w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-sm text-ink hover:bg-selected [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted';
             return v.to ? (
               <Link key={i} to={v.to} className={row}>
                 {icon}
@@ -225,15 +226,8 @@ export function ActivitySection({ detail }: { detail: TaskDetailResponse }) {
   );
 }
 
-export function CreatedBy({ detail }: { detail: TaskDetailResponse }) {
+export function CreatedLine({ detail }: { detail: TaskDetailResponse }) {
   const lookup = useActorLookup();
   const { task } = detail;
-  return (
-    <span className="flex min-w-0 items-center gap-2 text-muted">
-      <ActorAvatar actor={task.createdBy} />
-      <span className="truncate">
-        {actorDisplayName(task.createdBy, lookup)} · {relativeTime(task.createdAt)}
-      </span>
-    </span>
-  );
+  return <p className="text-xs text-subtle">{t('createdBy', { name: actorDisplayName(task.createdBy, lookup), ago: relativeTime(task.createdAt) })}</p>;
 }

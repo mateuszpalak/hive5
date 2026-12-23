@@ -134,7 +134,7 @@ export function TasksPage() {
         <div className="flex min-w-0 flex-1 flex-col">
           <BoardHeader
             title={title}
-            description={projectName}
+            projectName={projectName}
             canCreate={!!board.data}
             canEditColumns={!!board.data && !allBoards}
             columnsHint={allBoards ? tr('columnsAreSetOnA') : undefined}
