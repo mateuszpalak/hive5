@@ -203,7 +203,7 @@ export class ProjectRepos {
     const [primary] = await tx.unsafe<ProjectRepo[]>(`SELECT ${REPO_COLS} FROM project_repos WHERE project_id = $1 AND is_primary FOR UPDATE`, [project.id]);
     if (legacy) {
       this.#assertSource(legacy.sourceKind, legacy.source, primary);
-      if (legacy.defaultBranch && !PROJECT_BRANCH_RE.test(legacy.defaultBranch)) throw badRequest('Invalid branch name', [{ path: 'defaultBranch', message: 'Invalid branch name' }]);
+      if (legacy.defaultBranch && !PROJECT_BRANCH_RE.test(legacy.defaultBranch)) throw badRequest(sm('invalidBranchName'), [{ path: 'defaultBranch', message: 'Invalid branch name' }]);
     }
     if (legacy && primary) {
       await tx`

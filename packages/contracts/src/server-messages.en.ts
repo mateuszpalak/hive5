@@ -196,7 +196,7 @@ export const SERVER_MESSAGES_EN = {
   onlyAgentOwnerAdminGiveCommand: 'Only the agent owner or an admin can give the `!{command}` command (agent {name}).',
   runNotPaused: 'This run is not paused',
   remoteAgentCredentialsNeedHttps: 'A remote agent with a token or an API key needs an https address',
-  agentSessionNotAvailable: 'The agent session is not available',
+  invalidBranchName: 'Invalid branch name',
   runNotWaitingDevice: 'This run is not waiting for a device',
   noJobData: 'This run has no saved job; start it again or hand it off',
   runWaitingDecisionAboutPlanMessage: 'This run is waiting for a decision about the plan; the message goes to the next turn',
