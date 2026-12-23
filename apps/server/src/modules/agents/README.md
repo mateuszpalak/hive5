@@ -469,7 +469,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   the "Always allow" rules (`decideToolPermission(call, rules, env, { stops, autonomy })`):
   **Ask** asks (default), **Auto** allows low-risk calls inside the workspace (`autoLevelAllows`:
   risk `low`; Bash without deleting / moving / history rewrites, hidden code like `bash -c`,
-  `$(…)`, `eval`, `xargs`, paths outside the workspace, URLs), **Full** allows every call that
+  `$(…)`, `eval`, `xargs`, paths outside the workspace, URLs, loose scripts, `$` expansion and options that
+  start another program: D158, `shell-code-execution.ts`; it is not an isolation boundary), **Full** allows every call that
   passed the stops. The stops (`BUILTIN_PERMISSION_STOPS` + the stop rules of PLQ-434) are never
   passed; `request_approval` always asks. Pure code: `packages/contracts/src/autonomy.ts`.
 - **Cascade:** org → project → agent → channel → automation → run; the narrowest scope with a

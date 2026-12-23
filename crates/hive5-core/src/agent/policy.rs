@@ -23,6 +23,21 @@ pub const INTERACTIVE_BUILTINS: &[&str] = &["AskUserQuestion", "ExitPlanMode", "
 
 pub const WRITE_BUILTINS: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "KillShell", "Task", "Agent"];
 
+pub const CREDENTIAL_READS: &[&str] = &[
+    "Read(~/.ssh/**)",
+    "Read(~/.gnupg/**)",
+    "Read(~/.aws/credentials)",
+    "Read(~/.kube/config)",
+    "Read(~/.docker/config.json)",
+    "Read(~/.config/gh/hosts.yml)",
+    "Read(~/.git-credentials)",
+    "Read(~/.netrc)",
+    "Read(~/.npmrc)",
+    "Read(~/.pypirc)",
+    "Read(~/.claude/.credentials.json)",
+    "Read(~/.codex/auth.json)",
+];
+
 pub const PERMISSION_TOOL: &str = "mcp__hive5_core__approve";
 pub const PERMISSION_SERVER: &str = "hive5_core";
 
@@ -64,6 +79,9 @@ pub fn disallowed_tools(mode: PermissionMode, extra: &[String]) -> Vec<String> {
     let mut out: Vec<String> = INTERACTIVE_BUILTINS.iter().map(std::string::ToString::to_string).collect();
     if mode == PermissionMode::ReadOnly {
         out.extend(WRITE_BUILTINS.iter().map(std::string::ToString::to_string));
+    }
+    if mode != PermissionMode::Full {
+        out.extend(CREDENTIAL_READS.iter().map(std::string::ToString::to_string));
     }
     for t in extra {
         if !out.contains(t) {
@@ -130,6 +148,17 @@ mod tests {
         let a = allowed_tools(&["mcp__hive__x".into(), "Read".into()]);
         assert_eq!(a.iter().filter(|t| *t == "Read").count(), 1);
         assert!(a.contains(&"mcp__hive__x".to_string()));
+    }
+
+    #[test]
+    fn credential_files_stay_unreadable_unless_everything_is_allowed() {
+        for mode in [PermissionMode::ReadOnly, PermissionMode::AskFirst] {
+            let denied = disallowed_tools(mode, &[]);
+            assert!(CREDENTIAL_READS.iter().all(|rule| denied.iter().any(|d| d == rule)));
+            assert!(!denied.contains(&"Read".to_string()), "other files stay readable");
+        }
+        assert!(!disallowed_tools(PermissionMode::Full, &[]).iter().any(|d| d.starts_with("Read(")));
+        assert!(CREDENTIAL_READS.iter().all(|rule| !rule.contains(',')), "the list reaches the CLI joined with commas");
     }
 
     #[test]
