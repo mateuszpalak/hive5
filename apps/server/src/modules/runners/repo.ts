@@ -198,6 +198,22 @@ export class DevicesRepo {
     await this.#db`UPDATE runner_devices SET revoked_at = now() WHERE id = ${id} AND revoked_at IS NULL`;
   }
 
+  async revokeOwnedIn(orgId: Id, ownerId: Id): Promise<Id[]> {
+    const rows = await this.#db<{ id: Id }[]>`
+      UPDATE runner_devices SET revoked_at = now() WHERE org_id = ${orgId} AND owner_id = ${ownerId} AND revoked_at IS NULL RETURNING id`;
+    return rows.map((r) => r.id);
+  }
+
+  async withActiveOwner(ids: Id[]): Promise<Set<Id>> {
+    if (!ids.length) return new Set();
+    const rows = await this.#db<{ id: Id }[]>`
+      SELECT d.id FROM runner_devices d
+      JOIN org_members m ON m.org_id = d.org_id AND m.user_id = d.owner_id
+      JOIN users u ON u.id = d.owner_id
+      WHERE d.id = ANY(${ids}::uuid[]) AND d.revoked_at IS NULL AND u.disabled_at IS NULL`;
+    return new Set(rows.map((r) => r.id));
+  }
+
   async share(id: Id, userId: Id, by: Id): Promise<void> {
     await this.#db`INSERT INTO runner_device_shares (device_id, user_id, created_by) VALUES (${id}, ${userId}, ${by}) ON CONFLICT DO NOTHING`;
   }
