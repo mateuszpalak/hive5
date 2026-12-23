@@ -3,6 +3,7 @@ import { SERVER_MESSAGES_MARKETPLACE_EN } from './server-messages.marketplace.en
 import { SERVER_MESSAGES_AUTH_EN } from './server-messages.auth.en.ts';
 import { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
 import { SERVER_MESSAGES_HANDOFFS_EN } from './server-messages.handoffs.en.ts';
+import { SERVER_MESSAGES_AUTOMATIONS_EN } from './server-messages.automations.en.ts';
 
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
@@ -235,7 +236,6 @@ export const SERVER_MESSAGES_EN = {
   automationOwnerCannotWriteChosenChannel: 'The automation owner cannot write in the chosen channel',
   chosenAgentDoesNotExistOrganization: 'The chosen agent does not exist in this organization',
   scheduledTaskNeedsProjectChooseProject: 'A scheduled task needs a project; choose the project of the automation or the action',
-  onlyAdminSetAnotherOwner: 'Only an admin can set another owner',
   onlyAutomationOwnerAdminChange: 'Only the automation owner or an admin can change it',
   couldNotRunAutomation: 'Could not run the automation',
   documentChangedMeantimeCurrentVersion: 'The document was changed in the meantime (current version: {revision})',
@@ -398,6 +398,7 @@ export const SERVER_MESSAGES_EN = {
   ...SERVER_MESSAGES_AUTH_EN,
   ...SERVER_MESSAGES_REVIEWS_EN,
   ...SERVER_MESSAGES_HANDOFFS_EN,
+  ...SERVER_MESSAGES_AUTOMATIONS_EN,
   deviceNotFound: 'Device not found',
   deviceSettingsChangedOwner: 'The device settings are changed by its owner',
   onlyDeviceOwnerSeesLocalSessions: 'Only the device owner sees local sessions',
@@ -681,7 +682,6 @@ export const SERVER_MESSAGES_EN = {
   'notify.workflowApprove': 'To approve: {title}',
   'notify.workflowNewTask': 'New task: {title}',
   'notify.workflowNoRunner': 'Did not start on your device: {title}',
-  'notify.automationNoRunner': 'Automation "{name}" did not start on your device',
   'runnerHold.no_device': 'Add a device (the desktop app or a VPS) or hand it off.',
   'runnerHold.device_unavailable': 'The device chosen in "Where to run" is not yours: choose another one or hand it off.',
   'runnerHold.needs_sandbox': 'Automatic starts run only on a device with a working sandbox; none of your devices has one.',

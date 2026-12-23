@@ -5,6 +5,7 @@ import type { AutomationEngine } from './engine.ts';
 import { isAvailableApp } from './integrations.ts';
 import type { PollManager } from './polling.ts';
 import type { AutomationsRepo } from './repo.ts';
+import { askOwnerToTurnOn, assertCanRunByHand, assertOwnersWorkflows, changesDefinition, writesAllowedFor } from './owner-consent.ts';
 import { scheduleFromPreset, nextRuns, type Scheduler } from './schedule.ts';
 import type { AutomationPatch } from './schemas.ts';
 import type { AutomationActionDef, AutomationDef, AutomationInput, AutomationTriggerDef } from './types.ts';
@@ -108,13 +109,14 @@ export function createAutomationsService(deps: {
       if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden(sm('onlyAdminSetAnotherOwner'));
       const trigger = normalizeTrigger(input.trigger);
       await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId }, ownerId);
+      await assertOwnersWorkflows(ctx, { orgId, ownerId }, input.actions);
       const runWhere = await checkRunWhere(orgId, ownerId, input.runWhere);
       const automation = await repo.insert({
         orgId,
         projectId: input.projectId ?? null,
         name: input.name.trim(),
         description: input.description ?? '',
-        enabled: input.enabled ?? true,
+        enabled: (input.enabled ?? true) && ownerId === actingUserId,
         trigger,
         actions: input.actions,
         dedupeKey: input.dedupeKey ?? '',
@@ -125,6 +127,7 @@ export function createAutomationsService(deps: {
       });
       await sync(automation);
       await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.created', target: automation.id, data: { name: automation.name } });
+      if (ownerId !== actingUserId) await askOwnerToTurnOn(ctx, automation, actingUserId);
       await ctx.bus.emit('automation.updated', { automation }, { audience: { org: orgId } });
       return service.withNextRun(automation);
     },
@@ -145,7 +148,7 @@ export function createAutomationsService(deps: {
       };
       await validateRefs(current.orgId, { ...merged, ownerId: patch.ownerId }, patch.ownerId ?? current.ownerId);
       const runWhere = await checkRunWhere(current.orgId, patch.ownerId ?? current.ownerId, patch.runWhere);
-      const updated = await repo.update(id, {
+      const writes = writesAllowedFor(actingUserId, current, {
         ...(runWhere !== undefined ? { runWhere } : {}),
         ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -156,9 +159,12 @@ export function createAutomationsService(deps: {
         ...(patch.actions !== undefined ? { actions: patch.actions } : {}),
         ...(trigger ? { trigger } : {}),
       });
+      if (writes.enabled || writes.actions || writes.ownerId) await assertOwnersWorkflows(ctx, { orgId: current.orgId, ownerId: writes.ownerId ?? current.ownerId }, merged.actions);
+      const updated = await repo.update(id, writes);
       if (!updated) throw notFound(sm('automationNotFound'));
       await sync(updated);
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.updated', target: id, data: { fields: Object.keys(patch) } });
+      if (updated.ownerId !== actingUserId && patch.enabled !== false && changesDefinition(current, writes)) await askOwnerToTurnOn(ctx, updated, actingUserId);
       await ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: updated.orgId } });
       return service.withNextRun(updated);
     },
@@ -194,6 +200,7 @@ export function createAutomationsService(deps: {
       const automation = await repo.get(id);
       if (!automation) throw notFound(sm('automationNotFound'));
       await service.assertCanEdit(automation, input.actingUserId);
+      assertCanRunByHand(automation, input.actingUserId);
       const payload: JsonObject = { ...(input.payload ?? {}), manual: true, startedBy: input.actingUserId };
       const runId = await engine.start(automation, { triggerKind: 'manual', triggerEvent: null, payload, skipDedupe: true, actingUserId: input.actingUserId });
       if (!runId) throw badRequest(sm('couldNotRunAutomation'));

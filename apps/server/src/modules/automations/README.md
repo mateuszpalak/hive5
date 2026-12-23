@@ -40,6 +40,19 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   run status `no_changes`, nothing posted; consecutive scheduled no-change runs collapse (`repeatCount`).
 - `run_agent` with `replyToOwnerDm` posts the answer in the DM between the automation's owner and the agent (`chat.ensureDirectChannel`) and runs in that DM's context (D109, D11).
 
+## Owner consent (D154)
+
+- An automation runs on its owner's account, so only the owner turns it on (`owner-consent.ts`). When
+  somebody else (an admin, or a change of marketplace settings or version) sets it up or changes what
+  runs (owner, trigger, actions, project, dedupe key, device), it goes off and the owner gets a
+  notification. Others can still rename it, turn it off, delete it, or take it over as the new owner.
+- By hand, somebody else runs only an automation that is on; `POST /:id/run` allows 30 calls a minute.
+- `automation_runs.owner_id` (migration 625) is the person the run ran for. Only that person reads the
+  payload and the output; admins get status, error and timing (`redactRun`), as in the agents module.
+- An automatic start (`run_workflow`, `create_task` with `startWorkflowId`) uses only a workflow whose
+  author is the automation owner, because the author pays (D9). A run by hand is paid by the owner.
+- A run that waits for a device does not start while the automation is off.
+
 ## Reliability (v2)
 
 - **Schedule catch-up** (`catchup.ts`, `engine.catchUp/catchUpAll`): ticks missed while the server was

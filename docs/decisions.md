@@ -4165,6 +4165,20 @@ Consequences: `GET|POST /api/me/password`, audit entry `auth.password.changed`. 
 
 PRs: `fix/plq-890-session-hygiene` (PLQ-890).
 
+<a id="d154"></a>
+## D154 (2026-12-23) Only its owner turns an automation on, and it starts only the owner's workflows
+
+Context: PLQ-883 (security audit PLQ-857). An automation runs with the authority and the account of its owner. An admin could set one up or change it for another member, without that member agreeing, and read the result. A member's automation could start another member's workflow, and by D9 the author of that workflow paid. This entry records the choice made in the security fix; the owner has not confirmed it separately, and reviews it with the pull request.
+
+Decision: applies D9, D5 and D11. Narrows D153 in one point: a change by an admin also turns another person's automation off.
+- Only the owner of an automation turns it on. When somebody else sets it up or changes what runs (owner, trigger, actions, project, dedupe key, device), it goes off until the owner turns it on; the owner is notified. This includes changes made through the marketplace.
+- Only the person a run ran for reads its payload and output. Admins see status, errors and timing.
+- An automatic start uses only a workflow whose author is the automation owner. The payer rule of D9 does not change; the start is refused instead of being charged to somebody who did not set it up.
+
+Consequences: an admin who wants to change and run a member's automation takes it over (becomes the owner). A team workflow installed by one person can be started automatically only by that person's automations. Migration 625 turns off automations that somebody else defined and the owner has not saved since. An existing automation with another author's workflow fails at that action, with a message that says why.
+
+PRs: PLQ-883.
+
 <a id="d169"></a>
 ## D169 (2026-12-23) Images from other hosts are links, and the server sends a content security policy
 
@@ -4239,7 +4253,7 @@ Decision:
 
 - **Who updates.** Only the person who installed an item, or an organization admin, updates that installation: from the update button, by installing another version, or as a dependency of another item. When the installer has left the organization, only an admin.
 - **An update does not widen an agent.** The new text and settings of the version are applied, but a higher permission mode, new skills and new apps wait for the agent's owner. The agent works with its old access until then. Only the owner decides (an admin only when the agent has no owner), in the app, never with an API token. Narrower access is applied at once. An agent item cannot change network access.
-- **The same principle elsewhere.** An automation whose trigger, project or actions are changed by someone who is neither its owner nor an admin is turned off, and its owner turns it on again. A workflow from the Marketplace belongs to its installer, so the first rule is enough. A skill grants nothing (D148). Organization guidelines are installed, updated, turned on or off and uninstalled by admins only (PLQ-860), because they are mandatory in every run.
+- **The same principle elsewhere.** An automation whose trigger, project or actions are changed by someone who is neither its owner nor an admin is turned off, and its owner turns it on again (narrowed by D154: an admin's change turns it off too). A workflow from the Marketplace belongs to its installer, so the first rule is enough. A skill grants nothing (D148). Organization guidelines are installed, updated, turned on or off and uninstalled by admins only (PLQ-860), because they are mandatory in every run.
 - **Exception:** the built-in Guide (D107) is updated by the server from the Hive5 catalog and gets its new skills at once.
 
 Consequences: migration 212 (`agents.pending_access`); no existing row changes. `POST /api/agents/:id/pending-access`. The events `marketplace.updated` and `marketplace.settings.updated` say who made the change (`updatedBy`). The files of an organization item are deleted with it and written again when they do not match its published version.

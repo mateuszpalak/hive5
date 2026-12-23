@@ -81,6 +81,7 @@ function installFakes(app: TestApp): void {
     },
   };
   const workflows = {
+    getDefinition: async (id: string) => ({ id, orgId, createdBy: owner.id }),
     async startRun(input: StartWorkflowRunInput) {
       startedWorkflows.push(input);
       return {

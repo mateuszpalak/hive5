@@ -1101,6 +1101,13 @@ a decision, add or move the path here.
 - `apps/server/test/`: `change-password.test.ts`
 - `apps/web/src/app/settings/PasswordSection.tsx`
 
+## D154: Only its owner turns an automation on, and it starts only the owner's workflows
+
+- `apps/server/src/modules/automations/`: `owner-consent.ts`, `service.ts`, `engine.ts`, `engine/actions.ts`, `routes.ts`, `catalog-bridge.ts`, `migrations/625_automations_owner_consent.sql`, `owner-consent.test.ts`
+- `apps/server/src/modules/marketplace/service/`: `install.ts`, `settings.ts`
+- `packages/contracts/src/events.ts`
+- `apps/web/src/modules/automations/AutomationEditor.tsx`
+
 ## D169: Images from other hosts are links, and the server sends a content security policy
 
 - `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`

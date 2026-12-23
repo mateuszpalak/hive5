@@ -71,12 +71,12 @@
   },
   "apps/server/src/modules/automations/routes.ts": {
     "functions": {
-      "registerRoutes": 170
+      "registerRoutes": 165
     }
   },
   "apps/server/src/modules/automations/service.ts": {
     "functions": {
-      "createAutomationsService": 168
+      "createAutomationsService": 174
     }
   },
   "apps/server/src/modules/canvas/service.ts": {

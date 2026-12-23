@@ -4,6 +4,7 @@ import { SERVER_MESSAGES_MARKETPLACE_PL } from './server-messages.marketplace.pl
 import { SERVER_MESSAGES_AUTH_PL } from './server-messages.auth.pl.ts';
 import { SERVER_MESSAGES_REVIEWS_PL } from './server-messages.reviews.pl.ts';
 import { SERVER_MESSAGES_HANDOFFS_PL } from './server-messages.handoffs.pl.ts';
+import { SERVER_MESSAGES_AUTOMATIONS_PL } from './server-messages.automations.pl.ts';
 
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
   noOrganization: 'Brak organizacji',
@@ -236,7 +237,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   automationOwnerCannotWriteChosenChannel: 'Właściciel automatyzacji nie może pisać w wybranym kanale',
   chosenAgentDoesNotExistOrganization: 'Wybrany agent nie istnieje w tej organizacji',
   scheduledTaskNeedsProjectChooseProject: 'Zaplanowane zadanie wymaga projektu; wybierz projekt automatyzacji lub akcji',
-  onlyAdminSetAnotherOwner: 'Tylko administrator może ustawić innego właściciela',
   onlyAutomationOwnerAdminChange: 'Tylko właściciel automatyzacji lub administrator może ją zmienić',
   couldNotRunAutomation: 'Nie udało się uruchomić automatyzacji',
   documentChangedMeantimeCurrentVersion: 'Dokument został w międzyczasie zmieniony (bieżąca wersja: {revision})',
@@ -399,6 +399,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   ...SERVER_MESSAGES_AUTH_PL,
   ...SERVER_MESSAGES_REVIEWS_PL,
   ...SERVER_MESSAGES_HANDOFFS_PL,
+  ...SERVER_MESSAGES_AUTOMATIONS_PL,
   deviceNotFound: 'Nie znaleziono urządzenia',
   deviceSettingsChangedOwner: 'Ustawienia urządzenia zmienia jego właściciel',
   onlyDeviceOwnerSeesLocalSessions: 'Lokalne sesje widzi tylko właściciel urządzenia',
@@ -699,7 +700,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   'notify.workflowApprove': 'Do zatwierdzenia: {title}',
   'notify.workflowNewTask': 'Nowe zadanie: {title}',
   'notify.workflowNoRunner': 'Nie ruszyło na Twoim urządzeniu: {title}',
-  'notify.automationNoRunner': 'Automatyzacja "{name}" nie ruszyła na Twoim urządzeniu',
   'runnerHold.no_device': 'Dodaj urządzenie (aplikację desktop albo VPS) albo zleć to komuś.',
   'runnerHold.device_unavailable': 'Urządzenie wybrane w "Gdzie uruchamiać" nie jest Twoje: wybierz inne albo zleć to komuś.',
   'runnerHold.needs_sandbox': 'Starty automatyczne działają tylko na urządzeniu z działającym sandboxem; żadne z Twoich urządzeń go nie ma.',

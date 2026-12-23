@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { itemPathSchema, roleAtLeast, type Id, type Installation, type Json, type JsonObject, isRecord, uuidOrNull } from '@hive/contracts';
 import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
+import { askOwnerToTurnOn } from './owner-consent.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
 import { normalizeTrigger, type AutomationsCore } from './service.ts';
@@ -184,8 +185,8 @@ export class CatalogBridge {
     }
   }
 
-  async #actsForOwner(automation: AutomationDef, userId: Id | undefined): Promise<boolean> {
-    if (!userId || userId === automation.ownerId) return true;
+  async #mayEdit(automation: AutomationDef, userId: Id): Promise<boolean> {
+    if (userId === automation.ownerId) return true;
     const role = await this.#ctx.identity.getOrgRole(userId, automation.orgId);
     return role !== null && roleAtLeast(role, 'admin');
   }
@@ -234,9 +235,11 @@ export class CatalogBridge {
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
       if (existing) {
-        const trusted = await this.#actsForOwner(existing, opts.updatedBy);
-        const keepsRunning = enabledAllowed && (trusted || !changesWhatRuns(existing, parsed.data));
-        const enable = trusted && enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
+        const changedBy = opts.updatedBy ?? installation.installedBy;
+        const mayEdit = await this.#mayEdit(existing, changedBy);
+        const needsOwner = !mayEdit && changesWhatRuns(existing, parsed.data);
+        const keepsRunning = enabledAllowed && !needsOwner;
+        const enable = changedBy === existing.ownerId && enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
         await this.#service.update(
           existing.id,
           {
@@ -247,8 +250,9 @@ export class CatalogBridge {
             actions: parsed.data.actions,
             ...(keepsRunning ? (enable ? { enabled: true } : {}) : { enabled: false }),
           },
-          existing.ownerId,
+          mayEdit ? changedBy : existing.ownerId,
         );
+        if (needsOwner) await askOwnerToTurnOn(this.#ctx, existing, changedBy);
         await this.#repo.setConfigMissing(existing.id, missing);
       } else {
         const created = await this.#service.createAutomation(installation.orgId, { ...parsed.data, enabled: enabledAllowed }, installation.installedBy);
