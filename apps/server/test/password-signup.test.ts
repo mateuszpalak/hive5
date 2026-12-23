@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { apiErrorBodyStrictSchema, authConfigResponseSchema, type ApiErrorCode, type AuthTokenResponse, type Me, type OrgInviteResponse } from '@hive/contracts';
-import { LOCKOUT_FAILURES, LOCKOUT_WINDOW_MS, LoginLockout } from '../src/core/auth/lockout.ts';
+import { FIRST_DELAY_MS, FORGET_AFTER_MS, FREE_FAILURES, LoginDelay, MAX_DELAY_MS, clientNetwork, delayAfter } from '../src/core/auth/login-delay.ts';
 import { hashPassword, verifyPassword } from '../src/core/auth/passwords.ts';
 import { Identity } from '../src/core/identity.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
@@ -53,6 +53,18 @@ describe('password sign-up', () => {
     const config = authConfigResponseSchema.parse((await t.app.inject({ url: '/auth/config' })).json());
     expect(config.password).toBe(true);
     expect(config.signup).toBe(true);
+  });
+
+  it('refuses the right password from the address that kept failing and accepts it from another one', async () => {
+    const email = 'delayed@mail.example';
+    const { inviteToken } = await invite(email);
+    expect((await signup({ email, name: 'Dee', password: PASSWORD, inviteToken })).statusCode).toBe(200);
+    const from = (remoteAddress: string, password: string) => t.app.inject({ method: 'POST', url: '/api/auth/password', payload: { email, password, client: 'desktop' }, remoteAddress });
+    for (let i = 0; i <= FREE_FAILURES; i++) expect((await from('10.77.0.1', `wrong password ${i}`)).statusCode).toBe(401);
+    const held = await from('10.77.0.1', PASSWORD);
+    expect(held.statusCode).toBe(429);
+    expect(held.json()).toMatchObject({ error: { code: 'rate_limited', key: 'tooManyLoginAttemptsSeconds' } });
+    expect((await from('10.77.0.2', PASSWORD)).statusCode).toBe(200);
   });
 
   it('the allowlist does not admit a password sign-up', async () => {
@@ -176,29 +188,58 @@ describe('HIVE_PASSWORD_AUTH=0', () => {
   });
 });
 
-describe('login lockout', () => {
-  it(`locks an e-mail after ${LOCKOUT_FAILURES} failures for the window, case-insensitive`, () => {
+describe('login delay (D171)', () => {
+  const waits = (delay: LoginDelay, email: string, source: string) => {
+    try {
+      delay.assertMayTry(email, source);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  it('grows with each failure up to its maximum', () => {
+    expect([1, FREE_FAILURES].map(delayAfter)).toEqual([0, 0]);
+    expect([1, 2, 3].map((n) => delayAfter(FREE_FAILURES + n))).toEqual([FIRST_DELAY_MS, 2 * FIRST_DELAY_MS, 4 * FIRST_DELAY_MS]);
+    expect(delayAfter(1_000)).toBe(MAX_DELAY_MS);
+  });
+
+  it('holds back only the account and network that failed, and only for the delay', () => {
     let now = 1_000;
-    const lockout = new LoginLockout(() => now);
-    for (let i = 0; i < LOCKOUT_FAILURES - 1; i++) lockout.recordFailure('a@x.example');
-    expect(lockout.lockedForMs('A@x.example')).toBe(0);
-    lockout.recordFailure('A@X.example');
-    expect(lockout.lockedForMs('a@x.example')).toBe(LOCKOUT_WINDOW_MS);
-    now += LOCKOUT_WINDOW_MS;
-    expect(lockout.lockedForMs('a@x.example')).toBe(0);
+    const delay = new LoginDelay(() => now);
+    for (let i = 0; i <= FREE_FAILURES; i++) {
+      expect(waits(delay, 'a@x.example', '10.0.0.1')).toBeNull();
+      delay.recordFailure('a@x.example', '10.0.0.1');
+    }
+    expect(waits(delay, 'A@X.example', '10.0.0.1')).toMatch(/5 s/);
+    expect(waits(delay, 'a@x.example', '10.0.0.2')).toBeNull();
+    expect(waits(delay, 'b@x.example', '10.0.0.1')).toBeNull();
+    now += FIRST_DELAY_MS;
+    expect(waits(delay, 'a@x.example', '10.0.0.1')).toBeNull();
+    delay.recordFailure('a@x.example', '10.0.0.1');
+    expect(waits(delay, 'a@x.example', '10.0.0.1')).toMatch(/10 s/);
   });
 
   it('a success clears the failures and old failures expire', () => {
     let now = 0;
-    const lockout = new LoginLockout(() => now);
-    for (let i = 0; i < LOCKOUT_FAILURES - 1; i++) lockout.recordFailure('b@x.example');
-    lockout.recordSuccess('b@x.example');
-    lockout.recordFailure('b@x.example');
-    expect(lockout.lockedForMs('b@x.example')).toBe(0);
-    for (let i = 0; i < LOCKOUT_FAILURES - 2; i++) lockout.recordFailure('b@x.example');
-    now += LOCKOUT_WINDOW_MS;
-    lockout.recordFailure('b@x.example');
-    expect(lockout.lockedForMs('b@x.example')).toBe(0);
+    const delay = new LoginDelay(() => now);
+    const fail = (times: number) => {
+      for (let i = 0; i < times; i++) delay.recordFailure('b@x.example', '10.0.0.1');
+    };
+    fail(FREE_FAILURES);
+    delay.recordSuccess('b@x.example', '10.0.0.1');
+    fail(FREE_FAILURES);
+    expect(waits(delay, 'b@x.example', '10.0.0.1')).toBeNull();
+    now += FORGET_AFTER_MS;
+    fail(1);
+    expect(waits(delay, 'b@x.example', '10.0.0.1')).toBeNull();
+  });
+
+  it('counts an IPv6 /64 as one client and an IPv4-mapped address as its IPv4 address', () => {
+    expect(clientNetwork('2001:db8:1:2::1')).toBe(clientNetwork('2001:0db8:0001:0002:ffff:1:2:3'));
+    expect(clientNetwork('2001:db8:1:2::1')).not.toBe(clientNetwork('2001:db8:1:3::1'));
+    expect(clientNetwork('::ffff:10.1.2.3')).toBe('10.1.2.3');
+    expect(clientNetwork('::1')).toBe('0:0:0:0::/64');
   });
 });
 

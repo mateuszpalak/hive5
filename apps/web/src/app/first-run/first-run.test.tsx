@@ -275,6 +275,9 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     fireEvent.submit(form);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.getByLabelText('Hasło').getAttribute('aria-invalid')).toBeNull();
+    reply = () => json({ error: { code: 'rate_limited', message: 'Too many failed attempts. Try again in 5 s', key: 'tooManyLoginAttemptsSeconds', params: { seconds: 5 } } }, 429);
+    fireEvent.click(screen.getByRole('button', { name: 'Zaloguj' }));
+    expect(await screen.findByText('Zbyt wiele nieudanych prób. Spróbuj ponownie za 5 s')).toBeTruthy();
     expect(calls.filter((c) => c.key === 'POST /api/auth/password').at(-1)?.body).toEqual({ email: 'ada@example.com', password: 'not the password', client: 'web' });
   });
 
