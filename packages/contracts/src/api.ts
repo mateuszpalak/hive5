@@ -100,7 +100,7 @@ export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const PROJECT_REPO_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const GIT_URL_RE = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)\S+$/;
 export const SENTRY_PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
-const BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
+export const PROJECT_BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
 
 const repoFields = {
   name: z.string().trim().min(1).max(120),
@@ -110,7 +110,7 @@ const repoFields = {
   sourceKind: z.enum(PROJECT_REPO_SOURCE_KINDS),
   source: z.string().trim().min(1).max(500),
   githubRepo: z.union([z.string().trim().regex(GITHUB_REPO_RE, 'GitHub repository in the form owner/name'), z.literal(''), z.null()]),
-  defaultBranch: z.union([z.string().trim().regex(BRANCH_RE, 'Invalid branch name'), z.literal(''), z.null()]),
+  defaultBranch: z.union([z.string().trim().regex(PROJECT_BRANCH_RE, 'Invalid branch name'), z.literal(''), z.null()]),
   sentryProject: z.union([z.string().trim().regex(SENTRY_PROJECT_RE, 'Sentry project: letters, digits, hyphens and underscores'), z.literal(''), z.null()]),
   primary: z.boolean(),
 };

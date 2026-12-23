@@ -1,11 +1,11 @@
 import { ACTIVE_RUN_STATUSES, type Project } from '@hive/contracts';
 import type { ModuleContext, Tx } from '../../sdk.ts';
-import { conflict, sm } from '../../sdk.ts';
+import { conflict, resolveLocalRepo, sm } from '../../sdk.ts';
 import { runStatusLiterals } from './status.ts';
 import { RUNNER_SERVER } from './types.ts';
 import type { WorkspaceManager } from './workspace.ts';
 
-export async function deleteProjectData(ctx: Pick<ModuleContext, 'identity'>, workspaces: WorkspaceManager, tx: Tx, project: Project): Promise<() => Promise<void>> {
+export async function deleteProjectData(ctx: Pick<ModuleContext, 'identity' | 'config'>, workspaces: WorkspaceManager, tx: Tx, project: Project): Promise<() => Promise<void>> {
   const [active] = await tx<{ id: string }[]>`
     SELECT id FROM agent_runs WHERE project_id = ${project.id} AND status IN (${runStatusLiterals(tx, ACTIVE_RUN_STATUSES)}) LIMIT 1`;
   if (active) throw conflict(sm('projectHasActiveRuns'));
@@ -24,11 +24,15 @@ export async function deleteProjectData(ctx: Pick<ModuleContext, 'identity'>, wo
   await tx`UPDATE agent_result_reviews SET project_id = NULL WHERE project_id = ${project.id}`;
   await tx`UPDATE agent_worktree_cleanups SET project_id = NULL WHERE project_id = ${project.id}`;
 
-  return () =>
-    workspaces.removeProjectFiles({
+  const pathRepos = [...repos.filter((r) => r.sourceKind === 'path').map((r) => r.source), ...(typeof project.settings?.['repoPath'] === 'string' ? [project.settings['repoPath']] : [])];
+
+  return async () => {
+    const readable = await Promise.all(pathRepos.map((path) => resolveLocalRepo(ctx.config.repoSources, path).catch(() => null)));
+    await workspaces.removeProjectFiles({
       projectId: project.id,
       repoIds: repos.map((r) => r.id),
       checkouts: dirs.map((d) => d.dir),
-      pathRepos: [...repos.filter((r) => r.sourceKind === 'path').map((r) => r.source), ...(typeof project.settings?.['repoPath'] === 'string' ? [project.settings['repoPath']] : [])],
+      pathRepos: readable.filter((path) => path !== null),
     });
+  };
 }

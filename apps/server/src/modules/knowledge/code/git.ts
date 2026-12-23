@@ -4,7 +4,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ProjectRepo } from '@hive/contracts';
-import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS } from '../../../sdk.ts';
+import { createKeyedLock, gitEnv, HARDENED_GIT_ARGS, resolveGitRemote, resolveLocalRepo, type GitRemote, type RepoSourcePolicy } from '../../../sdk.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -88,9 +88,15 @@ export interface Checkout {
 export class CodeMirror {
   readonly root: string;
   readonly #locks = createKeyedLock();
+  readonly #sources: RepoSourcePolicy;
 
-  constructor(dataDir: string) {
-    this.root = join(dataDir, 'code-index');
+  constructor(sources: RepoSourcePolicy) {
+    this.root = join(sources.dataDir, 'code-index');
+    this.#sources = sources;
+  }
+
+  localDir(path: string): Promise<string> {
+    return resolveLocalRepo(this.#sources, path);
   }
 
   mirrorDir(repoId: string): string {
@@ -123,8 +129,8 @@ export class CodeMirror {
     return removed;
   }
 
-  async #remoteDefaultBranch(src: Extract<RepoSource, { kind: 'url' }>, env: Record<string, string>, cwd: string): Promise<string> {
-    const out = await git(['ls-remote', '--symref', src.url, 'HEAD'], cwd, env, 60_000);
+  async #remoteDefaultBranch(remote: GitRemote, env: Record<string, string>, cwd: string): Promise<string> {
+    const out = await git([...remote.gitArgs, 'ls-remote', '--symref', remote.url, 'HEAD'], cwd, env, 60_000);
     const m = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(out);
     if (!m) throw new Error('Could not find the default branch of the repository');
     return m[1]!;
@@ -132,19 +138,20 @@ export class CodeMirror {
 
   async update(repoId: string, src: RepoSource, branch: string | null, token: string | null): Promise<Checkout> {
     if (src.kind === 'path') {
-      if (!existsSync(src.path)) throw new Error(`Repository ${src.path} does not exist on the server`);
-      const b = branch ?? (await git(['symbolic-ref', '--short', 'HEAD'], src.path, {}, 30_000)).trim();
-      const commit = (await git(['rev-parse', '--verify', `${b}^{commit}`], src.path, {}, 30_000)).trim();
-      return { dir: src.path, branch: b, commit };
+      const local = await this.localDir(src.path);
+      const b = branch ?? (await git(['symbolic-ref', '--short', 'HEAD'], local, {}, 30_000)).trim();
+      const commit = (await git(['rev-parse', '--verify', `${b}^{commit}`], local, {}, 30_000)).trim();
+      return { dir: local, branch: b, commit };
     }
     const dir = this.mirrorDir(repoId);
-    const env = authEnv(src, token);
+    const remote = await resolveGitRemote(this.#sources, src.url);
+    const env = { ...authEnv(src, token), ...remote.env };
     return this.#locks.run(dir, async () => {
       await mkdir(this.root, { recursive: true });
       if (!existsSync(join(dir, 'HEAD'))) await git(['init', '--bare', '--quiet', dir], this.root);
-      const b = branch ?? (await this.#remoteDefaultBranch(src, env, dir));
+      const b = branch ?? (await this.#remoteDefaultBranch(remote, env, dir));
       const before = (await git(['rev-parse', '--verify', '--quiet', `refs/heads/${b}`], dir).catch(() => '')).trim();
-      await git(['fetch', '--quiet', '--no-tags', '--depth', '1', '--force', src.url, `+refs/heads/${b}:refs/heads/${b}`], dir, env);
+      await git([...remote.gitArgs, 'fetch', '--quiet', '--no-tags', '--depth', '1', '--force', remote.url, `+refs/heads/${b}:refs/heads/${b}`], dir, env);
       const commit = (await git(['rev-parse', '--verify', `refs/heads/${b}^{commit}`], dir)).trim();
       if (before && before !== commit) {
         await git(['gc', '--quiet', '--prune=now'], dir).catch(() => '');
@@ -154,10 +161,15 @@ export class CodeMirror {
   }
 
   async remoteHead(src: RepoSource, branch: string, token: string | null): Promise<string | null> {
-    if (src.kind === 'path') return (await git(['rev-parse', '--verify', `${branch}^{commit}`], src.path, {}, 30_000).catch(() => '')).trim() || null;
-    await mkdir(this.root, { recursive: true });
-    const out = await git(['ls-remote', src.url, `refs/heads/${branch}`], this.root, authEnv(src, token), 60_000).catch(() => '');
-    return out.split(/\s+/)[0] || null;
+    try {
+      if (src.kind === 'path') return (await git(['rev-parse', '--verify', `${branch}^{commit}`], await this.localDir(src.path), {}, 30_000)).trim() || null;
+      const remote = await resolveGitRemote(this.#sources, src.url);
+      await mkdir(this.root, { recursive: true });
+      const out = await git([...remote.gitArgs, 'ls-remote', remote.url, `refs/heads/${branch}`], this.root, { ...authEnv(src, token), ...remote.env }, 60_000);
+      return out.split(/\s+/)[0] || null;
+    } catch {
+      return null;
+    }
   }
 
   async listTree(dir: string, commit: string): Promise<TreeEntry[]> {

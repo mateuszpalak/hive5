@@ -293,7 +293,7 @@ describe('linear sync', () => {
   });
 
   it('runs scheduled pulls only when an org is due', async () => {
-    const ctx = { db: t.db, bus: t.bus, services: t.services, plugins: t.plugins, log: t.log, config: t.config } as unknown as ModuleContext;
+    const ctx = { db: t.db, bus: t.bus, services: t.services, plugins: t.plugins, log: t.log, config: t.config, appFetch: globalThis.fetch } as unknown as ModuleContext;
     const bridge = createLinearBridge(ctx);
     const pulls = () => fakeFetch.mock.calls.filter(([, init]) => String(init?.body).includes('HiveIssues')).length;
     const before = pulls();

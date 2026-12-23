@@ -25,7 +25,7 @@ export function createAppsService(ctx: ModuleContext): AppsCore {
   const mapping = createProjectMapping();
   const summaries = createAppSummaries(ctx, store, mapping, webhookUrl);
   const editor = createIntegrationEditor(ctx, box, store, mapping, summaries.summary);
-  const runtime = createIntegrationRuntime(ctx, store, mapping, emit, (...args) => globalThis.fetch(...args));
+  const runtime = createIntegrationRuntime(ctx, store, mapping, emit);
   const actions = createIntegrationActions(runtime);
 
   return {

@@ -1,7 +1,7 @@
 import type { Id } from '@hive/contracts';
 import type { AppContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { appFetch, createPluginKv } from '../../sdk.ts';
+import { createPluginKv } from '../../sdk.ts';
 
 export interface AppToolsResult {
   tools: ToolDefinition[];
@@ -49,7 +49,7 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
         settings: {},
         log: ctx.log.child({ app: slug }),
         kv: createPluginKv(ctx.db, slug, input.orgId),
-        fetch: appFetch(globalThis.fetch.bind(globalThis)),
+        fetch: ctx.appFetch,
         emit: async (event, payload) => {
           await ctx.services.optional('appAutomations')?.emitTrigger({ orgId: input.orgId, kind: 'webhook', source: slug, event, payload });
         },

@@ -54,11 +54,17 @@ export class BlockedRequestError extends Error {
   override name = 'BlockedRequestError';
 }
 
+export class UnresolvedHostError extends BlockedRequestError {
+  override name = 'UnresolvedHostError';
+}
+
 export interface NetGuardOptions {
   allowedPrivateHosts?: readonly string[];
   lookup?: (host: string) => Promise<string[]>;
   maxRedirects?: number;
   maxResponseBytes?: number;
+  requireHttps?: boolean;
+  allowlistVariable?: string;
   peer?: string;
 }
 
@@ -70,29 +76,35 @@ const bareHost = (hostname: string): string => hostname.replace(/^\[|\]$/g, '').
 
 export const isAllowedPrivateHost = (url: URL, allowedPrivateHosts: readonly string[] = []): boolean => allowedPrivateHosts.includes(bareHost(url.hostname));
 
-async function resolveAllowed(host: string, opts: Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup'>): Promise<string[]> {
+type AddressRules = Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup' | 'requireHttps' | 'allowlistVariable'>;
+
+const allowlistHint = (opts: AddressRules): string => (opts.allowlistVariable ? `; a server administrator can allow the host with ${opts.allowlistVariable}` : '');
+
+export async function resolvePublicHost(host: string, opts: AddressRules): Promise<string[]> {
   const addresses = isIP(host) ? [host] : await (opts.lookup ?? defaultLookup)(host).catch(() => [] as string[]);
-  if (!addresses.length) throw new BlockedRequestError(`Cannot resolve the address ${host}`);
+  if (!addresses.length) throw new UnresolvedHostError(`Cannot resolve the address ${host}`);
   if (!opts.allowedPrivateHosts?.includes(host) && addresses.some(isPrivateAddress))
-    throw new BlockedRequestError(`The address ${host} points to a private or local network; the connection is blocked`);
+    throw new BlockedRequestError(`The address ${host} points to a private or local network; the connection is blocked${allowlistHint(opts)}`);
   return addresses;
 }
 
-export async function assertPublicUrl(raw: string | URL, opts: Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup'> = {}): Promise<URL> {
+export async function assertPublicUrl(raw: string | URL, opts: AddressRules = {}): Promise<URL> {
   const url = new URL(raw);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedRequestError('Only http(s) addresses are allowed');
   if (url.username || url.password) throw new BlockedRequestError('The address cannot contain login data');
-  if (!isAllowedPrivateHost(url, opts.allowedPrivateHosts)) await resolveAllowed(bareHost(url.hostname), opts);
+  if (isAllowedPrivateHost(url, opts.allowedPrivateHosts)) return url;
+  if (opts.requireHttps && url.protocol !== 'https:') throw new BlockedRequestError(`The address needs https${allowlistHint(opts)}`);
+  await resolvePublicHost(bareHost(url.hostname), opts);
   return url;
 }
 
-export function pinnedLookup(opts: Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup'> = {}): LookupFunction {
+export function pinnedLookup(opts: AddressRules = {}): LookupFunction {
   return (hostname, options, callback) => {
-    resolveAllowed(bareHost(hostname), opts).then(
+    resolvePublicHost(bareHost(hostname), opts).then(
       (addresses) => {
         const usable = addresses.map((address) => ({ address, family: isIP(address) })).filter((a) => !options.family || a.family === Number(String(options.family).replace('IPv', '')));
         const first = usable[0];
-        if (!first) callback(new BlockedRequestError(`Cannot resolve the address ${hostname}`), '', 0);
+        if (!first) callback(new UnresolvedHostError(`Cannot resolve the address ${hostname}`), '', 0);
         else if (options.all) callback(null, usable);
         else callback(null, first.address, first.family);
       },
@@ -101,7 +113,7 @@ export function pinnedLookup(opts: Pick<NetGuardOptions, 'allowedPrivateHosts' |
   };
 }
 
-export function pinnedFetch(opts: Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup'> = {}): typeof fetch {
+export function pinnedFetch(opts: AddressRules = {}): typeof fetch {
   const dispatcher = new Agent({ connect: { lookup: pinnedLookup(opts) } });
   return async (input, init) => {
     try {

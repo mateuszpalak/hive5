@@ -1,6 +1,6 @@
 import type { Id, TaskColumn } from '@hive/contracts';
 import type { AppPlugin } from '@hive/plugin-sdk';
-import { appFetch, createPluginKv, type ModuleContext } from '../../sdk.ts';
+import { createPluginKv, type ModuleContext } from '../../sdk.ts';
 import { isSyncPlugin, type Ctx, type LinearTaskFieldsLike, type Resolved } from './types.ts';
 import { errorMessage } from '@hive/contracts';
 
@@ -47,7 +47,7 @@ export async function resolveLinear(ctx: ModuleContext, orgId: Id): Promise<Reso
     settings,
     log: log.child({ plugin: 'linear', orgId }),
     kv: createPluginKv(db, 'linear', orgId),
-    fetch: appFetch((input, init) => globalThis.fetch(input, init)),
+    fetch: ctx.appFetch,
     emit: async (event, payload) => {
       await ctx.services.optional('automations')?.emitTrigger({ orgId, kind: 'webhook', source: 'linear', event, payload });
     },
