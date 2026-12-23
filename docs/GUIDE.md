@@ -484,7 +484,9 @@ npm run core:test
   sandbox"** on its page (`agent_runs.sandbox`).
 - **Remote A2A agents** connect only to public addresses (no loopback, private networks,
   link-local, CGNAT/Tailscale), redirects outside the card's origin are blocked, and credentials go
-  only to the card's origin. Exceptions: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
+  only to the card's origin and only over https. The server connects to the address it checked, so a
+  DNS answer that changes in between does not help. Exceptions (private addresses, and credentials over
+  http): `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
 - Automation **polling parameters** see only the non-secret integration settings (no tokens),
   and polling errors are scrubbed of secret values before they reach the database and the organization.
 - Grant the "Full permissions" mode only to trusted agents: the agent can then run any
