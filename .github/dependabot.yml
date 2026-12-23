@@ -13,14 +13,6 @@ updates:
       npm-minor-patch:
         update-types: [minor, patch]
 
-  - package-ecosystem: npm
-    directory: /apps/landing
-    schedule:
-      interval: weekly
-      day: monday
-    commit-message:
-      prefix: chore(deps)
-
   - package-ecosystem: cargo
     directories:
       - /crates/hive5-core
@@ -70,3 +62,11 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /apps/landing
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(deps)
