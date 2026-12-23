@@ -4112,6 +4112,20 @@ Consequences: migration 297. On a device run, Auto and Full now treat files insi
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
 
+<a id="d154"></a>
+## D154 (2026-12-23) Only its owner turns an automation on, and it starts only the owner's workflows
+
+Context: PLQ-883 (security audit PLQ-857). An automation runs with the authority and the account of its owner. An admin could set one up or change it for another member, without that member agreeing, and read the result. A member's automation could start another member's workflow, and by D9 the author of that workflow paid. This entry records the choice made in the security fix; the owner has not confirmed it separately, and reviews it with the pull request.
+
+Decision: applies D9, D5 and D11, supersedes nothing.
+- Only the owner of an automation turns it on. When somebody else sets it up or changes what runs (owner, trigger, actions, project, dedupe key, device), it goes off until the owner turns it on; the owner is notified. This includes changes made through the marketplace.
+- Only the person a run ran for reads its payload and output. Admins see status, errors and timing.
+- An automatic start uses only a workflow whose author is the automation owner. The payer rule of D9 does not change; the start is refused instead of being charged to somebody who did not set it up.
+
+Consequences: an admin who wants to change and run a member's automation takes it over (becomes the owner). A team workflow installed by one person can be started automatically only by that person's automations. Migration 625 turns off automations that somebody else defined and the owner has not saved since. An existing automation with another author's workflow fails at that action, with a message that says why.
+
+PRs: PLQ-883.
+
 <a id="d169"></a>
 ## D169 (2026-12-23) Images from other hosts are links, and the server sends a content security policy
 

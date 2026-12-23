@@ -372,7 +372,7 @@ describe('guidelines', () => {
     await writeFile(join(guidelineDir, 'typescript', '1.1.0', 'GUIDELINE.md'), '# TypeScript\n\n- no any\n');
     installs.splice(0, installs.length, installation('typescript', '1.1.0'));
     const updated = t.bus.waitFor('knowledge.doc.changed', (p) => p.change === 'updated' && p.doc.type === 'guideline');
-    await t.bus.emit('marketplace.updated', { installation: installs[0]!, fromVersion: '1.0.0' });
+    await t.bus.emit('marketplace.updated', { installation: installs[0]!, fromVersion: '1.0.0', actingUserId: installs[0]!.installedBy });
     expect((await updated).doc.body).toContain('no any');
     const g = await t.services.knowledge.guidelinesFor(null, orgId);
     expect(g.docs[0]!.version).toBe(2);

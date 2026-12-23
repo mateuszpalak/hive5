@@ -860,7 +860,7 @@ describe('marketplace', () => {
     await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph));
     const updated = { ...installation, version: '1.1.0' };
     marketplace.items.set('workflow:pr-review', { installation: updated, manifest: { name: 'Code review PR' }, dir });
-    await t.bus.emit('marketplace.updated', { installation: updated, fromVersion: '1.0.0' });
+    await t.bus.emit('marketplace.updated', { installation: updated, fromVersion: '1.0.0', actingUserId: updated.installedBy });
     await t.bus.idle();
     expect(await t.services.workflows.getDefinitionBySlug(orgId, 'pr-review')).toMatchObject({ version: 2 });
     await t.bus.emit('marketplace.uninstalled', { orgId, kind: 'workflow', slug: 'pr-review' });

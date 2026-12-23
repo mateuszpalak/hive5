@@ -223,7 +223,7 @@ describe('integrations through the marketplace', () => {
       expect(a.actions.map((x) => x.kind)).toEqual(['create_task', 'run_workflow']);
 
       installation.settings = { projectId };
-      await t.bus.emit('marketplace.updated', { installation, fromVersion: '1.0.0' });
+      await t.bus.emit('marketplace.updated', { installation, fromVersion: '1.0.0', actingUserId: installation.installedBy });
       await t.bus.idle();
       list = (await t.app.inject({ method: 'GET', url: '/api/automations', headers: headers() })).json<{ automations: AutomationDef[] }>().automations;
       a = list.find((x) => x.catalogSlug === 'sentry-bugfix')!;

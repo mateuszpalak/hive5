@@ -259,6 +259,7 @@ export class AutomationEngine {
     const base = {
       automationId: automation.id,
       orgId: automation.orgId,
+      ownerId: automation.ownerId,
       triggerKind: opts.triggerKind,
       triggerEvent: opts.triggerEvent,
       payload: opts.payload,
@@ -346,13 +347,13 @@ export class AutomationEngine {
       const hold = waiting.runnerHold;
       if (!hold || hold.state !== 'waiting' || (!hold.anyDevice && hold.deviceId !== device.id)) continue;
       const automation = await this.#repo.get(waiting.automationId);
-      if (!automation) continue;
+      if (!automation?.enabled) continue;
       const placed = await this.#placeUnattended(automation);
       if (placed.kind === 'hold') {
         if (placed.hold.state === 'blocked') await this.#holdRun(automation, waiting, placed.hold);
         continue;
       }
-      const run = await this.#runs.unhold(waiting.id);
+      const run = await this.#runs.unhold(waiting.id, automation.ownerId);
       if (!run) continue;
       const opts: StartOptions = {
         triggerKind: run.triggerKind,

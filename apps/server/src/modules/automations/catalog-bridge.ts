@@ -155,8 +155,8 @@ export class CatalogBridge {
 
   async onEvent(type: string, payload: unknown): Promise<void> {
     if (type === 'marketplace.installed' || type === 'marketplace.updated' || type === 'marketplace.settings.updated') {
-      const installation = (payload as { installation?: Installation }).installation;
-      if (installation?.kind === 'automation') await this.sync(installation, { settingsChanged: type === 'marketplace.settings.updated' });
+      const { installation, actingUserId } = payload as { installation?: Installation; actingUserId?: Id };
+      if (installation?.kind === 'automation') await this.sync(installation, { settingsChanged: type === 'marketplace.settings.updated', ...(actingUserId ? { actingUserId } : {}) });
     } else if (type === 'marketplace.uninstalled') {
       const p = payload as { orgId: Id; kind: string; slug: string };
       if (p.kind === 'automation') await this.removeFor(p.orgId, p.slug);
@@ -175,7 +175,7 @@ export class CatalogBridge {
     }
   }
 
-  async sync(installation: Installation, opts: { settingsChanged?: boolean } = {}): Promise<void> {
+  async sync(installation: Installation, opts: { settingsChanged?: boolean; actingUserId?: Id } = {}): Promise<void> {
     const marketplace = this.#ctx.services.optional('marketplace');
     if (!marketplace) return;
     const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
@@ -219,7 +219,8 @@ export class CatalogBridge {
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
       if (existing) {
-        const enable = enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
+        const actingUserId = opts.actingUserId ?? installation.installedBy;
+        const enable = enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true && actingUserId === existing.ownerId;
         await this.#service.update(
           existing.id,
           {
@@ -230,7 +231,7 @@ export class CatalogBridge {
             actions: parsed.data.actions,
             ...(enabledAllowed ? (enable ? { enabled: true } : {}) : { enabled: false }),
           },
-          existing.ownerId,
+          actingUserId,
         );
         await this.#repo.setConfigMissing(existing.id, missing);
       } else {

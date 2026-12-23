@@ -100,9 +100,9 @@ export interface HiveEventMap {
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
 
   'marketplace.installed': { installation: Installation };
-  'marketplace.updated': { installation: Installation; fromVersion: string };
+  'marketplace.updated': { installation: Installation; fromVersion: string; actingUserId: Id };
   'marketplace.uninstalled': { orgId: Id; kind: Installation['kind']; slug: string };
-  'marketplace.settings.updated': { installation: Installation };
+  'marketplace.settings.updated': { installation: Installation; actingUserId: Id };
   'marketplace.item.published': { orgId: Id; kind: Installation['kind']; slug: string; version: string; publishedBy: Id };
   'integration.event': IntegrationEventPayload;
 

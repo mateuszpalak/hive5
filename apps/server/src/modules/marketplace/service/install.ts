@@ -82,7 +82,7 @@ function createChangeEffects(deps: Pick<MarketplaceDeps, 'ctx' | 'bus' | 'log' |
         await bus.emit('marketplace.installed', { installation: asInstallation(installation) }, { audience: { org: orgId } });
         await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.install', target: itemKey(c.row.kind, c.row.slug), data: { version: c.row.version } });
       } else {
-        await bus.emit('marketplace.updated', { installation: asInstallation(installation), fromVersion: c.fromVersion }, { audience: { org: orgId } });
+        await bus.emit('marketplace.updated', { installation: asInstallation(installation), fromVersion: c.fromVersion, actingUserId }, { audience: { org: orgId } });
         await ctx.audit({
           orgId,
           actor: { kind: 'user', id: actingUserId },

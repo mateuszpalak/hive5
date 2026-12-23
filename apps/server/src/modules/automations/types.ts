@@ -24,6 +24,8 @@ export type PollTrigger = AutomationPollTriggerDef;
 
 export type AutomationDef = WireAutomationDef & { runWhere: string | null };
 
+export type OwnedRunRecord = AutomationRunRecord & { ownerId: Id | null };
+
 export type AutomationRunStatus = AutomationRun['status'];
 export type RunTriggerKind = AutomationRunRecord['triggerKind'];
 export type RunStep = AutomationRunStep;
