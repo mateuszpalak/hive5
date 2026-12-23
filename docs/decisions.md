@@ -248,6 +248,7 @@ follows in code and product), **links**.
   go only to the owner.
 - **Links:** PR #20; `docs/ARCHITECTURE.md` "Agent memory".
 - Amended by D66 (a memory about the agent written in a DM / group DM waits for the requester's confirmation before it is shared with the team; memories record their project and source run).
+- Clarified by D152 (a new agent memory is `team` only when it comes from the agent's owner; from anyone else it is a suggestion).
 
 <a id="d11"></a>
 ## D11 (2026-11-27) DM privacy: admins see usage and cost, never content
@@ -4308,3 +4309,19 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 853, `a2a/tokens.ts`. A client that renews its general token must switch to an A2A token. Nothing stops working at the upgrade itself.
 
 PRs: PLQ-885.
+
+<a id="d152"></a>
+## D152 (2026-12-23) An agent memory from anyone but the owner is a suggestion
+
+Context: D10 says new agent memories are shared with the team, D16 says a lesson from anyone but the agent's owner is only a suggestion. The `remember` tool and the admin memory routes followed D10 alone, so anyone who may call an agent could add a note that later entered the owner's runs (PLQ-868). The owner was asked on 2026-12-23 and chose "a suggestion for the owner".
+
+Decision: clarifies D10 through D16.
+
+- A memory about the agent written in a run of the agent's owner, with the owner's authority, goes straight to the team memory, as before. From a run of anyone else, admins included, or a run without the owner's authority (for example an unattended start), it becomes an owner-only suggestion (tag `sugestia`): the owner is notified, and no run uses it until the owner accepts it.
+- The memory routes with `agentId` follow the same rule. An admin who does not own the agent can suggest a new entry, a changed text or a removal; the team memory changes only when the owner accepts. The agent must belong to the organization of the request.
+- In a DM the memory still waits for the person who asked, and nobody else sees it (D11, D66). "Save for the team" from someone who does not own the agent sends it to the owner as a suggestion.
+- Memories enter the prompt and the `recall` tool as notes, not instructions.
+
+Consequences: existing memories stay as they are. Migration 706 adds which entry a suggestion changes or removes. An agent without an owner collects suggestions nobody can accept until it gets an owner.
+
+PRs: PLQ-868.

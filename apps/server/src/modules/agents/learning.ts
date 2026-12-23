@@ -30,10 +30,10 @@ type Row = Record<string, unknown>;
 
 export { isPendingSuggestion };
 
-export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id) {
+export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id | null) {
   return async (ownerId: Id, content: string): Promise<void> => {
     if (ownerId === giverId) return;
-    const giver = await ctx.identity.getUser(giverId).catch(() => null);
+    const giver = giverId ? await ctx.identity.getUser(giverId).catch(() => null) : null;
     await notifyUsers(ctx, [ownerId], {
       kind: 'agent',
       title: sm('notify.lessonSuggestion', { agent: agent.name }),

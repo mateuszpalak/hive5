@@ -1159,3 +1159,10 @@ a decision, add or move the path here.
 - `apps/server/src/modules/a2a/`: `tokens.ts`, `token-routes.ts`, `server.ts`, `index.ts`, `migrations/853_a2a_scoped_tokens.sql`
 - `apps/web/src/modules/a2a/TokensDialog.tsx`
 - `packages/contracts/src/a2a.ts`
+
+## D152: An agent memory from anyone but the owner is a suggestion
+
+- `apps/server/src/modules/agents/`: `lessons.ts` (`saveRunMemory`), `tools/memory.ts`, `prompt.ts`, `run/prompt-input.ts`, `service.ts` (`announceMemorySuggestion`), `test/unit.test.ts`
+- `apps/server/src/modules/knowledge/`: `routes/memories.ts`, `service/memories.ts`, `migrations/706_knowledge_memory_suggested_change.sql`, `knowledge.test.ts`
+- `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`
+- `packages/contracts/src/`: `agent-learning.ts`, `knowledge.ts`

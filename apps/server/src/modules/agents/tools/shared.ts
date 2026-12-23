@@ -9,7 +9,7 @@ import type { AgentDetails } from '../types.ts';
 export interface HiveToolsContext {
   services: ServiceRegistry;
   log: Logger;
-  agent: Pick<AgentDetails, 'id' | 'name' | 'orgId' | 'knowledgeScope'>;
+  agent: Pick<AgentDetails, 'id' | 'name' | 'orgId' | 'knowledgeScope' | 'ownerId' | 'authorId'>;
   orgId: Id;
   actingUserId: Id;
   runId: Id;

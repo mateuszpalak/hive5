@@ -100,8 +100,10 @@ own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`)
   executor's account. The team module's proposal links to the workflow run.
 
 **Agent memory** (`knowledge_memories.visibility`, migration 703): agent memories written from
-PLQ-414 on are `team`: read and added to by everyone who calls the agent themselves
-(`RunCapabilities.agentMemory`). Memories that existed before are `owner`: visible, editable and
+PLQ-414 on are `team`: read by everyone who calls the agent themselves
+(`RunCapabilities.agentMemory`). Only the agent's owner adds to it directly: a memory from anyone
+else's run, or from an admin through REST, is an owner-only suggestion that no run uses until the
+owner accepts it (D152; a suggested edit or removal names its entry in `change_memory_id`). Memories that existed before are `owner`: visible, editable and
 used only by the agent's owner (`agentPrivateMemory` = owner authority; `recall({ sharedOnly })`
 for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for non-owners, admins
 included, and returns `canShare`; `PATCH … { visibility: 'team' }` ("Share with team")
@@ -113,7 +115,8 @@ projectId })` ranks the current project first, then memories without a project, 
 projects, without filtering. A `remember about=agent` from a DM / group DM is stored as `pending`
 with `pending_user_id` = the requester: only that person sees it (list and WS events), no run
 recalls it, and the agent's owner and admins can't edit or delete it. The requester decides on the
-agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`),
+agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`, or a
+suggestion for the owner when someone else decides, D152),
 "Keep personal" (moved into their own memory) or "Discard". Knowledge documents, rules and the
 code index stay org-wide.
 

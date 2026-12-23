@@ -40,6 +40,7 @@ export function createKnowledgeService(ctx: KnowledgeContext, semantic: Semantic
     readDoc: browse.readDoc,
     deleteDoc: edits.deleteDoc,
     remember: memories.remember,
+    suggestMemory: memories.suggest,
     recall: recall.recall,
     recallDetailed: recall.recallDetailed,
     forget: memories.forget,

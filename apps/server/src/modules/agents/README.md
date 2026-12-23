@@ -249,6 +249,8 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
   stay org-wide (D66 f1).
 - PLQ-610: `remember` / `recall` store and rank by project and source run; a `remember about=agent`
   from a DM waits for the requester's confirmation (amends D10).
+- PLQ-868 (D152): `remember about=agent` writes to the team memory only in a run with the owner's
+  authority; from any other run it is an owner-only suggestion (`lessons.ts` `saveRunMemory`).
 
 **"Who can call me" (p.3c)**: `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
 (`policy.ts` `decideInvocation`) for every run, so chat (@mention, DM, agent → agent chains: the
@@ -322,8 +324,8 @@ back camelCased; the mapper reads both spellings).
   `ocena`), a rejected approval (`odmowa`), a rejected instruction proposal (`propozycja-instrukcji`). Written to the
   agent's memory through the knowledge service
   (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
-  **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (filtered in the
-  prompt assembly) until the owner accepts it ("Approve" = share with the team) or drops it. We do not store
+  **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (left out by
+  `recall({ withoutSuggestions })` in the prompt assembly and the `recall` tool) until the owner accepts it ("Approve" = share with the team) or drops it. We do not store
   it in the giver's private memory: the lesson is about the agent and its owner keeps control of what it learns.
   Withdrawing or changing a 👎 removes its lesson unless the owner already accepted it.
 - **Reply style per person**: `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
