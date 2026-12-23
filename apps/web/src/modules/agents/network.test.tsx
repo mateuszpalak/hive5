@@ -15,7 +15,7 @@ vi.mock('@/shell', async () => ({
 }));
 
 import { AgentNetworkPanel } from './egress';
-import { AgentNetworkSummary, NetworkAccessField, RunNetworkNote } from './network';
+import { AgentNetworkSummary, useAgentNetworkException, NetworkAccessField, RunNetworkNote } from './network';
 
 let settings: EgressSettingsResponse;
 const wrap = (ui: React.ReactNode) => {
@@ -114,6 +114,27 @@ describe('Network access of an agent (PLQ-562)', () => {
     settings.projects = [{ projectId: 'p1', projectName: 'Shop', policy: { enforce: false, add: ['api.shop.example'], remove: [] }, updatedAt: '2026-12-01T00:00:00.000Z' }];
     wrap(<AgentNetworkSummary agent={agent} project={{ id: 'p1', name: 'Shop' }} />);
     expect(await screen.findByText(new RegExp(`\\(${count + 1} entries\\).*For runs in Shop, with its changes`))).toBeTruthy();
+  });
+
+  it('the closed options label names the network only when it is not the default allowlist', async () => {
+    const Label = ({ mode }: { mode: 'none' | 'allowlist' | 'full' }) => (
+      <p data-testid="exception">{String(useAgentNetworkException({ agent: { provider: 'claude', network: { mode, extraDomains: [] } } }))}</p>
+    );
+    const label = () => screen.getByTestId('exception').textContent;
+    wrap(<Label mode="none" />);
+    await waitFor(() => expect(label()).toBe('Network: No network'));
+    cleanup();
+    wrap(<Label mode="full" />);
+    await waitFor(() => expect(label()).toBe('Network: Reduced'));
+    cleanup();
+    wrap(
+      <>
+        <Label mode="allowlist" />
+        <AgentNetworkSummary agent={{ provider: 'claude', network: { mode: 'allowlist', extraDomains: [] } }} />
+      </>,
+    );
+    expect(await screen.findByText('Allowlist')).toBeTruthy();
+    expect(label()).toBe('null');
   });
 
   it('the run page shows what the run got', () => {

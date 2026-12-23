@@ -18,6 +18,7 @@ import { api, lazyRecord, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
 import { relativeTime } from './format';
 import { AgentsTabs } from './tabs';
+import { InspectorFold } from './agent/InspectorFold';
 import { FactChip } from './run/FactChip';
 import { guardMessages } from './guard.messages';
 import { COMPOSER_CHIP } from './composer-context';
@@ -229,11 +230,12 @@ function CompactLevels({ levels, value, disabled, onChange }: { levels: readonly
   );
 }
 
-export function AutonomyCard({ place, title = t('autonomy.title'), description, compact = false }: { place: AutonomyPlaceQuery; title?: string; description?: string; compact?: boolean }) {
+export function AutonomyCard({ place, description }: { place: AutonomyPlaceQuery; description: string }) {
+  const { data, isError } = useAutonomy(place);
   return (
-    <ListSection title={title} description={description ?? t('autonomy.cardHelp')}>
-      <AutonomyPicker place={place} compact={compact} />
-    </ListSection>
+    <InspectorFold title={t('autonomy.title')} help={description} failed={isError} summary={data && (data.effective.level === 'full' ? <AutonomyChip view={data} /> : data.label)}>
+      <AutonomyPicker place={place} compact />
+    </InspectorFold>
   );
 }
 
