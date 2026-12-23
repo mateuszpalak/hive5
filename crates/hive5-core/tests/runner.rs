@@ -1706,7 +1706,7 @@ async fn skills_setup(d: &TestDaemon, server: &Server) -> (Ws, Value, hive5_core
 
 #[tokio::test]
 async fn skills_reach_the_agent_and_never_the_repository() {
-    let d = TestDaemon::start_with(json!({"isolation": {}, "env": {}})).await;
+    let d = TestDaemon::start_with(json!({"isolation": {"required": false}, "env": {}})).await;
     let server = Server::new().await;
     let (mut ws, hello, _c, repo) = skills_setup(&d, &server).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("run_skills")));
