@@ -394,8 +394,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   payer's 5-hour or weekly window reaches `LIMIT_PAUSE_PERCENT` (95), the session is interrupted after the
   current tool result / turn and the run **parks**: no session, status `blocked`, provider session id kept, an
   `agent_run_pauses` row, `agent.limit_pause.changed`, a decision notification (sound) to the acting user and the
-  payer, an `limit_pause` decision on Dashboard. `POST /api/agents/limit-pauses/:id/decide {action}` (acting user,
-  payer, admin): `continue` ("Continue now": resumes the same run and provider session with
+  payer, an `limit_pause` decision on Dashboard. `POST /api/agents/limit-pauses/:id/decide {action}` (`continue` and
+  `after_reset`: only the payer, D170; the rest: acting user, payer, admin): `continue` ("Continue now": resumes the same run and provider session with
   `limitResumePrompt(provider)`, no second pause in this run), `after_reset` (`resume_at` = reset + 1 min; a 30 s sweeper
   continues it, `HIVE_LIMIT_PAUSE_SWEEP_MS`), `handed_off` (after "Hand off…" of the run; ends it), `cancel`.
   Paused runs survive restarts (kept out of `recoverRestartedRuns`, core re-attach and device orphan handling);
@@ -410,7 +410,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   in the chain: `agent_chains.start_windows` / `extra_percents` per provider, migration 238, PLQ-440; no reading =
   unknown share, never 0 %) the runs wait on an `agent_chain_brakes` card (`provider` = whose window it reports)
   (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
-  (payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
+  (continue: only the payer, D170; stop: payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
   `agent.chain.continued`: the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
   /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Safety →
   "Autonomy and brake" (PLQ-601; the channel's options show its brake read-only with a link there).
@@ -843,7 +843,7 @@ storage and the switch-on check in `decide-and-report.ts`.
     side is wired by PLQ-561 PR 5.
   - *Deciding:* `POST /flow-budgets/:flowId/decide {continue | end}` or, for a parked run, `POST
     /limit-pauses/:id/decide {continue | cancel}` (`after_reset` / `handed_off` are 400). Only the
-    payer or an admin (not the person behind the run unless they pay), never an API token
+    payer continues, an admin can end it (D170; not the person behind the run unless they pay), never an API token
     (`flowBudgetAppOnly`). "Continue (+N)" raises every limit reached now by `FLOW_BUDGET_GRANT`
     (10 decisions, 10 runs, 20 points of window share, 6 h) past its use, within
     `FLOW_BUDGET_BOUNDS` (409 `flow_budget_at_maximum` when that is impossible, e.g. 7 days); the

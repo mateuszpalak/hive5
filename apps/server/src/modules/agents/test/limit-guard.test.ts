@@ -263,6 +263,37 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect((await run.done).status).toBe('cancelled');
   });
 
+  it('PLQ-894: an admin who does not pay cancels a pause of another person, but does not resume it', async () => {
+    const ch = channel([ala.user.id, bartek.user.id]);
+    await setLimits(bartek.user.id, 96);
+    const run = await chatTurn(ch, bartek.user.id, 'long');
+    const pause = await waitFor(async () => (await pausesIn(ch))[0]);
+    expect(pause.payerId).toBe(bartek.user.id);
+    const decide = (action: string) => api<{ error?: { key: string }; pause?: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action });
+    for (const action of ['continue', 'after_reset']) {
+      const refused = await decide(action);
+      expect([refused.status, refused.body.error?.key]).toEqual([403, 'onlyPayerContinues']);
+    }
+    expect((await pausesIn(ch))[0]!.status).toBe('pending');
+    expect((await decide('cancel')).body.pause?.status).toBe('cancelled');
+    expect((await run.done).status).toBe('cancelled');
+    await setLimits(bartek.user.id, 10);
+  });
+
+  it('PLQ-894: an admin who does not pay stops a chain, but does not continue it', async () => {
+    const ch = channel([ala.user.id, bartek.user.id]);
+    await api('PUT', '/api/agents/chain-settings', ala.token, { org: { maxRuns: 1, maxFiveHourPercent: 50 } });
+    const check = (chainId: Id) => agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: bartek.user.id, triggerMessageId: crypto.randomUUID(), agentIds: [helperId] });
+    const chainId = crypto.randomUUID();
+    expect((await check(chainId)).allowed).toBe(true);
+    expect((await check(chainId)).allowed).toBe(false);
+    const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
+    const decide = (action: string) => api<{ error?: { key: string }; brake?: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action });
+    const refused = await decide('continue');
+    expect([refused.status, refused.body.error?.key]).toEqual([403, 'onlyPayerContinues']);
+    expect((await decide('stop')).body.brake?.status).toBe('stopped');
+  });
+
   it('a run under 95 % is not paused', async () => {
     const ch = channel([ala.user.id]);
     await setLimits(ala.user.id, 80);

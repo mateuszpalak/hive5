@@ -11,11 +11,12 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, HttpError, notFound, sm, parseRequest, RequestValidationError, requirePersonInApp } from '../../sdk.ts';
+import { badRequest, conflict, HttpError, notFound, sm, parseRequest, RequestValidationError, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ChainBrakes } from './chain-brake.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import { AFTER_RESET_MS, getPause, latestPauseOf, listChannelPauses, settlePause, UNKNOWN_RESET_MS } from './limit-pause.ts';
+import { assertMayDecidePause } from './payer-decision.ts';
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
 
@@ -67,7 +68,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     if (!pause || pause.orgId !== org.id) throw notFound(sm('pausedWorkNotFound'));
     if (pause.reason === 'flow_budget') {
       if (body.action !== 'continue' && body.action !== 'cancel') throw badRequest(sm('flowBudgetContinueOrEnd'));
-      if (pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('flowBudgetPayerOrAdmin'));
+      assertMayDecidePause({ userId: user.id, role: org.role }, pause, body.action);
       if (pause.status !== 'pending') throw conflict(sm('decisionAlreadyMade'));
       const action = body.action === 'continue' ? 'continue' : 'end';
       const flow = pause.flowBudget ? await flows.get(pause.flowBudget.flowId) : null;
@@ -75,7 +76,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
       else if (!(await settleFlowPause(pause, flow?.status === 'ended' ? 'end' : action, user.id))) throw conflict(sm('decisionAlreadyMade'));
       return { pause: (await getPause(db, id))! };
     }
-    if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedAgent'));
+    assertMayDecidePause({ userId: user.id, role: org.role }, pause, body.action);
     if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict(sm('decisionAlreadyMade'));
     if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest(sm('workInterruptedRestartOnlyContinuedCancelled'));
     let settled: LimitPause | null = null;
