@@ -53,4 +53,11 @@ describe('AutomationRow owner (PLQ-633)', () => {
     expect(inline?.textContent).toContain('Ala Nowak');
     expect(inline?.parentElement?.className).toContain('@lg:hidden');
   });
+
+  it('shows only my avatar, with my name for assistive tech, when it runs on my behalf', () => {
+    const { container } = render(<AutomationRow automation={automation} flow="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: null }} mine canEdit={false} />);
+    expect(container.querySelectorAll('[aria-label="Ala Nowak"]')).toHaveLength(2);
+    expect(container.textContent).not.toContain('Ala Nowak');
+    expect(container.querySelector('[title*="Ala Nowak"]')).not.toBeNull();
+  });
 });

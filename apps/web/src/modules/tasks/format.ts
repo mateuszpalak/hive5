@@ -122,16 +122,13 @@ export function activityText(a: TaskActivity, resolveName: (kind: 'user' | 'agen
   }
 }
 
-export const PRIORITY_SHORT: Record<TaskPriority, string> = { urgent: 'P1', high: 'P2', medium: 'P3', low: 'P4', none: '' };
-
-export type CardLiveTone = 'waiting' | 'working' | 'conversation';
+export type CardLiveTone = 'waiting' | 'working';
 
 export function cardLive(task: Pick<Task, 'context'>): { tone: CardLiveTone; agentName?: string } | null {
   const runs = (task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? [];
   if (runs.some((r) => r.status === 'blocked')) return { tone: 'waiting' };
   const working = runs.findLast((r) => r.status === 'running' || r.status === 'queued');
   if (working) return { tone: 'working', agentName: working.agentName };
-  if (task.context.conversation) return { tone: 'conversation' };
   return null;
 }
 

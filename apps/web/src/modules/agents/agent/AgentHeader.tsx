@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { Ellipsis, Pencil } from 'lucide-react';
 import { isGuideAgent } from '@hive/contracts';
-import { PublishButton, useOrgMembers, useSession } from '@/shell';
-import { Badge, Button, StatusText, Switch, agentStatus } from '@/ui';
+import { PublishButton, useModuleEnabled, useOrgMembers, useSession } from '@/shell';
+import { Badge, Button, Popover, StatusText, Switch, agentStatus } from '@/ui';
 import { agentPublishPayload } from '../publish';
 import { AgentAvatar, AgentStatusBadge } from '../components';
 import { profileMessages } from '../profile.messages';
@@ -20,22 +20,43 @@ function OnSwitch({ agent, busy, onChange }: { agent: AgentDetails; busy: boolea
   );
 }
 
+const PUBLISH_ROW = '[&_button]:w-full [&_button]:justify-start [&_button]:border-transparent [&_button>span]:inline';
+
+function MoreActions({ agent }: { agent: AgentDetails }) {
+  const blocked = agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined;
+  return (
+    <Popover
+      label={tr('header.more')}
+      align="end"
+      trigger={(p) => (
+        <Button {...p} variant="ghost" size="icon" aria-label={tr('header.more')} title={tr('header.more')}>
+          <Ellipsis className="size-4" />
+        </Button>
+      )}
+    >
+      <div className={PUBLISH_ROW}>
+        <PublishButton kind="agent" slug={agent.slug} name={agent.name} disabledReason={blocked} build={() => agentPublishPayload(agent)} />
+        {blocked && <p className="px-2 pt-1 text-xs text-muted">{blocked}</p>}
+      </div>
+    </Popover>
+  );
+}
+
 function Actions({ agent, canManage, busy, onToggle }: { agent: AgentDetails; canManage: boolean; busy: boolean; onToggle: (on: boolean) => void }) {
   const navigate = useNavigate();
+  const publishable = useModuleEnabled('marketplace');
   return (
     <>
       {canManage && !isGuideAgent(agent) && <OnSwitch agent={agent} busy={busy} onChange={onToggle} />}
-      <PublishButton
-        kind="agent"
-        slug={agent.slug}
-        name={agent.name}
-        disabledReason={agent.source === 'marketplace' ? tr('page.fromMarketplace') : undefined}
-        build={() => agentPublishPayload(agent)}
-      />
       <Button variant="primary" icon={<Pencil className="size-3.5" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
         <span className="hidden sm:inline">{tr('edit')}</span>
         <span className="sr-only sm:hidden">{tr('edit')}</span>
       </Button>
+      {publishable && (
+        <div className="ml-auto md:ml-0">
+          <MoreActions agent={agent} />
+        </div>
+      )}
     </>
   );
 }
@@ -51,7 +72,7 @@ function OwnerLine({ agent }: { agent: AgentDetails }) {
           const m = members.data?.members.find((x) => x.userId === ownerId);
           return m ? tr('header.owner', { name: m.user.name || m.user.email }) : '';
         })();
-  const parts = [agent.description || agent.role || tr('agent'), owner].filter(Boolean);
+  const parts = [agent.role || agent.description || tr('agent'), owner].filter(Boolean);
   return <p className="truncate text-sm text-muted">{parts.join(' · ')}</p>;
 }
 
@@ -74,7 +95,7 @@ export function AgentHeader({
   let chip: ReactNode;
   if (agent.disabledAt) chip = <Badge tone="idle">{tr('disabled')}</Badge>;
   else if (waiting) chip = <Badge tone="waiting">{tr('header.waiting')}</Badge>;
-  else chip = <AgentStatusBadge status={agent.status} />;
+  else if (agent.status !== 'idle') chip = <AgentStatusBadge status={agent.status} />;
   const actions = <Actions agent={agent} canManage={canManage} busy={busy} onToggle={onToggle} />;
   return (
     <div data-page-header className="w-full shrink-0">

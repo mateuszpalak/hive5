@@ -164,7 +164,7 @@
   },
   "apps/web/src/modules/agents/AgentGroups.tsx": {
     "functions": {
-      "AgentGroups": 217
+      "AgentGroups": 208
     }
   },
   "apps/web/src/modules/automations/logic.ts": {
@@ -192,10 +192,10 @@
     "lines": 682
   },
   "apps/web/src/modules/dashboard/messages.ts": {
-    "lines": 663
+    "lines": 661
   },
   "apps/web/src/modules/knowledge/messages.ts": {
-    "lines": 736
+    "lines": 732
   },
   "apps/web/src/modules/marketplace/messages.ts": {
     "lines": 603
@@ -216,7 +216,7 @@
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
-    "lines": 1282
+    "lines": 1280
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {

@@ -19,19 +19,19 @@ const DOT: Record<RunStatus, string> = {
   blocked: 'bg-danger',
 };
 
-export function RunDot({ status, className }: { status: RunStatus | null; className?: string }) {
-  return <span aria-hidden className={cn('inline-block size-1.5 shrink-0 rounded-full', status ? DOT[status] : 'bg-idle', className)} />;
+export function RunDot({ status, className }: { status: RunStatus; className?: string }) {
+  return <span aria-hidden className={cn('inline-block size-1.5 shrink-0 rounded-full', DOT[status], className)} />;
 }
 
 export function LastRun({ automation: a, className }: { automation: Pick<AutomationDef, 'lastStatus' | 'lastRunAt'>; className?: string }) {
-  const label = a.lastStatus ? RUN_STATUS[a.lastStatus].label : t('notRun');
+  if (!a.lastStatus) return <span className={cn('min-w-0 truncate text-small text-subtle', className)}>{t('notRun')}</span>;
   return (
     <span
       className={cn('inline-flex min-w-0 items-center gap-1.5 text-small', a.lastStatus === 'failed' ? 'text-danger' : 'text-muted', className)}
       title={a.lastRunAt ? timeAgo(a.lastRunAt) : undefined}
     >
       <RunDot status={a.lastStatus} />
-      <span className="truncate">{label}</span>
+      <span className="truncate">{RUN_STATUS[a.lastStatus].label}</span>
     </span>
   );
 }
@@ -60,18 +60,24 @@ export function AutomationListHeader() {
   );
 }
 
+function OwnerAvatar({ owner }: { owner: { name: string; avatarUrl: string | null } }) {
+  return <Avatar name={owner.name} src={owner.avatarUrl} size="xs" />;
+}
+
 export interface AutomationRowProps {
   automation: AutomationDef;
   flow: string;
   projectName: string | undefined;
   owner: { name: string; avatarUrl: string | null } | undefined;
+  mine?: boolean;
   canEdit: boolean;
   selected?: boolean;
   onSelect?: () => void;
 }
 
-export function AutomationRow({ automation: a, flow, projectName, owner, canEdit, selected, onSelect }: AutomationRowProps) {
+export function AutomationRow({ automation: a, flow, projectName, owner, mine, canEdit, selected, onSelect }: AutomationRowProps) {
   const save = useSaveAutomation();
+  const onBehalf = owner && tr('runsOnBehalfOf2', { ownerName: owner.name });
   return (
     <li
       aria-current={selected || undefined}
@@ -122,17 +128,17 @@ export function AutomationRow({ automation: a, flow, projectName, owner, canEdit
         <span className="mt-1 flex min-w-0 items-center gap-3 @lg:hidden">
           <LastRun automation={a} className="shrink-0 @md:hidden" />
           {owner && (
-            <span className="min-w-0 truncate text-small text-muted" data-testid="automation-owner-inline">
-              {tr('runsOnBehalfOf2', { ownerName: owner.name })}
+            <span className="min-w-0 truncate text-small text-muted" data-testid="automation-owner-inline" title={onBehalf}>
+              {mine ? <OwnerAvatar owner={owner} /> : onBehalf}
             </span>
           )}
         </span>
       </span>
-      <span className={cn(CELL.owner, 'min-w-0 items-center gap-2 text-sm text-muted')} title={owner ? tr('runsOnBehalfOf2', { ownerName: owner.name }) : undefined}>
+      <span className={cn(CELL.owner, 'min-w-0 items-center gap-2 text-sm text-muted')} title={onBehalf}>
         {owner && (
           <>
-            <Avatar name={owner.name} src={owner.avatarUrl} size="xs" />
-            <span className="truncate">{owner.name}</span>
+            <OwnerAvatar owner={owner} />
+            {!mine && <span className="truncate">{owner.name}</span>}
           </>
         )}
       </span>

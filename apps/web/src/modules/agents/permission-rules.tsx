@@ -15,6 +15,7 @@ import {
 } from '@hive/contracts';
 import { api, compareText, useSession } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
+import { InspectorFold } from './agent/InspectorFold';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
@@ -255,9 +256,9 @@ function RulesBody({ query, showAgent, empty, compact = false }: { query: Return
 export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
   const query = usePermissionRules(agentId);
   return (
-    <ListSection title={t('perm.title')} description={t('perm.agentHelp')}>
+    <InspectorFold title={t('perm.title')} help={t('perm.agentHelp')} failed={query.isError} summary={query.data?.length} none={query.data?.length === 0}>
       <RulesBody query={query} showAgent={false} empty={t('perm.agentEmpty')} compact />
-    </ListSection>
+    </InspectorFold>
   );
 }
 

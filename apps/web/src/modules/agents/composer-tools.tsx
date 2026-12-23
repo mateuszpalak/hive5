@@ -92,7 +92,6 @@ export function PlanChip({ channelId, composerKey, direct, agentId, canWrite, ar
       on={on}
       fixed={fixed}
       title={title}
-      keys={t('planShortcut')}
       testId="composer-plan"
       onToggle={() => composerOptions.set(composerKey, { planFirst: !options.planFirst })}
     />
@@ -105,7 +104,6 @@ export function BarToggle({
   on,
   fixed = false,
   title,
-  keys,
   testId,
   onToggle,
 }: {
@@ -114,7 +112,6 @@ export function BarToggle({
   on: boolean;
   fixed?: boolean;
   title: string;
-  keys?: string;
   testId?: string;
   onToggle: () => void;
 }) {
@@ -138,7 +135,6 @@ export function BarToggle({
     >
       {cloneElement(icon, { 'aria-hidden': true } as never)}
       {label}
-      {keys && !fixed && <kbd className="hidden rounded-xs border border-line-strong px-1 font-mono text-[10px] leading-4 text-muted pointer-fine:sm:inline">{keys}</kbd>}
     </Button>
   );
 }

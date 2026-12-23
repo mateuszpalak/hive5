@@ -4,7 +4,6 @@ export const composerMessages = defineMessages(
   'agents.composer',
   {
     plan: 'Plan',
-    planShortcut: '⇧Tab',
     planOffTitle: 'Plan first: for this message the agent prepares a plan and waits for your approval before it changes anything (⇧Tab)',
     planOnTitle: 'This message: the agent prepares a plan first and waits for your approval (⇧Tab to turn off)',
     planChannelTitle: 'Agents in this channel always plan first (channel settings)',
@@ -29,7 +28,6 @@ export const composerMessages = defineMessages(
   },
   {
     plan: 'Plan',
-    planShortcut: '⇧Tab',
     planOffTitle: 'Najpierw plan: przy tej wiadomości agent przygotuje plan i zaczeka na Twoją akceptację, zanim cokolwiek zmieni (⇧Tab)',
     planOnTitle: 'Ta wiadomość: agent najpierw przygotuje plan i zaczeka na Twoją akceptację (⇧Tab, aby wyłączyć)',
     planChannelTitle: 'Agenty na tym kanale zawsze najpierw planują (ustawienia kanału)',

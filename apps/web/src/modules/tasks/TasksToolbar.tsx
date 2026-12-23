@@ -1,18 +1,19 @@
-import { Columns3, Layers, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react';
+import { Columns3, Layers, ListFilter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react';
 import type { TaskSourceKind } from '@hive/contracts';
-import { TopBarActions, useSession } from '@/shell';
-import { Button, Menu, SectionToolbar, Select, cn, type MenuItem } from '@/ui';
+import { TopBarActions, useMediaQuery, usePanelCollapsed, useSession } from '@/shell';
+import { Button, Field, Menu, Popover, SectionToolbar, Select, cn, type MenuItem } from '@/ui';
 import { useLinearStatus, useLinearSync } from './api';
 import { relativeTime, SOURCE_LABEL } from './format';
 import { EMPTY_FILTERS, hasActiveFilters, type TaskFilters } from './logic';
 import { LinearGlyph, useActorLookup } from './parts';
+import { parseActorKey } from './pickers';
 import { tasksMessages } from './messages';
 
 const { t: tr } = tasksMessages;
 
 export interface BoardHeaderProps {
   title: string;
-  description: string;
+  projectName: string;
   canCreate: boolean;
   canEditColumns: boolean;
   columnsHint?: string | undefined;
@@ -22,8 +23,9 @@ export interface BoardHeaderProps {
   onBoards: () => void;
 }
 
-export function BoardHeader({ title, description, canCreate, canEditColumns, columnsHint, hasBoards, onCreate, onColumns, onBoards }: BoardHeaderProps) {
+export function BoardHeader({ title, projectName, canCreate, canEditColumns, columnsHint, hasBoards, onCreate, onColumns, onBoards }: BoardHeaderProps) {
   const linear = useLinearMenuItem();
+  const [panelCollapsed] = usePanelCollapsed();
   const items: MenuItem[] = [
     ...(linear ? [linear, { type: 'separator' as const }] : []),
     ...(hasBoards ? [{ label: tr('boardsEllipsis'), icon: <Layers />, onSelect: onBoards }] : []),
@@ -43,11 +45,13 @@ export function BoardHeader({ title, description, canCreate, canEditColumns, col
   return (
     <header data-page-header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-1 sm:px-6 sm:pt-5">
       <TopBarActions>{menu}</TopBarActions>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2">
         <h1 className="truncate text-lg sm:text-xl">{title}</h1>
-        <p className="truncate text-sm text-muted" title={tr('youPickTheProjectIn')}>
-          {description}
-        </p>
+        {projectName !== title && (
+          <p className={cn('min-w-0 truncate text-sm text-muted', !panelCollapsed && 'md:hidden')} title={tr('youPickTheProjectIn')}>
+            {projectName}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <span className="contents md:hidden">{menu}</span>
@@ -69,97 +73,152 @@ export interface FilterBarProps {
   total: number;
 }
 
-const FILTER = 'h-control-sm w-auto max-w-full shrink text-small';
+const PHONE_QUERY = '(max-width: 639px)';
+
+interface FilterChip {
+  key: string;
+  label: string;
+  remove: () => void;
+}
+
+function useFilterChips({ filters, onChange, source, onSource }: Pick<FilterBarProps, 'filters' | 'onChange' | 'source' | 'onSource'>): FilterChip[] {
+  const { name } = useActorLookup();
+  const assigneeLabel = () => {
+    if (filters.assignee === 'me') return tr('assignedToMe');
+    const actor = parseActorKey(filters.assignee);
+    return actor ? name(actor.kind, actor.id) : tr('unassigned');
+  };
+  return [
+    ...(filters.assignee !== 'all' ? [{ key: 'assignee', label: assigneeLabel(), remove: () => onChange({ ...filters, assignee: 'all' }) }] : []),
+    ...(filters.label !== 'all' ? [{ key: 'label', label: filters.label, remove: () => onChange({ ...filters, label: 'all' }) }] : []),
+    ...(source !== 'all' ? [{ key: 'source', label: SOURCE_LABEL[source], remove: () => onSource('all') }] : []),
+  ];
+}
 
 export function FilterBar({ filters, onChange, source, onSource, labels, shown, total }: FilterBarProps) {
-  const { options } = useActorLookup();
-  const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
-  const active = hasActiveFilters(filters) || source !== 'all';
+  const phone = useMediaQuery(PHONE_QUERY);
+  const chips = useFilterChips({ filters, onChange, source, onSource });
+  const count = hasActiveFilters({ ...filters, source }) && <span className="shrink-0 font-mono text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>;
+  const button = <FilterPopover filters={filters} onChange={onChange} source={source} onSource={onSource} labels={labels} active={chips.length} align={phone ? 'end' : 'start'} />;
   return (
     <SectionToolbar
       width="full"
       className="py-2.5"
-      search={{ value: filters.q, onChange: (q) => set({ q }), placeholder: tr('searchTasks'), label: tr('searchTasks2') }}
-      filters={
-        <>
-          <Select
-            value={filters.assignee}
-            onChange={(e) => set({ assignee: e.target.value })}
-            className={cn(FILTER, filters.assignee !== 'all' && 'border-accent')}
-            aria-label={tr('filterAssignee')}
-            data-filter-active={filters.assignee !== 'all' || undefined}
-          >
-            <option value="all">{tr('everyone')}</option>
-            <option value="me">{tr('assignedToMe')}</option>
-            <option value="none">{tr('unassigned')}</option>
-            {(options?.users.length ?? 0) > 0 && (
-              <optgroup label={tr('people')}>
-                {options!.users.map((u) => (
-                  <option key={u.id} value={`user:${u.id}`}>
-                    {u.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {(options?.agents.length ?? 0) > 0 && (
-              <optgroup label={tr('agents')}>
-                {options!.agents.map((a) => (
-                  <option key={a.id} value={`agent:${a.id}`}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
-          <Select
-            value={filters.label}
-            onChange={(e) => set({ label: e.target.value })}
-            className={cn(FILTER, filters.label !== 'all' && 'border-accent')}
-            aria-label={tr('filterLabel')}
-            data-filter-active={filters.label !== 'all' || undefined}
-          >
-            <option value="all">{tr('allLabels')}</option>
-            {labels.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </Select>
-          <Select
-            value={source}
-            onChange={(e) => onSource(e.target.value as 'all' | TaskSourceKind)}
-            className={cn(FILTER, source !== 'all' && 'border-accent')}
-            aria-label={tr('filterSource')}
-            data-filter-active={source !== 'all' || undefined}
-          >
-            <option value="all">{tr('anySource')}</option>
-            {(Object.keys(SOURCE_LABEL) as TaskSourceKind[]).map((k) => (
-              <option key={k} value={k}>
-                {SOURCE_LABEL[k]}
-              </option>
-            ))}
-          </Select>
-        </>
-      }
+      search={{ value: filters.q, onChange: (q) => onChange({ ...filters, q }), placeholder: tr('searchTasks'), label: tr('searchTasks2') }}
+      filters={phone ? undefined : button}
       actions={
-        active && (
+        phone ? (
           <>
-            <span className="shrink-0 font-mono text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>
+            {count}
+            {button}
+          </>
+        ) : (
+          count
+        )
+      }
+      below={
+        chips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {chips.map((chip) => (
+              <Button key={chip.key} size="sm" className="max-w-60 shrink" aria-label={tr('removeFilter', { label: chip.label })} onClick={chip.remove}>
+                <span className="truncate">{chip.label}</span>
+                <X className="size-3 shrink-0 text-subtle" aria-hidden />
+              </Button>
+            ))}
             <Button
               variant="ghost"
               size="sm"
-              icon={<X className="size-3.5" />}
               onClick={() => {
-                onChange(EMPTY_FILTERS);
+                onChange({ ...EMPTY_FILTERS, q: filters.q });
                 onSource('all');
               }}
             >
               {tr('clear')}
             </Button>
-          </>
+          </div>
         )
       }
     />
+  );
+}
+
+function FilterPopover({
+  filters,
+  onChange,
+  source,
+  onSource,
+  labels,
+  active,
+  align,
+}: Pick<FilterBarProps, 'filters' | 'onChange' | 'source' | 'onSource' | 'labels'> & { active: number; align: 'start' | 'end' }) {
+  const { options } = useActorLookup();
+  const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
+  return (
+    <Popover
+      label={tr('filter')}
+      align={align}
+      className="w-64 p-3"
+      trigger={(p) => (
+        <Button {...p} variant="ghost" icon={<ListFilter className="size-3.5" />} className={cn('px-2', active > 0 && 'text-ink')} data-testid="tasks-filter">
+          {tr('filter')}
+          {active > 0 && <span className="font-mono text-xs tabular-nums">{active}</span>}
+        </Button>
+      )}
+    >
+      <div className="flex flex-col gap-3">
+        <Field label={tr('assignee')}>
+          {(p) => (
+            <Select {...p} value={filters.assignee} onChange={(e) => set({ assignee: e.target.value })}>
+              <option value="all">{tr('everyone')}</option>
+              <option value="me">{tr('assignedToMe')}</option>
+              <option value="none">{tr('unassigned')}</option>
+              {(options?.users.length ?? 0) > 0 && (
+                <optgroup label={tr('people')}>
+                  {options!.users.map((u) => (
+                    <option key={u.id} value={`user:${u.id}`}>
+                      {u.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {(options?.agents.length ?? 0) > 0 && (
+                <optgroup label={tr('agents')}>
+                  {options!.agents.map((a) => (
+                    <option key={a.id} value={`agent:${a.id}`}>
+                      {a.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </Select>
+          )}
+        </Field>
+        <Field label={tr('labels')}>
+          {(p) => (
+            <Select {...p} value={filters.label} onChange={(e) => set({ label: e.target.value })}>
+              <option value="all">{tr('allLabels')}</option>
+              {labels.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label={tr('filterSource')}>
+          {(p) => (
+            <Select {...p} value={source} onChange={(e) => onSource(e.target.value as 'all' | TaskSourceKind)}>
+              <option value="all">{tr('anySource')}</option>
+              {(Object.keys(SOURCE_LABEL) as TaskSourceKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {SOURCE_LABEL[k]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
+    </Popover>
   );
 }
 

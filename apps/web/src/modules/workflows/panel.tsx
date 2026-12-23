@@ -54,7 +54,7 @@ function RecentRuns({ openId }: { openId: string }) {
                 <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', DOT[status.tone] ?? 'bg-idle')} />
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className={cn('truncate', active && 'font-medium')}>{run.workflowName}</span>
-                  <span className="truncate text-xs text-subtle">{status.label}</span>
+                  <span className={active ? 'sr-only' : 'truncate text-xs text-subtle'}>{status.label}</span>
                 </span>
                 <span className="shrink-0 font-mono text-2xs text-subtle" title={formatDateTime(run.startedAt)}>
                   {relativeTime(run.startedAt)}

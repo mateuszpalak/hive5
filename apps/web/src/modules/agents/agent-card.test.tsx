@@ -4,7 +4,7 @@ import type { AgentDetails } from './types';
 
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useAgentMood: () => 'idle' }));
 
-const { AgentCard, agentCardMeta, agentStateLine } = await import('./AgentCard');
+const { AgentCard, agentStateLine } = await import('./AgentCard');
 
 const agent = (patch: Partial<AgentDetails> = {}): AgentDetails =>
   ({
@@ -26,11 +26,18 @@ const agent = (patch: Partial<AgentDetails> = {}): AgentDetails =>
 afterEach(cleanup);
 
 describe('AgentCard (design v2)', () => {
-  it('says the state in words and keeps the facts in one meta line', () => {
-    expect(agentStateLine(agent())).toBe('Bezczynny');
+  it('says the state in words only when it tells something', () => {
+    expect(agentStateLine(agent())).toBeNull();
+    expect(agentStateLine(agent({ status: 'done' }))).toBeNull();
+    expect(agentStateLine(agent({ status: 'working' }))).toBe('Pracuje');
     expect(agentStateLine(agent({ status: 'blocked' }))).toBe('Czeka na Ciebie');
+    expect(agentStateLine(agent(), 1)).toBe('Czeka na Ciebie');
     expect(agentStateLine(agent({ disabledAt: '2026-12-01T00:00:00Z' }))).toBe('Wyłączony');
-    expect(agentCardMeta(agent({ source: 'marketplace' }))).toEqual(['sonnet', 'Pytaj najpierw', '2 skille', 'Marketplace', 'jeszcze nie pracował']);
+  });
+
+  it('an idle card is the name and the role, without the model, the access or the traits', () => {
+    const { container } = render(<AgentCard agent={agent()} />);
+    expect(container.textContent).toBe('TesterWrites tests');
   });
 
   it('draws the plush bee (D120) instead of a stored emoji and a waiting chip for pending decisions', () => {

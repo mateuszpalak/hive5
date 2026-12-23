@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { CircleAlert, ListChecks, Plus, Power, Settings2, Zap } from 'lucide-react';
 import { useMediaQuery, useProjectScope, useSession } from '@/shell';
-import { Button, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner, usePresence } from '@/ui';
+import { Button, Disclosure, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner, usePresence } from '@/ui';
 import { useAutomations, useOptions } from './api';
 import { AutomationListHeader, AutomationRow } from './AutomationList';
 import { AutomationInspector, InspectorFrame } from './AutomationInspector';
@@ -39,7 +39,7 @@ function useFlow() {
 }
 
 export function AutomationsPage() {
-  const { projects, user, hasRole } = useSession();
+  const { project, projects, user, hasRole } = useSession();
   const automations = useAutomations();
   const options = useOptions();
   const navigate = useNavigate();
@@ -66,7 +66,7 @@ export function AutomationsPage() {
   );
   const close = useCallback(() => select(null), [select]);
 
-  const inspectedId = search.selected ?? (wide ? visible[0]?.id : undefined);
+  const inspectedId = search.selected;
   const inspected = inspectedId ? all.find((a) => a.id === inspectedId) : undefined;
   const overlay = usePresence(!wide && !!search.selected && !!inspected);
   const [overlayItem, setOverlayItem] = useState<AutomationDef | undefined>(inspected);
@@ -142,18 +142,18 @@ export function AutomationsPage() {
                       key={a.id}
                       automation={a}
                       flow={flow(a)}
-                      projectName={projects.find((p) => p.id === a.projectId)?.name}
+                      projectName={a.projectId === project?.id ? undefined : projects.find((p) => p.id === a.projectId)?.name}
                       owner={member(a.ownerId)}
+                      mine={a.ownerId === user.id}
                       canEdit={canEdit(a)}
                       selected={a.id === inspectedId}
                       onSelect={() => select(a.id)}
                     />
                   ))}
                 </ul>
-                <section aria-label={tr('templates')} className="mt-6 md:hidden">
-                  <h2 className="pb-2 text-xs font-medium text-subtle">{t('templatesHint')}</h2>
+                <Disclosure title={t('templatesHint')} className="mt-6 md:hidden">
                   <TemplateCards />
-                </section>
+                </Disclosure>
               </>
             )}
           </div>
@@ -161,13 +161,13 @@ export function AutomationsPage() {
       </div>
       {wide && inspected && (
         <InspectorFrame inline state="open" onClose={close}>
-          <AutomationInspector key={inspected.id} automation={inspected} canEdit={canRun(inspected)} onClose={close} closable={false} />
+          <AutomationInspector key={inspected.id} automation={inspected} canEdit={canRun(inspected)} onClose={close} />
         </InspectorFrame>
       )}
       {!wide && overlay.mounted && overlayItem && (
         <div ref={overlay.ref} className="contents">
           <InspectorFrame inline={false} state={overlay.state} onClose={close}>
-            <AutomationInspector key={overlayItem.id} automation={overlayItem} canEdit={canRun(overlayItem)} onClose={close} closable />
+            <AutomationInspector key={overlayItem.id} automation={overlayItem} canEdit={canRun(overlayItem)} onClose={close} />
           </InspectorFrame>
         </div>
       )}

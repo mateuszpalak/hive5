@@ -205,6 +205,9 @@ describe('„Reguły zgód” lists', () => {
   it('the agent card asks for this agent’s rules and shows an empty state', async () => {
     rules = [];
     wrap(<AgentPermissionRulesCard agentId="ag1" />);
+    const fold = await screen.findByRole('button', { name: /Reguły zgód\s*Brak/ });
+    expect(screen.queryByText(/Brak reguł: agent pyta/)).toBeNull();
+    fireEvent.click(fold);
     expect(await screen.findByText(/Brak reguł: agent pyta/)).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/agents/permission-rules', permissionRulesResponseSchema, { query: { agentId: 'ag1' } });
   });
