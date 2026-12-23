@@ -1,6 +1,6 @@
 import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { appFetch, badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { appFetch, badRequest, connectionTestFailed, createPluginKv, DUPLICATE_DELIVERY, isJsonObject, notFound, oncePerDelivery, readWebhookEvents, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
 import { errorMessage, isUuid } from '@hive/contracts';
@@ -62,27 +62,40 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
     return loaded.filter((l): l is LoadedIntegration => l !== null);
   }
 
-  async function receiveWebhook(slug: string, req: WebhookRequest, orgHint?: string): Promise<{ orgId: Id; events: WebhookEvent[] } | 'unknown_app' | 'unauthorized'> {
+  async function webhookOrg(orgHint: string | undefined): Promise<Id | null> {
+    if (orgHint) return isUuid(orgHint) ? orgHint : null;
+    const orgs = await ctx.db<{ id: Id }[]>`SELECT id FROM orgs ORDER BY created_at LIMIT 2`;
+    return orgs.length === 1 ? orgs[0]!.id : null;
+  }
+
+  async function receiveWebhook<T>(
+    slug: string,
+    req: WebhookRequest,
+    orgHint: string | undefined,
+    deliver: (orgId: Id, events: WebhookEvent[]) => Promise<T>,
+  ): Promise<{ delivered: T } | 'unknown_app' | 'unauthorized' | 'invalid_body' | 'duplicate'> {
     const plugin = await store.plugin(slug);
     if (!plugin?.webhook) return 'unknown_app';
-    let candidates: Id[];
-    if (orgHint) candidates = isUuid(orgHint) ? [orgHint] : [];
-    else candidates = (await ctx.db<{ id: Id }[]>`SELECT id FROM orgs ORDER BY created_at LIMIT 100`).map((r) => r.id);
-    for (const orgId of candidates) {
-      const loaded = await load(orgId, slug);
-      if (!loaded?.plugin.webhook) continue;
-      let ok = false;
-      try {
-        ok = await loaded.plugin.webhook.verify(loaded.ctx, req);
-      } catch (err) {
+    const orgId = await webhookOrg(orgHint);
+    const loaded = orgId ? await load(orgId, slug) : null;
+    if (!orgId || !loaded?.plugin.webhook) return 'unauthorized';
+    const { webhook } = loaded.plugin;
+    const verified = await Promise.resolve()
+      .then(() => webhook.verify(loaded.ctx, req))
+      .catch((err: unknown) => {
         loaded.ctx.log.warn({ err }, 'webhook verify failed');
-      }
-      if (!ok) continue;
-      const events = await loaded.plugin.webhook.handle(loaded.ctx, req);
+        return false;
+      });
+    if (!verified) return 'unauthorized';
+    if (!isJsonObject(req.body)) return 'invalid_body';
+    const outcome = await oncePerDelivery(ctx.db, { orgId, app: slug, rawBody: req.rawBody }, async () => {
+      const events = await readWebhookEvents(loaded.ctx.log, () => webhook.handle(loaded.ctx, req));
+      if (!events) return null;
       const enriched = await Promise.all(events.map(async (e) => ({ event: e.event, payload: await mapping.withProject(orgId, slug, e.payload) })));
-      return { orgId, events: enriched };
-    }
-    return 'unauthorized';
+      return { delivered: await deliver(orgId, enriched) };
+    });
+    if (outcome === DUPLICATE_DELIVERY) return 'duplicate';
+    return outcome ?? 'invalid_body';
   }
 
   return { load, test, loadAll, receiveWebhook };

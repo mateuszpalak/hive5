@@ -38,10 +38,12 @@ in an org.
 
 ## Webhook
 
-`POST /api/plugins/:slug/webhook?org=<orgId>`: rate limit 300 a minute, raw body kept for the
+`POST /api/plugins/:slug/webhook?org=<orgId>`: rate limit 300 a minute, body limit 5 MiB, raw body kept for the
 plugin's signature check (JSON and form deliveries). Unknown app or one without webhooks: 404
 `not_found`; no org whose settings verify the signature: 401 `invalid_signature`; automations off in
 the org or not loaded: 404 `module_off` (after the signature check, nothing processed). Otherwise
 each event goes to `appAutomations.emitTrigger` and the bus event `integration.event`, and the answer
-is 202 `{ accepted, events, runIds }`. The payload is handed to the app's project mapping first
+is 202 `{ accepted, events, runIds }`; a signed body that was already processed gives `accepted: 0,
+duplicate: true`, one the plugin cannot read gives 400. `?org=` may be left out only on a server with one
+organization. The payload is handed to the app's project mapping first
 (`withProject`; a plugin-given `repoId` is dropped).

@@ -587,7 +587,9 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   integrations-linear module, which also syncs the board, D97). The raw body is kept for the plugin's signature check
   (JSON and GitHub form deliveries), verified events go to `emitTrigger` of the `appAutomations` port *and* the bus
   event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
-  the same effects. No session auth.
+  the same effects. No session auth. Without `?org=` only a server with one organization accepts a
+  delivery. `core/webhook-replay.ts` processes a signed GitHub, Sentry or Linear body once per org (hash of the
+  signed body, because delivery ids are in unsigned headers).
 
 ### Database
 

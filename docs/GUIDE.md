@@ -404,6 +404,8 @@ the Hive5 project ↔ repository / Sentry project mapping, the webhook address t
 Webhook address (the same scheme for all apps):
 `https://<host>.<tailnet>.ts.net:10000/api/plugins/<github|sentry|linear>/webhook?org=<organization ID>`
 (the exact address with the ID is in the panel). Compatibility alias: `/webhooks/<app>/<orgId>`.
+`?org=` is required when the server has more than one organization. A GitHub, Sentry or Linear delivery that
+was already processed is answered with `duplicate: true` and starts nothing, also when you redeliver it by hand.
 
 > `tailscale serve` is reachable only in the tailnet: GitHub/Sentry/Linear will not deliver webhooks
 > until the server has a public address (e.g. `tailscale funnel --bg --https=10000 http://127.0.0.1:3560`,

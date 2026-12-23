@@ -147,7 +147,10 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 ## 6. Security rules
 
 - Every route has an auth guard (`requireUser` / `requireOrgRole`); entities with `org_id` are
-  checked with `ctx.auth.assertOrgRole`. Validate every input with zod.
+  checked with `ctx.auth.assertOrgRole`. Validate every input with zod. Public on purpose: sign-in and
+  setup, `/api/health`, signed webhooks, device pairing, routes that check their own token (devices, MCP, A2A), published A2A cards and
+  `GET /api/desktop/updates/…` (the updater has no session; it returns only the operator's manifest). A new
+  public route needs a rate limit and a line here.
 - Agent tool calls stay inside the run's workspace (`SandboxGuard`, `agentSandbox()`); never pass
   server secrets, `HIVE_DATA_DIR`, the server checkout or `/proc` into an agent session. Hive5 Core
   sessions get a clean environment (`docs/HIVE5-CORE.md` §9).

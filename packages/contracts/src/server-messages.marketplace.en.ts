@@ -41,7 +41,6 @@ export const SERVER_MESSAGES_MARKETPLACE_EN = {
   pinNotFound: 'Pin not found',
   templateTurnedOffOrganization: 'This template is turned off in the organization',
   webhookTooLarge: 'The webhook is too large',
-  webhookNotActiveOrganization: 'Webhook "{slug}" is not active in this organization',
-  appDoesNotSupportWebhooks: 'App "{slug}" does not support webhooks',
+  webhookBodyInvalid: 'The webhook body is not valid for this app',
   invalidWebhookSignature: 'Invalid webhook signature',
 } as const satisfies ServerMessageCatalog;

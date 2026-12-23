@@ -42,7 +42,6 @@ export const SERVER_MESSAGES_MARKETPLACE_PL: ServerTranslation<typeof SERVER_MES
   pinNotFound: 'Nie znaleziono przypięcia',
   templateTurnedOffOrganization: 'Ten szablon jest wyłączony w organizacji',
   webhookTooLarge: 'Webhook jest za duży',
-  webhookNotActiveOrganization: 'Webhook "{slug}" nie jest aktywny w tej organizacji',
-  appDoesNotSupportWebhooks: 'Aplikacja "{slug}" nie obsługuje webhooków',
+  webhookBodyInvalid: 'Treść webhooka jest nieprawidłowa dla tej aplikacji',
   invalidWebhookSignature: 'Nieprawidłowy podpis webhooka',
 };

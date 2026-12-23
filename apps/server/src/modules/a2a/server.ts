@@ -403,8 +403,9 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
       .type('application/json')
       .send(body);
   };
-  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent-card.json', sendCard);
-  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent.json', sendCard);
+  const cardLimit = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent-card.json', cardLimit, sendCard);
+  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent.json', cardLimit, sendCard);
 
   scope.post('/a2a/:orgSlug/:agentSlug', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, bodyLimit: 4 * 1024 * 1024, errorHandler: rpcErrorHandler }, async (req, reply) => {
     const { orgSlug, agentSlug } = routeParams(req, agentParams);

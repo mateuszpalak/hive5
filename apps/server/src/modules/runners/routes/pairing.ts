@@ -67,7 +67,7 @@ export function registerPairingRoutes(rt: RunnersRuntime, box: SecretBox): void 
     };
   });
 
-  ctx.app.get('/pairings/:userCode', member, async (req) => {
+  ctx.app.get('/pairings/:userCode', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { userCode } = parseRequest(codeParams, req.params);
     const p = await pairings.byCode(userCode);
     if (!p) throw notFound(sm('pairingRequestNotFoundCheckCode'));

@@ -227,7 +227,10 @@ describe('installations', () => {
     expect(ok.statusCode).toBe(202);
     expect(triggers).toContainEqual({ orgId, kind: 'webhook', source: 'gh', event: 'pull_request.opened', payload: { number: 7 } });
     const unknown = await t.app.inject({ method: 'POST', url: `/webhooks/nope/${orgId}`, payload: '{}', headers: { 'content-type': 'application/json' } });
-    expect(unknown.statusCode).toBe(404);
+    expect(unknown.statusCode).toBe(401);
+    expect(unknown.json()).toEqual(bad.json());
+    const list = await t.app.inject({ method: 'POST', url: `/webhooks/gh/${orgId}`, headers: { 'content-type': 'application/json', 'x-signature': 'sekret' }, payload: '[1]' });
+    expect(list.statusCode).toBe(400);
   });
 
   it('blocks uninstalling a dependency and removes orphans with the dependent', async () => {

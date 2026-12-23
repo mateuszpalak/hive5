@@ -244,7 +244,7 @@ describe('linear sync', () => {
     const body = { action: 'update', type: 'Issue', data: { id: issue.id, identifier: issue.identifier }, url: issue.url, webhookTimestamp: Date.now() };
 
     expect((await webhook(body, { secret: 'wrong' })).statusCode).toBe(401);
-    expect((await webhook(body, { org: randomUUID() })).statusCode).toBe(404);
+    expect((await webhook(body, { org: randomUUID() })).statusCode).toBe(401);
     const ok = await webhook(body);
     expect(ok.statusCode, ok.body).toBe(200);
     expect(ok.json()).toMatchObject({ ok: true, event: 'issue.updated', result: 'updated' });
@@ -254,7 +254,8 @@ describe('linear sync', () => {
     const commentId = randomUUID();
     const comment = { action: 'create', type: 'Comment', data: { id: commentId, issueId: issue.id, body: 'Comment from Linear', user: { name: 'Ola' } }, webhookTimestamp: Date.now() };
     expect((await webhook(comment)).json()).toMatchObject({ result: 'commented' });
-    expect((await webhook(comment)).json()).toMatchObject({ result: 'skipped' });
+    expect((await webhook(comment)).json()).toEqual({ ok: true, duplicate: true });
+    expect((await webhook({ ...comment, webhookTimestamp: Date.now() + 1 })).json()).toMatchObject({ result: 'skipped' });
     const { comments } = (await api('GET', `/${task!.id}/comments`)).json() as { comments: TaskComment[] };
     expect(comments).toHaveLength(1);
     expect(comments[0]).toMatchObject({ body: 'Comment from Linear', author: { kind: 'system' }, metadata: { source: 'linear', author: 'Ola' } });
