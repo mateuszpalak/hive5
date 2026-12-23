@@ -1120,3 +1120,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `catalog-agent.ts`, `pending-access.ts`, `migrations/212_agents_pending_access.sql`
 - `apps/server/src/modules/automations/`: `catalog-bridge.ts`, `integrations.test.ts`
 - `apps/web/src/modules/agents/`: `PendingAccessCard.tsx`
+
+## D163: A sandboxed session never writes the CLI configuration of the device
+
+- `crates/hive5-core/src/`: `agent_config.rs`, `agent/driver.rs` (`config_access`), `isolation.rs` (bwrap and Seatbelt specs), `seatbelt.rs` (config deny rule)
+- `crates/hive5-core/tests/`: `config_folder.rs`

@@ -36,6 +36,7 @@ impl TestDaemon {
         let workspace = dir.path().join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
         std::fs::create_dir_all(&state).unwrap();
+        std::fs::create_dir_all(dir.path().join("home")).unwrap();
         let fake_state = workspace.join(".fake-claude");
         let fake_log = workspace.join("fake-claude.log");
         let mut d =
@@ -78,6 +79,7 @@ impl TestDaemon {
             .env_remove("HIVE5_CORE_STATE_DIR")
             .env_remove("HIVE5_CORE_CONFIG")
             .env("HIVE5_CORE_CGROUP", "off")
+            .env("HOME", self.home())
             .envs(self.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .env("XDG_CONFIG_HOME", self.dir.path().join("xdg"))
             .env("XDG_STATE_HOME", self.dir.path().join("st"))
@@ -101,6 +103,10 @@ impl TestDaemon {
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
         panic!("daemon did not start: {}", self.log());
+    }
+
+    pub fn home(&self) -> PathBuf {
+        self.dir.path().join("home")
     }
 
     pub fn log(&self) -> String {

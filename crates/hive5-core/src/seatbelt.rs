@@ -18,6 +18,8 @@ pub struct Spec {
     pub files: Vec<PathBuf>,
     pub protected: Vec<PathBuf>,
     pub protected_nodes: Vec<PathBuf>,
+    pub config: Vec<PathBuf>,
+    pub config_open: Vec<PathBuf>,
     pub sockets: Vec<PathBuf>,
     pub socket_dirs: Vec<PathBuf>,
     pub network: Network,
@@ -88,6 +90,8 @@ pub fn probe_specs(home: Option<&Path>) -> Vec<Spec> {
         files: vec![tmp.join(".hive5-core-probe.json")],
         protected: vec![tmp.join(".hive5-core-probe-keep")],
         protected_nodes: vec![tmp.join(".hive5-core-probe-node")],
+        config: vec![tmp.join(".hive5-core-probe-config")],
+        config_open: vec![tmp.join(".hive5-core-probe-config/projects")],
         sockets: vec![tmp.join(".hive5-core-probe.sock")],
         socket_dirs: vec![tmp.join(".hive5-core-probe")],
         network: Network::Direct,
@@ -166,6 +170,8 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
     let sockets: Vec<String> = spec.sockets.iter().enumerate().map(|(i, p)| filter("literal", "SOCK", i, p)).collect();
     let protected: Vec<String> = spec.protected.iter().enumerate().map(|(i, p)| filter("subpath", "KEEP", i, p)).collect();
     let protected_nodes: Vec<String> = spec.protected_nodes.iter().enumerate().map(|(i, p)| filter("literal", "KEEPNODE", i, p)).collect();
+    let config: Vec<String> = spec.config.iter().enumerate().map(|(i, p)| filter("subpath", "CONFIG", i, p)).collect();
+    let config_open: Vec<String> = spec.config_open.iter().enumerate().map(|(i, p)| filter("subpath", "CONFIGOPEN", i, p)).collect();
     let keychain = spec
         .keychain_home
         .as_ref()
@@ -232,6 +238,13 @@ pub fn profile(spec: &Spec) -> (String, Vec<(String, String)>) {
         line(&format!("(deny file-write* {})", all.join(" ")));
     }
 
+    if !config.is_empty() {
+        line("; the CLI's own configuration stays read-only even inside a writable folder (D163)");
+        let siblings = spec.files.iter().filter_map(|f| sibling_regex(f)).map(|r| format!("(regex {r})"));
+        let open: Vec<String> = config_open.into_iter().chain(siblings).map(|o| format!("(require-not {o})")).collect();
+        line(&format!("(deny file-write* (require-all (require-any {}) {}))", config.join(" "), open.join(" ")));
+    }
+
     line("; network: unix sockets only the session's own ones (never the user's tmux, ssh-agent or docker sockets)");
     if !sockets.is_empty() {
         line(&format!("(allow network-outbound {})", sockets.join(" ")));
@@ -271,6 +284,8 @@ mod tests {
             files: vec!["/Users/me/.claude.json".into()],
             protected: vec![],
             protected_nodes: vec![],
+            config: vec![],
+            config_open: vec![],
             sockets: vec!["/private/var/folders/ab/T/hive5-core-501/abc.sock".into()],
             socket_dirs: vec!["/state/srun/s_1/tmp".into()],
             network: Network::Proxy(Some(52011)),
