@@ -497,6 +497,7 @@ def run_turn(msg):
             entry = listed.group(1)
             with open(entry) as f:
                 content = f.read()
+            files = sorted(os.path.relpath(os.path.join(d, n), os.path.dirname(entry)) for d, _, names in os.walk(os.path.dirname(entry)) for n in names)
             refused = []
             for target in (entry, os.path.join(os.path.dirname(entry), "planted")):
                 try:
@@ -504,7 +505,7 @@ def run_turn(msg):
                         f.write("x")
                 except OSError:
                     refused.append(os.path.basename(target))
-            reply = json.dumps({"listed": True, "entry": entry, "content": content, "files": sorted(os.path.relpath(os.path.join(d, n), os.path.dirname(entry)) for d, _, names in os.walk(os.path.dirname(entry)) for n in names), "refused": refused})
+            reply = json.dumps({"listed": True, "entry": entry, "content": content, "files": files, "refused": refused})
         say(reply)
         result(reply)
         return

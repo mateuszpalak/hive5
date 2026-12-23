@@ -1687,9 +1687,8 @@ async fn skills_reach_the_agent_and_never_the_repository() {
     let seen = answer_of(&msgs);
     assert_eq!((&seen["listed"], &seen["content"]), (&json!(true), &json!("# Review")));
     assert_eq!(seen["files"], json!(["SKILL.md", "refs/owasp.md"]));
-    if sandboxed {
-        assert_eq!(seen["refused"], json!(["SKILL.md", "planted"]), "the sandbox lets the agent read a skill, not write it");
-    }
+    let refused = if sandboxed { json!(["SKILL.md", "planted"]) } else { json!(["SKILL.md"]) };
+    assert_eq!(seen["refused"], refused, "a skill file is never writable, and the sandbox also refuses new files");
     let entry = std::path::PathBuf::from(seen["entry"].as_str().unwrap());
     assert!(entry.starts_with(std::fs::canonicalize(&d.state).unwrap().join("srun")), "{}", entry.display());
     assert!(notes_of(&msgs).contains(&"Skills not available in this run: bad (a file name in it is not allowed).".to_string()), "{msgs:?}");
