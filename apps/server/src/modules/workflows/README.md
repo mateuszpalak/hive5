@@ -83,6 +83,10 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   moves it to `done` (`doneStatuses` configurable) or manually (`POST …/steps/:nodeId/complete`).
 - Artifacts: `artifact` config on agent/action nodes, `hive.save_artifact`, or `POST …/artifacts` →
   `knowledge.write({ type: 'artifact' })` (inline fallback when knowledge is down) + link on the task.
+- **Keys only the engine sets** (`run-context.ts`, D9, D5): `task`, `project`, `ciTarget` and the old
+  `stepExecutors` are removed from every caller-supplied context (start body, automation action, `hive.set`,
+  copied `hive.set` values of a revision). Who runs a handed off step is not in the context at all: it is
+  `workflow_runs.step_executors` (migration 520), written only by `handoffStep`.
 - Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process:
   agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.
@@ -382,7 +386,7 @@ comment?, stopRunning? })`, called by the agents module when a person changes a 
 decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: 'app'` (403
 `revisionApiToken`). The original run stays as the record; the revision is a new run:
 - **Who pays:** the person who clicked starts it (`startedBy` / `acting_user_id`), so `resolveRunPayer`
-  names them as for any manual start (D9). Accepted handoffs of the original (`context.stepExecutors`)
+  names them as for any manual start (D9). Accepted handoffs of the original (`workflow_runs.step_executors`)
   are dropped. Its provenance never has more authority than the original's (a webhook-started flow
   stays without the owner's authority, D5).
 - **What is copied** (`revisionPlan`): every node the decision point does not lead to (forward edges)

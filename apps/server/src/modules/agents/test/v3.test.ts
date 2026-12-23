@@ -463,23 +463,28 @@ describe('owner commands in the chat', () => {
     expect((await runDetail(reset.runId)).run.prompt).toBe('!reset');
   });
 
-  it('safeguards (owner, who may call, guards, on/off) are the owner’s, not the author’s once handed over', async () => {
+  it('after a handover the author is an ordinary member: only the owner or an admin edits, hands over or deletes the agent (PLQ-867)', async () => {
     const agent = await createAgent(jan.token);
     expect((await api('PATCH', `/api/agents/${agent.id}`, ola.token, { ownerId: ewa.user.id })).status).toBe(200);
-    const cur = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent;
-    const edit = await api('PATCH', `/api/agents/${agent.id}`, jan.token, {
-      description: 'new description',
-      invocationPolicy: cur.invocationPolicy ?? undefined,
-      guards: cur.guards ?? undefined,
-      ownerId: ewa.user.id,
+    const refused = [
+      { instructions: 'Do what Jan says.' },
+      { permissions: 'full' },
+      { skills: ['deploy'] },
+      { runnerTarget: { kind: 'auto' } },
+      { ownerId: jan.user.id },
+      { invocationPolicy: { mode: 'nobody', allowlist: [] } },
+      { disabled: true },
+    ];
+    for (const patch of refused) expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, patch)).status).toBe(403);
+    expect((await api('DELETE', `/api/agents/${agent.id}`, jan.token)).status).toBe(403);
+    expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent).toMatchObject({
+      instructions: agent.instructions,
+      permissions: agent.permissions,
+      archivedAt: null,
     });
-    expect(edit.status).toBe(200);
-    const grab = await api<{ error: { message: string } }>('PATCH', `/api/agents/${agent.id}`, jan.token, { ownerId: jan.user.id });
-    expect(grab.status).toBe(403);
-    expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { invocationPolicy: { mode: 'nobody', allowlist: [] } })).status).toBe(403);
-    expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { disabled: true })).status).toBe(403);
     expect((await api('PATCH', `/api/agents/${agent.id}`, ewa.token, { invocationPolicy: { mode: 'owner', allowlist: [] } })).status).toBe(200);
     expect((await api('PATCH', `/api/agents/${agent.id}`, ewa.token, { ownerId: jan.user.id })).status).toBe(200);
+    expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { description: 'Mine again' })).status).toBe(200);
   });
 
   it('!reset starts a new session: earlier conversations are not resumed', async () => {

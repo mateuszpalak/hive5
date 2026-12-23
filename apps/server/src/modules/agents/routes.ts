@@ -20,7 +20,7 @@ import { decodeRunEvents } from './run-event-codec.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
 import type { DecisionReport } from './decision-report.ts';
 import { createRunAccess, redactRun } from './access.ts';
-import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
+import { agentOwnerId, capabilitiesFor, describeRestrictions } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
 import { redactApproval, type ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
@@ -30,36 +30,13 @@ import type { DiffComments } from './diff-comments.ts';
 import { runHasNoRepository } from './no-repository.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { decideApprovalBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
-import { guardSettingsOf } from './guards.ts';
+import { decideApprovalBodySchema, startRunBodySchema, type AgentDetails } from './types.ts';
 import { agentPatchBy, createAgentFromBody } from './template-agent.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
 import { lessonNotifier } from './learning.ts';
 import type { PermissionRules } from './permission-rules.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
-
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
-  if (v && typeof v === 'object') {
-    return `{${Object.keys(v)
-      .sort()
-      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
-
-export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { ownerId: boolean; invocationPolicy: boolean; guards: boolean; disabled: boolean } {
-  return {
-    ownerId: patch.ownerId !== undefined && patch.ownerId !== agentOwnerId(agent),
-    invocationPolicy:
-      patch.invocationPolicy !== undefined && stable(invocationPolicyOf({ invocationPolicy: patch.invocationPolicy as AgentDetails['invocationPolicy'] })) !== stable(invocationPolicyOf(agent)),
-    guards: patch.guards !== undefined && stable(guardSettingsOf(patch.guards)) !== stable(guardSettingsOf(agent.guards)),
-    disabled: patch.disabled !== undefined && patch.disabled !== Boolean(agent.disabledAt),
-  };
-}
 
 const idValue = z.string().uuid('Invalid identifier');
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
@@ -128,8 +105,7 @@ export function registerRoutes(
     return { run, role, user, level };
   }
 
-  const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
-  const canSeeUsage = (agent: AgentDetails, userId: Id, role: string) => agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
+  const isOwnerOrAdmin = (agent: AgentDetails, userId: Id, role: string) => agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
   const runProjectFilter = z.union([z.literal('none'), z.string().uuid('Invalid identifier')]).optional();
   const daysQuery = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) });
 
@@ -155,7 +131,7 @@ export function registerRoutes(
     const { agent, role } = await agentFor(req);
     const userId = auth.user(req).id;
     const recentRuns = await visibleRuns(userId, role, { agentId: agent.id, limit: 10 });
-    const usage30d = canSeeUsage(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
+    const usage30d = isOwnerOrAdmin(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
     const [shown] = await withVisibleStatusLines([agent], userId, role);
     return { agent: { ...(shown ?? agent), usage30d }, runs: recentRuns } satisfies AgentDetailResponse;
   });
@@ -163,7 +139,7 @@ export function registerRoutes(
   app.get('/:agentId/usage', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const user = auth.user(req);
-    if (!canSeeUsage(agent, user.id, role)) throw forbidden(sm('agentUsageVisibleOwnerAdmins'));
+    if (!isOwnerOrAdmin(agent, user.id, role)) throw forbidden(sm('agentUsageVisibleOwnerAdmins'));
     const { days } = parseRequest(daysQuery, req.query);
     const range = lastDays(days);
     const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
@@ -191,21 +167,14 @@ export function registerRoutes(
   app.patch('/:agentId', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const userId = auth.user(req).id;
-    if (!canEdit(agent, userId, role)) throw forbidden(sm('agentEditedAuthorAdmin'));
-    const body = agentPatchBy(auth.user(req), agent, req.body);
-    const admin = roleAtLeast(role, 'admin');
-    const isOwner = agentOwnerId(agent) === userId;
-    const changed = safeguardChanges(agent, body);
-    if (changed.ownerId && !admin && !isOwner) throw forbidden(sm('onlyCurrentOwnerHandingAgentOver'));
-    if ((changed.invocationPolicy || changed.guards || changed.disabled) && !admin && !isOwner) {
-      throw forbidden(sm('onlyAgentOwnerAdminChangeWho'));
-    }
+    if (!isOwnerOrAdmin(agent, userId, role)) throw forbidden(sm('agentEditedOwnerAdmin'));
+    agentPatchBy(auth.user(req), agent, req.body);
     return { agent: await service.updateAgent(agent.id, req.body as never, userId) };
   });
 
   app.delete('/:agentId', signedIn, async (req, reply) => {
     const { agent, role } = await agentFor(req, false);
-    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden(sm('agentDeletedAuthorAdmin'));
+    if (!isOwnerOrAdmin(agent, auth.user(req).id, role)) throw forbidden(sm('agentDeletedOwnerAdmin'));
     await service.archiveAgent(agent.id);
     return reply.status(204).send();
   });

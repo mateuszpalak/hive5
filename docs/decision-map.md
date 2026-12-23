@@ -27,7 +27,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `service.ts`
 - `apps/server/src/modules/workspace-tools/`: `orca-handoff.ts`
 - `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
-- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
+- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`, `run-context.ts`, `step-executors.ts`, `step-executors-migration.test.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
 - `apps/web/src/modules/agents/agent/`: `WorkHistory.tsx`
 - `apps/web/src/modules/agents/run/`: `RunHeaderParts.tsx`
@@ -1086,3 +1086,9 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/routes/`: `approvals.ts`, `steps.ts`, `gate-rules.ts`, `definition-settings.ts`
 - `apps/server/src/modules/`: `chat/routes/message-actions.ts`, `team/index.ts`, `knowledge/routes/memories.ts`
 - `apps/server/test/`: `api-token-decisions.test.ts`
+
+## D169: Images from other hosts are links, and the server sends a content security policy
+
+- `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`
+- `apps/server/test/`: `security-headers.test.ts`
+- `apps/web/src/`: `ui/external-images.ts`, `ui/Markdown.tsx`, `modules/chat/components/MessageBody.tsx`

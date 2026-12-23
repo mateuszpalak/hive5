@@ -45,20 +45,6 @@ export function agentStepAuthority(run: Pick<RunRow, 'id' | 'provenance'>): RunP
   return { kind: 'workflow', sourceId: run.id, onBehalfOfOwner: provenanceHasOwnerAuthority(run.provenance) };
 }
 
-export function stepExecutor(context: JsonObject, nodeId: string): { executorUserId: Id; runnerTarget?: string; maxTurns?: number } | null {
-  const all = context['stepExecutors'];
-  if (!all || typeof all !== 'object' || Array.isArray(all)) return null;
-  const e = (all as Record<string, unknown>)[nodeId];
-  if (!e || typeof e !== 'object') return null;
-  const x = e as Record<string, unknown>;
-  if (typeof x['executorUserId'] !== 'string') return null;
-  return {
-    executorUserId: x['executorUserId'],
-    ...(typeof x['runnerTarget'] === 'string' ? { runnerTarget: x['runnerTarget'] } : {}),
-    ...(typeof x['maxTurns'] === 'number' ? { maxTurns: x['maxTurns'] } : {}),
-  };
-}
-
 export function stepReviewers(input: JsonObject): { ok: true; specs: ReviewerSpec[] | null | undefined } | { ok: false; error: string } {
   const raw = input['reviewers'];
   if (raw === undefined || raw === null) return { ok: true, specs: undefined };

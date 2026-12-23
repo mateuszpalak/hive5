@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { Badge } from '@/ui';
+import { Badge, ExternalAnchor } from '@/ui';
 import { CodeLines } from './code';
 import { MatchBadges } from './semantic';
 import type { CodeSearchHit } from './types';
@@ -24,9 +24,9 @@ export function CodeHitCard({ hit, query, onOpen }: { hit: CodeSearchHit; query:
         <Badge tone="tag">{hit.language}</Badge>
         <MatchBadges matchedBy={hit.matchedBy} score={hit.score} />
         {hit.url && (
-          <a href={hit.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-small text-muted hover:text-ink">
+          <ExternalAnchor href={hit.url} className="inline-flex items-center gap-1 text-small text-muted hover:text-ink">
             {t('openOnGithub')} <ExternalLink className="size-3" aria-hidden />
-          </a>
+          </ExternalAnchor>
         )}
       </div>
       <CodeLines text={hit.snippet} startLine={hit.snippetStartLine} query={query} className="rounded-none border-0" />

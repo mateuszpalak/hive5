@@ -2,7 +2,7 @@ name: hive
 
 services:
   hive-postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     container_name: hive-postgres
     restart: unless-stopped
     environment:
@@ -51,7 +51,7 @@ services:
       PORT: '3560'
       LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
       HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-}
-      ALLOW_DEV_LOGIN: ${HIVE_DOCKER_DEV_LOGIN:-0}
+      ALLOW_DEV_LOGIN: '0'
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
       TEST_DATABASE_URL: ''

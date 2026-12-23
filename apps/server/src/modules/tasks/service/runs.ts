@@ -1,5 +1,5 @@
 import { isRunTerminal, type Actor, type AgentRunResult, type Id, type RunProvenance, type RunStatus, type Task, type TaskLink, type UpdateTaskInput, type WorkflowRun } from '@hive/contracts';
-import { badRequest, notFound, sm } from '../../../sdk.ts';
+import { badRequest, neutralizeDelimiters, notFound, sm } from '../../../sdk.ts';
 import { buildAgentPrompt } from '../prompt.ts';
 import { rowToTask } from '../repo.ts';
 import type { AssignAgentInput, TaskAgentRun } from '../types.ts';
@@ -55,7 +55,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
         projectId: task.projectId,
         taskId: task.id,
         ...(input.repoId ? { repoId: input.repoId } : {}),
-        ...(task.context.conversation ? { transcript: task.context.conversation.transcript, channelId: task.context.conversation.channelId } : {}),
+        ...(task.context.conversation ? { transcript: neutralizeDelimiters(task.context.conversation.transcript), channelId: task.context.conversation.channelId } : {}),
       },
     });
 
