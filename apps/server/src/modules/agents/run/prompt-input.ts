@@ -23,7 +23,6 @@ export async function promptInput(
   agent: AgentDetails,
   options: RunAgentOptions & { context: AgentRunContext },
   workspace: WorkspaceInfo,
-  skills: { name: string; description: string }[],
   tools: ToolDefinition[],
   runId: Id,
 ): Promise<PromptInput> {
@@ -90,7 +89,6 @@ export async function promptInput(
     userMemories,
     agentMemories,
     context: transcriptInPrompt(options.prompt, options.context),
-    skills,
     tools: tools.map((t) => ({ name: t.name, description: t.description })),
     workspace,
     replyStyle: agentReplyStyleOf(personSettings),

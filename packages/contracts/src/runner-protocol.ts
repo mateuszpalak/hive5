@@ -43,10 +43,11 @@ export const RUNNER_FEATURES = [
   'max_runs_config',
   'review_parent',
   'host_metrics',
+  'run_skills',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
-export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1' } as const satisfies Partial<Record<RunnerFeature, string>>;
+export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1', run_skills: '0.1.3' } as const satisfies Partial<Record<RunnerFeature, string>>;
 
 export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
 

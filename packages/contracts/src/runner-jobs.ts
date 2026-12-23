@@ -49,7 +49,21 @@ export interface RunnerJob {
   continuesRunId?: Id | null;
   privateConversation?: { channelId: Id } | null;
   allowedTools?: string[];
+  skills?: RunnerJobSkill[];
 }
+
+export interface RunnerJobSkill {
+  slug: string;
+  description: string;
+  entry: string;
+  files: { path: string; dataBase64: string }[];
+}
+
+export const RUN_SKILL_LIMITS = {
+  filesPerSkill: 64,
+  fileBytes: 256 * 1024,
+  totalBytes: 2 * 1024 * 1024,
+} as const;
 
 export interface RunnerJobSandbox {
   enabled: boolean;

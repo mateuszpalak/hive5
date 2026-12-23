@@ -97,7 +97,6 @@ describe('repository map in the system prompt', () => {
     userMemories: [],
     agentMemories: [],
     context: {},
-    skills: [],
     tools: [],
     workspace: { cwd: '/w', kind: 'scratch' },
     ...over,

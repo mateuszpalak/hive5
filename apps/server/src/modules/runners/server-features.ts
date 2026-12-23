@@ -28,4 +28,5 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'max_runs_config',
   'review_parent',
   'host_metrics',
+  'run_skills',
 ];

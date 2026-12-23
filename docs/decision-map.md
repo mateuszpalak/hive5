@@ -1066,3 +1066,9 @@ a decision, add or move the path here.
 - `apps/web/src/lib/server-contract.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-v2.test.ts`
 - `crates/hive5-core/`: `src/runner/mod.rs`, `src/runner/client/mod.rs`, `src/runner/client/session.rs`, `tests/runner.rs`
+
+## D148: Skills reach device runs as read-only files of the session
+
+- `apps/server/src/modules/agents/`: `skills.ts`, `run/backends/device.ts`, `test/device-run.test.ts`, `test/unit.test.ts`
+- `packages/contracts/src/`: `runner-jobs.ts`, `runner-protocol.ts`
+- `crates/hive5-core/`: `src/session_skills.rs`, `src/daemon/start.rs`, `src/runner/client/jobs.rs`, `tests/runner.rs`

@@ -16,6 +16,7 @@ Behaviour is chosen by the user text:
   env:<NAME>          → replies with the value of an environment variable
   todo:never          → TodoWrite with an open item that is never finished (Stop hooks object)
   todo:fix            → TodoWrite with an open item, finished after the first Stop objection
+  skill:<slug>        → opens the skill the system prompt lists and answers what it could read and write
   silent              → ends the turn without text (reply guard), then answers when told to
   compact             → runs the SessionStart(compact) hooks and echoes the injected context
   hive:<tool>:<json>  → calls a Hive5 tool through the run-scoped MCP server `hive` of
@@ -485,6 +486,25 @@ def run_turn(msg):
         return
     if text.startswith("exists:"):
         reply = "yes" if os.path.exists(text[7:]) else "no"
+        say(reply)
+        result(reply)
+        return
+    if text.startswith("skill:"):
+        listed = re.search(r"\*\*" + re.escape(text[6:].split("\n")[0].strip()) + r"\*\*: .*\(instructions: `([^`]+)`\)", (arg("--append-system-prompt") or "") + text)
+        if not listed:
+            reply = json.dumps({"listed": False})
+        else:
+            entry = listed.group(1)
+            with open(entry) as f:
+                content = f.read()
+            refused = []
+            for target in (entry, os.path.join(os.path.dirname(entry), "planted")):
+                try:
+                    with open(target, "a") as f:
+                        f.write("x")
+                except OSError:
+                    refused.append(os.path.basename(target))
+            reply = json.dumps({"listed": True, "entry": entry, "content": content, "files": sorted(os.path.relpath(os.path.join(d, n), os.path.dirname(entry)) for d, _, names in os.walk(os.path.dirname(entry)) for n in names), "refused": refused})
         say(reply)
         result(reply)
         return

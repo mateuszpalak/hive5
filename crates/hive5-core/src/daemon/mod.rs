@@ -32,6 +32,7 @@ mod load;
 mod start;
 
 pub use events::{read_session_events, transcript};
+pub use start::StartExtras;
 
 pub struct DaemonOptions {
     pub paths: Paths,
@@ -499,6 +500,7 @@ impl Daemon {
         }
         s.detach_all(DetachReason::Exited);
         self.forget_agent(id);
+        crate::session_skills::remove(&self.paths.state, id);
         if remove {
             let dirs = self.unregister_removed(&s);
             let id = s.id.clone();

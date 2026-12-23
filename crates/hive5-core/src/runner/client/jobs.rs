@@ -8,7 +8,7 @@ use super::attachments::{download, download_client};
 use super::cleanup::{add_worktree, clean_run_files};
 use super::{Job, JobRepo, Runner, StartDone};
 use crate::agent::input::sanitize_name;
-use crate::daemon::Daemon;
+use crate::daemon::{Daemon, StartExtras};
 use crate::error::RpcError;
 use crate::runner::outbox::RunState;
 use crate::runner::registry::{RunRegistry, Tombstone};
@@ -569,7 +569,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         agent: Some(spec),
         terminal: None,
     };
-    match d.start_session_with(params, notices).await {
+    match d.start_session_with(params, StartExtras { notices, skills: job.skills.clone() }).await {
         Ok((s, _)) => Ok((s.id, s.isolation.sandbox)),
         Err(e) => Err(("internal", rpc_message(&e))),
     }

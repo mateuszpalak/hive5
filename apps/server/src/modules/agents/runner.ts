@@ -131,7 +131,7 @@ export class RunManager {
       notify: (userId, n) => this.#finish.notify(userId, n),
       rehydrate: (runId) => this.#rehydrate(runId),
       deviceRoute: (agent, options, live, io) => this.#routing.deviceRoute(agent, options, live, io),
-      promptInput: (agent, options, workspace, skills, tools, runId) => promptInput(this.#d, agent, options, workspace, skills, tools, runId),
+      promptInput: (agent, options, workspace, tools, runId) => promptInput(this.#d, agent, options, workspace, tools, runId),
       resumeSession: (agent, options, runner) => this.#routing.resumeSession(agent, options, runner),
       guards: (agent, options) => this.#guards(agent, options),
       drainQueue: (deviceId) => void this.#routing.drainQueues(deviceId),

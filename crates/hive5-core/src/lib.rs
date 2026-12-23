@@ -35,6 +35,7 @@ pub mod sandbox;
 pub mod seatbelt;
 pub mod seccomp;
 pub mod session;
+pub mod session_skills;
 pub mod signal;
 pub mod store;
 pub mod terminal;
