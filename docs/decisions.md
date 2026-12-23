@@ -4122,3 +4122,18 @@ Decision (engineering choice, for the owner to review in the pull request): with
 Consequences: an install whose proxy runs in another container or on another machine has to set `HIVE_TRUST_PROXY` when it upgrades; until then all its visitors share one address for the login limits. The image works out the gateway, and compose only marks whether the value is its own default, so an older image with the new compose file and a newer image with an older compose file both keep the previous behaviour.
 
 PRs: PLQ-892.
+
+<a id="d169"></a>
+## D169 (2026-12-23) Images from other hosts are links, and the server sends a content security policy
+
+Context: security audit (PLQ-857). An image in a message or an agent's reply was loaded by every browser that showed the text, also from a foreign host, so the text could report to that host who read it and carry data out of a private conversation (D11). The web app had no content security policy; the desktop app had one.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- An image from another host in Markdown shows as a link with its description and host. Nothing is loaded until a person opens the link, in the browser. "Click to load" inside the app was not chosen, because the policy below would have to allow images from every host.
+- The server sends the web app the same policy as the desktop build: scripts, connections, fonts and images only from its own address (images also from the Google avatar hosts), no plugins, no frames. Inline scripts of the built `index.html` are allowed by their hash.
+- No other site can show Hive5 in a frame. `Strict-Transport-Security` is sent only when the public address is `https://`, without subdomains.
+
+Consequences: `apps/server/src/core/security-headers.ts`, `apps/web/src/ui/external-images.ts`. A new external source in the web app needs a change of both policies (server and `tauri.conf.json`). An avatar on another host falls back to the initials.
+
+PRs: PLQ-880.

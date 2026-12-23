@@ -15,8 +15,8 @@ export function registerRunnerSocket(rt: RunnersRuntime): void {
       socket.close(RUNNER_CLOSE.unauthorized, 'unauthorized');
       return;
     }
-    if (!(await ctx.identity.getOrgRole(device.ownerId, device.orgId))) {
-      socket.close(RUNNER_CLOSE.revoked, 'owner left the organization');
+    if (!(await repo.withActiveOwner([device.id])).has(device.id)) {
+      socket.close(RUNNER_CLOSE.revoked, 'the owner has no access to the organization');
       return;
     }
     socket.off('message', buffer);

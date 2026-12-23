@@ -31,6 +31,7 @@ export const SERVER_MESSAGES_MARKETPLACE_PL: ServerTranslation<typeof SERVER_MES
   cannotChangeChannel: 'Nie możesz zmienić tego kanału',
   templateNotFound: 'Nie znaleziono szablonu "{slug}"',
   onlyAdminInstallProvider: 'Tylko administrator może zainstalować lub zaktualizować providera AI',
+  onlyAdminManageGuidelines: 'Tylko administrator może włączać, wyłączać i odinstalowywać zasady organizacji',
   onlyAdminInstallItem: 'Tylko administrator może zainstalować lub zaktualizować "{name}"',
   onlyInstallerOrAdminManageInstallation: 'Tylko osoba, która zainstalowała ten element, lub administrator może go włączyć, wyłączyć lub odinstalować',
   onlyAdminForceUninstall: 'Tylko administrator może odinstalować element, którego używają inne zainstalowane elementy',

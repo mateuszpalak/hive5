@@ -1,7 +1,7 @@
 import type { Artifact, Message, StreamResponse, Task } from '@a2a-js/sdk';
 import type { A2ATaskState, RemoteAgentStatus, RemoteAgentTask } from '@hive/contracts';
 import { CardFetchError } from '../card.ts';
-import { BlockedRequestError } from '../net-guard.ts';
+import { BlockedRequestError } from '../../../sdk.ts';
 import { fromSdkState, mergeArtifact, messageText, outputText, storeArtifact } from '../mapping.ts';
 
 export function classifyError(err: unknown): { status: RemoteAgentStatus | null; message: string } {

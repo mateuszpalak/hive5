@@ -238,6 +238,11 @@ hive.example.com {
 }
 ```
 
+The server sends the security headers itself (`Content-Security-Policy`, `X-Frame-Options`,
+`X-Content-Type-Options`, `Referrer-Policy`, and `Strict-Transport-Security` when `HIVE_PUBLIC_URL`
+is `https://`; D169), so the proxy needs none. A proxy that adds its own content security policy
+narrows this one.
+
 `X-Forwarded-For` is trusted only from loopback and the gateway of the container's network, which is
 where a proxy on the host connects from through `127.0.0.1` (D159). For a proxy in another container,
 on another machine, or on the host but using a non-loopback `HIVE_BIND` address, set

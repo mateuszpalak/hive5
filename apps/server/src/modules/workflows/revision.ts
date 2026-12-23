@@ -1,6 +1,7 @@
 import type { Id, JsonObject } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import { forwardReachable, type GraphIndex } from './graph.ts';
+import { callerContext } from './run-context.ts';
 import * as store from './store.ts';
 import type { EdgeStateMap, RunRow, StepRow } from './types.ts';
 import { isJsonObject } from '@hive/contracts';
@@ -49,9 +50,8 @@ export function revisionContext(original: RunRow, copied: readonly StepRow[]): J
   for (const st of copied) {
     if (st.nodeKind !== 'action' || st.status !== 'succeeded' || st.input['action'] !== 'hive.set') continue;
     const values = st.output?.['values'];
-    if (values && typeof values === 'object' && !Array.isArray(values)) Object.assign(base, values);
+    if (isJsonObject(values)) Object.assign(base, callerContext(values));
   }
-  delete base['stepExecutors'];
   return base;
 }
 

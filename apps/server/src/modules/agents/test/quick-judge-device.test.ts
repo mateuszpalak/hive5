@@ -120,6 +120,22 @@ describe('quickJudge on the payer device (no server model calls)', () => {
     await shared.fake.close();
   });
 
+  it('a paired device that is not marked "my device" never receives a prompt', async () => {
+    const paired = await device(ala, 'Paired by link');
+    const mark = async (myDevice: boolean) => {
+      const res = await t.app.inject({ method: 'PATCH', url: `/api/runners/devices/${paired.id}`, headers: t.bearer(ala.token), payload: { myDevice } });
+      expect(res.statusCode).toBe(200);
+    };
+    await mark(false);
+    expect(await judge()).toEqual({ ok: false, reason: 'no_device' });
+    expect(paired.fake.jobs).toHaveLength(0);
+    await mark(true);
+    expect(await judge()).toMatchObject({ ok: true });
+    expect(paired.fake.jobs).toHaveLength(1);
+    await paired.fake.close();
+    await waitFor(async () => (await t.services.get('runners').devicesOf(ala.user.id, orgId)).every((d) => !d.online));
+  });
+
   it('an own device with an older hive5-core: device_outdated', async () => {
     const old = await device(ala, 'Old laptop', ['seq', 'resume', 'approvals']);
     expect(await judge()).toMatchObject({ ok: false, reason: 'device_outdated' });

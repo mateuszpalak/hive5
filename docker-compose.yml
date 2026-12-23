@@ -59,7 +59,7 @@ services:
       PORT: '3560'
       LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
       HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-}
-      ALLOW_DEV_LOGIN: ${HIVE_DOCKER_DEV_LOGIN:-0}
+      ALLOW_DEV_LOGIN: '0'
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
       TEST_DATABASE_URL: ''

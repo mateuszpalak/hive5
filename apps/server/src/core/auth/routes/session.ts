@@ -6,7 +6,7 @@ import { setSessionCookie, type AuthRouteKit } from './kit.ts';
 
 export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): void {
   const { deps, strictLimit, issueSession, announceJoined, toTokenResponse } = kit;
-  const { config, db, sessions, identity, log } = deps;
+  const { config, db, sessions, identity } = deps;
 
   app.post('/auth/exchange', strictLimit, async (req): Promise<AuthTokenResponse> => {
     const body = parseRequest(authExchangeBodySchema, req.body);
@@ -19,7 +19,6 @@ export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): 
   });
 
   if (config.allowDevLogin) {
-    if (config.isProd) log.warn('ALLOW_DEV_LOGIN=1 in production: anyone can sign in with any e-mail');
     app.post('/auth/dev-login', strictLimit, async (req, reply): Promise<AuthTokenResponse> => {
       const body = parseRequest(devLoginBodySchema, req.body ?? {});
       const user = await identity.upsertUser({ email: body.email, ...(body.name ? { name: body.name } : {}) });

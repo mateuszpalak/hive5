@@ -28,6 +28,7 @@ import { ProjectDeletion } from './core/project-deletion.ts';
 import { writeAudit } from './core/audit.ts';
 import { toApiError } from './core/errors.ts';
 import { createFeaturesService, loadPreviewFeatures, registerFeatureRoutes } from './core/features.ts';
+import { addSecurityHeaders } from './core/security-headers.ts';
 import { registerSidebarLayoutRoutes } from './core/sidebar-layouts.ts';
 import { createModulesService, registerModuleRoutes } from './core/org-modules.ts';
 import type { PreviewFeatureDescriptor } from '@hive/contracts';
@@ -73,6 +74,20 @@ function startupLog(config: HiveConfig, given: Logger | undefined): Logger {
   return log;
 }
 
+async function serveWebApp(app: FastifyInstance, webDist: string): Promise<void> {
+  const hasWeb = existsSync(join(webDist, 'index.html'));
+  if (hasWeb) {
+    await app.register(fastifyStatic, { root: webDist, prefix: '/', wildcard: false, index: ['index.html'] });
+  }
+  app.setNotFoundHandler((req, reply) => {
+    const path = req.url.split('?')[0] ?? '/';
+    if (hasWeb && req.method === 'GET' && !NON_SPA_PREFIXES.some((p) => path.startsWith(p))) {
+      return reply.type('text/html').sendFile('index.html');
+    }
+    return reply.status(404).send(apiErrorBody('not_found', `Not found: ${req.method} ${path}`));
+  });
+}
+
 export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const { config } = opts;
   const log = startupLog(config, opts.log);
@@ -116,6 +131,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   bus.registerTopicAuthorizer('user', (userId, topic) => topic === `user:${userId}`);
   bus.registerTopicAuthorizer('org', async (userId, topic) => (await identity.getOrgRole(userId, topic.slice(4))) !== null);
 
+  addSecurityHeaders(app, { indexHtmlPath: join(config.webDist, 'index.html'), https: config.baseUrl.startsWith('https://') });
   await app.register(cookie, { secret: config.sessionSecret });
   await app.register(cors, {
     credentials: true,
@@ -140,7 +156,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   });
 
   app.setErrorHandler((err: FastifyError | Error, req, reply) => {
-    const { status, body, unexpected } = toApiError(err, { exposeInternal: !config.isProd });
+    const { status, body, unexpected } = toApiError(err, { exposeInternal: !config.isProd && !config.reachableByOthers });
     if (unexpected) req.log.error({ err }, 'unhandled error');
     return reply.status(status).send(body);
   });
@@ -176,18 +192,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     },
   });
 
-  const webDist = resolve(config.webDist);
-  const hasWeb = existsSync(join(webDist, 'index.html'));
-  if (hasWeb) {
-    await app.register(fastifyStatic, { root: webDist, prefix: '/', wildcard: false, index: ['index.html'] });
-  }
-  app.setNotFoundHandler((req, reply) => {
-    const path = req.url.split('?')[0] ?? '/';
-    if (hasWeb && req.method === 'GET' && !NON_SPA_PREFIXES.some((p) => path.startsWith(p))) {
-      return reply.type('text/html').sendFile('index.html');
-    }
-    return reply.status(404).send(apiErrorBody('not_found', `Not found: ${req.method} ${path}`));
-  });
+  await serveWebApp(app, resolve(config.webDist));
 
   await app.ready();
   await modules.ready();

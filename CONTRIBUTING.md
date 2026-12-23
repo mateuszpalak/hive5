@@ -32,15 +32,15 @@ First run:
 
 ```bash
 npm ci                        # always npm ci: dependencies are pinned in package-lock.json
-cp .env.example .env          # set SESSION_SECRET and POSTGRES_PASSWORD; ALLOW_DEV_LOGIN=1 for local work
+cp .env.example .env          # set SESSION_SECRET and POSTGRES_PASSWORD; set ALLOW_DEV_LOGIN=1 for local work
 npm run db:up                 # Postgres on 127.0.0.1:5442
 npm run core:build            # optional: Hive5 Core; `npm run dev` starts it when it is built
 npm run dev                   # API :3560 + web UI (Vite) :5173 → http://127.0.0.1:5173
 ```
 
 With `ALLOW_DEV_LOGIN=1` the sign-in screen has a test login (any e-mail, no password). The first
-person to sign in becomes the organization owner. Never enable it on a server other people can
-reach.
+person to sign in becomes the organization owner. The server refuses to start with it in production
+or when `HOST` or `HIVE_BASE_URL` is not a loopback address.
 
 The [README](README.md) and [`docs/GUIDE.md`](docs/GUIDE.md) have the details for the desktop app,
 Hive5 Core, devices and integrations.

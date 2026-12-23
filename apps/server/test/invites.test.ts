@@ -38,7 +38,7 @@ describe('org invites (Google login, allowlist firma.example only)', () => {
   async function googleLogin(email: string) {
     const start = await t.app.inject({ url: '/auth/google/start' });
     const state = new URL(start.headers.location as string).searchParams.get('state')!;
-    return t.app.inject({ url: `/auth/google/callback?code=code-${email}&state=${state}` });
+    return t.app.inject({ url: `/auth/google/callback?code=code-${email}&state=${state}`, headers: { cookie: cookieFrom(start.headers['set-cookie']) } });
   }
 
   async function bearerFor(email: string): Promise<AuthTokenResponse> {

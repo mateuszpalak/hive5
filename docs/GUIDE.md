@@ -52,7 +52,7 @@ Hive5 server (here: served in a Tailscale tailnet). Replace it with your own.
 ```bash
 npm ci
 npm run db:up                 # postgres (pgvector/pg17) on 127.0.0.1:5442
-cp .env.example .env          # set SESSION_SECRET; ALLOW_DEV_LOGIN=1 for local work
+cp .env.example .env          # set SESSION_SECRET; set ALLOW_DEV_LOGIN=1 for local work
 npm run dev                   # API :3560 + UI (Vite) :5173 → http://127.0.0.1:5173
 npm run core:build            # (optional) Hive5 Core, to pair this machine as a device
 ```
@@ -62,7 +62,9 @@ desktop app (`npm run desktop:dev`) or `hive5-core pair` and `hive5-core runner`
 
 With `ALLOW_DEV_LOGIN=1` the login screen has a "test login" form (any e-mail, no password).
 The first person to log in becomes the organization owner, the next ones members.
-**Never turn this on on a server other people can reach.**
+The server refuses to start with it when `NODE_ENV=production` or when `HOST` or `HIVE_BASE_URL` is not a
+loopback address. With an empty `SESSION_SECRET` a development server generates a random one and keeps it in
+`<HIVE_DATA_DIR>/dev-session-secret`.
 
 ## Scripts
 
@@ -119,10 +121,8 @@ tailscale serve --bg --https=10000 http://127.0.0.1:3560
 
 The container always sets (regardless of `.env`): `HIVE_BASE_URL` = `${HIVE_PUBLIC_URL}`
 (required in `.env`, e.g. `https://<host>.<tailnet>.ts.net:10000`; empty = hive-server refuses to
-start) and `ALLOW_DEV_LOGIN` =
-`${HIVE_DOCKER_DEV_LOGIN:-0}`. Test login in the container can be turned on temporarily:
-`HIVE_DOCKER_DEV_LOGIN=1 sg docker -c 'docker compose -p hive up -d'` (everyone in the tailnet can
-then log in as any e-mail: turn it off after the test).
+start) and `ALLOW_DEV_LOGIN=0`: test login is not available in the container (`HIVE_DOCKER_DEV_LOGIN`
+no longer has an effect).
 
 **Secrets outside the process environment.** The container reads `SESSION_SECRET` and `GOOGLE_CLIENT_SECRET` from
 the mounted `.env` (`/run/secrets/hive-env`, `HIVE_SECRETS_FILE`), and in the process's environment variables
@@ -484,7 +484,9 @@ npm run core:test
   sandbox"** on its page (`agent_runs.sandbox`).
 - **Remote A2A agents** connect only to public addresses (no loopback, private networks,
   link-local, CGNAT/Tailscale), redirects outside the card's origin are blocked, and credentials go
-  only to the card's origin. Exceptions: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
+  only to the card's origin and only over https. The server connects to the address it checked, so a
+  DNS answer that changes in between does not help. Exceptions (private addresses, and credentials over
+  http): `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
 - Automation **polling parameters** see only the non-secret integration settings (no tokens),
   and polling errors are scrubbed of secret values before they reach the database and the organization.
 - Grant the "Full permissions" mode only to trusted agents: the agent can then run any

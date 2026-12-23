@@ -41,6 +41,9 @@ Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/w
   legacy `/.well-known/agent.json`), card summary + normalised v1.0 card JSON, auth
   (`none` | `bearer` | `api_key` header; secrets AES-256-GCM with a key derived from
   SESSION_SECRET, never returned), status `ok | unreachable | auth_failed | invalid_card`.
+- Outbound calls use `guardedFetch` (`apps/server/src/core/net-guard.ts`): the address is checked when the
+  connection opens, so the checked address is the one used. An agent with a token or an API key needs an
+  https card URL unless its host is in `HIVE_A2A_ALLOWED_PRIVATE_HOSTS`.
 - Calls go through the SDK `ClientFactory` (JSON-RPC preferred, HTTP+JSON fallback, v0.3 peers via
   the compat layer). Streaming peers → `sendMessageStream`; others → blocking `sendMessage` and
   `getTask` polling with backoff until a terminal / `input-required` / `auth-required` state

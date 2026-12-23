@@ -5,8 +5,8 @@ import * as repo from '../repo.ts';
 import type { RemoteDeps } from './deps.ts';
 import { classifyError } from './tracker.ts';
 
-export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'running' | 'emitAgent' | 'storeAuth' | 'fetchFor' | 'uniqueSlug' | 'assertAdmin'>) {
-  const { ctx, running, emitAgent, storeAuth, fetchFor, uniqueSlug, assertAdmin } = deps;
+export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'running' | 'emitAgent' | 'storeAuth' | 'assertCredentialTransport' | 'fetchFor' | 'uniqueSlug' | 'assertAdmin'>) {
+  const { ctx, running, emitAgent, storeAuth, assertCredentialTransport, fetchFor, uniqueSlug, assertAdmin } = deps;
 
   const api = {
     async list(orgId: Id): Promise<RemoteAgent[]> {
@@ -26,6 +26,7 @@ export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'runnin
       } catch (err) {
         throw badRequest(errorMessage(err));
       }
+      assertCredentialTransport(body.auth, cardUrl);
       const auth = storeAuth(body.auth);
       let fetched;
       try {
@@ -62,7 +63,10 @@ export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'runnin
       const patch: repo.RemoteAgentPatch = {};
       if (body.name !== undefined) patch.name = body.name;
       if (body.enabled !== undefined) patch.enabled = body.enabled;
-      if (body.auth) patch.auth = storeAuth(body.auth, existing.storedAuth);
+      if (body.auth) {
+        assertCredentialTransport(body.auth, existing.cardUrl);
+        patch.auth = storeAuth(body.auth, existing.storedAuth);
+      }
       const updated = await repo.updateRemoteAgent(ctx.db, id, patch);
       if (!updated) throw notFound(sm('remoteAgentNotFound'));
       await emitAgent(updated, 'updated');
