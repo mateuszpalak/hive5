@@ -4111,3 +4111,20 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d155"></a>
+## D155 (2026-12-23) Integrations and server-read repositories reach only public hosts and listed folders
+
+Context: PLQ-872 and the policy question in PLQ-745. An org admin chooses the base URL of an integration and the source of a project repository, but the request or the read is made by the server. On a server with more than one organization that crosses the boundary between them.
+
+Decision (option 1 of PLQ-745, for the owner to review in the pull request):
+
+- Integrations connect only over https and only to public addresses. The server connects to the address it checked. Redirects to another host are refused.
+- Git repositories the server fetches or pushes to follow the same address rule, over https or ssh. GitHub may redirect inside github.com (renamed repositories); other hosts may not redirect.
+- `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` lists the hosts of self-hosted services on a private network. Only the operator of the server can set it. A listed host may also use http.
+- A repository given as a path or `file://` must be inside a folder of `HIVE_REPO_ROOTS`, checked after resolving symbolic links. Without the variable no folder is allowed, except on a development server that listens on and is opened at a loopback address, where every folder works as before.
+- The data directory of the server is never a repository.
+
+Consequences: after the upgrade a production server stops reading path and `file://` repositories, and integrations or repositories on private hosts stop working, until the operator sets the variables. The stored settings stay, the reason is shown at the repository or in the connection test, and code already indexed from a refused source is removed from the index. Repositories on devices are not affected: a device uses its own folder mapping.
+
+PRs: PLQ-872.

@@ -1,5 +1,5 @@
 import type { Id, ProjectRepo } from '@hive/contracts';
-import { isModuleOn, type Db, type Logger } from '../../../sdk.ts';
+import { BlockedRequestError, isModuleOn, RepoSourceError, UnresolvedHostError, type Db, type Logger } from '../../../sdk.ts';
 import { chunkCode } from './chunker.ts';
 import type { CodeIndexConfig } from './config.ts';
 import { classifyPath, isBinary, languageOf, looksMinified, type SkipReason } from './files.ts';
@@ -33,6 +33,8 @@ function selectFiles(entries: { path: string; sha: string; size: number }[], con
   }
   return { selected, skipped, skip, truncated };
 }
+
+const isRefusedSource = (err: unknown): boolean => err instanceof RepoSourceError || (err instanceof BlockedRequestError && !(err instanceof UnresolvedHostError));
 
 async function storeFile(db: Db, repo: Pick<ProjectRepo, 'id' | 'orgId' | 'projectId'>, f: SelectedFile, text: string): Promise<void> {
   const chunks = chunkCode(text, { path: f.path, family: f.family!.family });
@@ -175,6 +177,7 @@ export function createCodeSync(deps: CodeDeps, repos: CodeRepos) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log.warn({ err, repoId }, 'code index sync failed');
+      if (isRefusedSource(err)) await wipe(repoId);
       await setStatus(repoId, { status: 'error', lastError: message.slice(0, 500), touch: true });
     } finally {
       state.current = null;

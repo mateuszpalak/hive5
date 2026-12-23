@@ -151,8 +151,10 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 - Agent tool calls stay inside the run's workspace (`SandboxGuard`, `agentSandbox()`); never pass
   server secrets, `HIVE_DATA_DIR`, the server checkout or `/proc` into an agent session. Hive5 Core
   sessions get a clean environment (`docs/HIVE5-CORE.md` §9).
-- Outbound calls to user-supplied URLs go through the SSRF guard (A2A); private hosts only via
-  `HIVE_A2A_ALLOWED_PRIVATE_HOSTS` on throwaway test servers.
+- Outbound calls to user-supplied URLs go through the SSRF guard (`core/net-guard.ts`; integrations use
+  `ctx.appFetch`, git remotes `resolveGitRemote`, D155); private hosts only via
+  `HIVE_A2A_ALLOWED_PRIVATE_HOSTS` (throwaway test servers) and
+  `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS`, server folders only via `HIVE_REPO_ROOTS`.
 - Secrets never reach logs, the DB error fields, the UI or a PR description. Don't commit `.env`,
   tokens, `data/`, screenshots with personal data or local Claude config. Inspect the staged diff.
 - Desktop: native capabilities only through the platform adapter and Tauri commands with an

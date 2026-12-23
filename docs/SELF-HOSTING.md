@@ -216,6 +216,8 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google or sign up with a password without an invite; both empty = invites only |
 | `HIVE_PASSWORD_AUTH` | no | `1` | e-mail and password sign-in and sign-up (D134); `0` turns them off, the first-admin setup and Google stay |
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
+| `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` | no | empty | host names of self-hosted GitHub, Sentry or git servers that are on a private network or use http; everything else must be public (D155) |
+| `HIVE_REPO_ROOTS` | no | empty | folders (inside the container) that repositories given as a server path or `file://` may be in (D155) |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`

@@ -21,6 +21,7 @@ import { registerAuthRoutes } from './core/auth/routes.ts';
 import { SetupToken } from './core/auth/setup.ts';
 import { registerCoreRoutes } from './core/core-routes.ts';
 import { OrgInvites } from './core/invites.ts';
+import { appFetch, integrationFetch } from './core/app-fetch.ts';
 import { WsHub } from './core/ws.ts';
 import { PluginRegistry } from './core/plugins.ts';
 import { loadModules, type LoadedModules } from './core/modules.ts';
@@ -46,6 +47,7 @@ export interface BuildOptions {
   modulesDir?: string;
   migrate?: boolean;
   previewFeatures?: PreviewFeatureDescriptor[];
+  outboundFetch?: typeof fetch;
 }
 
 export interface HiveApp {
@@ -71,6 +73,16 @@ function startupLog(config: HiveConfig, given: Logger | undefined): Logger {
   const log = given ?? createLogger({ level: config.logLevel, pretty: !config.isProd && process.stdout.isTTY });
   if (config.removedServerRuntimeRequested) log.warn(SERVER_RUNTIME_REMOVED);
   return log;
+}
+
+function registerBusAccess(bus: EventBus, identity: Identity): void {
+  bus.registerAudienceResolver('org', (orgId) => identity.orgMemberIds(orgId));
+  bus.registerAudienceResolver('project', async (projectId) => {
+    const project = await identity.getProject(projectId);
+    return project ? identity.orgMemberIds(project.orgId) : [];
+  });
+  bus.registerTopicAuthorizer('user', (userId, topic) => topic === `user:${userId}`);
+  bus.registerTopicAuthorizer('org', async (userId, topic) => (await identity.getOrgRole(userId, topic.slice(4))) !== null);
 }
 
 export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
@@ -108,13 +120,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   await plugins.scan();
   const google = opts.google !== undefined ? opts.google : config.google.enabled ? createGoogleOAuth({ clientId: config.google.clientId, clientSecret: config.google.clientSecret }) : null;
 
-  bus.registerAudienceResolver('org', (orgId) => identity.orgMemberIds(orgId));
-  bus.registerAudienceResolver('project', async (projectId) => {
-    const project = await identity.getProject(projectId);
-    return project ? identity.orgMemberIds(project.orgId) : [];
-  });
-  bus.registerTopicAuthorizer('user', (userId, topic) => topic === `user:${userId}`);
-  bus.registerTopicAuthorizer('org', async (userId, topic) => (await identity.getOrgRole(userId, topic.slice(4))) !== null);
+  registerBusAccess(bus, identity);
 
   await app.register(cookie, { secret: config.sessionSecret });
   await app.register(cors, {
@@ -149,7 +155,8 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const setupToken = (await identity.hasUsers()) ? SetupToken.none() : SetupToken.forFreshServer(config.setupToken, log);
   await registerAuthRoutes(app, { config, db, sessions, identity, invites, bus, hub, google, setupToken, log, version: VERSION });
   const projectDeletion = new ProjectDeletion(log.child({ component: 'project-deletion' }));
-  await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support, projectDeletion });
+  const { support, repoSources } = config;
+  await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support, repoSources, projectDeletion });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   await registerSidebarLayoutRoutes(app, { db, auth, bus });
   await registerModuleRoutes(app, { auth, modules: orgModules });
@@ -172,6 +179,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
       identity,
       config,
       plugins,
+      appFetch: appFetch(opts.outboundFetch ?? integrationFetch(config.repoSources.allowedPrivateHosts)),
       audit: (entry) => writeAudit(db, entry),
     },
   });

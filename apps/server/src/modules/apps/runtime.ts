@@ -1,13 +1,13 @@
 import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { appFetch, badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
+import { badRequest, connectionTestFailed, createPluginKv, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
 import { errorMessage, isUuid } from '@hive/contracts';
 
 export type IntegrationRuntime = ReturnType<typeof createIntegrationRuntime>;
 
-export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationStore, mapping: Pick<ProjectMapping, 'withMapping' | 'withProject'>, emit: IntegrationEmit, fetchImpl: typeof fetch) {
+export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationStore, mapping: Pick<ProjectMapping, 'withMapping' | 'withProject'>, emit: IntegrationEmit) {
   async function load(orgId: Id, slug: string): Promise<LoadedIntegration | null> {
     const raw = await store.rawSettings(orgId, slug);
     if (!raw || !raw.enabled) return null;
@@ -30,7 +30,7 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
       settings,
       log: ctx.log.child({ app: slug, orgId }),
       kv: createPluginKv(ctx.db, slug, orgId),
-      fetch: appFetch(fetchImpl),
+      fetch: ctx.appFetch,
       emit: (event, payload) => emit(orgId, slug, event, payload),
     };
   }

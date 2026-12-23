@@ -487,6 +487,11 @@ npm run core:test
   only to the card's origin and only over https. The server connects to the address it checked, so a
   DNS answer that changes in between does not help. Exceptions (private addresses, and credentials over
   http): `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
+- **Integrations and server-read repositories** (D155) connect only to public addresses, integrations only
+  over https. A self-hosted GitHub Enterprise, Sentry or git host on a private network needs
+  `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS=ghe.corp.example,sentry.corp.example`. Repositories given as a
+  path on the server or `file://` need `HIVE_REPO_ROOTS=/srv/repos`; without it only a development server
+  that listens on and is opened at a loopback address reads them. The data directory is never read.
 - Automation **polling parameters** see only the non-secret integration settings (no tokens),
   and polling errors are scrubbed of secret values before they reach the database and the organization.
 - Grant the "Full permissions" mode only to trusted agents: the agent can then run any
@@ -587,7 +592,8 @@ this on **separately for every project**; indexed code is visible to all members
 
 - The server fetches **only the last commit** of the branch (the project's `defaultBranch` or the repo's default branch)
   into a shallow bare copy `<HIVE_DATA_DIR>/code-index/<project>.git` (private GitHub repo: the token from
-  Integrations → GitHub, only in git's environment variables). `repoPath` is read in place.
+  Integrations → GitHub, only in git's environment variables). `repoPath` is read in place
+  and must be inside `HIVE_REPO_ROOTS` (D155).
   Nothing is checked out: files are read from the commit tree (`ls-tree` / `cat-file`), so what
   `.gitignore` excludes never gets here.
 - Skipped: dependencies and build output (`node_modules`, `vendor`, `dist`, `target`, …), lock files, `*.min.js`,
