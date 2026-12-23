@@ -17,8 +17,25 @@ struct StartResponse {
     interval_seconds: Option<u64>,
 }
 
+#[derive(Debug, Clone)]
+pub struct PairServer {
+    pub url: String,
+    pub insecure: bool,
+}
+
+impl PairServer {
+    pub fn checked_base(&self, paths: &Paths) -> anyhow::Result<String> {
+        RunnerConfig::load(paths).checked_address(&self.url, self.insecure).map_err(|e| anyhow::anyhow!(e.message))?;
+        Ok(self.url.trim().trim_end_matches('/').to_string())
+    }
+}
+
 pub fn http_client() -> anyhow::Result<reqwest::Client> {
-    Ok(reqwest::Client::builder().user_agent(format!("hive5-core/{VERSION}")).timeout(Duration::from_secs(30)).build()?)
+    Ok(reqwest::Client::builder()
+        .user_agent(format!("hive5-core/{VERSION}"))
+        .timeout(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?)
 }
 
 pub fn os_name() -> String {
@@ -36,8 +53,8 @@ pub struct TokenRejected;
 
 pub const PAIRING_TOKEN_PREFIX: &str = "hive_rpt_";
 
-pub async fn redeem(paths: &Paths, server: &str, name: &str, pairing_token: &str) -> anyhow::Result<String> {
-    let base = server.trim().trim_end_matches('/').to_string();
+pub async fn redeem(paths: &Paths, server: &PairServer, name: &str, pairing_token: &str) -> anyhow::Result<String> {
+    let base = server.checked_base(paths)?;
     let pairing_token = pairing_token.trim();
     if !pairing_token.starts_with(PAIRING_TOKEN_PREFIX) || pairing_token.len() > 200 || pairing_token.chars().any(|c| c.is_whitespace() || c.is_control()) {
         anyhow::bail!("this is not a Hive5 runner pairing token (it starts with {PAIRING_TOKEN_PREFIX})");
@@ -59,15 +76,15 @@ pub async fn redeem(paths: &Paths, server: &str, name: &str, pairing_token: &str
     let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("no token in the response"))?;
     let device_id = v.pointer("/device/id").and_then(|t| t.as_str()).unwrap_or("").to_string();
     let device_name = v.pointer("/device/name").and_then(|t| t.as_str()).unwrap_or(name).to_string();
-    store_pairing(paths, &base, token, &device_id, &device_name)?;
+    store_pairing(paths, server, token, &device_id, &device_name)?;
     Ok(device_id)
 }
 
-fn store_pairing(paths: &Paths, base: &str, token: &str, device_id: &str, name: &str) -> anyhow::Result<()> {
+fn store_pairing(paths: &Paths, server: &PairServer, token: &str, device_id: &str, name: &str) -> anyhow::Result<()> {
     crate::store::ensure_private_dir(&paths.state)?;
-    write_token(paths, token)?;
     let mut cfg = RunnerConfig::load(paths);
-    cfg.server = Some(base.to_string());
+    cfg.bind_new_token(&server.url, server.insecure).map_err(|e| anyhow::anyhow!(e.message))?;
+    write_token(paths, token)?;
     cfg.device_id = Some(device_id.to_string()).filter(|d| !d.is_empty());
     cfg.name = Some(name.to_string());
     cfg.enabled = true;
@@ -79,8 +96,8 @@ pub fn approve_prompt(verification_url: &str, user_code: &str) -> String {
     format!("Approve in Hive5: {verification_url}\n  Open the link signed in to Hive5, check the name and address, and type this code: {user_code}\n")
 }
 
-pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<String> {
-    let base = server.trim().trim_end_matches('/').to_string();
+pub async fn pair(paths: &Paths, server: &PairServer, name: &str) -> anyhow::Result<String> {
+    let base = server.checked_base(paths)?;
     let client = http_client()?;
     let resp = client.post(format!("{base}/api/runners/pairings")).json(&json!({"name": name, "os": os_name(), "runnerVersion": VERSION})).send().await?;
     if !resp.status().is_success() {
@@ -101,7 +118,7 @@ pub async fn pair(paths: &Paths, server: &str, name: &str) -> anyhow::Result<Str
             Some("approved") => {
                 let token = v.get("token").and_then(|t| t.as_str()).ok_or_else(|| anyhow::anyhow!("no token in the response"))?;
                 let device_id = v.pointer("/device/id").and_then(|t| t.as_str()).unwrap_or("").to_string();
-                store_pairing(paths, &base, token, &device_id, name)?;
+                store_pairing(paths, server, token, &device_id, name)?;
                 return Ok(device_id);
             }
             Some("denied") => anyhow::bail!("pairing denied"),

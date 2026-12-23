@@ -86,8 +86,8 @@ hive5-core daemon  [--state-dir D] [--socket S] [--config F] [--foreground] [--r
                   [--allow-uid UID]... [--workspace-root DIR]...
 hive5-core connect [--socket S]                 # stdio ⇄ socket NDJSON bridge (tools, tests)
 hive5-core runner  --server URL (--device-token T | --token-file F) [--name N] [--state-dir D]
-                  [--project ID=/path]… [--repo ID=/path]… [--no-start]
-hive5-core pair    --server URL [--name N] [--token-file F|-] [--project ID=/path]… [--repo ID=/path]…
+                  [--project ID=/path]… [--repo ID=/path]… [--no-start] [--insecure]
+hive5-core pair    --server URL [--insecure] [--name N] [--token-file F|-] [--project ID=/path]… [--repo ID=/path]…
                                                 # headless pairing (§10.2): device code, or a one-time token
 hive5-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
 hive5-core sandbox-exec --seccomp P -- bwrap …  # internal: bwrap with the seccomp filter (§9.8)
@@ -1425,6 +1425,15 @@ mapping); runs still going keep running, and a `run.start` past the limit is `ru
 queues a workflow, automation or task run instead of sending it past the limit, and puts it back in
 its queue on `busy` (D99); the protocol is unchanged.
 
+**Transport and token binding (D165).** The daemon, `hive5-core pair` and `hive5-core runner` accept
+`http://` / `ws://` only for a loopback, private or tailnet host (the rule of the desktop's VPS
+installer: private, link-local and `100.64.0.0/10` addresses, single-label names, `.ts.net`,
+`.local`, `.internal`, `.lan`, `.home.arpa`). `--insecure` accepts another address and is remembered
+for that origin only (`insecureOrigin`). `tokenOrigin` records the server origin (scheme, host, port)
+the device token was paired with; the token is never sent to another origin, so another server
+address needs a new pairing. A `runner.json` without `tokenOrigin` counts as paired with its `server`.
+A refused address shows in `lastError` of `runner.status`. Pairing requests do not follow redirects.
+
 **The owner sets the limit from Hive5 (PLQ-679, D103).** Both sides announce runner feature
 `max_runs_config` (daemon capability `runner-max-runs`). The device owner changes "Agents at once"
 of a remote device in Settings → Devices (`PUT /api/runners/devices/:id/max-runs
@@ -2017,7 +2026,7 @@ installed app tools) with the acting user's permissions. Knowledge's `/mcp` (per
   container's secrets are not even in the daemon container).
 - `cwd`/attachments confined to workspace roots; optional per-user uid and bwrap sandbox on the
   server; rlimits.
-- Runner: device token in a 0600 file (or keychain), outbound WSS only, server-side authorization
+- Runner: device token in a 0600 file (or keychain), outbound WSS (plain `ws://` only inside a private network, D165), server-side authorization
   as today (owner/shared users); run tokens are scoped to one run and expire.
 - Approvals carry the full tool input for the human; deny is the default on any doubt (unknown
   approval, daemon restart, interrupt).
