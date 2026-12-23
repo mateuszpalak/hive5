@@ -48,8 +48,8 @@ jobs:
           fi
           echo "tag $REF_NAME == v$pkg"
 
-  desktop:
-    name: desktop (${{ matrix.name }})
+  desktop-build:
+    name: desktop build, unsigned (${{ matrix.name }})
     needs: version
     strategy:
       fail-fast: false
@@ -58,27 +58,22 @@ jobs:
           - name: macos-arm64
             platform: macos-latest
             target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin
-            sidecar: true
+            args: --target aarch64-apple-darwin --no-bundle
           - name: macos-x64
             platform: macos-latest
             target: x86_64-apple-darwin
-            args: --target x86_64-apple-darwin
-            sidecar: true
+            args: --target x86_64-apple-darwin --no-bundle
           - name: linux-x64
             platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             args: ''
-            sidecar: true
           - name: windows-x64
             platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: ''
-            sidecar: true
     runs-on: ${{ matrix.platform }}
-    environment: release
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,17 +89,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: ${{ matrix.target }}
-
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: |
-            apps/desktop/src-tauri -> target
-            crates/hive5-core -> target
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -146,11 +134,11 @@ jobs:
           printf '%s\n' "${rust[@]}"
 
       - name: Build Hive5 Core sidecar
-        if: matrix.sidecar
         shell: bash
+        env:
+          triple: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          triple='${{ matrix.target }}'
           ext=''
           [[ "$triple" == *windows* ]] && ext='.exe'
           cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml --target "$triple"
@@ -159,15 +147,121 @@ jobs:
           "apps/desktop/src-tauri/binaries/hive5-core-$triple$ext" --version || true
           mkdir -p dist-core
           if [[ -n "$ext" ]]; then
-            (cd crates/hive5-core/target/$triple/release && 7z a "$GITHUB_WORKSPACE/dist-core/hive5-core-$triple.zip" "hive5-core$ext")
+            (cd "crates/hive5-core/target/$triple/release" && 7z a "$GITHUB_WORKSPACE/dist-core/hive5-core-$triple.zip" "hive5-core$ext")
           else
             tar -C "crates/hive5-core/target/$triple/release" -czf "dist-core/hive5-core-$triple.tar.gz" hive5-core
           fi
 
-      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
-        id: tauri
+      - name: Build the app
+        shell: bash
+        working-directory: apps/desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_ARGS: ${{ matrix.args }}
+          UPDATER_ARGS: ${{ steps.updater.outputs.args }}
+          VITE_HIVE_DEFAULT_SERVER_URL: ${{ vars.HIVE_DEFAULT_SERVER_URL }}
+        run: |
+          set -euo pipefail
+          read -r -a args <<<"$TARGET_ARGS --config src-tauri/tauri.sidecar.conf.json $UPDATER_ARGS"
+          npx tauri build "${args[@]}" -- --locked
+
+      - name: No build host paths in the Linux binaries
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          found=0
+          for b in apps/desktop/src-tauri/target/release/hive-desktop "apps/desktop/src-tauri/binaries/hive5-core-$TRIPLE"; do
+            n=$(strings -a "$b" | grep -c -e "$HOME" -e "$GITHUB_WORKSPACE" || true)
+            echo "$(basename "$b"): $n host paths"
+            [[ "$n" == 0 ]] || { strings -a "$b" | grep -e "$HOME" -e "$GITHUB_WORKSPACE" | head -n 5; found=1; }
+          done
+          [[ "$found" == 0 ]] || { echo "::error::build host paths in the Linux binaries"; exit 1; }
+
+      - name: Arch Linux package
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=$(find apps/desktop/src-tauri/target/release/bundle/deb -maxdepth 1 -name 'Hive5_*_amd64.deb' | head -n1)
+          HIVE5_ARCH_OUT="$PWD/dist-arch" packaging/arch/build.sh "$deb"
+
+      - name: Collect the files for the next jobs
+        shell: bash
+        env:
+          TRIPLE: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/assets
+          cp dist-core/* out/assets/
+          src=apps/desktop/src-tauri
+          case "$TRIPLE" in
+            *apple-darwin)
+              tar -czf out/unsigned-app.tar.gz "$src/target/$TRIPLE/release/hive-desktop" "$src/binaries/hive5-core-$TRIPLE"
+              ;;
+            *linux*)
+              cp dist-arch/*.pkg.tar.zst "$src"/target/release/bundle/deb/*.deb "$src"/target/release/bundle/rpm/*.rpm \
+                "$src"/target/release/bundle/appimage/*.AppImage out/assets/
+              ;;
+            *windows*)
+              cp "$src"/target/release/bundle/nsis/*-setup.exe "$src"/target/release/bundle/msi/*.msi out/assets/
+              ;;
+          esac
+          ls -lR out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-unsigned-${{ matrix.name }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 3
+
+  desktop-sign:
+    name: desktop sign (${{ matrix.name }})
+    needs: desktop-build
+    if: startsWith(github.ref, 'refs/tags/')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            platform: macos-latest
+            target: aarch64-apple-darwin
+            arch: aarch64
+          - name: macos-x64
+            platform: macos-latest
+            target: x86_64-apple-darwin
+            arch: x64
+          - name: linux-windows
+            platform: ubuntu-24.04
+    runs-on: ${{ matrix.platform }}
+    environment: release
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install the Tauri CLI
+        run: npm ci --ignore-scripts --no-audit --no-fund -w @hive/desktop
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-unsigned-${{ matrix.arch && matrix.name || '*' }}
+          path: unsigned
+
+      - name: Bundle, sign and notarize the macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -176,32 +270,21 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          VITE_HIVE_DEFAULT_SERVER_URL: ${{ vars.HIVE_DEFAULT_SERVER_URL }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: npx tauri
-          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }} ${{ steps.updater.outputs.args }} -- --locked
-          tagName: ${{ github.ref_name }}
-          releaseName: Hive5 ${{ github.ref_name }}
-          releaseBody: |
-            Hive5 desktop app ${{ github.ref_name }}.
-
-            Download the version for your system at https://hive5.run, or pick a file below.
-
-            - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) or `Hive5_*_x64.dmg` (Intel), signed with
-              a Developer ID certificate and notarized by Apple.
-            - Windows: `Hive5_*_x64-setup.exe` or `.msi`. The installer is not code-signed yet: if
-              Windows shows "Windows protected your PC", choose More info, then Run anyway.
-            - Linux: `.AppImage`, `.deb` or `.rpm`; Arch Linux / Omarchy: `hive5-*-x86_64.pkg.tar.zst`
-              (`sudo pacman -U hive5-*.pkg.tar.zst`).
-            - Hive5 Core without the app (server / CI as a runner): `hive5-core-<platform>.tar.gz|zip`,
-              then `hive5-core pair --server https://…` and `hive5-core runner`.
-            - Checksums: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
-
-            After launching, enter the address of your Hive5 server (https://…); app updates
-            come through that server.
-          releaseDraft: true
-          prerelease: false
+          TRIPLE: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [[ -n "${!name}" ]] || unset "$name"
+          done
+          tar -xzf "$(find unsigned -name unsigned-app.tar.gz)"
+          (cd apps/desktop && npx tauri bundle --target "$TRIPLE" --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.sidecar.conf.json)
+          bundle="apps/desktop/src-tauri/target/$TRIPLE/release/bundle"
+          app="Hive5_${TAG#v}_$ARCH.app.tar.gz"
+          mkdir -p signed
+          cp "$bundle"/dmg/*.dmg signed/
+          cp "$bundle/macos/Hive5.app.tar.gz" "signed/$app"
+          cp "$bundle/macos/Hive5.app.tar.gz.sig" "signed/$app.sig"
 
       - name: Verify macOS signature and notarization
         if: runner.os == 'macOS'
@@ -227,43 +310,91 @@ jobs:
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$app"
 
-      - name: No build host paths in the Linux binaries
-        if: matrix.name == 'linux-x64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          found=0
-          for b in apps/desktop/src-tauri/target/release/hive-desktop "apps/desktop/src-tauri/binaries/hive5-core-${{ matrix.target }}"; do
-            n=$(strings -a "$b" | grep -c -e "$HOME" -e "$GITHUB_WORKSPACE" || true)
-            echo "$(basename "$b"): $n host paths"
-            [[ "$n" == 0 ]] || { strings -a "$b" | grep -e "$HOME" -e "$GITHUB_WORKSPACE" | head -n 5; found=1; }
-          done
-          [[ "$found" == 0 ]] || { echo "::error::build host paths in the Linux binaries"; exit 1; }
-
-      - name: Arch Linux package
-        if: matrix.name == 'linux-x64'
+      - name: Sign the Linux and Windows updater artifacts
+        if: runner.os == 'Linux'
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
-          TAG: ${{ github.ref_name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          deb=$(ls apps/desktop/src-tauri/target/release/bundle/deb/Hive5_*_amd64.deb | head -n1)
-          HIVE5_ARCH_OUT="$PWD/dist-arch" packaging/arch/build.sh "$deb"
-          if [[ "$IS_TAG" == "true" ]]; then
-            gh release upload "$TAG" dist-arch/*.pkg.tar.zst --clobber
+          mkdir -p signed
+          while IFS= read -r -d '' file; do
+            (cd apps/desktop && npx tauri signer sign --password "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${TAG#v}" "$GITHUB_WORKSPACE/$file" >/dev/null)
+            cp "$file.sig" signed/
+          done < <(find unsigned -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*-setup.exe' \) -print0)
+          ls -l signed
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-signed-${{ matrix.name }}
+          path: signed/
+          if-no-files-found: error
+          retention-days: 3
+
+  release-draft:
+    name: draft release
+    needs: desktop-sign
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      RELEASE_NOTES: |
+        Hive5 desktop app ${{ github.ref_name }}.
+
+        Download the version for your system at https://hive5.run, or pick a file below.
+
+        - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) or `Hive5_*_x64.dmg` (Intel), signed with
+          a Developer ID certificate and notarized by Apple.
+        - Windows: `Hive5_*_x64-setup.exe` or `.msi`. The installer is not code-signed yet: if
+          Windows shows "Windows protected your PC", choose More info, then Run anyway.
+        - Linux: `.AppImage`, `.deb` or `.rpm`; Arch Linux / Omarchy: `hive5-*-x86_64.pkg.tar.zst`
+          (`sudo pacman -U hive5-*.pkg.tar.zst`).
+        - Hive5 Core without the app (server / CI as a runner): `hive5-core-<platform>.tar.gz|zip`,
+          then `hive5-core pair --server https://…` and `hive5-core runner`.
+        - Checksums: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
+
+        After launching, enter the address of your Hive5 server (https://…); app updates
+        come through that server.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          path: downloaded
+
+      - name: Assets, latest.json and SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir assets
+          cp downloaded/desktop-unsigned-*/assets/* downloaded/desktop-signed-*/* assets/
+          node scripts/desktop-release-manifest.ts assets "$TAG" "$REPO"
+          (cd assets && sha256sum -- * >../SHA256SUMS.txt)
+          mv SHA256SUMS.txt assets/
+          cat assets/SHA256SUMS.txt
+
+      - name: Create or update the draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          if draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null); then
+            [[ "$draft" == true ]] || { echo "::error::release $TAG is already published"; exit 1; }
+          else
+            gh release create "$TAG" --repo "$REPO" --verify-tag --draft --title "Hive5 $TAG" --notes "$RELEASE_NOTES"
           fi
-
-      - name: Upload hive5-core binary to the release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        if: startsWith(github.ref, 'refs/tags/') && matrix.sidecar
-        run: |
-          set -euo pipefail
-          tag='${{ github.ref_name }}'
-          gh release upload "$tag" dist-core/* --clobber
+          gh release upload "$TAG" --repo "$REPO" --clobber assets/*
 
   server-image:
     name: server image (${{ matrix.platform }})
@@ -373,27 +504,3 @@ jobs:
           [[ ${#sources[@]} -eq 2 ]] || { echo "::error::expected 2 platform digests, got ${#sources[@]}"; exit 1; }
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
           docker buildx imagetools inspect "$IMAGE:$version"
-
-  checksums:
-    name: SHA256SUMS.txt
-    needs: desktop
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Checksum the release assets
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          mkdir assets && cd assets
-          gh release download "$TAG" --repo "$REPO"
-          rm -f SHA256SUMS.txt
-          sha256sum -- * | tee ../SHA256SUMS.txt
-          cd ..
-          [[ -s SHA256SUMS.txt ]] || { echo "::error::the release has no assets"; exit 1; }
-          gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber

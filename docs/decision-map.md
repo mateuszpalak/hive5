@@ -1082,3 +1082,9 @@ a decision, add or move the path here.
 ## D167: Signing and the image tags run in the `release` environment
 
 - `.github/workflows/`: `release.yml`
+
+## D168: Desktop releases are built without secrets and signed in a separate job
+
+- `.github/workflows/`: `release.yml`
+- `scripts/`: `desktop-release-manifest.ts`, `desktop-release-manifest.test.ts`
+- `packaging/core/`: `release.sh`, `Dockerfile`

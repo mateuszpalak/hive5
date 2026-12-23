@@ -317,8 +317,26 @@ for `uname -m` and `SHA256SUMS` into a temporary directory, takes the one line f
 (`<64 hex>  hive5-core-<triple>`), compares it with `sha256sum` of the download and stops with
 "checksum mismatch ... nothing was installed" when they differ. Then the binary must run
 (`--version`) before it replaces `/usr/local/bin/hive5-core`. The checksum guards against a
-broken or swapped file on the way; the binary and `SHA256SUMS` come from the same origin, so the
-trust anchor is the hive5.run domain (HTTPS) and the R2 bucket's credentials.
+broken file on the way; the binary and `SHA256SUMS` come from the same origin, so the trust anchor
+is the hive5.run domain (HTTPS) and write access to the GitHub releases (D126).
+
+### Not there yet: a signature the installers check (D168, PLQ-884)
+
+A signature needs a key that only the owner can create, so nothing in the repository expects one
+today. The steps, in an order that never breaks an installer that is already in use:
+
+1. The owner creates a key pair on an offline or trusted machine and keeps the private key and its
+   password out of this repository and out of GitHub. Choose the tool first: `minisign` is small but
+   missing on most fresh servers (the installer would have to install it from the distribution);
+   an ECDSA P-256 key checked with `openssl dgst -sha256 -verify` needs only OpenSSL.
+2. `packaging/core/release.sh` and `packaging/arch/release.sh` sign `SHA256SUMS` and
+   `<package>.sha256` and upload the signature next to them; `apps/landing/src/downloads.ts` lets the
+   new file names through. Publish at least one release this way.
+3. Only then `runner.sh` and `install.sh` get the public key and refuse a release without a valid
+   signature.
+
+The scripts themselves come from hive5.run, so the signature protects against a changed GitHub
+release, not against a changed landing site.
 
 ### Versions
 

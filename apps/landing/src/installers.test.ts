@@ -26,6 +26,14 @@ describe('server.sh served by the landing page', () => {
     expect(script).toContain('base_url=${HIVE5_BASE_URL:-https://hive5.run}');
   });
 
+  it('follows redirects only to https unless a local http mirror was asked for', () => {
+    const lines = ['runner.sh', 'install.sh', 'server.sh'].flatMap((name) => read(`apps/landing/public/${name}`).split('\n'));
+    const downloads = lines.filter((l) => /(fetch\(\) \{|^\s*if|as_user sh -c ') ?curl -fsSL/.test(l));
+    expect(downloads.length).toBe(5);
+    for (const line of downloads) expect(line).toMatch(/--proto \S+ --proto-redir \S+/);
+    expect(script).toContain("proto='=https'");
+  });
+
   it('writes the .env keys compose.yml and the server read', () => {
     const compose = read('deploy/compose.yml');
     for (const key of ['POSTGRES_PASSWORD', 'SESSION_SECRET', 'HIVE_SETUP_TOKEN', 'HIVE_PORT', 'HIVE_BIND', 'HIVE_PUBLIC_URL', 'HIVE_IMAGE_TAG']) {

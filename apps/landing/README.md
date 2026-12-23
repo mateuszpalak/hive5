@@ -147,7 +147,7 @@ curl -fsSL https://hive5.run/install.sh | head -n 3
 ### Releasing hive5-core for headless runners
 
 ```bash
-packaging/core/release.sh             # build x86_64 + aarch64 in one docker container (rust:1-alpine, cross-compiled, no emulation), check, into ~/plq/hive-dist/core/<release>/
+packaging/core/release.sh             # build x86_64 + aarch64 in one docker container (image pinned in packaging/core/Dockerfile, cross-compiled, no emulation), check, into ~/plq/hive-dist/core/<release>/
 packaging/core/release.sh --upload    # the same, then the GitHub release core-v<release> and core/LATEST last (needs a clean checkout of a commit on origin/main)
 packaging/core/release.sh --upload-only
 curl -fsSL https://hive5.run/download/core/LATEST

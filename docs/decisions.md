@@ -4122,3 +4122,14 @@ Decision (engineering choice, for the owner to review in the pull request): the 
 Consequences: the workflow alone is not a gate. GitHub creates a referenced environment without protection, so nothing waits until the owner applies the settings in `apps/desktop/README.md` ("Release gate"). After that a release needs two approvals: one for the desktop builds, one for the image tags. The per-platform images are still pushed by digest before the approval; no tag points at them.
 
 PRs: PLQ-862.
+
+<a id="d168"></a>
+## D168 (2026-12-23) Desktop releases are built without secrets and signed in a separate job
+
+Context: the step that ran the whole web and Rust build had the updater key and the Apple credentials in its environment, so any build script of a dependency could read them (security audit, PLQ-884).
+
+Decision (engineering choice, for the owner to review in the pull request): `release.yml` compiles in `desktop-build`, with no secrets, read-only access and no caches. `desktop-sign` runs in the `release` environment (D167), installs only the Tauri CLI without dependency scripts, bundles the already compiled macOS app and signs the Linux and Windows files. `release-draft` has write access but no signing secret; it writes `latest.json` itself instead of using tauri-action.
+
+Consequences: a bad dependency can still change what gets built, but it can no longer read the keys. The static runner binaries are built in an image pinned by digest, and Alpine packages are checked against Alpine's keys. Signatures over the checksum files are open, because the key has to come from the owner: `docs/RUNNER-VPS.md` has the steps.
+
+PRs: PLQ-884.

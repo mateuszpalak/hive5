@@ -154,6 +154,12 @@ Notes:
   Intel), Windows and Linux, each with the hive5-core sidecar, and attaches the bundles, the plain
   hive5-core binaries, the Arch package and `SHA256SUMS.txt` to a **draft** GitHub Release that is
   published by hand. A red run means: do not publish the draft.
+- Four stages (D168): `desktop-build` compiles everything without secrets and without write access
+  (for macOS only the binaries); `desktop-sign` runs `tauri bundle` for macOS (Developer ID,
+  notarization, updater signature) and `tauri signer sign` for the Linux and Windows files, with only
+  the Tauri CLI installed, no dependency scripts and no caches; `release-draft` writes `latest.json`
+  (`scripts/desktop-release-manifest.ts`) and `SHA256SUMS.txt` and creates the draft. A
+  `workflow_dispatch` run stops after `desktop-build`: use it to test the build.
 - Gates: the tag must equal the one app version (D77: `apps/desktop/package.json`,
   `tauri.conf.json`, `Cargo.toml`, `apps/web/package.json`); with the Apple secrets the macOS app
   must pass `codesign --verify` (and Gatekeeper / stapler when notarized).
@@ -168,7 +174,7 @@ Notes:
 
 ### Release gate (D167): settings the owner applies once
 
-The `desktop` jobs (signing secrets) and the `server-image-manifest` job (`:<version>` and `:latest`)
+The `desktop-sign` jobs (signing secrets) and the `server-image-manifest` job (`:<version>` and `:latest`)
 run in the GitHub environment `release`. **The environment protects nothing until the settings below
 exist**: GitHub creates a referenced environment by itself, without a reviewer and without secrets of
 its own, and the jobs then start right away. Do the steps in this order.
@@ -199,7 +205,7 @@ its own, and the jobs then start right away. Do the steps in this order.
 Check the result with `gh api repos/mateuszpalak/hive5/environments/release` (it lists
 `required_reviewers` and `can_admins_bypass: false`), `gh api repos/mateuszpalak/hive5/rulesets` and
 `gh secret list` (no signing secret left at the repository level). On the next `v*` tag the run must
-stop at "Waiting for review" before the `desktop` jobs and again before `server image manifest`.
+stop at "Waiting for review" before the `desktop-sign` jobs and again before `server image manifest`.
 Compare the tag's commit with `main` before you approve.
 
 What the gate does not stop: the workflow's own `GITHUB_TOKEN` can ask for `packages: write` in any
@@ -215,7 +221,8 @@ who don't want to follow `:latest` pin `HIVE_IMAGE_TAG` (`docs/SELF-HOSTING.md`)
   empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Losing it means existing installs can no longer verify
   updates (generate a new pair and reinstall).
 - Release builds (`.github/workflows/release.yml`) pass `--config src-tauri/tauri.release.conf.json`
-  (`bundle.createUpdaterArtifacts: true`), so tauri-action uploads signed artifacts + `latest.json`.
+  (`bundle.createUpdaterArtifacts: true`) when they bundle the macOS app, sign the other files with
+  `tauri signer sign`, and publish them with `latest.json`.
   Local `npm run desktop:build` does not need the key.
 - The app asks `GET /api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` on the server it is
   configured for (endpoint built at runtime in `updates.rs`; a build-time `plugins.updater.endpoints`,
