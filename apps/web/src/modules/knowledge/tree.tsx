@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { BookOpen, Brain, Building2, ChevronRight, FolderKanban, Lock } from 'lucide-react';
+import { BookOpen, Brain, Building2, FolderKanban, Lock } from 'lucide-react';
 import type { KnowledgeDocType } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { collapseList, SidebarMore, useSession, useSidebarExpanded } from '@/shell';
 import { cn } from '@/ui';
 import { useTags } from './api';
 import { TYPE_SHORT } from './labels';
+import { PanelFold } from './PanelFold';
 import { DOC_TYPES, type DocFilters, type ScopeKind, type TreeCount } from './types';
 import { knowledgeMessages } from './messages';
 
@@ -30,112 +31,108 @@ function sum(counts: TreeCount[], pred: (c: TreeCount) => boolean): number {
   return counts.reduce((acc, c) => (pred(c) ? acc + c.count : acc), 0);
 }
 
-function TreeNode({
-  icon,
-  label,
-  count,
-  active,
-  onClick,
-  depth = 0,
-  children,
-}: {
-  icon?: ReactNode;
-  label: ReactNode;
-  count?: number;
-  active?: boolean;
-  onClick: () => void;
-  depth?: number;
-  children?: ReactNode;
-}) {
+function TreeNode({ icon, label, count, active, pressed, onClick }: { icon?: ReactNode; label: ReactNode; count?: number; active?: boolean; pressed?: boolean; onClick: () => void }) {
   return (
     <li>
       <button
         type="button"
         onClick={onClick}
-        style={{ paddingLeft: 8 + depth * 14 }}
         aria-current={active ? 'page' : undefined}
+        aria-pressed={pressed}
         className={cn(
-          'flex min-h-7 w-full items-center gap-2 rounded-sm py-1 pr-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch [&_svg]:size-3.5 [&_svg]:text-subtle',
-          active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
+          'flex min-h-7 w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch [&_svg]:size-3.5 [&_svg]:text-subtle',
+          active || pressed ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
         )}
       >
         {icon && <span className="shrink-0">{icon}</span>}
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {count !== undefined && count > 0 && <span className="text-xs text-subtle tabular-nums">{count}</span>}
       </button>
-      {children && <ul className="mt-0.5 space-y-0.5">{children}</ul>}
     </li>
   );
 }
 
-export function DocTree({ counts, filters, onSelect, current = true }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void; current?: boolean }) {
+const PROJECT_LIMIT = 5;
+
+function filterSummary(filters: DocFilters): string | undefined {
+  const active = [filters.type && TYPE_SHORT[filters.type], filters.tag && `#${filters.tag}`].filter(Boolean);
+  return active.length > 0 ? active.join(', ') : undefined;
+}
+
+export interface DocTreeProps {
+  counts: TreeCount[];
+  filters: DocFilters;
+  onSelect: (f: DocFilters) => void;
+  current?: boolean;
+  filterOpen?: boolean;
+}
+
+export function DocTree({ counts, filters, onSelect, current = true, filterOpen = false }: DocTreeProps) {
   const { projects } = useSession();
-  const tags = useTags();
-
-  const typeChildren = (base: DocFilters, pred: (c: TreeCount) => boolean, depth: number) =>
-    DOC_TYPES.filter((t) => sum(counts, (c) => pred(c) && c.type === t) > 0).map((t) => (
-      <TreeNode key={t} depth={depth} label={TYPE_SHORT[t]} count={sum(counts, (c) => pred(c) && c.type === t)} active={current && filters.type === t} onClick={() => onSelect({ ...base, type: t })} />
-    ));
-
+  const [allProjects, toggleProjects] = useSidebarExpanded('knowledge.projects');
+  const { shown, hidden } = allProjects ? { shown: projects, hidden: 0 } : collapseList(projects, PROJECT_LIMIT, (p) => p.id === filters.projectId);
   const isScope = (s: ScopeKind) => current && filters.scope === s && !filters.projectId;
-  const all = current && filters.scope === undefined && !filters.projectId && !filters.type && !filters.tag;
+  const scopeCount = (s: ScopeKind) => sum(counts, (c) => c.scope === s);
 
   return (
-    <nav aria-label={tr('knowledgeTree')} className="space-y-4">
+    <nav aria-label={tr('knowledgeTree')} className="space-y-3">
       <ul className="space-y-0.5">
-        <TreeNode icon={<BookOpen />} label={tr('all')} count={sum(counts, () => true)} active={all} onClick={() => onSelect({})} />
-        <TreeNode icon={<Building2 />} label={tr('organization')} count={sum(counts, (c) => c.scope === 'org')} active={isScope('org') && !filters.type} onClick={() => onSelect({ scope: 'org' })}>
-          {filters.scope === 'org' && typeChildren({ scope: 'org' }, (c) => c.scope === 'org', 1)}
-        </TreeNode>
+        <TreeNode icon={<BookOpen />} label={tr('all')} count={sum(counts, () => true)} active={current && !filters.scope && !filters.projectId} onClick={() => onSelect({})} />
+        <TreeNode icon={<Building2 />} label={tr('organization')} count={scopeCount('org')} active={isScope('org')} onClick={() => onSelect({ scope: 'org' })} />
+        {shown.map((p) => (
+          <TreeNode
+            key={p.id}
+            icon={<FolderKanban />}
+            label={p.name}
+            count={sum(counts, (c) => c.scope === 'project' && c.projectId === p.id)}
+            active={current && filters.projectId === p.id}
+            onClick={() => onSelect({ scope: 'project', projectId: p.id })}
+          />
+        ))}
+        {(allProjects || hidden > 0) && (
+          <li>
+            <SidebarMore hidden={hidden} expanded={allProjects} onToggle={toggleProjects} />
+          </li>
+        )}
+        <TreeNode icon={<Lock />} label={tr('private')} count={scopeCount('user')} active={isScope('user')} onClick={() => onSelect({ scope: 'user' })} />
+        <TreeNode icon={<Brain />} label={tr('agentMemory3')} count={scopeCount('agent')} active={isScope('agent')} onClick={() => onSelect({ scope: 'agent' })} />
       </ul>
-      <div>
-        <p className="px-2 pb-1 text-xs font-medium text-subtle">{tr('projects')}</p>
-        <ul className="space-y-0.5">
-          {projects.length === 0 && <li className="px-2 text-xs text-subtle">{tr('noProjects')}</li>}
-          {projects.map((p) => {
-            const pred = (c: TreeCount) => c.scope === 'project' && c.projectId === p.id;
-            const selected = filters.projectId === p.id;
-            return (
+      <FilterFold counts={counts} filters={filters} onSelect={onSelect} defaultOpen={filterOpen} />
+    </nav>
+  );
+}
+
+function FilterFold({ counts, filters, onSelect, defaultOpen }: { counts: TreeCount[]; filters: DocFilters; onSelect: (f: DocFilters) => void; defaultOpen: boolean }) {
+  const tags = useTags().data ?? [];
+  const typeCount = (type: KnowledgeDocType) => sum(counts, (c) => c.type === type && (!filters.scope || c.scope === filters.scope) && (!filters.projectId || c.projectId === filters.projectId));
+  const types = DOC_TYPES.filter((type) => typeCount(type) > 0 || filters.type === type);
+  if (types.length === 0 && tags.length === 0) return null;
+  return (
+    <PanelFold title={tr('filters')} summary={filterSummary(filters)} defaultOpen={defaultOpen}>
+      <div className="space-y-2">
+        {types.length > 0 && (
+          <ul aria-label={tr('types')} className="space-y-0.5">
+            {types.map((type) => (
               <TreeNode
-                key={p.id}
-                icon={selected ? <ChevronRight className="rotate-90" /> : <FolderKanban />}
-                label={p.name}
-                count={sum(counts, pred)}
-                active={current && selected && !filters.type}
-                onClick={() => onSelect({ scope: 'project', projectId: p.id })}
-              >
-                {selected && typeChildren({ scope: 'project', projectId: p.id }, pred, 1)}
-              </TreeNode>
-            );
-          })}
-        </ul>
-      </div>
-      <ul className="space-y-0.5">
-        <TreeNode icon={<Lock />} label={tr('private')} count={sum(counts, (c) => c.scope === 'user')} active={isScope('user') && !filters.type} onClick={() => onSelect({ scope: 'user' })}>
-          {filters.scope === 'user' && typeChildren({ scope: 'user' }, (c) => c.scope === 'user', 1)}
-        </TreeNode>
-        <TreeNode icon={<Brain />} label={tr('agentMemory3')} count={sum(counts, (c) => c.scope === 'agent')} active={isScope('agent') && !filters.type} onClick={() => onSelect({ scope: 'agent' })}>
-          {filters.scope === 'agent' && typeChildren({ scope: 'agent' }, (c) => c.scope === 'agent', 1)}
-        </TreeNode>
-      </ul>
-      {!filters.scope && (
-        <div>
-          <p className="px-2 pb-1 text-xs font-medium text-subtle">{tr('types')}</p>
-          <ul className="space-y-0.5">{typeChildren({}, () => true, 0)}</ul>
-        </div>
-      )}
-      {(tags.data?.length ?? 0) > 0 && (
-        <div>
-          <p className="px-2 pb-1 text-xs font-medium text-subtle">{tr('tags')}</p>
-          <div className="flex flex-wrap gap-1 px-1">
-            {tags.data!.slice(0, 24).map((t) => (
+                key={type}
+                label={TYPE_SHORT[type]}
+                count={typeCount(type)}
+                pressed={filters.type === type}
+                onClick={() => onSelect({ ...filters, type: filters.type === type ? undefined : type })}
+              />
+            ))}
+          </ul>
+        )}
+        {tags.length > 0 && (
+          <div role="group" aria-label={tr('tags')} className="flex flex-wrap gap-1 px-1">
+            {tags.slice(0, 24).map((t) => (
               <button
                 key={t.tag}
                 type="button"
                 onClick={() => onSelect({ ...filters, tag: filters.tag === t.tag ? undefined : t.tag })}
                 aria-pressed={filters.tag === t.tag}
                 className={cn(
-                  'rounded-md px-1.5 py-0.5 text-xs transition-colors',
+                  'rounded-md px-1.5 py-0.5 text-xs transition-colors pointer-coarse:min-h-touch pointer-coarse:px-2.5',
                   filters.tag === t.tag ? 'bg-selected font-medium text-fg ring-1 ring-border-strong ring-inset' : 'bg-fill text-muted hover:bg-hover hover:text-fg',
                 )}
               >
@@ -143,8 +140,8 @@ export function DocTree({ counts, filters, onSelect, current = true }: { counts:
               </button>
             ))}
           </div>
-        </div>
-      )}
-    </nav>
+        )}
+      </div>
+    </PanelFold>
   );
 }
