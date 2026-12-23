@@ -3,6 +3,7 @@ import type { ServerTranslation } from './server-messages.ts';
 import { SERVER_MESSAGES_MARKETPLACE_PL } from './server-messages.marketplace.pl.ts';
 import { SERVER_MESSAGES_AUTH_PL } from './server-messages.auth.pl.ts';
 import { SERVER_MESSAGES_REVIEWS_PL } from './server-messages.reviews.pl.ts';
+import { SERVER_MESSAGES_HANDOFFS_PL } from './server-messages.handoffs.pl.ts';
 
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
   noOrganization: 'Brak organizacji',
@@ -398,6 +399,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   ...SERVER_MESSAGES_MARKETPLACE_PL,
   ...SERVER_MESSAGES_AUTH_PL,
   ...SERVER_MESSAGES_REVIEWS_PL,
+  ...SERVER_MESSAGES_HANDOFFS_PL,
   deviceNotFound: 'Nie znaleziono urządzenia',
   deviceSettingsChangedOwner: 'Ustawienia urządzenia zmienia jego właściciel',
   onlyDeviceOwnerSeesLocalSessions: 'Lokalne sesje widzi tylko właściciel urządzenia',
@@ -468,7 +470,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   onlyPersonWhoStartedRunHand: 'Przekazać przebieg może tylko osoba, która go uruchomiła',
   noTaskHandOff: 'Brak zadania do przekazania',
   chooseAgentShouldDoTask: 'Wybierz agenta, który ma wykonać zadanie',
-  noWorkflowStepHandOff: 'Brak kroku workflow do przekazania',
   workflowRunNotFound: 'Nie znaleziono przebiegu workflow',
   noConversationHandOff: 'Brak rozmowy do przekazania',
   chooseAgentShouldReply: 'Wybierz agenta, który ma odpowiedzieć',
@@ -536,7 +537,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   workflowEditedAuthorAdmin: 'Workflow może edytować jego autor lub administrator',
   changingApproversCriteriaApprovalGateNeeds: 'Zmiana osób zatwierdzających lub kryteriów bramki zatwierdzenia wymaga uprawnień administratora: {what}',
   onlyAuthorAdminDeleteWorkflow: 'Workflow może usunąć tylko autor lub administrator',
-  onlyAgentStepHandedOff: 'Przekazać można tylko krok agenta',
   templateNotFoundPlain: 'Nie znaleziono szablonu',
   unknownScope: 'Nieznany zakres: {scope}',
   planVersionOutdated: 'Decyzja dotyczy wersji {version}, ale najnowsza jest wersja {latest}; odśwież kartę',

@@ -53,6 +53,7 @@ export interface WorkflowsService {
   getDefinitionBySlug(orgId: Id, slug: string): Promise<WorkflowDefinition | null>;
   listDefinitions(orgId: Id, projectId?: Id | null): Promise<WorkflowSummary[]>;
   listRuns(input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: WorkflowRun['status']; limit?: number }): Promise<WorkflowRun[]>;
+  checkStepHandoff(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<void>;
   handoffStep(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
   decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRun>;
   gateCardsForTask(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;

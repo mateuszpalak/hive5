@@ -8,6 +8,7 @@ import { WorkflowEngine } from './engine.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import * as store from './store.ts';
 import type { DefinitionView } from './store.ts';
+import { handoffableStepRun } from './step-handoff.ts';
 import { getTemplate } from './templates.ts';
 import type { WorkflowRunView } from './types.ts';
 
@@ -79,9 +80,9 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       );
       return rows.map((r): WorkflowRunView => store.toRunView(r, ctx.log, [], r.workflowName, [], open.get(r.id) ?? []));
     },
+    checkStepHandoff: async (input) => void (await handoffableStepRun(ctx, input)),
     async handoffStep(input) {
-      const run = await store.getRunRow(ctx.db, input.runId);
-      if (!run) throw notFound(sm('runNotFound'));
+      const run = await handoffableStepRun(ctx, input);
       const def = await store.getDefinition(ctx.db, run.workflowId);
       const node = def?.graph.nodes.find((n) => n.id === input.nodeId);
       if (!node || node.kind !== 'agent') throw badRequest(sm('onlyAgentStepHandedOff'));
