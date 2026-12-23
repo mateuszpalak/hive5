@@ -59,6 +59,7 @@ export function createSourceResolver(ctx: ModuleContext) {
         if (!src.id || !src.nodeId || !workflows) throw badRequest(sm('noWorkflowStepHandOff'));
         const run = await workflows.getRun(src.id);
         if (!run || run.orgId !== orgId) throw notFound(sm('workflowRunNotFound'));
+        await workflows.checkStepHandoff({ runId: run.id, nodeId: src.nodeId, actingUserId: requesterId });
         return {
           agentId: null,
           prompt: body.prompt?.trim() ?? '',

@@ -711,7 +711,7 @@ describe('engine', () => {
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
     expect(agents.callsFor('limited')[1]!.options).toMatchObject({ executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
-    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/agent step/);
+    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/does not wait/);
   });
 
   it('PLQ-859: nobody becomes the executor and payer of a step through the run context (D9)', async () => {

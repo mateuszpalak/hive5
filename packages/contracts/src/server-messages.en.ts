@@ -2,6 +2,7 @@ import type { ServerMessageCatalog } from './server-messages.ts';
 import { SERVER_MESSAGES_MARKETPLACE_EN } from './server-messages.marketplace.en.ts';
 import { SERVER_MESSAGES_AUTH_EN } from './server-messages.auth.en.ts';
 import { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
+import { SERVER_MESSAGES_HANDOFFS_EN } from './server-messages.handoffs.en.ts';
 
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
@@ -396,6 +397,7 @@ export const SERVER_MESSAGES_EN = {
   ...SERVER_MESSAGES_MARKETPLACE_EN,
   ...SERVER_MESSAGES_AUTH_EN,
   ...SERVER_MESSAGES_REVIEWS_EN,
+  ...SERVER_MESSAGES_HANDOFFS_EN,
   deviceNotFound: 'Device not found',
   deviceSettingsChangedOwner: 'The device settings are changed by its owner',
   onlyDeviceOwnerSeesLocalSessions: 'Only the device owner sees local sessions',
@@ -466,7 +468,6 @@ export const SERVER_MESSAGES_EN = {
   onlyPersonWhoStartedRunHand: 'Only the person who started the run can hand it off',
   noTaskHandOff: 'No task to hand off',
   chooseAgentShouldDoTask: 'Choose the agent that should do the task',
-  noWorkflowStepHandOff: 'No workflow step to hand off',
   workflowRunNotFound: 'Workflow run not found',
   noConversationHandOff: 'No conversation to hand off',
   chooseAgentShouldReply: 'Choose the agent that should reply',
@@ -533,7 +534,6 @@ export const SERVER_MESSAGES_EN = {
   workflowEditedAuthorAdmin: 'The workflow can be edited by its author or an admin',
   changingApproversCriteriaApprovalGateNeeds: 'Changing the approvers or criteria of an approval gate needs admin permissions: {what}',
   onlyAuthorAdminDeleteWorkflow: 'Only the author or an admin can delete the workflow',
-  onlyAgentStepHandedOff: 'Only an agent step can be handed off',
   templateNotFoundPlain: 'Template not found',
   unknownScope: 'Unknown scope: {scope}',
   planVersionOutdated: 'The decision is about version {version}, but the latest is version {latest}; refresh the card',
