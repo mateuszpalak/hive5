@@ -78,6 +78,7 @@ impl Daemon {
             protected: self.host_home().map(|h| isolation::protected_program_dirs(&h)).unwrap_or_default(),
             private_tmp: None,
             permission_socket: None,
+            tty: None,
         }
     }
 

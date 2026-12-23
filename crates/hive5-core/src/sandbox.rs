@@ -24,6 +24,7 @@ pub struct Helpers {
     pub protected: Vec<PathBuf>,
     pub private_tmp: Option<PathBuf>,
     pub permission_socket: Option<PathBuf>,
+    pub tty: Option<PathBuf>,
 }
 
 pub fn sandbox_exec(profile: Profile, argv: &[OsString]) -> u8 {
