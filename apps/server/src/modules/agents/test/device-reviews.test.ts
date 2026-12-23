@@ -444,4 +444,28 @@ describe('result reviews of device runs (PLQ-572)', () => {
     testGit(['checkout', '-q', '--', '.'], repo);
     await dev.close();
   });
+
+  it('knows the working directory when the first approval follows the snapshot at once', async () => {
+    const { device, agent } = await deviceAgent();
+    const dev = new Device();
+    await dev.connect(device.token);
+    const ask = async (withSnapshot: boolean): Promise<string> => {
+      const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Clean up', projectId })).body.run.id;
+      await dev.next('run.start', (m) => m.job.runId === runId);
+      const { commit, head } = await snapshotBeforeTurn(repo, runId);
+      dev.send({ t: 'run.accepted', runId, sandbox: 'bwrap' });
+      if (withSnapshot) dev.send({ t: 'run.snapshot', runId, cwd: repo, commit, head, branch: 'main' });
+      dev.send({ t: 'run.approval.request', runId, seq: 1, requestId: `ask-${runId}`, tool: 'Bash', input: { command: `rm -r ${repo}/dist` }, title: 'Run command' });
+      return runId;
+    };
+    const known = await ask(true);
+    expect(await dev.next('run.approval.decision', (m) => m.runId === known)).toMatchObject({ decision: 'allow' });
+    const unknown = await ask(false);
+    const stopped = await waitFor(async () => (await t.db<{ stopRule: { id: string } | null }[]>`SELECT stop_rule FROM agent_approvals WHERE run_id = ${unknown} AND status = 'pending'`)[0]);
+    expect(stopped.stopRule).toMatchObject({ id: 'rm_recursive' });
+    for (const runId of [known, unknown]) dev.send({ t: 'run.done', runId, seq: 2, status: 'succeeded', result: 'Done', error: null });
+    await waitFor(async () => (await t.db`SELECT 1 FROM agent_runs WHERE id = ANY(${[known, unknown]}::uuid[]) AND status = 'succeeded'`).length === 2);
+    await t.bus.idle();
+    await dev.close();
+  });
 });
