@@ -19,8 +19,8 @@ const { DocTree } = await import('./tree');
 const { DocRow } = await import('./DocsPage');
 
 const counts: TreeCount[] = [
-  { scope: 'org', projectId: null, type: 'note', count: 2 },
-  { scope: 'project', projectId: 'p1', type: 'adr', count: 1 },
+  { scope: 'org', projectId: null, ownerId: null, type: 'note', count: 2 },
+  { scope: 'project', projectId: 'p1', ownerId: null, type: 'adr', count: 1 },
 ];
 
 const projects = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Projekt ${i + 1}` }));
