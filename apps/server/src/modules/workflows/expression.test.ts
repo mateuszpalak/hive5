@@ -150,6 +150,7 @@ describe('agent output conventions', () => {
     const node = { id: 'review', kind: 'agent' as const, label: 'Review', position: { x: 0, y: 0 }, config: {} };
     expect(artifactSpec({ artifact: { key: 'prd', type: 'prd', title: 'PRD' } }, node)).toEqual({ name: 'prd', title: 'PRD', docType: 'prd' });
     expect(artifactSpec({ artifact: { name: 'x', type: 'weird' } }, node)).toEqual({ name: 'x', title: 'Review', docType: 'artifact' });
+    expect(artifactSpec({ artifact: { name: 'rules', type: 'guideline' } }, node)).toEqual({ name: 'rules', title: 'Review', docType: 'artifact' });
     expect(artifactSpec({ artifact: true }, node)).toEqual({ name: 'review', title: 'Review', docType: 'artifact' });
     expect(artifactSpec({}, node)).toBeNull();
   });

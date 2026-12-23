@@ -27,6 +27,11 @@ function assertPlanAllowed(steps: PlanStep[], actor: MarketplaceActor | undefine
   throw forbidden(refused.kind === 'provider' ? sm('onlyAdminInstallProvider') : sm('onlyAdminInstallItem', { name: refused.entry.manifest.name }));
 }
 
+function withRulesKeptFromMembers(rows: InstallationRow[], actor: MarketplaceActor | undefined): InstallationRow[] {
+  if (!actor || roleAtLeast(actor.role, 'admin')) return rows;
+  return rows.map((r) => (r.kind === 'guideline' ? { ...r, explicit: true } : r));
+}
+
 async function applyPlan(tx: Queryable, orgId: Id, steps: PlanStep[], actingUserId: Id): Promise<{ changes: Change[]; root: InstallationRow }> {
   const changes: Change[] = [];
   let root: InstallationRow | null = null;
@@ -178,7 +183,7 @@ export function createUninstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bu
         const target = rows.find((r) => r.kind === kind && r.slug === slug);
         if (!target) throw notFound(sm('catalogItemNotInstalled', { itemKind: kind, slug }));
         if (isPermanentItem(target)) throw conflict(sm('permanentItemStays'));
-        if (actor && !canManageInstallation(actor, target)) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
+        if (actor && !canManageInstallation(actor, target)) throw forbidden(sm(target.kind === 'guideline' ? 'onlyAdminManageGuidelines' : 'onlyInstallerOrAdminManageInstallation'));
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && force && actor && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAdminForceUninstall'));
         if (dependents.length && !force) {
@@ -187,7 +192,7 @@ export function createUninstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bu
           });
         }
         const remaining = rows.filter((r) => r !== target);
-        const orphaned = orphans(index, remaining) as InstallationRow[];
+        const orphaned = orphans(index, withRulesKeptFromMembers(remaining, actor)) as InstallationRow[];
         const removed = [target, ...orphaned];
         for (const r of removed) await tx`DELETE FROM installations WHERE id = ${r.id}`;
         return removed;

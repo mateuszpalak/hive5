@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, FileCode2, FolderGit2, FolderKanban, Info, Minus, X } from 'lucide-react';
-import { Badge, cn, type BadgeTone } from '@/ui';
+import { Badge, cn, type BadgeTone, ExternalAnchor } from '@/ui';
 import { formatNumber, lazyRecord } from '@/shell';
 import { knowledgeMessages } from './messages';
 import { MatchBadges } from './semantic';
@@ -190,9 +190,9 @@ export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeS
         <Badge>{hit.language}</Badge>
         <MatchBadges matchedBy={hit.matchedBy} score={hit.score} />
         {hit.url && (
-          <a href={hit.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
+          <ExternalAnchor href={hit.url} className="ml-auto inline-flex items-center gap-1 text-xs text-muted hover:text-fg">
             GitHub <ExternalLink className="size-3" />
-          </a>
+          </ExternalAnchor>
         )}
       </div>
       {!compact && <CodeLines text={hit.snippet} startLine={hit.snippetStartLine} query={query} />}

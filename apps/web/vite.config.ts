@@ -10,6 +10,8 @@ const host = process.env['TAURI_DEV_HOST'];
 
 const APP_VERSION = (JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
+const ZOD_AND_ITS_CONFIG = /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]lib[\\/]zod-without-eval\.ts$/;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
@@ -34,8 +36,11 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: ['es2023', 'safari16', 'chrome120'],
-    sourcemap: true,
+    sourcemap: false,
     chunkSizeWarningLimit: 1500,
-    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), companion: fileURLToPath(new URL('./companion.html', import.meta.url)) } },
+    rolldownOptions: {
+      input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), companion: fileURLToPath(new URL('./companion.html', import.meta.url)) },
+      output: { codeSplitting: { groups: [{ name: 'zod', test: ZOD_AND_ITS_CONFIG }] } },
+    },
   },
 });

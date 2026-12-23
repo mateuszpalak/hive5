@@ -1,4 +1,5 @@
 import type { Message } from '@hive/contracts';
+import { neutralizeMessageBody, promptLine, promptName } from '../../sdk.ts';
 import { stripMentionMarkup } from './mentions.ts';
 
 export const TRANSCRIPT_TIME_ZONE = 'Europe/Warsaw';
@@ -34,10 +35,10 @@ export function renderTranscript(messages: Message[], opts: TranscriptOptions): 
     const { date, time } = parts(m.createdAt, tz);
     const stamp = date !== lastDate ? `${date} ${time}` : time;
     lastDate = date;
-    const who = opts.nameOf(m.author);
+    const who = promptName(opts.nameOf(m.author));
     const tag = m.author.kind === 'agent' ? ' [agent]' : '';
-    const files = (m.attachments ?? []).map((a) => a.name);
-    const body = stripMentionMarkup(m.body).trim() || (files.length ? '' : '(empty message)');
+    const files = (m.attachments ?? []).map((a) => promptLine(a.name));
+    const body = neutralizeMessageBody(stripMentionMarkup(m.body)).trim() || (files.length ? '' : '(empty message)');
     const [first, ...rest] = body.split('\n');
     lines.push(`**${who}**${tag} (${stamp}): ${first}`);
     for (const line of rest) lines.push(line ? `    ${line}` : '');

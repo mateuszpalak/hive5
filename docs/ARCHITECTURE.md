@@ -58,7 +58,7 @@ workflow step / chat, estimate, caps, status, run id, usage). Accepting starts
 the run uses the executor's `CLAUDE_CONFIG_DIR`, hive5-core uid and devices, while tools, knowledge
 scope and results stay the requester's (`agent_runs.executor_user_id`; tool approvals go to the
 executor, who can also stop the run). Workflow steps are handed off with
-`WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
+`WorkflowsService.handoffStep` (`workflow_runs.step_executors[nodeId]`, failed runs are retried). Limits
 come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
 `rate_limit` events; also hive5-core and device runs), one reading per provider account (D85: a
 person may use different accounts on different devices; a run's checks read its device's account). A run that fails on exhausted limits sends
@@ -454,7 +454,7 @@ extension-less imports and the `@/` alias.
 
 ```bash
 npm run db:up          # docker postgres (pgvector/pg17) on 127.0.0.1:5442
-cp .env.example .env   # ALLOW_DEV_LOGIN=1 for local work
+cp .env.example .env   # set ALLOW_DEV_LOGIN=1 for local work
 npm run dev            # server :3560 (node --watch) + vite :5173 (proxies /api /auth /ws /mcp /webhooks)
 open http://127.0.0.1:5173   # dev login form on the login page
 npm test               # vitest: server (real postgres), web (happy-dom), packages
@@ -875,9 +875,14 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → API tokens) authenticate MCP and scripts.
+- Web flow: `GET /auth/google/start` stores a hash of `state` in the short-lived httpOnly cookie `hive_oauth_state`, and
+  the callback needs it, so a callback link works only in the browser that started the login. A start on another
+  host name first moves to the host of `HIVE_BASE_URL`, where the callback arrives. Native clients have PKCE instead.
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
-- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
+- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in
+  production and when `HOST` or `HIVE_BASE_URL` is not loopback (`core/startup-guards.ts`; `NODE_ENV=test`
+  is exempt).
 - First-run setup and password login (PLQ-523, D50): while the server has no users,
   `GET /api/setup` answers `{ needsSetup: true }` and `POST /api/setup/admin {token, email, name,
   password, client?}` creates the org and its first account (role `owner`) and signs it in like
@@ -918,6 +923,8 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
   `sha256("info:secret")` key and `iv.tag.ct`. `encrypt` / `decrypt` / `isEncrypted` use the
   `{ $enc }` envelope stored in JSON columns. The `info` string of a module never changes: data
   sealed with it must stay readable (each module tests a stored ciphertext).
+- Text written by people or agents that goes into a prompt: `quotedData(tag, text)`, `neutralizeMessageBody`, `promptLine` and
+  `promptName` from `sdk.ts` (`core/prompt-data.ts`); it is quoted data and cannot close its block.
 - Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
   another (a failure does not block the next one) and forgets a key once its queue is empty.
 
@@ -1145,8 +1152,9 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL}` (required in `.env`; empty = hive-server refuses to start) and
-`ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
-(tags `v*`: unsigned build, then signing in the `release` environment, D167 and D168; draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
+`ALLOW_DEV_LOGIN=0`. Desktop releases: `.github/workflows/release.yml`
+(tags `v*`: unsigned build, then signing in the `release` environment, D167 and D168; draft release
+for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
 contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
 to the legacy default.

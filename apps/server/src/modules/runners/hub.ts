@@ -42,6 +42,7 @@ import {
   type TokenUsage,
 } from '@hive/contracts';
 import { DeviceRequestError, type Logger } from '../../sdk.ts';
+import type { DeviceRun, DeviceRunSink } from './device-run.ts';
 import { DEVICE_OUTDATED, rejectionMessage } from './rejections.ts';
 import { SERVER_RUNNER_FEATURES } from './server-features.ts';
 
@@ -112,8 +113,6 @@ interface PendingClaude {
   timer: NodeJS.Timeout;
 }
 
-export type DeviceRunSink = RunnerSink;
-
 type DoneInput = Parameters<RunnerSink['done']>[0] & { usage?: TokenUsage | null };
 
 interface Connection {
@@ -128,20 +127,6 @@ interface Connection {
 
 type MessageHandler<M extends RunnerClientMessage> = (conn: Connection, msg: M) => void | Promise<void>;
 type MessageHandlers = { [K in RunnerClientMessage['t']]: MessageHandler<Extract<RunnerClientMessage, { t: K }>> };
-
-interface DeviceRun {
-  runId: Id;
-  deviceId: Id;
-  sink: DeviceRunSink;
-  lastSeq: number;
-  ackedSeq: number;
-  unacked: number;
-  ackTimer: NodeJS.Timeout | null;
-  graceTimer: NodeJS.Timeout | null;
-  queue: RunnerServerMessage[];
-  approvals: Set<string>;
-  cancelled: boolean;
-}
 
 export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' }>;
 
@@ -568,7 +553,14 @@ export class RunnerHub {
   }
 
   disconnect(deviceId: Id, code: number = RUNNER_CLOSE.revoked, reason = 'revoked'): void {
-    this.#connections.get(deviceId)?.socket.close(code, reason);
+    const conn = this.#connections.get(deviceId);
+    if (conn) conn.refused = true;
+    for (const run of [...this.#runs.values()]) {
+      if (run.deviceId !== deviceId) continue;
+      this.#end(run);
+      run.sink.done({ status: 'failed', result: null, error: 'The device was removed from the organization' });
+    }
+    conn?.socket.close(code, reason);
   }
 
   #refuseOutdated(conn: Connection): void {

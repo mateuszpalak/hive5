@@ -1,7 +1,7 @@
 {
   "apps/server/src/app.ts": {
     "functions": {
-      "buildApp": 135
+      "buildApp": 125
     }
   },
   "apps/server/src/modules/agents/activity.ts": {
@@ -56,7 +56,7 @@
   },
   "apps/server/src/modules/agents/routes.ts": {
     "functions": {
-      "registerRoutes": 437
+      "registerRoutes": 429
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
@@ -116,7 +116,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 849
+    "lines": 843
   },
   "apps/server/src/modules/workflows/draft.ts": {
     "functions": {
@@ -136,7 +136,7 @@
   },
   "apps/server/src/modules/workflows/service.ts": {
     "functions": {
-      "createWorkflowsModule": 176
+      "createWorkflowsModule": 174
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
@@ -229,10 +229,10 @@
     }
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 829
+    "lines": 827
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 856
+    "lines": 854
   },
   "packages/contracts/src/stop-rules.ts": {
     "lines": 815

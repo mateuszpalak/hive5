@@ -57,6 +57,9 @@ of an agent or `@<the part of the e-mail before @>` of a user is turned into mar
 ## Agents
 - An agent mention (the agent is added to the channel) or a message in a 1:1 DM with an agent → `agents.runAgent`
   on behalf of the message author (`actingUserId`), context: `channelId`, `threadId`, `projectId`, transcript.
+- **Other people's text is data** (AGENTS.md §5, PLQ-879). `renderTranscript` and the prompt builders use the shared
+  `core/prompt-data.ts` (from `sdk.ts`): a body or a display name cannot close the `<transcript>` block or look like the
+  header of another message, and the prompt says that only the text after the block is a request.
 - **Guests in private conversations.** The membership of a DM / group DM is its identity (`dm_key`), so an agent
   mentioned in a private conversation it is not a participant of answers that one message as a
   guest (`metadata.guest = true`, `invitedBy`) in the same place (tab, thread) and does not join: a 1:1
