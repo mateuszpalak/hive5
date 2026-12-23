@@ -321,6 +321,10 @@ impl Runner {
             self.reject(run_id, "unsupported", &format!("Provider {} is not supported by Hive5 Core", job.provider.as_deref().unwrap_or("")));
             return false;
         }
+        if let Some(why) = crate::runner::sandbox::refused_by_device(&self.d.cfg.isolation, job.permission_mode, job.sandbox.as_ref()) {
+            self.reject(run_id, "unsupported", why);
+            return false;
+        }
         let active = u32::try_from(self.runs.runs.values().filter(|r| !r.finished).count()).unwrap_or(u32::MAX);
         if active >= self.cfg.max_runs() {
             self.reject(run_id, "busy", "The device is already running the maximum number of runs");
