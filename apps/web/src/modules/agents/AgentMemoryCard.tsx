@@ -12,7 +12,8 @@ import {
   errorMessage,
 } from '@hive/contracts';
 import { api } from '@/shell';
-import { Badge, Button, ListEmpty, ListGroup, ListSection, Spinner, toast } from '@/ui';
+import { Badge, Button, ListEmpty, ListGroup, Spinner, toast } from '@/ui';
+import { InspectorFold } from './agent/InspectorFold';
 import { relativeTime } from './format';
 import { profileMessages } from './profile.messages';
 
@@ -63,9 +64,18 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
   const suggestions = memories.filter(isSuggestion).length;
   const privateCount = memories.filter((m) => m.visibility === 'owner' && !isSuggestion(m)).length;
   const pendingCount = memories.filter((m) => m.visibility === 'pending').length;
+  const waitingCount = pendingCount + (data?.canShare ? suggestions : 0);
 
   return (
-    <ListSection title={t('memory.title')} description={data?.canShare ? t('memory.descriptionOwner') : t('memory.description')}>
+    <InspectorFold
+      key={query.isLoading ? 'loading' : 'ready'}
+      defaultOpen={waitingCount > 0}
+      title={t('memory.title')}
+      help={data?.canShare ? t('memory.descriptionOwner') : t('memory.description')}
+      failed={query.isError}
+      none={data?.memories.length === 0}
+      summary={waitingCount > 0 ? <Badge tone="waiting">{t('fold.waiting', { count: waitingCount })}</Badge> : data?.memories.length}
+    >
       {query.isLoading ? (
         <Spinner />
       ) : query.error ? (
@@ -170,6 +180,6 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
           </ListGroup>
         </>
       )}
-    </ListSection>
+    </InspectorFold>
   );
 }

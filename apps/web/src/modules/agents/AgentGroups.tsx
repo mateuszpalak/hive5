@@ -18,7 +18,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Bot, ChevronRight, Ellipsis, FolderPlus } from 'lucide-react';
+import { Bot, ChevronRight, Ellipsis } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
 import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
 import { Button, Collapse, CountBadge, Menu, RenameInput, RowMenu, SectionToolbar, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
@@ -85,6 +85,7 @@ interface Block {
   members: AgentDetails[];
   collapsed: boolean;
   waiting: number;
+  untitled: boolean;
 }
 
 export function agentBlocks(
@@ -106,7 +107,9 @@ export function agentBlocks(
     ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, name: group.name, group, members: idle(members) })),
     { id: REST_GROUP, kind: 'rest' as const, name: groups.length ? t('sidebar.otherAgents') : t('sidebar.allAgents'), group: null, members: idle(arranged.rest) },
   ];
-  return blocks.filter((b) => !q || b.members.length > 0).map((b) => ({ ...b, collapsed: opts.isCollapsed(b.id), waiting: waiting(b.members) }));
+  const shown = blocks.filter((b) => !q || b.members.length > 0);
+  const untitled = groups.length === 0 && shown.length === 1 && shown[0]?.kind === 'rest';
+  return shown.map((b) => ({ ...b, collapsed: !untitled && opts.isCollapsed(b.id), waiting: waiting(b.members), untitled }));
 }
 
 type Lists = Record<string, string[]>;
@@ -244,22 +247,15 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
       <SectionToolbar
         {...(onQueryChange ? { search: { value: query, onChange: onQueryChange, placeholder: t('list.search'), label: t('list.searchLabel') } } : {})}
         actions={
-          <>
-            <Button icon={<FolderPlus className="size-4" />} onClick={() => actions.create()}>
-              {t('group.create')}
-            </Button>
-            {layoutMenu.length > 1 && (
-              <Menu
-                align="end"
-                items={layoutMenu.slice(1).filter((it, i) => i > 0 || it.type !== 'separator')}
-                trigger={(p) => (
-                  <Button {...p} size="icon" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
-                    <Ellipsis className="size-4" />
-                  </Button>
-                )}
-              />
+          <Menu
+            align="end"
+            items={layoutMenu}
+            trigger={(p) => (
+              <Button {...p} size="icon" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
+                <Ellipsis className="size-4" />
+              </Button>
             )}
-          </>
+          />
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -282,7 +278,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                 <div className="space-y-5" data-dragging={active ? active.type : undefined}>
                   <SortableContext items={groups.map((g) => GROUP + g.id)} strategy={verticalListSortingStrategy}>
                     {blocks.map((b) => {
-                      if (b.kind === 'rest' && b.members.length === 0 && groups.length > 0 && !active) return null;
+                      if (b.kind === 'rest' && b.members.length === 0 && blocks.length > 1 && !active) return null;
                       const ids = order(b.id);
                       const items = ids.map((id) => byId.get(id)).filter((a): a is AgentDetails => !!a);
                       return (
@@ -300,9 +296,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                                 onStartRename: () => actions.setRenaming(b.id),
                                 onMove: actions.move(b.id),
                               }
-                            : b.kind === 'rest'
-                              ? { menu: layoutMenu }
-                              : {})}
+                            : {})}
                         >
                           {b.collapsed
                             ? b.members.map((agent) => (
@@ -362,7 +356,7 @@ interface GroupSectionProps {
 }
 
 function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming, onRename, onStartRename, onMove, children }: GroupSectionProps) {
-  const { id, kind, name, collapsed, waiting, members } = block;
+  const { id, kind, name, collapsed, waiting, members, untitled } = block;
   const bodyId = useId();
   const rowMenu = useRowMenu(menu);
   const empty = collapsed || ids.length === 0;
@@ -380,50 +374,54 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
 
   return (
     <section ref={setNodeRef} data-group={id} aria-label={name} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn(isDragging && 'opacity-40')}>
-      <div
-        {...(kind === 'custom' && !renaming ? listeners : {})}
-        onContextMenu={rowMenu.onContextMenu}
-        className={cn(
-          'group/head flex min-h-control-sm items-center gap-1 rounded-t-lg border-b border-line pr-1 pb-1.5 transition-colors select-none pointer-coarse:min-h-control-md',
-          cardDrag && isOver && kind !== 'auto' && 'bg-surface-2 ring-1 ring-accent/60',
-          kind === 'custom' && !renaming && 'cursor-grab active:cursor-grabbing',
-        )}
-      >
-        {renaming && onRename ? (
-          <RenameInput
-            initial={name}
-            label={t('group.name')}
-            onDone={onRename}
-            className="h-control-sm max-w-xs min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 pointer-coarse:h-control-md"
-          />
-        ) : (
-          <h2 className="min-w-0 flex-1">
-            <button
-              type="button"
-              aria-expanded={!collapsed}
-              aria-controls={bodyId}
-              aria-label={label}
-              onClick={() => onCollapsedChange(!collapsed)}
-              onKeyDown={(e) => handleRowKey(e, keys)}
-              className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-ink outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
-            >
-              <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-150 motion-reduce:transition-none', !collapsed && 'rotate-90')} />
-              <span className="min-w-0 truncate">{name}</span>
-              <span aria-hidden className="shrink-0 text-small font-normal text-subtle tabular-nums">
-                {count}
-              </span>
-              {collapsed && waiting > 0 && (
-                <span aria-hidden>
-                  <CountBadge count={waiting} />
+      {untitled ? (
+        <h2 className="sr-only">{name}</h2>
+      ) : (
+        <div
+          {...(kind === 'custom' && !renaming ? listeners : {})}
+          onContextMenu={rowMenu.onContextMenu}
+          className={cn(
+            'group/head flex min-h-control-sm items-center gap-1 rounded-t-lg border-b border-line pr-1 pb-1.5 transition-colors select-none pointer-coarse:min-h-control-md',
+            cardDrag && isOver && kind !== 'auto' && 'bg-surface-2 ring-1 ring-accent/60',
+            kind === 'custom' && !renaming && 'cursor-grab active:cursor-grabbing',
+          )}
+        >
+          {renaming && onRename ? (
+            <RenameInput
+              initial={name}
+              label={t('group.name')}
+              onDone={onRename}
+              className="h-control-sm max-w-xs min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/25 pointer-coarse:h-control-md"
+            />
+          ) : (
+            <h2 className="min-w-0 flex-1">
+              <button
+                type="button"
+                aria-expanded={!collapsed}
+                aria-controls={bodyId}
+                aria-label={label}
+                onClick={() => onCollapsedChange(!collapsed)}
+                onKeyDown={(e) => handleRowKey(e, keys)}
+                className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-lg px-1 text-left text-sm font-semibold text-ink outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control-md"
+              >
+                <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-subtle transition-transform duration-150 motion-reduce:transition-none', !collapsed && 'rotate-90')} />
+                <span className="min-w-0 truncate">{name}</span>
+                <span aria-hidden className="shrink-0 text-small font-normal text-subtle tabular-nums">
+                  {count}
                 </span>
-              )}
-            </button>
-          </h2>
-        )}
-        {menu && rowMenu.has && !renaming && <RowMenu items={menu} buttonRef={rowMenu.ref} label={t('group.options', { name })} variant="ghost" className="text-muted" />}
-      </div>
+                {collapsed && waiting > 0 && (
+                  <span aria-hidden>
+                    <CountBadge count={waiting} />
+                  </span>
+                )}
+              </button>
+            </h2>
+          )}
+          {menu && rowMenu.has && !renaming && <RowMenu items={menu} buttonRef={rowMenu.ref} label={t('group.options', { name })} variant="ghost" className="text-muted" />}
+        </div>
+      )}
       <Collapse open={!collapsed} id={bodyId}>
-        <div className="pt-3">
+        <div className={cn(!untitled && 'pt-3')}>
           <SortableContext items={ids.map((i) => ITEM + i)} strategy={rectSortingStrategy}>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</ul>
             {!collapsed && ids.length === 0 && kind === 'custom' && (
