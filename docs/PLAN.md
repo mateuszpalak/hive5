@@ -31,7 +31,7 @@ Repository structure:
 apps/server        # Fastify, domain modules, workflow/automation engine, plugin runtime (Dockerfile)
 apps/web           # React UI (runs in the browser and inside Tauri)
 apps/desktop       # Tauri 2 (src-tauri/), loads the built apps/web; configuration for future iOS/Android
-docker-compose.yml # postgres (pgvector/pgvector:pg17) + hive-server
+docker-compose.yml # postgres (PostgreSQL 17 with pgvector) + hive-server
 packages/contracts # shared types/zod (API, WS events, plugin manifest)
 packages/plugin-sdk# interfaces for plugins (provider, integration)
 plugins/<slug>/    # built-in plugins: claude, github, linear, sentry (each with manifest.json + semver)
