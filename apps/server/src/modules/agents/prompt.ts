@@ -40,7 +40,6 @@ export interface PromptInput {
   userMemories: MemoryItem[];
   agentMemories: MemoryItem[];
   context: AgentRunContext;
-  skills: { name: string; description: string }[];
   tools: { name: string; description: string }[];
   workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null; repoId?: Id };
   replyStyle?: AgentReplyStyle | null;
@@ -159,8 +158,6 @@ export function buildSystemPrompt(input: PromptInput): string {
       ].join('\n')
     : '';
 
-  const skillsText = input.skills.length ? bullets(input.skills.map((s) => `**${s.name}**: ${s.description}`)) + '\n\nUse skills when they fit the task.' : '';
-
   return [
     `# Who you are\n\n${identity}`,
     section('Personality', persona),
@@ -180,7 +177,6 @@ export function buildSystemPrompt(input: PromptInput): string {
       : '',
     section(`What you know about the user${input.user ? ` ${input.user.name}` : ''}`, memoryText(input.userMemories)),
     section('Your memory', memoryText(input.agentMemories)),
-    section('Skills', skillsText),
     section('Tools', toolsText),
     section(
       'Style',

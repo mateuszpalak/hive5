@@ -1,15 +1,14 @@
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { KnowledgeDoc } from '@hive/contracts';
+import { RUN_SKILL_LIMITS, type KnowledgeDoc } from '@hive/contracts';
 import type { ServiceRegistry } from '../../../sdk.ts';
 import { noRepositoryFrom } from '../no-repository.ts';
 import { buildSystemPrompt, replyLanguageOf, type PromptInput } from '../prompt.ts';
 import { transcriptInPrompt } from '../runner.ts';
 import { scanCatalog } from '../catalog.ts';
-import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSkills } from '../skills.ts';
+import { packSkills, resolveSkills, skillDescription } from '../skills.ts';
 import { aggregateStatus, viewerStatus } from '../status.ts';
 import { buildHiveTools, canAgentRead } from '../tools.ts';
 import { githubAuthEnv, repoSource } from '../workspace.ts';
@@ -45,7 +44,6 @@ const basePrompt = (over: Partial<PromptInput> = {}): PromptInput => ({
   userMemories: [{ id: '1', orgId: 'o', owner: { kind: 'user', id: 'u' }, content: 'Prefers short replies', tags: [], createdAt: '' }],
   agentMemories: [],
   context: { channelId: 'c1', transcript: '**Jan**: do a review' },
-  skills: [{ name: 'security-review', description: 'OWASP' }],
   tools: [{ name: 'search_knowledge', description: 'Search' }],
   workspace: { cwd: '/data/workspaces/t1', kind: 'worktree', branch: 'hive/task-7' },
   now: new Date('2026-11-26T10:00:00Z'),
@@ -68,7 +66,6 @@ describe('system prompt', () => {
       'on the branch `hive/task-7`',
       '**Jan**: do a review',
       'Prefers short replies',
-      '**security-review**: OWASP',
       '`search_knowledge`: Search',
       'Date: 2026-11-26.',
     ])
@@ -111,7 +108,7 @@ describe('system prompt', () => {
   });
 
   it('omits empty sections', () => {
-    const p = buildSystemPrompt(basePrompt({ guidelines: '', userMemories: [], skills: [], tools: [], task: null, project: null, context: {} }));
+    const p = buildSystemPrompt(basePrompt({ guidelines: '', userMemories: [], tools: [], task: null, project: null, context: {} }));
     expect(p).not.toContain('Organization and project rules');
     expect(p).not.toContain('## Skills');
     expect(p).not.toContain('The conversation the request comes from');
@@ -149,50 +146,75 @@ describe('skills', () => {
   });
   afterAll(() => rm(root, { recursive: true, force: true }));
 
-  it('parses and completes frontmatter', () => {
-    expect(parseFrontmatter('---\nname: a\ndescription: "b c"\n---\nbody')).toEqual({ data: { name: 'a', description: 'b c' }, body: 'body' });
-    const fixed = ensureSkillFrontmatter('---\nallowed-tools: Read\n---\n# Title\ntext', 'my-skill', '');
-    expect(fixed).toMatchObject({ name: 'my-skill', description: 'Title' });
-    expect(fixed.text).toBe('---\nname: "my-skill"\ndescription: "Title"\nallowed-tools: "Read"\n---\n\n# Title\ntext');
-    const kept = '---\nname: x\ndescription: y\n---\nz';
-    expect(ensureSkillFrontmatter(kept, 'x', '').text).toBe(kept);
-  });
+  const text = (data: string | undefined) => Buffer.from(data ?? '', 'base64').toString('utf8');
 
-  it('resolves from the catalog, copies references and cleans stale Hive5 skills only', async () => {
-    const catalog = join(root, 'catalog');
-    for (const v of ['1.0.0', '1.2.0']) {
-      const d = join(catalog, 'skills', 'sec', v);
-      await mkdir(join(d, 'refs'), { recursive: true });
-      await writeFile(join(d, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'sec', name: 'Sec', version: v, description: `Security ${v}` }));
-      await writeFile(join(d, 'SKILL.md'), `# Sec ${v}`);
-      await writeFile(join(d, 'refs', 'owasp.md'), 'A01');
+  async function writeSkill(catalog: string, slug: string, version: string, files: Record<string, string | Buffer>, manifest: object = {}): Promise<string> {
+    const dir = join(catalog, 'skills', slug, version);
+    for (const [path, content] of Object.entries({ 'manifest.json': JSON.stringify({ kind: 'skill', slug, version, ...manifest }), ...files })) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
     }
-    const { found, missing } = await resolveSkills(['sec', 'nope'], { orgId: 'o', catalogDir: catalog });
-    expect(missing).toEqual(['nope']);
-    expect(found[0]).toMatchObject({ slug: 'sec', version: '1.2.0', description: 'Security 1.2.0' });
+    return dir;
+  }
 
-    const cwd = join(root, 'ws');
-    await mkdir(join(cwd, '.claude/skills/repo-own'), { recursive: true });
-    await writeFile(join(cwd, '.claude/skills/repo-own/SKILL.md'), '---\nname: repo-own\ndescription: own\n---\n');
-    const out = await materializeSkills(cwd, found);
-    expect(out).toEqual([{ name: 'sec', description: 'Security 1.2.0' }]);
-    expect(await readFile(join(cwd, '.claude/skills/sec/refs/owasp.md'), 'utf8')).toBe('A01');
-    expect(existsSync(join(cwd, '.claude/skills/sec/manifest.json'))).toBe(false);
-
-    await materializeSkills(cwd, []);
-    expect(existsSync(join(cwd, '.claude/skills/sec'))).toBe(false);
-    expect(existsSync(join(cwd, '.claude/skills/repo-own/SKILL.md'))).toBe(true);
+  it('describes a skill from its frontmatter, else its manifest, else its heading', () => {
+    expect(skillDescription('---\nname: a\ndescription: "b c"\n---\n# T', 'manifest')).toBe('b c');
+    expect(skillDescription('---\nallowed-tools: Read\n---\n# Title', 'manifest')).toBe('manifest');
+    expect(skillDescription('---\ndescription: >\n  folded\n---\n# Title', 'manifest')).toBe('manifest');
+    expect(skillDescription('---\nname: a\n---\n# Title', '')).toBe('Title');
+    expect(skillDescription('text', '')).toBe('');
   });
 
-  it('prefers the marketplace installation', async () => {
+  it('packs the newest catalog version with its files and without links, dotfiles and the manifest', async () => {
+    const catalog = join(root, 'catalog');
+    await writeSkill(catalog, 'sec', '1.0.0', { 'SKILL.md': '# Sec 1.0.0' });
+    const dir = await writeSkill(catalog, 'sec', '1.2.0', { 'SKILL.md': '# Sec 1.2.0', 'refs/owasp.md': 'A01', '.env': 'x' }, { description: 'Security' });
+    await writeFile(join(root, 'secret.txt'), 'secret');
+    await symlink(join(root, 'secret.txt'), join(dir, 'refs', 'link.md'));
+    await symlink(root, join(dir, 'folder-link'));
+    const { skills, unavailable } = await packSkills(['sec', 'nope', 'sec'], { orgId: 'o', catalogDir: catalog });
+    expect(unavailable).toEqual([{ slug: 'nope', reason: 'not installed' }]);
+    expect(skills).toHaveLength(1);
+    expect(skills[0]).toMatchObject({ slug: 'sec', description: 'Security', entry: 'SKILL.md' });
+    expect(skills[0]?.files.map((f) => [f.path, text(f.dataBase64)])).toEqual([
+      ['SKILL.md', '# Sec 1.2.0'],
+      ['refs/owasp.md', 'A01'],
+    ]);
+  });
+
+  it('leaves out a whole skill that is over a limit and keeps the others', async () => {
+    const catalog = join(root, 'catalog-limits');
+    const big = Buffer.alloc(RUN_SKILL_LIMITS.fileBytes, 120);
+    const parts = (count: number, content: string | Buffer) => Object.fromEntries(Array.from({ length: count }, (_, n) => [`part-${n}.md`, content]));
+    await writeSkill(catalog, 'file', '1.0.0', { 'SKILL.md': '# x', 'big.md': Buffer.alloc(RUN_SKILL_LIMITS.fileBytes + 1) });
+    await writeSkill(catalog, 'count', '1.0.0', { 'SKILL.md': '# x', ...parts(RUN_SKILL_LIMITS.filesPerSkill, 'x') });
+    await writeSkill(catalog, 'heavy-1', '1.0.0', { 'SKILL.md': '# x', ...parts(5, big) });
+    await writeSkill(catalog, 'heavy-2', '1.0.0', { 'SKILL.md': '# x', ...parts(5, big) });
+    await writeSkill(catalog, 'small', '1.0.0', { 'SKILL.md': '# x' });
+    const { skills, unavailable } = await packSkills(['file', 'count', 'heavy-1', 'heavy-2', 'small'], { orgId: 'o', catalogDir: catalog });
+    expect(skills.map((s) => s.slug)).toEqual(['heavy-1', 'small']);
+    expect(unavailable).toEqual([
+      { slug: 'file', reason: 'a file in it is larger than 256 KiB' },
+      { slug: 'count', reason: 'it has more than 64 files' },
+      { slug: 'heavy-2', reason: 'the skills of this run are larger than 2 MiB together' },
+    ]);
+  });
+
+  it('prefers the marketplace installation, and a skill turned off there is not taken from the catalog', async () => {
+    const catalog = join(root, 'catalog-installed');
+    await writeSkill(catalog, 'sec', '1.0.0', { 'SKILL.md': '# catalog' });
     const dir = join(root, 'installed');
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'SKILL.md'), '# x');
-    const marketplace = {
-      getInstalledItem: async () => ({ installation: { enabled: true }, manifest: { version: '3.0.0', description: 'z marketplace' }, dir }),
-    } as never;
-    const { found } = await resolveSkills(['sec'], { orgId: 'o', marketplace, catalogDir: join(root, 'catalog') });
+    const marketplace = (enabled: boolean) => ({ getInstalledItem: async () => ({ installation: { enabled }, manifest: { version: '3.0.0', description: 'z marketplace' }, dir }) }) as never;
+    const { found } = await resolveSkills(['sec'], { orgId: 'o', marketplace: marketplace(true), catalogDir: catalog });
     expect(found[0]).toMatchObject({ dir, version: '3.0.0', description: 'z marketplace' });
+    expect(await resolveSkills(['sec'], { orgId: 'o', marketplace: marketplace(false), catalogDir: catalog })).toEqual({
+      found: [],
+      unavailable: [{ slug: 'sec', reason: 'turned off in the Marketplace' }],
+    });
+    const broken = { getInstalledItem: () => Promise.reject(new Error('database down')) } as never;
+    expect((await resolveSkills(['sec'], { orgId: 'o', marketplace: broken, catalogDir: catalog })).unavailable).toEqual([{ slug: 'sec', reason: 'its files could not be read' }]);
   });
 
   it('treats a skill whose entry leaves its directory as missing and logs it (PLQ-521)', async () => {
@@ -210,9 +232,9 @@ describe('skills', () => {
     await writeFile(join(nested, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'nested', name: 'N', version: '1.0.0', skill: { entry: 'docs/SKILL.md' } }));
     await writeFile(join(nested, 'docs', 'SKILL.md'), '# nested');
     const warnings: object[] = [];
-    const { found, missing } = await resolveSkills(['linked', 'dotdot', 'nested'], { orgId: 'o', catalogDir: catalog, log: { warn: (obj) => warnings.push(obj) } });
+    const { found, unavailable } = await resolveSkills(['linked', 'dotdot', 'nested'], { orgId: 'o', catalogDir: catalog, log: { warn: (obj) => warnings.push(obj) } });
     expect(found.map((s) => s.slug)).toEqual(['nested']);
-    expect(missing).toEqual(['linked', 'dotdot']);
+    expect(unavailable.map((s) => s.slug)).toEqual(['linked', 'dotdot']);
     expect(warnings).toEqual([
       { slug: 'linked', entry: 'SKILL.md', reason: 'outside' },
       { slug: 'dotdot', entry: '../../../../outside.md', reason: 'invalid' },
@@ -242,8 +264,8 @@ describe('malformed catalog manifests', () => {
       await writeFile(join(d, 'SKILL.md'), `# ${slug}`);
     }
     const { seen, log } = warnings();
-    const { found, missing } = await resolveSkills(Object.keys(cases), { orgId: 'o', catalogDir: catalog, log });
-    expect(missing).toEqual([]);
+    const { found, unavailable } = await resolveSkills(Object.keys(cases), { orgId: 'o', catalogDir: catalog, log });
+    expect(unavailable).toEqual([]);
     expect(found.map((f) => [f.slug, f.entry, f.description, f.version])).toEqual([
       ['broken', 'SKILL.md', '', null],
       ['list', 'SKILL.md', '', null],

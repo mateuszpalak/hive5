@@ -1642,3 +1642,128 @@ async fn the_runner_reports_the_machine_load_when_the_server_asks_for_it() {
     assert!(metrics["cpuCount"].as_u64().unwrap_or(0) > 0, "{metrics}");
     assert!(metrics["memoryTotal"].as_u64().unwrap_or(0) >= metrics["memoryUsed"].as_u64().unwrap_or(u64::MAX), "{metrics}");
 }
+
+fn skill(slug: &str, files: &[(&str, &str)]) -> Value {
+    use base64::Engine;
+    let files: Vec<Value> =
+        files.iter().map(|(path, text)| json!({"path": path, "dataBase64": base64::engine::general_purpose::STANDARD.encode(text)})).collect();
+    json!({"slug": slug, "description": format!("About {slug}"), "entry": "SKILL.md", "files": files})
+}
+
+fn notes_of(msgs: &[Value]) -> Vec<String> {
+    msgs.iter().filter(|m| m["t"] == "run.event" && m["event"]["type"] == "thinking").filter_map(|m| m["event"]["text"].as_str().map(String::from)).collect()
+}
+
+fn answer_of(msgs: &[Value]) -> Value {
+    let text = msgs.last().unwrap()["result"].as_str().unwrap_or_else(|| panic!("no answer: {msgs:?}"));
+    serde_json::from_str(text).unwrap()
+}
+
+async fn skills_setup(d: &TestDaemon, server: &Server) -> (Ws, Value, hive5_core::client::Client, std::path::PathBuf) {
+    let repo = d.path("shop");
+    std::fs::create_dir_all(&repo).unwrap();
+    git_in(&repo, &["init", "-q", "-b", "main"]);
+    git_in(&repo, &["commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "init"]);
+    let c = configure(d, server, json!({"projects": {"p1": repo}})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "result_snapshots"]})).await;
+    let hello = recv(&mut ws).await;
+    (ws, hello, c, repo)
+}
+
+#[tokio::test]
+async fn skills_reach_the_agent_and_never_the_repository() {
+    let d = TestDaemon::start_with(json!({"isolation": {}, "env": {}})).await;
+    let server = Server::new().await;
+    let (mut ws, hello, _c, repo) = skills_setup(&d, &server).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("run_skills")));
+    let sandboxed = hello["sandbox"]["kind"] != "none";
+
+    let run = uuid();
+    let mut j = job(&run, "skill:review", Some("p1"), "full", server.port);
+    j["skills"] = json!([skill("review", &[("SKILL.md", "# Review"), ("refs/owasp.md", "A01")]), skill("bad", &[("SKILL.md", "x"), ("../../escape.md", "y")])]);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    let seen = answer_of(&msgs);
+    assert_eq!((&seen["listed"], &seen["content"]), (&json!(true), &json!("# Review")));
+    assert_eq!(seen["files"], json!(["SKILL.md", "refs/owasp.md"]));
+    let refused = if sandboxed { json!(["SKILL.md", "planted"]) } else { json!(["SKILL.md"]) };
+    assert_eq!(seen["refused"], refused, "a skill file is never writable, and the sandbox also refuses new files");
+    let entry = std::path::PathBuf::from(seen["entry"].as_str().unwrap());
+    assert!(entry.starts_with(std::fs::canonicalize(&d.state).unwrap().join("srun")), "{}", entry.display());
+    assert!(notes_of(&msgs).contains(&"Skills not available in this run: bad (a file name in it is not allowed).".to_string()), "{msgs:?}");
+    assert_eq!(git_in(&repo, &["status", "--porcelain", "--ignored"]), "");
+    let snapshot = msgs.iter().find(|m| m["t"] == "run.snapshot").unwrap();
+    assert_eq!(git_in(&repo, &["ls-tree", "-r", "--name-only", snapshot["commit"].as_str().unwrap()]), "");
+    let folder = entry.parent().unwrap().parent().unwrap().to_path_buf();
+    wait_until("the skills go when the session ends", || !folder.exists()).await;
+
+    let resumed = uuid();
+    let mut j = job(&resumed, "skill:review", Some("p1"), "full", server.port);
+    j["resumeSessionId"] = msgs.last().unwrap()["providerSessionId"].clone();
+    j["skills"] = json!([skill("review", &[("SKILL.md", "# Review 2")])]);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let seen = answer_of(&recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == resumed.as_str()).await);
+    assert_eq!(seen["content"], "# Review 2", "a continued conversation reads the files of its own session");
+
+    let none_left = uuid();
+    let mut j = job(&none_left, "skill:review", Some("p1"), "full", server.port);
+    j["resumeSessionId"] = msgs.last().unwrap()["providerSessionId"].clone();
+    j["skills"] = json!([]);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == none_left.as_str()).await;
+    assert_eq!(answer_of(&msgs), json!({"listed": false}));
+
+    let without = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&without, "skill:review", Some("p1"), "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == without.as_str()).await;
+    assert_eq!(answer_of(&msgs), json!({"listed": false}), "a job without skills claims none");
+}
+
+#[tokio::test]
+async fn skills_are_still_there_when_the_agent_process_starts_again() {
+    let mut d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, _, mut c, _repo) = skills_setup(&d, &server).await;
+    let run = uuid();
+    let mut j = job(&run, "slow:60", Some("p1"), "full", server.port);
+    j["skills"] = json!([skill("review", &[("SKILL.md", "# Review")])]);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.accepted").await;
+    let list = c.call("session.list", json!({"labels": {"hive.runId": run}})).await.unwrap();
+    let sid = list["sessions"][0]["id"].as_str().unwrap().to_string();
+    c.call("runner.disable", json!({})).await.unwrap();
+    drop((ws, c));
+    d.crash();
+    d.spawn().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    c.call("session.send", json!({"sessionId": sid, "text": "skill:review"})).await.unwrap();
+    let fin = wait_event(&mut c, T, |e| is(e, "agent.turn.finished", &sid)).await;
+    let seen: Value = serde_json::from_str(fin["data"]["result"].as_str().unwrap()).unwrap();
+    assert_eq!(seen["content"], "# Review", "{}", d.log());
+}
+
+#[tokio::test]
+async fn codex_gets_the_skills_in_its_instructions_or_in_the_message_that_resumes_a_thread() {
+    let fake_codex = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_codex.py");
+    let d = TestDaemon::start_with(json!({"codexPath": fake_codex})).await;
+    let server = Server::new().await;
+    let (mut ws, _, _c, _repo) = skills_setup(&d, &server).await;
+    for resume in [Value::Null, json!("thr_fake")] {
+        let run = uuid();
+        let mut j = job(&run, "Hi", Some("p1"), "full", server.port);
+        j["provider"] = json!("codex");
+        j["resumeSessionId"] = resume;
+        j["skills"] = json!([skill("review", &[("SKILL.md", "# Review")])]);
+        send(&mut ws, json!({"t": "run.start", "job": j})).await;
+        recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == run.as_str()).await;
+    }
+    let received: Vec<Value> = d.fake_invocations().into_iter().filter_map(|e| e.get("recv").cloned()).collect();
+    let of = |method: &str| received.iter().filter(|m| m["method"] == method).map(|m| m["params"].to_string()).collect::<Vec<_>>();
+    let (started, resumed, turns) = (of("thread/start"), of("thread/resume"), of("turn/start"));
+    assert!(started[0].contains("**review**: About review (instructions: `"), "{started:?}");
+    assert!(!turns[0].contains("**review**"), "{turns:?}");
+    assert!(!resumed[0].contains("**review**"), "{resumed:?}");
+    assert!(turns[1].contains("**review**: About review (instructions: `"), "a resumed conversation keeps its first instructions: {turns:?}");
+}

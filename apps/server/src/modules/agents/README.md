@@ -136,8 +136,13 @@ paths: resume, expiry), `run/finalize.ts` (the run's event IO, usage and activit
 `finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
 `run/prompt-input.ts` and `run/live.ts` (`LiveRun`).
 
-**Known gaps of device runs** (they worked only on the server runtime): a job carries no Hive5 skills
-(`agent.skills`, `skills.ts`), so a device agent does not get them.
+**Skills of a run (D148).** When a run is sent to its device, `skills.ts` `packSkills` reads the agent's
+`skills` (the installed Marketplace item, else the newest catalog version; one turned off in the
+Marketplace is not replaced by the catalog copy) into `RunnerJob.skills`. They are not stored in
+`agent_runs.runner_job`. Links, dotfiles and `manifest.json` are left out. A skill that is missing,
+turned off or over `RUN_SKILL_LIMITS`, and a device without the runner feature `run_skills`, are said in the
+run ("Skills not available in this run: ..."); the run starts anyway. The server's system prompt names no
+skills: the device lists the ones it really wrote (docs/HIVE5-CORE.md §10.3 "Skills").
 
 **Working directory of a device run** (D149, migration 297): `agent_runs.session_cwd` is the plain path
 the device reported in `run.snapshot` for the current session. Permission rules, the autonomy level and

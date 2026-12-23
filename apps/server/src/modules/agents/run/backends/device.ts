@@ -27,6 +27,7 @@ import type { LiveRun, RunIO } from '../../runner.ts';
 import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
 import { readOnlyToolNames } from '../../sandbox-policy.ts';
 import { enterSlotQueue, mustQueue, queuesAtLimit } from '../queue.ts';
+import { packSkills, skillsDeviceTooOldNote, unavailableSkillsNote } from '../../skills.ts';
 import type { AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
 import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote, pendingAttachments, recordNetwork, type BackendRun, type RunBackendDeps } from './backend.ts';
@@ -85,7 +86,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
   }
   for (const u of set.unavailable) io.emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
   if (route.note) io.emit({ type: 'thinking', text: route.note });
-  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), [], set.tools, live.runId));
+  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), set.tools, live.runId));
   const claudeImport = claudeImportOf(options.context);
   const resumeSessionId = live.resumeSessionId ?? (await d.resumeSession(agent, options, runner)) ?? claudeImport?.sessionId ?? null;
   const project = route.project;
@@ -193,6 +194,17 @@ async function deviceNetwork(d: RunBackendDeps, live: LiveRun, agent: AgentDetai
   return job;
 }
 
+async function deviceSkills({ ctx }: RunBackendDeps, agent: AgentDetails, io: RunIO, deviceId: Id): Promise<Pick<RunnerJob, 'skills'>> {
+  if (!agent.skills.length) return {};
+  if (!ctx.services.optional('runners')?.supportsFeature(deviceId, 'run_skills')) {
+    io.emit({ type: 'thinking', text: skillsDeviceTooOldNote(agent.skills) });
+    return {};
+  }
+  const { skills, unavailable } = await packSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
+  if (unavailable.length) io.emit({ type: 'thinking', text: unavailableSkillsNote(unavailable) });
+  return { skills };
+}
+
 async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
   const { ctx } = d;
   const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
@@ -214,10 +226,11 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   await recordNetwork(d, live.runId, agent, options, Boolean(job.network), io.emit, true);
   await repo.clearSessionDirectory(ctx.db, live.runId);
   if (job.resumeWindowMs) await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
+  const skills = await deviceSkills(d, agent, io, deviceId!);
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
   const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
-  live.execution = await runner.start(sent, sink);
+  live.execution = await runner.start({ ...sent, ...skills }, sink);
   d.deviceRuns.add(live.runId);
   return true;
 }

@@ -9,6 +9,7 @@ use crate::agent::{self, policy};
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
 use crate::session::{PrivateState, Session, SessionState};
+use crate::session_skills::{self, SessionSkill};
 use crate::store;
 use crate::terminal;
 use crate::types::{
@@ -17,12 +18,18 @@ use crate::types::{
 };
 use crate::util::now_iso;
 
+#[derive(Default)]
+pub struct StartExtras {
+    pub notices: Vec<String>,
+    pub skills: Option<Vec<SessionSkill>>,
+}
+
 impl Daemon {
     pub async fn start_session(self: &Arc<Self>, p: SessionStartParams) -> RpcResult<(CoreSession, bool)> {
-        self.start_session_with(p, Vec::new()).await
+        self.start_session_with(p, StartExtras::default()).await
     }
 
-    pub async fn start_session_with(self: &Arc<Self>, p: SessionStartParams, notices: Vec<String>) -> RpcResult<(CoreSession, bool)> {
+    pub async fn start_session_with(self: &Arc<Self>, mut p: SessionStartParams, extras: StartExtras) -> RpcResult<(CoreSession, bool)> {
         if let Some(key) = p.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
             if let Some(existing) = self.all_sessions().into_iter().find(|s| s.lock().private.idempotency_key.as_deref() == Some(key)) {
                 return Ok((existing.snapshot(), false));
@@ -95,6 +102,8 @@ impl Daemon {
         if let Some(uid) = plan.uid {
             self.prepare_uid_dirs(&id, uid, &cwd, &private)?;
         }
+        let mut notices = extras.notices;
+        notices.extend(self.give_skills(&id, &plan, extras.skills.as_deref(), &mut p, &mut private));
         let session = Session::new(id.clone(), dir.clone(), info, private);
 
         if let Err(e) = self.start_egress(&session) {
@@ -112,6 +121,20 @@ impl Daemon {
             let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&id));
         }
         result
+    }
+
+    fn give_skills(&self, id: &str, plan: &Plan, skills: Option<&[SessionSkill]>, p: &mut SessionStartParams, private: &mut PrivateState) -> Vec<String> {
+        let (Some(skills), Some(request), Some(spec)) = (skills, p.agent.as_mut(), private.agent_spec.as_mut()) else { return Vec::new() };
+        let resumed_with_its_first_instructions = spec.resume.as_deref().is_some_and(|r| !r.is_empty());
+        let placed = session_skills::place(&self.paths.state, id, plan.uid, skills, resumed_with_its_first_instructions);
+        if let Some(section) = placed.section {
+            let target = if resumed_with_its_first_instructions { &mut request.prompt } else { &mut spec.system_prompt };
+            *target = Some(match target.take().filter(|t| !t.is_empty()) {
+                Some(text) => format!("{text}\n\n{section}"),
+                None => section,
+            });
+        }
+        placed.notices
     }
 
     fn canonical_config_dir(&self, dir: &str) -> RpcResult<Option<String>> {

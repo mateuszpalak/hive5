@@ -57,7 +57,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 ## 4. Agents
 - Agent definition: name, avatar, role/description, traits (persona), system instructions, model, assigned skills, assigned apps (integrations/MCP), permissions (read-only / ask-first / full), knowledge scope (org/project), author, version, source (marketplace or custom).
 - Agent status (herdr pattern): `working` / `blocked` (waiting for a person) / `done` / `idle`, shown in the agent sidebar.
-- Running: Claude Agent SDK with the `CLAUDE_CONFIG_DIR` **of the user on whose behalf the agent acts** (the caller or the automation owner). Hive tools provided as in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus tools from installed apps (github/linear/sentry). Skills materialized into `.claude/skills/<name>/SKILL.md` in the agent's workspace. Org + project rules (guidelines) injected into the instructions.
+- Running: Claude Agent SDK with the `CLAUDE_CONFIG_DIR` **of the user on whose behalf the agent acts** (the caller or the automation owner). Hive tools provided as in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus tools from installed apps (github/linear/sentry). Skills are sent with the run to the device and read from the session's own folder there, outside the workspace (D148). Org + project rules (guidelines) injected into the instructions.
 - Programming tasks: workspace = a git worktree of the project repo in `data/workspaces/<task>`.
 
 ## 4a. Runners: where an agent runs (the server or the user's device)

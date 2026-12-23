@@ -71,7 +71,6 @@ describe('learning (pure)', () => {
       userMemories: [],
       agentMemories: [],
       context: {},
-      skills: [],
       tools: [],
       workspace: { cwd: '/tmp/x', kind: 'scratch' as const },
     };

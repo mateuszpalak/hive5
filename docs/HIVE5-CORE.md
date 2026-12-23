@@ -442,8 +442,8 @@ claude -p --verbose
   `--system-prompt-file`, mode 0600 in the session dir).
 - Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only
   loaded when the client asks for `project`/`local`. Default `["user"]` (devices: the user's own
-  `~/.claude/settings.json`); Hive5 server sessions pass `[]` and hand the agent's skills over as a
-  local plugin (`<workspace>/.hive/claude-plugin`, `pluginDirs`).
+  `~/.claude/settings.json`); `pluginDirs` loads local plugins from
+  the workspace roots. The Hive5 skills of an agent do not use it (§10.3 "Skills").
 - `CLAUDE_CONFIG_DIR = spec.claudeConfigDir` when given (server: per Hive5 user), otherwise
   inherited from the allowlisted environment (desktop: the user's own login).
 - `mcp.json` (0600, owned by the session uid):
@@ -642,6 +642,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   srun/<id>/claude.ndjson stderr.log  # raw stdout and stderr, each rotated at 20 MiB (2 files), written by the daemon
   srun/<id>/hooks/state.json          # guard hook state: the only folder of the exchange dir the session may write
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
+  srun/<id>/skills/<slug>/…           # the run's Hive5 skills (files 0440, read-only in the sandbox), removed when the session ends (§10.3)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.<n>.ndjson    # unacked runner messages, 4 MiB segments (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
@@ -1521,6 +1522,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: job.idempotencyKey ?? runId (a run continued after a pause is a new execution with its own key, so it gets a new session instead of the first one's, which ended with its turn), agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}, isolation: {sandbox, readablePaths, writablePaths (§10.6, PLQ-554), network: job.network (only when the job has one, feature `egress_proxy`; with `mcpOrigins` pinning the origin of `job.mcp.url`, feature `egress_mcp`, PLQ-560)}}` and send `run.accepted {sandbox}` (the session's notices: §10.6) |
 | `run.start` with `job.resumeWindowMs` / `job.continuesRunId` (feature `resume_window`, PLQ-617) | `resumeWindowMs` (capped at 8 days): a parallel run's temporary worktree stays that long after the run ends instead of being removed (§10.3 "Resume window"). `continuesRunId`: a same-session continuation; when that run kept a worktree of the same mapped repository, the job works in it (no new worktree, no start snapshot) and the worktree becomes this run's |
 | `run.start` with `job.allowedTools` (feature `allowed_tools`, PLQ-667) | the read-only Hive tools of the run (`mcp__hive__<name>` of every tool the server marks `readOnly`, e.g. `search_code`, `read_code`, `search_knowledge`), as on the server's own core backend. The runner passes the names that start with `mcp__hive__` as `agent.allowedTools` of the session and drops any other name, so a job can never allow a builtin or another MCP server's tool this way. In `read_only` they run instead of being denied ("Read-only mode"), in `ask_first` they run without asking; every other tool keeps its mode (§6). The server sends the field only to a runner that announces the feature (daemon capability `runner-allowed-tools`); an older runner gets the job without it and keeps denying Hive tools in `read_only` |
+| `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
@@ -1592,6 +1594,35 @@ its session as gone once the window ends. A job without `resumeWindowMs` keeps
 nothing. The runner's worktrees directory (`<state>/worktrees`) is a
 workspace root like the scratch folder, so a parallel run also starts when the state directory is
 outside the configured roots.
+
+**Skills (D148).** Both sides announce feature `run_skills`. The skills of a job
+(`src/session_skills.rs`) are files inside the `run.start` message, not downloads: at most 2 MiB
+together, 256 KiB a file, 64 files a skill, 50 skills. They are resolved when the job is sent, never
+stored in the server's copy of the job, and not logged.
+
+- **Where:** `<state>/srun/<sessionId>/skills/<slug>/`, in the session's exchange folder. It is
+  outside every repository and worktree, so a skill never shows in `git status`, a start snapshot, a
+  result review or a commit. The sandbox binds that folder read-only (§9.4). Without a sandbox the
+  files are 0440, which stops an accident, not a process of the same user.
+- **Untrusted:** a slug is lower-case letters, digits and `-`; every path segment must be a plain file
+  name (no `..`, no leading dot, no absolute path, backslash, control character or Windows device
+  name; at most 8 levels). A skill is checked as a whole before anything is written; folders are opened
+  without following links and files are created new. A skill that breaks a rule or a limit is left out
+  as a whole, the others stay, and the run says which one and why.
+- **How the agent learns of them:** the runner, not the server, writes the "Skills" section, because
+  only the device knows what was written and where. It lists each skill with its description and the
+  absolute path of its instruction file; the agent opens it with its normal read tools. This is the
+  same for Claude and Codex. The CLIs' native skill loading is not used: Claude Code applies
+  `allowed-tools`, `hooks` and inline shell commands of a native skill, and a Hive5 skill may not grant
+  anything.
+- **Section and resume:** a new conversation gets the section at the end of the system prompt. A job with
+  `resumeSessionId` gets it at the end of its message instead: Codex keeps the instructions of a resumed
+  thread, and Claude Code (checked with 2.1.356) records the system prompt of a conversation and sends
+  the record again on `--resume`, whatever `--append-system-prompt` says. The section then says that it
+  replaces earlier lists, or that no skills are left.
+- **Lifetime:** the files stay for the whole session, so an agent process that starts again (idle stop,
+  daemon restart) finds them. They are removed when the session ends (`session.kill`) and with the
+  session's folder. A continued run is a new session with its own files.
 
 **Private conversations (PLQ-595, D11, D67 c1).** Both sides announce feature
 `private_retention` (daemon capability `private-retention`). The server puts
@@ -2050,7 +2081,7 @@ implemented.
 - Providers: Claude Code and Codex (§6.7, PLQ-427). Other `job.provider` values →
   `run.rejected {unsupported}`; daemons without the `codex` feature reject Codex jobs the same way.
 - Codex sessions: no guard hooks (`guards` is ignored), no `maxTurns`, no `settingSources` /
-  `pluginDirs` (the agent's skills are listed in the system prompt); Codex's own sandbox restricts
+  `pluginDirs` (Hive5 skills reach Codex like Claude, §10.3 "Skills"); Codex's own sandbox restricts
   writes and network, not reads; on the server the run-as uid (§9.3) is what keeps other users'
   data out of reach, exactly as for Claude sessions.
 - Multi-machine sessions (herdr "machines") are out of scope; devices talk to the server only.

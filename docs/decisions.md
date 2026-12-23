@@ -4078,6 +4078,23 @@ Consequences: `docs/ARCHITECTURE.md` (Contract revision and capabilities) has th
 
 PRs: #89 (no Linear issue).
 
+<a id="d148"></a>
+## D148 (2026-12-23) Skills reach device runs as read-only files of the session
+
+Context: an agent's Hive5 skills, including the Guide's, worked only on the server runtime that D146 removed. A device run did not get them. The owner asked for a fix on 2026-12-23.
+
+Decision: closes the skills gap named in D146. The server puts the agent's skills (instructions and files) into the job when it sends the run to a device; the device writes them into the session's own folder, outside every repository, read-only for the agent, and removes them when the session ends. The device itself lists them to the agent, so the list has exactly the skills that are there. Claude and Codex get them the same way: a name, a description and the path of the instruction file, which the agent reads like any file.
+
+- Skills grant nothing. The CLIs' own skill loading is not used, because Claude Code would apply `allowed-tools`, hooks and inline shell commands from a skill file.
+- A skill that is missing, turned off in the Marketplace, too large or not safe to write is left out as a whole and said in the run; the run starts. A skill turned off in the Marketplace is not replaced by the catalog copy.
+- A device older than the feature gets the run without skills, and the run says so (runner feature `run_skills`, a D147 gate added in 0.1.3).
+- Limits per run: 2 MiB together, 256 KiB a file, 64 files a skill.
+- A continued conversation gets the list in its message, because both CLIs keep the system prompt a conversation started with.
+
+Consequences: `RunnerJob.skills`, `apps/server/src/modules/agents/skills.ts`, `crates/hive5-core/src/session_skills.rs`, `docs/HIVE5-CORE.md` §10.3 "Skills". Nothing is written into `.claude/skills` or `.hive` of a workspace any more. Payer, privacy and approval rules do not change.
+
+PRs: no Linear issue.
+
 <a id="d149"></a>
 ## D149 (2026-12-23) Rules on device runs use the directory the device reports for the current session
 

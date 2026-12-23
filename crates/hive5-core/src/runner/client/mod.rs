@@ -113,6 +113,7 @@ struct Job {
     continues_run_id: Option<String>,
     private_conversation: Option<JobPrivateConversation>,
     allowed_tools: Option<Vec<String>>,
+    skills: Option<Vec<crate::session_skills::SessionSkill>>,
 }
 
 impl std::fmt::Debug for Job {

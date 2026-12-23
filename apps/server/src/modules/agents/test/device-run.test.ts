@@ -1,6 +1,8 @@
-import { rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AuthTokenResponse, Id, RunnerJob } from '@hive/contracts';
+import { RUNNER_FEATURES, type AuthTokenResponse, type Id, type RunnerJob } from '@hive/contracts';
 import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
@@ -10,6 +12,7 @@ let t: TestApp;
 let devices: FakeDevices;
 let pluginsDir: string;
 let user: AuthTokenResponse;
+let catalogDir: string;
 
 type RunView = { run: AgentRunDetails; events: PersistedRunEvent[]; approvals: AgentApproval[] };
 
@@ -20,9 +23,19 @@ async function api<T = unknown>(method: string, url: string, payload?: unknown):
 
 const runOf = async (runId: Id) => (await api<RunView>('GET', `/api/agents/runs/${runId}`)).body;
 
-async function createAgent(): Promise<AgentDetails> {
-  return (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: `Worker ${crypto.randomUUID().slice(0, 6)}`, permissions: 'full' })).body.agent;
+async function createAgent(skills: string[] = []): Promise<AgentDetails> {
+  return (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: `Worker ${crypto.randomUUID().slice(0, 6)}`, permissions: 'full', skills })).body.agent;
 }
+
+async function writeSkill(slug: string, instructions: string): Promise<void> {
+  const dir = join(catalogDir, 'skills', slug, '1.0.0');
+  await mkdir(join(dir, 'refs'), { recursive: true });
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify({ kind: 'skill', slug, name: slug, version: '1.0.0', description: `About ${slug}` }));
+  await writeFile(join(dir, 'SKILL.md'), instructions);
+  await writeFile(join(dir, 'refs', 'more.md'), 'more');
+}
+
+const notesOf = async (runId: Id) => (await runOf(runId)).events.flatMap((e) => (e.type === 'thinking' ? [(e.data as { text: string }).text] : []));
 
 async function startWaitingRun(): Promise<{ runId: Id; job: RunnerJob }> {
   const agent = await createAgent();
@@ -42,7 +55,9 @@ function callRunMcp(token: string, method: string, params: object = {}) {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  catalogDir = await mkdtemp(join(tmpdir(), 'hive-device-catalog-'));
+  for (const slug of ['review', 'triage']) await writeSkill(slug, `# ${slug} 1`);
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
   devices = installFakeDevices(t);
   user = await t.login('ola@device-run.test', 'Ola');
 });
@@ -50,6 +65,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
+  await rm(catalogDir, { recursive: true, force: true });
 });
 
 beforeEach(() => {
@@ -109,5 +125,65 @@ describe('a run on a device of the payer', () => {
     expect((await api('POST', `/api/agents/runs/${runId}/cancel`, {})).status).toBe(200);
     await waitUntil(async () => (await runOf(runId)).run.status === 'cancelled');
     expect((await runOf(runId)).run.error).toMatch(/Cancelled by/);
+  });
+});
+
+describe('skills of a device run (D148)', () => {
+  const run = async (agent: AgentDetails) => {
+    const started = await t.services.agents.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id });
+    expect(await started.done).toMatchObject({ status: 'succeeded' });
+    return { runId: started.runId, job: devices.jobOf(started.runId)! };
+  };
+  const decoded = (job: RunnerJob) => job.skills?.map((s) => ({ ...s, files: s.files.map((f) => [f.path, Buffer.from(f.dataBase64, 'base64').toString('utf8')]) }));
+
+  it('the job carries the skills with their files, and a missing one is said in the run', async () => {
+    const { runId, job } = await run(await createAgent(['review', 'nope']));
+    expect(decoded(job)).toEqual([
+      {
+        slug: 'review',
+        description: 'About review',
+        entry: 'SKILL.md',
+        files: [
+          ['SKILL.md', '# review 1'],
+          ['refs/more.md', 'more'],
+        ],
+      },
+    ]);
+    expect(await notesOf(runId)).toContain('Skills not available in this run: nope (not installed).');
+    expect(job.systemPrompt).not.toContain('## Skills');
+    const [stored] = await t.db<{ job: RunnerJob }[]>`SELECT runner_job AS job FROM agent_runs WHERE id = ${runId}`;
+    expect(stored?.job).not.toHaveProperty('skills');
+  });
+
+  it('a device that cannot receive skills gets the job without them, and the run says so', async () => {
+    devices.features = new Set(RUNNER_FEATURES.filter((f) => f !== 'run_skills'));
+    try {
+      const { runId, job } = await run(await createAgent(['review', 'triage']));
+      expect(job).not.toHaveProperty('skills');
+      expect(job.systemPrompt).not.toContain('About review');
+      expect(await notesOf(runId)).toContain(
+        'The device has an older Hive5 version that cannot receive skills, so this run works without: review, triage. Update the Hive5 app on the device to use them.',
+      );
+    } finally {
+      devices.features = new Set(RUNNER_FEATURES);
+    }
+  });
+
+  it('an agent without skills sends none and says nothing', async () => {
+    const { runId, job } = await run(await createAgent());
+    expect(job).not.toHaveProperty('skills');
+    expect((await notesOf(runId)).join(' ')).not.toMatch(/skill/i);
+  });
+
+  it('a run that waited for its device gets the skills as they are when it starts', async () => {
+    const agent = await createAgent(['triage']);
+    const device = devices.deviceOf(user.user.id, agent.orgId);
+    await devices.setOnline(device.id, false);
+    const { runId } = await t.services.agents.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id });
+    await waitUntil(async () => (await runOf(runId)).run.status === 'waiting_for_runner');
+    await writeSkill('triage', '# triage 2');
+    await devices.setOnline(device.id, true);
+    await waitUntil(async () => (await runOf(runId)).run.status === 'succeeded');
+    expect(decoded(devices.jobOf(runId)!)?.[0]?.files[0]).toEqual(['SKILL.md', '# triage 2']);
   });
 });

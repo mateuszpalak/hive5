@@ -1,5 +1,5 @@
 import { constants, existsSync, type Stats } from 'node:fs';
-import { lstat, mkdir, open, realpath, rm, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
 export class UnsafePathError extends Error {
@@ -36,7 +36,7 @@ async function inDir<T>(dir: string, fn: (base: string) => Promise<T>): Promise<
   }
 }
 
-export async function realDirIn(root: string, parts: readonly string[], opts: { replaceLinks?: boolean } = {}): Promise<string> {
+async function realDirIn(root: string, parts: readonly string[], opts: { replaceLinks?: boolean } = {}): Promise<string> {
   let path = await realRoot(root);
   for (const part of parts) {
     checkPart(part);
@@ -90,7 +90,7 @@ async function parentOf(root: string, parts: readonly string[]): Promise<{ dir: 
   return { dir, name };
 }
 
-export async function readFileIn(root: string, parts: readonly string[], maxBytes: number): Promise<string | null> {
+export async function readFileIn(root: string, parts: readonly string[], maxBytes: number): Promise<Buffer | null> {
   const at = await parentOf(root, parts);
   if (!at) return null;
   return inDir(at.dir, async (base) => {
@@ -101,7 +101,7 @@ export async function readFileIn(root: string, parts: readonly string[], maxByte
       if (!info.isFile() || info.size > maxBytes) return null;
       const buf = Buffer.alloc(info.size);
       const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
-      return buf.subarray(0, bytesRead).toString('utf8');
+      return buf.subarray(0, bytesRead);
     } finally {
       await handle.close();
     }
@@ -126,29 +126,4 @@ export async function writeFileIn(root: string, parts: readonly string[], data: 
     }
   });
   return join(dir, name);
-}
-
-export async function removeIn(root: string, parts: readonly string[]): Promise<boolean> {
-  let dir = await realRoot(root);
-  for (const [i, part] of parts.entries()) {
-    checkPart(part);
-    const last = i === parts.length - 1;
-    const done = await inDir(dir, async (base): Promise<boolean | null> => {
-      const entry = join(base, part);
-      const info = await lstat(entry).catch(() => null);
-      if (!info) return false;
-      if (info.isSymbolicLink()) {
-        await unlink(entry);
-        return true;
-      }
-      if (last) {
-        await rm(entry, { recursive: true, force: true });
-        return true;
-      }
-      return info.isDirectory() ? null : false;
-    });
-    if (done !== null) return done;
-    dir = join(dir, part);
-  }
-  return false;
 }

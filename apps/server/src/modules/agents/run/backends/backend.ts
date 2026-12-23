@@ -46,7 +46,7 @@ export interface RunBackendDeps extends Pick<RunManagerDeps, 'ctx' | 'approvals'
   notify(userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }): Promise<void>;
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
   deviceRoute(agent: AgentDetails, options: RunOptions, live: LiveRun, io: RunIO): Promise<{ project: Project | null; repo: ProjectRepo | null; note: string | null }>;
-  promptInput(agent: AgentDetails, options: RunOptions, workspace: WorkspaceInfo, skills: { name: string; description: string }[], tools: ToolDefinition[], runId: Id): Promise<PromptInput>;
+  promptInput(agent: AgentDetails, options: RunOptions, workspace: WorkspaceInfo, tools: ToolDefinition[], runId: Id): Promise<PromptInput>;
   resumeSession(agent: AgentDetails, options: RunOptions, runner: string): Promise<string | null>;
   guards(agent: AgentDetails, options: { prompt: string; context: AgentRunContext }): Promise<RunGuardSpec>;
   drainQueue(deviceId: Id): void;
