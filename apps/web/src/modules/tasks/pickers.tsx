@@ -83,7 +83,21 @@ export function StatusSelect({ value, onChange, columns, id, className }: { valu
   );
 }
 
-export function LabelsInput({ value, onChange, suggestions = [], id, quiet = false }: { value: string[]; onChange: (labels: string[]) => void; suggestions?: string[]; id?: string; quiet?: boolean }) {
+export function LabelsInput({
+  value,
+  onChange,
+  suggestions = [],
+  id,
+  quiet = false,
+  autoFocus = false,
+}: {
+  value: string[];
+  onChange: (labels: string[]) => void;
+  suggestions?: string[];
+  id?: string;
+  quiet?: boolean;
+  autoFocus?: boolean;
+}) {
   const [draft, setDraft] = useState('');
   const listId = useId();
   const add = (raw: string) => {
@@ -104,8 +118,8 @@ export function LabelsInput({ value, onChange, suggestions = [], id, quiet = fal
   return (
     <div
       className={cn(
-        'flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border px-2 py-0.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25',
-        quiet ? '-ml-2 w-[calc(100%+0.5rem)] border-transparent bg-transparent hover:border-line-strong' : 'border-border-strong bg-surface',
+        'flex flex-wrap items-center gap-1 rounded-lg border px-2 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25',
+        quiet ? '-ml-2 min-h-control-sm w-[calc(100%+0.5rem)] border-transparent bg-transparent hover:border-line-strong' : 'min-h-control-md border-border-strong bg-surface py-0.5',
       )}
     >
       {value.map((l) => (
@@ -113,6 +127,7 @@ export function LabelsInput({ value, onChange, suggestions = [], id, quiet = fal
       ))}
       <Input
         id={id}
+        autoFocus={autoFocus}
         list={listId}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}

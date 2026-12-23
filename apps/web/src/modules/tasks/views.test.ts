@@ -28,11 +28,12 @@ describe('task views', () => {
     expect(counts).toMatchObject({ mine: 1, agents: 1, conversations: 1, sentry: 1, linear: 0 });
   });
 
-  it('says on the card who works, what waits for a person, or where the task came from', () => {
+  it('says on the card who works and what waits for a person', () => {
     const run = (status: string) => ({ runId: 'r', agentId: 'a', agentName: 'Bug Triager', status, startedAt: '', startedBy: { kind: 'system' } });
     expect(cardLive(task({ context: { agentRuns: [run('running')] } }))).toEqual({ tone: 'working', agentName: 'Bug Triager' });
     expect(cardLive(task({ context: { agentRuns: [run('running'), run('blocked')] } }))?.tone).toBe('waiting');
     expect(cardLive(task({ context: { agentRuns: [run('succeeded')] } }))).toBeNull();
+    expect(cardLive(task({ context: { conversation: { channelId: 'c', messageId: 'm', transcript: '' } } as Task['context'] }))).toBeNull();
   });
 
   it('draws default column colours with the status tokens and keeps custom colours', () => {

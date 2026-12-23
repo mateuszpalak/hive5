@@ -37,6 +37,7 @@ export function DueDateField({
   id,
   className,
   quiet = false,
+  defaultOpen = false,
   'aria-label': ariaLabel,
   'aria-describedby': describedBy,
 }: {
@@ -45,10 +46,11 @@ export function DueDateField({
   id?: string;
   className?: string;
   quiet?: boolean;
+  defaultOpen?: boolean;
   'aria-label'?: string;
   'aria-describedby'?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const presence = usePresence<HTMLDivElement>(open);
   const selected = parseYmd(value);
   const today = useMemo(() => new Date(), [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,6 +114,7 @@ export function DueDateField({
       <button
         id={id}
         type="button"
+        autoFocus={defaultOpen}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
