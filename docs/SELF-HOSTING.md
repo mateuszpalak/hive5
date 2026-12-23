@@ -238,6 +238,9 @@ hive.example.com {
 }
 ```
 
+A browser session (cookie) may change data or open `/ws` only from `HIVE_PUBLIC_URL`, from the host the
+request was sent to, or from an origin in `HIVE_CORS_ORIGINS`; anything else counts as signed out.
+
 `X-Forwarded-For` is trusted only from loopback and private networks (`HIVE_TRUST_PROXY`), which
 covers a proxy on the host. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).

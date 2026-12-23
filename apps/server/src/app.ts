@@ -6,7 +6,7 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
-import { apiErrorBody } from '@hive/contracts';
+import { apiErrorBody, SESSION_COOKIE } from '@hive/contracts';
 import { REPO_ROOT, SERVER_SRC, type HiveConfig } from './core/config.ts';
 import { createDb, type Db } from './core/db.ts';
 import { createLogger, type Logger } from './core/logger.ts';
@@ -15,6 +15,7 @@ import { EventBus } from './core/bus.ts';
 import { createServiceRegistry, type ServiceRegistry } from './core/services.ts';
 import { Identity } from './core/identity.ts';
 import { SessionStore } from './core/auth/sessions.ts';
+import { isAllowedOrigin, isCrossSiteCookieUse } from './core/auth/origin.ts';
 import { createAuthApi, extractToken, toAuthUser, type AuthApi } from './core/auth/guards.ts';
 import { createGoogleOAuth, type GoogleOAuth } from './core/auth/google.ts';
 import { registerAuthRoutes } from './core/auth/routes.ts';
@@ -34,8 +35,6 @@ import type { PreviewFeatureDescriptor } from '@hive/contracts';
 
 export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
-export const TAURI_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
-export const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 export const CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 export interface BuildOptions {
@@ -120,12 +119,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   await app.register(cors, {
     credentials: true,
     methods: CORS_METHODS,
-    origin: (origin, cb) => {
-      if (!origin) return cb(null, true);
-      const allowed =
-        TAURI_ORIGINS.includes(origin) || (!config.isProd && DEV_ORIGINS.includes(origin)) || config.corsOrigins.includes(origin.toLowerCase()) || origin === new URL(config.baseUrl).origin;
-      cb(null, allowed);
-    },
+    origin: (origin, cb) => cb(null, !origin || isAllowedOrigin(config, origin)),
   });
   await app.register(rateLimit, { global: false });
   await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
@@ -133,6 +127,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   app.decorateRequest('user', null);
   app.decorateRequest('org', null);
   app.addHook('onRequest', async (req) => {
+    if (isCrossSiteCookieUse(config, req)) delete req.cookies[SESSION_COOKIE];
     const token = extractToken(req);
     if (!token) return;
     const verified = await sessions.verify(token);

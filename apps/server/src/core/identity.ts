@@ -11,9 +11,17 @@ import {
   type ServerLocale,
   type User,
   type UserSettings,
+  sm,
 } from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
+import { conflict, HttpError } from './errors.ts';
 import { listOrgRepos, listProjectRepos, REPO_COLS } from './project-repos.ts';
+
+export const MAX_SETTINGS_BYTES = 256 * 1024;
+
+export function assertSettingsSize(settings: Record<string, unknown>): void {
+  if (Buffer.byteLength(JSON.stringify(settings)) > MAX_SETTINGS_BYTES) throw new HttpError(413, 'payload_too_large', sm('requestTooLarge'));
+}
 
 const FIRST_USER_LOCK = 4_829_118;
 
@@ -218,6 +226,22 @@ export class Identity {
     await this.#db`UPDATE users SET last_login_at = now() WHERE id = ${userId}`;
   }
 
+  async #assertOwnerRemainsWithout(tx: Queryable, orgId: Id, userId: Id): Promise<void> {
+    const owners = await tx<{ userId: Id }[]>`
+      SELECT user_id FROM org_members WHERE org_id = ${orgId} AND role = 'owner' ORDER BY user_id FOR UPDATE`;
+    if (owners.length === 1 && owners[0]!.userId === userId) throw conflict(sm('organizationMustLeastOneOwner'));
+  }
+
+  async setMemberRole(orgId: Id, userId: Id, role: OrgRole): Promise<OrgMember | null> {
+    return this.#db.begin(async (tx) => {
+      if (role !== 'owner') await this.#assertOwnerRemainsWithout(tx, orgId, userId);
+      const [member] = await tx<OrgMember[]>`
+        UPDATE org_members SET role = ${role} WHERE org_id = ${orgId} AND user_id = ${userId}
+        RETURNING org_id, user_id, role, joined_at`;
+      return member ?? null;
+    });
+  }
+
   async removeMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
     try {
       return await this.#deleteMember(orgId, userId, removedBy);
@@ -228,6 +252,7 @@ export class Identity {
 
   async #deleteMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
     return this.#db.begin(async (tx) => {
+      await this.#assertOwnerRemainsWithout(tx, orgId, userId);
       const rows = await tx`DELETE FROM org_members WHERE org_id = ${orgId} AND user_id = ${userId} RETURNING user_id`;
       if (rows.length === 0) return null;
       await tx`
@@ -305,13 +330,16 @@ export class Identity {
 
   async updateSettings(userId: Id, rawPatch: Record<string, unknown>): Promise<UserSettings> {
     const patch = dropRetiredSettings(rawPatch);
-    const [row] = await this.#db<{ settings: UserSettings }[]>`
-      INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${this.#db.json(patch as never)}::jsonb))
-      ON CONFLICT (user_id) DO UPDATE SET
-        settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${this.#db.json(patch as never)}::jsonb),
-        updated_at = now()
-      RETURNING settings`;
-    return row!.settings;
+    return this.#db.begin(async (tx) => {
+      const [row] = await tx<{ settings: UserSettings }[]>`
+        INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${tx.json(patch as never)}::jsonb))
+        ON CONFLICT (user_id) DO UPDATE SET
+          settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${tx.json(patch as never)}::jsonb),
+          updated_at = now()
+        RETURNING settings`;
+      assertSettingsSize(row!.settings);
+      return row!.settings;
+    });
   }
 
   async getMe(userId: Id): Promise<Me | null> {

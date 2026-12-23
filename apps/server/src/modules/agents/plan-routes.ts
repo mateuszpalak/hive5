@@ -36,8 +36,13 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
 
   app.get('/plans/channel/:channelId', member, async (req) => {
     const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
-    await readableChannel(auth.user(req).id, channelId);
-    return { plans: await listChannelPlans(db, auth.org(req).id, channelId) };
+    const user = auth.user(req);
+    const org = auth.org(req);
+    await readableChannel(user.id, channelId);
+    const plans = await listChannelPlans(db, org.id, channelId);
+    const runs = await repo.getRuns(db, [...new Set(plans.map((p) => p.runId))]);
+    const readable = new Set((await access.filter(user.id, runs, org.role)).map((r) => r.id));
+    return { plans: plans.filter((p) => readable.has(p.runId)) };
   });
 
   app.get('/runs/:runId/plans', member, async (req) => {

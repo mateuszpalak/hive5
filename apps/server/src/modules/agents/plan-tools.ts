@@ -5,6 +5,8 @@ import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-s
 export const PLAN_READ_ONLY_REFUSAL =
   '"Plan first" mode: until a person approves the plan you work read-only, so this operation is blocked. Hand over the plan with the ExitPlanMode or submit_plan tool.';
 
+export const READ_ONLY_AGENT_REFUSAL = 'This agent works read-only, so this operation is blocked. Describe what you would change instead.';
+
 export const PLAN_SUBMITTED_MESSAGE =
   'The plan was handed to a person for approval. End the turn now with one short sentence (e.g. that you are waiting for approval) and do not take any further steps; after the decision you get another message in the same session.';
 
@@ -33,6 +35,10 @@ export function guardToolsWhilePlanning(tools: readonly ToolDefinition[], planni
           handler: async (input, ctx) => (planning() ? { content: PLAN_READ_ONLY_REFUSAL, isError: true } : tool.handler(input, ctx)),
         },
   );
+}
+
+export function refuseWritesWhenReadOnly(tools: readonly ToolDefinition[]): ToolDefinition[] {
+  return tools.map((tool) => (tool.readOnly ? tool : { ...tool, handler: async () => ({ content: READ_ONLY_AGENT_REFUSAL, isError: true }) }));
 }
 
 export function exitPlanModeText(input: unknown): string | null {

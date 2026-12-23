@@ -105,7 +105,7 @@ export function resultBody(row: Pick<HandoffRow, 'agent' | 'worktreeName' | 'bra
   return text;
 }
 
-function view(row: HandoffRow, deviceName: string | null): OrcaHandoff {
+function view(row: HandoffRow, deviceName: string | null, viewerId: Id): OrcaHandoff {
   return {
     id: row.id,
     taskId: row.taskId,
@@ -116,7 +116,7 @@ function view(row: HandoffRow, deviceName: string | null): OrcaHandoff {
     repoName: row.repoName,
     worktreeName: row.worktreeName,
     branch: row.branch,
-    worktreePath: row.worktreePath,
+    worktreePath: row.userId === viewerId ? row.worktreePath : '',
     linearIssue: row.linearIssue,
     status: row.status,
     agentState: row.agentState,
@@ -173,7 +173,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
     const repoRow = task.repoId ? await ctx.identity.getProjectRepo(task.repoId) : null;
     return {
       enabled: true,
-      handoffs: rows.map((r) => view(r, names.get(r.deviceId) ?? null)),
+      handoffs: rows.map((r) => view(r, names.get(r.deviceId) ?? null, user.id)),
       devices: deviceList,
       draft: { name: `${key} ${task.title}`.slice(0, 120), prompt: orcaHandoffPrompt(task, key), linearIssue: linearIssueOfTask(task), githubRepo: repoRow?.githubRepo ?? null },
     };
@@ -232,7 +232,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
       data: { handoffId: row.id, deviceId: d.id, agent: body.agent, repo: body.repoName, worktree: row.worktreeName, linearIssue: row.linearIssue, outsideBilling: true },
     });
     reply.code(201);
-    return { handoff: view(row, d.name) };
+    return { handoff: view(row, d.name, userId) };
   });
 
   app.delete(`${BASE}/orca/handoffs/:id`, member, async (req) => {
@@ -245,7 +245,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
     if (await repo.close(id, 'dismissed')) {
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.orca.handoff_dismissed', target: row.taskId, data: { handoffId: id } });
     }
-    return { handoff: view((await repo.get(id))!, null) };
+    return { handoff: view((await repo.get(id))!, null, user.id) };
   });
 
   pollOrcaHandoffs(rt, repo);

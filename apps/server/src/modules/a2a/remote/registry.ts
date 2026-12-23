@@ -100,6 +100,7 @@ export function createRemoteAgentRegistry(deps: Pick<RemoteDeps, 'ctx' | 'runnin
         });
       } catch (err) {
         const { status, message } = classifyError(err);
+        ctx.log.warn({ err, remoteAgentId: id }, 'a2a remote card refresh failed');
         updated = await repo.updateRemoteAgent(ctx.db, id, { status: status ?? 'unreachable', statusMessage: message, checked: true });
       }
       if (!updated) throw notFound(sm('remoteAgentNotFound'));

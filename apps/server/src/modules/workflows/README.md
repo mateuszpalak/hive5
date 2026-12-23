@@ -61,7 +61,7 @@ reviewer failure fails the step. Edge `condition`: empty = always
 expression (`output`, `decision`, `result`, `comment`, `steps.<id>.*`, `context.*`, `task.*` in scope).
 Joins: a node waits for all its non-loop incoming edges to settle (`config.join: 'any'` starts on the
 first). A taken back edge (e.g. rejection → back to implementation) resets the loop body to new
-attempts (`maxIterations`, default 20). Template scope: `context.*` (also top level), `task.*`,
+attempts (`maxIterations`, default 20, at most 100). Template scope: `context.*` (also top level), `task.*`,
 `project.*`, `run.*`, `workflow.*`, `steps.<nodeId>.{result,status,output,…}`, `prev` (output of the
 step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,docId}`, `approvals.<nodeId>.{decision,comment}`, `inputs.*` (start-node inputs = context), `lastRejection.{comment,…}`, `now`.
 

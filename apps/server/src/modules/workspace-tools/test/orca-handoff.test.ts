@@ -186,7 +186,11 @@ describe('Orca handoff', () => {
     const after = (await api<{ task: Task }>('GET', `/api/tasks/${task.id}`, owner.token)).body.task;
     expect(after.status).toBe(task.status);
     const done = (await api<OrcaHandoffsResponse>('GET', `/api/runners/orca/handoffs?taskId=${task.id}`, owner.token)).body.handoffs[0];
-    expect(done).toMatchObject({ status: 'returned', agentState: 'done', commentId: comment!.id });
+    expect(done).toMatchObject({ status: 'returned', agentState: 'done', commentId: comment!.id, worktreePath: '/home/ewa/orca/workspaces/shop/web-1-fix-the-login' });
+    const colleague = await t.login('colleague@orca.test', 'Karol');
+    await t.app.inject({ method: 'PUT', url: '/api/me/features/orca', headers: t.bearer(colleague.token), payload: { enabled: true } });
+    const seenByColleague = (await api<OrcaHandoffsResponse>('GET', `/api/runners/orca/handoffs?taskId=${task.id}`, colleague.token)).body.handoffs[0];
+    expect(seenByColleague).toMatchObject({ id: done!.id, worktreePath: '' });
 
     const broken = await api<Refusal>('POST', '/api/runners/orca/handoffs', owner.token, { ...body, agent: 'broken', outsideBilling: true });
     expect(broken.status).toBe(400);

@@ -12,7 +12,8 @@ knowledge"), `routes/` (HTTP, one file per resource), `attachments.ts` + `attach
   (`dm_key`), channel names are unique in the org (excluding archived ones). `is_default` = the channel every
   organization member lands in (`#general`, `DEFAULT_CHANNEL_NAME`, created lazily on `GET /channels`). Lookups go by
   `is_default`, so orgs created before PLQ-487 keep their `#ogólny`; an org without a default channel adopts an existing
-  `#general` (or legacy `#ogólny`) channel instead of creating a second one.
+  `#general` (or legacy `#ogólny`) public channel instead of creating a second one; a private one keeps its kind and the
+  default gets the next free name (`#general-2`).
 - `chat_channel_members`: members, people and agents, `role owner|member`, `last_read_at` (unread).
 - `chat_messages`: threads (`thread_id` = root), `reply_count`, `mentions` jsonb (GIN), soft delete,
   `search tsvector` (`to_tsvector('hive', body)`, GIN).

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jsonObjectSchema, roleAtLeast, type AppsService, type AutomationRunRecord, type Id, type OrgRole, errorMessage } from '@hive/contracts';
+import { jsonObjectSchema, roleAtLeast, type AppsService, type AutomationRunRecord, type ChannelSummary, type ChatService, type Id, type OrgRole, errorMessage } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import { isAvailableApp, type IntegrationCatalog } from './integrations.ts';
@@ -54,6 +54,12 @@ const pollingSettingsBodySchema = z.object({
     .optional(),
 });
 
+async function readableChannels(chat: ChatService, orgId: Id, userId: Id): Promise<ChannelSummary[]> {
+  const all = await chat.listChannels(orgId);
+  const readable = await Promise.all(all.map((c) => c.kind === 'public' || chat.canRead(userId, c.id)));
+  return all.filter((_, i) => readable[i]);
+}
+
 export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   const { app, auth } = ctx;
   const { service, runs, apps, integrations, polls, pollers } = deps;
@@ -96,7 +102,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
     const chatSvc = services.optional('chat');
     const agents = await optionalList(agentsSvc ? () => agentsSvc.listAgents(org.id) : undefined);
     const workflows = workflowsOff ? [] : await optionalList(workflowsSvc ? () => workflowsSvc.listDefinitions(org.id) : undefined);
-    const channels = await optionalList(chatSvc ? () => chatSvc.listChannels(org.id) : undefined);
+    const channels = await optionalList(chatSvc ? () => readableChannels(chatSvc, org.id, auth.user(req).id) : undefined);
     const members = await ctx.identity.listMembers(org.id);
     return {
       agents: agents?.map((a) => ({ id: a.id, name: a.name, slug: a.slug, avatar: a.avatar, role: a.role })) ?? null,
