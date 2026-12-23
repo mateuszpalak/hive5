@@ -4111,3 +4111,14 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d167"></a>
+## D167 (2026-12-23) Signing and the image tags run in the `release` environment
+
+Context: a pushed `v*` tag signed the desktop builds and moved `hive5-server:latest`, which self-hosters pull by default, without a human step. The signing secrets are repository secrets, so a workflow on any branch can read them (security audit, PLQ-862).
+
+Decision (engineering choice, for the owner to review in the pull request): the jobs of `release.yml` that use signing secrets and the job that writes `:<version>` and `:latest` run in the GitHub environment `release`. The environment is meant to have the owner as required reviewer, to accept only `v*` tags and to be the only place with the signing secrets.
+
+Consequences: the workflow alone is not a gate. GitHub creates a referenced environment without protection, so nothing waits until the owner applies the settings in `apps/desktop/README.md` ("Release gate"). After that a release needs two approvals: one for the desktop builds, one for the image tags. The per-platform images are still pushed by digest before the approval; no tag points at them.
+
+PRs: PLQ-862.
