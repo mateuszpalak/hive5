@@ -169,11 +169,14 @@ Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
 
 **Inviting people without editing `.env` (PLQ-477).** An owner or an admin invites people in
 Settings, Members ("Członkowie"), with the "Zaproś" (Invite) button: an e-mail address and a role
-(member or admin). The invited person signs in with Google even without an `HIVE_ALLOWED_*` entry
-and joins the inviting organization with that role. An invite is valid for 14 days; in the list of
-pending invites you can copy it, resend it (which renews it) or cancel it. The invite text contains
-the server address and a `hive5://join?server=...` link that fills in the server address in the
-desktop app. No e-mail is sent: you copy the text and send it yourself. Note: while the OAuth client
+(member or admin). The invited person signs in with Google even without an `HIVE_ALLOWED_*` entry, or
+opens the invite link and creates an account with a password (D150), and joins the inviting organization
+with that role. An invite is valid for 14 days; in the list of pending invites you can send it again (which
+renews it and copies it with a new link; the previous link stops working) or cancel it. The invite text
+contains a link to the server and a `hive5://join?server=...` link that fills in the server address in the
+desktop app. Both carry the single-use token of the invite, so send the text only to the invited person; the
+server shows the token once and keeps only its hash. Invites sent before this change have no token: they
+work with Google, and for a password you send them again. No e-mail is sent: you copy the text and send it yourself. Note: while the OAuth client
 is in *Testing* mode, the invited address must also be added as a **Test user** in the Google Cloud
 Console. A person removed from the organization (Members, the remove icon) loses their sessions
 and does not come back through the allowlist, only through a new invite. The `HIVE_ALLOWED_*` lists

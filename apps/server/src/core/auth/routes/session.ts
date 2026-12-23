@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { SESSION_COOKIE, authExchangeBodySchema, devLoginBodySchema, type AuthTokenResponse, sm } from '@hive/contracts';
 import { writeAudit } from '../../audit.ts';
 import { HttpError, unauthorized, parseRequest } from '../../errors.ts';
+import { VERIFIED_EMAIL } from '../../invites.ts';
 import { setSessionCookie, type AuthRouteKit } from './kit.ts';
 
 export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): void {
@@ -23,7 +24,7 @@ export function registerSessionRoutes(app: FastifyInstance, kit: AuthRouteKit): 
     app.post('/auth/dev-login', strictLimit, async (req, reply): Promise<AuthTokenResponse> => {
       const body = parseRequest(devLoginBodySchema, req.body ?? {});
       const user = await identity.upsertUser({ email: body.email, ...(body.name ? { name: body.name } : {}) });
-      const membership = await identity.ensureMembership(user.id, { allowFallback: true });
+      const membership = await identity.ensureMembership(user.id, { allowFallback: true, invites: VERIFIED_EMAIL });
       if (!membership) throw new HttpError(403, 'forbidden', sm('accountNoAccessHive5Server', { email: user.email }));
       await announceJoined(membership);
       await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.login', data: { client: body.client, method: 'dev' }, ip: req.ip });

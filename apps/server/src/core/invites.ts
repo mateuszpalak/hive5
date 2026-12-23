@@ -1,4 +1,6 @@
-import type { Id, InviteRole, OrgInvite } from '@hive/contracts';
+import { createHash } from 'node:crypto';
+import { INVITE_TOKEN_PREFIX, type Id, type InviteRole, type OrgInvite } from '@hive/contracts';
+import { randomToken } from './auth/tokens.ts';
 import type { Db, Queryable } from './db.ts';
 
 export const INVITE_TTL_DAYS = 14;
@@ -11,7 +13,20 @@ type InviteRow = Omit<OrgInvite, 'invitedBy'> & { inviterId: Id | null; inviterN
 
 const toInvite = ({ inviterId, inviterName, ...r }: InviteRow): OrgInvite => ({ ...r, invitedBy: inviterId ? { id: inviterId, name: inviterName ?? '' } : null });
 
-export type CreateInviteResult = { invite: OrgInvite } | { error: 'member' | 'pending' };
+export interface SentInvite {
+  invite: OrgInvite;
+  inviteToken: string;
+}
+
+export type CreateInviteResult = SentInvite | { error: 'member' | 'pending' };
+
+export type InviteProof = { by: 'verified_email' } | { by: 'token'; token: string | undefined };
+
+export const VERIFIED_EMAIL: InviteProof = { by: 'verified_email' };
+
+export function inviteTokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 export class OrgInvites {
   readonly #db: Db;
@@ -42,23 +57,27 @@ export class OrgInvites {
       const [pending] = await tx<{ id: Id; expired: boolean }[]>`
         SELECT id, expires_at <= now() AS expired FROM org_invites WHERE org_id = ${orgId} AND email = ${email} AND status = 'pending' FOR UPDATE`;
       if (pending && !pending.expired) return { error: 'pending' as const };
+      const inviteToken = randomToken(32, INVITE_TOKEN_PREFIX);
+      const tokenHash = inviteTokenHash(inviteToken);
       const expires = tx`now() + make_interval(days => ${INVITE_TTL_DAYS})`;
       const [row] = pending
         ? await tx<{ id: Id }[]>`
-            UPDATE org_invites SET role = ${role}, invited_by = ${invitedBy}, sent_at = now(), expires_at = ${expires}
+            UPDATE org_invites SET role = ${role}, invited_by = ${invitedBy}, sent_at = now(), expires_at = ${expires}, token_hash = ${tokenHash}
             WHERE id = ${pending.id} RETURNING id`
         : await tx<{ id: Id }[]>`
-            INSERT INTO org_invites (org_id, email, role, invited_by, expires_at)
-            VALUES (${orgId}, ${email}, ${role}, ${invitedBy}, ${expires}) RETURNING id`;
-      return { invite: (await this.#get(tx, row!.id))! };
+            INSERT INTO org_invites (org_id, email, role, invited_by, expires_at, token_hash)
+            VALUES (${orgId}, ${email}, ${role}, ${invitedBy}, ${expires}, ${tokenHash}) RETURNING id`;
+      return { invite: (await this.#get(tx, row!.id))!, inviteToken };
     });
   }
 
-  async resend(orgId: Id, id: Id): Promise<OrgInvite | null> {
+  async resend(orgId: Id, id: Id): Promise<SentInvite | null> {
+    const inviteToken = randomToken(32, INVITE_TOKEN_PREFIX);
     const [row] = await this.#db<{ id: Id }[]>`
-      UPDATE org_invites SET sent_at = now(), expires_at = now() + make_interval(days => ${INVITE_TTL_DAYS})
+      UPDATE org_invites SET sent_at = now(), expires_at = now() + make_interval(days => ${INVITE_TTL_DAYS}), token_hash = ${inviteTokenHash(inviteToken)}
       WHERE id = ${id} AND org_id = ${orgId} AND status = 'pending' RETURNING id`;
-    return row ? this.#get(this.#db, row.id) : null;
+    const invite = row ? await this.#get(this.#db, row.id) : null;
+    return invite ? { invite, inviteToken } : null;
   }
 
   async revoke(orgId: Id, id: Id, by: Id): Promise<OrgInvite | null> {
@@ -68,6 +87,13 @@ export class OrgInvites {
       UPDATE org_invites SET status = 'revoked', revoked_at = now(), revoked_by = ${by}
       WHERE id = ${id} AND org_id = ${orgId} AND status = 'pending' RETURNING id`;
     return rows.length ? invite : null;
+  }
+
+  async admitsSignup(email: string, inviteToken: string): Promise<boolean> {
+    const [row] = await this.#db`
+      SELECT 1 FROM org_invites
+      WHERE token_hash = ${inviteTokenHash(inviteToken)} AND email = ${email.trim().toLowerCase()} AND status = 'pending' AND expires_at > now()`;
+    return Boolean(row);
   }
 
   async admitsWithoutAllowlist(email: string): Promise<boolean> {

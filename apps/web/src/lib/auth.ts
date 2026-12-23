@@ -69,11 +69,11 @@ export async function devLogin(email: string, name?: string): Promise<void> {
   await keepSession(await api.post('/auth/dev-login', { email, ...(name ? { name } : {}), client: sessionClient() }, authTokenResponseSchema));
 }
 
-export async function passwordLogin(email: string, password: string): Promise<void> {
-  await keepSession(await api.post('/api/auth/password', { email, password, client: sessionClient() }, authTokenResponseSchema));
+export async function passwordLogin(email: string, password: string, inviteToken: string | null = null): Promise<void> {
+  await keepSession(await api.post('/api/auth/password', { email, password, ...(inviteToken ? { inviteToken } : {}), client: sessionClient() }, authTokenResponseSchema));
 }
 
-export async function passwordSignup(body: { email: string; name: string; password: string }): Promise<void> {
+export async function passwordSignup(body: { email: string; name: string; password: string; inviteToken: string }): Promise<void> {
   await keepSession(await api.post('/api/auth/signup', { ...body, client: sessionClient() }, authTokenResponseSchema));
 }
 

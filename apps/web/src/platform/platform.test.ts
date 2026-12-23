@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { inviteJoinLink } from '@hive/contracts';
 import { isTauri, normalizeServerUrl, parseJoinUrl, parseSetupUrl, platform } from './index';
 import { errorMessage } from '@hive/contracts';
 
@@ -105,8 +106,13 @@ describe('platform.core', () => {
 
 describe('parseJoinUrl (PLQ-477 invite links)', () => {
   it('reads the server address from hive5://join', () => {
-    expect(parseJoinUrl(`hive5://join?server=${encodeURIComponent('https://hive.example.com:10000/')}`)).toBe('https://hive.example.com:10000');
-    expect(parseJoinUrl(`hive5://join?server=${encodeURIComponent('hive.example.com')}`)).toBe('https://hive.example.com');
+    expect(parseJoinUrl(`hive5://join?server=${encodeURIComponent('https://hive.example.com:10000/')}`)).toEqual({ serverUrl: 'https://hive.example.com:10000', inviteToken: null });
+    expect(parseJoinUrl(`hive5://join?server=${encodeURIComponent('hive.example.com')}`)).toEqual({ serverUrl: 'https://hive.example.com', inviteToken: null });
+  });
+  it('reads the invite token from the fragment (PLQ-858)', () => {
+    const token = `hive_invite_${'a'.repeat(43)}`;
+    expect(parseJoinUrl(inviteJoinLink('https://hive.example.com', token))).toEqual({ serverUrl: 'https://hive.example.com', inviteToken: token });
+    expect(parseJoinUrl('hive5://join?server=https%3A%2F%2Fhive.example.com#token=hive_setup_abc')).toEqual({ serverUrl: 'https://hive.example.com', inviteToken: null });
   });
   it('ignores other links and missing or odd servers', () => {
     expect(parseJoinUrl('hive5://auth?code=x')).toBeNull();

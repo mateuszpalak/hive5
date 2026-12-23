@@ -1078,3 +1078,12 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D150: A password sign-up needs the token of the invite
+
+- `apps/server/src/core/`: `invites.ts`, `identity.ts`, `routes/invites.ts`, `migrations/040_core_invite_tokens.sql`
+- `apps/server/src/core/auth/routes/`: `password.ts`, `google.ts`, `config.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `invites.test.ts`
+- `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
+- `apps/web/src/platform/`: `index.ts`
+- `packages/contracts/src/`: `api.ts`, `schemas/core.ts`

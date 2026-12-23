@@ -54,7 +54,7 @@ const orgInviteSchema = conforms<OrgInvite>()(
 );
 
 export const orgInvitesResponseSchema = conforms<OrgInvitesResponse>()(z.looseObject({ invites: z.array(orgInviteSchema), serverUrl: z.string().max(2000) }));
-export const orgInviteResponseSchema = conforms<OrgInviteResponse>()(z.looseObject({ invite: orgInviteSchema, serverUrl: z.string().max(2000) }));
+export const orgInviteResponseSchema = conforms<OrgInviteResponse>()(z.looseObject({ invite: orgInviteSchema, serverUrl: z.string().max(2000), inviteToken: z.string().max(200).optional() }));
 
 function isPlatform(p: string): p is FeaturePlatform {
   return (FEATURE_PLATFORMS as readonly string[]).includes(p);

@@ -3926,6 +3926,7 @@ follows in code and product), **links**.
   users) and `signup`; the sign-in page has "Create an account". No migration: the columns from
   `030_core_password_login.sql` are enough. D50's follow-up "letting invited people set a password
   (and resetting one)" is done.
+- **Partly superseded by D150** (who may sign up with a password, and what a first Google login does).
 - **Links:** D41, D50, D64; PLQ-787.
 
 <a id="d135"></a>
@@ -4111,3 +4112,22 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d150"></a>
+## D150 (2026-12-23) A password sign-up needs the token of the invite
+
+Context: PLQ-858. D134 let a password sign-up in on the same terms as a Google login: an allowlisted or invited address. Google proves that the person owns the mailbox, a password form does not. Whoever knew an invited address could take the invite, an administrator's included, and an allowlisted domain let anyone register. The owner decided on 2026-12-23.
+
+Decision (supersedes the admission and account linking parts of D134):
+
+- Every invite has a random single-use token. The server stores only its hash. The invite link carries the token, for the browser (`<server>/#invite=...`) and the app (`hive5://join?server=...#token=...`).
+- A password sign-up needs the token of a valid invite for that address. The allowlist (`HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS`) admits people through Google only.
+- There is no sign-up while the server has no users. The first account comes from the setup token (D50) or an allowlisted Google login.
+- Sign-up joins only the organization whose token it brings. A password sign-in does not accept invites by address either: it takes the token of the invite, so a person with a password who is invited again opens the link and signs in. Google and invites by address stay as in D41.
+- The first Google login that links to an account with a password removes the password and signs out every session and API token of that account.
+- Every refused sign-up gets the same answer, so it does not show whether an address is invited or has an account.
+- Invites sent before this change have no token. They still work through Google; for a password an admin sends them again.
+
+Consequences: migration 040 (`org_invites.token_hash`). The token is shown only when an invite is created or sent again, so the list of pending invites has "Send again" (new link, the previous one stops working) and no "Copy". Accounts that already exist keep working.
+
+PRs: PLQ-858.
