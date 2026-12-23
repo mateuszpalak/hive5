@@ -196,7 +196,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   runNotWaitingDecisionAboutPlan: 'Ten przebieg nie czeka na decyzję w sprawie planu',
   onlyAgentOwnerAdminGiveCommand: 'Polecenie `!{command}` może wydać tylko właściciel agenta lub administrator (agent {name}).',
   runNotPaused: 'Ten przebieg nie jest wstrzymany',
-  agentSessionNotStartedYet: 'Sesja agenta jeszcze się nie rozpoczęła',
+  remoteAgentCredentialsNeedHttps: 'Zdalny agent z tokenem lub kluczem API musi mieć adres https',
   agentSessionNotAvailable: 'Sesja agenta jest niedostępna',
   runNotWaitingDevice: 'Ten przebieg nie czeka na urządzenie',
   noJobData: 'Ten przebieg nie ma zapisanego zadania; uruchom go ponownie albo przekaż',

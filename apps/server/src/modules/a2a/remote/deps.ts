@@ -48,7 +48,7 @@ export function createRemoteDeps(ctx: ModuleContext, opts: RemoteAgentsOptions) 
 
   const assertCredentialTransport = (auth: { kind: repo.StoredAuth['kind'] }, cardUrl: string): void => {
     const url = new URL(cardUrl);
-    if (auth.kind !== 'none' && url.protocol !== 'https:' && !isAllowedPrivateHost(url, opts.allowedPrivateHosts)) throw badRequest('A remote agent with a token or an API key needs an https address');
+    if (auth.kind !== 'none' && url.protocol !== 'https:' && !isAllowedPrivateHost(url, opts.allowedPrivateHosts)) throw badRequest(sm('remoteAgentCredentialsNeedHttps'));
   };
 
   const fetchFor = (auth: repo.StoredAuth, cardUrl: string, probe?: { authStatus: number | null }): typeof fetch => {
