@@ -1,4 +1,6 @@
-import type { JsonObject, WorkflowNode, WorkflowNodeKind } from '@hive/contracts';
+import type { Id, JsonObject, WorkflowNode, WorkflowNodeKind } from '@hive/contracts';
+import type { MatchText } from './expression.ts';
+import { runMatcher, withMatches } from './matches.ts';
 import { renderDeep } from './template.ts';
 import { actionExecutor } from './executors/action.ts';
 import { agentExecutor } from './executors/agent.ts';
@@ -30,10 +32,20 @@ export const EXECUTORS = {
   decision: decisionExecutor,
 } satisfies Record<WorkflowNodeKind, Executor>;
 
-export function renderInput(node: WorkflowNode, scope: Record<string, unknown>): { input: JsonObject; missing: string[]; errors: string[] } {
+export interface RenderedInput {
+  input: JsonObject;
+  missing: string[];
+  errors: string[];
+}
+
+export function renderInput(orgId: Id, node: WorkflowNode, scope: Record<string, unknown>): Promise<RenderedInput> {
+  return withMatches(runMatcher(orgId), (match) => renderNodeConfig(node, scope, match));
+}
+
+function renderNodeConfig(node: WorkflowNode, scope: Record<string, unknown>, match: MatchText): RenderedInput {
   const report = { missing: [] as string[], errors: [] as string[] };
   const cfg = { ...node.config };
   if (node.kind === 'condition') return { input: cfg, ...report };
-  const input = renderDeep(cfg, scope, report) as JsonObject;
+  const input = renderDeep(cfg, scope, report, match) as JsonObject;
   return { input, ...report };
 }

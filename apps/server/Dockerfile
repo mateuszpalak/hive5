@@ -7,7 +7,7 @@
 # ---- build: install all deps, build the web UI ---------------------------------------------
 FROM node:26.13.0-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
 COPY packages/hive5-core-client/package.json packages/hive5-core-client/
@@ -23,7 +23,7 @@ RUN npm run build -w @hive/web
 # ---- runtime deps only ---------------------------------------------------------------------
 FROM node:26.13.0-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
 COPY packages/hive5-core-client/package.json packages/hive5-core-client/

@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import type { Id } from '@hive/contracts';
+import { roleAtLeast, type Id } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import * as repo from './repo.ts';
+import { taskFor } from './task-access.ts';
 import type { A2AServiceImpl } from './service.ts';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -105,10 +106,12 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   ctx.app.get('/remote-agents/:id/tasks', member, async (req) => {
     const { id } = parseRequest(idParams, req.params);
     const user = ctx.auth.user(req);
-    await ownRemote(id, user.id);
+    const agent = await ownRemote(id, user.id);
     const all = (req.query as Record<string, unknown>)['all'] === '1';
-    if (all && ctx.auth.org(req).role === 'member') throw forbidden(sm('onlyAdminsSeeAllTasks'));
-    return { tasks: await service.remote.listTasks(id, all ? undefined : user.id, 50) };
+    const role = await ctx.auth.getOrgRole(user.id, agent.orgId);
+    if (all && !(role && roleAtLeast(role, 'admin'))) throw forbidden(sm('onlyAdminsSeeAllTasks'));
+    const tasks = await service.remote.listTasks(id, all ? undefined : user.id, 50);
+    return { tasks: tasks.map((task) => taskFor(user.id, task)) };
   });
 
   ctx.app.get('/tasks/:id', member, async (req) => {
@@ -117,11 +120,12 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     const task = await repo.getRemoteTask(ctx.db, id);
     if (!task) throw notFound(sm('taskNotFound'));
     if (task.actingUserId !== user.id) await ctx.auth.assertOrgRole(user.id, task.orgId, 'admin');
-    return { task };
+    return { task: taskFor(user.id, task) };
   });
 
   ctx.app.post('/tasks/:id/cancel', member, async (req) => {
     const { id } = parseRequest(idParams, req.params);
-    return { task: await service.cancel(id, ctx.auth.user(req).id) };
+    const user = ctx.auth.user(req);
+    return { task: taskFor(user.id, await service.cancel(id, user.id)) };
   });
 }

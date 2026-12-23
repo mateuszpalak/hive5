@@ -1,9 +1,4 @@
 {
-  "apps/server/src/app.ts": {
-    "functions": {
-      "buildApp": 125
-    }
-  },
   "apps/server/src/modules/agents/activity.ts": {
     "functions": {
       "ActivityTracker.#toolUse": 201
@@ -56,7 +51,7 @@
   },
   "apps/server/src/modules/agents/routes.ts": {
     "functions": {
-      "registerRoutes": 429
+      "registerRoutes": 417
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
@@ -66,7 +61,7 @@
   },
   "apps/server/src/modules/agents/service.ts": {
     "functions": {
-      "createAgentsService": 180
+      "createAgentsService": 153
     }
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
@@ -76,12 +71,12 @@
   },
   "apps/server/src/modules/automations/routes.ts": {
     "functions": {
-      "registerRoutes": 170
+      "registerRoutes": 165
     }
   },
   "apps/server/src/modules/automations/service.ts": {
     "functions": {
-      "createAutomationsService": 176
+      "createAutomationsService": 174
     }
   },
   "apps/server/src/modules/canvas/service.ts": {
@@ -101,7 +96,7 @@
   },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
-      "createOrgItems": 202
+      "createOrgItems": 200
     }
   },
   "apps/server/src/modules/marketplace/routes.ts": {

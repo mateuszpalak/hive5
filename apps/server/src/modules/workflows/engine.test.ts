@@ -21,6 +21,7 @@ import { workflowRunResponseSchema } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { FakeRunners } from '../../../test/fake-runners.ts';
 import { WorkflowEngine } from './engine.ts';
+import { MAX_ITERATIONS_CEILING } from './engine/complete.ts';
 import { normalizeGraph, validateGraph } from './graph.ts';
 import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeKnowledge, FakeMarketplace, FakeTasks } from './test-fakes.ts';
@@ -619,6 +620,70 @@ describe('engine', () => {
     });
   });
 
+  describe('PLQ-865: built-in actions stay inside the organization of the run', () => {
+    const actionWorkflow = (action: string, params: Record<string, unknown>) =>
+      createWorkflow({
+        nodes: [n('start', 'start'), n('act', 'action', { action, params: params as never }), n('end', 'end')],
+        edges: [e('start', 'act'), e('act', 'end')],
+      });
+
+    it('hive.update_task leaves a task of another organization alone and still changes its own', async () => {
+      const foreign = await tasks.createTask({ orgId: crypto.randomUUID(), projectId: crypto.randomUUID(), title: 'Theirs' }, { kind: 'system' });
+      const own = await tasks.createTask({ orgId, projectId, title: 'Ours' }, { kind: 'system' });
+      const id = await actionWorkflow('hive.update_task', { taskId: '{{context.target}}', title: 'Changed' });
+      const refused = await waitFor((await start(id, { context: { target: foreign.id } }, member.token)).id, settled);
+      expect(refused.status).toBe('failed');
+      expect(current(refused)['act']!.error).toBe('Task not found');
+      expect((await tasks.getTask(foreign.id))!.title).toBe('Theirs');
+      expect((await waitFor((await start(id, { context: { target: own.id } })).id, settled)).status).toBe('succeeded');
+      expect((await tasks.getTask(own.id))!.title).toBe('Changed');
+    });
+
+    it('hive.notify reaches only members of the organization', async () => {
+      const stranger = crypto.randomUUID();
+      const audiences: unknown[] = [];
+      const off = t.bus.on('notification', (_payload, meta) => void audiences.push(meta.audience));
+      const run = await waitFor((await start(await actionWorkflow('hive.notify', { userIds: [stranger, member.id], title: 'Hi' }))).id, settled);
+      off();
+      expect(current(run)['act']!.output).toEqual({ notified: [member.id] });
+      expect(audiences).toEqual([{ users: [member.id] }]);
+      const starter = await waitFor((await start(await actionWorkflow('hive.notify', { userIds: 'starter' }), {}, member.token)).id, settled);
+      expect(current(starter)['act']!.output).toEqual({ notified: [member.id] });
+    });
+
+    it('hive.post_message without a person to act for posts only to a public channel', async () => {
+      const channel = (kind: 'public' | 'private') => {
+        const id = crypto.randomUUID();
+        chat.channels.set(id, { id, orgId, projectId: null, kind, name: kind, topic: '', createdBy: owner.id, createdAt: new Date().toISOString(), archivedAt: null });
+        return id;
+      };
+      const post = async (channelId: Id) => {
+        const id = await actionWorkflow('hive.post_message', { channelId, body: 'Hello' });
+        await t.db`UPDATE workflows SET created_by = NULL WHERE id = ${id}`;
+        const run = await t.services.workflows.startRun({ workflowId: id, orgId, startedBy: { kind: 'system' } });
+        return (await waitFor(run.id, settled)).status;
+      };
+      const hidden = channel('private');
+      expect(await post(hidden)).toBe('failed');
+      expect(chat.messages.some((m) => m.channelId === hidden)).toBe(false);
+      const open = channel('public');
+      expect(await post(open)).toBe('succeeded');
+      expect(chat.messages.some((m) => m.channelId === open)).toBe(true);
+    });
+  });
+
+  it('PLQ-870: "matches" on an edge works; a pattern that never ends takes the else edge and says why', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('hit', 'end'), n('miss', 'end')],
+      edges: [e('start', 'hit', 'context.text matches context.pattern'), e('start', 'miss', 'else')],
+    });
+    const hit = await waitFor((await start(id, { context: { text: 'Release 2.0', pattern: '^release \\d' } })).id, settled);
+    expect(statuses(hit)).toMatchObject({ hit: 'succeeded' });
+    const slow = await waitFor((await start(id, { context: { text: `${'a'.repeat(60)}!`, pattern: '^(a+)+$' } })).id, settled);
+    expect(statuses(slow)).toMatchObject({ miss: 'succeeded' });
+    expect(current(slow)['start']!.log).toMatch(/took too long/);
+  });
+
   it('PLQ-540 / PLQ-541: up to 3 reviewers per step and an existing author step', () => {
     const base = (config: Record<string, unknown>) => ({
       nodes: [n('start', 'start'), n('review', 'agent', { agentSlug: 'x', instruction: 'y', ...config }, 'Review'), n('end', 'end')],
@@ -647,7 +712,7 @@ describe('engine', () => {
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
     expect(agents.callsFor('limited')[1]!.options).toMatchObject({ executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
-    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/agent step/);
+    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/does not wait/);
   });
 
   it('PLQ-859: nobody becomes the executor and payer of a step through the run context (D9)', async () => {
@@ -811,6 +876,15 @@ describe('engine', () => {
     expect(current(run)['work']!.attempt).toBe(3);
   });
 
+  it('keeps a ceiling on the repeat limit the author sets', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('check', 'condition', { expression: 'false', maxIterations: 1_000_000 }), n('end', 'end')],
+      edges: [e('start', 'check'), e('check', 'end', 'true'), e('check', 'check', 'false')],
+    });
+    const run = await waitFor((await start(id)).id, settled);
+    expect(run.error).toContain(`(${MAX_ITERATIONS_CEILING})`);
+  });
+
   it('only org members can read runs; topic authorizer checks org membership', async () => {
     const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] });
     const r = await start(id);
@@ -860,7 +934,7 @@ describe('marketplace', () => {
     await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph));
     const updated = { ...installation, version: '1.1.0' };
     marketplace.items.set('workflow:pr-review', { installation: updated, manifest: { name: 'Code review PR' }, dir });
-    await t.bus.emit('marketplace.updated', { installation: updated, fromVersion: '1.0.0' });
+    await t.bus.emit('marketplace.updated', { installation: updated, fromVersion: '1.0.0', updatedBy: updated.installedBy });
     await t.bus.idle();
     expect(await t.services.workflows.getDefinitionBySlug(orgId, 'pr-review')).toMatchObject({ version: 2 });
     await t.bus.emit('marketplace.uninstalled', { orgId, kind: 'workflow', slug: 'pr-review' });

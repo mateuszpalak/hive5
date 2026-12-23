@@ -1,6 +1,6 @@
 import type { Actor } from '../identity.ts';
 import type { Id } from '../primitives.ts';
-import type { KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeSearchHit, MemoryItem, MemoryVisibility, SearchMode } from '../knowledge.ts';
+import type { KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeSearchHit, MemoryChange, MemoryItem, MemoryVisibility, SearchMode } from '../knowledge.ts';
 import type { CodeFileContent, CodeSearchResult } from '../search.ts';
 
 export interface KnowledgeSearchInput {
@@ -46,6 +46,7 @@ export interface KnowledgeService {
     projectId?: Id | null;
     sourceRunId?: Id | null;
     pendingFor?: Id;
+    change?: MemoryChange;
   }): Promise<MemoryItem>;
   recall(input: {
     orgId: Id;
@@ -56,6 +57,7 @@ export interface KnowledgeService {
     sharedOnly?: boolean;
     projectId?: Id;
     pendingFor?: Id;
+    withoutSuggestions?: boolean;
   }): Promise<MemoryItem[]>;
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
   searchCode(input: CodeSearchInput): Promise<CodeSearchResult>;

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse, Me, OrgInviteResponse, OrgInvitesResponse, OrgMembersResponse } from '@hive/contracts';
 import type { GoogleIdentity, GoogleOAuth } from '../src/core/auth/google.ts';
+import { hashPassword } from '../src/core/auth/passwords.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
 function fakeGoogle(identities: Record<string, GoogleIdentity>): GoogleOAuth {
@@ -23,7 +24,17 @@ describe('org invites (Google login, allowlist firma.example only)', () => {
   let t: TestApp;
   let owner: AuthTokenResponse;
   let orgId: string;
-  const emails = ['owner@firma.example', 'gosc@mail.example', 'admin2@mail.example', 'stary@mail.example', 'odwolany@mail.example', 'czlonek@firma.example', 'obcy@mail.example', 'dawny@mail.example'];
+  const emails = [
+    'owner@firma.example',
+    'gosc@mail.example',
+    'admin2@mail.example',
+    'stary@mail.example',
+    'odwolany@mail.example',
+    'czlonek@firma.example',
+    'obcy@mail.example',
+    'dawny@mail.example',
+    'przejete@mail.example',
+  ];
 
   beforeAll(async () => {
     const google = fakeGoogle(Object.fromEntries(emails.map((e) => [`code-${e}`, identity(e)])));
@@ -59,6 +70,28 @@ describe('org invites (Google login, allowlist firma.example only)', () => {
 
   const invite = (token: string, email: string, role?: 'member' | 'admin') =>
     t.app.inject({ method: 'POST', url: `/api/orgs/${orgId}/invites`, headers: t.bearer(token), payload: { email, ...(role ? { role } : {}) } });
+
+  it('the first Google login of a password account clears the password and signs out its sessions (PLQ-858)', async () => {
+    const sent = (await invite(owner.token, 'przejete@mail.example')).json() as OrgInviteResponse;
+    const password = 'a long enough password';
+    const signup = await t.app.inject({
+      method: 'POST',
+      url: '/api/auth/signup',
+      payload: { email: 'przejete@mail.example', name: 'P', password, inviteToken: sent.inviteToken, client: 'desktop' },
+    });
+    expect(signup.statusCode, signup.body).toBe(200);
+    const early = signup.json() as AuthTokenResponse;
+    expect((await googleLogin('przejete@mail.example')).statusCode).toBe(302);
+    expect((await t.app.inject({ url: '/api/me', headers: t.bearer(early.token) })).statusCode).toBe(401);
+    const login = () => t.app.inject({ method: 'POST', url: '/api/auth/password', payload: { email: 'przejete@mail.example', password } });
+    expect((await login()).statusCode).toBe(401);
+    const audit = await t.db`SELECT 1 FROM audit_log WHERE actor_id = ${early.user.id} AND action = 'auth.password.cleared'`;
+    expect(audit).toHaveLength(1);
+
+    await t.db`UPDATE users SET password_hash = (SELECT ${await hashPassword(password)}::text) WHERE id = ${early.user.id}`;
+    expect((await googleLogin('przejete@mail.example')).statusCode).toBe(302);
+    expect((await login()).statusCode).toBe(200);
+  });
 
   it('without an invite, an e-mail outside the allowlist is rejected', async () => {
     const res = await googleLogin('obcy@mail.example');

@@ -14,7 +14,8 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray. On macOS the menu-bar icon is a monochrome template image (`src-tauri/icons/tray/macos-template.png`, rendered from `assets/tray-template.svg` by `scripts/tray-icon.sh`, PLQ-492) that follows the light / dark menu bar; Windows / Linux use the coloured app icon |
 | Installer art (PLQ-790) | the macOS DMG background (arrow from the app to Applications, 1x and 2x in one TIFF), the Windows NSIS header / sidebar and WiX banner / dialog BMPs and the multi-size `icon.ico` (16 to 256 px) are rendered from `assets/installer/*.svg` and `src-tauri/icons/icon.png` by `scripts/installer-art.sh` (needs `rsvg-convert`, ImageMagick `magick` and macOS `tiffutil`) |
-| Language (PLQ-485, D42) | the tray menu, the unread tooltip, the macOS app menu and the folder picker's default title follow the app language: the web app sends its effective language (`UserSettings.locale`, 'system' resolved) with `set_locale` on load and on every change; `src-tauri/src/i18n.rs` holds the en / pl strings; English until the web app reports. Notification text comes from the web app / server; the buttons of native dialogs follow the OS language |
+| Language (PLQ-485, D42) | the tray menu, the native confirmations, the unread tooltip, the macOS app menu and the folder picker's default title follow the app language: the web app sends its effective language (`UserSettings.locale`, 'system' resolved) with `set_locale` on load and on every change; `src-tauri/src/i18n.rs` holds the en / pl strings; English until the web app reports. Notification text comes from the web app / server; the buttons of the other native dialogs follow the OS language |
+| Native confirmations (D166) | `src-tauri/src/confirm.rs`: a dialog opened from Rust, which the web app can neither skip nor answer, before a terminal is used (once per folder and app run), before a new device token pairs this computer, before an SSH host key is trusted, and before commands run on an SSH host (once per host and app run). Typing works only into a terminal opened or taken over that way |
 | Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch; needs a signing key, see below |
 | Hive5 Core (local agents, device runner) | bundled sidecar `hive5-core` (`src-tauri/src/core.rs`), see below |
 | Guide on the desktop (PLQ-692, D111) | `src-tauri/src/companion.rs`: an optional second window `companion` (transparent, no frame, always on top, not in the taskbar) that loads `companion.html` from the web build. Off by default; Settings → App turns it on, picks the size and resets the position. Settings and the last position live in `<app data>/companion.json` (this computer only); a position off every screen falls back to the bottom-right corner of the main screen. The main window sends the Guide's name, avatar and an unread dot (`companion_set_look`); a click calls `companion_open_guide`, which opens or closes the small `guide-chat` window (D112): the web app at `/guide-chat` in a reduced shell, beside the companion, with the main window's capability and the same webview guard. There is no hide button; only Settings switches the companion off. macOS needs `macOSPrivateApi` for the transparent window. On Linux Wayland the compositor decides position and stacking |
@@ -154,6 +155,12 @@ Notes:
   Intel), Windows and Linux, each with the hive5-core sidecar, and attaches the bundles, the plain
   hive5-core binaries, the Arch package and `SHA256SUMS.txt` to a **draft** GitHub Release that is
   published by hand. A red run means: do not publish the draft.
+- Four stages (D168): `desktop-build` compiles everything without secrets and without write access
+  (for macOS only the binaries); `desktop-sign` runs `tauri bundle` for macOS (Developer ID,
+  notarization, updater signature) and `tauri signer sign` for the Linux and Windows files, with only
+  the Tauri CLI installed, no dependency scripts and no caches; `release-draft` writes `latest.json`
+  (`scripts/desktop-release-manifest.ts`) and `SHA256SUMS.txt` and creates the draft. A
+  `workflow_dispatch` run stops after `desktop-build`: use it to test the build.
 - Gates: the tag must equal the one app version (D77: `apps/desktop/package.json`,
   `tauri.conf.json`, `Cargo.toml`, `apps/web/package.json`); with the Apple secrets the macOS app
   must pass `codesign --verify` (and Gatekeeper / stapler when notarized).
@@ -162,8 +169,50 @@ Notes:
   `APPLE_TEAM_ID` (signing and notarization). Optional variable `HIVE_UPDATER_ENDPOINT` (see below).
 - The `server-image` jobs build `apps/server/Dockerfile` natively on amd64 and arm64 and push one
   multi-arch `ghcr.io/mateuszpalak/hive5-server:<version>` (and `:latest` for a stable tag); only
-  they get `packages: write`. The static runner binaries behind https://hive5.run/runner.sh come
+  they get `packages: write`. The per-platform images are pushed by digest, without a tag; the tags
+  are written by the `server-image-manifest` job. The static runner binaries behind https://hive5.run/runner.sh come
   from `packaging/core/release.sh`, not from this workflow.
+
+### Release gate (D167): settings the owner applies once
+
+The `desktop-sign` jobs (signing secrets) and the `server-image-manifest` job (`:<version>` and `:latest`)
+run in the GitHub environment `release`. **The environment protects nothing until the settings below
+exist**: GitHub creates a referenced environment by itself, without a reviewer and without secrets of
+its own, and the jobs then start right away. Do the steps in this order.
+
+1. **Environment.** Settings → Environments → New environment (or open it if a run already created
+   it), name `release`:
+   - Required reviewers: on, `mateuszpalak`. "Prevent self-review": **off** while there is one
+     maintainer, otherwise nobody can approve.
+   - "Allow administrators to bypass configured protection rules": **off**.
+   - Deployment branches and tags: "Selected branches and tags", one **tag** rule `v*`, no branch.
+2. **Secrets.** Add the signing secrets to that environment (Environment secrets):
+   `TAURI_SIGNING_PRIVATE_KEY`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+   `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` (and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when the key has one). GitHub never shows a stored value, so
+   take them from the originals. Then **delete the repository secrets with the same names**
+   (Settings → Secrets and variables → Actions): while they exist, a workflow on any branch can read
+   them without the environment.
+3. **Tag rulesets.** Settings → Rules → Rulesets → New tag ruleset, both Active, target `v*`:
+   - `release tags: create`: "Restrict creations", bypass list: Repository admin.
+   - `release tags: immutable`: "Restrict updates", "Restrict deletions" and "Block force pushes",
+     empty bypass list. A failed release then needs a new version, not a moved tag.
+4. **`main`.** Settings → Branches → rule for `main`: "Require a pull request before merging" (with
+   one maintainer keep 0 approvals: nobody can approve their own pull request), "Require status
+   checks to pass" with the jobs of `ci.yml`, and "Do not allow bypassing the above settings".
+5. **Image package.** Package `hive5-server` → Package settings → Manage Actions access: only this
+   repository.
+
+Check the result with `gh api repos/mateuszpalak/hive5/environments/release` (it lists
+`required_reviewers` and `can_admins_bypass: false`), `gh api repos/mateuszpalak/hive5/rulesets` and
+`gh secret list` (no signing secret left at the repository level). On the next `v*` tag the run must
+stop at "Waiting for review" before the `desktop-sign` jobs and again before `server image manifest`.
+Compare the tag's commit with `main` before you approve.
+
+What the gate does not stop: the workflow's own `GITHUB_TOKEN` can ask for `packages: write` in any
+job, so somebody who can push a changed workflow to a branch can still write to the package without
+the environment. Whoever holds an administrator token can change all of these settings. Self-hosters
+who don't want to follow `:latest` pin `HIVE_IMAGE_TAG` (`docs/SELF-HOSTING.md`).
 
 ## Auto-update
 
@@ -173,7 +222,8 @@ Notes:
   empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Losing it means existing installs can no longer verify
   updates (generate a new pair and reinstall).
 - Release builds (`.github/workflows/release.yml`) pass `--config src-tauri/tauri.release.conf.json`
-  (`bundle.createUpdaterArtifacts: true`), so tauri-action uploads signed artifacts + `latest.json`.
+  (`bundle.createUpdaterArtifacts: true`) when they bundle the macOS app, sign the other files with
+  `tauri signer sign`, and publish them with `latest.json`.
   Local `npm run desktop:build` does not need the key.
 - The app asks `GET /api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` on the server it is
   configured for (endpoint built at runtime in `updates.rs`; a build-time `plugins.updater.endpoints`,

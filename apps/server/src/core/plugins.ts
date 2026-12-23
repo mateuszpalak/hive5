@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 import type { AppPlugin, Manifest, PluginHost, PluginModule, ProviderPlugin } from '@hive/plugin-sdk';
-import { readVerifiedManifest } from '@hive/plugin-sdk/node';
+import { IntegrityError, readVerifiedManifest } from '@hive/plugin-sdk/node';
 import { resolveItemFile } from './item-path.ts';
 import type { Logger } from './logger.ts';
 
@@ -102,6 +102,8 @@ export class PluginRegistry {
       this.#log.warn({ slug: info.slug, version: info.version, entry, reason: file.reason }, 'plugin entry is not a file inside the plugin directory; not loading it');
       throw new Error(`Plugin ${info.slug}@${info.version}: entry "${entry}" is not a file inside the plugin directory (${file.reason})`);
     }
+    const { sha256 } = await readVerifiedManifest(info.dir);
+    if (sha256 !== info.sha256) throw new IntegrityError(info.dir, info.sha256, sha256);
     const url = pathToFileURL(file.path);
     url.searchParams.set('sha', info.sha256.slice(0, 12));
     const mod = (await import(url.href)) as { default?: PluginModule };

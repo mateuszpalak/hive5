@@ -132,6 +132,20 @@ async fn job_guards_install_hooks_on_the_device() {
 }
 
 #[tokio::test]
+async fn the_daemon_keeps_the_device_token_with_its_server() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let elsewhere = c.call("runner.configure", json!({"server": "https://other.example.com", "deviceToken": "hive_dev_test"})).await;
+    assert!(elsewhere.is_err());
+    let plaintext = c.call("runner.configure", json!({"server": "http://hive.example.com", "deviceToken": "hive_dev_new"})).await;
+    assert!(plaintext.is_err());
+    let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
+    assert_eq!(saved["server"], server.url());
+    assert_eq!(std::fs::read_to_string(d.state.join("runner.token")).unwrap().trim(), "hive_dev_test");
+}
+
+#[tokio::test]
 async fn v2_run_with_approval_and_ack() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;
@@ -308,6 +322,24 @@ async fn the_owner_changes_the_run_limit_from_hive5_without_a_restart() {
         send(&mut ws, json!({"t": "run.interrupt", "runId": run, "reason": "test"})).await;
         recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == run.as_str()).await;
     }
+}
+
+#[tokio::test]
+async fn the_device_config_limits_what_the_server_may_ask_for() {
+    let d = TestDaemon::start_with(json!({"isolation": {"sandbox": "none", "required": true, "maxPermissionMode": "ask_first"}})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "full", server.port)})).await;
+    let m = recv(&mut ws).await;
+    assert_eq!((m["t"].as_str(), m["code"].as_str()), (Some("run.rejected"), Some("unsupported")));
+    assert!(m["message"].as_str().unwrap().contains("maxPermissionMode"));
+    let mut unsandboxed = job(&uuid(), "x", None, "ask_first", server.port);
+    unsandboxed["sandbox"] = json!({"enabled": false, "readPaths": [], "writePaths": []});
+    send(&mut ws, json!({"t": "run.start", "job": unsandboxed})).await;
+    assert!(recv(&mut ws).await["message"].as_str().unwrap().contains("isolation.required"));
+    send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "ask_first", server.port)})).await;
+    assert_eq!(recv(&mut ws).await["t"], "run.accepted");
 }
 
 #[tokio::test]
@@ -523,15 +555,48 @@ async fn device_sandbox_default_settings_and_notices() {
     let mut j = job(&run, "hello", None, "full", server.port);
     j["sandbox"] = json!({"enabled": true, "readPaths": ["/nonexistent/hive5-data"], "writePaths": []});
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    if kind == "none" {
+        let refused = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
+        assert!(refused.last().unwrap()["message"].as_str().unwrap().contains("no working sandbox"), "{refused:?}");
+        return;
+    }
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
     assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": kind}));
     let notes = thinking(&msgs);
-    if kind == "none" {
-        assert!(notes.iter().any(|t| t.starts_with("Sandbox unavailable:")), "{notes:?}");
-    } else {
-        assert!(notes.iter().any(|t| t.starts_with("Sandbox on (")), "{notes:?}");
-        assert!(notes.iter().any(|t| t.contains("/nonexistent/hive5-data (does not exist on this device)")), "{notes:?}");
-    }
+    assert!(notes.iter().any(|t| t.starts_with("Sandbox on (")), "{notes:?}");
+    assert!(notes.iter().any(|t| t.contains("/nonexistent/hive5-data (does not exist on this device)")), "{notes:?}");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_device_without_a_working_sandbox_refuses_jobs_until_its_operator_allows_them() {
+    let configured_but_missing = json!({"sandbox": "seatbelt"});
+    let d = TestDaemon::start_with(json!({"isolation": configured_but_missing})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert_eq!(hello["sandbox"]["kind"], "none");
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hello", None, "full", server.port)})).await;
+    let answer = recv(&mut ws).await;
+    assert_eq!((&answer["t"], &answer["runId"]), (&json!("run.rejected"), &json!(run)), "{answer}");
+    assert!(answer["message"].as_str().unwrap().contains("Settings → Devices → Sandbox"), "{answer}");
+
+    let run = uuid();
+    let mut j = job(&run, "hello", None, "full", server.port);
+    j["sandbox"] = json!({"enabled": false, "readPaths": [], "writePaths": []});
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
+
+    let d = TestDaemon::start_with(json!({"isolation": {"sandbox": "seatbelt", "required": false}})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hello", None, "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
 }
 
 #[tokio::test]
@@ -1673,7 +1738,7 @@ async fn skills_setup(d: &TestDaemon, server: &Server) -> (Ws, Value, hive5_core
 
 #[tokio::test]
 async fn skills_reach_the_agent_and_never_the_repository() {
-    let d = TestDaemon::start_with(json!({"isolation": {}, "env": {}})).await;
+    let d = TestDaemon::start_with(json!({"isolation": {"required": false}, "env": {}})).await;
     let server = Server::new().await;
     let (mut ws, hello, _c, repo) = skills_setup(&d, &server).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("run_skills")));

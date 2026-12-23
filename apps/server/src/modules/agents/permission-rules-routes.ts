@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { roleAtLeast } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
+import { createRunAccess } from './access.ts';
+import { notFound, sm, routeParams, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { listRulesQuerySchema, type PermissionRules } from './permission-rules.ts';
 import { listStopRulesQuerySchema, stopRuleBodySchema, type StopRules } from './stop-rules.ts';
 import * as repo from './repo.ts';
@@ -12,6 +13,7 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
   const { app, auth, db } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
+  const access = createRunAccess(ctx);
 
   app.get('/approvals/:approvalId/rule-options', signedIn, async (req) => {
     const { approvalId } = routeParams(req, z.object({ approvalId: idValue }));
@@ -20,7 +22,11 @@ export function registerPermissionRuleRoutes(ctx: ModuleContext, rules: Permissi
     if (!approval) throw notFound(sm('approvalRequestNotFound'));
     const role = await auth.getOrgRole(user.id, approval.orgId);
     if (!role) throw notFound(sm('approvalRequestNotFound'));
-    return { options: await rules.options(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }) };
+    const options = await rules.options(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') });
+    const run = options.eligible ? await repo.getRun(db, approval.runId) : null;
+    if (options.eligible && !(run && (await access.canRead(user.id, run, role))))
+      return { options: { eligible: false, reason: 'A rule shows the content of the request, which only the participants of the run can see.' } };
+    return { options };
   });
 
   app.get('/permission-rules', member, async (req) => {
@@ -54,6 +60,7 @@ export function registerStopRuleRoutes(ctx: ModuleContext, stopRules: StopRules)
   });
 
   app.delete('/stop-rules/:ruleId', admin, async (req) => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const { ruleId } = routeParams(req, z.object({ ruleId: idValue }));
     const org = auth.org(req);
     return { rule: await stopRules.revoke(org.id, auth.user(req).id, ruleId) };

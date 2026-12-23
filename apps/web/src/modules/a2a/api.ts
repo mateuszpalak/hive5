@@ -3,6 +3,9 @@ import {
   a2aCardPreviewResponseSchema,
   a2aExposureResponseSchema,
   a2aExposuresResponseSchema,
+  a2aTokenCreatedSchema,
+  a2aTokensResponseSchema,
+  type CreateA2ATokenBody,
   remoteAgentResponseSchema,
   remoteAgentsResponseSchema,
   remoteAgentTaskResponseSchema,
@@ -18,6 +21,7 @@ export const a2aKeys = {
   remote: (orgId: string) => ['a2a', 'remote', orgId] as const,
   tasks: (remoteAgentId: string) => ['a2a', 'tasks', remoteAgentId] as const,
   card: (agentId: string) => ['a2a', 'card', agentId] as const,
+  tokens: (agentId: string) => ['a2a', 'tokens', agentId] as const,
 };
 
 export function useExposures() {
@@ -82,6 +86,26 @@ export function useCardPreview(agentId: string | null) {
     queryKey: a2aKeys.card(agentId ?? ''),
     queryFn: async () => (await api.get(`/api/a2a/exposures/${agentId}/card`, a2aCardPreviewResponseSchema)).card,
     enabled: Boolean(agentId),
+  });
+}
+
+export function useA2ATokens(agentId: string) {
+  return useQuery({ queryKey: a2aKeys.tokens(agentId), queryFn: async () => (await api.get(`/api/a2a/exposures/${agentId}/tokens`, a2aTokensResponseSchema)).tokens });
+}
+
+export function useCreateA2AToken(agentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateA2ATokenBody) => api.post(`/api/a2a/exposures/${agentId}/tokens`, body, a2aTokenCreatedSchema),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: a2aKeys.tokens(agentId) }),
+  });
+}
+
+export function useRevokeA2AToken(agentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (tokenId: string) => api.delete(`/api/a2a/exposures/${agentId}/tokens/${tokenId}`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: a2aKeys.tokens(agentId) }),
   });
 }
 

@@ -6,6 +6,7 @@ import { platform, type LocalServerProgress, type LocalServerStatus } from '@/pl
 import { FirstRunPage } from '../FirstRunPage';
 import { LoginPage } from '../LoginPage';
 import { VPS_INSTALL_COMMAND } from './VpsStep';
+import { consumeInviteLinkFromLocation } from './invite-token';
 import { consumeSetupLinkFromLocation, readSetupFragment } from './setup-token';
 
 const LOCAL_URL = 'http://127.0.0.1:5480';
@@ -344,5 +345,58 @@ describe('setup link from the server installer (PLQ-583)', () => {
     const address = (await screen.findByLabelText('Adres serwera')) as HTMLInputElement;
     expect(address.value).toBe(url);
     expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: url, token: TOKEN, from: 'link' });
+  });
+});
+
+describe('invite link (PLQ-858)', () => {
+  const INVITE = `hive_invite_${'a'.repeat(43)}`;
+  const routes = {
+    'GET /auth/config': () => json({ google: true, devLogin: false, password: true, signup: true, version: '1.0.0' }),
+    'GET /api/setup': () => json({ needsSetup: false }),
+  };
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('browser: the link opens the sign-up form, leaves the address and is sent once', async () => {
+    window.history.replaceState(null, '', `/?x=1#invite=${INVITE}`);
+    expect(consumeInviteLinkFromLocation()).toBe(true);
+    expect(window.location.href).not.toContain(INVITE);
+    const calls = fakeServer({ ...routes, 'POST /api/auth/signup': authOk });
+    wrap(<LoginPage />);
+    const field = (await screen.findByLabelText('Link z zaproszenia')) as HTMLInputElement;
+    expect(field.value).toBe(INVITE);
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Załóż konto' }));
+    await waitFor(() => expect(calls.find((c) => c.key === 'POST /api/auth/signup')?.body).toMatchObject({ email: 'ada@example.com', inviteToken: INVITE }));
+    await waitFor(() => expect(sessionStorage.getItem('hive5.pendingInviteToken')).toBeNull());
+  });
+
+  it('without an invite link the form asks for one instead of calling the server; a pasted message works', async () => {
+    const calls = fakeServer({ ...routes, 'POST /api/auth/signup': authOk });
+    wrap(<LoginPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Nie masz konta? Załóż je' }));
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.change(screen.getByLabelText('Link z zaproszenia'), { target: { value: 'https://hive.example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Załóż konto' }));
+    expect(await screen.findByText(/To nie jest link z zaproszenia/)).toBeTruthy();
+    expect(calls.some((c) => c.key === 'POST /api/auth/signup')).toBe(false);
+    fireEvent.change(screen.getByLabelText('Link z zaproszenia'), { target: { value: `https://hive.example.com/#invite=${INVITE}` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Załóż konto' }));
+    await waitFor(() => expect(calls.find((c) => c.key === 'POST /api/auth/signup')?.body).toMatchObject({ inviteToken: INVITE }));
+  });
+
+  it('desktop: a hive5://join link on the sign-in page of that server opens the form with the token', async () => {
+    fakeServer(routes);
+    vi.spyOn(platform, 'onJoinLink').mockImplementation((listener) => {
+      listener({ serverUrl: platform.serverUrl(), inviteToken: INVITE });
+      return () => undefined;
+    });
+    wrap(<LoginPage />);
+    expect(((await screen.findByLabelText('Link z zaproszenia')) as HTMLInputElement).value).toBe(INVITE);
   });
 });

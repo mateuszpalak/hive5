@@ -1,3 +1,4 @@
+pub mod address;
 pub mod client;
 pub mod outbox;
 pub mod pairing;
@@ -32,6 +33,8 @@ pub fn clamp_max_runs(n: u64) -> u32 {
 #[serde(rename_all = "camelCase", default)]
 pub struct RunnerConfig {
     pub server: Option<String>,
+    pub token_origin: Option<String>,
+    pub insecure_origin: Option<String>,
     pub device_id: Option<String>,
     pub name: Option<String>,
     pub projects: BTreeMap<String, String>,
@@ -64,24 +67,6 @@ pub fn read_token(paths: &Paths) -> Option<String> {
 
 pub fn write_token(paths: &Paths, token: &str) -> std::io::Result<()> {
     store::write_private(&paths.runner_token(), format!("{token}\n").as_bytes())
-}
-
-pub fn ws_url(server: &str) -> RpcResult<String> {
-    let s = server.trim().trim_end_matches('/');
-    let rest = if let Some(r) = s.strip_prefix("https://") {
-        format!("wss://{r}")
-    } else if let Some(r) = s.strip_prefix("http://") {
-        format!("ws://{r}")
-    } else if s.starts_with("wss://") || s.starts_with("ws://") {
-        s.to_string()
-    } else {
-        return Err(RpcError::invalid_params("server must be an http(s):// address"));
-    };
-    if rest.ends_with("/ws/runner") {
-        Ok(rest)
-    } else {
-        Ok(format!("{rest}/ws/runner"))
-    }
 }
 
 pub struct RunnerShared {
@@ -151,7 +136,9 @@ impl RunnerHandle {
     pub fn info_from_disk(paths: &Paths) -> CoreRunnerInfo {
         let cfg = RunnerConfig::load(paths);
         let max_concurrent_runs = cfg.max_runs();
+        let last_error = if cfg.enabled { cfg.connection_url().err().map(|e| e.message) } else { None };
         CoreRunnerInfo {
+            last_error,
             server: cfg.server,
             device_id: cfg.device_id,
             projects: cfg.projects,
@@ -210,8 +197,8 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
-    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
-    let url = ws_url(&server)?;
+    let url = cfg.connection_url()?;
+    let server = cfg.server.clone().unwrap_or_default();
     let info = CoreRunnerInfo {
         state: RunnerState::Connecting,
         server: Some(server.clone()),
@@ -306,12 +293,15 @@ fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Optio
 }
 
 pub fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
-    ws_url(&p.server)?;
     if p.device_token.trim().is_empty() || p.device_token.len() > 200 {
         return Err(RpcError::invalid_params("Invalid device token"));
     }
     let mut cfg = RunnerConfig::load(&d.paths);
-    cfg.server = Some(p.server.trim().trim_end_matches('/').to_string());
+    if read_token(&d.paths).as_deref() == Some(p.device_token.trim()) {
+        cfg.use_paired_server(&p.server, false)?;
+    } else {
+        cfg.bind_new_token(&p.server, false)?;
+    }
     merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "project")?;
     merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repository")?;
     if let Some(n) = p.max_concurrent_runs {
@@ -352,14 +342,6 @@ pub fn disable(d: &Arc<Daemon>, forget: bool) -> RpcResult<CoreRunnerInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ws_urls() {
-        assert_eq!(ws_url("https://hive.example:10000/").unwrap(), "wss://hive.example:10000/ws/runner");
-        assert_eq!(ws_url("http://127.0.0.1:3560").unwrap(), "ws://127.0.0.1:3560/ws/runner");
-        assert_eq!(ws_url("ws://x/ws/runner").unwrap(), "ws://x/ws/runner");
-        assert!(ws_url("ftp://x").is_err());
-    }
 
     #[test]
     fn config_roundtrip() {

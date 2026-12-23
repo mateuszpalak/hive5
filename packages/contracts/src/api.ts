@@ -29,6 +29,13 @@ export const authExchangeBodySchema = z.object({
 export type AuthExchangeBody = z.infer<typeof authExchangeBodySchema>;
 
 export const SETUP_TOKEN_PREFIX = 'hive_setup_';
+export const INVITE_TOKEN_PREFIX = 'hive_invite_';
+const INVITE_TOKEN_IN_TEXT = /hive_invite_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/;
+const inviteTokenField = z.string().trim().max(200).optional();
+
+export function findInviteToken(text: string): string | null {
+  return INVITE_TOKEN_IN_TEXT.exec(text)?.[0] ?? null;
+}
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 256;
 
@@ -47,6 +54,7 @@ export type SetupAdminBody = z.input<typeof setupAdminBodySchema>;
 export const passwordLoginBodySchema = z.object({
   email: z.string().trim().email().max(254),
   password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  inviteToken: inviteTokenField,
   client: sessionClientSchema.default('web'),
 });
 export type PasswordLoginBody = z.input<typeof passwordLoginBodySchema>;
@@ -55,9 +63,24 @@ export const passwordSignupBodySchema = z.object({
   email: z.string().trim().email().max(254),
   name: z.string().trim().min(1).max(120),
   password: z.string().max(PASSWORD_MAX_LENGTH),
+  inviteToken: inviteTokenField,
   client: sessionClientSchema.default('web'),
 });
 export type PasswordSignupBody = z.input<typeof passwordSignupBodySchema>;
+
+export const changePasswordBodySchema = z.object({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  newPassword: z.string().max(PASSWORD_MAX_LENGTH),
+});
+export type ChangePasswordBody = z.input<typeof changePasswordBodySchema>;
+
+export interface PasswordStatus {
+  changeable: boolean;
+}
+
+export interface PasswordChanged {
+  revokedSessions: number;
+}
 
 export interface AuthTokenResponse {
   token: string;
@@ -91,7 +114,7 @@ export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const PROJECT_REPO_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const GIT_URL_RE = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)\S+$/;
 export const SENTRY_PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
-const BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
+export const PROJECT_BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
 
 const repoFields = {
   name: z.string().trim().min(1).max(120),
@@ -101,7 +124,7 @@ const repoFields = {
   sourceKind: z.enum(PROJECT_REPO_SOURCE_KINDS),
   source: z.string().trim().min(1).max(500),
   githubRepo: z.union([z.string().trim().regex(GITHUB_REPO_RE, 'GitHub repository in the form owner/name'), z.literal(''), z.null()]),
-  defaultBranch: z.union([z.string().trim().regex(BRANCH_RE, 'Invalid branch name'), z.literal(''), z.null()]),
+  defaultBranch: z.union([z.string().trim().regex(PROJECT_BRANCH_RE, 'Invalid branch name'), z.literal(''), z.null()]),
   sentryProject: z.union([z.string().trim().regex(SENTRY_PROJECT_RE, 'Sentry project: letters, digits, hyphens and underscores'), z.literal(''), z.null()]),
   primary: z.boolean(),
 };
@@ -231,10 +254,15 @@ export interface OrgInvitesResponse {
 export interface OrgInviteResponse {
   invite: OrgInvite;
   serverUrl: string;
+  inviteToken?: string;
 }
 
-export function inviteJoinLink(serverUrl: string): string {
-  return `hive5://join?server=${encodeURIComponent(serverUrl)}`;
+export function inviteJoinLink(serverUrl: string, inviteToken?: string): string {
+  return `hive5://join?server=${encodeURIComponent(serverUrl)}${inviteToken ? `#token=${inviteToken}` : ''}`;
+}
+
+export function inviteWebLink(serverUrl: string, inviteToken?: string): string {
+  return inviteToken ? `${serverUrl}/#invite=${inviteToken}` : serverUrl;
 }
 
 export const createApiTokenBodySchema = z.object({ name: z.string().trim().min(1).max(80) });

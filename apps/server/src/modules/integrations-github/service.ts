@@ -46,7 +46,7 @@ export function createGithubService(ctx: ModuleContext): GithubService {
     }
     if (!repo && query.projectId) repo = (await access(orgId, query.projectId)).repo;
     if (!repo && typeof settings['defaultRepo'] === 'string' && settings['defaultRepo']) repo = settings['defaultRepo'];
-    return fetchCiChecks(settings, { ...query, repo });
+    return fetchCiChecks(settings, { ...query, repo }, ctx.appFetch);
   }
 
   return { access, ciChecks };

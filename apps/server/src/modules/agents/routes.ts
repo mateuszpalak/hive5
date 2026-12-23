@@ -14,7 +14,7 @@ import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { approvalRisk, providerLabel, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm, routeParams, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { activityFromEvents } from './activity.ts';
 import { decodeRunEvents } from './run-event-codec.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
@@ -30,10 +30,9 @@ import type { DiffComments } from './diff-comments.ts';
 import { runHasNoRepository } from './no-repository.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { agentPatchSchema, decideApprovalBodySchema, startRunBodySchema, type AgentDetails } from './types.ts';
-import { createAgentFromBody } from './template-agent.ts';
-import { saveRejectionLesson, type LessonScope } from './lessons.ts';
-import { lessonNotifier } from './learning.ts';
+import { decideApprovalBodySchema, startRunBodySchema, type AgentDetails } from './types.ts';
+import { agentPatchBy, createAgentFromBody } from './template-agent.ts';
+import { lessonFromRefusal } from './refusal-lesson.ts';
 import type { PermissionRules } from './permission-rules.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
@@ -117,7 +116,7 @@ export function registerRoutes(
 
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
-    const agent = await createAgentFromBody(ctx, service, { orgId: org.id, userId: auth.user(req).id, role: org.role }, req.body);
+    const agent = await createAgentFromBody(ctx, service, { orgId: org.id, user: auth.user(req), role: org.role }, req.body);
     return reply.status(201).send({ agent } satisfies AgentResponse);
   });
 
@@ -168,7 +167,7 @@ export function registerRoutes(
     const { agent, role } = await agentFor(req, false);
     const userId = auth.user(req).id;
     if (!isOwnerOrAdmin(agent, userId, role)) throw forbidden(sm('agentEditedOwnerAdmin'));
-    parseRequest(agentPatchSchema, req.body ?? {});
+    agentPatchBy(auth.user(req), agent, req.body);
     return { agent: await service.updateAgent(agent.id, req.body as never, userId) };
   });
 
@@ -188,7 +187,7 @@ export function registerRoutes(
   app.post('/:agentId/runs', signedIn, async (req, reply) => {
     const { agent } = await agentFor(req, false);
     const body = parseRequest(startRunBodySchema, req.body);
-    const user = auth.user(req);
+    const user = body.autonomyLevel ? requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly')) : auth.user(req);
     const handle = await service.runAgent(agent.id, {
       prompt: body.prompt,
       actingUserId: user.id,
@@ -420,7 +419,7 @@ export function registerRoutes(
   app.post('/approvals/:approvalId', signedIn, async (req) => {
     const { approvalId } = routeParams(req, z.object({ approvalId: idValue }));
     const body = parseRequest(decideApprovalBodySchema, req.body);
-    const user = auth.user(req);
+    const user = requirePersonInApp(auth.user(req));
     const approval = await repo.getApproval(db, approvalId);
     if (!approval) throw notFound(sm('approvalRequestNotFound'));
     const role = await auth.getOrgRole(user.id, approval.orgId);
@@ -428,27 +427,15 @@ export function registerRoutes(
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('decisionBelongsPersonAgentActsAdmin'));
     if (body.rule && body.decision !== 'approve') throw badRequest(sm('alwaysAllowRuleCreatedOnlyApproval'));
     if (body.rule && approval.status !== 'pending') throw badRequest(sm('requestAlreadyDecided'));
+    const readsContent = (await readableApprovalRuns(user.id, [approval], role)).has(approval.runId);
+    if (body.rule && !readsContent) throw badRequest(sm('ruleCannotCreatedRequest'));
     const ruleSpec = body.rule ? await rules.prepare(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }, body.rule) : null;
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest(sm('requestAlreadyDecided'));
     const rule = ruleSpec ? await rules.create(ruleSpec) : null;
-    let lesson: LessonScope | null = null;
-    if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
-      const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
-      if (agent)
-        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), {
-          approval: decided,
-          agent,
-          rejecterId: user.id,
-          reason: decided.comment,
-          notifyOwner: lessonNotifier(ctx, agent, user.id),
-        }).catch((err: unknown) => {
-          ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
-          return null;
-        });
-    }
-    const shown = (await readableApprovalRuns(user.id, [decided], role)).has(decided.runId) ? decided : redactApproval(decided);
-    return { approval: shown, lesson, ...(rule ? { rule } : {}) };
+    const wantsLesson = decided.status === 'rejected' && decided.comment && body.lesson !== false;
+    const lesson = wantsLesson ? await lessonFromRefusal(ctx, access, { approval: decided, rejecterId: user.id, readsContent }) : null;
+    return { approval: readsContent ? decided : redactApproval(decided), lesson, ...(rule ? { rule } : {}) };
   });
 
   app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));

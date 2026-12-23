@@ -18,3 +18,4 @@ apps/desktop/src-tauri/binaries/
 # written by release.yml when HIVE_UPDATER_ENDPOINT is set
 apps/desktop/src-tauri/tauri.updater.conf.json
 .wrangler/
+.claude/

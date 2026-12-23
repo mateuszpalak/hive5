@@ -78,6 +78,12 @@ export function canDelete(doc: DocTarget, v: Viewer): boolean {
   return false;
 }
 
+const SCOPE_REACH: Record<ScopeKind, number> = { org: 2, project: 2, agent: 1, user: 0 };
+
+export function narrowsScope(from: ScopeKind, to: ScopeKind): boolean {
+  return SCOPE_REACH[to] < SCOPE_REACH[from];
+}
+
 export interface Visibility {
   all: boolean;
   userIds: Id[];

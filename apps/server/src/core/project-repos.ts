@@ -1,6 +1,7 @@
 import {
   GIT_URL_RE,
   GITHUB_REPO_RE,
+  PROJECT_BRANCH_RE,
   githubRepoOfUrl,
   projectRepoSourceError,
   type CreateProjectRepoBody,
@@ -15,6 +16,7 @@ import {
 import type { Db, Queryable } from './db.ts';
 import { badRequest, conflict, notFound } from './errors.ts';
 import { slugify } from './identity.ts';
+import { localRepoError, type RepoSourcePolicy } from './repo-sources.ts';
 import { isUniqueViolation } from './pg-errors.ts';
 
 export const REPO_COLS =
@@ -92,14 +94,23 @@ export interface RepoChange {
 
 export class ProjectRepos {
   readonly #db: Db;
+  readonly #sources: RepoSourcePolicy;
 
-  constructor(db: Db) {
+  constructor(db: Db, sources: RepoSourcePolicy) {
     this.#db = db;
+    this.#sources = sources;
+  }
+
+  #assertSource(kind: ProjectRepoSourceKind, source: string, current?: Pick<ProjectRepo, 'sourceKind' | 'source'>): void {
+    const unchanged = current?.sourceKind === kind && current.source === source;
+    const err = projectRepoSourceError(kind, source) ?? (unchanged ? null : localRepoError(this.#sources, kind, source));
+    if (err) throw badRequest(err, [{ path: 'source', message: err }]);
   }
 
   async create(project: Project, body: CreateProjectRepoBody): Promise<RepoChange & { repo: ProjectRepo }> {
     const sourceKind = body.sourceKind ?? 'github';
     const source = body.source.trim();
+    this.#assertSource(sourceKind, source);
     const slug = body.slug ?? slugify(body.name);
     try {
       return await this.#db.begin(async (tx) => {
@@ -144,8 +155,7 @@ export class ProjectRepos {
         if (!current) throw notFound(sm('repositoryNotFound'));
         const sourceKind = body.sourceKind ?? current.sourceKind;
         const source = body.source?.trim() ?? current.source;
-        const err = projectRepoSourceError(sourceKind, source);
-        if (err) throw badRequest(err, [{ path: 'source', message: err }]);
+        this.#assertSource(sourceKind, source, current);
         const given = body.githubRepo === undefined ? (current.sourceKind === 'github' ? null : current.githubRepo) : body.githubRepo || null;
         if (body.primary) await tx`UPDATE project_repos SET is_primary = false WHERE project_id = ${project.id} AND is_primary AND id <> ${repoId}`;
         const [repo] = await tx.unsafe<ProjectRepo[]>(
@@ -191,6 +201,10 @@ export class ProjectRepos {
     if (!LEGACY_REPO_KEYS.some((k) => k in touched)) return null;
     const legacy = legacyRepoOf(project.settings ?? {});
     const [primary] = await tx.unsafe<ProjectRepo[]>(`SELECT ${REPO_COLS} FROM project_repos WHERE project_id = $1 AND is_primary FOR UPDATE`, [project.id]);
+    if (legacy) {
+      this.#assertSource(legacy.sourceKind, legacy.source, primary);
+      if (legacy.defaultBranch && !PROJECT_BRANCH_RE.test(legacy.defaultBranch)) throw badRequest(sm('invalidBranchName'), [{ path: 'defaultBranch', message: 'Invalid branch name' }]);
+    }
     if (legacy && primary) {
       await tx`
         UPDATE project_repos SET source_kind = ${legacy.sourceKind}, source = ${legacy.source}, github_repo = ${legacy.githubRepo}, default_branch = ${legacy.defaultBranch}

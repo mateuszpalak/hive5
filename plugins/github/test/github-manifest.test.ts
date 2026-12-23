@@ -2,8 +2,8 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext } from '@hive/plugin-sdk';
 import { readVerifiedManifest } from '@hive/plugin-sdk/node';
-import { createGitHubPlugin, settingsFields, settingsSchema, type GitHubSettings } from '../0.1.0/index.ts';
-import { hiddenMarker } from '../0.1.0/extensions.ts';
+import { createGitHubPlugin, settingsFields, settingsSchema, type GitHubSettings } from '../0.1.1/index.ts';
+import { hiddenMarker } from '../0.1.1/extensions.ts';
 
 const settings: GitHubSettings = settingsSchema.parse({ token: 'ghp_test', webhookSecret: 's', repos: [{ projectId: 'proj-1', repo: 'acme/web' }] });
 const KEY = '6f1c2b8e-1d4a-4c3b-9a55-0c7d2e3f4a5b:pr:1';
@@ -25,8 +25,8 @@ const pull = (body: string) => ({
 
 describe('github manifest and texts', () => {
   it('ships a valid manifest with English settings labels', async () => {
-    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.0'));
-    expect(manifest).toMatchObject({ kind: 'app', slug: 'github', version: '0.1.0' });
+    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.1'));
+    expect(manifest).toMatchObject({ kind: 'app', slug: 'github', version: '0.1.1' });
     expect(settingsFields.map((f) => f.label)).toEqual(['Access token', 'Webhook secret', 'Default repository', 'API URL']);
   });
 

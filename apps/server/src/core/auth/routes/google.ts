@@ -4,6 +4,7 @@ import { type SessionClient, sm } from '@hive/contracts';
 import { isEmailAllowed, type HiveConfig } from '../../config.ts';
 import { writeAudit } from '../../audit.ts';
 import { badRequest, HttpError, notFound, parseRequest } from '../../errors.ts';
+import { VERIFIED_EMAIL } from '../../invites.ts';
 import { authPage } from '../page.ts';
 import { APP_SCHEME, isAllowedNativeRedirect, safeReturnTo } from '../redirects.ts';
 import { PKCE_VALUE_RE, pkceChallenge, randomToken, safeEqual, sha256Hex } from '../tokens.ts';
@@ -117,18 +118,26 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
       return noAccess();
     }
 
+    const passwordClearedFor = await identity.clearUnverifiedPassword({ email: identityInfo.email, googleSub: identityInfo.sub });
+    if (passwordClearedFor) {
+      const revokedSessions = await sessions.revokeAllForUser(passwordClearedFor);
+      log.warn({ userId: passwordClearedFor, revokedSessions }, 'first Google login of a password account: password cleared, sessions revoked');
+    }
     const user = await identity.upsertUser({
       email: identityInfo.email,
       name: identityInfo.name,
       avatarUrl: identityInfo.picture,
       googleSub: identityInfo.sub,
     });
-    const membership = await identity.ensureMembership(user.id, { allowFallback: allowlisted });
+    const membership = await identity.ensureMembership(user.id, { allowFallback: allowlisted, invites: VERIFIED_EMAIL });
     if (!membership) {
       log.warn({ email: identityInfo.email }, 'login rejected: no org membership');
       return noAccess();
     }
     await announceJoined(membership);
+    if (passwordClearedFor) {
+      await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.password.cleared', data: { reason: 'google_linked' }, ip: req.ip });
+    }
     await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.login', data: { client: st.client, method: 'google' }, ip: req.ip });
 
     if (st.client === 'web') {

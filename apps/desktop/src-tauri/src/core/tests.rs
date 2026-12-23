@@ -272,3 +272,20 @@ fn the_daemon_path_leaves_out_session_writable_folders() {
     assert!(in_session_writable_dir(&home.join(".claude").join("local").join("claude"), &[home.clone(), home.join(".claude")]));
     assert!(path.split(sep).all(|p| Path::new(p).is_absolute()), "no relative entry: {path}");
 }
+
+#[test]
+fn the_stored_device_token_goes_only_to_the_server_it_was_paired_with() {
+    let paired = Some("https://hive.example.com");
+    assert!(require_token_origin(paired, None, "https://hive.example.com").is_ok());
+    assert!(require_token_origin(paired, Some("https://other.example.com"), "https://hive.example.com").is_ok());
+    for wanted in ["https://other.example.com", "http://hive.example.com", "https://hive.example.com:8443"] {
+        assert!(require_token_origin(paired, Some(wanted), wanted).is_err(), "{wanted}");
+    }
+}
+
+#[test]
+fn a_token_paired_before_the_origin_was_recorded_belongs_to_the_configured_server() {
+    assert!(require_token_origin(None, Some("https://hive.example.com/"), "https://hive.example.com").is_ok());
+    assert!(require_token_origin(None, Some("https://hive.example.com"), "https://other.example.com").is_err());
+    assert!(require_token_origin(None, None, "https://hive.example.com").is_err());
+}

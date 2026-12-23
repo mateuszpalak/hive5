@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Id } from '@hive/contracts';
-import { moduleOff, type ModuleContext } from '../../sdk.ts';
+import { moduleOff, type ModuleContext, WEBHOOK_RATE_LIMIT } from '../../sdk.ts';
 import type { LinearBridge } from './bridge.ts';
 import { MODULE_ID } from './types.ts';
 
@@ -31,6 +31,7 @@ export function registerLinearRoutes(ctx: ModuleContext, linear: LinearBridge): 
   rootApp.post(
     LINEAR_WEBHOOK_PATH,
     {
+      config: WEBHOOK_RATE_LIMIT,
       bodyLimit: 2 * 1024 * 1024,
       preParsing: async (req: FastifyRequest, _reply, payload) => {
         const chunks: Buffer[] = [];

@@ -12,7 +12,7 @@ import {
   type OrgRole,
   type ServerMessage,
 } from '@hive/contracts';
-import { forbidden, HttpError, notFound, notifyUsers, renderServerMessage, sm, type ModuleContext } from '../../sdk.ts';
+import { forbidden, HttpError, notFound, notifyUsers, renderServerMessage, sm, type ModuleContext, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess, runChannelId, type RunAccess } from './access.ts';
 import { decisionAudience, getDecision, getRunLongFlow, listDecisions, listRecentDecisions } from './decide-and-report.ts';
 import * as repo from './repo.ts';
@@ -86,7 +86,7 @@ export function createDecisionReport(ctx: ModuleContext) {
     const run = decision && decision.orgId === input.orgId ? await repo.getRun(db, decision.runId) : null;
     const viewer = { userId: input.user.id, role: input.role };
     if (!decision || !run || !(await access.canRead(viewer.userId, run, viewer.role))) throw notFound(sm('agentDecisionNotFound'));
-    if (input.user.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
+    requirePersonInApp(input.user, sm('agentDecisionAppOnly'));
     if (!(await canActOnDecision({ decision, run, viewer }, { access, members: channelMembers(ctx) }))) throw forbidden(sm('agentDecisionNotYours'));
     const [row] = await db<{ id: Id }[]>`
       UPDATE agent_run_decisions SET status = 'confirmed', updated_at = now()

@@ -107,6 +107,10 @@ export class SessionStore {
     }
   }
 
+  announceRevoked(sessionIds: readonly Id[]): void {
+    for (const id of sessionIds) this.#notifyRevoked(id);
+  }
+
   async revoke(sessionId: Id): Promise<void> {
     await this.#db`UPDATE sessions SET revoked_at = now() WHERE id = ${sessionId} AND revoked_at IS NULL`;
     this.#notifyRevoked(sessionId);

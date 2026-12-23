@@ -1,8 +1,10 @@
 **/node_modules
 **/dist
 data
-.env
-.env.*
+**/.env
+**/.env.*
+**/.claude
+**/.wrangler
 .git
 apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen

@@ -1,13 +1,15 @@
 import { z } from 'zod';
-import { jsonObjectSchema, roleAtLeast, type AppsService, type AutomationRunRecord, type Id, type OrgRole, errorMessage } from '@hive/contracts';
+import { jsonObjectSchema, roleAtLeast, type AppsService, type ChannelSummary, type ChatService, type Id, errorMessage } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
+import { redactRun } from './engine.ts';
 import { isAvailableApp, type IntegrationCatalog } from './integrations.ts';
 import { toPollState, type PollersRepo, type PollManager } from './polling.ts';
 import type { RunsRepo } from './repo.ts';
 import { nextRuns, scheduleFromPreset, validateSchedule } from './schedule.ts';
 import { automationInputSchema, automationPatchSchema, schedulePresetSchema } from './schemas.ts';
 import type { AutomationsCore } from './service.ts';
+import type { OwnedRunRecord } from './types.ts';
 
 const idParams = z.object({ id: z.string().uuid() });
 const slugParams = z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
@@ -54,19 +56,19 @@ const pollingSettingsBodySchema = z.object({
     .optional(),
 });
 
+async function readableChannels(chat: ChatService, orgId: Id, userId: Id): Promise<ChannelSummary[]> {
+  const all = await chat.listChannels(orgId);
+  const readable = await Promise.all(all.map((c) => c.kind === 'public' || chat.canRead(userId, c.id)));
+  return all.filter((_, i) => readable[i]);
+}
+
 export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   const { app, auth } = ctx;
   const { service, runs, apps, integrations, polls, pollers } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
 
-  const canSeeRuns = (automation: { ownerId: Id }, userId: Id, role: string) => automation.ownerId === userId || roleAtLeast(role as OrgRole, 'admin');
-  const redact = (run: AutomationRunRecord): AutomationRunRecord => ({
-    ...run,
-    triggerPayload: {},
-    output: null,
-    steps: run.steps.map((st) => ({ ...st, output: null })),
-  });
+  const readable = (run: OwnedRunRecord, userId: Id) => (run.ownerId === userId ? run : redactRun(run));
 
   async function loadInOrg(id: Id, orgId: Id) {
     const automation = await service.getAutomation(id);
@@ -96,7 +98,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
     const chatSvc = services.optional('chat');
     const agents = await optionalList(agentsSvc ? () => agentsSvc.listAgents(org.id) : undefined);
     const workflows = workflowsOff ? [] : await optionalList(workflowsSvc ? () => workflowsSvc.listDefinitions(org.id) : undefined);
-    const channels = await optionalList(chatSvc ? () => chatSvc.listChannels(org.id) : undefined);
+    const channels = await optionalList(chatSvc ? () => readableChannels(chatSvc, org.id, auth.user(req).id) : undefined);
     const members = await ctx.identity.listMembers(org.id);
     return {
       agents: agents?.map((a) => ({ id: a.id, name: a.name, slug: a.slug, avatar: a.avatar, role: a.role })) ?? null,
@@ -158,7 +160,7 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
     return reply.status(204).send();
   });
 
-  app.post('/:id/run', member, async (req, reply) => {
+  app.post('/:id/run', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
     const { id } = parseRequest(idParams, req.params);
@@ -171,10 +173,10 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
   app.get('/:id/runs', member, async (req) => {
     const org = auth.org(req);
     const { id } = parseRequest(idParams, req.params);
-    const automation = await loadInOrg(id, org.id);
+    await loadInOrg(id, org.id);
     const q = parseRequest(z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), before: z.string().datetime().optional() }), req.query);
     const list = await runs.list(id, { limit: q.limit, before: q.before });
-    return { runs: canSeeRuns(automation, auth.user(req).id, org.role) ? list : list.map(redact) };
+    return { runs: list.map((run) => readable(run, auth.user(req).id)) };
   });
 
   app.get('/runs/:runId', member, async (req) => {
@@ -183,8 +185,9 @@ export function registerRoutes(ctx: ModuleContext, deps: RouteDeps): void {
     const run = await runs.get(runId);
     if (!run || run.orgId !== org.id) throw notFound(sm('runNotFound'));
     const automation = await service.getAutomation(run.automationId);
-    if (!automation || !canSeeRuns(automation, auth.user(req).id, org.role)) throw notFound(sm('runNotFound'));
-    return { run };
+    const userId = auth.user(req).id;
+    if (!automation || !(automation.ownerId === userId || run.ownerId === userId || roleAtLeast(org.role, 'admin'))) throw notFound(sm('runNotFound'));
+    return { run: readable(run, userId) };
   });
 
   app.get('/integrations', member, async (req) => {

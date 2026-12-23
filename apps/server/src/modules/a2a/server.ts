@@ -33,6 +33,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { routeParams, isModuleOn } from '../../sdk.ts';
 import { buildAgentCard, cardToJson, cardToLegacyJson, humanize, LEGACY_PROTOCOL_VERSION, skillId, type AdvertisedSkill } from './card.ts';
 import { agentMessage, fromSdkState, partsToText, textPart } from './mapping.ts';
+import type { A2ATokens, A2ATokenTarget } from './tokens.ts';
 import * as repo from './repo.ts';
 
 const agentParams = z.object({ orgSlug: z.string(), agentSlug: z.string() });
@@ -341,15 +342,19 @@ function isLegacyRequest(req: FastifyRequest): boolean {
   return !version || version.trim() === '' || version.trim().startsWith('0.');
 }
 
-async function authenticate(ctx: ModuleContext, req: FastifyRequest, orgId: Id): Promise<{ userId: Id; name: string } | { error: string; status: number }> {
-  const header = req.headers.authorization;
-  if (!header || !/^Bearer\s+\S+/i.test(header) || !req.user) {
-    return { status: 401, error: 'A Hive5 API token is required: the header Authorization: Bearer <token> (Settings → API tokens)' };
-  }
-  if (req.user.client !== 'api') return { status: 401, error: 'Use a personal Hive5 API token (Settings → API tokens), not a session token' };
-  const role = await ctx.auth.getOrgRole(req.user.id, orgId);
+const TOKEN_HELP = 'Create an A2A token for this agent in Hive5: Settings → A2A agents → Tokens';
+
+async function authenticate(ctx: ModuleContext, tokens: A2ATokens, req: FastifyRequest, target: A2ATokenTarget): Promise<{ userId: Id; name: string } | { error: string; status: number }> {
+  const token = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')?.[1];
+  if (!token) return { status: 401, error: `An A2A token is required: the header Authorization: Bearer <token>. ${TOKEN_HELP}` };
+  const scoped = await tokens.verify(token, target);
+  const legacy = !scoped && req.user?.client === 'api' && (await tokens.acceptsLegacyApiToken(req.user.sessionId)) ? { userId: req.user.id, name: req.user.name } : null;
+  const caller = scoped ?? legacy;
+  if (!caller) return { status: 401, error: `The token is not valid for this agent. ${TOKEN_HELP}` };
+  const role = await ctx.auth.getOrgRole(caller.userId, target.orgId);
   if (!role) return { status: 403, error: 'The token owner is not a member of the organization of this agent' };
-  return { userId: req.user.id, name: req.user.name };
+  if (legacy) ctx.log.warn({ sessionId: req.user?.sessionId, agentId: target.agentId }, 'a2a: a general API token was used; replace it with an A2A token');
+  return caller;
 }
 
 export interface A2AServer {
@@ -357,7 +362,7 @@ export interface A2AServer {
   store: PgTaskStore;
 }
 
-export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
+export async function mountA2AServer(ctx: ModuleContext, tokens: A2ATokens): Promise<A2AServer> {
   const store = new PgTaskStore(ctx);
   const executor = new HiveAgentExecutor(ctx);
   const buses = new DefaultExecutionEventBusManager();
@@ -392,7 +397,7 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
     const published = await resolvePublished(ctx, orgSlug, agentSlug);
     if (!published) return reply.code(404).send(apiErrorBody('not_found', 'Published agent not found'));
     if (!published.exposure.cardPublic) {
-      const auth = await authenticate(ctx, req, published.org.id);
+      const auth = await authenticate(ctx, tokens, req, { orgId: published.org.id, agentId: published.agent.id });
       if ('error' in auth) return reply.code(auth.status).header('www-authenticate', 'Bearer').send(apiErrorBody('unauthorized', auth.error));
     }
     const card = await buildCardFor(ctx, published);
@@ -403,8 +408,9 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
       .type('application/json')
       .send(body);
   };
-  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent-card.json', sendCard);
-  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent.json', sendCard);
+  const cardLimit = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent-card.json', cardLimit, sendCard);
+  scope.get('/a2a/:orgSlug/:agentSlug/.well-known/agent.json', cardLimit, sendCard);
 
   scope.post('/a2a/:orgSlug/:agentSlug', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, bodyLimit: 4 * 1024 * 1024, errorHandler: rpcErrorHandler }, async (req, reply) => {
     const { orgSlug, agentSlug } = routeParams(req, agentParams);
@@ -417,7 +423,7 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
 
     const published = await resolvePublished(ctx, orgSlug, agentSlug);
     if (!published) return rpcError(reply, 404, -32601, 'Published agent not found', rpcId);
-    const auth = await authenticate(ctx, req, published.org.id);
+    const auth = await authenticate(ctx, tokens, req, { orgId: published.org.id, agentId: published.agent.id });
     if ('error' in auth) {
       reply.header('www-authenticate', 'Bearer realm="hive-a2a"');
       return rpcError(reply, auth.status, auth.status === 403 ? -32043 : -32040, auth.error, rpcId);

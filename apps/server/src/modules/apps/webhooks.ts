@@ -3,9 +3,10 @@ import { z } from 'zod';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { apiErrorBody, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { routeParams, moduleOff } from '../../sdk.ts';
+import { routeParams, moduleOff, WEBHOOK_RATE_LIMIT } from '../../sdk.ts';
 import type { AppsCore } from './service.ts';
 
+const MAX_WEBHOOK_BODY = 5 * 1024 * 1024;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const slugParams = z.object({ slug: z.string() });
 const originalContentType = new WeakMap<FastifyRequest, string | undefined>();
@@ -36,7 +37,8 @@ export function registerWebhookRoutes(ctx: ModuleContext, apps: AppsCore): void 
   ctx.rootApp.post(
     '/api/plugins/:slug/webhook',
     {
-      config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
+      config: WEBHOOK_RATE_LIMIT,
+      bodyLimit: MAX_WEBHOOK_BODY,
       preParsing: async (req, _reply, payload) => {
         originalContentType.set(req, req.headers['content-type']);
         req.headers['content-type'] = 'text/plain; charset=utf-8';
@@ -56,23 +58,25 @@ export function registerWebhookRoutes(ctx: ModuleContext, apps: AppsCore): void 
         body: parseBody(rawBody, contentType),
         query,
       };
-      const result = await apps.receiveWebhook(slug, request, query['org']);
+      const result = await apps.receiveWebhook(slug, request, query['org'], async (orgId, events) => {
+        const automations = ctx.services.optional('appAutomations');
+        if (!automations || !(await automations.isOn(orgId))) throw moduleOff('automations');
+        const runIds: Id[] = [];
+        for (const event of events) {
+          const res = await automations.emitTrigger({ orgId, kind: 'webhook', source: slug, event: event.event, payload: event.payload });
+          runIds.push(...res.runIds);
+          await ctx.bus.emit('integration.event', { orgId, app: slug, event: event.event, payload: event.payload });
+        }
+        return { accepted: events.length, events: events.map((e) => e.event), runIds };
+      });
       if (result === 'unknown_app') return reply.status(404).send(apiErrorBody('not_found', 'The integration does not support webhooks'));
       if (result === 'unauthorized') {
         ctx.log.warn({ slug, ip: req.ip }, 'webhook signature rejected');
-        return reply.status(401).send(apiErrorBody('invalid_signature', 'Invalid webhook signature'));
+        return reply.status(401).send(apiErrorBody('invalid_signature', 'Invalid webhook signature, or the address has no ?org=<organization ID>'));
       }
-      const automations = ctx.services.optional('appAutomations');
-      if (!automations || !(await automations.isOn(result.orgId))) {
-        throw moduleOff('automations');
-      }
-      const runIds: Id[] = [];
-      for (const event of result.events) {
-        const res = await automations.emitTrigger({ orgId: result.orgId, kind: 'webhook', source: slug, event: event.event, payload: event.payload });
-        runIds.push(...res.runIds);
-        await ctx.bus.emit('integration.event', { orgId: result.orgId, app: slug, event: event.event, payload: event.payload });
-      }
-      return reply.status(202).send({ accepted: result.events.length, events: result.events.map((e) => e.event), runIds });
+      if (result === 'invalid_body') return reply.status(400).send(apiErrorBody('bad_request', 'The webhook body is not valid for this integration'));
+      if (result === 'duplicate') return reply.status(202).send({ accepted: 0, events: [], runIds: [], duplicate: true });
+      return reply.status(202).send(result.delivered);
     },
   );
 }

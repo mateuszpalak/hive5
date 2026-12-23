@@ -1,0 +1,11 @@
+{
+  "name": "@hive/landing-tools",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "The pinned CLI that deploys the landing Worker; not an npm workspace, so the app does not install it",
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

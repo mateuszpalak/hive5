@@ -114,6 +114,8 @@ export function reviewGitFor(ctx: Pick<ModuleContext, 'services' | 'db' | 'confi
 
 export interface PushTarget {
   url: string;
+  gitArgs?: readonly string[];
+  env?: Readonly<Record<string, string>>;
   token?: string | null;
 }
 
@@ -401,8 +403,8 @@ export class ReviewGit {
     if (!/^(?!-)[\w./-]{1,200}$/.test(input.branch) || input.branch.includes('..')) throw new ReviewGitError('git-failed', 'Invalid branch name');
     if (this.#onDevice(cwd)) throw new ReviewGitError('git-failed', 'Push from a device goes through the device');
     const { mirror } = await this.#open(cwd);
-    const env = input.target.url.startsWith('https://github.com/') ? githubAuthEnv(input.target.token) : {};
-    await this.#in(mirror, ['push', input.target.url, `${input.sha}:refs/heads/${input.branch}`], { env });
+    const env = { ...(input.target.url.startsWith('https://github.com/') ? githubAuthEnv(input.target.token) : {}), ...input.target.env };
+    await this.#in(mirror, [...(input.target.gitArgs ?? []), 'push', input.target.url, `${input.sha}:refs/heads/${input.branch}`], { env });
   }
 
   async pushFromDevice(cwd: string, input: { branch: string; sha: string; githubRepo: string }): Promise<void> {

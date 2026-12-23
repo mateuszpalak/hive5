@@ -20,7 +20,7 @@ import {
   uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext, ServerLocale } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, notifyUsers, renderServerMessage, sm, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, notifyUsers, renderServerMessage, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
@@ -30,10 +30,10 @@ type Row = Record<string, unknown>;
 
 export { isPendingSuggestion };
 
-export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id) {
+export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id | null) {
   return async (ownerId: Id, content: string): Promise<void> => {
     if (ownerId === giverId) return;
-    const giver = await ctx.identity.getUser(giverId).catch(() => null);
+    const giver = giverId ? await ctx.identity.getUser(giverId).catch(() => null) : null;
     await notifyUsers(ctx, [ownerId], {
       kind: 'agent',
       title: sm('notify.lessonSuggestion', { agent: agent.name }),
@@ -390,6 +390,7 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
 
   app.post('/proposals/:proposalId/decide', signedIn, async (req) => {
     const { proposalId } = parseRequest(z.object({ proposalId: uuid }), req.params);
+    requirePersonInApp(auth.user(req));
     return { proposal: await learning.proposals.decide(proposalId, auth.user(req).id, req.body ?? {}) };
   });
 }

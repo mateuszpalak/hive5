@@ -11,9 +11,18 @@ import {
   type ServerLocale,
   type User,
   type UserSettings,
+  sm,
 } from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
+import { conflict, HttpError } from './errors.ts';
+import { inviteTokenHash, type InviteProof } from './invites.ts';
 import { listOrgRepos, listProjectRepos, REPO_COLS } from './project-repos.ts';
+
+export const MAX_SETTINGS_BYTES = 256 * 1024;
+
+export function assertSettingsSize(settings: Record<string, unknown>): void {
+  if (Buffer.byteLength(JSON.stringify(settings)) > MAX_SETTINGS_BYTES) throw new HttpError(413, 'payload_too_large', sm('requestTooLarge'));
+}
 
 const FIRST_USER_LOCK = 4_829_118;
 
@@ -35,6 +44,11 @@ export interface EnsuredMembership {
   role: OrgRole;
   created: boolean;
   joined: OrgMember[];
+}
+
+export interface MembershipOptions {
+  allowFallback: boolean;
+  invites: InviteProof;
 }
 
 export interface UpsertUserInput {
@@ -107,19 +121,29 @@ export class Identity {
     });
   }
 
-  async ensureMembership(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
+  async clearUnverifiedPassword(input: { email: string; googleSub: string }): Promise<Id | null> {
+    const [user] = await this.#db<{ id: Id }[]>`
+      UPDATE users SET password_hash = NULL, password_changed_at = now()
+      WHERE lower(email) = ${input.email.trim().toLowerCase()} AND google_sub IS NULL AND password_hash IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM users linked WHERE linked.google_sub = ${input.googleSub})
+      RETURNING id`;
+    return user?.id ?? null;
+  }
+
+  async ensureMembership(userId: Id, opts: MembershipOptions): Promise<EnsuredMembership | null> {
     const membership = await this.#joinOrgs(userId, opts);
     if (membership?.joined.length) this.#membershipChanged();
     return membership;
   }
 
-  async #joinOrgs(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
+  async #joinOrgs(userId: Id, opts: MembershipOptions): Promise<EnsuredMembership | null> {
     return this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(${FIRST_USER_LOCK})`;
       const joined: OrgMember[] = [];
+      const proven = opts.invites.by === 'verified_email' ? tx`true` : tx`i.token_hash = ${inviteTokenHash(opts.invites.token ?? '')}`;
       const invites = await tx<{ id: Id; orgId: Id; role: OrgRole }[]>`
         SELECT i.id, i.org_id, i.role FROM org_invites i JOIN users u ON lower(u.email) = i.email
-        WHERE u.id = ${userId} AND i.status = 'pending' AND i.expires_at > now()
+        WHERE u.id = ${userId} AND i.status = 'pending' AND i.expires_at > now() AND ${proven}
         ORDER BY i.sent_at FOR UPDATE OF i`;
       for (const inv of invites) {
         const [member] = await tx<OrgMember[]>`
@@ -127,7 +151,7 @@ export class Identity {
           ON CONFLICT (org_id, user_id) DO NOTHING
           RETURNING org_id, user_id, role, joined_at`;
         if (member) joined.push(member);
-        await tx`UPDATE org_invites SET status = 'accepted', accepted_at = now(), accepted_by = ${userId} WHERE id = ${inv.id}`;
+        await tx`UPDATE org_invites SET status = 'accepted', accepted_at = now(), accepted_by = ${userId}, token_hash = NULL WHERE id = ${inv.id}`;
         await tx`DELETE FROM org_member_removals WHERE org_id = ${inv.orgId} AND user_id = ${userId}`;
       }
       const [mine] = await tx<(Org & { role: OrgRole })[]>`
@@ -202,6 +226,19 @@ export class Identity {
     await this.#db`DELETE FROM users WHERE id = ${userId} AND NOT EXISTS (SELECT 1 FROM org_members WHERE user_id = ${userId})`;
   }
 
+  async changePassword(input: { userId: Id; currentHash: string; passwordHash: string; keepSessionId: Id }): Promise<Id[] | null> {
+    return this.#db.begin(async (tx) => {
+      const changed = await tx`
+        UPDATE users SET password_hash = ${input.passwordHash}, password_changed_at = now()
+        WHERE id = ${input.userId} AND password_hash = ${input.currentHash} AND disabled_at IS NULL RETURNING id`;
+      if (!changed.length) return null;
+      await tx`UPDATE auth_codes SET used_at = now() WHERE user_id = ${input.userId} AND used_at IS NULL`;
+      const revoked = await tx<{ id: Id }[]>`
+        UPDATE sessions SET revoked_at = now() WHERE user_id = ${input.userId} AND id <> ${input.keepSessionId} AND revoked_at IS NULL RETURNING id`;
+      return revoked.map((r) => r.id);
+    });
+  }
+
   async resetPassword(email: string, passwordHash: string): Promise<{ userId: Id; revokedSessions: number } | null> {
     return this.#db.begin(async (tx) => {
       const [user] = await tx<{ id: Id }[]>`
@@ -218,6 +255,22 @@ export class Identity {
     await this.#db`UPDATE users SET last_login_at = now() WHERE id = ${userId}`;
   }
 
+  async #assertOwnerRemainsWithout(tx: Queryable, orgId: Id, userId: Id): Promise<void> {
+    const owners = await tx<{ userId: Id }[]>`
+      SELECT user_id FROM org_members WHERE org_id = ${orgId} AND role = 'owner' ORDER BY user_id FOR UPDATE`;
+    if (owners.length === 1 && owners[0]!.userId === userId) throw conflict(sm('organizationMustLeastOneOwner'));
+  }
+
+  async setMemberRole(orgId: Id, userId: Id, role: OrgRole): Promise<OrgMember | null> {
+    return this.#db.begin(async (tx) => {
+      if (role !== 'owner') await this.#assertOwnerRemainsWithout(tx, orgId, userId);
+      const [member] = await tx<OrgMember[]>`
+        UPDATE org_members SET role = ${role} WHERE org_id = ${orgId} AND user_id = ${userId}
+        RETURNING org_id, user_id, role, joined_at`;
+      return member ?? null;
+    });
+  }
+
   async removeMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
     try {
       return await this.#deleteMember(orgId, userId, removedBy);
@@ -228,6 +281,7 @@ export class Identity {
 
   async #deleteMember(orgId: Id, userId: Id, removedBy: Id): Promise<{ remainingOrgs: number } | null> {
     return this.#db.begin(async (tx) => {
+      await this.#assertOwnerRemainsWithout(tx, orgId, userId);
       const rows = await tx`DELETE FROM org_members WHERE org_id = ${orgId} AND user_id = ${userId} RETURNING user_id`;
       if (rows.length === 0) return null;
       await tx`
@@ -305,13 +359,16 @@ export class Identity {
 
   async updateSettings(userId: Id, rawPatch: Record<string, unknown>): Promise<UserSettings> {
     const patch = dropRetiredSettings(rawPatch);
-    const [row] = await this.#db<{ settings: UserSettings }[]>`
-      INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${this.#db.json(patch as never)}::jsonb))
-      ON CONFLICT (user_id) DO UPDATE SET
-        settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${this.#db.json(patch as never)}::jsonb),
-        updated_at = now()
-      RETURNING settings`;
-    return row!.settings;
+    return this.#db.begin(async (tx) => {
+      const [row] = await tx<{ settings: UserSettings }[]>`
+        INSERT INTO user_settings (user_id, settings) VALUES (${userId}, jsonb_strip_nulls(${tx.json(patch as never)}::jsonb))
+        ON CONFLICT (user_id) DO UPDATE SET
+          settings = jsonb_strip_nulls(user_settings.settings || EXCLUDED.settings || ${tx.json(patch as never)}::jsonb),
+          updated_at = now()
+        RETURNING settings`;
+      assertSettingsSize(row!.settings);
+      return row!.settings;
+    });
   }
 
   async getMe(userId: Id): Promise<Me | null> {

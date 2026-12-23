@@ -86,8 +86,8 @@ hive5-core daemon  [--state-dir D] [--socket S] [--config F] [--foreground] [--r
                   [--allow-uid UID]... [--workspace-root DIR]...
 hive5-core connect [--socket S]                 # stdio ⇄ socket NDJSON bridge (tools, tests)
 hive5-core runner  --server URL (--device-token T | --token-file F) [--name N] [--state-dir D]
-                  [--project ID=/path]… [--repo ID=/path]… [--no-start]
-hive5-core pair    --server URL [--name N] [--token-file F|-] [--project ID=/path]… [--repo ID=/path]…
+                  [--project ID=/path]… [--repo ID=/path]… [--no-start] [--insecure]
+hive5-core pair    --server URL [--insecure] [--name N] [--token-file F|-] [--project ID=/path]… [--repo ID=/path]…
                                                 # headless pairing (§10.2): device code, or a one-time token
 hive5-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
 hive5-core sandbox-exec --seccomp P -- bwrap …  # internal: bwrap with the seccomp filter (§9.8)
@@ -384,7 +384,7 @@ claude -p --verbose
        --mcp-config <state>/sessions/<id>/mcp.json --strict-mcp-config
        --permission-prompt-tool mcp__hive5_core__approve
        --allowedTools <read-only built-ins + spec.allowedTools>
-       --disallowedTools <interactive built-ins + (read_only: write built-ins) + spec.disallowedTools>
+       --disallowedTools <interactive built-ins + (read_only: write built-ins) + (not full: credential reads) + spec.disallowedTools>
 ```
 
 - The executable is `config.claudePath` or `claude` on the session's PATH; missing →
@@ -434,7 +434,8 @@ claude -p --verbose
   (`claudePath`, `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's
   choice and is used as given; that is also the only way to use the old `~/.claude/local` install.
 - The judge runs the host `claude` with `--setting-sources project` in its own empty folder and
-  `--settings '{"disableAllHooks":true}'`, so the agent-writable `~/.claude/settings.json` (hooks,
+  `--settings '{"disableAllHooks":true}'`, so `~/.claude/settings.json`, which a session without a
+  sandbox can write (hooks,
   `apiKeyHelper`, `statusLine`) is never loaded on the host. `claude auth status` and
   `claude auth login` take no settings flags; `auth status` was checked to report an
   `apiKeyHelper` without running it (claude 2.1.346).
@@ -460,7 +461,8 @@ claude -p --verbose
   ToolSearch, BashOutput, ListMcpResourcesTool, ReadMcpResourceTool`) + `spec.allowedTools` run
   without asking; interactive built-ins (`AskUserQuestion, ExitPlanMode, EnterPlanMode`) are
   always disallowed; write built-ins (`Write, Edit, MultiEdit, NotebookEdit, Bash, KillShell,
-  Task, Agent`) are disallowed in `read_only`. Everything else reaches the permission prompt tool,
+  Task, Agent`) are disallowed in `read_only`. Outside `full`, reading known credential files in the home directory
+  is disallowed (`CREDENTIAL_READS`, D158). Everything else reaches the permission prompt tool,
   which decides by mode: `full` → allow, `read_only` → deny (message "Read-only mode"),
   `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
   full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).
@@ -700,7 +702,7 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "env": { "allow": ["GH_TOKEN"], "set": { "GIT_TERMINAL_PROMPT": "0" } },
   "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
                             "configRoots": ["/data/users"] },
-                 "sandbox": "none", "required": false,
+                 "sandbox": "auto", "required": true, "maxPermissionMode": "full",
                  "cgroup": { "mode": "auto", "memoryMb": 4096, "cpuPercent": 200, "maxProcesses": 4096 },
                  "egressPorts": [80, 443] },
   "herdr": { "export": false, "import": false }
@@ -709,6 +711,13 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
 
 `herdr` enables the herdr integration locally (§17); a paired device normally gets it from the
 server (`runner.json` → `herdr`). Either one turns a direction on.
+
+**Helper programs.** `git`, `bwrap`, `systemd-run`, `systemctl`, `env` and `cat` run outside the
+sandbox, so `src/host_tools.rs` takes them from `PATH` by the rule for `claude` and `codex`: not from a
+folder agent sessions can write (mapped projects, workspace roots, the state directory, `~/.claude`,
+temporary folders), not world-writable, not another user's. A folder in the home directory outside
+the projects is used only when no other one has the program. `git` gets a `PATH` without the folders
+agent sessions can write, so it does not take its own helpers (`ssh`, credential helpers) from them.
 
 Desktop default: `workspaceRoots` = the mapped project paths + `<state>/scratch`; server default
 as above.
@@ -767,7 +776,8 @@ creates is close-on-exec (the launcher's readiness pipe included). A folder that
 writable is bound once, writable. The session's exchange folder (`srun/<id>`, read-only), its
 `hooks/` folder and the session's own approval socket file are the only binds the daemon makes by
 path without these checks (daemon-owned folders the agent cannot write: the state dir, or a
-private short-socket folder, PLQ-754); every config bind is
+private short-socket folder, PLQ-754), besides the entries of the CLI's config folder (D163, §9.4:
+its root is checked here, links in it are not followed). For a run-as session every config bind is
 checked, pinned and required like the other session folders, and under bind-fd pinning one that
 is missing at the check is left out. Without pinning (Seatbelt, an older bubblewrap, no sandbox) a
 missing default entry (`~/.claude`, `~/.claude.json`, `~/.codex` …) stays in the list so the CLI
@@ -848,7 +858,7 @@ no-new-privs as the session, because inside docker root may create namespaces wh
 cannot): `hive5-core sandbox-exec --seccomp <profile> -- bwrap --seccomp <fd> --die-with-parent
 --unshare-all [--share-net] --new-session --proc /proc --dev /dev --tmpfs /tmp --ro-bind /usr /usr
 <the /etc entries below> (+ /bin /lib* symlinks) --ro-bind <exchange dir> <same> --bind <cwd> <cwd>
---bind <claudeConfigDir> <same> --bind <exchange dir>/hooks <same> --bind <permission socket> <same>
+<the config folder, below> --bind <exchange dir>/hooks <same> --bind <permission socket> <same>
 [--bind writablePaths] [--bind <egress socket> /run/hive5-core/egress.sock]
 --chdir <cwd> -- [hive5-core egress-bridge … --] claude …` (seccomp filter and egress bridge:
 §9.8). `--share-net` (the host network) only in network mode `direct` (the default, unchanged);
@@ -877,6 +887,39 @@ daemon's `0700` short-socket folder, which the dropped uid may be unable to trav
 so its approvals can fail; keep the state path short enough
 for `srun/<id>/permission.sock` on run-as hosts.
 
+**The CLI's config folder is the session's own (D163).** `~/.claude`, `~/.codex` and an explicit
+`claudeConfigDir` / `codexHome` hold settings, hooks, MCP servers, skills and command rules that the
+CLI on the host and later sessions load, so a sandboxed session never writes them
+(`src/agent_config.rs`). Under bubblewrap the daemon builds a folder `srun/<id>/config/home` at every
+process start and binds it in place of the real one:
+
+| entries | in the session |
+|---|---|
+| Claude `projects`, `todos`, `tasks`; Codex `sessions`, `archived_sessions`, `thread-writer-locks` | the real folders, read-write (a resume needs them); created `0700` when missing |
+| `.credentials.json`, `auth.json` | a copy, kept in step with the device while the process runs (below) |
+| `~/.claude.json`, `.claude.json` / `.config.json` in the folder, Codex `installation_id`, `version.json`, `models_cache.json` | a copy the session may write; it is dropped |
+| caches and state of a running CLI, among them the shell files it sources (`shell-snapshots`, `session-env`) and its background job files | not shared, the CLI makes its own |
+| everything else, known or not (`settings.json`, `skills`, `plugins`, `hooks`, `config.toml`, `rules` …) and `~/.config/claude` | the real entry, read-only |
+| a missing `settings.json`, `settings.local.json`, `CLAUDE.md`, `agents`, `commands`, `hooks`, `output-styles`, `rules`, `skills`; Codex `config.toml`, `hooks.json`, `AGENTS.md`, `prompts`, `rules` | empty and read-only, so a running CLI cannot pick up a planted one |
+
+A new name the agent creates stays in the session's folder and is gone at the next process start
+(only Codex's `*.sqlite*` index files stay for the life of the session). Links that leave the config
+folder are not followed. The mounts come after the cwd and the writable paths, so a session in `HOME`
+is covered; a cwd or writable path inside the config folder itself is the user's explicit choice and
+stays writable. The credentials are a copy because both CLIs replace that file by a rename, which a
+bound file refuses (Codex 0.171.0 then loses the rotated token). Every 500 ms and when the process ends the daemon
+compares the login part (`claudeAiOauth`; `tokens` and `last_refresh`): a login that changed on the
+device goes to the session, otherwise one that changed in the session goes to the device, other keys
+of the file never do. A session can neither sign the device in nor out. Known limit: the CLIs' own
+refresh locks are not shared between a session and the device.
+
+Seatbelt cannot substitute files, so there the real folder is used: only the conversation folders,
+the credentials (with their sibling names and lock files) and harmless runtime entries are writable, and a
+`deny file-write*` on the rest and on `~/.claude.json` follows the allow rules, also for a cwd of
+`HOME`. Not covered: sessions without a sandbox, Codex in its own macOS sandbox (its
+commands write only the workspace) and run-as sessions, whose config folder belongs to their uid and is not used
+by a CLI on the host.
+
 **`/etc` is narrowed** (PLQ-551, `ETC_BINDS` in `src/isolation.rs`): only what programs need to
 start and talk to the network, each entry read-only and skipped when missing; a symlink stays a
 symlink and its target is bound too when it lies outside `/usr` (systemd-resolved's
@@ -898,13 +941,15 @@ symlink and its target is bound too when it lies outside `/usr` (systemd-resolve
 Everything else stays invisible, among it `shadow` / `gshadow`, `sudoers`, the ssh host keys,
 `machine-id`, NetworkManager / WireGuard / docker / cron / systemd configuration. Unavailable +
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
-`required:true` → `-32005 isolation_unavailable`. `auto` means bubblewrap only (Linux); macOS has
+`required:true` → `-32005 isolation_unavailable`. `required` comes from the request, else from
+`config.json`. Set in neither, it is **true for a session in network mode `proxy` and for every
+runner job** (§10.6) and false for other sessions (D156). `auto` means bubblewrap only (Linux); macOS has
 its own value, `sandbox: 'seatbelt'` (§9.10, PLQ-553). Windows has no sandbox: WSL2 is recommended
 instead (D53, §9.6). Desktop runner jobs get the platform's sandbox by default (§10.6, PLQ-554).
 
 `isolation.sandbox` in `config.json` is optional: absent, a session gets no sandbox unless it asks
-for one, and a runner job gets the platform's (§10.6); a value (also `none`) is the default of
-both.
+for one or runs in network mode `proxy` (then the platform's, D156), and a runner job gets the
+platform's (§10.6); a value (also `none`) is the default of both.
 
 **Extra read-only paths** (`isolation.readablePaths`, PLQ-554): absolute, existing (resolved), never
 `/`. Unlike `writablePaths` they may lie outside the workspace roots (a dataset in `/mnt`). bwrap
@@ -1078,13 +1123,16 @@ everything.
   `plugins.gradle.org`, `services.gradle.org`, `api.nuget.org`, `repo.packagist.org`
 
 An allowed git host is still a way out for data (a push to another repository, a gist): the
-allowlist narrows the destinations, it does not judge what is sent there.
+allowlist narrows the destinations, it does not judge what is sent there. The same holds for a
+package registry (publishing a package). `CONNECT` and SOCKS5 tunnels are checked by the host they
+name; the TLS name inside is not read, so a host on a shared CDN can front for another one. For a
+strict session use `includeDefaults: false` with only the hosts it needs.
 
 **The proxy** (`src/egress/`) runs inside the daemon, one per session, from `session.start` (and
 again after a daemon restart for sessions that are not exited) until the session exits or is
 removed. One listener speaks three protocols, told apart by the first byte: HTTP `CONNECT`
 (TLS tunnels), plain-HTTP forwarding of absolute-form `http://` requests (rewritten to origin form,
-`Proxy-*` headers dropped, `Connection: close`) and SOCKS5 `CONNECT` without authentication
+`Proxy-*` headers dropped, `Host` replaced by the checked target, `Connection: close`) and SOCKS5 `CONNECT` without authentication
 (`BIND` / `UDP ASSOCIATE` → reply `0x07`). A connection gets through only when
 
 1. the host is a domain on the allowlist (IP literals never match, so `socks5://` clients that
@@ -1169,7 +1217,9 @@ PLQ-553, §9.10) the profile allows outgoing connections only to the proxy's loo
 proxy is a boundary there too. **Without a sandbox** (Windows, Linux without user namespaces, macOS
 without `sandbox: 'seatbelt'`, Codex sessions on macOS, `sandbox: none`) the proxy is enforced only
 for programs that honour the proxy variables: such a process still reaches the network directly,
-so `proxy` mode stays a policy for cooperative tools there. There is no TLS interception and no credential injection (D53: a
+so `proxy` mode stays a policy for cooperative tools there. That is why a `proxy` session does not
+start without a sandbox unless `required: false` or `sandbox: none` says so (D156); Codex on macOS
+brings its own sandbox and starts. There is no TLS interception and no credential injection (D53: a
 separate decision).
 
 ### 9.8 Sandbox network, egress bridge and seccomp (PLQ-551, D53)
@@ -1348,10 +1398,11 @@ the uid before `sandbox-exec` runs; rlimits apply as before (no cgroups on macOS
 
 | what | rule |
 |---|---|
-| processes | `process-exec`, `process-fork`; `signal` and `process-info*` only for processes of the same sandbox; `sysctl-read`, POSIX semaphores and shared memory, `pseudo-tty`, ioctl on the terminal devices |
-| reads | everything is readable (`/System`, `/usr`, `/Library`, `/opt/homebrew`, `/Applications` …: the macOS counterpart of bwrap's read-only system binds), **except file contents and directory listings below** `/Users` (every home and `/Users/Shared`), `/Volumes` (external and network volumes), the session's `HOME` and the daemon's state dir (other sessions' `session.json`). Inside those, the session's own paths below stay readable. File metadata (`stat`) stays allowed so that paths resolve; names and sizes are not secret here, contents are |
+| processes | `process-exec`, `process-fork`; `signal` and `process-info*` only for processes of the same sandbox; `sysctl-read`, POSIX semaphores and shared memory, `pseudo-tty`, ioctl on `/dev/tty` and `/dev/ptmx` |
+| terminals | read, write and ioctl on `/dev/ttysN` only for the session's own terminal (a terminal session: the daemon opens the pty first and passes its exact name) and for ptys the session opens itself, which macOS marks with the `com.apple.sandbox.pty` extension. The user's other terminals cannot be read, written or driven (PLQ-886) |
+| reads | everything is readable (`/System`, `/usr`, `/Library`, `/opt/homebrew`, `/Applications` …: the macOS counterpart of bwrap's read-only system binds), **except file contents and directory listings below** `/Users` (every home and `/Users/Shared`), `/Volumes` (external and network volumes), the shared temp folders `/private/tmp`, `/private/var/tmp` and `/private/var/folders` (PLQ-886; bwrap gives a session its own `/tmp`), the session's `HOME` and the daemon's state dir (other sessions' `session.json`). Inside those, the session's own paths below stay readable. File metadata (`stat`) stays allowed so that paths resolve; names and sizes are not secret here, contents are |
 | read-only inside them | the program's directory and its resolved target's directory (e.g. `~/.local/bin`, `~/.local/share/claude/versions`), the hive5-core binary's directory |
-| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`) and the session's own temp folder (PLQ-760): a short daemon-owned `0700` folder `<short-socket dir>/t/<12-char id>` (for example `/tmp/hive5-core-<uid>/t/<id>`) so that unix socket paths inside it still fit `sun_path`, or `srun/<id>/tmp` for a run-as session (`0770` with the session uid's group; there long socket paths may not fit). `TMPDIR`, `TMP` and `TEMP` point at it, `TMPPREFIX` at `<tmp>/zsh` (zsh here-documents) and `CLANG_MODULE_CACHE_PATH` at `<tmp>/clang-module-cache`. The user's shared temp folders (`/private/tmp`, the per-user `/private/var/folders/…`, whose `C` cache dir is what `confstr` users such as clang fall back to) are **not** writable: they hold other programs' sockets and files (tmux, the launchd ssh-agent); tools that ignore these variables fail there instead of writing outside the session. The folder is removed with the session: it is walked by descriptor (`openat` with `O_NOFOLLOW`, never following a link), folders owned by the session's uid are reopened to `0700` through the opened descriptor (on Linux a locked `0000` folder is reopened through its `O_PATH` handle; elsewhere it is never changed by name and is left for removal to report), and on macOS file flags are cleared only on regular files owned by that uid with a single hard link, checked again on the opened descriptor (same device and inode); other systems never open a file of the tree. The walk holds one descriptor per level, goes at most 64 levels deep and stops when descriptors run out; failures are logged. A config entry that is a link, or lies behind a link in its last component, is not made writable under Seatbelt (Seatbelt follows links): a default entry is left out with a warning, an explicit `claudeConfigDir` / `codexHome` fails the start. A file entry such as `~/.claude.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the default `~/.claude.json` (marked by the driver while it is missing); every other entry, a missing default folder such as `~/.codex` included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
+| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, the writable entries of the config folder, D163) and the session's own temp folder (PLQ-760): a short daemon-owned `0700` folder `<short-socket dir>/t/<12-char id>` (for example `/tmp/hive5-core-<uid>/t/<id>`) so that unix socket paths inside it still fit `sun_path`, or `srun/<id>/tmp` for a run-as session (`0770` with the session uid's group; there long socket paths may not fit). `TMPDIR`, `TMP` and `TEMP` point at it, `TMPPREFIX` at `<tmp>/zsh` (zsh here-documents) and `CLANG_MODULE_CACHE_PATH` at `<tmp>/clang-module-cache`. The user's shared temp folders (`/private/tmp`, the per-user `/private/var/folders/…`, whose `C` cache dir is what `confstr` users such as clang fall back to) are neither writable nor readable: they hold other programs' sockets and files (tmux, the launchd ssh-agent); tools that ignore these variables fail there instead of writing outside the session. The folder is removed with the session: it is walked by descriptor (`openat` with `O_NOFOLLOW`, never following a link), folders owned by the session's uid are reopened to `0700` through the opened descriptor (on Linux a locked `0000` folder is reopened through its `O_PATH` handle; elsewhere it is never changed by name and is left for removal to report), and on macOS file flags are cleared only on regular files owned by that uid with a single hard link, checked again on the opened descriptor (same device and inode); other systems never open a file of the tree. The walk holds one descriptor per level, goes at most 64 levels deep and stops when descriptors run out; failures are logged. A config entry that is a link, or lies behind a link in its last component, is not made writable under Seatbelt (Seatbelt follows links): a default entry is left out with a warning, an explicit `claudeConfigDir` / `codexHome` fails the start. A file entry such as `~/.claude/.credentials.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.credentials.json.tmp.*`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the credentials file (marked by the driver while it is missing); every other entry, a missing folder included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
 | unix sockets | connect only to the session's own sockets, each named exactly (`literal`: the permission socket, the egress socket, both passed by the daemon, never taken from a bind the agent could redirect); connect, bind and accept inside the session's own temp folder. Never a rule over the read-write folders, so the user's tmux, ssh-agent or Docker socket stays out of reach in every network mode (PLQ-760) |
 | network `direct` | outgoing to any IP host and port (`remote ip "*:*"`), binding and accepting on IP (`local ip "*:*"`), and name resolution through `/private/var/run/mDNSResponder`; not `network*`, so no other unix socket |
 | network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge) and, PLQ-560, to `localhost:<port>` of each MCP origin on `NO_PROXY` (Hive5's tools on `127.0.0.1`; other MCP origins go through the proxy). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed), MCP ports included |
@@ -1391,9 +1442,9 @@ repositories, `~/.ssh`, `~/.aws`, `~/.gitconfig`, shell rc files, browser profil
 
 **Not covered.** Seatbelt is a deny-by-default profile, but the kernel and the allowed mach
 services are shared with the host; `sandbox-exec` is marked deprecated by Apple (still used by
-Apple's own tools, Codex and Claude Code's sandbox). File metadata of the home stays visible. The
-per-user temp dir is shared with the user's other programs. No CPU or memory limits (no cgroups on
-macOS, rlimits only).
+Apple's own tools, Codex and Claude Code's sandbox). File metadata of the home stays visible. Names in
+the shared temp folders stay visible to `stat`, their contents do not. `/Library` stays readable.
+No CPU or memory limits (no cgroups on macOS, rlimits only).
 
 ---
 
@@ -1424,6 +1475,15 @@ added). `runner.configure {maxConcurrentRuns}` stores a new limit and reconnects
 mapping); runs still going keep running, and a `run.start` past the limit is `run.rejected {busy}`. The server
 queues a workflow, automation or task run instead of sending it past the limit, and puts it back in
 its queue on `busy` (D99); the protocol is unchanged.
+
+**Transport and token binding (D165).** The daemon, `hive5-core pair` and `hive5-core runner` accept
+`http://` / `ws://` only for a loopback, private or tailnet host (the rule of the desktop's VPS
+installer: private, link-local and `100.64.0.0/10` addresses, single-label names, `.ts.net`,
+`.local`, `.internal`, `.lan`, `.home.arpa`). `--insecure` accepts another address and is remembered
+for that origin only (`insecureOrigin`). `tokenOrigin` records the server origin (scheme, host, port)
+the device token was paired with; the token is never sent to another origin, so another server
+address needs a new pairing. A `runner.json` without `tokenOrigin` counts as paired with its `server`.
+A refused address shows in `lastError` of `runner.status`. Pairing requests do not follow redirects.
 
 **The owner sets the limit from Hive5 (PLQ-679, D103).** Both sides announce runner feature
 `max_runs_config` (daemon capability `runner-max-runs`). The device owner changes "Agents at once"
@@ -1707,7 +1767,8 @@ the session's `isolation` (`src/runner/sandbox.rs`):
 | mode | `config.json` `isolation.sandbox` when set (a VPS runner's `auto`, or an explicit `none`), else the platform's: Linux `auto` (bubblewrap), macOS `seatbelt`, Windows none (WSL2 recommended) |
 | `job.sandbox` (feature `sandbox_settings`) | `{enabled, readPaths, writePaths}` from the device's settings on the server (`runner_devices.sandbox`, owner only, Settings → Devices → Sandbox). Absent (an older server) = on, no extra paths. `enabled: false` = `sandbox: none` |
 | extra paths | `~/…` expands to the daemon user's home. Each must be absolute, exist, not be `/` and not hold the state dir; read-write ones must be inside the workspace roots (the home on a desktop). A path that fails is **skipped** (the run still starts) and named in a notice; the rest become `readablePaths` / `writablePaths` (§9.4). Without a working sandbox they are not passed |
-| `required` | not set: `config.json` `isolation.required` decides (a runner configured `required` refuses a job it cannot sandbox instead of running it unsandboxed) |
+| `required` | **true** unless `config.json` says `isolation.required: false` (D156): a device whose sandbox does not work answers `run.rejected` with the reason and how to allow it. Allowed on purpose: `enabled: false` from the device settings, `isolation.sandbox: "none"` or `isolation.required: false` in `config.json`. Codex under Seatbelt carries no `required`, because it runs its commands in its own sandbox (§9.10) With an explicit `isolation.required: true` (what `runner.sh` writes) the switch in the device settings does not count: a job whose `sandbox.enabled` is `false` is `run.rejected {unsupported}` |
+| `isolation.maxPermissionMode` | optional in `config.json`: `read_only`, `ask_first` or `full`; a job that asks for more is `run.rejected {unsupported}`. The server never writes `config.json`, so it cannot lift either limit. Everything else in a job (extra paths, `network`) and the device messages (provider login, local sessions) stays the server's choice: pairing a device trusts its server |
 
 **Notices** (`agent.event {thinking}` right after `session.created`, in the run's transcript; they
 replace the daemon's generic "Sandbox unavailable" line):
@@ -1720,9 +1781,9 @@ replace the daemon's generic "Sandbox unavailable" line):
   Hive5 Core may give write access to`, `holds the Hive5 Core state directory`, `lies inside the
   Hive5 Core state directory` …: a path that is, holds or lies inside the state directory is
   never added, §9.1);
-- unavailable: `Sandbox unavailable: <reason>. The agent runs without a sandbox …` (Linux: how to
+- unavailable and allowed by `config.json`: `Sandbox unavailable: <reason>. The agent runs without a sandbox …` (Linux: how to
   install bubblewrap; macOS: the Seatbelt probe's reason, §9.10);
-- Windows: `No sandbox on Windows … Hive5 recommends running agents in WSL2`;
+- Windows with `isolation.required: false`: `No sandbox on Windows … Hive5 recommends running agents in WSL2`;
 - off: `Sandbox off: the owner switched it off for this device …`.
 
 **Reporting.** The runner's hello carries `sandbox {kind: bwrap|seatbelt|none, reason}`: what a
@@ -1982,11 +2043,9 @@ installed app tools) with the acting user's permissions. Knowledge's `/mcp` (per
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
   crates/hive5-core/Cargo.toml --target <triple>` and copy into `binaries/` (host triple from
   `rustc -vV`). Root script `core:sidecar`.
-- CI (`.github/workflows/release.yml`): before `tauri-action`, run
-  `node scripts/build-core-sidecar.ts --release --target ${{ matrix.target }}`; extend
-  `swatinem/rust-cache` workspaces with `crates/hive5-core -> target`; pass
-  `--config src-tauri/tauri.sidecar.conf.json` in `args`. A separate job (or the same matrix)
-  uploads `hive5-core-<triple>` archives to the release for headless installs. **Do not build
+- CI (`.github/workflows/release.yml`): `desktop-build` builds the sidecar for the target before the
+  app and passes `--config src-tauri/tauri.sidecar.conf.json`; the `hive5-core-<triple>` archives go
+  into the release for headless installs. **Do not build
   Linux desktop bundles on the production server**: CI only.
 - Runtime (Rust side of the desktop, `src-tauri/src/core.rs`): on start resolve the sidecar path
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
@@ -2019,7 +2078,7 @@ installed app tools) with the acting user's permissions. Knowledge's `/mcp` (per
   container's secrets are not even in the daemon container).
 - `cwd`/attachments confined to workspace roots; optional per-user uid and bwrap sandbox on the
   server; rlimits.
-- Runner: device token in a 0600 file (or keychain), outbound WSS only, server-side authorization
+- Runner: device token in a 0600 file (or keychain), outbound WSS (plain `ws://` only inside a private network, D165), server-side authorization
   as today (owner/shared users); run tokens are scoped to one run and expire.
 - Approvals carry the full tool input for the human; deny is the default on any doubt (unknown
   approval, daemon restart, interrupt).

@@ -100,8 +100,10 @@ own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`)
   executor's account. The team module's proposal links to the workflow run.
 
 **Agent memory** (`knowledge_memories.visibility`, migration 703): agent memories written from
-PLQ-414 on are `team`: read and added to by everyone who calls the agent themselves
-(`RunCapabilities.agentMemory`). Memories that existed before are `owner`: visible, editable and
+PLQ-414 on are `team`: read by everyone who calls the agent themselves
+(`RunCapabilities.agentMemory`). Only the agent's owner adds to it directly: a memory from anyone
+else's run, or from an admin through REST, is an owner-only suggestion that no run uses until the
+owner accepts it (D152; a suggested edit or removal names its entry in `change_memory_id`). Memories that existed before are `owner`: visible, editable and
 used only by the agent's owner (`agentPrivateMemory` = owner authority; `recall({ sharedOnly })`
 for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for non-owners, admins
 included, and returns `canShare`; `PATCH … { visibility: 'team' }` ("Share with team")
@@ -113,7 +115,8 @@ projectId })` ranks the current project first, then memories without a project, 
 projects, without filtering. A `remember about=agent` from a DM / group DM is stored as `pending`
 with `pending_user_id` = the requester: only that person sees it (list and WS events), no run
 recalls it, and the agent's owner and admins can't edit or delete it. The requester decides on the
-agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`),
+agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`, or a
+suggestion for the owner when someone else decides, D152),
 "Keep personal" (moved into their own memory) or "Discard". Knowledge documents, rules and the
 code index stay org-wide.
 
@@ -587,7 +590,9 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   integrations-linear module, which also syncs the board, D97). The raw body is kept for the plugin's signature check
   (JSON and GitHub form deliveries), verified events go to `emitTrigger` of the `appAutomations` port *and* the bus
   event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
-  the same effects. No session auth.
+  the same effects. No session auth. Without `?org=` only a server with one organization accepts a
+  delivery. `core/webhook-replay.ts` processes a signed GitHub, Sentry or Linear body once per org (hash of the
+  signed body, because delivery ids are in unsigned headers).
 
 ### Database
 
@@ -872,12 +877,22 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   accepted and the person joins that org with the invited role (`Identity.ensureMembership`). The
   allowlist fallback to the oldest org skips people an admin removed (`org_member_removals`); a new
   accepted invite clears that. Removing someone from their last org revokes their sessions.
+  Accepting by address needs a proven mailbox, so only Google does it. A password sign-up or sign-in accepts just
+  the invite whose single-use token it sends (`inviteToken`, D150); `org_invites.token_hash` keeps its SHA-256
+  and creating or resending an invite returns the token once. The first Google login of a password account
+  clears the password and revokes its sessions (`Identity.clearUnverifiedPassword`).
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
-  Settings → API tokens) authenticate MCP and scripts.
+  Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
+  agents may do without asking: such a route calls `requirePersonInApp(auth.user(req))` from the SDK
+  (403 for client `api`, D151). An API token cannot create another one.
 - Web flow: `GET /auth/google/start` stores a hash of `state` in the short-lived httpOnly cookie `hive_oauth_state`, and
   the callback needs it, so a callback link works only in the browser that started the login. A start on another
   host name first moves to the host of `HIVE_BASE_URL`, where the callback arrives. Native clients have PKCE instead.
+- The desktop app drops its session token when the server origin changes and when the server answers
+  401 `unauthorized` to it.
+- `GET /api/me/password` says whether the account can change its password; `POST /api/me/password
+  {currentPassword, newPassword}` changes it and ends every other session and API token (D161).
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in
@@ -891,14 +906,14 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   account exists (a first Google or dev login closes setup too). `POST /api/auth/password {email,
   password, client?}` signs in accounts that have a password (`users.password_hash`, scrypt from
   `node:crypto`, `core/auth/passwords.ts`); it never creates an account and admits only existing
-  members or pending invites (no allowlist fallback). `GET /auth/config` says `password: true`
+  members or the invite whose token is sent (no allowlist fallback). `GET /auth/config` says `password: true`
   when an active account has a password. Both POST routes are limited to 10 attempts per IP and
   minute. Errors: `invalid_setup_token`, `already_set_up`, `weak_password` (under 12 characters),
   `invalid_credentials`.
 - Roles: `owner > admin > member` (`roleAtLeast` in contracts).
 
 Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST|DELETE /api/me/tokens`,
-`GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
+`GET|POST /api/me/password`, `GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
 `PATCH|DELETE /api/orgs/:orgId/members/:userId`, `GET|POST /api/orgs/:orgId/invites`,
 `POST /api/orgs/:orgId/invites/:id/resend`, `DELETE /api/orgs/:orgId/invites/:id`, `GET|POST /api/projects`, `GET|PATCH /api/projects/:id`, `GET /api/audit`.
 
@@ -925,6 +940,8 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
   sealed with it must stay readable (each module tests a stored ciphertext).
 - Text written by people or agents that goes into a prompt: `quotedData(tag, text)`, `neutralizeMessageBody`, `promptLine` and
   `promptName` from `sdk.ts` (`core/prompt-data.ts`); it is quoted data and cannot close its block.
+- Patterns a user wrote never run on the event loop: `regexSandbox.matcher({ lane, … })` from `sdk.ts`
+  runs them in one worker with a hard time limit per match and in total; lanes (one per org) take turns.
 - Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
   another (a failure does not block the next one) and forgets a key once its queue is empty.
 
@@ -1066,6 +1083,8 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 - `catalog/automations/*/automation.json` (slug references, `{{settings.*}}`, `replyTo`,
   `noChangesMarker`, `dedupeKey`) is validated by the marketplace and converted by
   `automations/catalog-bridge.ts#fromCatalogFile`; the same test checks no action is dropped.
+- The server loads a code plugin only when its manifest pins a matching `sha256` and the folder has nothing the hash does not cover
+  (`node_modules`, hidden files, links), and checks the files again right before the import (PLQ-893).
 - Code plugins (`plugins/<slug>/<ver>`) pin `manifest.sha256` (`hashPluginDir`); the test fails if
   a released version's files change; bump the version instead.
 
@@ -1153,7 +1172,8 @@ migrations run on boot). Exposed through `tailscale serve --bg --https=10000 htt
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL}` (required in `.env`; empty = hive-server refuses to start) and
 `ALLOW_DEV_LOGIN=0`. Desktop releases: `.github/workflows/release.yml`
-(tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
+(tags `v*`: unsigned build, then signing in the `release` environment, D167 and D168; draft release
+for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
 contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
 to the legacy default.

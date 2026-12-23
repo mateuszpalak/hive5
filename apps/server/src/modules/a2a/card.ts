@@ -41,7 +41,7 @@ export function buildAgentCard(input: BuildCardInput): AgentCard {
       [SECURITY_SCHEME]: {
         httpAuthSecurityScheme: {
           scheme: 'Bearer',
-          description: 'A personal Hive5 API token (Settings → API tokens). The agent acts on behalf of the token owner.',
+          description: 'An A2A token of this agent (Hive5: Settings → A2A agents → Tokens). The agent acts on behalf of the token owner.',
         },
       },
     },
@@ -129,8 +129,8 @@ export function normalizeCardUrl(input: string): string {
 export class CardFetchError extends Error {
   readonly kind: 'unreachable' | 'auth_failed' | 'invalid_card';
   readonly final: boolean;
-  constructor(kind: 'unreachable' | 'auth_failed' | 'invalid_card', message: string, final = false) {
-    super(message);
+  constructor(kind: 'unreachable' | 'auth_failed' | 'invalid_card', message: string, final = false, options?: ErrorOptions) {
+    super(message, options);
     this.kind = kind;
     this.final = final;
   }
@@ -157,7 +157,7 @@ export async function fetchRemoteCard(cardUrl: string, fetchImpl: typeof fetch, 
     try {
       res = await fetchImpl(url, { headers: { 'A2A-Version': A2A_PROTOCOL_VERSION, accept: 'application/json' }, ...(signal ? { signal } : {}) });
     } catch (err) {
-      throw new CardFetchError('unreachable', `Cannot connect to ${new URL(url).host}: ${errorMessage(err)}`);
+      throw new CardFetchError('unreachable', `Cannot connect to ${new URL(url).host}`, false, { cause: err });
     }
     if (res.status === 401 || res.status === 403) throw new CardFetchError('auth_failed', `The agent card needs authentication (HTTP ${res.status})`);
     if (!res.ok) throw new CardFetchError(res.status === 404 ? 'invalid_card' : 'unreachable', `Could not get the agent card (HTTP ${res.status})`);

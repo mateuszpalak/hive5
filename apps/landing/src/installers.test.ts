@@ -26,6 +26,14 @@ describe('server.sh served by the landing page', () => {
     expect(script).toContain('base_url=${HIVE5_BASE_URL:-https://hive5.run}');
   });
 
+  it('follows redirects only to https unless a local http mirror was asked for', () => {
+    const lines = ['runner.sh', 'install.sh', 'server.sh'].flatMap((name) => read(`apps/landing/public/${name}`).split('\n'));
+    const downloads = lines.filter((l) => /(fetch\(\) \{|^\s*if|as_user sh -c ') ?curl -fsSL/.test(l));
+    expect(downloads.length).toBe(5);
+    for (const line of downloads) expect(line).toMatch(/--proto \S+ --proto-redir \S+/);
+    expect(script).toContain("proto='=https'");
+  });
+
   it('writes the .env keys compose.yml and the server read', () => {
     const compose = read('deploy/compose.yml');
     for (const key of ['POSTGRES_PASSWORD', 'SESSION_SECRET', 'HIVE_SETUP_TOKEN', 'HIVE_PORT', 'HIVE_BIND', 'HIVE_PUBLIC_URL', 'HIVE_IMAGE_TAG']) {
@@ -218,7 +226,8 @@ describe('runner.sh option parsing', () => {
   it('prints its whole header with --help, including the Tailscale options', () => {
     const r = runRunner(['--help']);
     expect(r.status).toBe(0);
-    for (const flag of ['--token-stdin', '--tailscale-auth-key-stdin', '--tailscale-auth-key-file', 'HIVE5_TAILSCALE_AUTH_KEY', '5 joining the tailnet failed']) expect(r.stdout).toContain(flag);
+    for (const flag of ['--token-stdin', '--tailscale-auth-key-stdin', '--tailscale-auth-key-file', 'HIVE5_TAILSCALE_AUTH_KEY', '--allow-unsandboxed', '5 joining the tailnet failed'])
+      expect(r.stdout).toContain(flag);
     expect(r.stdout).not.toContain('set -eu');
   });
 
@@ -250,6 +259,16 @@ describe('runner.sh option parsing', () => {
     expect(r.stderr).toContain(message);
   });
 
+  it('refuses a new runner without a working sandbox before it pairs, unless the operator allows it', () => {
+    const refusal = script.indexOf('no working sandbox for agents, so the runner was not installed');
+    const probe = script.indexOf('as_user bwrap --die-with-parent --unshare-all');
+    const pairing = script.indexOf('pair_by_code "$@"');
+    expect(probe).toBeGreaterThan(0);
+    expect(refusal).toBeGreaterThan(probe);
+    expect(pairing).toBeGreaterThan(refusal);
+    expect(script).toContain('"sandbox": "auto", "required": %s');
+  });
+
   it('ignores an auth key in the environment for --uninstall', () => {
     const r = runRunner(['--uninstall', '--purge', '--user', 'Bad User'], '', { HIVE5_TAILSCALE_AUTH_KEY: tsKey });
     expect(r.status).toBe(2);
@@ -264,7 +283,7 @@ describe('runner.sh option parsing', () => {
     const viaStdin = runRunner([...runnerInstallStdinFlags(args), '--purge'], runnerInstallStdin(args));
     expect(viaStdin.status).toBe(2);
     expect(viaStdin.stderr).toContain('--purge only goes with --uninstall');
-    expect(buildRunnerInstallCommand(args)).toContain('| sudo HIVE5_PAIRING_TOKEN=');
+    expect(buildRunnerInstallCommand(args)).toContain(`| sudo sh runner.sh ${runnerInstallStdinFlags(args).map(shellQuote).join(' ')}`);
   });
 
   it('quotes install command values for a POSIX shell', () => {

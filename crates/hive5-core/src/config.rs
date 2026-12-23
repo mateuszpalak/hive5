@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 
-use crate::types::SandboxMode;
+use crate::types::{PermissionMode, SandboxMode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -46,7 +46,8 @@ impl Default for RunAsConfig {
 pub struct IsolationConfig {
     pub run_as: RunAsConfig,
     pub sandbox: Option<SandboxMode>,
-    pub required: bool,
+    pub required: Option<bool>,
+    pub max_permission_mode: Option<PermissionMode>,
     pub cgroup: crate::cgroup::CgroupConfig,
     pub egress_ports: Option<Vec<u16>>,
 }
@@ -138,6 +139,8 @@ mod tests {
         assert!(c.isolation.run_as.enabled);
         assert_eq!(c.isolation.sandbox, Some(SandboxMode::Auto));
         assert_eq!(c.env.set["GIT_TERMINAL_PROMPT"], "0");
+        assert_eq!(c.isolation.max_permission_mode, None);
+        assert!(serde_json::from_str::<Config>(r#"{"isolation":{"maxPermissionMode":"asks"}}"#).is_err());
     }
 
     #[test]

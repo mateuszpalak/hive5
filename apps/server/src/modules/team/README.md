@@ -5,6 +5,11 @@
 - Service `team` (`packages/contracts/src/team.ts`): `limits`, `canSeeLimits`, `pendingFor`.
 - Limits come from the agents module (`providers.latestLimits` → `provider_limit_snapshots`,
   pulled by the CLI or pushed by runs' `rate_limit` events), devices from `runners.devicesOf`.
+- Who may hand off what: a run, the person who started it; a chat message, a person who can write in
+  the conversation; a workflow step, the person who started or pays for the run or an org admin, and
+  only a step that failed or waits for a limit, an account or a device (`workflows.checkStepHandoff`,
+  checked at the request and again when it is accepted); a task or an agent, any member, because
+  every member can already see tasks and start agents.
 - Accepting a handoff starts `agents.runAgent({ actingUserId: requester, executorUserId,
   runnerTarget, maxTurns, idempotencyKey: handoff:<id> })`; workflow steps go through
   `workflows.handoffStep`. `agent.run.finished` closes the handoff (usage, audit, notification;

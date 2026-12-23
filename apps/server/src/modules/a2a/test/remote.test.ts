@@ -180,11 +180,11 @@ describe('sending', () => {
     a2a.testHooks.setFetch(routeFetch({ ...routes, 'http://localhost:3560': injectFetch(t.app) }));
     const failed = await a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'halo?' });
     expect(failed.state).toBe('failed');
-    expect(failed.error).toMatch(/unreachable/);
+    expect(failed.error).toBe('The remote agent is unreachable; check its address and that it is running');
     expect((await a2a.getRemoteAgent(p.id))!.status).toBe('unreachable');
 
     const refreshed = await api<{ remoteAgent: RemoteAgent }>('POST', `/api/a2a/remote-agents/${p.id}/refresh`, member.token);
-    expect(refreshed.body.remoteAgent).toMatchObject({ status: 'unreachable', statusMessage: expect.stringContaining('plain.test') });
+    expect(refreshed.body.remoteAgent).toMatchObject({ status: 'unreachable', statusMessage: 'Cannot connect to plain.test' });
 
     const off = await api<{ remoteAgent: RemoteAgent }>('PATCH', `/api/a2a/remote-agents/${p.id}`, admin.token, { enabled: false });
     expect(off.body.remoteAgent.enabled).toBe(false);
@@ -216,6 +216,14 @@ describe('sending', () => {
     const tasks = await api<{ tasks: RemoteAgentTask[] }>('GET', `/api/a2a/remote-agents/${agent.id}/tasks`, member.token);
     expect(tasks.body.tasks[0]).toMatchObject({ input: 'ping', actingUserId: member.id });
     expect((await api('GET', `/api/a2a/remote-agents/${agent.id}/tasks?all=1`, member.token)).status).toBe(403);
+    const own = tasks.body.tasks[0]!;
+    const all = await api<{ tasks: RemoteAgentTask[] }>('GET', `/api/a2a/remote-agents/${agent.id}/tasks?all=1`, admin.token);
+    const usageOnly = { id: own.id, actingUserId: member.id, state: 'completed', input: '', output: null, artifacts: [], error: null, taskId: null, contextId: null, context: { source: 'test' } };
+    expect(all.body.tasks.find((task) => task.id === own.id)).toMatchObject(usageOnly);
+    expect(all.body.tasks.every((task) => task.actingUserId === admin.id || (task.input === '' && task.output === null))).toBe(true);
+    expect((await api<{ task: RemoteAgentTask }>('GET', `/api/a2a/tasks/${own.id}`, admin.token)).body.task).toMatchObject(usageOnly);
+    expect((await api<{ task: RemoteAgentTask }>('POST', `/api/a2a/tasks/${own.id}/cancel`, admin.token)).body.task).toMatchObject(usageOnly);
+    expect((await api<{ task: RemoteAgentTask }>('GET', `/api/a2a/tasks/${own.id}`, member.token)).body.task).toMatchObject({ input: 'ping' });
     const mentionables = await api<{ remoteAgents: { slug: string }[] }>('GET', '/api/a2a/mentionables', member.token);
     expect(mentionables.body.remoteAgents.map((m) => m.slug).sort()).toEqual(['echo-peer', 'keyed', 'stary']);
   });
@@ -226,7 +234,7 @@ describe('Hive5 ↔ Hive5', () => {
     const agents = t.services.agents as unknown as Awaited<ReturnType<typeof createFakeAgents>>;
     const local = await agents.addAgent(orgId, { slug: 'planista', name: 'Planner', role: 'Planning' });
     await api('PUT', `/api/a2a/exposures/${local.id}`, admin.token, { enabled: true });
-    const tokenRes = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: t.bearer(admin.token), payload: { name: 'loopback' } });
+    const tokenRes = await t.app.inject({ method: 'POST', url: `/api/a2a/exposures/${local.id}/tokens`, headers: t.bearer(admin.token), payload: { name: 'loopback' } });
     const apiToken = (tokenRes.json() as { token: string }).token;
     const org = (await t.identity.listOrgs(admin.id))[0]!;
     const remote = await register(`http://localhost:3560/a2a/${org.slug}/planista`, { kind: 'bearer', token: apiToken }, { slug: 'planista-zdalny' });

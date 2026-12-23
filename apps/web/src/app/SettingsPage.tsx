@@ -19,6 +19,7 @@ import { AppearancePanel, LANGUAGES } from './settings/AppearancePanel';
 import { AppPanel } from './settings/AppPanel';
 import { MemberRow } from './settings/MemberRow';
 import { ProjectsPanel } from './settings/ProjectsPanel';
+import { PasswordSection } from './settings/PasswordSection';
 import { NotificationsPanel, withSlot } from './settings/SlotCards';
 import { useSettingsTab } from './settings/use-settings-tab';
 import { SettingsHeaderSlot, SettingsPageAction } from './settings/header-actions';
@@ -66,6 +67,7 @@ function ProfilePanel() {
           )
         );
       })}
+      <PasswordSection />
       <ListSection title={t('setup.title')}>
         <ListGroup>
           <ListRow

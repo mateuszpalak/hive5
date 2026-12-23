@@ -61,9 +61,13 @@ reviewer failure fails the step. Edge `condition`: empty = always
 expression (`output`, `decision`, `result`, `comment`, `steps.<id>.*`, `context.*`, `task.*` in scope).
 Joins: a node waits for all its non-loop incoming edges to settle (`config.join: 'any'` starts on the
 first). A taken back edge (e.g. rejection → back to implementation) resets the loop body to new
-attempts (`maxIterations`, default 20). Template scope: `context.*` (also top level), `task.*`,
+attempts (`maxIterations`, default 20, at most 100). Template scope: `context.*` (also top level), `task.*`,
 `project.*`, `run.*`, `workflow.*`, `steps.<nodeId>.{result,status,output,…}`, `prev` (output of the
 step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,docId}`, `approvals.<nodeId>.{decision,comment}`, `inputs.*` (start-node inputs = context), `lastRejection.{comment,…}`, `now`.
+
+`matches` runs the author's pattern (max 200 characters) in the shared regex worker (`regexSandbox`, `core/regex-sandbox.ts`),
+never on the event loop: `withMatches` (`matches.ts`) evaluates, asks the worker for the matches it met and evaluates again.
+Limits: 500 ms per match, 1 s per evaluation; over them the expression fails with "took too long" (an edge counts as not taken).
 
 ## Engine semantics
 
@@ -87,6 +91,9 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   `stepExecutors` are removed from every caller-supplied context (start body, automation action, `hive.set`,
   copied `hive.set` values of a revision). Who runs a handed off step is not in the context at all: it is
   `workflow_runs.step_executors` (migration 520), written only by `handoffStep`.
+- Built-in actions stay in the run's organization: `hive.update_task` refuses a task of another one,
+  `hive.notify` reaches only org members, and `hive.post_message` of a run without a person to act for
+  posts only to a public channel (with one, chat checks that the person can write there).
 - Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process:
   agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.
@@ -128,6 +135,9 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
+
+Gate decisions and criteria, step completion / review / choice, gate rules and removing or changing a
+saved gate need an app session: a personal API token gets 403 (D151, `requirePersonInApp`).
 
 ## Draft from a description (PLQ-528)
 

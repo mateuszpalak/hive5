@@ -89,12 +89,12 @@ describe('device sandbox in Settings → Devices', () => {
     cleanup();
     wrap(<DeviceSandboxSummary device={{ ...base, os: 'windows', sandboxStatus: { kind: 'none', reason: null } }} mine />);
     expect(screen.getByText('No sandbox')).toBeTruthy();
-    expect(screen.getByText(/recommends running agents in WSL2/)).toBeTruthy();
+    expect(screen.getByText(/runs are refused.*recommends running agents in WSL2.*switch the sandbox off/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sandbox settings' })).toBeTruthy();
     cleanup();
     wrap(<DeviceSandboxSummary device={{ ...base, os: 'linux', sandboxStatus: { kind: 'none', reason: 'bubblewrap (bwrap) is not installed' } }} mine />);
     expect(screen.getByText('Sandbox unavailable').closest('[data-tone]')?.getAttribute('data-tone')).toBe('warning');
-    expect(screen.getByText(/run without a sandbox: bubblewrap \(bwrap\) is not installed\. Install bubblewrap/)).toBeTruthy();
+    expect(screen.getByText(/does not work on this device: bubblewrap \(bwrap\) is not installed\. Runs are refused until it does.*Install bubblewrap/)).toBeTruthy();
   });
 
   it('adds checked paths and saves the switch and the paths', async () => {

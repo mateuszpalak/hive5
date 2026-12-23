@@ -2,6 +2,8 @@ import {
   ACTIVE_RUN_STATUSES,
   DEFAULT_AGENT_INVOCATION_POLICY,
   activeAgentStatus,
+  pendingAccessOf,
+  type AgentPendingAccess,
   type AgentStatusLine,
   resolveRunPayer,
   type AgentGuardSettings,
@@ -73,6 +75,7 @@ interface AgentRow {
   reviewModels: ReviewerSpec[] | null;
   networkAccess: AgentNetworkMode;
   networkExtraDomains: string[];
+  pendingAccess: AgentPendingAccess | null;
   lineEmoji?: string | null;
   lineText?: string | null;
   lineExpiresAt?: IsoDate | null;
@@ -95,6 +98,7 @@ function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
     guards: guardSettingsOf(row.guards),
     reviewModels: row.reviewModels?.length ? row.reviewModels : null,
     network: { mode: networkAccess ?? 'allowlist', extraDomains: networkAccess === 'allowlist_plus' ? (networkExtraDomains ?? []) : [] },
+    pendingAccess: row.pendingAccess ? pendingAccessOf(row, row.pendingAccess) : null,
     status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status,
   };
 }
@@ -199,11 +203,12 @@ const PATCHABLE = [
   'reviewModels',
   'networkAccess',
   'networkExtraDomains',
+  'pendingAccess',
 ] as const;
-const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards', 'reviewModels']);
+const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards', 'reviewModels', 'pendingAccess']);
 export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
 
-export async function updateAgentRow(db: Db, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
+export async function updateAgentRow(db: Queryable, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
   const values: Record<string, unknown> = {};
   for (const key of PATCHABLE) {
     const v = patch[key];

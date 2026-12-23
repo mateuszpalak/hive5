@@ -105,6 +105,11 @@ describe('ApprovalCard', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve' }, approvalDecisionResponseSchema));
   });
 
+  it('says that a question is hidden from a viewer without content access', () => {
+    wrap(<ApprovalCard approval={{ ...base, kind: 'request', tool: null, title: '', input: null, detail: '' }} />);
+    expect(screen.getByText('Pytanie widoczne tylko dla uczestników uruchomienia')).toBeTruthy();
+  });
+
   it('shows a shell command in its own mono well, the primary after Reject and Always allow (v2)', () => {
     wrap(<ApprovalCard approval={risky} inChat />);
     const well = screen.getByText('git push --force origin main');

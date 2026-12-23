@@ -1079,8 +1079,117 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
 
+## D167: Signing and the image tags run in the `release` environment
+
+- `.github/workflows/`: `release.yml`
+
+## D168: Desktop releases are built without secrets and signed in a separate job
+
+- `.github/workflows/`: `release.yml`
+- `scripts/`: `desktop-release-manifest.ts`, `desktop-release-manifest.test.ts`
+- `packaging/core/`: `release.sh`, `Dockerfile`
+
+## D159: The server container trusts `X-Forwarded-For` only from its gateway and runs with fewer privileges
+
+- `docker/`: `hive-entrypoint.sh`
+- `deploy/compose.yml`, `docker-compose.yml`, `apps/landing/public/compose.yml`
+- `scripts/entrypoint-trust-proxy.test.ts`, `apps/landing/src/compose.test.ts`
+
+## D161: Changing the password signs out everything else, API tokens too
+
+- `apps/server/src/core/`: `identity.ts`, `auth/sessions.ts`, `auth/routes/change-password.ts`, `routes/me.ts`
+- `apps/server/test/`: `change-password.test.ts`
+- `apps/web/src/app/settings/PasswordSection.tsx`
+
+## D154: Only its owner turns an automation on, and it starts only the owner's workflows
+
+- `apps/server/src/modules/automations/`: `owner-consent.ts`, `service.ts`, `engine.ts`, `engine/actions.ts`, `routes.ts`, `catalog-bridge.ts`, `migrations/625_automations_owner_consent.sql`, `owner-consent.test.ts`
+- `apps/server/src/modules/marketplace/service/`: `install.ts`, `settings.ts`
+- `packages/contracts/src/events.ts`
+- `apps/web/src/modules/automations/AutomationEditor.tsx`
+
 ## D169: Images from other hosts are links, and the server sends a content security policy
 
 - `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`
 - `apps/server/test/`: `security-headers.test.ts`
 - `apps/web/src/`: `ui/external-images.ts`, `ui/Markdown.tsx`, `modules/chat/components/MessageBody.tsx`
+
+## D165: The device token travels encrypted and only to the server it was paired with
+
+- `crates/hive5-core/`: `src/runner/address.rs`, `src/runner/mod.rs`, `src/runner/pairing.rs`, `src/cli/runner.rs`, `tests/pair.rs`, `tests/runner.rs`
+- `apps/desktop/src-tauri/src/core/`: `settings.rs`, `rpc.rs`, `tests.rs`
+
+## D166: The desktop app asks in a native window before a terminal, a pairing or an SSH host
+
+- `apps/desktop/src-tauri/src/`: `confirm.rs`, `i18n.rs`, `commands/hive5_core.rs`, `commands/vps.rs`, `commands/tests.rs`
+
+## D150: A password sign-up needs the token of the invite
+
+- `apps/server/src/core/`: `invites.ts`, `identity.ts`, `routes/invites.ts`, `migrations/040_core_invite_tokens.sql`
+- `apps/server/src/core/auth/routes/`: `password.ts`, `google.ts`, `config.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `invites.test.ts`
+- `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
+- `apps/web/src/platform/`: `index.ts`
+- `packages/contracts/src/`: `api.ts`, `schemas/core.ts`
+
+## D153: Marketplace updates: installer or admin, and never wider access without the agent's owner
+
+- `packages/contracts/src/`: `marketplace-permissions.ts`, `agent-pending-access.ts`
+- `apps/server/src/modules/marketplace/`: `service/install.ts`, `service/deps.ts`, `installation-updates.test.ts`, `guideline-permissions.test.ts`, `migrations/305_marketplace_guideline_approval.sql`
+- `apps/server/src/modules/agents/`: `catalog-agent.ts`, `pending-access.ts`, `migrations/212_agents_pending_access.sql`
+- `apps/server/src/modules/automations/`: `catalog-bridge.ts`, `integrations.test.ts`
+- `apps/web/src/modules/agents/`: `PendingAccessCard.tsx`
+
+## D163: A sandboxed session never writes the CLI configuration of the device
+
+- `crates/hive5-core/src/`: `agent_config.rs`, `agent/driver.rs` (`config_access`), `isolation.rs` (bwrap and Seatbelt specs), `seatbelt.rs` (config deny rule)
+- `crates/hive5-core/tests/`: `config_folder.rs`
+
+## D151: A personal API token never decides for a person or widens autonomy
+
+- `apps/server/src/core/auth/`: `guards.ts` (`requirePersonInApp`)
+- `apps/server/src/modules/agents/`: `routes.ts`, `template-agent.ts`, `autonomy-routes.ts`, `limit-routes.ts`, `learning.ts`, `action-proposals.ts`, `worktree-cleanup.ts`, `permission-rules-routes.ts`, `egress.ts`, `plan-routes.ts`
+- `apps/server/src/modules/workflows/routes/`: `approvals.ts`, `steps.ts`, `gate-rules.ts`, `definition-settings.ts`
+- `apps/server/src/modules/`: `chat/routes/message-actions.ts`, `team/index.ts`, `knowledge/routes/memories.ts`
+- `apps/server/test/`: `api-token-decisions.test.ts`
+
+## D155: Integrations and server-read repositories reach only public hosts and listed folders
+
+- `apps/server/src/core/`: `net-guard.ts`, `app-fetch.ts`, `repo-sources.ts`, `project-repos.ts`, `config.ts`, `connection-test.ts`
+- `apps/server/src/modules/knowledge/code/`: `git.ts`, `sync.ts`, `search.ts`
+- `apps/server/src/modules/agents/`: `review-push.ts`, `project-delete.ts`
+- `apps/server/src/modules/apps/`: `runtime.ts`, `outbound.test.ts`
+- `apps/server/test/repo-sources.test.ts`
+
+## D160: Remote A2A tasks and approval titles follow the run content rule
+
+- `apps/server/src/modules/a2a/`: `task-access.ts`, `routes.ts`
+- `apps/server/src/modules/agents/`: `approvals.ts`, `lessons.ts`, `refusal-lesson.ts`, `routes.ts`, `permission-rules-routes.ts`, `access.ts`
+- `apps/web/src/modules/agents/ApprovalCard.tsx`
+
+## D157: A2A clients use tokens for one agent; general API tokens are phased out there
+
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `token-routes.ts`, `server.ts`, `index.ts`, `migrations/853_a2a_scoped_tokens.sql`
+- `apps/web/src/modules/a2a/TokensDialog.tsx`
+- `packages/contracts/src/a2a.ts`
+
+## D152: An agent memory from anyone but the owner is a suggestion
+
+- `apps/server/src/modules/agents/`: `lessons.ts` (`saveRunMemory`), `tools/memory.ts`, `prompt.ts`, `run/prompt-input.ts`, `service.ts` (`announceMemorySuggestion`), `test/unit.test.ts`
+- `apps/server/src/modules/knowledge/`: `routes/memories.ts`, `service/memories.ts`, `migrations/706_knowledge_memory_suggested_change.sql`, `knowledge.test.ts`
+- `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`
+- `packages/contracts/src/`: `agent-learning.ts`, `knowledge.ts`
+
+## D156: A run without a working sandbox is refused unless the device's operator allows it
+
+- `crates/hive5-core/src/`: `isolation.rs`, `config.rs`, `types.rs`, `runner/sandbox.rs`, `runner/client/jobs.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `apps/landing/`: `public/runner.sh`, `src/installers.test.ts`
+- `apps/web/src/modules/runners/`: `sandbox.messages.ts`, `sandbox.test.tsx`
+- `packaging/core/`: `test-runner-sh.sh`
+
+## D158: Auto and prefix rules save questions, they are not isolation
+
+- `packages/contracts/src/`: `shell-code-execution.ts`, `autonomy.ts`, `permission-rules.ts`
+- `apps/web/src/modules/agents/guard.messages.ts`
+- `crates/hive5-core/src/agent/policy.rs`

@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { userSchema } from '../api-responses.ts';
-import { INVITE_ROLES, type AuthTokenResponse, type OrgInvite, type OrgInviteResponse, type OrgInvitesResponse, type OrgMemberProfile, type OrgMemberResponse } from '../api.ts';
+import {
+  INVITE_ROLES,
+  type AuthTokenResponse,
+  type OrgInvite,
+  type OrgInviteResponse,
+  type OrgInvitesResponse,
+  type OrgMemberProfile,
+  type OrgMemberResponse,
+  type PasswordChanged,
+  type PasswordStatus,
+} from '../api.ts';
 import { FEATURE_PLATFORMS, type FeaturePlatform, type FeaturesResponse, type PreviewFeatureState } from '../features.ts';
 import { ORG_ROLES, type User } from '../identity.ts';
 import type { Project, ProjectSettings } from '../projects.ts';
@@ -25,6 +35,9 @@ export interface ProjectResponse {
   project: Project;
 }
 export const projectResponseSchema = conforms<ProjectResponse>()(z.looseObject({ project: projectSchema }));
+
+export const passwordStatusSchema = conforms<PasswordStatus>()(z.looseObject({ changeable: z.boolean() }));
+export const passwordChangedSchema = conforms<PasswordChanged>()(z.looseObject({ revokedSessions: z.number().int() }));
 
 export const orgMemberProfileSchema = conforms<OrgMemberProfile>()(
   z.looseObject({
@@ -54,7 +67,7 @@ const orgInviteSchema = conforms<OrgInvite>()(
 );
 
 export const orgInvitesResponseSchema = conforms<OrgInvitesResponse>()(z.looseObject({ invites: z.array(orgInviteSchema), serverUrl: z.string().max(2000) }));
-export const orgInviteResponseSchema = conforms<OrgInviteResponse>()(z.looseObject({ invite: orgInviteSchema, serverUrl: z.string().max(2000) }));
+export const orgInviteResponseSchema = conforms<OrgInviteResponse>()(z.looseObject({ invite: orgInviteSchema, serverUrl: z.string().max(2000), inviteToken: z.string().max(200).optional() }));
 
 function isPlatform(p: string): p is FeaturePlatform {
   return (FEATURE_PLATFORMS as readonly string[]).includes(p);

@@ -127,7 +127,7 @@ no longer has an effect).
 **Secrets outside the process environment.** The container reads `SESSION_SECRET` and `GOOGLE_CLIENT_SECRET` from
 the mounted `.env` (`/run/secrets/hive-env`, `HIVE_SECRETS_FILE`), and in the process's environment variables
 they are empty: an agent cannot read them through `/proc/<pid>/environ`. `X-Forwarded-For` is
-trusted only from loopback and the Docker network (`HIVE_TRUST_PROXY`), so login and webhook limits
+trusted only from loopback and the Docker network's gateway (the host; `HIVE_TRUST_PROXY` overrides it, D159), so login and webhook limits
 count per real client address.
 
 **First login in production** (to do by hand): without `GOOGLE_CLIENT_ID/SECRET` and
@@ -169,11 +169,14 @@ Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
 
 **Inviting people without editing `.env` (PLQ-477).** An owner or an admin invites people in
 Settings, Members ("Członkowie"), with the "Zaproś" (Invite) button: an e-mail address and a role
-(member or admin). The invited person signs in with Google even without an `HIVE_ALLOWED_*` entry
-and joins the inviting organization with that role. An invite is valid for 14 days; in the list of
-pending invites you can copy it, resend it (which renews it) or cancel it. The invite text contains
-the server address and a `hive5://join?server=...` link that fills in the server address in the
-desktop app. No e-mail is sent: you copy the text and send it yourself. Note: while the OAuth client
+(member or admin). The invited person signs in with Google even without an `HIVE_ALLOWED_*` entry, or
+opens the invite link and creates an account with a password (D150), and joins the inviting organization
+with that role. An invite is valid for 14 days; in the list of pending invites you can send it again (which
+renews it and copies it with a new link; the previous link stops working) or cancel it. The invite text
+contains a link to the server and a `hive5://join?server=...` link that fills in the server address in the
+desktop app. Both carry the single-use token of the invite, so send the text only to the invited person; the
+server shows the token once and keeps only its hash. Invites sent before this change have no token: they
+work with Google, and for a password you send them again. No e-mail is sent: you copy the text and send it yourself. Note: while the OAuth client
 is in *Testing* mode, the invited address must also be added as a **Test user** in the Google Cloud
 Console. A person removed from the organization (Members, the remove icon) loses their sessions
 and does not come back through the allowlist, only through a new invite. The `HIVE_ALLOWED_*` lists
@@ -404,6 +407,8 @@ the Hive5 project ↔ repository / Sentry project mapping, the webhook address t
 Webhook address (the same scheme for all apps):
 `https://<host>.<tailnet>.ts.net:10000/api/plugins/<github|sentry|linear>/webhook?org=<organization ID>`
 (the exact address with the ID is in the panel). Compatibility alias: `/webhooks/<app>/<orgId>`.
+`?org=` is required when the server has more than one organization. A GitHub, Sentry or Linear delivery that
+was already processed is answered with `duplicate: true` and starts nothing, also when you redeliver it by hand.
 
 > `tailscale serve` is reachable only in the tailnet: GitHub/Sentry/Linear will not deliver webhooks
 > until the server has a public address (e.g. `tailscale funnel --bg --https=10000 http://127.0.0.1:3560`,
@@ -487,6 +492,11 @@ npm run core:test
   only to the card's origin and only over https. The server connects to the address it checked, so a
   DNS answer that changes in between does not help. Exceptions (private addresses, and credentials over
   http): `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
+- **Integrations and server-read repositories** (D155) connect only to public addresses, integrations only
+  over https. A self-hosted GitHub Enterprise, Sentry or git host on a private network needs
+  `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS=ghe.corp.example,sentry.corp.example`. Repositories given as a
+  path on the server or `file://` need `HIVE_REPO_ROOTS=/srv/repos`; without it only a development server
+  that listens on and is opened at a loopback address reads them. The data directory is never read.
 - Automation **polling parameters** see only the non-secret integration settings (no tokens),
   and polling errors are scrubbed of secret values before they reach the database and the organization.
 - Grant the "Full permissions" mode only to trusted agents: the agent can then run any
@@ -587,7 +597,8 @@ this on **separately for every project**; indexed code is visible to all members
 
 - The server fetches **only the last commit** of the branch (the project's `defaultBranch` or the repo's default branch)
   into a shallow bare copy `<HIVE_DATA_DIR>/code-index/<project>.git` (private GitHub repo: the token from
-  Integrations → GitHub, only in git's environment variables). `repoPath` is read in place.
+  Integrations → GitHub, only in git's environment variables). `repoPath` is read in place
+  and must be inside `HIVE_REPO_ROOTS` (D155).
   Nothing is checked out: files are read from the commit tree (`ls-tree` / `cat-file`), so what
   `.gitignore` excludes never gets here.
 - Skipped: dependencies and build output (`node_modules`, `vendor`, `dist`, `target`, …), lock files, `*.min.js`,
@@ -625,8 +636,10 @@ Hive5 speaks the **Agent2Agent** protocol (A2A v1.0, backwards compatible with v
 
 - **Publishing Hive5 agents**: a toggle next to an agent publishes it at
   `/a2a/<organization>/<agent>` (card: `…/.well-known/agent-card.json`). The client authenticates with
-  a personal API token of an organization member (Settings → API tokens); the agent acts on behalf of
-  the token's owner, and later messages in the same `contextId` continue the conversation.
+  an A2A token, which an organization member creates with the **Tokens** button next to the agent. It
+  opens only that agent, for at most 90 days; the agent acts on behalf of the token's owner, and later messages in the same `contextId` continue the conversation.
+  General API tokens that existed before this change keep working for A2A until they expire or are revoked;
+  replace them, because they open the whole API (D157).
 - **Remote agents**: an admin adds an agent by its card address (no authentication, a Bearer
   token or an API key in a header; secrets encrypted). Then:
   - in chat: `@<slug>` (suggested in autocomplete): the reply appears in a thread, further
@@ -646,6 +659,10 @@ Claude Code:
 claude mcp add --transport http hive https://<host>.<tailnet>.ts.net:10000/mcp \
   --header "Authorization: Bearer <token>"
 ```
+
+An API token reads and starts work, but it never decides for a person (D151): approving tools or
+workflow gates, answering an agent's question and raising an agent's autonomy work only in the Hive5
+app. A script that needs a person's answer asks with `hive ask` and a decision token.
 
 ## E2E test (smoke)
 

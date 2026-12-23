@@ -81,6 +81,7 @@ function installFakes(app: TestApp): void {
     },
   };
   const workflows = {
+    getDefinition: async (id: string) => ({ id, orgId, createdBy: owner.id }),
     async startRun(input: StartWorkflowRunInput) {
       startedWorkflows.push(input);
       return {
@@ -520,7 +521,13 @@ describe('integrations + webhooks', () => {
     expect(startedWorkflows[0]).toMatchObject({ workflowId, orgId, projectId, startedBy: { kind: 'user', id: owner.id }, context: { issueId: '777', automationId: a.id } });
     expect(startedWorkflows[0]!.taskId).toMatch(/^[0-9a-f-]{36}$/);
 
-    await sendSentry({ action: 'created', data: { issue } });
+    const replayed = await sendSentry({ action: 'created', data: { issue } });
+    expect(replayed.json()).toEqual({ accepted: 0, events: [], runIds: [], duplicate: true });
+    expect(await runsOf(a.id)).toHaveLength(runs.length);
+    expect((await sendSentry('not an object')).statusCode).toBe(400);
+    expect((await sendSentry({ action: 'created', data: null })).statusCode).toBe(202);
+
+    await sendSentry({ action: 'created', data: { issue: { ...issue, count: '6' } } });
     const after = await runsOf(a.id);
     expect(after[0]).toMatchObject({ status: 'no_changes', output: { reason: 'duplicate' } });
     expect(createdTasks).toHaveLength(1);

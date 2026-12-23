@@ -330,7 +330,9 @@ describe('runner install command', () => {
     expect(args.tailscaleAuthKey).toBeUndefined();
     expect(tailscaleAuthKey).toBeNull();
     expect(scriptUrl).toBe('https://hive5.run/runner.sh');
-    expect(command).toBe(`curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=${args.pairingToken} sh -s -- --server http://localhost:3560 --name 'Build VPS'`);
+    expect(command).toBe(
+      `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf '%s\\n' ${args.pairingToken} | sudo sh runner.sh --server http://localhost:3560 --name 'Build VPS' --token-stdin`,
+    );
     expect(pairingToken).toMatchObject({ scope: 'runner', name: 'Build VPS', status: 'active', createdBy: admin.user.id });
     expect(pairingToken).not.toHaveProperty('token');
 
@@ -354,7 +356,7 @@ describe('runner install command', () => {
     expect(res.status).toBe(201);
     expect(res.body.args).toMatchObject({ serverUrl: 'https://hive.example-a.ts.net', tailscaleAuthKey: AUTH_KEY });
     expect(res.body.tailscaleAuthKey).toEqual({ id: 'kNewKey1CNTRL', tags: ['tag:hive5-runner'], expiresAt: '2026-12-01T11:00:00.000Z', reusable: false, ephemeral: false, preauthorized: true });
-    expect(res.body.command).toContain(`HIVE5_TAILSCALE_AUTH_KEY=${AUTH_KEY} sh -s -- --server https://hive.example-a.ts.net`);
+    expect(res.body.command).toContain(` ${AUTH_KEY} | sudo sh runner.sh --server https://hive.example-a.ts.net --token-stdin --tailscale-auth-key-stdin`);
     expect(JSON.stringify(await t.db`SELECT * FROM audit_log`)).not.toContain(AUTH_KEY);
   });
 

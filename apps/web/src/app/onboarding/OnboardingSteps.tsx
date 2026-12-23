@@ -261,8 +261,7 @@ export function TeamStep({ formId, onStatus, next, headingRef }: StepProps) {
       setBusy(false);
     }
   };
-  const copy = (res: OrgInviteResponse) =>
-    void copyWithToast(inviteMessage({ orgName: org.name, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }), { copied: t('team.copied') });
+  const copy = (res: OrgInviteResponse) => void copyWithToast(inviteMessage({ orgName: org.name, ...res }), { copied: t('team.copied') });
 
   return (
     <StepFrame title={t('team.title')} lead={t('team.body', { org: org.name })} headingRef={headingRef}>

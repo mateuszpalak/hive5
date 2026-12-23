@@ -97,7 +97,9 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   request has waited, not a countdown. See "Approvals in the conversation" below.
 - **Live stream**: WS topic `agent.run:<runId>` (`agent.run.event`); transcript `GET /api/agents/runs/:runId` (all events except text deltas).
 - **Marketplace**: `marketplace.installed|updated|uninstalled` with `kind: agent` create/update/archive agents
-  (`source: marketplace`). PLQ-629: an install never adds a second copy of a catalog agent the team already
+  (`source: marketplace`). An update never widens an agent (D153, `catalog-agent.ts`): a higher permission mode, new skills
+  and new apps wait in `agents.pending_access` (migration 212) until the agent's owner decides with
+  `POST /api/agents/:id/pending-access` (`pending-access.ts`, refused for API tokens). PLQ-629: an install never adds a second copy of a catalog agent the team already
   has (an active agent whose `source_slug` or `slug` is the item's slug): the existing agent stays as it is.
   `POST /api/agents` takes `template` (catalog slug, kept as `sourceSlug`) from the "New agent" dialog and
   answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. PLQ-683: an agent made from a template also records the catalog item as installed in the Marketplace
@@ -155,7 +157,8 @@ folder reached through a symlink.
 
 **Device runs** (`runtime = device`): the job carries `project`, `workspace`, `mcp` (public
 `/mcp/run` URL + run token), `idempotencyKey`, and (runner feature `allowed_tools`, PLQ-667) the
-read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them; a device without the feature gets the job without it. The prompt and `allowedTools` come from
+read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them; a device without the feature gets the job without it. For a
+`read_only` agent every other tool also refuses in its handler (`refuseWritesWhenReadOnly`), so its run token cannot write. The prompt and `allowedTools` come from
 the same `RunTools.build` as `/mcp/run` (Hive, remote A2A, canvas and app tools). The set is not cached
 for the endpoint: a job can wait up to 24 hours for its device while apps and modules change, so
 `/mcp/run` builds its own at the first call, after it checked the run status. Ask-first approvals on the device are relayed through
@@ -220,10 +223,12 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
 - Tool approvals (PLQ-616): `agent.approval.requested` / `.decided` with the tool input go to
   `runParticipants` only; org admins (who may decide, D5 / D17 unchanged) and the members of the
-  conversation the run answered in get the same event through `redactApproval` (tool, title, risk
-  chips; no `input`, no `detail`); nobody else in the org hears about it. `GET /approvals?all=1`,
+  conversation the run answered in get the same event through `redactApproval` (tool, risk
+  chips, the tool name as the title; no `input`, no `detail`, D160); nobody else in the org hears about it. `GET /approvals?all=1`,
   `GET /approvals/channel/:id` and the answer of `POST /approvals/:id` show the input only to who
-  may read the run's content.
+  may read the run's content. Rule options and "always allow" need content access too, because a rule
+  pattern repeats the command. A lesson from a refusal in a DM run, or by someone without content
+  access, names the tool and not the title.
 - Explicit shares go through the `shared` check of `createRunAccess` (`access.ts`). PLQ-615 (migration 285, `run-shares.ts`):
   `agent_run_shares` holds one row per target, a person (`shared_with_user_id`) or a channel
   (`channel_id`). A person share grants that person the content; a channel share grants whoever
@@ -244,6 +249,8 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
   stay org-wide (D66 f1).
 - PLQ-610: `remember` / `recall` store and rank by project and source run; a `remember about=agent`
   from a DM waits for the requester's confirmation (amends D10).
+- PLQ-868 (D152): `remember about=agent` writes to the team memory only in a run with the owner's
+  authority; from any other run it is an owner-only suggestion (`lessons.ts` `saveRunMemory`).
 
 **"Who can call me" (p.3c)**: `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
 (`policy.ts` `decideInvocation`) for every run, so chat (@mention, DM, agent → agent chains: the
@@ -317,8 +324,8 @@ back camelCased; the mapper reads both spellings).
   `ocena`), a rejected approval (`odmowa`), a rejected instruction proposal (`propozycja-instrukcji`). Written to the
   agent's memory through the knowledge service
   (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
-  **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (filtered in the
-  prompt assembly) until the owner accepts it ("Approve" = share with the team) or drops it. We do not store
+  **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (left out by
+  `recall({ withoutSuggestions })` in the prompt assembly and the `recall` tool) until the owner accepts it ("Approve" = share with the team) or drops it. We do not store
   it in the giver's private memory: the lesson is about the agent and its owner keeps control of what it learns.
   Withdrawing or changing a 👎 removes its lesson unless the owner already accepted it.
 - **Reply style per person**: `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
@@ -463,13 +470,21 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Approval rules
   groups them by project.
 
+## Decisions need a person in the app (PLQ-866, D151)
+
+A personal API token gets 403 (`requirePersonInApp`) on every route here that records a human decision
+(approvals, limit pauses, chain brakes, proposals, worktree cleanups…) or widens autonomy (levels,
+`autonomyLevel` on a run, chain limits, deleting a stop rule, egress, wider agent permissions or network,
+"Plan first" off). Narrowing stays open to tokens.
+
 ## Autonomy levels: Ask / Auto / Full (PLQ-430, D32)
 
 - **What a level does:** at a tool approval of a run in "Ask first" mode, after the stops and
   the "Always allow" rules (`decideToolPermission(call, rules, env, { stops, autonomy })`):
   **Ask** asks (default), **Auto** allows low-risk calls inside the workspace (`autoLevelAllows`:
   risk `low`; Bash without deleting / moving / history rewrites, hidden code like `bash -c`,
-  `$(…)`, `eval`, `xargs`, paths outside the workspace, URLs), **Full** allows every call that
+  `$(…)`, `eval`, `xargs`, paths outside the workspace, URLs, loose scripts, `$` expansion and options that
+  start another program: D158, `shell-code-execution.ts`; it is not an isolation boundary), **Full** allows every call that
   passed the stops. The stops (`BUILTIN_PERMISSION_STOPS` + the stop rules of PLQ-434) are never
   passed; `request_approval` always asks. Pure code: `packages/contracts/src/autonomy.ts`.
 - **Cascade:** org → project → agent → channel → automation → run; the narrowest scope with a
@@ -710,6 +725,8 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
   (kept out of `recoverRestartedRuns`, core re-attach and device orphan handling).
 - **Who:** the acting user or an admin who can read the run, app session only (`client !== 'api'`).
+- **Who sees it:** `GET /plans/channel/:channelId` and `agent.plan.changed` follow the run read rule (D66,
+  `runContentAudience`): participants, members of a DM, people the run is shared with; not every channel reader.
 - **Routes:** `GET /plans/channel/:channelId`, `GET /runs/:runId/plans`, `GET /plans/:id`,
   `POST /plans/:id/decide`, `GET|PUT /plan-first/channels/:channelId`. Run details carry `planPhase`.
 - **Web:** `plan-first.tsx`: `PlanCard` (chat slot `chat.message.after`, run page, Notice Island

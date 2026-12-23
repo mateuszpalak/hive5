@@ -142,10 +142,13 @@ The first admin can also be created with the API: `POST /api/setup/admin` with
 
 ### E-mail and password accounts (D134)
 
-Invited people (and addresses on `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`) create their own
-account on the sign-in page with "Create an account": name, e-mail and a password of at least 12
-characters. Google is not needed. Sign-up never adds a password to an existing account: a person
-who already signs in with Google keeps doing so, or gets a password from you with the reset command.
+Invited people open the link from their invite and create their own account: name, e-mail and a password
+of at least 12 characters. Google is not needed. The link carries a single-use token, and sign-up works only
+with it (D150): being on `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS` is enough for Google, not for a
+password. An invite from before this change has no token: send it again. Sign-up never adds a password to an
+existing account: a person who already signs in with Google keeps doing so, or gets a password from you with
+the reset command. The first Google login of an account that has a password removes the password and signs
+it out everywhere, because only Google proves who owns the address.
 
 There is no e-mail sending, so a forgotten password is reset on the server:
 
@@ -213,13 +216,15 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version such as `0.1.0` |
 | `HIVE_SETUP_TOKEN` | no | empty | one-time token for creating the first admin (PLQ-523; set by the installers) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | empty | Google login ([OAuth client](GUIDE.md#google-login-creating-the-oauth-client)) |
-| `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google or sign up with a password without an invite; both empty = invites only |
+| `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google without an invite; both empty = invites only. A password sign-up always needs an invite link (D150) |
 | `HIVE_PASSWORD_AUTH` | no | `1` | e-mail and password sign-in and sign-up (D134); `0` turns them off, the first-admin setup and Google stay |
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
+| `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` | no | empty | host names of self-hosted GitHub, Sentry or git servers that are on a private network or use http; everything else must be public (D155) |
+| `HIVE_REPO_ROOTS` | no | empty | folders (inside the container) that repositories given as a server path or `file://` may be in (D155) |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
-(`loopback,uniquelocal`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
+(below), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
 the person who pays for the run (the Hive5 app or a VPS runner, `RUNNER-VPS.md`, D60); a person
 without a device gets "Add device" / "Hand off...". Other server settings
 (`HIVE_SUPPORT_URL`, `HIVE_SUPPORT_EMAIL`, `HIVE_CORS_ORIGINS`, ...) are passed through from `.env`.
@@ -243,8 +248,15 @@ The server sends the security headers itself (`Content-Security-Policy`, `X-Fram
 is `https://`; D169), so the proxy needs none. A proxy that adds its own content security policy
 narrows this one.
 
-`X-Forwarded-For` is trusted only from loopback and private networks (`HIVE_TRUST_PROXY`), which
-covers a proxy on the host. Devices that run agents on other machines connect to this server
+A browser session (cookie) may change data or open `/ws` only from `HIVE_PUBLIC_URL`, from the host the
+request was sent to, or from an origin in `HIVE_CORS_ORIGINS`; anything else counts as signed out.
+
+`X-Forwarded-For` is trusted only from loopback and the gateway of the container's network, which is
+where a proxy on the host connects from through `127.0.0.1` (D159). For a proxy in another container,
+on another machine, or on the host but using a non-loopback `HIVE_BIND` address, set
+`HIVE_TRUST_PROXY` in `.env` to its address or subnet (comma-separated; `uniquelocal` means every
+private network). Without it all visitors behind that proxy count as one address for the login limits
+and in the audit log. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).
 
 ## Agents on this host
@@ -336,7 +348,9 @@ pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
   here, `bookworm` in the repository's `docker-compose.yml`): another Debian release brings another
   glibc, and text indexes of an existing volume would need a `REINDEX`.
 - The image is pushed by the `server-image` jobs of `.github/workflows/release.yml` on a `v*` tag:
-  `:<version>`, and `:latest` for a stable (non pre-release) version. A new GHCR package is private;
+  `:<version>`, and `:latest` for a stable (non pre-release) version. The job that writes the tags
+  runs in the `release` environment, which waits for the owner once it is configured (D167,
+  `apps/desktop/README.md`, "Release gate"). A new GHCR package is private;
   the owner makes it public once in the package settings so `docker compose pull` works without a
   login.
 - When the server can not read the mounted `.env` (a root-owned `0600` file), the entrypoint gives

@@ -2,6 +2,8 @@ services:
   hive-postgres:
     image: pgvector/pgvector:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hive}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env (at least 16 random characters)}
@@ -18,6 +20,11 @@ services:
     image: ghcr.io/mateuszpalak/hive5-server:${HIVE_IMAGE_TAG:-latest}
     restart: unless-stopped
     user: '0:0'
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETPCAP, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 1024
     stop_grace_period: 60s
     depends_on:
       hive-postgres:
@@ -38,6 +45,7 @@ services:
       HIVE_SETUP_TOKEN: ${HIVE_SETUP_TOKEN:-}
       HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-http://localhost:${HIVE_PORT:-3000}}
       HIVE_TRUST_PROXY: ${HIVE_TRUST_PROXY:-loopback,uniquelocal}
+      HIVE_TRUST_PROXY_CUSTOM: ${HIVE_TRUST_PROXY:+1}
       HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { apiErrorBodyStrictSchema, authConfigResponseSchema, type ApiErrorCode, type AuthTokenResponse, type Me } from '@hive/contracts';
+import { apiErrorBodyStrictSchema, authConfigResponseSchema, type ApiErrorCode, type AuthTokenResponse, type Me, type OrgInviteResponse } from '@hive/contracts';
 import { LOCKOUT_FAILURES, LOCKOUT_WINDOW_MS, LoginLockout } from '../src/core/auth/lockout.ts';
 import { hashPassword, verifyPassword } from '../src/core/auth/passwords.ts';
 import { Identity } from '../src/core/identity.ts';
@@ -29,18 +29,24 @@ describe('password sign-up', () => {
   const login = (payload: Record<string, unknown>) => t.app.inject({ method: 'POST', url: '/api/auth/password', payload, remoteAddress: nextIp() });
   const me = async (token: string) => (await t.app.inject({ url: '/api/me', headers: t.bearer(token) })).json() as Me;
 
-  it('the first allowlisted sign-up on a fresh server becomes the org owner, like the first Google user', async () => {
-    const res = await signup({ email: 'Owner@firma.example', name: 'Olga Owner', password: PASSWORD, client: 'desktop' });
-    expect(res.statusCode, res.body).toBe(200);
-    owner = res.json() as AuthTokenResponse;
-    expect(owner.user.email).toBe('owner@firma.example');
-    const profile = await me(owner.token);
-    expect(profile.orgs).toHaveLength(1);
-    expect(profile.orgs[0]!.role).toBe('owner');
-    orgId = profile.orgs[0]!.id;
-    const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE actor_id = ${owner.user.id}`;
-    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['auth.signup', 'auth.login']));
-    expect((await login({ email: 'owner@firma.example', password: PASSWORD })).statusCode).toBe(200);
+  const invite = async (email: string, role: 'member' | 'admin' = 'member', by = owner.token, org = orgId) => {
+    const res = await t.app.inject({ method: 'POST', url: `/api/orgs/${org}/invites`, headers: t.bearer(by), payload: { email, role } });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json() as OrgInviteResponse & { inviteToken: string };
+  };
+  const refusalOf = (res: { statusCode: number; json: () => unknown; body: string }) => {
+    expectError(res, 403, 'forbidden');
+    return res.body;
+  };
+
+  it('is refused while the server has no users, also for an allowlisted address: the setup token makes the first account (D50, D150)', async () => {
+    refusalOf(await signup({ email: 'owner@firma.example', name: 'Olga', password: PASSWORD }));
+    refusalOf(await signup({ email: 'owner@firma.example', name: 'Olga', password: PASSWORD, inviteToken: `hive_invite_${'a'.repeat(43)}` }));
+    expect(await t.db`SELECT 1 FROM users`).toHaveLength(0);
+    expect(await t.db`SELECT 1 FROM orgs`).toHaveLength(0);
+    expect(authConfigResponseSchema.parse((await t.app.inject({ url: '/auth/config' })).json())).toMatchObject({ password: false, signup: false });
+    owner = await t.login('owner@firma.example', 'Olga Owner');
+    orgId = (await me(owner.token)).orgs[0]!.id;
   });
 
   it('reports password sign-in and sign-up in /auth/config', async () => {
@@ -49,20 +55,72 @@ describe('password sign-up', () => {
     expect(config.signup).toBe(true);
   });
 
-  it('a later allowlisted sign-up joins as a member', async () => {
-    const res = await signup({ email: 'member@firma.example', name: 'Mia', password: PASSWORD });
-    expect(res.statusCode, res.body).toBe(200);
-    expect(String(res.headers['set-cookie'])).toMatch(/hive_session=hive_/);
-    expect((await me((res.json() as AuthTokenResponse).token)).orgs[0]!.role).toBe('member');
+  it('the allowlist does not admit a password sign-up', async () => {
+    refusalOf(await signup({ email: 'member@firma.example', name: 'Mia', password: PASSWORD }));
+    expect(await t.db`SELECT 1 FROM users WHERE email = 'member@firma.example'`).toHaveLength(0);
   });
 
-  it('an invited address outside the allowlist signs up and joins with the invited role', async () => {
-    const inv = await t.app.inject({ method: 'POST', url: `/api/orgs/${orgId}/invites`, headers: t.bearer(owner.token), payload: { email: 'guest@mail.example', role: 'admin' } });
-    expect(inv.statusCode, inv.body).toBe(201);
-    const res = await signup({ email: 'guest@mail.example', name: 'Gus', password: PASSWORD });
+  it('an invited address signs up with the token of its invite and joins with the invited role', async () => {
+    const { inviteToken } = await invite('guest@mail.example', 'admin');
+    const res = await signup({ email: 'Guest@mail.example', name: 'Gus', password: PASSWORD, inviteToken });
     expect(res.statusCode, res.body).toBe(200);
-    const profile = await me((res.json() as AuthTokenResponse).token);
-    expect(profile.orgs.map((o) => [o.id, o.role])).toEqual([[orgId, 'admin']]);
+    expect(String(res.headers['set-cookie'])).toMatch(/hive_session=hive_/);
+    const guest = res.json() as AuthTokenResponse;
+    expect((await me(guest.token)).orgs.map((o) => [o.id, o.role])).toEqual([[orgId, 'admin']]);
+    const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE actor_id = ${guest.user.id}`;
+    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['auth.signup', 'auth.login']));
+    const again = await signup({ email: 'guest@mail.example', name: 'Gus', password: 'another long password', inviteToken });
+    refusalOf(again);
+  });
+
+  it('knowing the invited address is not enough, and every refusal reads the same', async () => {
+    const { invite: pending, inviteToken } = await invite('boss@mail.example', 'admin');
+    const other = await invite('other@mail.example');
+    const bodies = [
+      await signup({ email: 'boss@mail.example', name: 'X', password: PASSWORD }),
+      await signup({ email: 'boss@mail.example', name: 'X', password: PASSWORD, inviteToken: '' }),
+      await signup({ email: 'boss@mail.example', name: 'X', password: PASSWORD, inviteToken: `hive_invite_${'b'.repeat(43)}` }),
+      await signup({ email: 'boss@mail.example', name: 'X', password: PASSWORD, inviteToken: other.inviteToken }),
+      await signup({ email: 'stranger@mail.example', name: 'X', password: PASSWORD, inviteToken }),
+      await signup({ email: 'stranger@mail.example', name: 'X', password: PASSWORD }),
+      await signup({ email: 'owner@firma.example', name: 'X', password: PASSWORD }),
+    ].map(refusalOf);
+    expect(new Set(bodies).size).toBe(1);
+    expect(await t.db`SELECT 1 FROM users WHERE email IN ('boss@mail.example', 'stranger@mail.example')`).toHaveLength(0);
+    const [row] = await t.db<{ status: string; tokenHash: string }[]>`SELECT status, token_hash FROM org_invites WHERE id = ${pending.id}`;
+    expect(row!.status).toBe('pending');
+    expect(row!.tokenHash).not.toContain(inviteToken);
+  });
+
+  it('sending an invite again replaces its token; an expired, revoked or older invite has no working token', async () => {
+    const first = await invite('resend@mail.example');
+    const resend = async (id: string) => (await t.app.inject({ method: 'POST', url: `/api/orgs/${orgId}/invites/${id}/resend`, headers: t.bearer(owner.token) })).json() as { inviteToken: string };
+    const second = await resend(first.invite.id);
+    expect(second.inviteToken).not.toBe(first.inviteToken);
+    refusalOf(await signup({ email: 'resend@mail.example', name: 'R', password: PASSWORD, inviteToken: first.inviteToken }));
+    await t.db`UPDATE org_invites SET expires_at = now() - interval '1 minute' WHERE id = ${first.invite.id}`;
+    refusalOf(await signup({ email: 'resend@mail.example', name: 'R', password: PASSWORD, inviteToken: second.inviteToken }));
+    await t.db`UPDATE org_invites SET expires_at = now() + interval '1 day', token_hash = NULL WHERE id = ${first.invite.id}`;
+    refusalOf(await signup({ email: 'resend@mail.example', name: 'R', password: PASSWORD }));
+    const third = await resend(first.invite.id);
+    expect((await signup({ email: 'resend@mail.example', name: 'R', password: PASSWORD, inviteToken: third.inviteToken })).statusCode).toBe(200);
+
+    const revoked = await invite('revoked@mail.example');
+    await t.app.inject({ method: 'DELETE', url: `/api/orgs/${orgId}/invites/${revoked.invite.id}`, headers: t.bearer(owner.token) });
+    refusalOf(await signup({ email: 'revoked@mail.example', name: 'R', password: PASSWORD, inviteToken: revoked.inviteToken }));
+  });
+
+  it('a password account joins only through an invite whose token it has, not by its unproven address', async () => {
+    const [second] = await t.db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Second', 'second') RETURNING id`;
+    await t.db`INSERT INTO org_members (org_id, user_id, role) VALUES (${second!.id}, ${owner.user.id}, 'owner')`;
+    const own = await invite('two@mail.example');
+    const foreign = await invite('two@mail.example', 'admin', owner.token, second!.id);
+    const created = (await signup({ email: 'two@mail.example', name: 'T', password: PASSWORD, inviteToken: own.inviteToken })).json() as AuthTokenResponse;
+    expect((await me(created.token)).orgs.map((o) => o.id)).toEqual([orgId]);
+    const withoutToken = (await login({ email: 'two@mail.example', password: PASSWORD })).json() as AuthTokenResponse;
+    expect((await me(withoutToken.token)).orgs.map((o) => o.id)).toEqual([orgId]);
+    const withToken = (await login({ email: 'two@mail.example', password: PASSWORD, inviteToken: foreign.inviteToken })).json() as AuthTokenResponse;
+    expect((await me(withToken.token)).orgs.map((o) => o.id).sort()).toEqual([orgId, second!.id].sort());
   });
 
   it('refuses an address that is neither allowlisted nor invited, without creating it', async () => {
@@ -74,14 +132,11 @@ describe('password sign-up', () => {
   it('gives an existing account (Google or password) the same refusal and never links a password to it', async () => {
     const refusal = apiErrorBodyStrictSchema.parse((await signup({ email: 'stranger@mail.example', name: 'S', password: PASSWORD })).json()).error.message;
     await t.login('googler@firma.example');
-    const google = await signup({ email: 'GOOGLER@firma.example', name: 'G', password: PASSWORD });
+    const google = await signup({ email: 'GOOGLER@firma.example', name: 'G', password: PASSWORD, inviteToken: `hive_invite_${'c'.repeat(43)}` });
     expectError(google, 403, 'forbidden');
     expect(apiErrorBodyStrictSchema.parse(google.json()).error.message).toBe(refusal);
     const [row] = await t.db<{ passwordHash: string | null }[]>`SELECT password_hash FROM users WHERE email = 'googler@firma.example'`;
     expect(row!.passwordHash).toBeNull();
-    const again = await signup({ email: 'owner@firma.example', name: 'X', password: 'another long password' });
-    expect(apiErrorBodyStrictSchema.parse(again.json()).error.message).toBe(refusal);
-    expect((await login({ email: 'owner@firma.example', password: PASSWORD })).statusCode).toBe(200);
   });
 
   it('validates the input and the password length', async () => {
@@ -91,6 +146,8 @@ describe('password sign-up', () => {
   });
 
   it('a password reset sets the new password and signs the account out everywhere', async () => {
+    const { inviteToken } = await invite('member@firma.example');
+    expect((await signup({ email: 'member@firma.example', name: 'Mia', password: PASSWORD, inviteToken })).statusCode).toBe(200);
     const before = (await login({ email: 'member@firma.example', password: PASSWORD, client: 'desktop' })).json() as AuthTokenResponse;
     const identity = new Identity(t.db, 'Hive5');
     const result = await identity.resetPassword('MEMBER@firma.example', await hashPassword('a brand new password'));

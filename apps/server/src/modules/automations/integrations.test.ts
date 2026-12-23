@@ -1,4 +1,7 @@
 import { createHmac } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Json, JsonObject, MarketplaceService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
@@ -64,6 +67,18 @@ beforeAll(async () => {
 });
 
 afterAll(() => t?.close());
+
+const installedAutomation = (slug: string) => ({
+  id: `installation-${slug}`,
+  orgId,
+  kind: 'automation' as const,
+  slug,
+  version: '0.1.0',
+  enabled: true,
+  settings: {} as JsonObject,
+  installedAt: '',
+  updatedAt: '',
+});
 
 const headers = () => ({ ...t.bearer(token), 'x-hive-org': orgId });
 
@@ -195,6 +210,51 @@ describe('integrations through the marketplace', () => {
     expect(await t.services.github.access(orgId, orders)).toMatchObject({ repo: 'acme/orders-api', token: 'ghp_live' });
   });
 
+  it('an update by an installer who does not own the automation leaves it off until its owner turns it on (D153)', async () => {
+    const installer = await t.login('installer@example.com', 'Ira');
+    const itemDir = await mkdtemp(join(tmpdir(), 'hive-automation-'));
+    const write = (instruction: string) =>
+      writeFile(
+        join(itemDir, 'automation.json'),
+        JSON.stringify({ trigger: { kind: 'schedule', cron: '0 9 * * 1' }, actions: [{ kind: 'create_task', title: instruction, projectId }], settings: [{ key: 'note', label: 'Note' }] }),
+      );
+    const installation = { ...installedAutomation('weekly'), installedBy: installer.user.id };
+    const original = mp.service.getInstalledItem;
+    mp.service.getInstalledItem = (async (input: { orgId: string; slug: string; kind?: string }) =>
+      input.kind === 'automation' ? { installation, manifest: { name: 'Weekly', automation: { entry: 'automation.json' } }, dir: itemDir } : original(input)) as typeof original;
+    const current = async () => {
+      await t.bus.idle();
+      const res = await t.app.inject({ method: 'GET', url: '/api/automations', headers: headers() });
+      return res.json<{ automations: AutomationDef[] }>().automations.find((x) => x.catalogSlug === 'weekly')!;
+    };
+    const updateBy = (updatedBy: string) => t.bus.emit('marketplace.updated', { installation, fromVersion: '0.1.0', updatedBy });
+    try {
+      await write('First');
+      await t.bus.emit('marketplace.installed', { installation });
+      const { id } = await current();
+      const ownerId = (await t.identity.listMembers(orgId)).find((m) => m.role === 'owner')!.userId;
+      const handover = await t.app.inject({ method: 'PATCH', url: `/api/automations/${id}`, headers: headers(), payload: { ownerId, enabled: true } });
+      expect(handover.statusCode).toBe(200);
+
+      await updateBy(installer.user.id);
+      expect(await current()).toMatchObject({ enabled: true, ownerId });
+
+      await write('Second');
+      await updateBy(installer.user.id);
+      expect(await current()).toMatchObject({ enabled: false, actions: [{ title: 'Second' }] });
+      await t.bus.emit('marketplace.settings.updated', { installation, updatedBy: installer.user.id });
+      expect((await current()).enabled).toBe(false);
+
+      await t.app.inject({ method: 'PATCH', url: `/api/automations/${id}`, headers: headers(), payload: { enabled: true } });
+      await write('Third');
+      await updateBy(ownerId);
+      expect(await current()).toMatchObject({ enabled: true, actions: [{ title: 'Third' }] });
+    } finally {
+      mp.service.getInstalledItem = original;
+      await rm(itemDir, { recursive: true, force: true });
+    }
+  });
+
   it('turns an installed catalog automation into an automation (disabled until settings are complete)', async () => {
     const dir = new URL('../../../../../catalog/automations/sentry-bugfix/0.1.0/', import.meta.url).pathname;
     const original = mp.service.getInstalledItem;
@@ -223,7 +283,7 @@ describe('integrations through the marketplace', () => {
       expect(a.actions.map((x) => x.kind)).toEqual(['create_task', 'run_workflow']);
 
       installation.settings = { projectId };
-      await t.bus.emit('marketplace.updated', { installation, fromVersion: '1.0.0' });
+      await t.bus.emit('marketplace.updated', { installation, fromVersion: '1.0.0', updatedBy: installation.installedBy });
       await t.bus.idle();
       list = (await t.app.inject({ method: 'GET', url: '/api/automations', headers: headers() })).json<{ automations: AutomationDef[] }>().automations;
       a = list.find((x) => x.catalogSlug === 'sentry-bugfix')!;

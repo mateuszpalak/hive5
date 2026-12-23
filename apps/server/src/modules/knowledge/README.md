@@ -6,7 +6,7 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
 
 - **Documents** (`knowledge_docs`): scope `org | project | user (private) | agent`, type
   `note | prd | adr | acceptance_criteria | guideline | artifact (| memory)`, markdown body, tags,
-  author (user / agent / system), version. Every change stores a full snapshot in
+  author (user / agent / system: who created it, an edit does not change it), version. Every change stores a full snapshot in
   `knowledge_doc_versions` (history, diff and restore in the UI). Optimistic concurrency with
   `expectedVersion` (409 on conflict). No-op saves do not create versions.
 - **Links** (`knowledge_links`): explicit `links` plus links found in the body:
@@ -34,7 +34,9 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
   written in a DM / group DM is `pending` with `pending_user_id` = the person who asked: only that
   person sees it (list, events), no run recalls it, the agent's owner and admins can't edit or
   delete it; `resolvePendingMemory` decides it (`team` / `personal` = moved into that person's own
-  memory / `discard`). Knowledge documents, rules and the code index stay org-wide.
+  memory / `discard`). D152 (PLQ-868, migration 706): from anyone but the agent's owner, `team`, a new
+  entry, an edit or a removal is an owner-only suggestion (`change: { kind, memoryId }` for the last
+  two); accepting it with `{ visibility: 'team' }` applies it. Knowledge documents, rules and the code index stay org-wide.
 - **Guidelines**: installed marketplace guidelines (`marketplace.getInstalled({kind:'guideline'})`)
   are materialized as read-only org guideline docs (`source='marketplace'`), synced on
   `marketplace.installed|updated|uninstalled`, on startup and lazily in `guidelinesFor`. Projects
@@ -67,7 +69,7 @@ into instructions.
 | GET | `/docs/:id/versions` | full snapshots, newest first |
 | POST | `/docs/:id/versions/:v/restore` | saves the old content as a new version |
 | GET/POST | `/memories[?agentId&q&mode&minScore]` | own memories (or an agent's: read for members, write for admins and the agent's owner; owner-only agent memories only for the owner); GET → `{ memories, mode, fallback, canShare }` |
-| PATCH/DELETE | `/memories/:id[?agentId]` | PATCH `{ visibility: 'team' }` = "Share with team" (the agent's owner only) |
+| PATCH/DELETE | `/memories/:id[?agentId]` | PATCH `{ visibility: 'team' }` = "Share with team" (the agent's owner only; accepts a suggestion). With `agentId`, a non-owner admin's POST / PATCH / DELETE stores a suggestion (D152); an agent of another org is 404 |
 | POST | `/memories/:id/resolve` | `{ choice: 'team' \| 'personal' \| 'discard' }` for a `pending` memory, only by the person it waits for (404 for anyone else); → `{ memory }` (null after discard) |
 | GET | `/projects/:projectId/rules` | org guidelines (+enabled), project rules, merged text, `canManage` |
 | PUT | `/projects/:projectId/rules/disabled` | `{ ids }` (admin) |
@@ -92,7 +94,8 @@ Code: `routes/index.ts` registers one file per resource (`docs.ts`, `memories.ts
 optional `x-hive-org` header / `?orgId=` (default: user's first org). GET/DELETE → 405 (stateless).
 Tools: `search_knowledge`, `read_doc`, `write_doc`, `search_code`, `read_code`, `remember`, `recall`, `get_guidelines`,
 `list_projects`, `list_tasks` (uses `ctx.services.tasks.listTasks(filter)` when the tasks module
-provides it; otherwise the tool returns a "module unavailable" error).
+provides it; otherwise the tool returns a "module unavailable" error). No tool decides for a person
+or changes autonomy, and the REST routes that do refuse the token (D151).
 
 ```bash
 claude mcp add --transport http --scope user hive https://<server>/mcp --header "Authorization: Bearer hive_…"
