@@ -1078,3 +1078,10 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D152: An agent memory from anyone but the owner is a suggestion
+
+- `apps/server/src/modules/agents/`: `lessons.ts` (`saveRunMemory`), `tools/memory.ts`, `prompt.ts`, `run/prompt-input.ts`, `service.ts` (`announceMemorySuggestion`), `test/unit.test.ts`
+- `apps/server/src/modules/knowledge/`: `routes/memories.ts`, `service/memories.ts`, `migrations/706_knowledge_memory_suggested_change.sql`, `knowledge.test.ts`
+- `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`
+- `packages/contracts/src/`: `agent-learning.ts`, `knowledge.ts`

@@ -1,4 +1,4 @@
-import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Agent, type AgentApproval, type Id, type KnowledgeService } from '@hive/contracts';
+import { LESSON_SUGGESTION_TAG, LESSON_TAG, suggestionTags, type Agent, type AgentApproval, type Id, type KnowledgeService } from '@hive/contracts';
 
 export type LessonState = 'shared' | 'suggested';
 export type LessonScope = LessonState;
@@ -11,6 +11,37 @@ export function lessonState(agent: Pick<Agent, 'ownerId' | 'authorId'>, giverId:
 
 export function isPendingSuggestion(m: { visibility?: string; tags: string[] }): boolean {
   return m.visibility === 'owner' && m.tags.includes(LESSON_SUGGESTION_TAG);
+}
+
+export interface RunMemoryInput {
+  agent: Pick<Agent, 'id' | 'ownerId' | 'authorId'>;
+  orgId: Id;
+  actingUserId: Id;
+  ownerAuthority: boolean;
+  content: string;
+  tags: string[];
+  projectId: Id | null;
+  sourceRunId: Id;
+}
+
+export async function saveRunMemory(
+  knowledge: Pick<KnowledgeService, 'remember'>,
+  input: RunMemoryInput,
+  announce: (suggestion: { agentId: Id; giverId: Id | null; content: string }) => Promise<void>,
+): Promise<SavedLesson> {
+  const ownersOwn = lessonState(input.agent, input.actingUserId) === 'shared';
+  const state: LessonState = ownersOwn && input.ownerAuthority ? 'shared' : 'suggested';
+  const memory = await knowledge.remember({
+    orgId: input.orgId,
+    owner: { kind: 'agent', id: input.agent.id },
+    content: input.content,
+    tags: state === 'suggested' ? suggestionTags(input.tags) : input.tags,
+    visibility: state === 'shared' ? 'team' : 'owner',
+    projectId: input.projectId,
+    sourceRunId: input.sourceRunId,
+  });
+  if (state === 'suggested') await announce({ agentId: input.agent.id, giverId: ownersOwn ? null : input.actingUserId, content: input.content }).catch(() => undefined);
+  return { state, memoryId: memory.id };
 }
 
 export interface SavedLesson {

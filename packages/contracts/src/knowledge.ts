@@ -42,6 +42,15 @@ export interface MemoryItem {
   projectId?: Id | null;
   sourceRunId?: Id | null;
   pendingFor?: Id | null;
+  change?: MemoryChange | null;
+}
+
+export const MEMORY_CHANGE_KINDS = ['edit', 'remove'] as const;
+export type MemoryChangeKind = (typeof MEMORY_CHANGE_KINDS)[number];
+
+export interface MemoryChange {
+  kind: MemoryChangeKind;
+  memoryId: Id;
 }
 
 export type MemoryVisibility = 'owner' | 'team' | 'pending';

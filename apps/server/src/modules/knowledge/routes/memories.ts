@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PENDING_MEMORY_CHOICES } from '@hive/contracts';
+import { PENDING_MEMORY_CHOICES, type MemoryItem } from '@hive/contracts';
 import { forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
 import { MAX_MEMORY } from '../service.ts';
 import type { KnowledgeRoutes } from './access.ts';
@@ -8,13 +8,20 @@ import { idParams, memoryOwnerQuery, searchOptions, strip, tagsSchema, uuid } fr
 export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
   const { ctx, app, auth, k, member, me } = rt;
 
-  async function agentOwnerSees(owner: { kind: 'user' | 'agent'; id: string }, userId: string): Promise<boolean> {
+  async function agentOwnerSees(owner: { kind: 'user' | 'agent'; id: string }, userId: string, orgId: string): Promise<boolean> {
     if (owner.kind !== 'agent') return true;
     const agent = await ctx.services
       .optional('agents')
       ?.getAgent(owner.id)
       .catch(() => null);
-    return Boolean(agent && (agent.ownerId ?? agent.authorId) === userId);
+    if (!agent || agent.orgId !== orgId) throw notFound(sm('agentNotFound'));
+    return (agent.ownerId ?? agent.authorId) === userId;
+  }
+
+  async function teamMemory(orgId: string, agentId: string, memoryId: string): Promise<MemoryItem> {
+    const memory = await k.getMemory({ orgId, owner: { kind: 'agent', id: agentId }, memoryId });
+    if (memory?.visibility !== 'team') throw notFound(sm('entryDoesNotExist'));
+    return memory;
   }
 
   app.get('/memories', member, async (req) => {
@@ -23,7 +30,7 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
     const owner = q.agentId ? ({ kind: 'agent', id: q.agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
     if (!k.canAccessMemories(owner, viewer, 'read')) throw notFound();
-    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id, org.id);
     const result = await k.recallDetailed({
       orgId: org.id,
       owner,
@@ -43,8 +50,11 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && (await agentOwnerSees(owner, auth.user(req).id)))) throw forbidden(sm('noPermissionMemory'));
-    const memory = await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags });
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id, org.id);
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw forbidden(sm('noPermissionMemory'));
+    const memory = isOwner
+      ? await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags })
+      : await k.suggestMemory({ orgId: org.id, agentId: owner.id, giverId: auth.user(req).id, content: body.content, tags: body.tags });
     return reply.status(201).send({ memory });
   });
 
@@ -63,10 +73,15 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id, org.id);
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
     if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden(sm('onlyAgentOwnerShareAgentMemory'));
-    const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body), ...(isOwner ? {} : { sharedOnly: true }) });
+    if (!isOwner) {
+      const target = await teamMemory(org.id, owner.id, id);
+      const change = { kind: 'edit', memoryId: target.id } as const;
+      return { memory: await k.suggestMemory({ orgId: org.id, agentId: owner.id, giverId: auth.user(req).id, content: body.content ?? target.content, tags: body.tags ?? target.tags, change }) };
+    }
+    const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body) });
     if (!memory) throw notFound(sm('entryDoesNotExist'));
     return { memory };
   });
@@ -77,9 +92,14 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id, org.id);
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
-    if (!(await k.forget({ orgId: org.id, owner, memoryId: id, ...(isOwner ? {} : { sharedOnly: true }) }))) throw notFound(sm('entryDoesNotExist'));
+    if (!isOwner) {
+      const target = await teamMemory(org.id, owner.id, id);
+      const change = { kind: 'remove', memoryId: target.id } as const;
+      return { ok: true, suggestion: await k.suggestMemory({ orgId: org.id, agentId: owner.id, giverId: auth.user(req).id, content: target.content, tags: target.tags, change }) };
+    }
+    if (!(await k.forget({ orgId: org.id, owner, memoryId: id }))) throw notFound(sm('entryDoesNotExist'));
     return { ok: true };
   });
 }

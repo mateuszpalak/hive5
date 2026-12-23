@@ -10,7 +10,9 @@ import type { ChainBrakes } from './chain-brake.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import type { Egress } from './egress.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
+import { lessonNotifier } from './learning.ts';
 import { liveAgent } from './live-agent.ts';
+import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
 import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
@@ -29,12 +31,17 @@ interface AgentsServiceDeps {
   proposeInstructionsChange: AgentsService['proposeInstructionsChange'];
 }
 
-type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'recordDecision';
+type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'announceMemorySuggestion' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'recordDecision';
 
 function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
   return {
     quickJudge: deps.quickJudge,
     proposeInstructionsChange: deps.proposeInstructionsChange,
+    async announceMemorySuggestion({ agentId, giverId, content }) {
+      const agent = await repo.getAgent(ctx.db, agentId);
+      const owner = agent && agentOwnerId(agent);
+      if (owner) await lessonNotifier(ctx, agent, giverId)(owner, content);
+    },
     checkChain: (input) => deps.chains.check(input).then((r) => ({ allowed: r.allowed })),
     checkFlowBudget: (input) => deps.flowBudgets.checkStart(input),
     getFlowBudget: (flowId) => deps.flowBudgets.get(flowId),

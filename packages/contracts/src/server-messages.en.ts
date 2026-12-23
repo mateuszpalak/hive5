@@ -675,7 +675,7 @@ export const SERVER_MESSAGES_EN = {
   'notify.reminder': 'Reminder',
   'notify.reminderFrom': 'Reminder: message from {name}',
   'notify.reminderMessageGone': 'The message is no longer available',
-  'notify.lessonSuggestion': '{agent}: new lesson suggestion',
+  'notify.lessonSuggestion': '{agent}: new suggestion to remember',
   'notify.someoneFromTeam': 'Someone from the team',
   'notify.instructionsProposal': '{agent} proposes a change to its instructions',
   'notify.workflowReview': 'Review manually: {title}',

@@ -693,7 +693,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   'notify.reminder': 'Przypomnienie',
   'notify.reminderFrom': 'Przypomnienie: wiadomość od {name}',
   'notify.reminderMessageGone': 'Ta wiadomość nie jest już dostępna',
-  'notify.lessonSuggestion': '{agent}: nowa propozycja lekcji',
+  'notify.lessonSuggestion': '{agent}: nowa sugestia do zapamiętania',
   'notify.someoneFromTeam': 'Ktoś z zespołu',
   'notify.instructionsProposal': '{agent} proponuje zmianę swoich instrukcji',
   'notify.workflowReview': 'Sprawdź ręcznie: {title}',
