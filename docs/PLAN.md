@@ -45,7 +45,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 
 ## 2. Identity, organizations, projects
 - Google login (scopes `openid email profile`). Allow list: `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`. The first user to log in = the organization owner.
-- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only).
+- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only; refused in production and off loopback).
 - Many people logged in at the same time, presence (online/away) through WS.
 - Organization → many **projects** (GitHub repo, Linear project, Sentry project, project rules). Roles: owner / admin / member.
 

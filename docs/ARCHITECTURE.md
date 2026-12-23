@@ -454,7 +454,7 @@ extension-less imports and the `@/` alias.
 
 ```bash
 npm run db:up          # docker postgres (pgvector/pg17) on 127.0.0.1:5442
-cp .env.example .env   # ALLOW_DEV_LOGIN=1 for local work
+cp .env.example .env   # set ALLOW_DEV_LOGIN=1 for local work
 npm run dev            # server :3560 (node --watch) + vite :5173 (proxies /api /auth /ws /mcp /webhooks)
 open http://127.0.0.1:5173   # dev login form on the login page
 npm test               # vitest: server (real postgres), web (happy-dom), packages
@@ -877,7 +877,9 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   Settings → API tokens) authenticate MCP and scripts.
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
-- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
+- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in
+  production and when `HOST` or `HIVE_BASE_URL` is not loopback (`core/startup-guards.ts`; `NODE_ENV=test`
+  is exempt).
 - First-run setup and password login (PLQ-523, D50): while the server has no users,
   `GET /api/setup` answers `{ needsSetup: true }` and `POST /api/setup/admin {token, email, name,
   password, client?}` creates the org and its first account (role `owner`) and signs it in like
@@ -1145,7 +1147,7 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL}` (required in `.env`; empty = hive-server refuses to start) and
-`ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
+`ALLOW_DEV_LOGIN=0`. Desktop releases: `.github/workflows/release.yml`
 (tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
 contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
