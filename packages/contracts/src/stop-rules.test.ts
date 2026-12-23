@@ -470,7 +470,7 @@ describe('pushes to the default branch and pull request merges (D58)', () => {
       ).toBe('ask');
       expect(proposePermissionRules(bash(command), env).ok).toBe(false);
     }
-    expect(decideToolPermission(bash('git push origin feature'), [{ kind: 'bash_prefix', pattern: 'git push' }], env).action).toBe('allow');
+    expect(decideToolPermission(bash('git push origin feature'), [{ kind: 'bash_exact', pattern: 'git push origin feature' }], env).action).toBe('allow');
     expect(decideToolPermission(bash('git push origin feature'), [], env, { autonomy: 'full' }).action).toBe('allow');
   });
 });

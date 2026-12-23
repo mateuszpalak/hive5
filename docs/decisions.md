@@ -4111,3 +4111,20 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d158"></a>
+## D158 (2026-12-23) Auto and prefix rules save questions, they are not isolation
+
+Context: Auto (D32) let an agent write a script and run it without a question, and could not see where a `$VARIABLE` leads. A prefix rule (D25) such as `git grep …` also covered options that start another program (PLQ-888).
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- Auto and prefix rules look at the text of a command. They reduce questions and are **not** an isolation boundary: the sandbox and the separate user of the runner are. The level's description says so.
+- **Auto asks** before: an interpreter or shell with a file or module, a program given by a path, `npx` and similar with a tool outside a short list of common project tools, options and environment variables that start another program, `git config` changes and git commands that run commands, `$` expansion, and paths it cannot read with certainty (`cd` without a folder, braces, escapes, the `.git` folder).
+- **Auto still does not ask** for project tasks: package scripts, `make`, `cargo`, `go`, Gradle and Maven wrappers, test runners, linters, searches, `git status` / `diff` / `log` / `commit`. These run code the agent may have changed. Asking for each would make Auto the same as Ask.
+- **Prefix rules** never cover options that start a program, write to another file or switch the project. There is no prefix for `tar`, `cp`, `tee`, `zip`, editors, pagers, debuggers, more interpreters, and `git submodule` / `bisect` / `difftool` / `mergetool`. The check runs at every use, so an existing rule of this kind asks again. Exact-command rules do not change.
+- On a device, Claude agents without full access cannot read known credential files in the home directory (`~/.ssh`, `~/.gnupg`, cloud, registry and CLI login files), with the file tools or with `cat`.
+
+Consequences: no migration. Symlinks inside the repository are not visible to the server, so Auto cannot recognize one that leads outside. Reading other files outside the working directory is still not asked about on a device without a sandbox.
+
+PRs: PLQ-888.
