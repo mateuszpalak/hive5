@@ -31,6 +31,10 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   and the network restriction (PLQ-574). The judge job (PLQ-571) and result snapshots (PLQ-572)
   add `/ws/runner` messages (HIVE5-CORE §11). A self-hosted server's own host is paired like any
   VPS, as one person's device (`docs/RUNNER-VPS.md` "Runner on the server's own host").
+- **A device follows its owner's access** (PLQ-864, `owner-access.ts`, migration 828): `org.member.removed`
+  revokes the person's devices in that organization, ends their runs at once and closes the socket (4403); a
+  person who is added again pairs again. The socket is refused, and `deviceRunner().start` checks again, when
+  the owner is not a member now or is disabled (`users.disabled_at`); online devices are also rechecked every minute.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner

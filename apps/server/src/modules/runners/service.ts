@@ -1,4 +1,5 @@
 import { DEFAULT_DEVICE_SANDBOX, contractIssues, deviceReviewResultSchemas, parseRunnerTarget, roleAtLeast, runnerJobSandbox, type RunnerJudgeOutcome, type RunnersService } from '@hive/contracts';
+import { DeviceRequestError } from '../../sdk.ts';
 import type { RunnersRuntime } from './runtime.ts';
 
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
@@ -26,6 +27,10 @@ export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): Runner
       return {
         ...runner,
         start: async (job, sink) => {
+          if (!(await repo.withActiveOwner([deviceId])).has(deviceId)) {
+            hub.disconnect(deviceId);
+            throw new DeviceRequestError('The device is no longer connected to this organization');
+          }
           const d = await repo.get(deviceId);
           return runner.start({ ...job, sandbox: runnerJobSandbox(d?.sandbox ?? DEFAULT_DEVICE_SANDBOX) }, sink);
         },
