@@ -2,6 +2,7 @@ import type { Id, WorkflowNode, WorkflowStepReview } from '@hive/contracts';
 import { notifyUsers, sm, type Queryable } from '../../../sdk.ts';
 import { indexGraph, type GraphIndex } from '../graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, type NodeRuntime } from '../planner.ts';
+import { callerContext } from '../run-context.ts';
 import * as store from '../store.ts';
 import type { EdgeStateMap, RunRow, StepOutcome, StepRow } from '../types.ts';
 import { advanceLocked } from './advance.ts';
@@ -106,7 +107,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   });
   changed.push(upd);
   let context = run.context;
-  if (outcome.contextPatch) context = { ...context, ...outcome.contextPatch };
+  if (outcome.contextPatch) context = { ...context, ...callerContext(outcome.contextPatch) };
 
   if (node?.kind === 'end') {
     changed.push(...(await core.interruptActive(tx, run.id, latest, stepId, 'The run ended in another node', toAbort, 'skipped')));
