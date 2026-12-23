@@ -83,6 +83,9 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   moves it to `done` (`doneStatuses` configurable) or manually (`POST …/steps/:nodeId/complete`).
 - Artifacts: `artifact` config on agent/action nodes, `hive.save_artifact`, or `POST …/artifacts` →
   `knowledge.write({ type: 'artifact' })` (inline fallback when knowledge is down) + link on the task.
+- Built-in actions stay in the run's organization: `hive.update_task` refuses a task of another one,
+  `hive.notify` reaches only org members, and `hive.post_message` of a run without a person to act for
+  posts only to a public channel (with one, chat checks that the person can write there).
 - Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process:
   agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.

@@ -24,6 +24,9 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
       const chat = ec.ctx.services.optional('chat');
       if (!chat) return { status: 'failed', error: 'The chat module is unavailable' };
       if (!s(p['channelId']) || !s(p['body'])) return { status: 'failed', error: 'Required parameters: channelId, body' };
+      if (!ec.run.actingUserId && (await chat.getChannel(s(p['channelId'])))?.kind !== 'public') {
+        return { status: 'failed', error: 'A run without a person to act for can post only to public channels' };
+      }
       const msg = await chat.postMessage({
         channelId: s(p['channelId']),
         author: { kind: 'system' },
@@ -76,6 +79,7 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
       if (!tasks) return { status: 'failed', error: 'The tasks module is unavailable' };
       const taskId = s(p['taskId']) || ec.run.taskId;
       if (!taskId) return { status: 'failed', error: 'The run is not linked to a task' };
+      if ((await tasks.getTask(taskId))?.orgId !== ec.run.orgId) return { status: 'failed', error: 'Task not found' };
       const patch: Record<string, unknown> = {};
       for (const k of ['status', 'priority', 'title', 'description'] as const) if (s(p[k])) patch[k] = s(p[k]);
       if (Array.isArray(p['labels'])) patch['labels'] = p['labels'].map(toStr);
@@ -112,9 +116,13 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
     description: 'Send a notification to users',
     params: ['userIds', 'title', 'body'],
     async run(ec, p) {
-      const ids = (Array.isArray(p['userIds']) ? p['userIds'] : [p['userIds']]).map(toStr).filter(Boolean);
-      if (p['userIds'] === 'starter' && ec.run.startedById) ids.splice(0, ids.length, ec.run.startedById);
-      if (ids.length === 0) return { status: 'failed', error: 'No notification recipients' };
+      const named = p['userIds'] === 'starter' ? [asActor('starter', ec.run)?.id] : Array.isArray(p['userIds']) ? p['userIds'] : [p['userIds']];
+      const wanted = [...new Set(named.map(toStr).filter(Boolean))];
+      if (wanted.length === 0) return { status: 'failed', error: 'No notification recipients' };
+      const members = new Set(await ec.ctx.identity.orgMemberIds(ec.run.orgId));
+      const ids = wanted.filter((id) => members.has(id));
+      if (ids.length < wanted.length) ec.log(`Not notified, not in this organization: ${wanted.length - ids.length}`);
+      if (ids.length === 0) return { status: 'succeeded', output: { notified: [] } };
       await ec.ctx.bus.emit(
         'notification',
         {
