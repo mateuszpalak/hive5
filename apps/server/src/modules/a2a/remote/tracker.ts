@@ -9,8 +9,10 @@ export function classifyError(err: unknown): { status: RemoteAgentStatus | null;
   if (err instanceof BlockedRequestError) return { status: 'unreachable', message: err.message };
   if (err instanceof Error && err.cause instanceof BlockedRequestError) return { status: 'unreachable', message: err.cause.message };
   const message = err instanceof Error ? err.message : String(err);
-  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|authentication/i.test(message)) return { status: 'auth_failed', message: `The remote agent refused the authentication: ${message}` };
-  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|socket|network/i.test(message)) return { status: 'unreachable', message: `The remote agent is unreachable: ${message}` };
+  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|authentication/i.test(message))
+    return { status: 'auth_failed', message: 'The remote agent refused the authentication; check the token in the settings' };
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|socket|network/i.test(message))
+    return { status: 'unreachable', message: 'The remote agent is unreachable; check its address and that it is running' };
   return { status: null, message };
 }
 

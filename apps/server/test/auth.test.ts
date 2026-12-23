@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AuthTokenResponse, Me } from '@hive/contracts';
+import { WS_CLOSE, type AuthTokenResponse, type Me, type OrgRole } from '@hive/contracts';
 import type { GoogleIdentity, GoogleOAuth } from '../src/core/auth/google.ts';
 import { isAllowedNativeRedirect, safeReturnTo } from '../src/core/auth/routes.ts';
 import { isEmailAllowed } from '../src/core/config.ts';
@@ -105,6 +105,28 @@ describe('dev login, sessions and guards', () => {
     expect((me.json() as Me).user.email).toBe('web@example.com');
   });
 
+  it('a session cookie sent from a foreign origin does not authenticate a write or a socket', async () => {
+    const cookie = cookieFrom((await t.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email: 'web@example.com' } })).headers['set-cookie']);
+    const write = async (headers: Record<string, string>) => (await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers, payload: { theme: 'dark' } })).statusCode;
+    const own = { host: 'hive.lan:3000', origin: 'http://hive.lan:3000' };
+    expect(await write({ cookie })).toBe(200);
+    expect(await write({ cookie, ...own })).toBe(200);
+    expect(await write({ cookie, origin: 'tauri://localhost' })).toBe(200);
+    for (const origin of ['https://evil.example', 'http://hive.lan:4000', 'null']) expect(await write({ cookie, host: own.host, origin })).toBe(401);
+    const { token } = await t.login('web@example.com');
+    expect(await write({ ...t.bearer(token), origin: 'https://evil.example' })).toBe(200);
+
+    await t.app.ready();
+    const firstFrame = async (headers: Record<string, string>) => {
+      const ws = await t.app.injectWS('/ws', { headers });
+      const code = await Promise.race([new Promise<number>((resolve) => ws.once('close', resolve)), new Promise<string>((resolve) => ws.once('message', () => resolve('hello')))]);
+      ws.terminate();
+      return code;
+    };
+    expect(await firstFrame({ cookie, ...own })).toBe('hello');
+    expect(await firstFrame({ cookie, host: own.host, origin: 'https://evil.example' })).toBe(WS_CLOSE.unauthorized);
+  });
+
   it('logout revokes the session', async () => {
     const s = await t.login('temp@example.com');
     expect((await t.app.inject({ method: 'POST', url: '/auth/logout', headers: t.bearer(s.token) })).statusCode).toBe(200);
@@ -159,6 +181,35 @@ describe('dev login, sessions and guards', () => {
         .members.map((m: { role: string }) => m.role)
         .sort(),
     ).toEqual(['admin', 'member', 'member', 'owner']);
+  });
+
+  it('two owners who demote or remove each other at the same time leave one owner', async () => {
+    const orgId = ((await t.app.inject({ url: '/api/me', headers: t.bearer(owner.token) })).json() as Me).orgs[0]!.id;
+    const setRole = (userId: string, role: OrgRole) => t.db`UPDATE org_members SET role = ${role} WHERE org_id = ${orgId} AND user_id = ${userId}`;
+    const owners = async () => (await t.db`SELECT 1 FROM org_members WHERE org_id = ${orgId} AND role = 'owner'`).length;
+    for (let round = 0; round < 5; round++) {
+      await setRole(member.user.id, 'owner');
+      const results = await Promise.allSettled([t.identity.setMemberRole(orgId, owner.user.id, 'admin'), t.identity.setMemberRole(orgId, member.user.id, 'admin')]);
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(await owners()).toBe(1);
+      await setRole(owner.user.id, 'owner');
+    }
+    await setRole(member.user.id, 'admin');
+    await expect(t.identity.removeMember(orgId, owner.user.id, member.user.id)).rejects.toMatchObject({ status: 409 });
+    expect(await owners()).toBe(1);
+  });
+
+  it('refuses settings over the size limit, also when they grow in small steps', async () => {
+    const h = t.bearer(member.token);
+    const patch = async (payload: Record<string, unknown>) => (await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload })).statusCode;
+    const third = 'x'.repeat(100 * 1024);
+    expect(await patch({ a: third.repeat(3) })).toBe(413);
+    expect(await patch({ a: third })).toBe(200);
+    expect(await patch({ b: third })).toBe(200);
+    expect(await patch({ c: third })).toBe(413);
+    expect(await patch({ a: null, b: null })).toBe(200);
+    const project = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Big', settings: { a: third.repeat(3) } } });
+    expect(project.statusCode).toBe(413);
   });
 
   it('merges user settings and removes nulls', async () => {

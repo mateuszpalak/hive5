@@ -2,7 +2,7 @@ import { updateMemberRoleBodySchema, type OrgMemberResponse, type OrgMembersResp
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
-import { badRequest, conflict, forbidden, notFound, parseRequest } from '../errors.ts';
+import { badRequest, forbidden, notFound, parseRequest } from '../errors.ts';
 import { routeParams } from '../route-params.ts';
 import { uuid, type CoreRoutesDeps } from './deps.ts';
 
@@ -42,16 +42,10 @@ export function registerOrgRoutes(app: FastifyInstance, deps: CoreRoutesDeps): v
     const current = await identity.getOrgRole(userId, org.id);
     if (!current) throw notFound(sm('userNotMemberOrganization'));
     if ((role === 'owner' || current === 'owner') && org.role !== 'owner') throw forbidden(sm('onlyOwnerChangeOwnerRole'));
-    if (current === 'owner' && role !== 'owner') {
-      const [{ count } = { count: 0 }] = await db<{ count: number }[]>`
-        SELECT count(*)::int AS count FROM org_members WHERE org_id = ${org.id} AND role = 'owner'`;
-      if (count <= 1) throw conflict(sm('organizationMustLeastOneOwner'));
-    }
-    const [member] = await db`
-      UPDATE org_members SET role = ${role} WHERE org_id = ${org.id} AND user_id = ${userId}
-      RETURNING org_id, user_id, role, joined_at`;
+    const member = await identity.setMemberRole(org.id, userId, role);
+    if (!member) throw notFound(sm('userNotMemberOrganization'));
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.member.role', target: userId, data: { role }, ip: req.ip });
-    await bus.emit('org.member.updated', { member: member as never }, { audience: { org: org.id } });
+    await bus.emit('org.member.updated', { member }, { audience: { org: org.id } });
     return { member };
   });
 
@@ -62,12 +56,7 @@ export function registerOrgRoutes(app: FastifyInstance, deps: CoreRoutesDeps): v
     if (userId === actor.id) throw badRequest(sm('cannotRemoveYourselfOrganization'));
     const current = await identity.getOrgRole(userId, org.id);
     if (!current) throw notFound(sm('userNotMemberOrganization'));
-    if (current === 'owner') {
-      if (org.role !== 'owner') throw forbidden(sm('onlyOwnerRemoveOwner'));
-      const [{ count } = { count: 0 }] = await db<{ count: number }[]>`
-        SELECT count(*)::int AS count FROM org_members WHERE org_id = ${org.id} AND role = 'owner'`;
-      if (count <= 1) throw conflict(sm('organizationMustLeastOneOwner'));
-    }
+    if (current === 'owner' && org.role !== 'owner') throw forbidden(sm('onlyOwnerRemoveOwner'));
     const removed = await identity.removeMember(org.id, userId, actor.id);
     if (!removed) throw notFound(sm('userNotMemberOrganization'));
     await hub.revalidateTopics(userId);

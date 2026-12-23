@@ -10,6 +10,7 @@ import { advanceLocked } from './advance.ts';
 import { clock, now, OPEN_STEP, TERMINAL, type EngineCore } from './core.ts';
 
 export const DEFAULT_MAX_ITERATIONS = 20;
+export const MAX_ITERATIONS_CEILING = 100;
 
 export async function completeStep(core: EngineCore, stepId: Id, outcome: StepOutcome): Promise<void> {
   const step = await store.getStep(core.ctx.db, stepId);
@@ -138,7 +139,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   if (ev.loops.length) {
     const body = new Set<string>();
     for (const id of ev.loops) for (const n of loopBody(idx, id)) body.add(n);
-    const maxIterations = Number(idx.nodes.get(step.nodeId)?.config['maxIterations'] ?? DEFAULT_MAX_ITERATIONS) || DEFAULT_MAX_ITERATIONS;
+    const maxIterations = Math.min(Number(idx.nodes.get(step.nodeId)?.config['maxIterations'] ?? DEFAULT_MAX_ITERATIONS) || DEFAULT_MAX_ITERATIONS, MAX_ITERATIONS_CEILING);
     const tooMany = latestNow.filter((s) => body.has(s.nodeId) && s.attempt >= maxIterations);
     if (tooMany.length) {
       const updatedRun = await store.updateRun(tx, run.id, {

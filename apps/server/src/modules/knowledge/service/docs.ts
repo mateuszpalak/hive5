@@ -1,7 +1,7 @@
 import { isUuid, type Actor, type Id, type KnowledgeDoc, type KnowledgeDocType, type KnowledgeScope, type KnowledgeWriteInput } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, projectArchived, sm } from '../../../sdk.ts';
-import { canDelete, canEdit, canRead, canWriteScope } from '../access.ts';
+import { canDelete, canEdit, canRead, canWriteScope, narrowsScope } from '../access.ts';
 import { toDoc, toScope } from '../mapping.ts';
 import { mergeLinks, normalizeTags } from '../text.ts';
 import { ALL_DOC_TYPES } from '../types.ts';
@@ -78,6 +78,7 @@ export function createDocWriter(deps: Pick<KnowledgeDeps, 'ctx' | 'db' | 'resolv
         const target = { orgId: scope.orgId, ...cols };
         if (scope.orgId !== existing.orgId) throw badRequest(sm('documentCannotMovedAnotherOrganization'));
         if (!canWriteScope(target, input.type, viewer)) throw forbidden(sm('noPermissionWriteScope'));
+        if (narrowsScope(existing.scopeKind, cols.scopeKind) && !canDelete(existing, viewer)) throw forbidden(sm('noPermissionWriteScope'));
         if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
           throw conflict(sm('documentChangedMeantimeCurrentVersionRefresh', { version: existing.version }));
         }
@@ -97,8 +98,7 @@ export function createDocWriter(deps: Pick<KnowledgeDeps, 'ctx' | 'db' | 'resolv
         await tx`
           UPDATE knowledge_docs SET
             scope_kind = ${cols.scopeKind}, project_id = ${cols.projectId}, user_id = ${cols.userId}, agent_id = ${cols.agentId},
-            type = ${input.type}, title = ${title}, body = ${input.body}, tags = ${tags}::text[],
-            author_kind = ${author.kind}, author_id = ${author.id ?? null}, version = ${version}
+            type = ${input.type}, title = ${title}, body = ${input.body}, tags = ${tags}::text[], version = ${version}
           WHERE id = ${existing.id}`;
         await insertVersion(tx, { id: existing.id, version, type: input.type, title, body: input.body, tags }, author, message);
         await replaceLinks(tx, existing.id, links);

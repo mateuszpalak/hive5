@@ -186,6 +186,25 @@ describe('plan-first runs', () => {
     expect(audited.map((a) => a.action)).toEqual(['agent.plan.revise', 'agent.plan.approve']);
   });
 
+  it('shows the plan of a channel run only to people who may read the run (D66)', async () => {
+    const agent = await newAgent({ permissions: 'full' });
+    const ch = channel([ala.user.id, bartek.user.id]);
+    const audiences: unknown[] = [];
+    const off = t.bus.on('agent.plan.changed', (_payload, meta) => void audiences.push(meta.audience));
+    const run = await chatTurn(ch, agent.id, ala.user.id, 'plan the change', { planFirst: true });
+    const plan = await pendingPlan(run.runId);
+    await t.bus.idle();
+    off();
+    const idsFor = async (token: string) => (await api<{ plans: RunPlan[] }>('GET', `/api/agents/plans/channel/${ch.id}`, token)).body.plans.map((p) => p.id);
+    expect(await idsFor(ala.token)).toEqual([plan.id]);
+    expect(await idsFor(bartek.token)).toEqual([]);
+    expect(audiences).toEqual([[{ users: [ala.user.id] }]]);
+    await t.db`INSERT INTO agent_run_shares (run_id, org_id, shared_by, shared_with_user_id) VALUES (${run.runId}, ${orgId}, ${ala.user.id}, ${bartek.user.id})`;
+    expect(await idsFor(bartek.token)).toEqual([plan.id]);
+    await api('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1 });
+    await run.done;
+  });
+
   it('holds on every runtime path: the Hive5 tool submit_plan and an ExitPlanMode tool approval hand the plan over', async () => {
     const agent = await newAgent({ permissions: 'full' });
     for (const via of ['tool', 'exit'] as const) {

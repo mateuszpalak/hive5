@@ -180,11 +180,11 @@ describe('sending', () => {
     a2a.testHooks.setFetch(routeFetch({ ...routes, 'http://localhost:3560': injectFetch(t.app) }));
     const failed = await a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'halo?' });
     expect(failed.state).toBe('failed');
-    expect(failed.error).toMatch(/unreachable/);
+    expect(failed.error).toBe('The remote agent is unreachable; check its address and that it is running');
     expect((await a2a.getRemoteAgent(p.id))!.status).toBe('unreachable');
 
     const refreshed = await api<{ remoteAgent: RemoteAgent }>('POST', `/api/a2a/remote-agents/${p.id}/refresh`, member.token);
-    expect(refreshed.body.remoteAgent).toMatchObject({ status: 'unreachable', statusMessage: expect.stringContaining('plain.test') });
+    expect(refreshed.body.remoteAgent).toMatchObject({ status: 'unreachable', statusMessage: 'Cannot connect to plain.test' });
 
     const off = await api<{ remoteAgent: RemoteAgent }>('PATCH', `/api/a2a/remote-agents/${p.id}`, admin.token, { enabled: false });
     expect(off.body.remoteAgent.enabled).toBe(false);

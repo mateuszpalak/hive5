@@ -96,6 +96,22 @@ async function channelAccess(chat: ChatService, userId: Id, channelId: Id): Prom
   return { canRead: await chat.canRead(userId, channelId).catch(() => false), direct: false };
 }
 
+export async function runContentAudience(ctx: Pick<ModuleContext, 'services' | 'db'>, run: RunAccessTarget & { id: Id }): Promise<({ users: Id[] } | { channel: Id })[]> {
+  const participants = { users: runParticipants(run) };
+  const channelId = runChannelId(run);
+  const channel = channelId
+    ? await ctx.services
+        .optional('chat')
+        ?.getChannel(channelId)
+        .catch(() => null)
+    : null;
+  if (channelId && !channel) return [participants];
+  if (channel && (channel.kind === 'dm' || channel.kind === 'group_dm')) return [participants, { channel: channel.id }];
+  const shares = (await loadRunShareTargets(ctx.db, [run.id])).get(run.id);
+  if (!shares) return [participants];
+  return [participants, { users: [...shares.userIds] }, ...shares.channelIds.map((id) => ({ channel: id }))];
+}
+
 export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | 'db'>) {
   const deps = (runIds: Id[] = []): RunAccessDeps => {
     const channels = new Map<string, Promise<{ canRead: boolean; direct: boolean }>>();

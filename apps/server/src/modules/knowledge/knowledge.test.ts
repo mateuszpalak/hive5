@@ -114,6 +114,20 @@ describe('documents', () => {
     expect(restored.body.doc).toMatchObject({ version: 3, body: adr.body });
   });
 
+  it('an edit does not take over a document: only its author or an admin deletes it or moves it out of the shared scope', async () => {
+    const carl = await t.login('carl@example.com', 'Carl');
+    const doc = (await call<{ doc: KnowledgeDoc }>(bob.token, 'POST', '/docs', { scope: { kind: 'org' }, type: 'note', title: 'Shared note', body: 'v1' })).body.doc;
+    const edited = await call<{ doc: KnowledgeDoc }>(carl.token, 'PATCH', `/docs/${doc.id}`, { body: 'v2' });
+    expect(edited.body.doc).toMatchObject({ version: 2, author: { kind: 'user', id: bob.id } });
+    const versions = await call<{ versions: { authorName: string }[] }>(bob.token, 'GET', `/docs/${doc.id}/versions`);
+    expect(versions.body.versions.map((v) => v.authorName)).toEqual(['Carl', 'Bob']);
+    expect((await call(carl.token, 'DELETE', `/docs/${doc.id}`)).status).toBe(403);
+    expect((await call(carl.token, 'PATCH', `/docs/${doc.id}`, { scope: { kind: 'user', userId: carl.user.id } })).status).toBe(403);
+    expect((await call(carl.token, 'PATCH', `/docs/${doc.id}`, { scope: { kind: 'project', projectId: project.id } })).status).toBe(200);
+    expect((await call(bob.token, 'PATCH', `/docs/${doc.id}`, { scope: { kind: 'user', userId: bob.id } })).status).toBe(200);
+    expect((await call(bob.token, 'DELETE', `/docs/${doc.id}`)).status).toBe(200);
+  });
+
   it('tracks links and backlinks (explicit and from markdown)', async () => {
     const prd = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', {
       scope: { kind: 'project', projectId: project.id },

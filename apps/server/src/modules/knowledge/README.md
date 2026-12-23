@@ -6,7 +6,7 @@ Knowledge: the organization's "second brain" (PLAN §10). Owner: knowledge modul
 
 - **Documents** (`knowledge_docs`): scope `org | project | user (private) | agent`, type
   `note | prd | adr | acceptance_criteria | guideline | artifact (| memory)`, markdown body, tags,
-  author (user / agent / system), version. Every change stores a full snapshot in
+  author (user / agent / system: who created it, an edit does not change it), version. Every change stores a full snapshot in
   `knowledge_doc_versions` (history, diff and restore in the UI). Optimistic concurrency with
   `expectedVersion` (409 on conflict). No-op saves do not create versions.
 - **Links** (`knowledge_links`): explicit `links` plus links found in the body:

@@ -14,6 +14,7 @@ import {
 import type { ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable } from '../../../sdk.ts';
 import { HttpError, sm } from '../../../sdk.ts';
+import { runContentAudience } from '../access.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from '../plan-tools.ts';
 import { channelPlanFirst, createPlan, planNoticeLink } from '../plans.ts';
@@ -66,8 +67,8 @@ async function submitPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, i
 }
 
 async function emitPlan(d: RunGatesDeps, plan: RunPlan): Promise<void> {
-  const users = { users: [plan.actingUserId] };
-  await d.ctx.bus.emit('agent.plan.changed', { plan }, { audience: plan.chat ? [{ channel: plan.chat.channelId }, users] : users });
+  const run = await repo.getRun(d.ctx.db, plan.runId);
+  await d.ctx.bus.emit('agent.plan.changed', { plan }, { audience: run ? await runContentAudience(d.ctx, run) : { users: [plan.actingUserId] } });
 }
 
 async function parkForPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {

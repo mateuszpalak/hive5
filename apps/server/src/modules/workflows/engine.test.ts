@@ -21,6 +21,7 @@ import { workflowRunResponseSchema } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { FakeRunners } from '../../../test/fake-runners.ts';
 import { WorkflowEngine } from './engine.ts';
+import { MAX_ITERATIONS_CEILING } from './engine/complete.ts';
 import { normalizeGraph, validateGraph } from './graph.ts';
 import { workflowsInternals } from './index.ts';
 import { agentFixture, FakeAgents, FakeChat, FakeKnowledge, FakeMarketplace, FakeTasks } from './test-fakes.ts';
@@ -873,6 +874,15 @@ describe('engine', () => {
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(/repeat limit/);
     expect(current(run)['work']!.attempt).toBe(3);
+  });
+
+  it('keeps a ceiling on the repeat limit the author sets', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('check', 'condition', { expression: 'false', maxIterations: 1_000_000 }), n('end', 'end')],
+      edges: [e('start', 'check'), e('check', 'end', 'true'), e('check', 'check', 'false')],
+    });
+    const run = await waitFor((await start(id)).id, settled);
+    expect(run.error).toContain(`(${MAX_ITERATIONS_CEILING})`);
   });
 
   it('only org members can read runs; topic authorizer checks org membership', async () => {

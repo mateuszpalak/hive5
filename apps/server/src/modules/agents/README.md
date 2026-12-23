@@ -157,7 +157,8 @@ folder reached through a symlink.
 
 **Device runs** (`runtime = device`): the job carries `project`, `workspace`, `mcp` (public
 `/mcp/run` URL + run token), `idempotencyKey`, and (runner feature `allowed_tools`, PLQ-667) the
-read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them; a device without the feature gets the job without it. The prompt and `allowedTools` come from
+read-only tools of the run as `allowedTools`, so a read-only agent on a device can use them; a device without the feature gets the job without it. For a
+`read_only` agent every other tool also refuses in its handler (`refuseWritesWhenReadOnly`), so its run token cannot write. The prompt and `allowedTools` come from
 the same `RunTools.build` as `/mcp/run` (Hive, remote A2A, canvas and app tools). The set is not cached
 for the endpoint: a job can wait up to 24 hours for its device while apps and modules change, so
 `/mcp/run` builds its own at the first call, after it checked the run status. Ask-first approvals on the device are relayed through
@@ -721,6 +722,8 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
   (kept out of `recoverRestartedRuns`, core re-attach and device orphan handling).
 - **Who:** the acting user or an admin who can read the run, app session only (`client !== 'api'`).
+- **Who sees it:** `GET /plans/channel/:channelId` and `agent.plan.changed` follow the run read rule (D66,
+  `runContentAudience`): participants, members of a DM, people the run is shared with; not every channel reader.
 - **Routes:** `GET /plans/channel/:channelId`, `GET /runs/:runId/plans`, `GET /plans/:id`,
   `POST /plans/:id/decide`, `GET|PUT /plan-first/channels/:channelId`. Run details carry `planPhase`.
 - **Web:** `plan-first.tsx`: `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
