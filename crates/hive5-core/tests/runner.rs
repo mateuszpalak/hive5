@@ -132,6 +132,20 @@ async fn job_guards_install_hooks_on_the_device() {
 }
 
 #[tokio::test]
+async fn the_daemon_keeps_the_device_token_with_its_server() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let elsewhere = c.call("runner.configure", json!({"server": "https://other.example.com", "deviceToken": "hive_dev_test"})).await;
+    assert!(elsewhere.is_err());
+    let plaintext = c.call("runner.configure", json!({"server": "http://hive.example.com", "deviceToken": "hive_dev_new"})).await;
+    assert!(plaintext.is_err());
+    let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
+    assert_eq!(saved["server"], server.url());
+    assert_eq!(std::fs::read_to_string(d.state.join("runner.token")).unwrap().trim(), "hive_dev_test");
+}
+
+#[tokio::test]
 async fn v2_run_with_approval_and_ack() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;

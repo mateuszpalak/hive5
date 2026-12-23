@@ -20,6 +20,10 @@ paragraph below says what works today. A self-hosted server registers its own ho
 - **Network reach to the Hive5 server**: the runner only connects *out* (HTTPS + WebSocket), nothing
   listens on the VPS. Either the server is on the internet over HTTPS, or both machines are in the
   same private network, e.g. **Tailscale** (`--server http://hive:3560` or the MagicDNS name).
+  `http://` works only on such a private network (D165). For an unencrypted public address, pair by
+  hand as the `hive5` user with `hive5-core pair --server URL --insecure`; a runner that was already
+  paired with one stops connecting after the update until `hive5-core runner --no-start --insecure`
+  accepts it (then restart the service). HTTPS is the better fix.
 - **Claude Code CLI**, installed for the `hive5` user and **logged in once as that user** (the
   sessions run as `hive5`, with its `~/.claude` login, and the usage is billed to that account).
   Log in with the account of the person who owns the device: under D60 the device runs only its

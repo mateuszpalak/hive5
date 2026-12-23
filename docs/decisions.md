@@ -4111,3 +4111,18 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d165"></a>
+## D165 (2026-12-23) The device token travels encrypted and only to the server it was paired with
+
+Context: the security audit (PLQ-857, PLQ-874) found that `hive5-core` accepted an unencrypted `http://` server on any host, and that both the daemon and the desktop app sent the stored device token to whatever server address they were given.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- `http://` and `ws://` are accepted only for a loopback, private or tailnet host, by the rule the desktop's VPS installer already had. `--insecure` on `hive5-core pair` and `hive5-core runner` accepts another address, for that address only. The app has no switch for it.
+- The device token belongs to the origin (scheme, host, port) it was paired with. Another origin, also another address of the same server, needs a new pairing.
+- Devices paired before this change keep working: a token without a recorded origin belongs to the server that is configured now, and the origin is recorded on the next use.
+
+Consequences: a runner that was paired with an unencrypted public address stops connecting after the update until its owner moves to HTTPS or accepts it with `--insecure`; the reason is in the log and in `runner.status`. `docs/HIVE5-CORE.md` §10.1, `docs/RUNNER-VPS.md`.
+
+PRs: PLQ-874.

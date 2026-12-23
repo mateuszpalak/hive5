@@ -1078,3 +1078,8 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D165: The device token travels encrypted and only to the server it was paired with
+
+- `crates/hive5-core/`: `src/runner/address.rs`, `src/runner/mod.rs`, `src/runner/pairing.rs`, `src/cli/runner.rs`, `tests/pair.rs`, `tests/runner.rs`
+- `apps/desktop/src-tauri/src/core/`: `settings.rs`, `rpc.rs`, `tests.rs`

@@ -4,12 +4,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use super::{decode, delete_token, load_settings, load_token, save_settings, store_token, CoreManager, Method, MAX_ID_LEN, MAX_TERMINAL_INPUT};
+use super::{decode, delete_token, load_settings, load_token_for, save_settings, store_token, CoreManager, Method, MAX_ID_LEN, MAX_TERMINAL_INPUT};
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
     ApprovalDecision, AttachMode, CoreAttachment, CoreRunnerInfo, DeviceHerdrSettings, LocalCoreSession, LocalHerdrStatus, RunnerConfigureInput,
     TerminalStartInput,
 };
+use crate::webview_guard::ServerOrigin;
 
 pub(super) fn checked_id<'a>(what: &str, id: &'a str) -> CommandResult<&'a str> {
     if id.is_empty() || id.len() > MAX_ID_LEN || id.chars().any(char::is_control) {
@@ -120,9 +121,7 @@ pub fn validate_repo_path(path: &str) -> CommandResult<()> {
 }
 
 pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
-    if !(input.server.starts_with("https://") || input.server.starts_with("http://")) {
-        return Err(CommandError::invalid("Invalid server address"));
-    }
+    let origin = ServerOrigin::parse(&input.server).ok_or_else(|| CommandError::invalid("Invalid server address"))?.http;
     for path in input.projects.iter().chain(input.repos.iter()).flat_map(|m| m.values().flatten()) {
         validate_repo_path(path)?;
     }
@@ -131,10 +130,10 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
             if !t.starts_with("hive_dev_") {
                 return Err(CommandError::invalid("Invalid device token"));
             }
-            store_token(&t)?;
+            store_token(&t, &origin)?;
             t
         }
-        None => load_token()?.ok_or_else(|| CommandError::invalid("This device is not paired: pair it in Settings → Devices"))?,
+        None => load_token_for(&origin, load_settings(app).server.as_deref())?,
     };
     let enable = input.enable.unwrap_or(true);
     let mut params = json!({"server": input.server, "deviceToken": token, "enable": enable});
