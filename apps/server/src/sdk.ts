@@ -39,6 +39,7 @@ export { createPluginKv } from './core/plugin-kv.ts';
 export { resolveItemFile } from './core/item-path.ts';
 export type { ItemFileResult } from './core/item-path.ts';
 export { slugify } from './core/identity.ts';
+export { neutralizeDelimiters, neutralizeMessageBody, promptLine, promptName, quotedData } from './core/prompt-data.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
 export { REPO_ROOT } from './core/config.ts';
 export { createSecretBox, isEncrypted, SecretBoxFormatError } from './core/secret-box.ts';
