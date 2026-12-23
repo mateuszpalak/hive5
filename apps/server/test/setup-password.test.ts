@@ -177,7 +177,7 @@ describe('setup closes when the first account comes another way', () => {
 });
 
 describe('HIVE_SETUP_TOKEN config', () => {
-  const env = { NODE_ENV: 'development', DATABASE_URL: 'postgres://hive:hive@127.0.0.1:5442/hive' };
+  const env = { NODE_ENV: 'development', DATABASE_URL: 'postgres://hive:hive@127.0.0.1:5442/hive', SESSION_SECRET: 'x'.repeat(40) };
 
   it('is optional and must carry the hive_setup_ prefix with enough entropy', () => {
     expect(loadConfig(env).setupToken).toBe('');

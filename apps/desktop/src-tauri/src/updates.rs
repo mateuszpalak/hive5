@@ -70,6 +70,14 @@ mod tests {
     }
 
     #[test]
+    fn an_update_must_carry_its_version_in_the_signature() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater: tauri_plugin_updater::Config = serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+        assert!(updater.require_signed_version);
+        assert!(!updater.allow_downgrades);
+    }
+
+    #[test]
     fn preview_channel_adds_the_query() {
         let e = server_endpoint("https://hive.example.com/?x=1", UpdateChannel::Preview).unwrap();
         assert_eq!(e.query(), Some("channel=preview"));

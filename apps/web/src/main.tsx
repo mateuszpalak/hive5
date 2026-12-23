@@ -1,3 +1,4 @@
+import '@/lib/zod-without-eval';
 import '@/app/first-run/consume-setup-link';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

@@ -190,10 +190,9 @@ devices → `device_outdated`; CLI errors map to `limit` / `no_account` (`payerB
 Migrations `205_agents_safeguards.sql` (agents: `owner_id`, `invocation_policy`, `disabled_at/by`,
 `guards`, `session_reset_at`; agent_runs: `provenance`) and `206_agents_turn_usage.sql`.
 
-**Owner** = `agents.owner_id` (defaults to the author; admins stand in when there is none). The
-author, the owner or an admin edits the agent; its safeguards (`invocationPolicy`, `guards`,
-`disabled`) only the owner or an admin, and `ownerId` only the current owner (handing it over) or an
-admin; `PATCH /:agentId` compares with the stored values, so the form may re-send unchanged ones.
+**Owner** = `agents.owner_id` (defaults to the author; admins stand in when there is none). Only the
+owner or an admin edits, hands over or deletes the agent and changes its safeguards (`invocationPolicy`,
+`guards`, `disabled`). After a handover the author is an ordinary member (PLQ-867).
 Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
 (`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 

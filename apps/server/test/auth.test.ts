@@ -286,14 +286,14 @@ describe('Google OAuth flow', () => {
     const res = await t.app.inject({ url: `/auth/google/start?${query}` });
     expect(res.statusCode).toBe(302);
     const location = new URL(res.headers.location as string);
-    return { state: location.searchParams.get('state')!, location };
+    return { state: location.searchParams.get('state')!, location, headers: { cookie: cookieFrom(res.headers['set-cookie']) } };
   }
 
   it('web: start → callback sets a session cookie and redirects to returnTo', async () => {
-    const { state, location } = await start('returnTo=/chat');
+    const { state, location, headers } = await start('returnTo=/chat');
     expect(location.host).toBe('accounts.google.test');
     expect(location.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const cb = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
+    const cb = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}`, headers });
     expect(cb.statusCode).toBe(302);
     expect(cb.headers.location).toBe('/chat');
     const sent = google.seen.at(-1)!;
@@ -303,10 +303,46 @@ describe('Google OAuth flow', () => {
     expect((me.json() as Me).orgs[0]!.role).toBe('owner');
   });
 
+  it('web: a callback in a browser that did not start the login is refused and signs nobody in (PLQ-881)', async () => {
+    const attacker = await start('');
+    const before = google.seen.length;
+    const victim = await start('');
+    for (const headers of [{}, victim.headers, { cookie: `hive_oauth_state=${attacker.state}` }]) {
+      const flow = await start('');
+      const res = await t.app.inject({ url: `/auth/google/callback?code=code-jan&state=${flow.state}`, headers });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toContain('not started in this browser');
+      expect(res.headers['set-cookie']).toBeUndefined();
+    }
+    expect(google.seen).toHaveLength(before);
+  });
+
+  it('web: the state cookie is HttpOnly, short-lived, limited to the login routes and holds no state', async () => {
+    const res = await t.app.inject({ url: '/auth/google/start' });
+    const state = new URL(res.headers.location as string).searchParams.get('state')!;
+    const cookie = String(res.headers['set-cookie']);
+    expect(cookie).toMatch(/^hive_oauth_state=[a-f0-9]{64};/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Path=/auth/google');
+    expect(cookie).toContain('SameSite=Lax');
+    expect(cookie).toContain('Max-Age=600');
+    expect(cookie).not.toContain(state);
+  });
+
+  it('web: a start on another host name moves to the host of the callback once, so the cookie is there', async () => {
+    const res = await t.app.inject({ url: '/auth/google/start?returnTo=/chat', headers: { host: '127.0.0.1:5173' } });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('http://localhost:3560/auth/google/start?canonical=1&returnTo=%2Fchat');
+    expect(res.headers['set-cookie']).toBeUndefined();
+    const behindProxy = await t.app.inject({ url: '/auth/google/start?canonical=1&returnTo=/chat', headers: { host: 'upstream:3560' } });
+    expect(new URL(behindProxy.headers.location as string).host).toBe('accounts.google.test');
+    expect(String(behindProxy.headers['set-cookie'])).toContain('hive_oauth_state=');
+  });
+
   it('state is single use', async () => {
-    const { state } = await start('');
-    await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
-    const replay = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
+    const { state, headers } = await start('');
+    await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}`, headers });
+    const replay = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}`, headers });
     expect(replay.statusCode).toBe(400);
   });
 
@@ -362,7 +398,7 @@ describe('Google OAuth flow', () => {
 
   it('enforces the allowlist and verified e-mail', async () => {
     const a = await start('');
-    const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}` });
+    const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}`, headers: a.headers });
     expect(denied.statusCode).toBe(403);
     expect(denied.body).toContain('has no access');
     const b = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${'a'.repeat(43)}`);

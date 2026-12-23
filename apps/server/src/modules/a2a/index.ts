@@ -1,8 +1,7 @@
-import type { ModuleManifestInput } from '../../sdk.ts';
+import { guardedFetch, type ModuleManifestInput } from '../../sdk.ts';
 import { registerChatBridge } from './chat-bridge.ts';
 import { createRemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
-import { guardedFetch } from './net-guard.ts';
 import { registerRoutes } from './routes.ts';
 import { a2aSecretBox } from './secrets.ts';
 import { mountA2AServer } from './server.ts';
@@ -18,9 +17,10 @@ export interface A2ATestHooks {
 
 export async function register(ctx: A2AContext): Promise<void> {
   const allowedPrivateHosts = ctx.settings.allowedPrivateHosts;
-  let fetchImpl: typeof fetch = guardedFetch((input, init) => globalThis.fetch(input, init), { allowedPrivateHosts });
+  let fetchImpl: typeof fetch = guardedFetch({ allowedPrivateHosts, peer: 'The remote agent' });
   const remote = createRemoteAgents(ctx, {
     fetch: () => fetchImpl,
+    allowedPrivateHosts,
     box: a2aSecretBox(ctx.config.sessionSecret),
     ...(ctx.config.env === 'test' ? { pollMinMs: 20, pollMaxMs: 100 } : {}),
   });

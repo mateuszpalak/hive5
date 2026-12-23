@@ -1,5 +1,6 @@
 import type { ModuleManifestInput } from '../../sdk.ts';
 import { tokenBox } from './pairing.ts';
+import { watchDeviceOwners } from './owner-access.ts';
 import { registerClaudeSessionRoutes } from './routes/claude-sessions.ts';
 import { registerDeviceRoutes } from './routes/devices.ts';
 import { registerDeviceLoadRoute } from './routes/load.ts';
@@ -42,6 +43,7 @@ export async function register(ctx: RunnersContext): Promise<void> {
   registerHostRunner(ctx, { box, pairingTokens, mintPairingToken });
   registerInstallCommandRoute(rt, mintPairingToken);
   registerRunnerSocket(rt);
+  watchDeviceOwners(rt);
 
   ctx.onClose(async () => {
     rt.hub.close();

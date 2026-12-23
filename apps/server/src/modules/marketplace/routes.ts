@@ -21,7 +21,7 @@ function installationGuards(service: MarketplaceServiceImpl) {
   }
   async function assertCanManage(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
     if (isPermanentItem({ kind, slug })) throw conflict(sm('permanentItemStays'));
-    if (!canManageInstallation(who, await installerOf(orgId, kind, slug))) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
+    if (!canManageInstallation(who, await installerOf(orgId, kind, slug))) throw forbidden(sm(kind === 'guideline' ? 'onlyAdminManageGuidelines' : 'onlyInstallerOrAdminManageInstallation'));
   }
   async function assertCanConfigure(who: MarketplaceActor, orgId: string, kind: CatalogKind, slug: string) {
     const installation = await installerOf(orgId, kind, slug);

@@ -10,6 +10,8 @@ import { CHAT_FILES_NS, type AttachmentRow, type ChatAttachments } from './attac
 const uuid = z.string().uuid();
 const MULTIPART_FILE_CAP = 1024 * 1024 * 1024 + 1;
 
+const SANDBOXED_FILE_CSP = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox";
+const PDF_VIEWER_CSP = "frame-ancestors 'none'";
 const INLINE_RE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|application\/pdf|text\/plain|text\/markdown|text\/csv|video\/(mp4|webm|quicktime)|audio\/)/;
 
 const listQuery = z.object({
@@ -139,7 +141,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   async function serve(req: FastifyRequest, reply: FastifyReply, row: AttachmentRow, opts: { thumb: boolean; download: boolean; signed: boolean }) {
     const files = attachments.files;
     reply.header('x-content-type-options', 'nosniff');
-    if (opts.thumb || row.mimeType !== 'application/pdf') reply.header('content-security-policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+    reply.header('content-security-policy', opts.thumb || row.mimeType !== 'application/pdf' ? SANDBOXED_FILE_CSP : PDF_VIEWER_CSP);
     reply.header('cache-control', opts.signed ? 'private, max-age=60' : 'private, max-age=300');
     reply.header('vary', 'cookie, authorization');
 
