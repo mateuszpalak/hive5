@@ -35,14 +35,17 @@ Marketplace (PLAN §6): the catalog from `catalog/` + organization items, instal
 | `migrations/300_marketplace_init.sql` | `installations`, `marketplace_org_items` |
 | `migrations/301_marketplace_channel_templates.sql` | the `channel-template` kind in the CHECK of both tables |
 | `migrations/302_marketplace_channel_pins.sql` | `channel_template_instances` (which template a channel came from), `channel_pins` |
+| `migrations/305_marketplace_guideline_approval.sql` | turns off guidelines whose current version no admin approved |
 
 ## REST (`/api/marketplace`)
 
 Permissions (D74, rules in `@hive/contracts` `marketplace-permissions.ts`):
 
 - read, install, update (also of someone else's installation, also a template installed on the fly): **member**;
-  providers (directly or as a dependency): **admin**;
-- turn on / off, uninstall: **the installer (`installed_by`) or an admin**; `force` past dependents: **admin**;
+  providers and guidelines (directly or as a dependency, also through a template): **admin**. An installed guideline is
+  a mandatory rule in every agent run of the organization, like an org-scope guideline written by hand;
+- turn on / off, uninstall: **the installer (`installed_by`) or an admin**, guidelines: **admin** (a guideline left without
+  dependents stays installed when a member uninstalls the item that needed it); `force` past dependents: **admin**;
 - built-in items (`PERMANENT_ITEMS`: the Guide agent `hive5-guide` and its skill, D106): nobody turns them off or uninstalls them (409); `guide.ts` installs the Guide in every organization at start and when a person joins, as the org owner, and updates built-in items to the newest catalog version (D107);
 - settings of apps and providers (org credentials), `GET .../settings` for them and the connection test: **admin**;
   settings of other kinds (an automation's pickers): the installer or an admin, and a non-admin picks only channels they can read;
