@@ -650,6 +650,42 @@ describe('engine', () => {
     await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/agent step/);
   });
 
+  it('PLQ-859: nobody becomes the executor and payer of a step through the run context (D9)', async () => {
+    const agent = agents.add(agentFixture(orgId, 'own-limit'), () => ({ result: 'done' }));
+    const stepExecutors = { work: { executorUserId: owner.id, runnerTarget: 'server' } };
+    const graph = (values: Record<string, unknown>): WorkflowGraph => ({
+      nodes: [
+        n('start', 'start'),
+        n('set', 'action', { action: 'hive.set', params: { values: values as never } }),
+        n('work', 'agent', { agentId: agent.id, instruction: 'x' }, 'Work'),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'set'), e('set', 'work'), e('work', 'end')],
+    });
+    const fromBody = await start(await createWorkflow(graph({ lane: 'a' })), { context: { stepExecutors, lane: 'x' } }, member.token);
+    const fromSet = await start(
+      await createWorkflow(graph({ lane: 'b', stepExecutors, ciTarget: { repo: 'acme/app', ref: 'green' }, task: { title: 'x' }, project: { name: 'x' } })),
+      {},
+      member.token,
+    );
+    for (const [r, lane] of [
+      [fromBody, 'a'],
+      [fromSet, 'b'],
+    ] as const) {
+      const run = await waitFor(r.id, settled);
+      expect(run.status).toBe('succeeded');
+      expect(run.context).toEqual({ lane });
+    }
+    expect(current(await getRun(fromSet.id))['set']!.output).toEqual({ values: { lane: 'b' } });
+    const calls = agents.callsFor('own-limit');
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.options.actingUserId).toBe(member.id);
+      expect(call.options.executorUserId).toBeUndefined();
+      expect(call.options.runnerTarget).toBeUndefined();
+    }
+  });
+
   it.each([
     { provider: 'claude', label: 'Claude' },
     { provider: 'codex', label: 'Codex' },

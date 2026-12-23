@@ -1,6 +1,7 @@
-import type { JsonObject } from '@hive/contracts';
+import { isJsonObject, type JsonObject } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { toStr } from '../expression.ts';
+import { callerContext, ENGINE_CONTEXT_KEYS } from '../run-context.ts';
 import * as store from '../store.ts';
 import type { ActionCheckResult, RunRow, StepOutcome } from '../types.ts';
 import { asActor, createTaskOnce } from './actors.ts';
@@ -87,10 +88,13 @@ export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
   'hive.set': {
     description: 'Set run context variables',
     params: ['values'],
-    async run(_ec, p) {
+    async run(ec, p) {
       const values = p['values'];
-      if (!values || typeof values !== 'object' || Array.isArray(values)) return { status: 'failed', error: 'The values parameter must be an object' };
-      return { status: 'succeeded', output: { values }, contextPatch: values as JsonObject };
+      if (!isJsonObject(values)) return { status: 'failed', error: 'The values parameter must be an object' };
+      const reserved = Object.keys(values).filter((key) => ENGINE_CONTEXT_KEYS.has(key));
+      if (reserved.length) ec.log(`Ignored the variables only the engine sets: ${reserved.join(', ')}`);
+      const patch = callerContext(values);
+      return { status: 'succeeded', output: { values: patch }, contextPatch: patch };
     },
     check: SAFE_TO_REPEAT,
   },

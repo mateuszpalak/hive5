@@ -58,7 +58,7 @@ workflow step / chat, estimate, caps, status, run id, usage). Accepting starts
 the run uses the executor's `CLAUDE_CONFIG_DIR`, hive5-core uid and devices, while tools, knowledge
 scope and results stay the requester's (`agent_runs.executor_user_id`; tool approvals go to the
 executor, who can also stop the run). Workflow steps are handed off with
-`WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
+`WorkflowsService.handoffStep` (`workflow_runs.step_executors[nodeId]`, failed runs are retried). Limits
 come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
 `rate_limit` events; also hive5-core and device runs), one reading per provider account (D85: a
 person may use different accounts on different devices; a run's checks read its device's account). A run that fails on exhausted limits sends

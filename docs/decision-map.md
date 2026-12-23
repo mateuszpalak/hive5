@@ -27,7 +27,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `service.ts`
 - `apps/server/src/modules/workspace-tools/`: `orca-handoff.ts`
 - `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
-- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
+- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`, `run-context.ts`, `step-executors.ts`, `step-executors-migration.test.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
 - `apps/web/src/modules/agents/agent/`: `WorkHistory.tsx`
 - `apps/web/src/modules/agents/run/`: `RunHeaderParts.tsx`

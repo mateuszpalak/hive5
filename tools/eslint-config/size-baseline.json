@@ -136,7 +136,7 @@
   },
   "apps/server/src/modules/workflows/service.ts": {
     "functions": {
-      "createWorkflowsModule": 176
+      "createWorkflowsModule": 174
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
