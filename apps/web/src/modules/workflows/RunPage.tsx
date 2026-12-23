@@ -1,10 +1,10 @@
 import '@xyflow/react/dist/style.css';
 import { useMemo, useState } from 'react';
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider } from '@xyflow/react';
-import { Ban, Pencil, RotateCcw, XCircle } from 'lucide-react';
+import { Ban, MoreHorizontal, Pencil, RotateCcw, XCircle } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, pillClass, toast } from '@/ui';
+import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, Menu, pillClass, toast, type MenuItem } from '@/ui';
 import { useCancelRun, useCatalog, useRetryRun, useRunDetail } from './api';
 import { RunStatusBadge } from './RunsList';
 import { RestrictedRunView } from './RunPrivate';
@@ -65,10 +65,17 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
     [detail.approvals, detail.gateAccess, user.id],
   );
   const { latest, computed, selected, setSelected, nodes, onNodesChange } = useRunGraph(detail, catalog, initialNode ?? [...waitingForYou][0], waitingForYou);
+  const navigate = useNavigate();
   const cancel = useCancelRun(run.id);
   const retry = useRetryRun(run.id);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const active = run.status === 'running' || run.status === 'blocked' || run.status === 'pending';
+  const waiting = run.status === 'blocked';
+  const workflowId = detail.workflow?.id;
+  const menu: MenuItem[] = [
+    ...(workflowId ? [{ label: tr('editWorkflow'), icon: <Pencil />, onSelect: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId } }) }] : []),
+    ...(waiting ? [{ label: tr('cancelRun'), icon: <Ban />, danger: true, onSelect: () => setConfirmCancel(true) }] : []),
+  ];
   const toReview = Object.values(latest).filter((st) => st.status === 'needs_review');
   const hasNotes = !!run.error || toReview.length > 0 || !!run.revisionOf || !!run.revisions?.length;
 
@@ -79,18 +86,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
         status={<RunStatusBadge status={run.status} deviceHold={run.deviceHold} />}
         actions={
           <>
-            {detail.workflow && (
-              <Link
-                to="/workflows/$workflowId"
-                params={{ workflowId: detail.workflow.id }}
-                aria-label={tr('editWorkflow')}
-                className="inline-flex h-control-md items-center gap-1.5 rounded-sm px-2 text-small font-medium text-muted transition-colors hover:bg-selected hover:text-ink focus-visible:outline-2 focus-visible:outline-honey"
-              >
-                <Pencil className="size-3.5" aria-hidden />
-                <span className="hidden sm:inline">{tr('editWorkflow')}</span>
-              </Link>
-            )}
-            {active && (
+            {active && !waiting && (
               <Button variant="secondary" icon={<Ban className="size-3.5" />} onClick={() => setConfirmCancel(true)}>
                 {tr('cancelRun')}
               </Button>
@@ -104,6 +100,17 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
               >
                 {tr('retry')}
               </Button>
+            )}
+            {menu.length > 0 && (
+              <Menu
+                align="end"
+                trigger={(p) => (
+                  <Button {...p} variant="ghost" size="icon" aria-label={tr('moreActions')}>
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                )}
+                items={menu}
+              />
             )}
           </>
         }
@@ -132,7 +139,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
 
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
         <section aria-label={rt('graph')} className="relative flex min-h-[360px] min-w-0 flex-1 flex-col">
-          <div className="shrink-0 px-4 pt-3 lg:absolute lg:top-3.5 lg:left-4 lg:z-10 lg:p-0 lg:pr-4">
+          <div className="shrink-0 px-4 py-2.5 sm:px-5">
             <RunFacts detail={detail} catalog={catalog} />
           </div>
           <RunGraph nodes={nodes} edges={computed.edges} onNodesChange={onNodesChange} selected={selected} onSelect={setSelected} />

@@ -60,7 +60,7 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
           </div>
           {!(gate && approval) && <Badge tone={status.tone}>{status.label}</Badge>}
         </div>
-        {gate && <p className="text-sm text-muted">{rt('gateExplainer')}</p>}
+        {gate && !approval && <p className="text-sm text-muted">{rt('gateExplainer')}</p>}
       </header>
       {step?.meta?.['copiedFrom'] ? <p className="text-xs text-muted">{tr('revision.copied')}</p> : null}
       {attempts.length > 1 && (
@@ -74,17 +74,17 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
         </div>
       )}
       {step && (
-        <dl className="grid grid-cols-2 gap-2 text-xs">
-          <div>
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <div className="flex gap-1.5">
             <dt className="text-subtle">{tr('start2')}</dt>
             <dd>{formatDateTime(step.startedAt)}</dd>
           </div>
-          <div>
+          <div className="flex gap-1.5">
             <dt className="text-subtle">{tr('time')}</dt>
             <dd>{step.startedAt ? formatDuration(step.startedAt, step.finishedAt) : '–'}</dd>
           </div>
           {stepModel && !review && (
-            <div className="col-span-2">
+            <div className="w-full">
               <dt className="text-subtle">{tr('stepRunModel')}</dt>
               <dd className="mt-0.5">
                 <ModelChip provider={stepModel.provider} model={stepModel.model} names={providerNames} />

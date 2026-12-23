@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import { Sparkles } from 'lucide-react';
 import { useSession } from '@/shell';
 import { Button, Choice, Dialog, Field, Input, Spinner, Textarea, toast } from '@/ui';
 import { useCreateWorkflow, useTemplates } from './api';
+import { DescribeWorkflowDialog } from './DescribeWorkflowDialog';
 import { workflowsMessages } from './messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -15,6 +17,7 @@ export function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: (
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [describing, setDescribing] = useState(false);
   const [templateId, setTemplateId] = useState('agent-approval');
   const submit = async () => {
     if (!name.trim()) return;
@@ -28,6 +31,11 @@ export function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: (
       toast.error(tr('couldNotCreateTheWorkflow'), { description: errorMessage(err) });
     }
   };
+  const describe = () => {
+    onClose();
+    setDescribing(true);
+  };
+  if (describing) return <DescribeWorkflowDialog open onClose={() => setDescribing(false)} />;
   return (
     <Dialog
       open={open}
@@ -36,6 +44,9 @@ export function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: (
       size="lg"
       footer={
         <>
+          <Button variant="ghost" className="mr-auto" icon={<Sparkles className="size-4" />} onClick={describe}>
+            {tr('draft.describeWorkflow')}
+          </Button>
           <Button variant="ghost" onClick={onClose}>
             {tr('cancel')}
           </Button>

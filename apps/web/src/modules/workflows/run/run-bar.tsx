@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
 import { PageBar, useBreadcrumbTail, useSession } from '@/shell';
-import { Badge, cn } from '@/ui';
+import { Badge } from '@/ui';
 import { AUTHORITY_TEXT, provenanceView } from '../gate-logic';
 import { LongFlowChip } from '../LongFlowSettings';
 import { formatDateTime, formatDuration } from '../meta';
@@ -31,11 +32,11 @@ export function RunBar({ detail, status, actions }: { detail: RunDetail; status:
   );
 }
 
-function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+function Fact({ label, children }: { label?: string; children: ReactNode }) {
   return (
-    <span className={cn('inline-flex h-6 max-w-full items-center gap-1.5 rounded-sm border border-line bg-bg px-2 text-small', className)}>
-      <span className="shrink-0 text-subtle">{label}</span>
-      <span className="truncate text-ink">{children}</span>
+    <span className="max-w-full min-w-0 truncate not-last:after:mx-1.5 not-last:after:text-subtle not-last:after:content-['·']">
+      {label && <span>{label} </span>}
+      {children}
     </span>
   );
 }
@@ -45,27 +46,42 @@ export function RunFacts({ detail, catalog }: { detail: RunDetail; catalog: Cata
   const p = run.provenance;
   const actor = p?.actorId ? (catalog?.members.find((m) => m.id === p.actorId)?.name ?? catalog?.agents.find((a) => a.id === p.actorId)?.name) : undefined;
   const v = provenanceView(p, { actor });
-  const task = run.context['task'] as { title?: string; number?: number } | undefined;
+  const task = run.context['task'] as { id?: string; title?: string; number?: number } | undefined;
+  const taskLabel = task?.title && `${task.number ? `#${task.number} ` : ''}${task.title}`;
   const pays = runPayerFact(run, catalog, useSession().user.id);
+  const starter = p?.kind === 'user' && v.detail ? v.detail : v.detail ? `${v.label} · ${v.detail}` : v.label;
   return (
-    <div aria-label={rt('facts')} role="group" className="pointer-events-none flex flex-wrap gap-1.5 [&>*]:pointer-events-auto">
+    <div aria-label={rt('facts')} role="group" className="flex flex-wrap items-center gap-y-1 text-small text-muted">
       <Fact label={rt('startedBy')}>
-        <span title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>{v.detail ? `${v.label} · ${v.detail}` : v.label}</span>
+        <span title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>{starter}</span>
       </Fact>
-      {!v.trusted && <Badge tone="warning">{tr('withoutOwnerPermissions')}</Badge>}
       {pays && (
         <Fact label={rt('pays')}>
-          <span title={pays.title}>{pays.text}</span>
+          <span className="text-ink" title={pays.title}>
+            {pays.text}
+          </span>
         </Fact>
       )}
-      <Fact label={rt('started')}>
-        <span className="font-mono text-xs">{formatDateTime(run.startedAt)}</span>
-      </Fact>
       <Fact label={rt('elapsed')}>
-        <span className="font-mono text-xs">{formatDuration(run.startedAt, run.finishedAt)}</span>
+        <span title={`${rt('started')}: ${formatDateTime(run.startedAt)}`}>{formatDuration(run.startedAt, run.finishedAt)}</span>
       </Fact>
-      {task?.title && <Fact label={rt('task')}>{`${task.number ? `#${task.number} ` : ''}${task.title}`}</Fact>}
-      {run.longFlow && <LongFlowChip />}
+      {taskLabel && (
+        <Fact label={rt('task')}>
+          {task?.id ? (
+            <Link to="/tasks/$taskId" params={{ taskId: task.id }} className="text-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-touch pointer-coarse:items-center">
+              {taskLabel}
+            </Link>
+          ) : (
+            taskLabel
+          )}
+        </Fact>
+      )}
+      {(!v.trusted || run.longFlow) && (
+        <span className="inline-flex flex-wrap gap-1.5">
+          {!v.trusted && <Badge tone="warning">{tr('withoutOwnerPermissions')}</Badge>}
+          {run.longFlow && <LongFlowChip />}
+        </span>
+      )}
     </div>
   );
 }
