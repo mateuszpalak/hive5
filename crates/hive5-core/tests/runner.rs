@@ -325,6 +325,24 @@ async fn the_owner_changes_the_run_limit_from_hive5_without_a_restart() {
 }
 
 #[tokio::test]
+async fn the_device_config_limits_what_the_server_may_ask_for() {
+    let d = TestDaemon::start_with(json!({"isolation": {"sandbox": "none", "required": true, "maxPermissionMode": "ask_first"}})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "full", server.port)})).await;
+    let m = recv(&mut ws).await;
+    assert_eq!((m["t"].as_str(), m["code"].as_str()), (Some("run.rejected"), Some("unsupported")));
+    assert!(m["message"].as_str().unwrap().contains("maxPermissionMode"));
+    let mut unsandboxed = job(&uuid(), "x", None, "ask_first", server.port);
+    unsandboxed["sandbox"] = json!({"enabled": false, "readPaths": [], "writePaths": []});
+    send(&mut ws, json!({"t": "run.start", "job": unsandboxed})).await;
+    assert!(recv(&mut ws).await["message"].as_str().unwrap().contains("isolation.required"));
+    send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "ask_first", server.port)})).await;
+    assert_eq!(recv(&mut ws).await["t"], "run.accepted");
+}
+
+#[tokio::test]
 async fn rejections_steer_and_interrupt() {
     let d = TestDaemon::start().await;
     let server = Server::new().await;

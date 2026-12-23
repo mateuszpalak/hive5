@@ -364,8 +364,8 @@ async fn prepare_target(dir: &Path) -> Result<PathBuf, CloneFailure> {
     Ok(partial)
 }
 
-fn git_command(protocols: &str) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new("git");
+fn git_command(protocols: &str) -> Result<tokio::process::Command, String> {
+    let mut cmd = crate::host_tools::git()?;
     cmd.args(HARDEN);
     for k in SCRUBBED_ENV {
         cmd.env_remove(k);
@@ -379,7 +379,7 @@ fn git_command(protocols: &str) -> tokio::process::Command {
         .kill_on_drop(true);
     #[cfg(unix)]
     cmd.process_group(0);
-    cmd
+    Ok(cmd)
 }
 
 #[cfg(unix)]
@@ -422,7 +422,7 @@ async fn run_git(
     mut cancel: watch::Receiver<bool>,
     mut on_progress: impl FnMut(ClonePhase, Option<u8>) + Send,
 ) -> Result<(), CloneFailure> {
-    let mut cmd = git_command(protocols);
+    let mut cmd = git_command(protocols).map_err(|e| CloneFailure::new(CloneErrorCode::GitMissing, e))?;
     cmd.args(["clone", "--progress", "--filter=blob:none", "--no-recurse-submodules", "--origin", "origin"]);
     if let Some(b) = &spec.branch {
         cmd.arg("--branch").arg(b);
@@ -478,7 +478,7 @@ async fn run_git(
 }
 
 async fn origin_of(dir: &Path) -> Option<String> {
-    let mut cmd = git_command("");
+    let mut cmd = git_command("").ok()?;
     cmd.arg("-C").arg(dir).args(["config", "--local", "--get", "remote.origin.url"]).stdout(Stdio::piped()).stderr(Stdio::null());
     let out = tokio::time::timeout(ORIGIN_TIMEOUT, cmd.output()).await.ok()?.ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())

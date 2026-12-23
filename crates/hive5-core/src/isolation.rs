@@ -865,9 +865,7 @@ fn probe_bwrap() -> Result<PathBuf, String> {
     if !cfg!(target_os = "linux") {
         return Err("bubblewrap is Linux only".into());
     }
-    let missing = || "bubblewrap (bwrap) is not installed".to_string();
-    let path = std::env::var("PATH").map_err(|_| missing())?;
-    let bin = which_in(&path, "bwrap").ok_or_else(missing)?;
+    let bin = crate::host_tools::resolve("bwrap", &std::env::var("PATH").unwrap_or_default()).map_err(|e| e.replacen("bwrap", "bubblewrap (bwrap)", 1))?;
     if bwrap_works(&bin, None) {
         Ok(bin)
     } else {

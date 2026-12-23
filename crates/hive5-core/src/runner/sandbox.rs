@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::config::IsolationConfig;
 use crate::isolation::{exposes_state, inside_roots, inside_state, Caps};
-use crate::types::{IsolationOptions, SandboxMode};
+use crate::types::{IsolationOptions, PermissionMode, SandboxMode};
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
@@ -23,6 +24,16 @@ impl Default for JobSandbox {
 pub struct SandboxStatus {
     pub kind: &'static str,
     pub reason: Option<String>,
+}
+
+pub fn refused_by_device(isolation: &IsolationConfig, mode: PermissionMode, sandbox: Option<&JobSandbox>) -> Option<&'static str> {
+    if isolation.max_permission_mode.is_some_and(|max| mode > max) {
+        return Some("This device does not allow this permission mode (isolation.maxPermissionMode in its Hive5 Core config.json)");
+    }
+    if isolation.required && sandbox.is_some_and(|s| !s.enabled) {
+        return Some("The sandbox is switched off in the device settings, but this device requires it (isolation.required in its Hive5 Core config.json)");
+    }
+    None
 }
 
 pub fn platform_default() -> SandboxMode {
@@ -185,6 +196,19 @@ fn check_path(raw: &str, write: bool, env: &Env) -> Result<PathBuf, &'static str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_server_cannot_go_past_what_the_device_allows() {
+        let off = JobSandbox { enabled: false, ..Default::default() };
+        let refused = |isolation: &IsolationConfig, mode, sandbox: Option<&JobSandbox>| refused_by_device(isolation, mode, sandbox).is_some();
+        assert!(!refused(&IsolationConfig::default(), PermissionMode::Full, Some(&off)), "nothing is refused by default");
+        let required = IsolationConfig { required: true, ..Default::default() };
+        assert!(refused(&required, PermissionMode::ReadOnly, Some(&off)));
+        assert!(!refused(&required, PermissionMode::Full, Some(&JobSandbox::default())) && !refused(&required, PermissionMode::Full, None));
+        let capped = IsolationConfig { max_permission_mode: Some(PermissionMode::AskFirst), ..Default::default() };
+        assert!(refused(&capped, PermissionMode::Full, None));
+        assert!(!refused(&capped, PermissionMode::AskFirst, None) && !refused(&capped, PermissionMode::ReadOnly, None));
+    }
 
     fn caps(bwrap: bool, seatbelt: bool) -> Caps {
         Caps {

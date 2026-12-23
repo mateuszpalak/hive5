@@ -701,7 +701,7 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "env": { "allow": ["GH_TOKEN"], "set": { "GIT_TERMINAL_PROMPT": "0" } },
   "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
                             "configRoots": ["/data/users"] },
-                 "sandbox": "none", "required": false,
+                 "sandbox": "none", "required": false, "maxPermissionMode": "full",
                  "cgroup": { "mode": "auto", "memoryMb": 4096, "cpuPercent": 200, "maxProcesses": 4096 },
                  "egressPorts": [80, 443] },
   "herdr": { "export": false, "import": false }
@@ -710,6 +710,13 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
 
 `herdr` enables the herdr integration locally (§17); a paired device normally gets it from the
 server (`runner.json` → `herdr`). Either one turns a direction on.
+
+**Helper programs.** `git`, `bwrap`, `systemd-run`, `systemctl`, `env` and `cat` run outside the
+sandbox, so `src/host_tools.rs` takes them from `PATH` by the rule for `claude` and `codex`: not from a
+folder agent sessions can write (mapped projects, workspace roots, the state directory, `~/.claude`,
+temporary folders), not world-writable, not another user's. A folder in the home directory outside
+the projects is used only when no other one has the program. `git` gets a `PATH` without the folders
+agent sessions can write, so it does not take its own helpers (`ssh`, credential helpers) from them.
 
 Desktop default: `workspaceRoots` = the mapped project paths + `<state>/scratch`; server default
 as above.
@@ -1113,13 +1120,16 @@ everything.
   `plugins.gradle.org`, `services.gradle.org`, `api.nuget.org`, `repo.packagist.org`
 
 An allowed git host is still a way out for data (a push to another repository, a gist): the
-allowlist narrows the destinations, it does not judge what is sent there.
+allowlist narrows the destinations, it does not judge what is sent there. The same holds for a
+package registry (publishing a package). `CONNECT` and SOCKS5 tunnels are checked by the host they
+name; the TLS name inside is not read, so a host on a shared CDN can front for another one. For a
+strict session use `includeDefaults: false` with only the hosts it needs.
 
 **The proxy** (`src/egress/`) runs inside the daemon, one per session, from `session.start` (and
 again after a daemon restart for sessions that are not exited) until the session exits or is
 removed. One listener speaks three protocols, told apart by the first byte: HTTP `CONNECT`
 (TLS tunnels), plain-HTTP forwarding of absolute-form `http://` requests (rewritten to origin form,
-`Proxy-*` headers dropped, `Connection: close`) and SOCKS5 `CONNECT` without authentication
+`Proxy-*` headers dropped, `Host` replaced by the checked target, `Connection: close`) and SOCKS5 `CONNECT` without authentication
 (`BIND` / `UDP ASSOCIATE` → reply `0x07`). A connection gets through only when
 
 1. the host is a domain on the allowlist (IP literals never match, so `socks5://` clients that
@@ -1751,7 +1761,8 @@ the session's `isolation` (`src/runner/sandbox.rs`):
 | mode | `config.json` `isolation.sandbox` when set (a VPS runner's `auto`, or an explicit `none`), else the platform's: Linux `auto` (bubblewrap), macOS `seatbelt`, Windows none (WSL2 recommended) |
 | `job.sandbox` (feature `sandbox_settings`) | `{enabled, readPaths, writePaths}` from the device's settings on the server (`runner_devices.sandbox`, owner only, Settings → Devices → Sandbox). Absent (an older server) = on, no extra paths. `enabled: false` = `sandbox: none` |
 | extra paths | `~/…` expands to the daemon user's home. Each must be absolute, exist, not be `/` and not hold the state dir; read-write ones must be inside the workspace roots (the home on a desktop). A path that fails is **skipped** (the run still starts) and named in a notice; the rest become `readablePaths` / `writablePaths` (§9.4). Without a working sandbox they are not passed |
-| `required` | not set: `config.json` `isolation.required` decides (a runner configured `required` refuses a job it cannot sandbox instead of running it unsandboxed) |
+| `required` | not set: `config.json` `isolation.required` decides (a runner configured `required` refuses a job it cannot sandbox instead of running it unsandboxed, and a job whose `sandbox.enabled` is `false`: `run.rejected {unsupported}`) |
+| `isolation.maxPermissionMode` | optional in `config.json`: `read_only`, `ask_first` or `full`; a job that asks for more is `run.rejected {unsupported}`. The server never writes `config.json`, so it cannot lift either limit. Everything else in a job (extra paths, `network`) and the device messages (provider login, local sessions) stays the server's choice: pairing a device trusts its server |
 
 **Notices** (`agent.event {thinking}` right after `session.created`, in the run's transcript; they
 replace the daemon's generic "Sandbox unavailable" line):
