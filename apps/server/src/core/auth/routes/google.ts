@@ -1,21 +1,24 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { type SessionClient, sm } from '@hive/contracts';
-import { isEmailAllowed } from '../../config.ts';
+import { isEmailAllowed, type HiveConfig } from '../../config.ts';
 import { writeAudit } from '../../audit.ts';
 import { badRequest, HttpError, notFound, parseRequest } from '../../errors.ts';
 import { authPage } from '../page.ts';
 import { APP_SCHEME, isAllowedNativeRedirect, safeReturnTo } from '../redirects.ts';
-import { PKCE_VALUE_RE, pkceChallenge, randomToken } from '../tokens.ts';
+import { PKCE_VALUE_RE, pkceChallenge, randomToken, safeEqual, sha256Hex } from '../tokens.ts';
 import { setSessionCookie, type AuthRouteKit } from './kit.ts';
 
 const STATE_TTL_MS = 10 * 60_000;
+export const OAUTH_STATE_COOKIE = 'hive_oauth_state';
+const OAUTH_COOKIE_PATH = '/auth/google';
 
 const startQuerySchema = z.object({
   client: z.enum(['web', 'desktop', 'mobile']).default('web'),
   redirect: z.string().max(500).optional(),
   challenge: z.string().regex(PKCE_VALUE_RE).optional(),
   returnTo: z.string().max(500).optional(),
+  canonical: z.literal('1').optional(),
 });
 
 const callbackQuerySchema = z.object({
@@ -23,6 +26,23 @@ const callbackQuerySchema = z.object({
   state: z.string().optional(),
   error: z.string().optional(),
 });
+
+function bindStateToBrowser(reply: FastifyReply, config: HiveConfig, state: string): void {
+  reply.setCookie(OAUTH_STATE_COOKIE, sha256Hex(state), { path: OAUTH_COOKIE_PATH, httpOnly: true, sameSite: 'lax', secure: config.secureCookies, maxAge: STATE_TTL_MS / 1000 });
+}
+
+function isStateOfThisBrowser(req: FastifyRequest, state: string): boolean {
+  return safeEqual(req.cookies[OAUTH_STATE_COOKIE] ?? '', sha256Hex(state));
+}
+
+function startOnCallbackHost(req: FastifyRequest, config: HiveConfig, returnTo: string | undefined): string | null {
+  const base = new URL(config.baseUrl);
+  if (req.hostname === base.hostname && `${req.protocol}:` === base.protocol) return null;
+  const url = new URL(`${config.baseUrl}/auth/google/start`);
+  url.searchParams.set('canonical', '1');
+  if (returnTo) url.searchParams.set('returnTo', returnTo);
+  return url.toString();
+}
 
 export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): void {
   const { deps, strictLimit, issueSession, announceJoined } = kit;
@@ -33,7 +53,10 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
     if (!google) throw new HttpError(503, 'google_disabled', sm('googleLoginNotConfigured'));
     const q = parseRequest(startQuerySchema, req.query);
     let redirect: string | null = null;
-    if (q.client !== 'web') {
+    if (q.client === 'web') {
+      const elsewhere = q.canonical ? null : startOnCallbackHost(req, config, q.returnTo);
+      if (elsewhere) return reply.redirect(elsewhere);
+    } else {
       if (!q.challenge) throw badRequest(sm('pkceChallengeMissing'));
       if (!q.redirect || !isAllowedNativeRedirect(q.redirect)) {
         throw badRequest(sm('returnAddressNotAllowedAllowedHttp', { APP_SCHEME }));
@@ -46,6 +69,7 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
     await db`
       INSERT INTO oauth_states (state, code_verifier, nonce, client, redirect_uri, return_to, client_challenge)
       VALUES (${state}, ${codeVerifier}, ${nonce}, ${q.client}, ${redirect}, ${safeReturnTo(q.returnTo, config.baseUrl)}, ${q.challenge ?? null})`;
+    if (q.client === 'web') bindStateToBrowser(reply, config, state);
     return reply.redirect(google.authorizationUrl({ state, codeChallenge: pkceChallenge(codeVerifier), nonce, redirectUri }));
   });
 
@@ -71,6 +95,10 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
       RETURNING code_verifier, nonce, client, redirect_uri, return_to, client_challenge, created_at`;
     if (!st || Date.now() - Date.parse(st.createdAt) > STATE_TTL_MS) {
       return fail(400, 'The login session expired. Try again.');
+    }
+    if (st.client === 'web' && !isStateOfThisBrowser(req, q.state)) {
+      log.warn({ ip: req.ip }, 'google login rejected: the callback came from another browser than the start');
+      return fail(400, 'This login was not started in this browser. Go back to Hive5 and sign in again.');
     }
     if (q.error || !q.code) return fail(400, 'Login was cancelled.', st.redirectUri, q.error ?? 'cancelled');
 
@@ -106,6 +134,7 @@ export function registerGoogleRoutes(app: FastifyInstance, kit: AuthRouteKit): v
     if (st.client === 'web') {
       const { token, session } = await issueSession(req, user.id, 'web');
       setSessionCookie(reply, config, token, session.expiresAt);
+      reply.clearCookie(OAUTH_STATE_COOKIE, { path: OAUTH_COOKIE_PATH });
       return reply.redirect(st.returnTo || '/');
     }
     const code = await sessions.createAuthCode(user.id, st.client, st.clientChallenge);
