@@ -14,7 +14,7 @@ import {
   type RunWorktree,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { forbidden, HttpError, notFound, sm, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, reviewGitFor } from './review-git.ts';
@@ -93,7 +93,7 @@ export class DiffComments {
   }
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden(sm('diffCommentsOnlyByPerson'));
+    requirePersonInApp(actor, sm('diffCommentsOnlyByPerson'));
   }
 
   async #readableRun(runId: Id, viewer: ReviewActor, orgId: Id): Promise<AgentRunDetails> {

@@ -4232,3 +4232,19 @@ Consequences:
 - Sessions without a sandbox and run-as sessions are not covered (`docs/HIVE5-CORE.md` §9.4).
 
 PRs: PLQ-861.
+
+<a id="d151"></a>
+## D151 (2026-12-23) A personal API token never decides for a person or widens autonomy
+
+Context: plans, accepted results, flow budgets, continued runs and agent decisions already refused a personal API token (D28, D35, D57). Tool approvals, autonomy levels, chain brakes, limit pauses, learning proposals and workflow gates and steps did not, so a script or an MCP client holding a member's token could record a decision that counts as a person's (PLQ-866). The owner was asked on 2026-12-23 whether to block it and chose "block it everywhere".
+
+Decision: a personal API token (session client `api`) is refused (403) on every route that records a human decision or widens what agents may do without asking. Only a signed-in person in the Hive5 app decides.
+
+- Human decisions: tool approvals and their "Always allow" rules, limit pauses and flow budgets, chain brakes, plans, result reviews, agent decisions, learning proposals, action proposals, worktree cleanups, answers to choice cards and decision requests, accepting or declining a handoff, memories waiting for a person and sharing an agent's memory with the team; in workflows the gate decision and its criteria, completing, reviewing and choosing in a step, and skipping a reviewer.
+- Autonomy: autonomy levels, `autonomyLevel` when starting a run, chain limits, deleting a stop rule, the agent network policy, turning "Plan first" off for a channel or an agent, giving an agent wider permissions or network access (also when creating it), the worktree cleanup mode, gate rules, and removing or changing an approval gate of a workflow (also as an admin).
+- A token still reads, starts runs, tasks and workflows, creates agents that ask first, and may narrow: revoke an "Always allow" rule, add a stop rule, cancel a run, lower an agent's permissions.
+- An agent's gate opinion recorded by its owner stays open to tokens: it is input, never an approval (D5).
+
+Consequences: one guard, `requirePersonInApp` (`apps/server/src/core/auth/guards.ts`, exported from the SDK), replaces the copies. Scripts that approve or raise autonomy through an API token stop working; there is no exception setting. The `/mcp` server has no deciding tools and `hive ask` uses a decision token that can only ask, so neither changes.
+
+PRs: PLQ-866.

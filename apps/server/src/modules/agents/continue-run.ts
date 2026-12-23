@@ -18,7 +18,7 @@ import {
   DEFAULT_PROVIDER,
 } from '@hive/contracts';
 import { z } from 'zod';
-import { conflict, forbidden, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
+import { conflict, forbidden, notFound, sm, type ModuleContext, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { activityFromEvents } from './activity.ts';
 import { decodeRunEvents } from './run-event-codec.ts';
@@ -94,7 +94,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
   const reviewCwd = (run: AgentRunDetails) => (run.cwd && run.runner.startsWith('device:') === Boolean(parseDeviceWorkspace(run.cwd)) ? run.cwd : null);
 
   async function plan(runId: Id, actor: ReviewActor, fresh: boolean) {
-    if (actor.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    requirePersonInApp(actor, sm('runContinueAppOnly'));
     const source = await repo.getRun(db, runId);
     if (!source || !(await access.canRead(actor.id, source))) throw notFound(sm('runNotFound'));
     const payerId = resolveRunPayer(source).userId;
@@ -136,7 +136,7 @@ export function createRunContinuation(ctx: ModuleContext, deps: ContinueRunDeps)
   }
 
   async function release(runId: Id, actor: ReviewActor): Promise<ReleaseRunResponse> {
-    if (actor.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    requirePersonInApp(actor, sm('runContinueAppOnly'));
     const source = await repo.getRun(db, runId);
     if (!source || !(await access.canRead(actor.id, source))) throw notFound(sm('runNotFound'));
     if (resolveRunPayer(source).userId !== actor.id) throw forbidden(sm('runEndOnlyPayer'));
@@ -184,19 +184,19 @@ export function registerContinueRunRoutes(ctx: ModuleContext, continuation: Retu
   app.get('/runs/:runId/continue', { preHandler: auth.requireUser }, async (req) => {
     const { runId } = parseRequest(z.object({ runId: z.string().uuid('Invalid identifier') }), req.params);
     const user = auth.user(req);
-    if (user.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    requirePersonInApp(user, sm('runContinueAppOnly'));
     return continuation.preview(runId, { id: user.id, name: user.name || user.email, client: user.client });
   });
   app.post('/runs/:runId/release', { preHandler: auth.requireUser }, async (req) => {
     const { runId } = parseRequest(z.object({ runId: z.string().uuid('Invalid identifier') }), req.params);
     const user = auth.user(req);
-    if (user.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    requirePersonInApp(user, sm('runContinueAppOnly'));
     return continuation.release(runId, { id: user.id, name: user.name || user.email, client: user.client });
   });
   app.post('/runs/:runId/continue', { preHandler: auth.requireUser }, async (req, reply) => {
     const { runId } = parseRequest(z.object({ runId: z.string().uuid('Invalid identifier') }), req.params);
     const user = auth.user(req);
-    if (user.client === 'api') throw forbidden(sm('runContinueAppOnly'));
+    requirePersonInApp(user, sm('runContinueAppOnly'));
     const body = parseRequest(continueRunBodySchema, req.body);
     const out = await continuation.continueRun(runId, { id: user.id, name: user.name || user.email, client: user.client }, body);
     return reply.status(201).send(out);

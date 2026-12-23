@@ -650,6 +650,10 @@ claude mcp add --transport http hive https://<host>.<tailnet>.ts.net:10000/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
+An API token reads and starts work, but it never decides for a person (D151): approving tools or
+workflow gates, answering an agent's question and raising an agent's autonomy work only in the Hive5
+app. A script that needs a person's answer asks with `hive ask` and a decision token.
+
 ## E2E test (smoke)
 
 `scripts/e2e-smoke.ts` checks a running server through HTTP + WebSocket: login of two (three)

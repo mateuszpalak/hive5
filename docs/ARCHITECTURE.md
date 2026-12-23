@@ -878,7 +878,9 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   clears the password and revokes its sessions (`Identity.clearUnverifiedPassword`).
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
-  Settings → API tokens) authenticate MCP and scripts.
+  Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
+  agents may do without asking: such a route calls `requirePersonInApp(auth.user(req))` from the SDK
+  (403 for client `api`, D151).
 - Web flow: `GET /auth/google/start` stores a hash of `state` in the short-lived httpOnly cookie `hive_oauth_state`, and
   the callback needs it, so a callback link works only in the browser that started the login. A start on another
   host name first moves to the host of `HIVE_BASE_URL`, where the callback arrives. Native clients have PKCE instead.

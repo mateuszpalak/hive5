@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { roleAtLeast } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
+import { notFound, sm, routeParams, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { listRulesQuerySchema, type PermissionRules } from './permission-rules.ts';
 import { listStopRulesQuerySchema, stopRuleBodySchema, type StopRules } from './stop-rules.ts';
 import * as repo from './repo.ts';
@@ -54,6 +54,7 @@ export function registerStopRuleRoutes(ctx: ModuleContext, stopRules: StopRules)
   });
 
   app.delete('/stop-rules/:ruleId', admin, async (req) => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const { ruleId } = routeParams(req, z.object({ ruleId: idValue }));
     const org = auth.org(req);
     return { rule: await stopRules.revoke(org.id, auth.user(req).id, ruleId) };

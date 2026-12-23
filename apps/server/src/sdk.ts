@@ -3,6 +3,7 @@ export type { Db, Tx, Queryable } from './core/db.ts';
 export type { EventBus, EmitOptions, EventMeta, AudienceResolver, TopicAuthorizer } from './core/bus.ts';
 export type { ServiceRegistry } from './core/services.ts';
 export type { AuthApi, AuthUser, OrgContext } from './core/auth/guards.ts';
+export { requirePersonInApp } from './core/auth/guards.ts';
 export type { PresenceApi } from './core/ws.ts';
 export type { PluginRegistry, LoadedPlugin, PluginVersionInfo } from './core/plugins.ts';
 export type { HiveConfig } from './core/config.ts';

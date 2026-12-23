@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { answerChoiceBodySchema } from '@hive/contracts';
-import { forbidden, routeParams, sm, parseRequest } from '../../../sdk.ts';
+import { forbidden, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
 import { idParam, uuid, type ChatRoutes } from './context.ts';
 
 const taskBody = z.object({
@@ -51,7 +51,7 @@ export function registerMessageActionRoutes(rt: ChatRoutes): void {
 
   app.post('/messages/:id/choice', member, async (req, reply) => {
     const org = auth.org(req);
-    const user = auth.user(req);
+    const user = requirePersonInApp(auth.user(req));
     const { id } = routeParams(req, idParam);
     await loadMessage(user.id, org.id, id);
     const body = parseRequest(answerChoiceBodySchema, req.body);

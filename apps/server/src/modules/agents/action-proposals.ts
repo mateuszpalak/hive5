@@ -9,7 +9,7 @@ import {
   type ProposedAction,
   isUuid,
 } from '@hive/contracts';
-import { conflict, decodeJsonColumn, forbidden, HttpError, notFound, projectArchived, badRequest, sm, type ModuleContext } from '../../sdk.ts';
+import { conflict, decodeJsonColumn, forbidden, HttpError, notFound, projectArchived, badRequest, sm, type ModuleContext, requirePersonInApp } from '../../sdk.ts';
 
 interface ProposalRow {
   id: Id;
@@ -219,6 +219,12 @@ export function registerActionProposalRoutes(ctx: ModuleContext): void {
     return id;
   };
   app.get('/action-proposals/:id', member, async (req) => ({ proposal: await getProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) }));
-  app.post('/action-proposals/:id/accept', member, async (req) => ({ proposal: await acceptProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) }));
-  app.post('/action-proposals/:id/dismiss', member, async (req) => ({ proposal: await dismissProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) }));
+  app.post('/action-proposals/:id/accept', member, async (req) => {
+    requirePersonInApp(auth.user(req));
+    return { proposal: await acceptProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) };
+  });
+  app.post('/action-proposals/:id/dismiss', member, async (req) => {
+    requirePersonInApp(auth.user(req));
+    return { proposal: await dismissProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) };
+  });
 }

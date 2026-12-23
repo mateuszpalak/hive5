@@ -1,8 +1,8 @@
 import { roleAtLeast, type AutoDecisionsResponse, type AutonomySetting, type AutonomyView } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
+import { parseRequest, sm, requirePersonInApp } from '../../sdk.ts';
 import { autoDecisionsQuerySchema, autonomyPlaceQuerySchema, autonomyUpdateSchema, type Autonomy } from './autonomy.ts';
 import { registerPendingAccessRoutes } from './pending-access.ts';
-import { parseRequest } from '../../sdk.ts';
 
 export function registerAutonomyRoutes(ctx: ModuleContext, autonomy: Autonomy): void {
   const { app, auth } = ctx;
@@ -18,6 +18,7 @@ export function registerAutonomyRoutes(ctx: ModuleContext, autonomy: Autonomy): 
   });
 
   app.put('/autonomy', member, async (req): Promise<{ setting: AutonomySetting | null; view: AutonomyView }> => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const { org, viewer } = viewerOf(req);
     const body = parseRequest(autonomyUpdateSchema, req.body);
     const setting = await autonomy.set(org.id, viewer, body);

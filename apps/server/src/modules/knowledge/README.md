@@ -92,7 +92,8 @@ Code: `routes/index.ts` registers one file per resource (`docs.ts`, `memories.ts
 optional `x-hive-org` header / `?orgId=` (default: user's first org). GET/DELETE → 405 (stateless).
 Tools: `search_knowledge`, `read_doc`, `write_doc`, `search_code`, `read_code`, `remember`, `recall`, `get_guidelines`,
 `list_projects`, `list_tasks` (uses `ctx.services.tasks.listTasks(filter)` when the tasks module
-provides it; otherwise the tool returns a "module unavailable" error).
+provides it; otherwise the tool returns a "module unavailable" error). No tool decides for a person
+or changes autonomy, and the REST routes that do refuse the token (D151).
 
 ```bash
 claude mcp add --transport http --scope user hive https://<server>/mcp --header "Authorization: Bearer hive_…"

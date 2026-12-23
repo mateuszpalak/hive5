@@ -1125,3 +1125,11 @@ a decision, add or move the path here.
 
 - `crates/hive5-core/src/`: `agent_config.rs`, `agent/driver.rs` (`config_access`), `isolation.rs` (bwrap and Seatbelt specs), `seatbelt.rs` (config deny rule)
 - `crates/hive5-core/tests/`: `config_folder.rs`
+
+## D151: A personal API token never decides for a person or widens autonomy
+
+- `apps/server/src/core/auth/`: `guards.ts` (`requirePersonInApp`)
+- `apps/server/src/modules/agents/`: `routes.ts`, `template-agent.ts`, `autonomy-routes.ts`, `limit-routes.ts`, `learning.ts`, `action-proposals.ts`, `worktree-cleanup.ts`, `permission-rules-routes.ts`, `egress.ts`, `plan-routes.ts`
+- `apps/server/src/modules/workflows/routes/`: `approvals.ts`, `steps.ts`, `gate-rules.ts`, `definition-settings.ts`
+- `apps/server/src/modules/`: `chat/routes/message-actions.ts`, `team/index.ts`, `knowledge/routes/memories.ts`
+- `apps/server/test/`: `api-token-decisions.test.ts`

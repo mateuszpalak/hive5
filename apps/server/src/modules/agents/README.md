@@ -465,6 +465,13 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Approval rules
   groups them by project.
 
+## Decisions need a person in the app (PLQ-866, D151)
+
+A personal API token gets 403 (`requirePersonInApp`) on every route here that records a human decision
+(approvals, limit pauses, chain brakes, proposals, worktree cleanups…) or widens autonomy (levels,
+`autonomyLevel` on a run, chain limits, deleting a stop rule, egress, wider agent permissions or network,
+"Plan first" off). Narrowing stays open to tokens.
+
 ## Autonomy levels: Ask / Auto / Full (PLQ-430, D32)
 
 - **What a level does:** at a tool approval of a run in "Ask first" mode, after the stops and

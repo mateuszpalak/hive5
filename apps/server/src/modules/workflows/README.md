@@ -136,6 +136,9 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
 
+Gate decisions and criteria, step completion / review / choice, gate rules and removing or changing a
+saved gate need an app session: a personal API token gets 403 (D151, `requirePersonInApp`).
+
 ## Draft from a description (PLQ-528)
 
 `POST /draft` (`workflowDraftRequestSchema` → `workflowDraftResponseSchema`, `packages/contracts/src/workflow-draft.ts`;

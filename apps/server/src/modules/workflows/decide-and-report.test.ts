@@ -146,7 +146,7 @@ describe('decision point in ask mode (the default)', () => {
     const token = (await t.auth.createApiToken(ala.id, 'script')).token;
     const byToken = await api<{ error: { key: string } }>('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, token, { key: 'A' });
     expect(byToken.status).toBe(403);
-    expect(byToken.body.error.key).toBe('decisionChosenInApp');
+    expect(byToken.body.error.key).toBe('decisionPersonInAppOnly');
     expect((await api('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, ala.token, { key: 'C' })).status).toBe(400);
 
     const chosen = await api('POST', `/api/workflows/runs/${run.id}/steps/pick/choose`, ala.token, { key: 'A', comment: 'Simple is enough' });

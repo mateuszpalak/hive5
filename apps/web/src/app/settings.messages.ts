@@ -162,7 +162,7 @@ export const settingsMessages = defineMessages(
     'tokens.unused': 'unused',
     'tokens.revoke': 'Revoke',
     'tokens.emptyTitle': 'No tokens yet',
-    'tokens.empty': 'A token lets Claude Code, an MCP client or a script act as you.',
+    'tokens.empty': 'A token lets Claude Code, an MCP client or a script act as you. It cannot approve tools or gates, or raise an agent’s autonomy: only you can, in the app.',
     'tokens.newTitle': 'New token',
     'tokens.newDescription': 'Copy it now: you will not be able to see it again.',
     'tokens.copied': 'Copied',
@@ -405,7 +405,8 @@ export const settingsMessages = defineMessages(
     'tokens.unused': 'nieużywany',
     'tokens.revoke': 'Unieważnij',
     'tokens.emptyTitle': 'Nie ma jeszcze tokenów',
-    'tokens.empty': 'Token pozwala Claude Code, klientowi MCP lub skryptowi działać w Twoim imieniu.',
+    'tokens.empty':
+      'Token pozwala Claude Code, klientowi MCP lub skryptowi działać w Twoim imieniu. Nie zatwierdzi narzędzi ani bramek i nie podniesie autonomii agenta: możesz to zrobić tylko Ty, w aplikacji.',
     'tokens.newTitle': 'Nowy token',
     'tokens.newDescription': 'Skopiuj go teraz: nie będzie można go zobaczyć ponownie.',
     'tokens.copied': 'Skopiowano',

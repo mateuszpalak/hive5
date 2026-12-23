@@ -23,7 +23,7 @@ import {
   parseDeviceWorkspace,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
-import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
@@ -411,7 +411,7 @@ export class ResultReviews {
   }
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden(sm('versionAcceptedApprovedPersonHive5App'));
+    requirePersonInApp(actor, sm('versionAcceptedApprovedPersonHive5App'));
   }
 
   async #decidable(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ row: ReviewRow; latest: VersionRow; runs: AgentRunDetails[] }> {

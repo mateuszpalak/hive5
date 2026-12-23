@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PENDING_MEMORY_CHOICES } from '@hive/contracts';
-import { forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
+import { forbidden, notFound, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
 import { MAX_MEMORY } from '../service.ts';
 import type { KnowledgeRoutes } from './access.ts';
 import { idParams, memoryOwnerQuery, searchOptions, strip, tagsSchema, uuid } from './schemas.ts';
@@ -50,6 +50,7 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
 
   app.post('/memories/:id/resolve', member, async (req) => {
     const id = routeParams(req, idParams).id;
+    requirePersonInApp(auth.user(req));
     const body = parseRequest(z.object({ choice: z.enum(PENDING_MEMORY_CHOICES) }), req.body);
     const result = await k.resolvePendingMemory({ orgId: auth.org(req).id, userId: auth.user(req).id, memoryId: id, choice: body.choice });
     if (!result) throw notFound(sm('entryDoesNotExist'));
@@ -65,6 +66,7 @@ export function registerMemoryRoutes(rt: KnowledgeRoutes): void {
     const viewer = await k.resolveViewer(me(req), org.id);
     const isOwner = await agentOwnerSees(owner, auth.user(req).id);
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
+    if (body.visibility) requirePersonInApp(auth.user(req));
     if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden(sm('onlyAgentOwnerShareAgentMemory'));
     const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body), ...(isOwner ? {} : { sharedOnly: true }) });
     if (!memory) throw notFound(sm('entryDoesNotExist'));

@@ -2,7 +2,7 @@ import type { HandoffResponse, HandoffsResponse, TeamLimitsResponse, TeamSetting
 import { z } from 'zod';
 import type { HandoffStatus } from '@hive/contracts';
 import type { ServerMessage, ModuleManifestInput } from '../../sdk.ts';
-import { renderServerMessage, sm, parseRequest } from '../../sdk.ts';
+import { renderServerMessage, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { createTeamService } from './service.ts';
 import { teamSettings, type TeamContext } from './settings.ts';
 
@@ -38,7 +38,10 @@ export async function register(ctx: TeamContext): Promise<void> {
     const handoff = await service.create(ctx.auth.org(req).id, ctx.auth.user(req).id, req.body);
     return reply.status(201).send({ handoff } satisfies HandoffResponse);
   });
-  ctx.app.post('/handoffs/:id/decide', member, async (req) => ({ handoff: await service.decide(parseRequest(idParams, req.params).id, ctx.auth.user(req).id, req.body) }) satisfies HandoffResponse);
+  ctx.app.post('/handoffs/:id/decide', member, async (req) => {
+    const user = requirePersonInApp(ctx.auth.user(req));
+    return { handoff: await service.decide(parseRequest(idParams, req.params).id, user.id, req.body) } satisfies HandoffResponse;
+  });
   ctx.app.post('/handoffs/:id/cancel', member, async (req) => ({ handoff: await service.cancel(parseRequest(idParams, req.params).id, ctx.auth.user(req).id) }) satisfies HandoffResponse);
 
   ctx.bus.on('agent.run.finished', (e) => {
