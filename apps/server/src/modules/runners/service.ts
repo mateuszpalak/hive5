@@ -32,9 +32,9 @@ export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): Runner
       };
     },
     async judge(input) {
-      const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => hub.isOnline(d.id));
+      const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => d.myDevice !== false && hub.isOnline(d.id));
       if (!own.length) return { ok: false, reason: 'no_device' };
-      const able = own.filter((d) => hub.supportsFeature(d.id, 'judge')).sort((a, b) => Number(b.myDevice !== false) - Number(a.myDevice !== false));
+      const able = own.filter((d) => hub.supportsFeature(d.id, 'judge'));
       if (!able.length) return { ok: false, reason: 'outdated', code: 'outdated', error: 'Your device runs an older Hive5 app; update it' };
       let last: RunnerJudgeOutcome = { ok: false, reason: 'no_device' };
       for (const d of able) {
