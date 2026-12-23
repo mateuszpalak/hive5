@@ -4111,3 +4111,19 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d163"></a>
+## D163 (2026-12-23) A sandboxed session never writes the CLI configuration of the device
+
+Context: PLQ-861. Agent sessions got the device user's `~/.claude`, `~/.claude.json` and `~/.codex` read-write. Content an agent reads could make it plant hooks, MCP servers or permission rules there. Checked with Claude Code 2.1.357 against a local stand-in for the API: a planted `permissions.allow` rule lets a later session run the tool without asking (against D5 and D17), and a planted legacy `.config.json` starts its MCP server in the user's own CLI, outside any sandbox.
+
+Decision (engineering choice, for the owner to review in the pull request): the session sees a config folder of its own. Conversations are shared read-write, the login is kept in step by the daemon, every other entry of the real folder is read-only, and what the CLI writes elsewhere stays in the session. The list names what is writable, not what is protected, so a config file added by a later CLI version is protected without a change here.
+
+Consequences:
+
+- Hooks, skills, plugins and settings of the user keep working in Hive5 sessions, but cannot be changed from one. A user hook that writes into `~/.claude` fails there.
+- What a session changes in `~/.claude.json` is dropped.
+- Conversation files stay writable, the auto memory in `~/.claude/projects` included: an agent can still leave text there that a later session reads. It carries no hooks or rules.
+- Sessions without a sandbox and run-as sessions are not covered (`docs/HIVE5-CORE.md` §9.4).
+
+PRs: PLQ-861.

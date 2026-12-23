@@ -434,7 +434,8 @@ claude -p --verbose
   (`claudePath`, `codexPath`, `rexPath`, `orcaPath`, `HIVE5_CORE_CLAUDE_PATH`) is the operator's
   choice and is used as given; that is also the only way to use the old `~/.claude/local` install.
 - The judge runs the host `claude` with `--setting-sources project` in its own empty folder and
-  `--settings '{"disableAllHooks":true}'`, so the agent-writable `~/.claude/settings.json` (hooks,
+  `--settings '{"disableAllHooks":true}'`, so `~/.claude/settings.json`, which a session without a
+  sandbox can write (hooks,
   `apiKeyHelper`, `statusLine`) is never loaded on the host. `claude auth status` and
   `claude auth login` take no settings flags; `auth status` was checked to report an
   `apiKeyHelper` without running it (claude 2.1.346).
@@ -767,7 +768,8 @@ creates is close-on-exec (the launcher's readiness pipe included). A folder that
 writable is bound once, writable. The session's exchange folder (`srun/<id>`, read-only), its
 `hooks/` folder and the session's own approval socket file are the only binds the daemon makes by
 path without these checks (daemon-owned folders the agent cannot write: the state dir, or a
-private short-socket folder, PLQ-754); every config bind is
+private short-socket folder, PLQ-754), besides the entries of the CLI's config folder (D163, §9.4:
+its root is checked here, links in it are not followed). For a run-as session every config bind is
 checked, pinned and required like the other session folders, and under bind-fd pinning one that
 is missing at the check is left out. Without pinning (Seatbelt, an older bubblewrap, no sandbox) a
 missing default entry (`~/.claude`, `~/.claude.json`, `~/.codex` …) stays in the list so the CLI
@@ -848,7 +850,7 @@ no-new-privs as the session, because inside docker root may create namespaces wh
 cannot): `hive5-core sandbox-exec --seccomp <profile> -- bwrap --seccomp <fd> --die-with-parent
 --unshare-all [--share-net] --new-session --proc /proc --dev /dev --tmpfs /tmp --ro-bind /usr /usr
 <the /etc entries below> (+ /bin /lib* symlinks) --ro-bind <exchange dir> <same> --bind <cwd> <cwd>
---bind <claudeConfigDir> <same> --bind <exchange dir>/hooks <same> --bind <permission socket> <same>
+<the config folder, below> --bind <exchange dir>/hooks <same> --bind <permission socket> <same>
 [--bind writablePaths] [--bind <egress socket> /run/hive5-core/egress.sock]
 --chdir <cwd> -- [hive5-core egress-bridge … --] claude …` (seccomp filter and egress bridge:
 §9.8). `--share-net` (the host network) only in network mode `direct` (the default, unchanged);
@@ -876,6 +878,39 @@ Known limit: a run-as session whose socket path does not fit `sun_path` gets a s
 daemon's `0700` short-socket folder, which the dropped uid may be unable to traverse,
 so its approvals can fail; keep the state path short enough
 for `srun/<id>/permission.sock` on run-as hosts.
+
+**The CLI's config folder is the session's own (D163).** `~/.claude`, `~/.codex` and an explicit
+`claudeConfigDir` / `codexHome` hold settings, hooks, MCP servers, skills and command rules that the
+CLI on the host and later sessions load, so a sandboxed session never writes them
+(`src/agent_config.rs`). Under bubblewrap the daemon builds a folder `srun/<id>/config/home` at every
+process start and binds it in place of the real one:
+
+| entries | in the session |
+|---|---|
+| Claude `projects`, `todos`, `tasks`; Codex `sessions`, `archived_sessions`, `thread-writer-locks` | the real folders, read-write (a resume needs them); created `0700` when missing |
+| `.credentials.json`, `auth.json` | a copy, kept in step with the device while the process runs (below) |
+| `~/.claude.json`, `.claude.json` / `.config.json` in the folder, Codex `installation_id`, `version.json`, `models_cache.json` | a copy the session may write; it is dropped |
+| caches and state of a running CLI, among them the shell files it sources (`shell-snapshots`, `session-env`) and its background job files | not shared, the CLI makes its own |
+| everything else, known or not (`settings.json`, `skills`, `plugins`, `hooks`, `config.toml`, `rules` …) and `~/.config/claude` | the real entry, read-only |
+| a missing `settings.json`, `settings.local.json`, `CLAUDE.md`, `agents`, `commands`, `hooks`, `output-styles`, `rules`, `skills`; Codex `config.toml`, `hooks.json`, `AGENTS.md`, `prompts`, `rules` | empty and read-only, so a running CLI cannot pick up a planted one |
+
+A new name the agent creates stays in the session's folder and is gone at the next process start
+(only Codex's `*.sqlite*` index files stay for the life of the session). Links that leave the config
+folder are not followed. The mounts come after the cwd and the writable paths, so a session in `HOME`
+is covered; a cwd or writable path inside the config folder itself is the user's explicit choice and
+stays writable. The credentials are a copy because both CLIs replace that file by a rename, which a
+bound file refuses (Codex 0.171.0 then loses the rotated token). Every 500 ms and when the process ends the daemon
+compares the login part (`claudeAiOauth`; `tokens` and `last_refresh`): a login that changed on the
+device goes to the session, otherwise one that changed in the session goes to the device, other keys
+of the file never do. A session can neither sign the device in nor out. Known limit: the CLIs' own
+refresh locks are not shared between a session and the device.
+
+Seatbelt cannot substitute files, so there the real folder is used: only the conversation folders,
+the credentials (with their sibling names and lock files) and harmless runtime entries are writable, and a
+`deny file-write*` on the rest and on `~/.claude.json` follows the allow rules, also for a cwd of
+`HOME`. Not covered: sessions without a sandbox, Codex in its own macOS sandbox (its
+commands write only the workspace) and run-as sessions, whose config folder belongs to their uid and is not used
+by a CLI on the host.
 
 **`/etc` is narrowed** (PLQ-551, `ETC_BINDS` in `src/isolation.rs`): only what programs need to
 start and talk to the network, each entry read-only and skipped when missing; a symlink stays a
@@ -1351,7 +1386,7 @@ the uid before `sandbox-exec` runs; rlimits apply as before (no cgroups on macOS
 | processes | `process-exec`, `process-fork`; `signal` and `process-info*` only for processes of the same sandbox; `sysctl-read`, POSIX semaphores and shared memory, `pseudo-tty`, ioctl on the terminal devices |
 | reads | everything is readable (`/System`, `/usr`, `/Library`, `/opt/homebrew`, `/Applications` …: the macOS counterpart of bwrap's read-only system binds), **except file contents and directory listings below** `/Users` (every home and `/Users/Shared`), `/Volumes` (external and network volumes), the session's `HOME` and the daemon's state dir (other sessions' `session.json`). Inside those, the session's own paths below stay readable. File metadata (`stat`) stays allowed so that paths resolve; names and sizes are not secret here, contents are |
 | read-only inside them | the program's directory and its resolved target's directory (e.g. `~/.local/bin`, `~/.local/share/claude/versions`), the hive5-core binary's directory |
-| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, `claudeConfigDir` or `~/.claude`, `~/.claude.json`, `~/.config/claude`; Codex: `CODEX_HOME` or `~/.codex`) and the session's own temp folder (PLQ-760): a short daemon-owned `0700` folder `<short-socket dir>/t/<12-char id>` (for example `/tmp/hive5-core-<uid>/t/<id>`) so that unix socket paths inside it still fit `sun_path`, or `srun/<id>/tmp` for a run-as session (`0770` with the session uid's group; there long socket paths may not fit). `TMPDIR`, `TMP` and `TEMP` point at it, `TMPPREFIX` at `<tmp>/zsh` (zsh here-documents) and `CLANG_MODULE_CACHE_PATH` at `<tmp>/clang-module-cache`. The user's shared temp folders (`/private/tmp`, the per-user `/private/var/folders/…`, whose `C` cache dir is what `confstr` users such as clang fall back to) are **not** writable: they hold other programs' sockets and files (tmux, the launchd ssh-agent); tools that ignore these variables fail there instead of writing outside the session. The folder is removed with the session: it is walked by descriptor (`openat` with `O_NOFOLLOW`, never following a link), folders owned by the session's uid are reopened to `0700` through the opened descriptor (on Linux a locked `0000` folder is reopened through its `O_PATH` handle; elsewhere it is never changed by name and is left for removal to report), and on macOS file flags are cleared only on regular files owned by that uid with a single hard link, checked again on the opened descriptor (same device and inode); other systems never open a file of the tree. The walk holds one descriptor per level, goes at most 64 levels deep and stops when descriptors run out; failures are logged. A config entry that is a link, or lies behind a link in its last component, is not made writable under Seatbelt (Seatbelt follows links): a default entry is left out with a warning, an explicit `claudeConfigDir` / `codexHome` fails the start. A file entry such as `~/.claude.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.claude.json.tmp.*`, `.backup`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the default `~/.claude.json` (marked by the driver while it is missing); every other entry, a missing default folder such as `~/.codex` included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
+| read-write | `cwd`, `writablePaths`, the binds of §9.4 (the exchange dir's `hooks/` folder, the writable entries of the config folder, D163) and the session's own temp folder (PLQ-760): a short daemon-owned `0700` folder `<short-socket dir>/t/<12-char id>` (for example `/tmp/hive5-core-<uid>/t/<id>`) so that unix socket paths inside it still fit `sun_path`, or `srun/<id>/tmp` for a run-as session (`0770` with the session uid's group; there long socket paths may not fit). `TMPDIR`, `TMP` and `TEMP` point at it, `TMPPREFIX` at `<tmp>/zsh` (zsh here-documents) and `CLANG_MODULE_CACHE_PATH` at `<tmp>/clang-module-cache`. The user's shared temp folders (`/private/tmp`, the per-user `/private/var/folders/…`, whose `C` cache dir is what `confstr` users such as clang fall back to) are **not** writable: they hold other programs' sockets and files (tmux, the launchd ssh-agent); tools that ignore these variables fail there instead of writing outside the session. The folder is removed with the session: it is walked by descriptor (`openat` with `O_NOFOLLOW`, never following a link), folders owned by the session's uid are reopened to `0700` through the opened descriptor (on Linux a locked `0000` folder is reopened through its `O_PATH` handle; elsewhere it is never changed by name and is left for removal to report), and on macOS file flags are cleared only on regular files owned by that uid with a single hard link, checked again on the opened descriptor (same device and inode); other systems never open a file of the tree. The walk holds one descriptor per level, goes at most 64 levels deep and stops when descriptors run out; failures are logged. A config entry that is a link, or lies behind a link in its last component, is not made writable under Seatbelt (Seatbelt follows links): a default entry is left out with a warning, an explicit `claudeConfigDir` / `codexHome` fails the start. A file entry such as `~/.claude/.credentials.json` also covers its own sibling names `<entry>.<suffix>` without a `/` (`.credentials.json.tmp.*`, `.lock`), because the CLI rewrites it through a sibling; never other names that merely start with it. A file entry is an existing regular file or the credentials file (marked by the driver while it is missing); every other entry, a missing folder included, covers only itself and what lies below it (PLQ-753). Plus `/dev/null`, `/dev/tty`, `/dev/ttys*`, `/dev/ptmx`, `/dev/fd/*`, `/dev/dtracehelper` |
 | unix sockets | connect only to the session's own sockets, each named exactly (`literal`: the permission socket, the egress socket, both passed by the daemon, never taken from a bind the agent could redirect); connect, bind and accept inside the session's own temp folder. Never a rule over the read-write folders, so the user's tmux, ssh-agent or Docker socket stays out of reach in every network mode (PLQ-760) |
 | network `direct` | outgoing to any IP host and port (`remote ip "*:*"`), binding and accepting on IP (`local ip "*:*"`), and name resolution through `/private/var/run/mDNSResponder`; not `network*`, so no other unix socket |
 | network `proxy` | outgoing only to `localhost:<port>` of the session's egress proxy (§9.7: its loopback TCP listener; Seatbelt sessions do not need the bwrap bridge) and, PLQ-560, to `localhost:<port>` of each MCP origin on `NO_PROXY` (Hive5's tools on `127.0.0.1`; other MCP origins go through the proxy). No DNS service: the proxy resolves. A proxy that is not running (no port) leaves no network at all (fails closed), MCP ports included |

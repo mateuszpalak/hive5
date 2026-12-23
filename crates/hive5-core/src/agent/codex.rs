@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::codex_events::{file_changes, tool_call, CodexMapper};
 use super::driver::{Actor, Driver, Launch, ProcMsg, Turn};
 use super::{AgentHandle, TurnStatus};
+use crate::agent_config::{Cli, ConfigFolder};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
@@ -127,14 +128,12 @@ impl Driver for Codex {
                 .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session exchange directory: {e}")))?;
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(app_server_args(spec.codex_home.is_some()));
-        let mut binds = Vec::new();
-        if let Some(h) = &spec.codex_home {
-            binds.push(PathBuf::from(h));
-        } else if let Some(home) = env.get("HOME") {
-            binds.push(PathBuf::from(home).join(".codex"));
-        }
+        let config = match &spec.codex_home {
+            Some(h) => Some(ConfigFolder::explicit(Cli::Codex, PathBuf::from(h))),
+            None => env.get("HOME").map(|home| ConfigFolder::in_home(Cli::Codex, Path::new(home))),
+        };
         let helpers = a.d.sandbox_helpers(&a.s.id, PROFILE);
-        Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds: Vec::new(), binds, helpers, plan, env, cwd, dir })
+        Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds: Vec::new(), config, helpers, plan, env, cwd, dir })
     }
 
     fn not_found() -> RpcError {

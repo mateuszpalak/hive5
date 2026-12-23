@@ -24,6 +24,8 @@ pub struct Helpers {
     pub protected: Vec<PathBuf>,
     pub private_tmp: Option<PathBuf>,
     pub permission_socket: Option<PathBuf>,
+    pub config: Option<crate::agent_config::SessionConfig>,
+    pub seatbelt_config: Option<crate::agent_config::SeatbeltAccess>,
 }
 
 pub fn sandbox_exec(profile: Profile, argv: &[OsString]) -> u8 {

@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,6 +12,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::{AgentHandle, Cmd, TurnStatus};
+use crate::agent_config::{ConfigFolder, CredentialLink};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
@@ -38,6 +39,7 @@ pub(super) enum ProcMsg {
 pub(super) struct Proc {
     pub(super) pid: u32,
     stdin: Option<mpsc::UnboundedSender<String>>,
+    _credentials: Option<CredentialLink>,
 }
 
 pub(super) struct Turn<T> {
@@ -59,7 +61,7 @@ pub(super) struct Launch {
     pub(super) argv: Vec<String>,
     pub(super) read_only: Vec<PathBuf>,
     pub(super) daemon_binds: Vec<PathBuf>,
-    pub(super) binds: Vec<PathBuf>,
+    pub(super) config: Option<ConfigFolder>,
     pub(super) helpers: Helpers,
     pub(super) plan: Plan,
     pub(super) env: BTreeMap<String, String>,
@@ -571,7 +573,7 @@ impl<D: Driver> Actor<D> {
     }
 
     pub(super) fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
-        let Launch { argv, read_only, daemon_binds, binds, mut helpers, plan, mut env, cwd, dir } = D::launch(self)?;
+        let Launch { argv, read_only, daemon_binds, config, mut helpers, plan, mut env, cwd, dir } = D::launch(self)?;
         self.d.seatbelt_private_tmp(&self.s, &plan, &mut env, &mut helpers)?;
         isolation::recheck_session_paths(&self.d.workspace_roots(), &self.d.paths.state, &cwd, &plan)?;
         let home = self.d.host_home();
@@ -584,12 +586,13 @@ impl<D: Driver> Actor<D> {
         let own_home = plan.uid.map(|uid| self.d.paths.homes().join(uid.to_string()));
         let pinning = plan.bwrap.is_some() && self.d.caps.bwrap_bind_fd;
         let explicit = self.explicit_config_dirs();
-        let checked_binds = isolation::recheck_binds(&self.d.paths.state, &binds, &explicit, session_user, own_home.as_deref(), !pinning)?;
-        let checked_binds =
-            if plan.seatbelt.is_some() && plan.bwrap.is_none() { isolation::seatbelt_config_binds(checked_binds, &explicit)? } else { checked_binds };
+        let check = |binds: &[PathBuf]| isolation::recheck_binds(&self.d.paths.state, binds, &explicit, session_user, own_home.as_deref(), !pinning);
+        let ConfigAccess { binds: checked_binds, read_only: config_read_only, credentials } =
+            config_access(config.as_ref(), &plan, &dir, &explicit, &mut helpers, check)?;
         let binds: Vec<PathBuf> = daemon_binds.into_iter().chain(checked_binds.iter().map(|(dest, _)| dest.clone())).collect();
         let attachments = self.d.prepare_attachment_dir(&self.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
-        let ro: Vec<PathBuf> = self.d.self_exe.parent().map(PathBuf::from).into_iter().chain(read_only).chain([attachments.path]).collect();
+        let ro: Vec<PathBuf> =
+            self.d.self_exe.parent().map(PathBuf::from).into_iter().chain(read_only).chain([attachments.path]).chain(config_read_only).collect();
         let (mut pinned, pins) = if pinning {
             let mounts = isolation::session_mounts(&plan, &cwd, &ro, &binds, &argv, &helpers);
             let (mut pins, targets) = isolation::MountPins::new(mounts, &isolation::pin_candidates(&plan, &cwd, &checked_binds));
@@ -636,7 +639,7 @@ impl<D: Driver> Actor<D> {
         let reader = spawn_stdout_reader(child.stdout.take(), log_path, self.stdout_tx.clone(), gen, D::NAME);
         let err_task = spawn_stderr_reader(child.stderr.take(), dir.join("stderr.log"), self.stderr.clone());
         spawn_exit_watch(child, reader, err_task, self.stdout_tx.clone(), gen);
-        self.proc = Some(Proc { pid, stdin });
+        self.proc = Some(Proc { pid, stdin, _credentials: credentials });
         {
             let mut st = self.s.lock();
             st.info.pid = Some(pid);
@@ -649,6 +652,44 @@ impl<D: Driver> Actor<D> {
         D::after_spawn(self);
         Ok(())
     }
+}
+
+#[derive(Default)]
+struct ConfigAccess {
+    binds: Vec<(PathBuf, PathBuf)>,
+    read_only: Vec<PathBuf>,
+    credentials: Option<CredentialLink>,
+}
+
+fn config_access(
+    config: Option<&ConfigFolder>,
+    plan: &Plan,
+    dir: &Path,
+    explicit: &[PathBuf],
+    helpers: &mut Helpers,
+    check: impl Fn(&[PathBuf]) -> RpcResult<Vec<(PathBuf, PathBuf)>>,
+) -> RpcResult<ConfigAccess> {
+    let Some(config) = config else { return Ok(ConfigAccess::default()) };
+    if plan.uid.is_some() || plan.sandbox_name() == "none" {
+        helpers.file_binds = config.home_file().map(Path::to_path_buf).into_iter().collect();
+        return Ok(ConfigAccess { binds: check(&config.paths())?, ..Default::default() });
+    }
+    config.prepare_host().unwrap_or_else(|e| tracing::warn!(error = %e, "the CLI's config folder could not be prepared"));
+    let checked = check(&config.paths())?;
+    if plan.bwrap.is_some() {
+        let own = config
+            .session_config(&checked, &dir.join("config"), isolation::own_uid())
+            .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the session's config folder: {e}")))?;
+        let credentials;
+        (helpers.config, credentials) = own.unzip();
+        return Ok(ConfigAccess { credentials, ..Default::default() });
+    }
+    let readable: Vec<PathBuf> = isolation::seatbelt_config_binds(checked, explicit)?.into_iter().map(|(dest, _)| dest).collect();
+    let access = config.seatbelt_access();
+    let binds = if readable.contains(&access.root) { isolation::seatbelt_config_binds(check(&access.writable)?, &[])? } else { Vec::new() };
+    helpers.file_binds.clone_from(&access.files);
+    helpers.seatbelt_config = Some(access);
+    Ok(ConfigAccess { binds, read_only: readable, credentials: None })
 }
 
 const LOG_ROTATE_CHECK_BYTES: u64 = 1024 * 1024;

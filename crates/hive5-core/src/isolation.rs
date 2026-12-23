@@ -1315,6 +1315,16 @@ pub fn seatbelt_config_binds(checked: Vec<(PathBuf, PathBuf)>, explicit: &[PathB
     Ok(out)
 }
 
+#[cfg(unix)]
+pub fn own_uid() -> u32 {
+    nix::unistd::geteuid().as_raw()
+}
+
+#[cfg(not(unix))]
+pub fn own_uid() -> u32 {
+    0
+}
+
 const MAX_UNLOCK_DEPTH: u32 = 64;
 
 pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
@@ -1509,6 +1519,15 @@ pub fn seatbelt_spec(
             push(&mut files, canonical(w));
         }
     }
+    let mut config = Vec::new();
+    let mut config_open = Vec::new();
+    if let Some(access) = &helpers.seatbelt_config {
+        for p in &access.read_only {
+            push(&mut config, p.clone());
+            push(&mut config, canonical(p));
+        }
+        config_open.extend(writable.iter().filter(|w| config.iter().any(|c| w.starts_with(c))).cloned());
+    }
     let mut socket_dirs = Vec::new();
     if let Some(tmp) = &helpers.private_tmp {
         push(&mut writable, canonical(tmp));
@@ -1560,6 +1579,8 @@ pub fn seatbelt_spec(
         socket_dirs,
         protected,
         protected_nodes,
+        config,
+        config_open,
         network,
         mcp_ports,
         keychain_home: if helpers.keychain { home } else { None },
@@ -1609,7 +1630,9 @@ fn bwrap_argv_pinned(
         (Some(exe), Some(sock)) if plan.egress.is_some() => Some((exe.clone(), sock.to_string_lossy().into_owned())),
         _ => None,
     };
-    let mut mounts = pins.map_or_else(|| bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers), |p| p.mounts.clone());
+    let mounts = pins.map_or_else(|| bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers), |p| p.mounts.clone());
+    let inside_config = |(dest, _): &(PathBuf, bool)| helpers.config.as_ref().is_some_and(|c| dest.starts_with(&c.root));
+    let (in_config, mut mounts): (Vec<_>, Vec<_>) = mounts.into_iter().partition(inside_config);
     let last = mounts.pop();
     for (dest, writable) in &mounts {
         bind_args(&mut a, *writable, dest, pins, &mut used)?;
@@ -1620,6 +1643,14 @@ fn bwrap_argv_pinned(
     if let Some((dest, writable)) = last {
         mounts.push((dest.clone(), writable));
         bind_args(&mut a, writable, &dest, pins, &mut used)?;
+    }
+    for m in helpers.config.iter().flat_map(|c| &c.mounts) {
+        let flag = if m.writable { "--bind" } else { "--ro-bind" };
+        a.extend([flag.into(), m.source.to_string_lossy().into_owned(), m.dest.to_string_lossy().into_owned()]);
+    }
+    for (dest, writable) in in_config {
+        bind_args(&mut a, writable, &dest, pins, &mut used)?;
+        mounts.push((dest, writable));
     }
     let writable_roots: Vec<PathBuf> = mounts.into_iter().filter(|(_, w)| *w).map(|(d, _)| d).collect();
     a.extend(protect_program_dirs(&helpers.protected, &writable_roots)?);
@@ -2639,6 +2670,23 @@ mod tests {
         std::fs::write(h.join(".codex"), "").unwrap();
         let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[], &crate::sandbox::Helpers::default(), &BTreeMap::new());
         assert_eq!(spec.files, vec![h.join(".codex")], "an existing regular file keeps its sibling names");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn seatbelt_keeps_the_config_folder_closed_in_a_home_session() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path().canonicalize().unwrap();
+        let access = crate::agent_config::ConfigFolder::in_home(crate::agent_config::Cli::Claude, &h).seatbelt_access();
+        let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { file_binds: access.files.clone(), seatbelt_config: Some(access.clone()), ..Default::default() };
+        let spec = seatbelt_spec(&plan, &h, &access.read_only, &access.writable, &[], &helpers, &BTreeMap::new());
+        assert!(spec.writable.contains(&h), "the session folder is the home folder");
+        assert!(spec.config.contains(&h.join(".claude")) && spec.config.contains(&h.join(".claude.json")), "{spec:?}");
+        assert!(spec.config_open.contains(&h.join(".claude/projects")) && !spec.config_open.contains(&h), "{spec:?}");
+        let (profile, _) = crate::seatbelt::profile(&spec);
+        let deny = profile.find("(deny file-write* (require-all (require-any (subpath (param \"CONFIG_0\"))").expect(&profile);
+        assert!(deny > profile.find("(allow file-write*").unwrap(), "the later rule wins");
     }
 
     #[cfg(unix)]
