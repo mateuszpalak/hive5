@@ -87,6 +87,9 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   `stepExecutors` are removed from every caller-supplied context (start body, automation action, `hive.set`,
   copied `hive.set` values of a revision). Who runs a handed off step is not in the context at all: it is
   `workflow_runs.step_executors` (migration 520), written only by `handoffStep`.
+- Built-in actions stay in the run's organization: `hive.update_task` refuses a task of another one,
+  `hive.notify` reaches only org members, and `hive.post_message` of a run without a person to act for
+  posts only to a public channel (with one, chat checks that the person can write there).
 - Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process:
   agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.

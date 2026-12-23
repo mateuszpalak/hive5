@@ -10,6 +10,7 @@ import type {
   AgentRunHandle,
   AgentRunResult,
   AgentsService,
+  Channel,
   ChatService,
   CreateTaskInput,
   Id,
@@ -223,7 +224,7 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   }
 }
 
-export class FakeChat implements Pick<ChatService, 'postMessage' | 'getThreadTranscript' | 'getChannelUserIds' | 'ensureDirectChannel'> {
+export class FakeChat implements Pick<ChatService, 'postMessage' | 'getChannel' | 'getThreadTranscript' | 'getChannelUserIds' | 'ensureDirectChannel'> {
   messages: { channelId: Id; body: string; author: Actor; metadata?: JsonObject }[] = [];
   dms: { orgId: Id; members: { kind: 'user' | 'agent'; id: Id }[] }[] = [];
   async postMessage(input: { channelId: Id; author: Actor; body: string; metadata?: JsonObject }): Promise<Message> {
@@ -243,6 +244,10 @@ export class FakeChat implements Pick<ChatService, 'postMessage' | 'getThreadTra
       deletedAt: null,
       createdAt: new Date().toISOString(),
     };
+  }
+  channels = new Map<Id, Channel>();
+  async getChannel(channelId: Id): Promise<Channel | null> {
+    return this.channels.get(channelId) ?? null;
   }
   async getThreadTranscript() {
     return { channelId: '', threadId: null, messages: [], markdown: '' };
