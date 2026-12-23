@@ -1059,6 +1059,8 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 - `catalog/automations/*/automation.json` (slug references, `{{settings.*}}`, `replyTo`,
   `noChangesMarker`, `dedupeKey`) is validated by the marketplace and converted by
   `automations/catalog-bridge.ts#fromCatalogFile`; the same test checks no action is dropped.
+- The server loads a code plugin only when its manifest pins a matching `sha256` and the folder has nothing the hash does not cover
+  (`node_modules`, hidden files, links), and checks the files again right before the import (PLQ-893).
 - Code plugins (`plugins/<slug>/<ver>`) pin `manifest.sha256` (`hashPluginDir`); the test fails if
   a released version's files change; bump the version instead.
 
