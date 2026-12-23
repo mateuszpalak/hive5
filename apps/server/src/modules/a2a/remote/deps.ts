@@ -1,12 +1,13 @@
 import { createRemoteAgentBodySchema, type Id, type RemoteAgentTask } from '@hive/contracts';
 import type { z } from 'zod';
-import { badRequest, slugify, type ModuleContext, sm } from '../../../sdk.ts';
+import { badRequest, isAllowedPrivateHost, slugify, type ModuleContext, sm } from '../../../sdk.ts';
 import { authHeaders, withHeaders } from '../client.ts';
 import * as repo from '../repo.ts';
 import type { SecretBox } from '../../../sdk.ts';
 
 export interface RemoteAgentsOptions {
   fetch: () => typeof fetch;
+  allowedPrivateHosts?: readonly string[];
   box: SecretBox;
   taskTimeoutMs?: number;
   pollMinMs?: number;
@@ -45,7 +46,13 @@ export function createRemoteDeps(ctx: ModuleContext, opts: RemoteAgentsOptions) 
     }
   };
 
+  const assertCredentialTransport = (auth: { kind: repo.StoredAuth['kind'] }, cardUrl: string): void => {
+    const url = new URL(cardUrl);
+    if (auth.kind !== 'none' && url.protocol !== 'https:' && !isAllowedPrivateHost(url, opts.allowedPrivateHosts)) throw badRequest('A remote agent with a token or an API key needs an https address');
+  };
+
   const fetchFor = (auth: repo.StoredAuth, cardUrl: string, probe?: { authStatus: number | null }): typeof fetch => {
+    assertCredentialTransport(auth, cardUrl);
     let headers: Record<string, string>;
     try {
       headers = authHeaders(auth, opts.box);
@@ -74,5 +81,5 @@ export function createRemoteDeps(ctx: ModuleContext, opts: RemoteAgentsOptions) 
 
   const assertAdmin = (userId: Id, orgId: Id) => ctx.auth.assertOrgRole(userId, orgId, 'admin');
 
-  return { ctx, running, timeoutMs, pollMin, pollMax, emitAgent, emitTask, storeAuth, fetchFor, uniqueSlug, assertAdmin };
+  return { ctx, running, timeoutMs, pollMin, pollMax, emitAgent, emitTask, storeAuth, assertCredentialTransport, fetchFor, uniqueSlug, assertAdmin };
 }
