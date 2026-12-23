@@ -45,6 +45,8 @@ export { randomToken, hmac } from './core/auth/tokens.ts';
 export { REPO_ROOT } from './core/config.ts';
 export { createSecretBox, isEncrypted, SecretBoxFormatError } from './core/secret-box.ts';
 export type { Encrypted, SecretBox, SecretBoxFormat } from './core/secret-box.ts';
+export { regexSandbox } from './core/regex-sandbox.ts';
+export type { RegexMatcher, RegexOutcome } from './core/regex-sandbox.ts';
 export { createKeyedLock } from './core/keyed-lock.ts';
 export type { KeyedLock } from './core/keyed-lock.ts';
 export { routeParams } from './core/route-params.ts';

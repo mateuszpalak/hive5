@@ -1,6 +1,7 @@
 import type { Id, WorkflowNode, WorkflowStepReview } from '@hive/contracts';
 import { notifyUsers, sm, type Queryable } from '../../../sdk.ts';
 import { indexGraph, type GraphIndex } from '../graph.ts';
+import { runMatcher, withMatches } from '../matches.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, type NodeRuntime } from '../planner.ts';
 import { callerContext } from '../run-context.ts';
 import * as store from '../store.ts';
@@ -126,7 +127,8 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   const workflowName = await core.workflowName(run.workflowId);
   const scope = await core.buildScope(tx, { ...run, context }, latestNow, idx, workflowName);
   const out = outcome.output as Record<string, unknown>;
-  const ev = evaluateEdges(idx, step.nodeId, { ...scope, output: out, decision: out['decision'], result: out['result'], comment: out['comment'] });
+  const edgeScope = { ...scope, output: out, decision: out['decision'], result: out['result'], comment: out['comment'] };
+  const ev = await withMatches(runMatcher(run.orgId), (match) => evaluateEdges(idx, step.nodeId, edgeScope, match));
   let edges: EdgeStateMap = { ...run.state.edges, ...ev.states };
   if (ev.errors.length) {
     const s2 = await store.updateStep(tx, stepId, { appendLog: ev.errors.map((e) => `[${clock()}] ${e}\n`).join('') });

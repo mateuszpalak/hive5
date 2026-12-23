@@ -925,6 +925,8 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
   sealed with it must stay readable (each module tests a stored ciphertext).
 - Text written by people or agents that goes into a prompt: `quotedData(tag, text)`, `neutralizeMessageBody`, `promptLine` and
   `promptName` from `sdk.ts` (`core/prompt-data.ts`); it is quoted data and cannot close its block.
+- Patterns a user wrote never run on the event loop: `regexSandbox.matcher({ lane, … })` from `sdk.ts`
+  runs them in one worker with a hard time limit per match and in total; lanes (one per org) take turns.
 - Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
   another (a failure does not block the next one) and forgets a key once its queue is empty.
 

@@ -65,6 +65,10 @@ attempts (`maxIterations`, default 20). Template scope: `context.*` (also top le
 `project.*`, `run.*`, `workflow.*`, `steps.<nodeId>.{result,status,output,…}`, `prev` (output of the
 step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,docId}`, `approvals.<nodeId>.{decision,comment}`, `inputs.*` (start-node inputs = context), `lastRejection.{comment,…}`, `now`.
 
+`matches` runs the author's pattern (max 200 characters) in the shared regex worker (`regexSandbox`, `core/regex-sandbox.ts`),
+never on the event loop: `withMatches` (`matches.ts`) evaluates, asks the worker for the matches it met and evaluates again.
+Limits: 500 ms per match, 1 s per evaluation; over them the expression fails with "took too long" (an edge counts as not taken).
+
 ## Engine semantics
 
 - **Needs a task (D104):** a definition whose step templates reference `task` has `needsTask: true`

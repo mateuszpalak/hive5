@@ -671,6 +671,18 @@ describe('engine', () => {
     });
   });
 
+  it('PLQ-870: "matches" on an edge works; a pattern that never ends takes the else edge and says why', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('hit', 'end'), n('miss', 'end')],
+      edges: [e('start', 'hit', 'context.text matches context.pattern'), e('start', 'miss', 'else')],
+    });
+    const hit = await waitFor((await start(id, { context: { text: 'Release 2.0', pattern: '^release \\d' } })).id, settled);
+    expect(statuses(hit)).toMatchObject({ hit: 'succeeded' });
+    const slow = await waitFor((await start(id, { context: { text: `${'a'.repeat(60)}!`, pattern: '^(a+)+$' } })).id, settled);
+    expect(statuses(slow)).toMatchObject({ miss: 'succeeded' });
+    expect(current(slow)['start']!.log).toMatch(/took too long/);
+  });
+
   it('PLQ-540 / PLQ-541: up to 3 reviewers per step and an existing author step', () => {
     const base = (config: Record<string, unknown>) => ({
       nodes: [n('start', 'start'), n('review', 'agent', { agentSlug: 'x', instruction: 'y', ...config }, 'Review'), n('end', 'end')],

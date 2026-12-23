@@ -9,6 +9,7 @@ import { matchesEventName, matchesFilter } from './filter.ts';
 import { catchUpPolicy, missedTicks, ticksToRun } from './catchup.ts';
 import type { SeenEvents } from './polling.ts';
 import type { AutomationsRepo, RunsRepo } from './repo.ts';
+import { filterMatcher } from './safe-regex.ts';
 import { slotOf } from './schedule.ts';
 import { getPath, renderTemplate } from './template.ts';
 import { createActionRunner, type ActionRunner } from './engine/actions.ts';
@@ -117,7 +118,7 @@ export class AutomationEngine {
       if (trigger.kind === 'schedule') continue;
       if (!matchesEventName(trigger.event, input.event)) continue;
       if (!this.#projectMatches(automation, input.payload)) continue;
-      if (!matchesFilter(trigger.filter, input.payload)) continue;
+      if (!(await matchesFilter(trigger.filter, input.payload, filterMatcher(input.orgId)))) continue;
       if (this.#inChain(automation.id)) continue;
       const runId = await this.start(automation, {
         triggerKind: input.kind,
@@ -152,7 +153,7 @@ export class AutomationEngine {
       if (type === 'chat.message.created' && !this.#filterMentions(trigger.filter, 'message.author') && getPath(json, 'message.author.kind') !== 'user') continue;
       if (!this.#projectMatches(automation, enriched)) continue;
       if (!(await this.#ownerMayRead(automation, type, json))) continue;
-      if (!matchesFilter(trigger.filter, enriched)) continue;
+      if (!(await matchesFilter(trigger.filter, enriched, filterMatcher(orgId)))) continue;
       if (this.#inChain(automation.id)) continue;
       await this.start(automation, { triggerKind: 'event', triggerEvent: type, payload: enriched });
     }
@@ -236,7 +237,7 @@ export class AutomationEngine {
     if (this.#closed || automation.trigger.kind !== 'poll') return null;
     if (!(await this.#moduleOn(automation.orgId))) return null;
     if (!this.#projectMatches(automation, payload)) return null;
-    if (!matchesFilter(automation.trigger.filter, payload)) return null;
+    if (!(await matchesFilter(automation.trigger.filter, payload, filterMatcher(automation.orgId)))) return null;
     return this.start(automation, { triggerKind: 'poll', triggerEvent: event, source, payload, ...(key ? { dedupeKey: key } : {}) });
   }
 
