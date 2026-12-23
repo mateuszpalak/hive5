@@ -227,7 +227,7 @@ stdin, where nothing else on the machine sees them. `runner.sh` hands the auth k
 
 The desktop app does step 2 itself through the system `ssh` (`apps/desktop/src-tauri/src/vps.rs`,
 `platform.vps` in the web app): `vps_probe` shows the host key fingerprints (`ssh-keyscan`), the
-user confirms one, `vps_trust_host` stores exactly that key in `<app data>/ssh/known_hosts`
+user confirms one, there and in a native window (D166), `vps_trust_host` stores exactly that key in `<app data>/ssh/known_hosts`
 (host names not hashed, mode 0600), and `vps_install_runner` connects with `BatchMode=yes`,
 `StrictHostKeyChecking=yes` and that file plus `~/.ssh/known_hosts`. Its install arguments are
 the `args` of the install command (`RunnerInstallArgs`, checked with `runnerInstallArgsSchema` in

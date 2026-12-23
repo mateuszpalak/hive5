@@ -39,6 +39,10 @@ pub(super) fn store_token(token: &str, origin: &str) -> CommandResult<()> {
     write_key(TOKEN_ORIGIN_KEY, origin)
 }
 
+pub(super) fn is_current_pairing(token: &str, origin: &str) -> CommandResult<bool> {
+    Ok(read_key(TOKEN_KEY)?.as_deref() == Some(token) && read_key(TOKEN_ORIGIN_KEY)?.as_deref() == Some(origin))
+}
+
 pub(super) fn load_token_for(origin: &str, configured_server: Option<&str>) -> CommandResult<String> {
     let token = read_key(TOKEN_KEY)?.ok_or_else(|| CommandError::invalid("This device is not paired: pair it in Settings → Devices"))?;
     let recorded = read_key(TOKEN_ORIGIN_KEY)?;

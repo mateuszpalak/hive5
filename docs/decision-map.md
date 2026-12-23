@@ -1083,3 +1083,7 @@ a decision, add or move the path here.
 
 - `crates/hive5-core/`: `src/runner/address.rs`, `src/runner/mod.rs`, `src/runner/pairing.rs`, `src/cli/runner.rs`, `tests/pair.rs`, `tests/runner.rs`
 - `apps/desktop/src-tauri/src/core/`: `settings.rs`, `rpc.rs`, `tests.rs`
+
+## D166: The desktop app asks in a native window before a terminal, a pairing or an SSH host
+
+- `apps/desktop/src-tauri/src/`: `confirm.rs`, `i18n.rs`, `commands/hive5_core.rs`, `commands/vps.rs`, `commands/tests.rs`

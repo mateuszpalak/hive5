@@ -4,11 +4,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use super::{decode, delete_token, load_settings, load_token_for, save_settings, store_token, CoreManager, Method, MAX_ID_LEN, MAX_TERMINAL_INPUT};
+use super::{
+    decode, delete_token, is_current_pairing, load_settings, load_token_for, save_settings, store_token, CoreManager, Method, MAX_ID_LEN, MAX_TERMINAL_INPUT,
+};
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
-    ApprovalDecision, AttachMode, CoreAttachment, CoreRunnerInfo, DeviceHerdrSettings, LocalCoreSession, LocalHerdrStatus, RunnerConfigureInput,
-    TerminalStartInput,
+    ApprovalDecision, AttachMode, CoreAttachment, CoreRunnerInfo, CoreSessionKind, DeviceHerdrSettings, LocalCoreSession, LocalHerdrStatus,
+    RunnerConfigureInput, TerminalStartInput,
 };
 use crate::webview_guard::ServerOrigin;
 
@@ -118,6 +120,17 @@ pub fn validate_repo_path(path: &str) -> CommandResult<()> {
         return Err(CommandError::invalid(format!("{path} is not a git repository (no .git)")));
     }
     Ok(())
+}
+
+pub fn new_pairing_origin(input: &RunnerConfigureInput) -> CommandResult<Option<String>> {
+    let Some(token) = input.device_token.as_deref().filter(|t| !t.is_empty()) else { return Ok(None) };
+    let origin = ServerOrigin::parse(&input.server).ok_or_else(|| CommandError::invalid("Invalid server address"))?.http;
+    Ok(if is_current_pairing(token, &origin)? { None } else { Some(origin) })
+}
+
+pub async fn terminal_cwd(app: &AppHandle, mgr: &CoreManager, session_id: &str) -> CommandResult<Option<String>> {
+    let sessions = list_sessions(app, mgr, true).await?;
+    Ok(sessions.into_iter().find(|s| s.id == session_id && s.kind == CoreSessionKind::Terminal).map(|s| s.cwd))
 }
 
 pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
