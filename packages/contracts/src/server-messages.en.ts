@@ -4,6 +4,7 @@ import { SERVER_MESSAGES_AUTH_EN } from './server-messages.auth.en.ts';
 import { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
 import { SERVER_MESSAGES_HANDOFFS_EN } from './server-messages.handoffs.en.ts';
 import { SERVER_MESSAGES_AUTOMATIONS_EN } from './server-messages.automations.en.ts';
+import { SERVER_MESSAGES_LIMITS_EN } from './server-messages.limits.en.ts';
 
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
@@ -142,10 +143,6 @@ export const SERVER_MESSAGES_EN = {
   decisionChangeNoAccount: 'You pay for the change, but you have no connected {provider} account: connect it in Settings → AI accounts, or ask someone who has one to change the decision',
   decisionChangeLimit: 'You pay for the change, but your {provider} limit is used up: wait for the reset, or ask someone with free limit to change the decision',
   flowNotFound: 'Flow not found',
-  flowBudgetPayerOrAdmin: 'The flow budget is decided by the person whose limit pays for the flow, or an admin',
-  flowBudgetAppOnly: 'A flow budget stop is decided by a person in the Hive5 app; an API token (script, MCP, agent) cannot decide it',
-  flowBudgetAtMaximum: 'This limit is already at its maximum: end the flow (or review the agent decisions)',
-  flowBudgetContinueOrEnd: 'A flow that reached its budget is continued or ended',
   agentDecisionNotFound: 'Agent decision not found',
   agentDecisionAppOnly: 'An agent decision is kept or changed by a person in the Hive5 app; an API token (script, MCP, agent) cannot do it',
   agentDecisionNotYours: 'An agent decision is kept or changed by the person it was reported to, a member of its conversation or an admin',
@@ -399,6 +396,7 @@ export const SERVER_MESSAGES_EN = {
   ...SERVER_MESSAGES_REVIEWS_EN,
   ...SERVER_MESSAGES_HANDOFFS_EN,
   ...SERVER_MESSAGES_AUTOMATIONS_EN,
+  ...SERVER_MESSAGES_LIMITS_EN,
   deviceNotFound: 'Device not found',
   deviceSettingsChangedOwner: 'The device settings are changed by its owner',
   onlyDeviceOwnerSeesLocalSessions: 'Only the device owner sees local sessions',

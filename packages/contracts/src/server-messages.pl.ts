@@ -5,6 +5,7 @@ import { SERVER_MESSAGES_AUTH_PL } from './server-messages.auth.pl.ts';
 import { SERVER_MESSAGES_REVIEWS_PL } from './server-messages.reviews.pl.ts';
 import { SERVER_MESSAGES_HANDOFFS_PL } from './server-messages.handoffs.pl.ts';
 import { SERVER_MESSAGES_AUTOMATIONS_PL } from './server-messages.automations.pl.ts';
+import { SERVER_MESSAGES_LIMITS_PL } from './server-messages.limits.pl.ts';
 
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
   noOrganization: 'Brak organizacji',
@@ -143,10 +144,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   decisionChangeNoAccount: 'Za zmianę płacisz Ty, ale nie masz połączonego konta {provider}: połącz je w Ustawienia → Konta AI albo poproś o zmianę decyzji kogoś, kto je ma',
   decisionChangeLimit: 'Za zmianę płacisz Ty, ale Twój limit {provider} jest wykorzystany: poczekaj na reset albo poproś o zmianę decyzji kogoś z wolnym limitem',
   flowNotFound: 'Nie znaleziono flow',
-  flowBudgetPayerOrAdmin: 'O budżecie flow decyduje osoba, której limit płaci za flow, lub administrator',
-  flowBudgetAppOnly: 'O zatrzymaniu na budżecie flow decyduje osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może o nim zdecydować',
-  flowBudgetAtMaximum: 'Ten limit jest już na maksimum: zakończ flow (albo przejrzyj decyzje agentów)',
-  flowBudgetContinueOrEnd: 'Flow, który osiągnął budżet, można kontynuować albo zakończyć',
   agentDecisionNotFound: 'Nie znaleziono decyzji agenta',
   agentDecisionAppOnly: 'Decyzję agenta zostawia lub zmienia osoba w aplikacji Hive5; token API (skrypt, MCP, agent) nie może tego zrobić',
   agentDecisionNotYours: 'Decyzję agenta zostawia lub zmienia osoba, której ją zgłoszono, członek jej rozmowy lub administrator',
@@ -400,6 +397,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   ...SERVER_MESSAGES_REVIEWS_PL,
   ...SERVER_MESSAGES_HANDOFFS_PL,
   ...SERVER_MESSAGES_AUTOMATIONS_PL,
+  ...SERVER_MESSAGES_LIMITS_PL,
   deviceNotFound: 'Nie znaleziono urządzenia',
   deviceSettingsChangedOwner: 'Ustawienia urządzenia zmienia jego właściciel',
   onlyDeviceOwnerSeesLocalSessions: 'Lokalne sesje widzi tylko właściciel urządzenia',

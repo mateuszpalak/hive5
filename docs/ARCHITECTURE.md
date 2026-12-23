@@ -384,8 +384,8 @@ option and a reason, and each answer is recorded as an agent decision for people
   decisions, runs, the payer's 5-hour window share per provider summed across windows since the
   flow started (`tallyWindowShare`, D40) and duration. A chat / task run parks after the current
   step on a `flow_budget` pause; a workflow asks `AgentsService.checkFlowBudget` before each agent
-  step and waits for `agent.flow_budget.decided`. The payer or an admin decides "Continue (+N)" /
-  "End" in an app session; the 95 % pause (D19) and restarts (D31) are unchanged.
+  step and waits for `agent.flow_budget.decided`. Only the payer decides "Continue (+N)", an admin can
+  choose "End" (D170), in an app session; the 95 % pause (D19) and restarts (D31) are unchanged.
 - Never an approval (D5): gates, tool approvals, stop rules, plan approval, result acceptance, the
   payer, DM privacy and lessons are unchanged.
 - **Refuse and continue** (`toolApprovalPolicy: 'refuse_after_15m'`, part 8): a tool approval nobody

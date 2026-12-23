@@ -1194,6 +1194,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/guard.messages.ts`
 - `crates/hive5-core/src/agent/policy.rs`
 
+## D170: Only the payer continues work that stopped at a limit
+
+- `apps/server/src/modules/agents/`: `payer-decision.ts`, `limit-routes.ts`, `chain-brake.ts`, `flow-budget.ts`, `limit-pause.ts`
+- `apps/web/src/modules/agents/`: `limit-pause-card.tsx`, `chain-brake-card.tsx`, `flow-budget.tsx`
+- `apps/web/src/modules/dashboard/`: `logic.ts`
+
 ## D171: Failed sign-ins delay the client that made them, not the account
 
 - `apps/server/src/core/auth/`: `login-delay.ts`, `routes/password.ts`, `routes/change-password.ts`, `routes/kit.ts`
