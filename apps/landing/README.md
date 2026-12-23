@@ -127,7 +127,7 @@ binaries and the embedded web build (`apps/web/dist`, stored compressed in `hive
 binary check) it uploads the package and its `.sha256` to the GitHub release `arch-<package name>` and moves `arch/LATEST` (the `arch-latest` release) last; a package
 name already published with a different checksum is refused (bump `pkgrel`).
 
-Every release needs a logged-in GitHub CLI (`gh auth login`, or `GH_TOKEN` with `contents: write` on the repository) and Docker; on a host where your user is not in the `docker` group wrap the release in `sg docker -c '...'`. Deploying the Worker needs a logged-in Wrangler:
+Every release needs a logged-in GitHub CLI (`gh auth login`, or `GH_TOKEN` with `contents: write` on the repository) and Docker; on a host where your user is not in the `docker` group wrap the release in `sg docker -c '...'`. Deploying the Worker needs a logged-in Wrangler (the version is pinned in `apps/landing/package.json` and its lockfile; `landing:deploy` installs it there):
 
 ```bash
 # once, and after a change in apps/landing: the Worker with the /download/* route

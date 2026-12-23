@@ -264,7 +264,7 @@ describe('runner.sh option parsing', () => {
     const viaStdin = runRunner([...runnerInstallStdinFlags(args), '--purge'], runnerInstallStdin(args));
     expect(viaStdin.status).toBe(2);
     expect(viaStdin.stderr).toContain('--purge only goes with --uninstall');
-    expect(buildRunnerInstallCommand(args)).toContain('| sudo HIVE5_PAIRING_TOKEN=');
+    expect(buildRunnerInstallCommand(args)).toContain(`| sudo sh runner.sh ${runnerInstallStdinFlags(args).map(shellQuote).join(' ')}`);
   });
 
   it('quotes install command values for a POSIX shell', () => {

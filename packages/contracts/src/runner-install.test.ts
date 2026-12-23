@@ -45,11 +45,18 @@ describe('runner install args (PLQ-532)', () => {
   it('builds the copy-paste command', () => {
     const args = runnerInstallArgsSchema.parse({ serverUrl: 'https://hive.example.com', pairingToken: token, tailscaleAuthKey: tsKey, name: 'Build VPS' });
     expect(buildRunnerInstallCommand(args)).toBe(
-      `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=${token} HIVE5_TAILSCALE_AUTH_KEY=${tsKey} sh -s -- --server https://hive.example.com --name 'Build VPS'`,
+      `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf '%s\\n' ${token} ${tsKey} | sudo sh runner.sh --server https://hive.example.com --name 'Build VPS' --token-stdin --tailscale-auth-key-stdin`,
     );
     expect(buildRunnerInstallCommand(runnerInstallArgsSchema.parse({ serverUrl: 'http://10.0.0.5:3560', pairingToken: token }))).toBe(
-      `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=${token} sh -s -- --server http://10.0.0.5:3560`,
+      `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf '%s\\n' ${token} | sudo sh runner.sh --server http://10.0.0.5:3560 --token-stdin`,
     );
+  });
+
+  it('keeps the secrets out of the arguments of sudo', () => {
+    const command = buildRunnerInstallCommand(runnerInstallArgsSchema.parse({ serverUrl: 'https://hive.example.com', pairingToken: token, tailscaleAuthKey: tsKey }));
+    const sudo = command.slice(command.indexOf('sudo'));
+    expect(sudo).not.toContain(token);
+    expect(sudo).not.toContain(tsKey);
   });
 
   it('defaults the install command body and validates the Tailscale part', () => {

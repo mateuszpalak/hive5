@@ -219,7 +219,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
-(`loopback,uniquelocal`), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
+(below), `HIVE_DESKTOP_UPDATE_MANIFEST_URL`. Agents run only on the devices of
 the person who pays for the run (the Hive5 app or a VPS runner, `RUNNER-VPS.md`, D60); a person
 without a device gets "Add device" / "Hand off...". Other server settings
 (`HIVE_SUPPORT_URL`, `HIVE_SUPPORT_EMAIL`, `HIVE_CORS_ORIGINS`, ...) are passed through from `.env`.
@@ -238,8 +238,12 @@ hive.example.com {
 }
 ```
 
-`X-Forwarded-For` is trusted only from loopback and private networks (`HIVE_TRUST_PROXY`), which
-covers a proxy on the host. Devices that run agents on other machines connect to this server
+`X-Forwarded-For` is trusted only from loopback and the gateway of the container's network, which is
+where a proxy on the host connects from through `127.0.0.1` (D159). For a proxy in another container,
+on another machine, or on the host but using a non-loopback `HIVE_BIND` address, set
+`HIVE_TRUST_PROXY` in `.env` to its address or subnet (comma-separated; `uniquelocal` means every
+private network). Without it all visitors behind that proxy count as one address for the login limits
+and in the audit log. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).
 
 ## Agents on this host

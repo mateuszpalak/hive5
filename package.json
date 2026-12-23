@@ -52,7 +52,7 @@
     "core:build": "cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml",
     "core:test": "cargo test --locked --manifest-path crates/hive5-core/Cargo.toml",
     "landing:build": "node apps/landing/build.ts",
-    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npx wrangler deploy",
+    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npm ci --ignore-scripts --no-audit --no-fund && npx --no-install wrangler deploy",
     "lint:baseline": "node scripts/lint-baseline.ts --update",
     "check:dup": "node scripts/check-duplication.ts"
   },

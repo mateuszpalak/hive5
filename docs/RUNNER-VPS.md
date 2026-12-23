@@ -194,11 +194,12 @@ The Settings → Devices flow runs the same script, non-interactively:
 
    ```sh
    printf '%s' "$TOKEN" | ssh -T user@vps \
-     'curl -fsSL https://hive5.run/runner.sh -o /tmp/hive5-runner.sh && sudo -n sh /tmp/hive5-runner.sh --server https://hive.example.com --token-stdin'
+     'd=$(mktemp -d) && curl -fsSL https://hive5.run/runner.sh -o "$d/runner.sh" && sudo -n sh "$d/runner.sh" --server https://hive.example.com --token-stdin; s=$?; rm -rf "$d"; exit $s'
    ```
 
    or show it as a copy-paste one-liner:
-   `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=hive_rpt_… sh -s -- --server https://hive.example.com`.
+   `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf '%s\n' hive_rpt_… | sudo sh runner.sh --server https://hive.example.com --token-stdin`
+   (the token never becomes an argument of `sudo`, which logs its command line).
 3. Exit codes: 0 installed (and paired), 1 error, 2 usage, 4 the token was rejected (expired, used
    or revoked: mint a new one), 5 joining the tailnet failed. The device then shows up online
    through `runner.device.changed`.

@@ -67,8 +67,9 @@ export function runnerInstallStdin(args: RunnerInstallArgs): string {
 }
 
 export function buildRunnerInstallCommand(args: RunnerInstallArgs, scriptUrl: string = RUNNER_INSTALL_SCRIPT_URL): string {
-  const env = Object.entries(runnerInstallEnv(args)).map(([k, v]) => `${k}=${shellQuote(v)}`);
-  return [`curl -fsSL ${shellQuote(scriptUrl)} | sudo`, ...env, 'sh -s --', ...runnerInstallFlags(args).map(shellQuote)].join(' ');
+  const secrets = [args.pairingToken, ...(args.tailscaleAuthKey ? [args.tailscaleAuthKey] : [])].map(shellQuote).join(' ');
+  const flags = runnerInstallStdinFlags(args).map(shellQuote).join(' ');
+  return `curl -fsSL ${shellQuote(scriptUrl)} -o runner.sh && printf '%s\\n' ${secrets} | sudo sh runner.sh ${flags}`;
 }
 
 export function buildRunnerInstallPromptCommand(

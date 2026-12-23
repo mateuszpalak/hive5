@@ -4111,3 +4111,14 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d159"></a>
+## D159 (2026-12-23) The server container trusts `X-Forwarded-For` only from its gateway and runs with fewer privileges
+
+Context: the compose files trusted `X-Forwarded-For` from every private address. Any machine or container on a private network that reached the port could choose the address used for login limits and the audit log. The container also had Docker's default capabilities (security audit, PLQ-892).
+
+Decision (engineering choice, for the owner to review in the pull request): without `HIVE_TRUST_PROXY` in `.env`, the server trusts loopback and the default gateway of its network, which is where a proxy on the host connects from. A value in `.env` is used as it is. The container drops all capabilities except those its entrypoint uses, cannot gain new privileges and has a process limit.
+
+Consequences: an install whose proxy runs in another container or on another machine has to set `HIVE_TRUST_PROXY` when it upgrades; until then all its visitors share one address for the login limits. The image works out the gateway, and compose only marks whether the value is its own default, so an older image with the new compose file and a newer image with an older compose file both keep the previous behaviour.
+
+PRs: PLQ-892.
