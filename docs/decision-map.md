@@ -1103,3 +1103,12 @@ a decision, add or move the path here.
 ## D166: The desktop app asks in a native window before a terminal, a pairing or an SSH host
 
 - `apps/desktop/src-tauri/src/`: `confirm.rs`, `i18n.rs`, `commands/hive5_core.rs`, `commands/vps.rs`, `commands/tests.rs`
+
+## D150: A password sign-up needs the token of the invite
+
+- `apps/server/src/core/`: `invites.ts`, `identity.ts`, `routes/invites.ts`, `migrations/040_core_invite_tokens.sql`
+- `apps/server/src/core/auth/routes/`: `password.ts`, `google.ts`, `config.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `invites.test.ts`
+- `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
+- `apps/web/src/platform/`: `index.ts`
+- `packages/contracts/src/`: `api.ts`, `schemas/core.ts`

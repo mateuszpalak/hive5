@@ -1,4 +1,4 @@
-import { isOpenableExternalUrl, SETUP_TOKEN_PREFIX } from '@hive/contracts';
+import { findInviteToken, isOpenableExternalUrl, SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
@@ -159,13 +159,19 @@ export function parseAuthUrl(raw: string): AuthCallback | null {
   return null;
 }
 
-export function parseJoinUrl(raw: string): string | null {
+export interface JoinLink {
+  serverUrl: string;
+  inviteToken: string | null;
+}
+
+export function parseJoinUrl(raw: string): JoinLink | null {
   if (!raw.startsWith('hive5://join')) return null;
   try {
-    const server = new URL(raw).searchParams.get('server');
+    const url = new URL(raw);
+    const server = url.searchParams.get('server');
     if (!server) return null;
-    const normalized = normalizeServerUrl(server);
-    return /^https?:\/\//.test(normalized) ? normalized : null;
+    const serverUrl = normalizeServerUrl(server);
+    return /^https?:\/\//.test(serverUrl) ? { serverUrl, inviteToken: findInviteToken(url.hash) } : null;
   } catch {
     return null;
   }
@@ -229,8 +235,8 @@ class Platform {
   #focusHookInstalled = false;
   #authHandler: ((url: string) => void) | null = null;
   readonly #lateAuth = new Set<(cb: AuthCallback) => void>();
-  readonly #joinListeners = new Set<(serverUrl: string) => void>();
-  #joinQueue: string | null = null;
+  readonly #joinListeners = new Set<(link: JoinLink) => void>();
+  #joinQueue: JoinLink | null = null;
   readonly #setupListeners = new Set<(link: SetupLink) => void>();
   #setupQueue: SetupLink | null = null;
   #lateAuthQueue: AuthCallback[] = [];
@@ -299,7 +305,7 @@ class Platform {
     return () => this.#lateAuth.delete(listener);
   }
 
-  onJoinLink(listener: (serverUrl: string) => void): () => void {
+  onJoinLink(listener: (link: JoinLink) => void): () => void {
     this.#joinListeners.add(listener);
     if (this.#joinQueue) {
       listener(this.#joinQueue);

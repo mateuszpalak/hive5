@@ -9,6 +9,7 @@ import { platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
 import { markOfferHostRunner } from './offer-host-runner';
 import { AdminSetupForm } from './first-run/AdminSetupForm';
+import { pendingInviteToken, savePendingInviteToken } from './first-run/invite-token';
 import { firstRunMessages } from './first-run/messages';
 import { PasswordLoginForm } from './first-run/PasswordLoginForm';
 import { PasswordSignupForm } from './first-run/PasswordSignupForm';
@@ -51,7 +52,8 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const [busy, setBusy] = useState<'google' | 'dev' | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [signingUp, setSigningUp] = useState(false);
+  const [invite, setInvite] = useState(pendingInviteToken);
+  const [signingUp, setSigningUp] = useState(invite !== null);
   const params = new URLSearchParams(window.location.search);
   const urlError = params.get('error');
 
@@ -72,6 +74,20 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const password = config.data?.password === true;
   const signup = password && config.data?.signup === true;
   const showGoogle = Boolean(config.data?.google) || !password;
+
+  useEffect(
+    () =>
+      platform.onJoinLink((link) => {
+        if (link.inviteToken) savePendingInviteToken(link.serverUrl, link.inviteToken);
+        if (link.serverUrl !== platform.serverUrl()) {
+          toast.info(firstRunMessages.t('inviteLink.otherServer', { url: link.serverUrl }));
+        } else if (link.inviteToken) {
+          setInvite(link.inviteToken);
+          setSigningUp(true);
+        }
+      }),
+    [],
+  );
 
   useEffect(
     () =>
@@ -162,7 +178,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
                   <span className="h-px flex-1 bg-line" />
                 </div>
               )}
-              {password && (signup && signingUp ? <PasswordSignupForm onDone={afterLogin} /> : <PasswordLoginForm onDone={afterLogin} />)}
+              {password && (signup && signingUp ? <PasswordSignupForm key={invite} onDone={afterLogin} /> : <PasswordLoginForm onDone={afterLogin} />)}
               {signup && (
                 <Button variant="ghost" size="md" className="self-center" onClick={() => setSigningUp((v) => !v)}>
                   {fr(signingUp ? 'signup.back' : 'signup.switch')}

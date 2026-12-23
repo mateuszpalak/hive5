@@ -142,10 +142,13 @@ The first admin can also be created with the API: `POST /api/setup/admin` with
 
 ### E-mail and password accounts (D134)
 
-Invited people (and addresses on `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`) create their own
-account on the sign-in page with "Create an account": name, e-mail and a password of at least 12
-characters. Google is not needed. Sign-up never adds a password to an existing account: a person
-who already signs in with Google keeps doing so, or gets a password from you with the reset command.
+Invited people open the link from their invite and create their own account: name, e-mail and a password
+of at least 12 characters. Google is not needed. The link carries a single-use token, and sign-up works only
+with it (D150): being on `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS` is enough for Google, not for a
+password. An invite from before this change has no token: send it again. Sign-up never adds a password to an
+existing account: a person who already signs in with Google keeps doing so, or gets a password from you with
+the reset command. The first Google login of an account that has a password removes the password and signs
+it out everywhere, because only Google proves who owns the address.
 
 There is no e-mail sending, so a forgotten password is reset on the server:
 
@@ -213,7 +216,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version such as `0.1.0` |
 | `HIVE_SETUP_TOKEN` | no | empty | one-time token for creating the first admin (PLQ-523; set by the installers) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | empty | Google login ([OAuth client](GUIDE.md#google-login-creating-the-oauth-client)) |
-| `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google or sign up with a password without an invite; both empty = invites only |
+| `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google without an invite; both empty = invites only. A password sign-up always needs an invite link (D150) |
 | `HIVE_PASSWORD_AUTH` | no | `1` | e-mail and password sign-in and sign-up (D134); `0` turns them off, the first-admin setup and Google stay |
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |

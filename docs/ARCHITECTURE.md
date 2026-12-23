@@ -872,6 +872,10 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   accepted and the person joins that org with the invited role (`Identity.ensureMembership`). The
   allowlist fallback to the oldest org skips people an admin removed (`org_member_removals`); a new
   accepted invite clears that. Removing someone from their last org revokes their sessions.
+  Accepting by address needs a proven mailbox, so only Google does it. A password sign-up or sign-in accepts just
+  the invite whose single-use token it sends (`inviteToken`, D150); `org_invites.token_hash` keeps its SHA-256
+  and creating or resending an invite returns the token once. The first Google login of a password account
+  clears the password and revokes its sessions (`Identity.clearUnverifiedPassword`).
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → API tokens) authenticate MCP and scripts.
@@ -891,7 +895,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   account exists (a first Google or dev login closes setup too). `POST /api/auth/password {email,
   password, client?}` signs in accounts that have a password (`users.password_hash`, scrypt from
   `node:crypto`, `core/auth/passwords.ts`); it never creates an account and admits only existing
-  members or pending invites (no allowlist fallback). `GET /auth/config` says `password: true`
+  members or the invite whose token is sent (no allowlist fallback). `GET /auth/config` says `password: true`
   when an active account has a password. Both POST routes are limited to 10 attempts per IP and
   minute. Errors: `invalid_setup_token`, `already_set_up`, `weak_password` (under 12 characters),
   `invalid_credentials`.

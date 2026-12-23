@@ -13,6 +13,7 @@ import {
   type UserSettings,
 } from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
+import { inviteTokenHash, type InviteProof } from './invites.ts';
 import { listOrgRepos, listProjectRepos, REPO_COLS } from './project-repos.ts';
 
 const FIRST_USER_LOCK = 4_829_118;
@@ -35,6 +36,11 @@ export interface EnsuredMembership {
   role: OrgRole;
   created: boolean;
   joined: OrgMember[];
+}
+
+export interface MembershipOptions {
+  allowFallback: boolean;
+  invites: InviteProof;
 }
 
 export interface UpsertUserInput {
@@ -107,19 +113,29 @@ export class Identity {
     });
   }
 
-  async ensureMembership(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
+  async clearUnverifiedPassword(input: { email: string; googleSub: string }): Promise<Id | null> {
+    const [user] = await this.#db<{ id: Id }[]>`
+      UPDATE users SET password_hash = NULL, password_changed_at = now()
+      WHERE lower(email) = ${input.email.trim().toLowerCase()} AND google_sub IS NULL AND password_hash IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM users linked WHERE linked.google_sub = ${input.googleSub})
+      RETURNING id`;
+    return user?.id ?? null;
+  }
+
+  async ensureMembership(userId: Id, opts: MembershipOptions): Promise<EnsuredMembership | null> {
     const membership = await this.#joinOrgs(userId, opts);
     if (membership?.joined.length) this.#membershipChanged();
     return membership;
   }
 
-  async #joinOrgs(userId: Id, opts: { allowFallback: boolean }): Promise<EnsuredMembership | null> {
+  async #joinOrgs(userId: Id, opts: MembershipOptions): Promise<EnsuredMembership | null> {
     return this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(${FIRST_USER_LOCK})`;
       const joined: OrgMember[] = [];
+      const proven = opts.invites.by === 'verified_email' ? tx`true` : tx`i.token_hash = ${inviteTokenHash(opts.invites.token ?? '')}`;
       const invites = await tx<{ id: Id; orgId: Id; role: OrgRole }[]>`
         SELECT i.id, i.org_id, i.role FROM org_invites i JOIN users u ON lower(u.email) = i.email
-        WHERE u.id = ${userId} AND i.status = 'pending' AND i.expires_at > now()
+        WHERE u.id = ${userId} AND i.status = 'pending' AND i.expires_at > now() AND ${proven}
         ORDER BY i.sent_at FOR UPDATE OF i`;
       for (const inv of invites) {
         const [member] = await tx<OrgMember[]>`
@@ -127,7 +143,7 @@ export class Identity {
           ON CONFLICT (org_id, user_id) DO NOTHING
           RETURNING org_id, user_id, role, joined_at`;
         if (member) joined.push(member);
-        await tx`UPDATE org_invites SET status = 'accepted', accepted_at = now(), accepted_by = ${userId} WHERE id = ${inv.id}`;
+        await tx`UPDATE org_invites SET status = 'accepted', accepted_at = now(), accepted_by = ${userId}, token_hash = NULL WHERE id = ${inv.id}`;
         await tx`DELETE FROM org_member_removals WHERE org_id = ${inv.orgId} AND user_id = ${userId}`;
       }
       const [mine] = await tx<(Org & { role: OrgRole })[]>`

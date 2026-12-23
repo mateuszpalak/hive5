@@ -8,6 +8,6 @@ export function registerAuthConfigRoute(app: FastifyInstance, kit: AuthRouteKit)
 
   app.get('/auth/config', async (): Promise<AuthConfigResponse> => {
     const password = config.passwordAuth && (await identity.hasUsers());
-    return { google: Boolean(google), devLogin: config.allowDevLogin, password, signup: config.passwordAuth, version: deps.version };
+    return { google: Boolean(google), devLogin: config.allowDevLogin, password, signup: password, version: deps.version };
   });
 }
