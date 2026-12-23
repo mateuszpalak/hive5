@@ -1078,3 +1078,11 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D151: A personal API token never decides for a person or widens autonomy
+
+- `apps/server/src/core/auth/`: `guards.ts` (`requirePersonInApp`)
+- `apps/server/src/modules/agents/`: `routes.ts`, `template-agent.ts`, `autonomy-routes.ts`, `limit-routes.ts`, `learning.ts`, `action-proposals.ts`, `worktree-cleanup.ts`, `permission-rules-routes.ts`, `egress.ts`, `plan-routes.ts`
+- `apps/server/src/modules/workflows/routes/`: `approvals.ts`, `steps.ts`, `gate-rules.ts`, `definition-settings.ts`
+- `apps/server/src/modules/`: `chat/routes/message-actions.ts`, `team/index.ts`, `knowledge/routes/memories.ts`
+- `apps/server/test/`: `api-token-decisions.test.ts`

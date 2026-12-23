@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
-import { ORG_HEADER, SESSION_COOKIE, roleAtLeast, type Id, type OrgRole, type SessionClient, sm, uuidOrNull } from '@hive/contracts';
+import { ORG_HEADER, SESSION_COOKIE, roleAtLeast, type Id, type OrgRole, type ServerMessage, type SessionClient, sm, uuidOrNull } from '@hive/contracts';
 import { forbidden, unauthorized } from '../errors.ts';
 import type { Identity } from '../identity.ts';
 import type { SessionStore, VerifiedSession } from './sessions.ts';
@@ -46,6 +46,11 @@ export function toAuthUser(v: VerifiedSession): AuthUser {
     sessionId: v.session.id,
     client: v.session.client,
   };
+}
+
+export function requirePersonInApp<U extends { client?: string }>(user: U, refusal: ServerMessage = sm('decisionPersonInAppOnly')): U {
+  if (user.client === 'api') throw forbidden(refusal);
+  return user;
 }
 
 export interface AuthApi {

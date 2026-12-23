@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { planApprovedPrompt, planFirstChannelSchema, planRevisionPrompt, roleAtLeast, runPlanDecisionSchema, type Id, type OrgRole, type RunPlan } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound, sm, parseRequest } from '../../sdk.ts';
+import { conflict, forbidden, HttpError, notFound, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { channelPlanFirst, getPlan, listChannelPlans, listRunPlans, reopenPlan, setChannelPlanFirst, settlePlan } from './plans.ts';
 import * as repo from './repo.ts';
@@ -30,7 +30,7 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
   }
 
   function assertDecider(plan: RunPlan, user: { id: Id; client: string }, role: OrgRole): void {
-    if (user.client === 'api') throw forbidden(sm('planApprovedPersonHive5AppApi'));
+    requirePersonInApp(user, sm('planApprovedPersonHive5AppApi'));
     if (plan.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('planDecidedPersonWhoStartedAgent'));
   }
 
@@ -101,6 +101,7 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
     const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
     const body = parseRequest(planFirstChannelSchema, req.body);
     const user = auth.user(req);
+    if (!body.planFirst) requirePersonInApp(user, sm('autonomyPersonInAppOnly'));
     const org = auth.org(req);
     const chat = ctx.services.optional('chat');
     const channel = chat ? await chat.getChannel(channelId).catch(() => null) : null;

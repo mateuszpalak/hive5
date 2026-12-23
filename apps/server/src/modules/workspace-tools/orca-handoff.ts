@@ -22,7 +22,7 @@ import {
   errorMessage,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { badRequest, forbidden, notFound, sm, type Queryable, parseRequest } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, sm, type Queryable, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { BASE } from './routes.ts';
 import type { WorkspaceRuntime } from './runtime.ts';
 
@@ -134,7 +134,7 @@ export function registerOrcaHandoffs(rt: WorkspaceRuntime): void {
   async function person(req: FastifyRequest): Promise<{ userId: Id; orgId: Id }> {
     const user = ctx.auth.user(req);
     const org = ctx.auth.org(req);
-    if (user.client === 'api') throw forbidden(sm('orcaHandoffOnlyPerson'));
+    requirePersonInApp(user, sm('orcaHandoffOnlyPerson'));
     if (!(await workspaceOn('orca', org.id, user.id))) throw badRequest(sm('orcaIntegrationOff'));
     return { userId: user.id, orgId: org.id };
   }

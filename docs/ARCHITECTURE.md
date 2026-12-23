@@ -874,7 +874,9 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   accepted invite clears that. Removing someone from their last org revokes their sessions.
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
-  Settings → API tokens) authenticate MCP and scripts.
+  Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
+  agents may do without asking: such a route calls `requirePersonInApp(auth.user(req))` from the SDK
+  (403 for client `api`, D151).
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.

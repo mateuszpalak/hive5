@@ -21,7 +21,7 @@ import {
   uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { conflict, forbidden, notFound, notifyUsers, sm, parseRequest } from '../../sdk.ts';
+import { conflict, forbidden, notFound, notifyUsers, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { reviewGitFor, type ReviewGit } from './review-git.ts';
 import type { WorkspaceManager } from './workspace.ts';
 
@@ -355,6 +355,7 @@ export function registerWorktreeCleanupRoutes(ctx: ModuleContext, cleanups: Work
   });
 
   app.put('/worktree-cleanups/settings', admin, async (req) => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const org = auth.org(req);
     const body = parseRequest(worktreeCleanupSettingsBodySchema, req.body);
     return { onMerge: await cleanups.setMode(org.id, auth.user(req).id, body.onMerge) };
@@ -362,6 +363,7 @@ export function registerWorktreeCleanupRoutes(ctx: ModuleContext, cleanups: Work
 
   for (const action of ['remove', 'keep'] as const) {
     app.post(`/worktree-cleanups/:cleanupId/${action}`, member, async (req) => {
+      requirePersonInApp(auth.user(req));
       const { cleanupId } = parseRequest(cleanupIdParam, req.params);
       const org = auth.org(req);
       return { cleanup: await cleanups.decide(org.id, cleanupId, { userId: auth.user(req).id, role: org.role }, action) };

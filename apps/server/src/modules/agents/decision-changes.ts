@@ -23,7 +23,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { badRequest, conflict, forbidden, HttpError, isUniqueViolation, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, isUniqueViolation, notFound, sm, type ModuleContext, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { canActOnDecision } from './decision-report.ts';
 import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-report.ts';
@@ -97,7 +97,7 @@ export class DecisionChanges {
   }
 
   async change(id: Id, actor: ReviewActor, orgId: Id, body: ChangeAgentDecisionRequest): Promise<ChangeAgentDecisionResponse> {
-    if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
+    requirePersonInApp(actor, sm('agentDecisionAppOnly'));
     const { db } = this.#ctx;
     const decision = await getDecision(db, id);
     if (!decision || decision.orgId !== orgId) throw notFound(sm('agentDecisionNotFound'));
@@ -490,7 +490,7 @@ export function registerDecisionChangeRoutes(ctx: ModuleContext, changes: Decisi
   app.post('/decisions/:id/change', member, async (req) => {
     const { id } = parseRequest(z.object({ id: z.string().uuid() }), req.params);
     const actor = actorOf(req);
-    if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
+    requirePersonInApp(actor, sm('agentDecisionAppOnly'));
     const body = parseRequest(changeAgentDecisionSchema, req.body);
     return changes.change(id, actor, auth.org(req).id, body);
   });

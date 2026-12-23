@@ -20,7 +20,7 @@ import {
   uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext, ServerLocale } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, notifyUsers, renderServerMessage, sm, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, notifyUsers, renderServerMessage, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
@@ -390,6 +390,7 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
 
   app.post('/proposals/:proposalId/decide', signedIn, async (req) => {
     const { proposalId } = parseRequest(z.object({ proposalId: uuid }), req.params);
+    requirePersonInApp(auth.user(req));
     return { proposal: await learning.proposals.decide(proposalId, auth.user(req).id, req.body ?? {}) };
   });
 }
