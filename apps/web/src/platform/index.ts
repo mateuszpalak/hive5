@@ -214,6 +214,10 @@ export function normalizeHostMetrics(m: HostMetrics_Serialize): HostMetrics {
   return { cpuPercent: m.cpuPercent ?? 0, cpuCount: m.cpuCount, memoryUsed: m.memoryUsed ?? 0, memoryTotal: m.memoryTotal ?? 0, battery: m.battery };
 }
 
+function originOf(serverUrl: string | null): string | null {
+  return serverUrl ? new URL(serverUrl).origin : null;
+}
+
 class Platform {
   readonly kind: PlatformKind = detectKind();
   readonly windowRole: WindowRole = detectWindowRole();
@@ -346,6 +350,7 @@ class Platform {
   async setServerUrl(url: string): Promise<void> {
     const normalized = normalizeServerUrl(url);
     if (!this.isNative) return;
+    if (originOf(normalized) !== originOf(this.#serverUrl)) await this.setToken(null);
     const store = await nativeStore();
     await store.set('serverUrl', normalized);
     await store.save();
@@ -383,6 +388,11 @@ class Platform {
     this.#token = token;
     if (!this.isNative) return;
     await this.#secureSet(token);
+  }
+
+  async forgetToken(rejected: string): Promise<void> {
+    if (this.#token === rejected) this.#token = null;
+    if (this.isNative && (await this.#secureGet()) === rejected) await this.#secureSet(null);
   }
 
   async #secureGet(): Promise<string | null> {

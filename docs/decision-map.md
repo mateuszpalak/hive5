@@ -1079,6 +1079,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
 
+## D161: Changing the password signs out everything else, API tokens too
+
+- `apps/server/src/core/`: `identity.ts`, `auth/sessions.ts`, `auth/routes/change-password.ts`, `routes/me.ts`
+- `apps/server/test/`: `change-password.test.ts`
+- `apps/web/src/app/settings/PasswordSection.tsx`
+
 ## D169: Images from other hosts are links, and the server sends a content security policy
 
 - `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`

@@ -216,6 +216,8 @@ describe('dev login, sessions and guards', () => {
     const created = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: h, payload: { name: 'MCP laptop' } });
     const { token, id } = created.json();
     expect((await t.auth.verifyToken(token))?.client).toBe('api');
+    const minted = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: t.bearer(token), payload: { name: 'copy that outlives a revoke' } });
+    expect(minted.statusCode).toBe(403);
     const list = await t.app.inject({ url: '/api/me/tokens', headers: h });
     expect(list.json().tokens.map((x: { name: string }) => x.name)).toEqual(['MCP laptop']);
     await t.app.inject({ method: 'DELETE', url: `/api/me/tokens/${id}`, headers: h });

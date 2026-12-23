@@ -59,6 +59,20 @@ export const passwordSignupBodySchema = z.object({
 });
 export type PasswordSignupBody = z.input<typeof passwordSignupBodySchema>;
 
+export const changePasswordBodySchema = z.object({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  newPassword: z.string().max(PASSWORD_MAX_LENGTH),
+});
+export type ChangePasswordBody = z.input<typeof changePasswordBodySchema>;
+
+export interface PasswordStatus {
+  changeable: boolean;
+}
+
+export interface PasswordChanged {
+  revokedSessions: number;
+}
+
 export interface AuthTokenResponse {
   token: string;
   expiresAt: string;

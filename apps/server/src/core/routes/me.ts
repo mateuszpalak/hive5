@@ -14,7 +14,7 @@ import {
 } from '@hive/contracts';
 import type { FastifyInstance } from 'fastify';
 import { writeAudit } from '../audit.ts';
-import { badRequest, notFound, parseRequest } from '../errors.ts';
+import { badRequest, forbidden, notFound, parseRequest } from '../errors.ts';
 import { routeParams } from '../route-params.ts';
 import { idParams, type CoreRoutesDeps } from './deps.ts';
 
@@ -63,8 +63,9 @@ export function registerMeRoutes(app: FastifyInstance, deps: CoreRoutesDeps): vo
   });
 
   app.post('/api/me/tokens', { preHandler: auth.requireUser }, async (req) => {
-    const { name } = parseRequest(createApiTokenBodySchema, req.body);
     const user = auth.user(req);
+    if (user.client === 'api') throw forbidden(sm('apiTokenAppOnly'));
+    const { name } = parseRequest(createApiTokenBodySchema, req.body);
     const created = await auth.createApiToken(user.id, name);
     await writeAudit(db, { orgId: null, actor: { kind: 'user', id: user.id }, action: 'token.created', target: created.id, ip: req.ip });
     return created;
