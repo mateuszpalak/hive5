@@ -1079,6 +1079,16 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
 - `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
 
+## D167: Signing and the image tags run in the `release` environment
+
+- `.github/workflows/`: `release.yml`
+
+## D168: Desktop releases are built without secrets and signed in a separate job
+
+- `.github/workflows/`: `release.yml`
+- `scripts/`: `desktop-release-manifest.ts`, `desktop-release-manifest.test.ts`
+- `packaging/core/`: `release.sh`, `Dockerfile`
+
 ## D169: Images from other hosts are links, and the server sends a content security policy
 
 - `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`

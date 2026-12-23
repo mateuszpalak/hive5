@@ -1982,11 +1982,9 @@ installed app tools) with the acting user's permissions. Knowledge's `/mcp` (per
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
   crates/hive5-core/Cargo.toml --target <triple>` and copy into `binaries/` (host triple from
   `rustc -vV`). Root script `core:sidecar`.
-- CI (`.github/workflows/release.yml`): before `tauri-action`, run
-  `node scripts/build-core-sidecar.ts --release --target ${{ matrix.target }}`; extend
-  `swatinem/rust-cache` workspaces with `crates/hive5-core -> target`; pass
-  `--config src-tauri/tauri.sidecar.conf.json` in `args`. A separate job (or the same matrix)
-  uploads `hive5-core-<triple>` archives to the release for headless installs. **Do not build
+- CI (`.github/workflows/release.yml`): `desktop-build` builds the sidecar for the target before the
+  app and passes `--config src-tauri/tauri.sidecar.conf.json`; the `hive5-core-<triple>` archives go
+  into the release for headless installs. **Do not build
   Linux desktop bundles on the production server**: CI only.
 - Runtime (Rust side of the desktop, `src-tauri/src/core.rs`): on start resolve the sidecar path
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled

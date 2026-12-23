@@ -671,7 +671,7 @@ EOF
   if as_user sh -c 'command -v claude' >/dev/null 2>&1; then claude_ok=1; fi
   if [ "$claude_ok" = 0 ] && [ "$install_deps" = 1 ]; then
     say "Hive5: installing the Claude Code CLI for $svc_user (https://claude.ai/install.sh) ..."
-    if as_user sh -c 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 && as_user sh -c 'command -v claude' >/dev/null 2>&1; then
+    if as_user sh -c 'curl -fsSL --proto =https --proto-redir =https https://claude.ai/install.sh | bash' >/dev/null 2>&1 && as_user sh -c 'command -v claude' >/dev/null 2>&1; then
       claude_ok=1
     else
       warn "could not install the Claude Code CLI automatically"

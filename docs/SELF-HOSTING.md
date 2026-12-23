@@ -336,7 +336,9 @@ pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
   here, `bookworm` in the repository's `docker-compose.yml`): another Debian release brings another
   glibc, and text indexes of an existing volume would need a `REINDEX`.
 - The image is pushed by the `server-image` jobs of `.github/workflows/release.yml` on a `v*` tag:
-  `:<version>`, and `:latest` for a stable (non pre-release) version. A new GHCR package is private;
+  `:<version>`, and `:latest` for a stable (non pre-release) version. The job that writes the tags
+  runs in the `release` environment, which waits for the owner once it is configured (D167,
+  `apps/desktop/README.md`, "Release gate"). A new GHCR package is private;
   the owner makes it public once in the package settings so `docker compose pull` works without a
   login.
 - When the server can not read the mounted `.env` (a root-owned `0600` file), the entrypoint gives

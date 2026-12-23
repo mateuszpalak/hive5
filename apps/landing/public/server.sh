@@ -306,10 +306,19 @@ main() {
     fi
     fail "the Docker daemon is not running (try: systemctl start docker)"
   fi
+  proto='=https'
+  case $base_url in
+    https://*) ;;
+    http://*) proto='=http,https' ;;
+    *) fail "HIVE5_BASE_URL must start with https:// (or http:// for a local mirror)" ;;
+  esac
   if command -v curl >/dev/null 2>&1; then
-    fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+    fetch() { curl -fsSL --proto "$proto" --proto-redir "$proto" --retry 3 -o "$2" "$1"; }
   elif command -v wget >/dev/null 2>&1; then
-    fetch() { wget -q -O "$2" "$1"; }
+    wget_no_redirect=''
+    if wget --help 2>&1 | grep -q -e --max-redirect; then wget_no_redirect=--max-redirect=0; fi
+    # shellcheck disable=SC2086 # an empty option drops out on purpose
+    fetch() { wget -q $wget_no_redirect -O "$2" "$1"; }
   elif [ -z "$compose_src" ]; then
     fail "this installer needs curl or wget"
   fi
