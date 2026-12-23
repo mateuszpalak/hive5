@@ -9,7 +9,7 @@ start. Building from source instead: [`GUIDE.md`](GUIDE.md#production-with-docke
 
 | service | image | data | reachable at |
 |---|---|---|---|
-| `hive-postgres` | `pgvector/pgvector:pg17` | volume `hive-pg` | only inside the compose network (no published port) |
+| `hive-postgres` | `pgvector/pgvector` (PostgreSQL 17), pinned by digest | volume `hive-pg` | only inside the compose network (no published port) |
 | `hive-server` | `ghcr.io/mateuszpalak/hive5-server:${HIVE_IMAGE_TAG:-latest}` | volume `hive-data` (`/data`) | `${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}` |
 
 The server image holds the API, the built web UI and `git` (for the code index and result reviews).
@@ -326,6 +326,10 @@ pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
 - `compose.yml` is versioned in this repository as [`deploy/compose.yml`](../deploy/compose.yml);
   `apps/landing/public/compose.yml` is the copy served at `https://hive5.run/compose.yml`, and a
   test (`apps/landing/src/compose.test.ts`) fails when the two differ.
+- The Postgres image and the base image of the server are pinned by digest; dependabot proposes the
+  updates. A new Postgres image must keep the major version (17) and the Debian release (`trixie`
+  here, `bookworm` in the repository's `docker-compose.yml`): another Debian release brings another
+  glibc, and text indexes of an existing volume would need a `REINDEX`.
 - The image is pushed by the `server-image` jobs of `.github/workflows/release.yml` on a `v*` tag:
   `:<version>`, and `:latest` for a stable (non pre-release) version. A new GHCR package is private;
   the owner makes it public once in the package settings so `docker compose pull` works without a
