@@ -37,21 +37,23 @@ export async function saveLesson(
   return { state, memoryId: memory.id };
 }
 
-export function lessonContent(input: { agentName: string; approval: Pick<AgentApproval, 'kind' | 'title' | 'tool'>; reason: string }): string {
-  const what = input.approval.kind === 'tool' && input.approval.tool ? `${input.approval.title} (tool ${input.approval.tool})` : input.approval.title;
+export function lessonContent(input: { agentName: string; approval: Pick<AgentApproval, 'kind' | 'title' | 'tool'>; reason: string; privateRun?: boolean }): string {
+  const tool = input.approval.kind === 'tool' ? input.approval.tool : null;
+  const title = input.privateRun ? (tool ? 'a tool call' : 'a decision') : input.approval.title;
+  const what = tool ? `${title} (tool ${tool})` : title;
   return [`Lesson from a refusal for the agent "${input.agentName}".`, `Request: ${what.slice(0, 500)}`, `Refusal reason: ${input.reason.trim()}`].join('\n');
 }
 
 export async function saveRejectionLesson(
   knowledge: Pick<KnowledgeService, 'remember'> | undefined,
-  input: { approval: AgentApproval; agent: LessonAgent; rejecterId: Id; reason: string; notifyOwner?: (ownerId: Id, content: string) => Promise<void> },
+  input: { approval: AgentApproval; agent: LessonAgent; rejecterId: Id; reason: string; privateRun: boolean; notifyOwner?: (ownerId: Id, content: string) => Promise<void> },
 ): Promise<LessonState | null> {
   const reason = input.reason.trim();
   if (!reason) return null;
   const saved = await saveLesson(knowledge, {
     agent: input.agent,
     giverId: input.rejecterId,
-    content: lessonContent({ agentName: input.agent.name, approval: input.approval, reason }),
+    content: lessonContent({ agentName: input.agent.name, approval: input.approval, reason, privateRun: input.privateRun }),
     tags: ['odmowa'],
     ...(input.notifyOwner ? { notifyOwner: input.notifyOwner } : {}),
   });

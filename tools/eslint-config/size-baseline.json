@@ -56,7 +56,7 @@
   },
   "apps/server/src/modules/agents/routes.ts": {
     "functions": {
-      "registerRoutes": 437
+      "registerRoutes": 425
     }
   },
   "apps/server/src/modules/agents/runner.ts": {

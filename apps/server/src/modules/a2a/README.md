@@ -46,6 +46,8 @@ Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/w
   `getTask` polling with backoff until a terminal / `input-required` / `auth-required` state
   (timeout 30 min). Abort → `cancelTask` at the peer. Each turn is an `a2a_remote_tasks` row and
   emits `a2a.task.updated` to the acting user; agent changes emit `a2a.remote_agent.changed` to the org.
+  Only the person who sent a task reads its text, answer, artifacts, error and remote ids; an admin gets
+  the state, times and where it came from (`task-access.ts`, D160).
 - Service `a2a` (`A2AService` in contracts) + extras in `A2AServiceImpl` (`service.ts`):
   `agentTools(orgId)` (tools `list_remote_agents`, `delegate_to_remote_agent`), `mentionables(orgId)`,
   `listExposures`, `setExposure`, `previewCard`.

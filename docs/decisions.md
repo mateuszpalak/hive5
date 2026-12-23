@@ -4111,3 +4111,19 @@ Decision (engineering choice, for the owner to review in the pull request):
 Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
 
 PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d160"></a>
+## D160 (2026-12-23) Remote A2A tasks and approval titles follow the run content rule
+
+Context: PLQ-873. An admin could read the text and the answer of another person's remote A2A task, also when it came from a DM. A redacted approval kept its title, which is the command or the file path, and a lesson from a refusal copied that title into the agent's memory.
+
+Decision: applies D11 and D66 to three places they did not reach.
+
+- Only the person who sent a remote task reads its text, answer, artifacts, error and remote ids, whichever channel it came from. Admins get the state, the times and the source.
+- A viewer without content access sees the tool name as the title of an approval, and no title for a question. The risk chips stay. Admins may still approve or reject.
+- "Always allow" needs content access, because a rule pattern repeats the command.
+- A lesson from a refusal names the tool instead of the title when the run belongs to a DM or group DM, or when the person who refused has no content access.
+
+Consequences: `a2a/task-access.ts`, `redactApproval`, `lessonContent`. An admin decides on another person's request with the tool name and the risk only. Lessons saved before this change are not rewritten.
+
+PRs: PLQ-873.

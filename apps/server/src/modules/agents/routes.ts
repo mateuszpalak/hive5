@@ -33,8 +33,7 @@ import type { createAgentsService } from './service.ts';
 import { agentPatchSchema, decideApprovalBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
 import { createAgentFromBody } from './template-agent.ts';
-import { saveRejectionLesson, type LessonScope } from './lessons.ts';
-import { lessonNotifier } from './learning.ts';
+import { lessonFromRefusal } from './refusal-lesson.ts';
 import type { PermissionRules } from './permission-rules.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
@@ -459,27 +458,15 @@ export function registerRoutes(
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('decisionBelongsPersonAgentActsAdmin'));
     if (body.rule && body.decision !== 'approve') throw badRequest(sm('alwaysAllowRuleCreatedOnlyApproval'));
     if (body.rule && approval.status !== 'pending') throw badRequest(sm('requestAlreadyDecided'));
+    const readsContent = (await readableApprovalRuns(user.id, [approval], role)).has(approval.runId);
+    if (body.rule && !readsContent) throw badRequest(sm('ruleCannotCreatedRequest'));
     const ruleSpec = body.rule ? await rules.prepare(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }, body.rule) : null;
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest(sm('requestAlreadyDecided'));
     const rule = ruleSpec ? await rules.create(ruleSpec) : null;
-    let lesson: LessonScope | null = null;
-    if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
-      const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
-      if (agent)
-        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), {
-          approval: decided,
-          agent,
-          rejecterId: user.id,
-          reason: decided.comment,
-          notifyOwner: lessonNotifier(ctx, agent, user.id),
-        }).catch((err: unknown) => {
-          ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
-          return null;
-        });
-    }
-    const shown = (await readableApprovalRuns(user.id, [decided], role)).has(decided.runId) ? decided : redactApproval(decided);
-    return { approval: shown, lesson, ...(rule ? { rule } : {}) };
+    const wantsLesson = decided.status === 'rejected' && decided.comment && body.lesson !== false;
+    const lesson = wantsLesson ? await lessonFromRefusal(ctx, access, { approval: decided, rejecterId: user.id, readsContent }) : null;
+    return { approval: readsContent ? decided : redactApproval(decided), lesson, ...(rule ? { rule } : {}) };
   });
 
   app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));

@@ -221,10 +221,12 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
 - Tool approvals (PLQ-616): `agent.approval.requested` / `.decided` with the tool input go to
   `runParticipants` only; org admins (who may decide, D5 / D17 unchanged) and the members of the
-  conversation the run answered in get the same event through `redactApproval` (tool, title, risk
-  chips; no `input`, no `detail`); nobody else in the org hears about it. `GET /approvals?all=1`,
+  conversation the run answered in get the same event through `redactApproval` (tool, risk
+  chips, the tool name as the title; no `input`, no `detail`, D160); nobody else in the org hears about it. `GET /approvals?all=1`,
   `GET /approvals/channel/:id` and the answer of `POST /approvals/:id` show the input only to who
-  may read the run's content.
+  may read the run's content. Rule options and "always allow" need content access too, because a rule
+  pattern repeats the command. A lesson from a refusal in a DM run, or by someone without content
+  access, names the tool and not the title.
 - Explicit shares go through the `shared` check of `createRunAccess` (`access.ts`). PLQ-615 (migration 285, `run-shares.ts`):
   `agent_run_shares` holds one row per target, a person (`shared_with_user_id`) or a channel
   (`channel_id`). A person share grants that person the content; a channel share grants whoever

@@ -205,6 +205,14 @@ describe('sending', () => {
     const tasks = await api<{ tasks: RemoteAgentTask[] }>('GET', `/api/a2a/remote-agents/${agent.id}/tasks`, member.token);
     expect(tasks.body.tasks[0]).toMatchObject({ input: 'ping', actingUserId: member.id });
     expect((await api('GET', `/api/a2a/remote-agents/${agent.id}/tasks?all=1`, member.token)).status).toBe(403);
+    const own = tasks.body.tasks[0]!;
+    const all = await api<{ tasks: RemoteAgentTask[] }>('GET', `/api/a2a/remote-agents/${agent.id}/tasks?all=1`, admin.token);
+    const usageOnly = { id: own.id, actingUserId: member.id, state: 'completed', input: '', output: null, artifacts: [], error: null, taskId: null, contextId: null, context: { source: 'test' } };
+    expect(all.body.tasks.find((task) => task.id === own.id)).toMatchObject(usageOnly);
+    expect(all.body.tasks.every((task) => task.actingUserId === admin.id || (task.input === '' && task.output === null))).toBe(true);
+    expect((await api<{ task: RemoteAgentTask }>('GET', `/api/a2a/tasks/${own.id}`, admin.token)).body.task).toMatchObject(usageOnly);
+    expect((await api<{ task: RemoteAgentTask }>('POST', `/api/a2a/tasks/${own.id}/cancel`, admin.token)).body.task).toMatchObject(usageOnly);
+    expect((await api<{ task: RemoteAgentTask }>('GET', `/api/a2a/tasks/${own.id}`, member.token)).body.task).toMatchObject({ input: 'ping' });
     const mentionables = await api<{ remoteAgents: { slug: string }[] }>('GET', '/api/a2a/mentionables', member.token);
     expect(mentionables.body.remoteAgents.map((m) => m.slug).sort()).toEqual(['echo-peer', 'keyed', 'stary']);
   });

@@ -139,7 +139,7 @@ describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
       ['bash_prefix', 'npm test'],
     ]);
     expect((await options(jan.token, approval.id)).status).toBe(403);
-    expect((await options(admin.token, approval.id)).body.options).toMatchObject({ eligible: true, canApplyToEveryone: true });
+    expect((await options(admin.token, approval.id)).body.options).toMatchObject({ eligible: false });
     expect((await decide(ala.token, approval.id, { decision: 'approve', rule: { key: 'bash_prefix:npm', scope: 'agent' } })).status).toBe(400);
     expect((await decide(ala.token, approval.id, { decision: 'approve', rule: { key: 'bash_exact:*', scope: 'agent' } })).status).toBe(400);
     expect((await decide(ala.token, approval.id, { decision: 'reject', rule: { key: opts.proposals[0]!.key, scope: 'agent' } })).status).toBe(400);
@@ -248,6 +248,7 @@ describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
     const run = await start(admin.token, admins.id, [{ tool: 'mcp__linear__get_issue', input: { id: 'PLQ-1' } }]);
     const ap = await asked(run);
     const opts = (await options(admin.token, ap.id)).body.options as Extract<PermissionRuleOptions, { eligible: true }>;
+    expect(opts.canApplyToEveryone).toBe(true);
     expect(opts.proposals.map((p) => p.label)).toEqual(['linear/get_issue']);
     const created = await decide(admin.token, ap.id, { decision: 'approve', rule: { key: opts.proposals[0]!.key, scope: 'project', forEveryone: true } });
     expect(created.body.rule).toMatchObject({ scope: 'project', agentId: null, appliesToUserId: null, kind: 'mcp_tool' });
