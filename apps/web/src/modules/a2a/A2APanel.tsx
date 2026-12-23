@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { SettingsPageAction, formatDateParts, useSession } from '@/shell';
-import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast, copyWithToast } from '@/ui';
+import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast, copyWithToast, ExternalAnchor } from '@/ui';
 import {
   useCancelRemoteTask,
   useCardPreview,
@@ -530,13 +530,14 @@ function TaskResult({ task }: { task: RemoteAgentTask }) {
         </div>
       )}
       {task.error && <p className="text-sm text-danger">{task.error}</p>}
-      {task.artifacts
-        .filter((a) => a.url)
-        .map((a) => (
-          <a key={a.url} href={a.url} target="_blank" rel="noreferrer" className="block text-xs text-accent underline">
-            {a.name}
-          </a>
-        ))}
+      {task.artifacts.map(
+        (a) =>
+          a.url && (
+            <ExternalAnchor key={a.url} href={a.url} className="block text-xs text-accent underline">
+              {a.name}
+            </ExternalAnchor>
+          ),
+      )}
     </div>
   );
 }

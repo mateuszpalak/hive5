@@ -180,6 +180,10 @@ Notes:
   e.g. from the `HIVE_UPDATER_ENDPOINT` repository variable, wins, D23); the
   server answers 204 (no update) or the Tauri manifest built from `HIVE_DESKTOP_UPDATE_MANIFEST_URL`
   (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
+- `requireSignedVersion` is on: the version a manifest announces must equal the version inside the
+  signature of the package, so a server cannot offer an older signed package as a new version. The
+  Tauri CLI writes that version when it signs; all packages from 0.1.0 on have it. A package signed
+  without it is refused.
 - Settings → App → "Check for updates" shows an error when the check fails (it never claims
   "latest version" without an answer).
 - **Update channel** (PLQ-436): Settings → App → "Update channel: Stable / Preview" (per
