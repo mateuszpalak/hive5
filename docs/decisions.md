@@ -1243,6 +1243,7 @@ follows in code and product), **links**.
   PLQ-554 (on by default on desktop), PLQ-555 (egress allowlist UI), PLQ-556 (production server
   coordinates runners), PLQ-557 (container mode spike), D9, D32, D33, D48.
 - Superseded in part by D60 (the server no longer runs agents; the unsandboxed server mode stays only as a transitional opt-in for one release).
+- Superseded in one point by D156: a run whose sandbox does not work is refused by default.
 
 <a id="d54"></a>
 ## D54 (2026-12-02) External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
@@ -4341,3 +4342,20 @@ Decision: clarifies D10 through D16.
 Consequences: existing memories stay as they are. Migration 706 adds which entry a suggestion changes or removes. An agent without an owner collects suggestions nobody can accept until it gets an owner.
 
 PRs: PLQ-868.
+
+<a id="d156"></a>
+## D156 (2026-12-23) A run without a working sandbox is refused unless the device's operator allows it
+
+Context: PLQ-882. When the sandbox did not work, a device ran the job without it and only said so in the transcript. The network allowlist then bound only programs that honour the proxy variables, so a missing package on the device silently removed both protections. D53 left refusing to the `required` setting, which nothing switched on.
+
+Decision (engineering choice, for the owner to review in the pull request; supersedes the sentence of D53 "When the sandbox does not work, the run says so (as today) and `required` refuses it"):
+
+- `isolation.required` is true by default for every runner job and for every session in network mode `proxy`. Such a session does not start without a sandbox; the error says why and how to allow it. Other local sessions keep their default.
+- Running without a sandbox stays possible, as an explicit choice of the person who runs the device: the switch in Settings → Devices → Sandbox, `isolation.sandbox: "none"` or `isolation.required: false` in the device's `config.json`. An explicit choice made earlier keeps working. An explicit `isolation.required: true` on the device, which `runner.sh` writes for a new runner, wins over the switch in Settings (PLQ-895).
+- Windows has no Hive5 sandbox, so a Windows device refuses runs until its owner switches the sandbox off or moves it into WSL2. The device page and the refused run say so.
+- Codex on macOS starts as before: it runs its commands in its own Seatbelt sandbox, which cannot be nested in ours.
+- `runner.sh` does not install a new runner where bubblewrap does not work, unless it gets `--allow-unsandboxed` (or `HIVE5_ALLOW_UNSANDBOXED=1`, which also reaches it through `server.sh`). An existing runner is still upgraded and gets a warning.
+
+Consequences: after the update, existing Windows devices and Linux devices without working bubblewrap refuse runs until their owner acts once. Devices with a working sandbox notice nothing. No migration.
+
+PRs: `fix/plq-882-sandbox-required` (PLQ-882).

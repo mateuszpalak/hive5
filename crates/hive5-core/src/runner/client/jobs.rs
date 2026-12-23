@@ -535,10 +535,11 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
     }
     let roots = d.workspace_roots();
     let home = d.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let (isolation, notices) = crate::runner::sandbox::plan(
+    let planned = crate::runner::sandbox::plan(
         job.sandbox.as_ref(),
         &crate::runner::sandbox::Env {
             configured: d.cfg.isolation.sandbox,
+            required: d.cfg.isolation.required,
             caps: &d.caps,
             home: home.as_deref(),
             roots: &roots,
@@ -546,6 +547,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
             codex: job.provider.as_deref() == Some(crate::agent::PROVIDER_CODEX),
         },
     );
+    let (isolation, notices) = planned.map_err(|refusal| ("internal", refusal))?;
     let spec = AgentSessionSpec {
         provider: job.provider.clone().filter(|p| p == crate::agent::PROVIDER_CODEX),
         prompt: Some(job.prompt.clone()),

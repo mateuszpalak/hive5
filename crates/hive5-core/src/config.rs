@@ -46,7 +46,7 @@ impl Default for RunAsConfig {
 pub struct IsolationConfig {
     pub run_as: RunAsConfig,
     pub sandbox: Option<SandboxMode>,
-    pub required: bool,
+    pub required: Option<bool>,
     pub max_permission_mode: Option<PermissionMode>,
     pub cgroup: crate::cgroup::CgroupConfig,
     pub egress_ports: Option<Vec<u16>>,

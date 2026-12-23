@@ -555,15 +555,48 @@ async fn device_sandbox_default_settings_and_notices() {
     let mut j = job(&run, "hello", None, "full", server.port);
     j["sandbox"] = json!({"enabled": true, "readPaths": ["/nonexistent/hive5-data"], "writePaths": []});
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    if kind == "none" {
+        let refused = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
+        assert!(refused.last().unwrap()["message"].as_str().unwrap().contains("no working sandbox"), "{refused:?}");
+        return;
+    }
     let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
     assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": kind}));
     let notes = thinking(&msgs);
-    if kind == "none" {
-        assert!(notes.iter().any(|t| t.starts_with("Sandbox unavailable:")), "{notes:?}");
-    } else {
-        assert!(notes.iter().any(|t| t.starts_with("Sandbox on (")), "{notes:?}");
-        assert!(notes.iter().any(|t| t.contains("/nonexistent/hive5-data (does not exist on this device)")), "{notes:?}");
-    }
+    assert!(notes.iter().any(|t| t.starts_with("Sandbox on (")), "{notes:?}");
+    assert!(notes.iter().any(|t| t.contains("/nonexistent/hive5-data (does not exist on this device)")), "{notes:?}");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_device_without_a_working_sandbox_refuses_jobs_until_its_operator_allows_them() {
+    let configured_but_missing = json!({"sandbox": "seatbelt"});
+    let d = TestDaemon::start_with(json!({"isolation": configured_but_missing})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert_eq!(hello["sandbox"]["kind"], "none");
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hello", None, "full", server.port)})).await;
+    let answer = recv(&mut ws).await;
+    assert_eq!((&answer["t"], &answer["runId"]), (&json!("run.rejected"), &json!(run)), "{answer}");
+    assert!(answer["message"].as_str().unwrap().contains("Settings → Devices → Sandbox"), "{answer}");
+
+    let run = uuid();
+    let mut j = job(&run, "hello", None, "full", server.port);
+    j["sandbox"] = json!({"enabled": false, "readPaths": [], "writePaths": []});
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
+
+    let d = TestDaemon::start_with(json!({"isolation": {"sandbox": "seatbelt", "required": false}})).await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "hello", None, "full", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs[0], json!({"t": "run.accepted", "runId": run, "sandbox": "none"}));
 }
 
 #[tokio::test]
@@ -1705,7 +1738,7 @@ async fn skills_setup(d: &TestDaemon, server: &Server) -> (Ws, Value, hive5_core
 
 #[tokio::test]
 async fn skills_reach_the_agent_and_never_the_repository() {
-    let d = TestDaemon::start_with(json!({"isolation": {}, "env": {}})).await;
+    let d = TestDaemon::start_with(json!({"isolation": {"required": false}, "env": {}})).await;
     let server = Server::new().await;
     let (mut ws, hello, _c, repo) = skills_setup(&d, &server).await;
     assert!(hello["features"].as_array().unwrap().contains(&json!("run_skills")));

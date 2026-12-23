@@ -1172,3 +1172,11 @@ a decision, add or move the path here.
 - `apps/server/src/modules/knowledge/`: `routes/memories.ts`, `service/memories.ts`, `migrations/706_knowledge_memory_suggested_change.sql`, `knowledge.test.ts`
 - `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`
 - `packages/contracts/src/`: `agent-learning.ts`, `knowledge.ts`
+
+## D156: A run without a working sandbox is refused unless the device's operator allows it
+
+- `crates/hive5-core/src/`: `isolation.rs`, `config.rs`, `types.rs`, `runner/sandbox.rs`, `runner/client/jobs.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `apps/landing/`: `public/runner.sh`, `src/installers.test.ts`
+- `apps/web/src/modules/runners/`: `sandbox.messages.ts`, `sandbox.test.tsx`
+- `packaging/core/`: `test-runner-sh.sh`
