@@ -9,11 +9,11 @@ import {
   permissionStop,
   proposePermissionRules,
   webHost,
-  workspaceRelativePath,
   type PermissionRuleSpec,
   type PermissionStopCheck,
   type PermissionToolCall,
 } from './permission-rules.ts';
+import { workspaceRelativePath } from './working-directory.ts';
 
 const env = { cwd: '/data/workspaces/agents/a1/users/u1' };
 const bash = (command: string): PermissionToolCall => ({ kind: 'tool', tool: 'Bash', input: { command } });

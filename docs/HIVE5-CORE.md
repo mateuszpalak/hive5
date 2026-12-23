@@ -1770,8 +1770,9 @@ the worktree is written into a temporary index (`git add -A`, .gitignore honoure
 paths keep their HEAD content) and committed on `refs/hive/runs/<runId>` (a run continued after a
 pause keeps the existing ref). Right after `run.accepted` it sends
 `run.snapshot {runId, cwd, commit, head, branch}`. The server stores the run's worktree as
-`device:<deviceId>:<cwd>` with `commit` as its start commit (`ResultReviews.beginDeviceRun`); only the
-run's own device can report it. A failing snapshot only logs a warning (the run starts anyway).
+`device:<deviceId>:<cwd>` with `commit` as its start commit (`ResultReviews.beginDeviceRun`), and `cwd` as
+the working directory of the current session for permission and stop rules (D149); only the run's own
+device can report it. A failing snapshot only logs a warning (the run starts anyway).
 
 **`review.git`** (server → device, answered off the event loop with
 `review.git.result {requestId, result | error}`), `{requestId, cwd, op, …}`:

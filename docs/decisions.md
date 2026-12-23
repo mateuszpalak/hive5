@@ -4094,3 +4094,20 @@ Decision: closes the skills gap named in D146. The server puts the agent's skill
 Consequences: `RunnerJob.skills`, `apps/server/src/modules/agents/skills.ts`, `crates/hive5-core/src/session_skills.rs`, `docs/HIVE5-CORE.md` §10.3 "Skills". Nothing is written into `.claude/skills` or `.hive` of a workspace any more. Payer, privacy and approval rules do not change.
 
 PRs: no Linear issue.
+
+<a id="d149"></a>
+## D149 (2026-12-23) Rules on device runs use the directory the device reports for the current session
+
+Context: "remember" rules for a file path never matched a device run (known gap in D146). The run stored its directory as `device:<id>:<path>`, and the rule check wanted a plain absolute path. The stop rules and the autonomy levels had the same input, so every absolute path counted as outside the working directory.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- The device reports the directory at the start of each session. The server keeps it for that session only (`agent_runs.session_cwd`), takes it only from the run's own device and clears it at every dispatch. A continued run never uses the directory of an earlier session.
+- A directory is usable as a root only when it is a plain absolute POSIX path (no `.`, `..` or empty parts, no backslash), at least two levels deep, and not a home directory or another shared parent (`/home/<name>`, `/Users/<name>`, `/mnt/<x>`, `/Volumes/<x>` and similar). The device names its own folder, so a wrong or very wide value must not turn a repository rule into a rule for the whole disk.
+- Rules stay relative to the repository, with the scope they had (agent or project, repository, person). Existing rules keep their meaning.
+- Without a usable directory a person is asked, also for a relative path.
+- A patch counts as inside only when it only adds files and all of them are inside.
+
+Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
+
+PRs: `fix/device-path-permission-rules` (no Linear issue).

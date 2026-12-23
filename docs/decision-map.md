@@ -1072,3 +1072,9 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `skills.ts`, `run/backends/device.ts`, `test/device-run.test.ts`, `test/unit.test.ts`
 - `packages/contracts/src/`: `runner-jobs.ts`, `runner-protocol.ts`
 - `crates/hive5-core/`: `src/session_skills.rs`, `src/daemon/start.rs`, `src/runner/client/jobs.rs`, `tests/runner.rs`
+
+## D149: Rules on device runs use the directory the device reports for the current session
+
+- `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
+- `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
+- `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`

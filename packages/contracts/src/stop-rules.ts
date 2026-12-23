@@ -3,6 +3,7 @@ import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
 import { analyzeShellCommand, patternWords, shellProgramName, type ShellAnalysis, type ShellCommand } from './shell-analysis.ts';
 import { GIT_VALUE_OPTS, quoteWords } from './shell-words.ts';
 import { SHELLS } from './shell-wrappers.ts';
+import { insideWorkingDirectory } from './working-directory.ts';
 
 export type BuiltinStopRuleId =
   | 'git_force_push'
@@ -123,29 +124,12 @@ const PROTECTED_BRANCH = /^(refs\/heads\/|origin\/)?(main|master|trunk|develop|d
 const ROOTISH =
   /^(\/+|\/+\*|\/+\.\*?|~[^/]*\/?|~[^/]*\/\*|\$\{?HOME\}?\/?|\$\{?HOME\}?\/\*|\/(bin|boot|dev|etc|home|lib|lib64|opt|proc|root|sbin|srv|sys|usr|var|Users|System|Library|Applications|private|Volumes)\/?\*?)$/;
 
-function normalizePath(p: string): string {
-  const out: string[] = [];
-  for (const seg of p.split('/')) {
-    if (!seg || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
-  }
-  return `/${out.join('/')}`;
-}
-
-function insideCwd(target: string, cwd: string | null): boolean {
-  if (!cwd || !cwd.startsWith('/')) return false;
-  const root = normalizePath(cwd);
-  const full = normalizePath(target);
-  return full !== root && full.startsWith(`${root}/`);
-}
-
 function dangerousTarget(t: string, env: PermissionEnv): boolean {
   if (ROOTISH.test(t)) return true;
   if (t === '.' || t === './' || t === '..' || t.startsWith('../') || t.includes('/../') || t.endsWith('/..')) return true;
   if (t.startsWith('~') || t.startsWith('$')) return true;
   if (/[*?[]/.test(t)) return true;
-  if (t.startsWith('/')) return !insideCwd(t, env.cwd);
+  if (t.startsWith('/')) return !insideWorkingDirectory(t, env.cwd);
   return false;
 }
 
@@ -749,7 +733,7 @@ export const STOP_RULES: readonly StopRule[] = [
       const [mode, ...targets] = positional(args);
       if (!mode) return false;
       if (p === 'chmod' && worldWritable(mode) && (recursive || targets.some((t) => ROOTISH.test(t)))) return true;
-      return recursive && targets.some((t) => ROOTISH.test(t) || (t.startsWith('/') && !insideCwd(t, env.cwd)) || t.startsWith('~'));
+      return recursive && targets.some((t) => ROOTISH.test(t) || (t.startsWith('/') && !insideWorkingDirectory(t, env.cwd)) || t.startsWith('~'));
     },
   },
   {

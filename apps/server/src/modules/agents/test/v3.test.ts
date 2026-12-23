@@ -187,6 +187,13 @@ describe('readable activity (pure)', () => {
     expect(approvalObject('Write file')).toBe('write file');
   });
 
+  it('shows the files of a device run relative to its folder on the device', () => {
+    const event = (file_path: string) => [{ seq: 0, data: { type: 'tool_use' as const, id: 't', name: 'Edit', input: { file_path } } }];
+    const cwd = 'device:00000000-0000-4000-8000-000000000001:/home/ala/shop';
+    expect(activityFromEvents('r', event('/home/ala/shop/src/a.ts'), { cwd })[0]!.object).toBe('src/a.ts');
+    expect(activityFromEvents('r', event('/home/ala/other/a.ts'), { cwd })[0]!.object).toBe('/home/ala/other/a.ts');
+  });
+
   it('replays persisted events into the same rows', () => {
     const events = [
       { seq: 0, data: { type: 'tool_use' as const, id: 't', name: 'Write', input: { file_path: '/ws/new.md', content: 'a\nb\nc\n' } } },

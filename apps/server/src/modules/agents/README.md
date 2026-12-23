@@ -144,9 +144,14 @@ turned off or over `RUN_SKILL_LIMITS`, and a device without the runner feature `
 run ("Skills not available in this run: ..."); the run starts anyway. The server's system prompt names no
 skills: the device lists the ones it really wrote (docs/HIVE5-CORE.md §10.3 "Skills").
 
-**Known gaps of device runs** (they worked only on the server runtime): a "remember" rule for a file path
-(`permission-rules.ts`) matches only when `agent_runs.cwd` is an absolute path, and a device run stores
-`device:<id>:<path>`, so such a rule asks again.
+**Working directory of a device run** (D149, migration 297): `agent_runs.session_cwd` is the plain path
+the device reported in `run.snapshot` for the current session. Permission rules, the autonomy level and
+stop rules read it; `agent_runs.cwd` (`device:<id>:<path>`) stays the identity of the review workspace.
+Each dispatch clears it, only the run's own device sets it, and an approval waits until a snapshot that
+came before it is stored. `usableWorkingDirectory` (`packages/contracts/src/working-directory.ts`)
+decides which path counts. Without one a person is asked: a run without a git repository, a parallel
+run in a temporary worktree and an imported conversation (the device reports none), a Windows path, a
+folder reached through a symlink.
 
 **Device runs** (`runtime = device`): the job carries `project`, `workspace`, `mcp` (public
 `/mcp/run` URL + run token), `idempotencyKey`, and (runner feature `allowed_tools`, PLQ-667) the
@@ -449,6 +454,9 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   Command, MCP and domain rules stay per project. The migration assigns existing file rules once:
   the source run's `context.repoId`, else its task's repository, else the project's primary
   repository (rules made in `workspaces/agents/…` keep NULL).
+- **Changes of several files (D149):** a rule or level covers a patch only when it only adds files and
+  every file is inside the working directory (for a rule: matches it). Other patches ask, and a rule is
+  offered for one file at a time.
 - **Extension point:** PLQ-430 (autonomy levels) and PLQ-434 (stop rules) plug into
   `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
 - **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
