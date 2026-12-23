@@ -103,7 +103,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   without the module a device gets every tool off after its hello.
 - **judge jobs** (PLQ-571, D60 f2, HIVE5-CORE.md §10.7, `agents/test/quick-judge-device.test.ts`):
   feature `judge`; `RunnersService.judge` sends `judge.start` (one tool-less model turn) to an online
-  device the payer **owns** (never a shared one; "my device" ones first, the next one on `busy` or a
+  device the payer **owns** and marked "my device" (never a shared one or one paired without that mark, PLQ-875; the next one on `busy` or a
   disconnect) and waits for `judge.result` (job timeout + 5 s; a disconnect or an aborted caller ends
   the wait). No online own device → `no_device`; only older ones → `outdated`. Used by
   `agents.quickJudge` (router, workflow draft, review judge).
