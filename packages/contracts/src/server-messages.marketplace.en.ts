@@ -30,6 +30,7 @@ export const SERVER_MESSAGES_MARKETPLACE_EN = {
   cannotChangeChannel: 'You cannot change this channel',
   templateNotFound: 'Template "{slug}" not found',
   onlyAdminInstallProvider: 'Only an admin can install or update an AI provider',
+  onlyAdminManageGuidelines: 'Only an admin can turn organization rules on or off or uninstall them',
   onlyAdminInstallItem: 'Only an admin can install or update "{name}"',
   onlyInstallerOrAdminManageInstallation: 'Only the person who installed this item or an admin can turn it on or off or uninstall it',
   onlyAdminForceUninstall: 'Only an admin can uninstall an item that other installed items still use',

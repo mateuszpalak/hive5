@@ -9,12 +9,19 @@ export interface MarketplaceActor {
   role: OrgRole;
 }
 
-export const ADMIN_ONLY_INSTALL_KINDS: readonly MarketplaceKindV3[] = ['provider'];
+export const ADMIN_ONLY_INSTALL_KINDS: readonly MarketplaceKindV3[] = ['provider', 'guideline'];
+
+export const ADMIN_ONLY_MANAGE_KINDS: readonly MarketplaceKindV3[] = ['guideline'];
 
 export const ADMIN_ONLY_ITEMS: readonly { kind: MarketplaceKindV3; slug: string }[] = [{ kind: 'app', slug: TAILSCALE_APP_SLUG }];
 
 export function isAdminOnlyItem(item: { kind: MarketplaceKindV3; slug: string }): boolean {
   return ADMIN_ONLY_INSTALL_KINDS.includes(item.kind) || ADMIN_ONLY_ITEMS.some((i) => i.kind === item.kind && i.slug === item.slug);
+}
+
+function isAdminManagedInstallation(installation: { kind?: MarketplaceKindV3; slug?: string }): boolean {
+  if (!installation.kind) return false;
+  return ADMIN_ONLY_MANAGE_KINDS.includes(installation.kind) || ADMIN_ONLY_ITEMS.some((i) => i.kind === installation.kind && i.slug === installation.slug);
 }
 
 export const CREDENTIAL_SETTINGS_KINDS: readonly MarketplaceKindV3[] = ['app', 'provider'];
@@ -26,7 +33,7 @@ export function canInstallMarketplaceItem(role: OrgRole, item: { kind: Marketpla
 export function canManageInstallation(actor: MarketplaceActor, installation: { installedBy: Id | null | ''; kind?: MarketplaceKindV3; slug?: string }): boolean {
   if (installation.kind && installation.slug && isPermanentItem({ kind: installation.kind, slug: installation.slug })) return false;
   if (roleAtLeast(actor.role, 'admin')) return true;
-  if (installation.kind && installation.slug && ADMIN_ONLY_ITEMS.some((i) => i.kind === installation.kind && i.slug === installation.slug)) return false;
+  if (isAdminManagedInstallation(installation)) return false;
   return !!installation.installedBy && installation.installedBy === actor.id;
 }
 

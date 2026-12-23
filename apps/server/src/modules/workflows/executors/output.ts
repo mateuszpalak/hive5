@@ -2,7 +2,7 @@ import type { AgentRunEvent, Json, JsonObject, KnowledgeDocType, WorkflowNode } 
 import { s } from './util.ts';
 import { isJsonObject } from '@hive/contracts';
 
-const DOC_TYPES = new Set<KnowledgeDocType>(['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact']);
+const DOC_TYPES = new Set<KnowledgeDocType>(['note', 'prd', 'adr', 'acceptance_criteria', 'artifact']);
 
 export interface ArtifactSpec {
   name: string;
