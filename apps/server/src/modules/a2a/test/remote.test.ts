@@ -215,7 +215,7 @@ describe('Hive5 ↔ Hive5', () => {
     const agents = t.services.agents as unknown as Awaited<ReturnType<typeof createFakeAgents>>;
     const local = await agents.addAgent(orgId, { slug: 'planista', name: 'Planner', role: 'Planning' });
     await api('PUT', `/api/a2a/exposures/${local.id}`, admin.token, { enabled: true });
-    const tokenRes = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: t.bearer(admin.token), payload: { name: 'loopback' } });
+    const tokenRes = await t.app.inject({ method: 'POST', url: `/api/a2a/exposures/${local.id}/tokens`, headers: t.bearer(admin.token), payload: { name: 'loopback' } });
     const apiToken = (tokenRes.json() as { token: string }).token;
     const org = (await t.identity.listOrgs(admin.id))[0]!;
     const remote = await register(`http://localhost:3560/a2a/${org.slug}/planista`, { kind: 'bearer', token: apiToken }, { slug: 'planista-zdalny' });

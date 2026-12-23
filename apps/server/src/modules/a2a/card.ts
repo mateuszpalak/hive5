@@ -41,7 +41,7 @@ export function buildAgentCard(input: BuildCardInput): AgentCard {
       [SECURITY_SCHEME]: {
         httpAuthSecurityScheme: {
           scheme: 'Bearer',
-          description: 'A personal Hive5 API token (Settings → API tokens). The agent acts on behalf of the token owner.',
+          description: 'An A2A token of this agent (Hive5: Settings → A2A agents → Tokens). The agent acts on behalf of the token owner.',
         },
       },
     },

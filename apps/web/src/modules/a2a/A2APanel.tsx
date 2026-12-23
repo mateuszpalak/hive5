@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
+import { Check, Copy, FileJson, Globe, KeyRound, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { SettingsPageAction, formatDateParts, useSession } from '@/shell';
 import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast, copyWithToast } from '@/ui';
@@ -34,6 +34,7 @@ import {
 } from './logic';
 import type { ExposedAgentView } from './types';
 import { a2aMessages } from './messages';
+import { TokensDialog } from './TokensDialog';
 import { errorMessage } from '@hive/contracts';
 
 const { t } = a2aMessages;
@@ -60,6 +61,7 @@ function PublishedAgents() {
   const setExposure = useSetExposure();
   const saving = useSavingExposures();
   const [cardOf, setCardOf] = useState<ExposedAgentView | null>(null);
+  const [tokensOf, setTokensOf] = useState<ExposedAgentView | null>(null);
   const agents = exposures.data ?? [];
 
   const toggle = (a: ExposedAgentView, patch: { enabled: boolean } | { cardPublic: boolean }) =>
@@ -124,6 +126,11 @@ function PublishedAgents() {
                 <Button size="sm" variant="ghost" icon={<FileJson className="size-4" />} onClick={() => setCardOf(a)}>
                   {t('published.card')}
                 </Button>
+                {a.published && (
+                  <Button size="sm" variant="ghost" icon={<KeyRound className="size-4" />} onClick={() => setTokensOf(a)}>
+                    {t('tokens.button')}
+                  </Button>
+                )}
                 {a.published && isAdmin && <LabeledSwitch label={t('published.publicCard')} checked={a.cardPublic} disabled={saving.has(a.agentId)} onChange={(v) => toggle(a, { cardPublic: v })} />}
                 <LabeledSwitch label={t('published.publish')} checked={a.published} disabled={!isAdmin || saving.has(a.agentId)} onChange={(v) => toggle(a, { enabled: v })} />
               </div>
@@ -133,6 +140,7 @@ function PublishedAgents() {
       )}
       {!isAdmin && agents.length > 0 && <p className="text-xs text-muted">{t('published.adminsOnly')}</p>}
       {cardOf && <CardDialog agent={cardOf} onClose={() => setCardOf(null)} />}
+      {tokensOf && <TokensDialog agent={tokensOf} onClose={() => setTokensOf(null)} />}
     </ListSection>
   );
 }
