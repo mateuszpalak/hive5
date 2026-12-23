@@ -3,6 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { platform } from '@/platform';
 import { cn } from './cn';
+import { externalImagesAsLinks } from './external-images';
 import { uiMessages } from './messages';
 
 const components: Components = {
@@ -86,7 +87,7 @@ export function withEmptyTasks(md: string): string {
 export const Markdown = memo(function Markdown({ children, className }: { children: string; className?: string }) {
   return (
     <div className={cn('text-sm break-words text-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[externalImagesAsLinks]} components={components}>
         {withEmptyTasks(children)}
       </ReactMarkdown>
     </div>
