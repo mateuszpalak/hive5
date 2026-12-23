@@ -9,10 +9,11 @@ import { createIntegrationStore, type IntegrationEmit } from './store.ts';
 import { createAppSummaries } from './summary.ts';
 import './types.ts';
 
-export type WebhookOutcome = { orgId: Id; events: WebhookEvent[] } | 'unknown_app' | 'unauthorized';
+export type WebhookOutcome<T> = { delivered: T } | 'unknown_app' | 'unauthorized' | 'invalid_body' | 'duplicate';
+export type WebhookDelivery<T> = (orgId: Id, events: WebhookEvent[]) => Promise<T>;
 
 export interface AppsCore extends AppsService {
-  receiveWebhook(slug: string, req: WebhookRequest, orgHint?: string): Promise<WebhookOutcome>;
+  receiveWebhook<T>(slug: string, req: WebhookRequest, orgHint: string | undefined, deliver: WebhookDelivery<T>): Promise<WebhookOutcome<T>>;
 }
 
 export function createAppsService(ctx: ModuleContext): AppsCore {
@@ -46,6 +47,6 @@ export function createAppsService(ctx: ModuleContext): AppsCore {
     listActions: (orgId) => actions.listActions(orgId),
     runAction: (orgId, action, input) => actions.runAction(orgId, action, input),
     checkAction: (orgId, action, input, key) => actions.checkAction(orgId, action, input, key),
-    receiveWebhook: (slug, req, orgHint) => runtime.receiveWebhook(slug, req, orgHint),
+    receiveWebhook: (slug, req, orgHint, deliver) => runtime.receiveWebhook(slug, req, orgHint, deliver),
   };
 }

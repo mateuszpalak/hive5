@@ -44,6 +44,7 @@ export type { ItemFileResult } from './core/item-path.ts';
 export { slugify } from './core/identity.ts';
 export { neutralizeDelimiters, neutralizeMessageBody, promptLine, promptName, quotedData } from './core/prompt-data.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
+export { DUPLICATE_DELIVERY, isJsonObject, oncePerDelivery, readWebhookEvents, WEBHOOK_RATE_LIMIT } from './core/webhook-replay.ts';
 export { REPO_ROOT } from './core/config.ts';
 export { createSecretBox, isEncrypted, SecretBoxFormatError } from './core/secret-box.ts';
 export type { Encrypted, SecretBox, SecretBoxFormat } from './core/secret-box.ts';
