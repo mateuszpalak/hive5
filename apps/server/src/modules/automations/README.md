@@ -25,7 +25,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - **Run workflow without a task (D104):** the action never creates a task. A workflow that needs one fails the
   action with the workflows start error; the editor options carry `needsTask` and the web editor offers "Add Create task".
 - Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
-  `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
+  `filter.ts` (`$regex` runs in the shared regex worker, never on the event loop: 100 ms per match, 250 ms per filter, then it does not match) / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
   `apps` summary plus the delivery part, webhook activity and pollers; `setPolling`),
   `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,

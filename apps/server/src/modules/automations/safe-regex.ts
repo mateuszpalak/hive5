@@ -1,8 +1,10 @@
-import { Worker } from 'node:worker_threads';
+import type { Id } from '@hive/contracts';
+import { regexSandbox, type RegexMatcher } from '../../sdk.ts';
 
 export const MAX_PATTERN_LENGTH = 300;
 export const MAX_INPUT_LENGTH = 20_000;
-export const DEFAULT_BUDGET_MS = 100;
+const MATCH_MS = 100;
+const FILTER_MS = 250;
 
 export function checkPattern(pattern: string): string | null {
   if (pattern.length > MAX_PATTERN_LENGTH) return `The regular expression is too long (max ${MAX_PATTERN_LENGTH} characters)`;
@@ -71,81 +73,7 @@ function isQuantifierAt(p: string, i: number): boolean {
   return c === '{' && /^\{\d+(,\d*)?\}/.test(p.slice(i));
 }
 
-const WORKER_SOURCE = `
-const { parentPort, workerData } = require('node:worker_threads');
-const state = new Int32Array(workerData.shared);
-const cache = new Map();
-parentPort.on('message', ({ seq, pattern, input }) => {
-  let result = 0;
-  try {
-    let re = cache.get(pattern);
-    if (!re) {
-      re = new RegExp(pattern, 'iu');
-      if (cache.size > 500) cache.clear();
-      cache.set(pattern, re);
-    }
-    result = re.test(input) ? 1 : 0;
-  } catch {
-    result = -1;
-  }
-  Atomics.store(state, 1, result);
-  Atomics.store(state, 0, seq);
-  Atomics.notify(state, 0);
-});
-`;
-
-export class RegexSandbox {
-  #worker: Worker | null = null;
-  #state: Int32Array | null = null;
-  #seq = 0;
-  readonly #budgetMs: number;
-  onTimeout: ((pattern: string) => void) | null = null;
-
-  constructor(opts: { budgetMs?: number } = {}) {
-    this.#budgetMs = opts.budgetMs ?? DEFAULT_BUDGET_MS;
-  }
-
-  #ensure(): { worker: Worker; state: Int32Array } {
-    if (this.#worker && this.#state) return { worker: this.#worker, state: this.#state };
-    const shared = new SharedArrayBuffer(8);
-    const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { shared }, resourceLimits: { maxOldGenerationSizeMb: 64 } });
-    worker.unref();
-    worker.on('error', () => this.#reset());
-    this.#worker = worker;
-    this.#state = new Int32Array(shared);
-    this.#seq = 0;
-    return { worker, state: this.#state };
-  }
-
-  #reset(): void {
-    const w = this.#worker;
-    this.#worker = null;
-    this.#state = null;
-    void w?.terminate().catch(() => {});
-  }
-
-  test(pattern: string, input: string): boolean {
-    if (checkPattern(pattern)) return false;
-    const text = input.length > MAX_INPUT_LENGTH ? input.slice(0, MAX_INPUT_LENGTH) : input;
-    const { worker, state } = this.#ensure();
-    const seq = (this.#seq = (this.#seq % 1_000_000_000) + 1);
-    worker.postMessage({ seq, pattern, input: text });
-    const deadline = Date.now() + (seq === 1 ? this.#budgetMs + 2000 : this.#budgetMs);
-    while (Atomics.load(state, 0) !== seq) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        this.#reset();
-        this.onTimeout?.(pattern);
-        return false;
-      }
-      Atomics.wait(state, 0, Atomics.load(state, 0), remaining);
-    }
-    return Atomics.load(state, 1) === 1;
-  }
-
-  close(): void {
-    this.#reset();
-  }
+export function filterMatcher(orgId: Id): RegexMatcher {
+  const match = regexSandbox.matcher({ lane: orgId, flags: 'iu', matchMs: MATCH_MS, totalMs: FILTER_MS });
+  return async (pattern, input) => (checkPattern(pattern) ? 'invalid' : match(pattern, input.slice(0, MAX_INPUT_LENGTH)));
 }
-
-export const regexSandbox = new RegexSandbox();

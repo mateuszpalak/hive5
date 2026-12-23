@@ -918,6 +918,8 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
   `sha256("info:secret")` key and `iv.tag.ct`. `encrypt` / `decrypt` / `isEncrypted` use the
   `{ $enc }` envelope stored in JSON columns. The `info` string of a module never changes: data
   sealed with it must stay readable (each module tests a stored ciphertext).
+- Patterns a user wrote never run on the event loop: `regexSandbox.matcher({ lane, … })` from `sdk.ts`
+  runs them in one worker with a hard time limit per match and in total; lanes (one per org) take turns.
 - Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
   another (a failure does not block the next one) and forgets a key once its queue is empty.
 

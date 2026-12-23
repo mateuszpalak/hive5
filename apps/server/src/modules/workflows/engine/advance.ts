@@ -43,7 +43,7 @@ export async function advanceLocked(core: EngineCore, runId: Id): Promise<void> 
         const node = idx.nodes.get(nodeId);
         if (!st || !node) continue;
         const scope = { ...scopeBase, prev: previousOutput(idx, nodeId, edges, byNode) };
-        const rendered = renderInput(node, scope);
+        const rendered = await renderInput(run.orgId, node, scope);
         const notes = [...rendered.missing.map((m) => `No value for the variable {{${m}}}`), ...rendered.errors.map((e) => `Template error ${e}`)];
         const upd = await store.updateStep(tx, st.id, {
           status: 'running',

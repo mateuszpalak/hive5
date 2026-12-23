@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkExpression, evaluate, evaluateBool, ExpressionError, resolvePath } from './expression.ts';
+import { checkExpression, evaluate, evaluateBool, ExpressionError, resolvePath, type MatchText } from './expression.ts';
+import { runMatcher, withMatches } from './matches.ts';
 import { renderDeep, renderTemplate, templateVariables } from './template.ts';
 import { artifactSpec, extractJsonBlock } from './executors.ts';
 
@@ -32,7 +33,6 @@ describe('expression evaluator', () => {
     ['task.title contains "google"', true],
     ['task.title startsWith "log"', true],
     ['task.title endsWith "Google"', true],
-    ['task.title matches "^log.*gle$"', true],
     ['len(task.labels) == 2', true],
     ['len(task.title) > 5', true],
     ['empty(empty) and empty(list) and not empty(task)', true],
@@ -89,8 +89,33 @@ describe('expression evaluator', () => {
     expect(checkExpression('a == 1')).toBeNull();
   });
 
-  it('guards against bad regexes', () => {
-    expect(evaluate('"x" matches "("', {})).toBe(false);
+  it('an unclosed tag costs linear time', () => {
+    const started = performance.now();
+    for (const text of [`{{${' '.repeat(100_000)}`, '{{'.repeat(50_000)]) expect(renderDeep(text, scope)).toBe(text);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  describe('matches', () => {
+    const run = <T>(compute: (match: MatchText) => T) => withMatches(runMatcher('org'), compute);
+
+    it('uses JavaScript patterns, case-insensitively', async () => {
+      expect(await run((match) => evaluate('task.title matches "^log.*gle$"', scope, match))).toBe(true);
+      expect(await run((match) => evaluate('"abab" matches "^(ab)\\\\1$" and "x1" matches "(?<=x)1"', {}, match))).toBe(true);
+      expect(await run((match) => evaluate('"x" matches "("', {}, match))).toBe(false);
+    });
+
+    it('resolves a match that depends on another one, in templates too', async () => {
+      expect(await run((match) => evaluate('("a" matches "a") matches "true"', {}, match))).toBe(true);
+      expect(await run((match) => renderDeep({ a: ['{{ task.title matches "google" }}', 'is {{ task.title matches "nope" }}'] }, scope, undefined, match))).toEqual({ a: [true, 'is false'] });
+    });
+
+    it('a pattern that backtracks without end fails and leaves the event loop free', async () => {
+      let ticks = 0;
+      const timer = setInterval(() => ticks++, 10);
+      await expect(run((match) => evaluate('text matches "^(a+)+$"', { text: `${'a'.repeat(60)}!` }, match))).rejects.toThrow(/took too long/);
+      clearInterval(timer);
+      expect(ticks).toBeGreaterThan(5);
+    });
   });
 
   it('resolves dotted paths', () => {
@@ -124,6 +149,7 @@ describe('templates', () => {
   });
 
   it('renders objects as JSON and keeps raw types for whole-value placeholders', () => {
+    expect(renderTemplate('{{{task.title}}} {{ }} {{open', scope).text).toBe('}  {{open');
     expect(renderTemplate('{{task.labels}}', scope).text).toBe('["bug","auth"]');
     const report = { missing: [] as string[], errors: [] as string[] };
     const out = renderDeep({ n: '{{task.number}}', s: 'PR #{{task.number}}', arr: ['{{task.labels}}'], deep: { x: '{{nope}}' }, keep: 5 }, scope, report);

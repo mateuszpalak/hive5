@@ -1,5 +1,6 @@
 import type { Json, JsonObject } from '@hive/contracts';
-import { checkPattern, regexSandbox } from './safe-regex.ts';
+import type { RegexMatcher } from '../../sdk.ts';
+import { checkPattern } from './safe-regex.ts';
 import { getPath } from './template.ts';
 
 export const FILTER_OPERATORS = ['$eq', '$ne', '$in', '$nin', '$contains', '$regex', '$exists', '$gt', '$gte', '$lt', '$lte'] as const;
@@ -36,7 +37,7 @@ function toNumber(v: unknown): number | null {
   return null;
 }
 
-function matchOperator(actual: unknown, op: string, arg: Json): boolean {
+async function matchOperator(actual: unknown, op: string, arg: Json, match: RegexMatcher): Promise<boolean> {
   switch (op) {
     case '$eq':
       return looseEquals(actual, arg);
@@ -54,7 +55,7 @@ function matchOperator(actual: unknown, op: string, arg: Json): boolean {
     }
     case '$regex': {
       if (typeof actual !== 'string' || typeof arg !== 'string') return false;
-      return regexSandbox.test(arg, actual);
+      return (await match(arg, actual)) === 'match';
     }
     case '$exists': {
       const present = actual !== undefined && actual !== null && actual !== '';
@@ -74,18 +75,17 @@ function matchOperator(actual: unknown, op: string, arg: Json): boolean {
   }
 }
 
-export function matchesFilter(filter: JsonObject | undefined | null, payload: unknown): boolean {
+export async function matchesFilter(filter: JsonObject | undefined | null, payload: unknown, match: RegexMatcher): Promise<boolean> {
   if (!filter) return true;
   for (const [key, expected] of Object.entries(filter)) {
     if (key === '$or') {
       if (!Array.isArray(expected) || expected.length === 0) continue;
-      const any = expected.some((sub) => sub && typeof sub === 'object' && !Array.isArray(sub) && matchesFilter(sub, payload));
-      if (!any) return false;
+      if (!(await matchesAny(expected, payload, match))) return false;
       continue;
     }
     const actual = getPath(payload, key);
     if (isOperatorObject(expected)) {
-      for (const [op, arg] of Object.entries(expected)) if (!matchOperator(actual, op, arg)) return false;
+      for (const [op, arg] of Object.entries(expected)) if (!(await matchOperator(actual, op, arg, match))) return false;
     } else if (Array.isArray(expected)) {
       if (!expected.some((e) => looseEquals(actual, e))) return false;
     } else if (!looseEquals(actual, expected)) {
@@ -93,6 +93,13 @@ export function matchesFilter(filter: JsonObject | undefined | null, payload: un
     }
   }
   return true;
+}
+
+async function matchesAny(filters: Json[], payload: unknown, match: RegexMatcher): Promise<boolean> {
+  for (const sub of filters) {
+    if (sub && typeof sub === 'object' && !Array.isArray(sub) && (await matchesFilter(sub, payload, match))) return true;
+  }
+  return false;
 }
 
 export function validateFilter(filter: JsonObject | undefined): string[] {
