@@ -70,6 +70,9 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   row when the marketplace module is absent). Apps merely present in `plugins/` are installed from the
   Marketplace "Apps" tab. An installed app whose plugin is missing stays listed with
   `available: false` (state taken from the installation) so its settings are not silently hidden.
+- **Marketplace updates (D153)**: when someone who is neither the automation's owner nor an admin updates its installation or
+  its settings and that changes the trigger, project or actions, the automation is turned off until its owner turns it on
+  (`catalog-bridge.ts`).
 - **create_task reuse**: a create_task `dedupeKey` is task-level now (no longer the run dedupe key):
   `tasks.createTaskDeduped` returns the open task with that key → a comment "The event occurred
   again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second

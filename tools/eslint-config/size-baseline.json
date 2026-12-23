@@ -66,7 +66,7 @@
   },
   "apps/server/src/modules/agents/service.ts": {
     "functions": {
-      "createAgentsService": 180
+      "createAgentsService": 153
     }
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
@@ -81,7 +81,7 @@
   },
   "apps/server/src/modules/automations/service.ts": {
     "functions": {
-      "createAutomationsService": 176
+      "createAutomationsService": 168
     }
   },
   "apps/server/src/modules/canvas/service.ts": {
@@ -101,7 +101,7 @@
   },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
-      "createOrgItems": 202
+      "createOrgItems": 200
     }
   },
   "apps/server/src/modules/marketplace/routes.ts": {

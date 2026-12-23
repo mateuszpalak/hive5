@@ -1,6 +1,7 @@
 import { roleAtLeast, type AutoDecisionsResponse, type AutonomySetting, type AutonomyView } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { autoDecisionsQuerySchema, autonomyPlaceQuerySchema, autonomyUpdateSchema, type Autonomy } from './autonomy.ts';
+import { registerPendingAccessRoutes } from './pending-access.ts';
 import { parseRequest } from '../../sdk.ts';
 
 export function registerAutonomyRoutes(ctx: ModuleContext, autonomy: Autonomy): void {
@@ -28,4 +29,6 @@ export function registerAutonomyRoutes(ctx: ModuleContext, autonomy: Autonomy): 
     const { org, viewer } = viewerOf(req);
     return autonomy.decisions(org.id, viewer, parseRequest(autoDecisionsQuerySchema, req.query));
   });
+
+  registerPendingAccessRoutes(ctx);
 }

@@ -19,7 +19,7 @@ export function createInstallationSettings(deps: Pick<MarketplaceDeps, 'ctx' | '
       if (!row) throw notFound(sm('itemNotInstalled', { slug }));
       const index = await orgIndex(orgId);
       const installation = view(row, index);
-      await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation) }, { audience: { org: orgId } });
+      await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation), updatedBy: actingUserId }, { audience: { org: orgId } });
       await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: enabled ? 'marketplace.enable' : 'marketplace.disable', target: itemKey(kind, slug) });
       return installation;
     },
@@ -88,7 +88,7 @@ export function createInstallationSettings(deps: Pick<MarketplaceDeps, 'ctx' | '
       }
       const [updated] = await db<InstallationRow[]>`UPDATE installations SET settings = ${db.json(next)} WHERE id = ${row.id} RETURNING *`;
       const installation = view(updated!, await orgIndex(orgId));
-      await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation) }, { audience: { org: orgId } });
+      await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation), updatedBy: actingUserId }, { audience: { org: orgId } });
       await ctx.audit({
         orgId,
         actor: { kind: 'user', id: actingUserId },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
+import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, canUpdateInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
 
 const member = { id: 'u-member', role: 'member' as const };
 const admin = { id: 'u-admin', role: 'admin' as const };
@@ -33,6 +33,16 @@ describe('Marketplace permissions (D74)', () => {
     expect(canManageInstallation(member, { installedBy: '' })).toBe(false);
     expect(canManageInstallation(admin, { installedBy: 'u-other' })).toBe(true);
     expect(canManageInstallation(owner, { installedBy: null })).toBe(true);
+  });
+
+  it('the installer or an admin updates an installation (D153)', () => {
+    const skill = { kind: 'skill', slug: 'notes' } as const;
+    expect(canUpdateInstallation(member, { ...skill, installedBy: 'u-member' })).toBe(true);
+    expect(canUpdateInstallation(member, { ...skill, installedBy: 'u-other' })).toBe(false);
+    expect(canUpdateInstallation(member, { ...skill, installedBy: null })).toBe(false);
+    expect(canUpdateInstallation(admin, { ...skill, installedBy: 'u-other' })).toBe(true);
+    expect(canUpdateInstallation(member, { kind: 'provider', slug: 'claude', installedBy: 'u-member' })).toBe(false);
+    expect(canUpdateInstallation(member, { kind: 'guideline', slug: 'go', installedBy: 'u-member' })).toBe(false);
   });
 
   it('app and provider settings stay admin only, even for their installer', () => {

@@ -1112,3 +1112,11 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
 - `apps/web/src/platform/`: `index.ts`
 - `packages/contracts/src/`: `api.ts`, `schemas/core.ts`
+
+## D153: Marketplace updates: installer or admin, and never wider access without the agent's owner
+
+- `packages/contracts/src/`: `marketplace-permissions.ts`, `agent-pending-access.ts`
+- `apps/server/src/modules/marketplace/`: `service/install.ts`, `service/deps.ts`, `installation-updates.test.ts`, `guideline-permissions.test.ts`, `migrations/305_marketplace_guideline_approval.sql`
+- `apps/server/src/modules/agents/`: `catalog-agent.ts`, `pending-access.ts`, `migrations/212_agents_pending_access.sql`
+- `apps/server/src/modules/automations/`: `catalog-bridge.ts`, `integrations.test.ts`
+- `apps/web/src/modules/agents/`: `PendingAccessCard.tsx`

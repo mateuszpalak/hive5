@@ -34,17 +34,19 @@ export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install'
   settingsFields(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<SettingsField[]>;
   orgItemDir(orgId: Id, kind: CatalogKind, slug: string, version: string): string;
   materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string>;
+  removeOrgItemFiles(orgId: Id, kind: CatalogKind, slug: string): Promise<void>;
 };
 
 export function createMarketplaceService(ctx: ModuleContext): MarketplaceServiceImpl {
   const deps = createMarketplaceDeps(ctx);
-  const { catalog, reloadCatalog, orgIndex, orgItemDir, materializeOrgVersion } = deps;
+  const { catalog, reloadCatalog, orgIndex, orgItemDir, materializeOrgVersion, removeOrgItemFiles } = deps;
 
   const service: MarketplaceServiceImpl = {
     catalog,
     orgIndex: (orgId) => orgIndex(orgId),
     orgItemDir,
     materializeOrgVersion,
+    removeOrgItemFiles,
     reloadCatalog,
     ...createCatalogBrowser(deps),
     ...createInstaller(deps),

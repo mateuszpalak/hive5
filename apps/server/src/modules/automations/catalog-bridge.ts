@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { itemPathSchema, type Id, type Installation, type Json, type JsonObject, isRecord, uuidOrNull } from '@hive/contracts';
+import { itemPathSchema, roleAtLeast, type Id, type Installation, type Json, type JsonObject, isRecord, uuidOrNull } from '@hive/contracts';
 import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
-import type { AutomationsCore } from './service.ts';
-import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from './types.ts';
+import { normalizeTrigger, type AutomationsCore } from './service.ts';
+import type { AutomationActionDef, AutomationDef, AutomationInput, AutomationTriggerDef } from './types.ts';
 
 const catalogAutomationFileSchema = z.object({
   trigger: z.custom<AutomationTriggerDef>(isRecord, 'trigger must be an object'),
@@ -142,6 +143,14 @@ export function fromCatalogFile(file: CatalogAutomationFile, settings: JsonObjec
   };
 }
 
+const asStored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+function changesWhatRuns(existing: AutomationDef, next: Pick<AutomationInput, 'projectId' | 'trigger' | 'actions'>): boolean {
+  const before = [existing.projectId ?? null, existing.trigger, existing.actions];
+  const after = [next.projectId ?? null, normalizeTrigger(next.trigger), next.actions];
+  return !isDeepStrictEqual(asStored(before), asStored(after));
+}
+
 export class CatalogBridge {
   readonly #ctx: ModuleContext;
   readonly #repo: AutomationsRepo;
@@ -155,8 +164,8 @@ export class CatalogBridge {
 
   async onEvent(type: string, payload: unknown): Promise<void> {
     if (type === 'marketplace.installed' || type === 'marketplace.updated' || type === 'marketplace.settings.updated') {
-      const installation = (payload as { installation?: Installation }).installation;
-      if (installation?.kind === 'automation') await this.sync(installation, { settingsChanged: type === 'marketplace.settings.updated' });
+      const { installation, updatedBy } = payload as { installation?: Installation; updatedBy?: Id };
+      if (installation?.kind === 'automation') await this.sync(installation, { settingsChanged: type === 'marketplace.settings.updated', ...(updatedBy ? { updatedBy } : {}) });
     } else if (type === 'marketplace.uninstalled') {
       const p = payload as { orgId: Id; kind: string; slug: string };
       if (p.kind === 'automation') await this.removeFor(p.orgId, p.slug);
@@ -175,7 +184,13 @@ export class CatalogBridge {
     }
   }
 
-  async sync(installation: Installation, opts: { settingsChanged?: boolean } = {}): Promise<void> {
+  async #actsForOwner(automation: AutomationDef, userId: Id | undefined): Promise<boolean> {
+    if (!userId || userId === automation.ownerId) return true;
+    const role = await this.#ctx.identity.getOrgRole(userId, automation.orgId);
+    return role !== null && roleAtLeast(role, 'admin');
+  }
+
+  async sync(installation: Installation, opts: { settingsChanged?: boolean; updatedBy?: Id } = {}): Promise<void> {
     const marketplace = this.#ctx.services.optional('marketplace');
     if (!marketplace) return;
     const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
@@ -219,7 +234,9 @@ export class CatalogBridge {
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
       if (existing) {
-        const enable = enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
+        const trusted = await this.#actsForOwner(existing, opts.updatedBy);
+        const keepsRunning = enabledAllowed && (trusted || !changesWhatRuns(existing, parsed.data));
+        const enable = trusted && enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
         await this.#service.update(
           existing.id,
           {
@@ -228,7 +245,7 @@ export class CatalogBridge {
             projectId: parsed.data.projectId ?? null,
             trigger: parsed.data.trigger,
             actions: parsed.data.actions,
-            ...(enabledAllowed ? (enable ? { enabled: true } : {}) : { enabled: false }),
+            ...(keepsRunning ? (enable ? { enabled: true } : {}) : { enabled: false }),
           },
           existing.ownerId,
         );

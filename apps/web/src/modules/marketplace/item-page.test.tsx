@@ -102,19 +102,32 @@ describe('Marketplace item page permissions (D74)', () => {
     expect(screen.queryByText(/administrator/)).toBeNull();
   });
 
-  it('a member updates an item someone else installed but cannot turn it off or uninstall it', () => {
+  it('a member cannot update, turn off or uninstall an item someone else installed (D153)', () => {
     show(item({ version: '1.1.0', latestVersion: '1.1.0', versions: ['1.1.0', '1.0.0'], updateAvailable: true, installed: installation({ updateAvailable: true, latestVersion: '1.1.0' }) }));
-    expect(screen.getByRole('button', { name: 'Aktualizuj do 1.1.0' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aktualizuj do 1.1.0' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Odinstaluj' })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.getByText(/Wyłączyć lub odinstalować może osoba, która zainstalowała/)).toBeTruthy();
+    expect(screen.getByText(/Zaktualizować, wyłączyć lub odinstalować może osoba, która zainstalowała/)).toBeTruthy();
+  });
+
+  it('the installer updates their installation', () => {
+    show(
+      item({
+        version: '1.1.0',
+        latestVersion: '1.1.0',
+        versions: ['1.1.0', '1.0.0'],
+        updateAvailable: true,
+        installed: installation({ installedBy: ME, updateAvailable: true, latestVersion: '1.1.0' }),
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Aktualizuj do 1.1.0' })).toBeTruthy();
   });
 
   it('the installer turns their installation off and uninstalls it', () => {
     show(item({ installed: installation({ installedBy: ME }) }));
     expect(screen.getByRole('button', { name: 'Odinstaluj' })).toBeTruthy();
     expect(screen.getByRole('switch')).toBeTruthy();
-    expect(screen.queryByText(/Wyłączyć lub odinstalować może osoba/)).toBeNull();
+    expect(screen.queryByText(/Zaktualizować, wyłączyć lub odinstalować może osoba/)).toBeNull();
   });
 
   it('an admin manages an installation someone else made', () => {
