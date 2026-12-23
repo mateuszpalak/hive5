@@ -634,8 +634,10 @@ Hive5 speaks the **Agent2Agent** protocol (A2A v1.0, backwards compatible with v
 
 - **Publishing Hive5 agents**: a toggle next to an agent publishes it at
   `/a2a/<organization>/<agent>` (card: `…/.well-known/agent-card.json`). The client authenticates with
-  a personal API token of an organization member (Settings → API tokens); the agent acts on behalf of
-  the token's owner, and later messages in the same `contextId` continue the conversation.
+  an A2A token, which an organization member creates with the **Tokens** button next to the agent. It
+  opens only that agent, for at most 90 days; the agent acts on behalf of the token's owner, and later messages in the same `contextId` continue the conversation.
+  General API tokens that existed before this change keep working for A2A until they expire or are revoked;
+  replace them, because they open the whole API (D157).
 - **Remote agents**: an admin adds an agent by its card address (no authentication, a Bearer
   token or an API key in a header; secrets encrypted). Then:
   - in chat: `@<slug>` (suggested in autocomplete): the reply appears in a thread, further

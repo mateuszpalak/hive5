@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { A2A_TASK_STATES, type A2AAgentCardSummary, type AdvertisedSkill, type ExposedAgentView, type RemoteAgent, type RemoteAgentAuth, type RemoteAgentTask } from '../a2a.ts';
+import { A2A_TASK_STATES, type A2AAgentCardSummary, type A2AToken, type AdvertisedSkill, type ExposedAgentView, type RemoteAgent, type RemoteAgentAuth, type RemoteAgentTask } from '../a2a.ts';
 import type { JsonObject } from '../primitives.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
 
@@ -97,6 +97,21 @@ const exposedAgentSchema = conforms<ExposedAgentView>()(
   }),
 );
 
+const a2aTokenSchema = conforms<A2AToken>()(
+  z.looseObject({
+    id: idSchema,
+    agentId: idSchema,
+    userId: idSchema,
+    userName: z.string(),
+    name: z.string(),
+    createdAt: isoDateSchema,
+    lastUsedAt: nullableDate,
+    expiresAt: isoDateSchema,
+  }),
+);
+
+export const a2aTokensResponseSchema = conforms<{ tokens: A2AToken[] }>()(z.looseObject({ tokens: z.array(a2aTokenSchema) }));
+export const a2aTokenCreatedSchema = conforms<{ token: string; info: A2AToken }>()(z.looseObject({ token: z.string(), info: a2aTokenSchema }));
 export const a2aExposuresResponseSchema = conforms<{ agents: ExposedAgentView[] }>()(z.looseObject({ agents: z.array(exposedAgentSchema) }));
 export const a2aExposureResponseSchema = conforms<{ agent: ExposedAgentView }>()(z.looseObject({ agent: exposedAgentSchema }));
 export const a2aCardPreviewResponseSchema = conforms<{ card: Record<string, unknown> }>()(z.looseObject({ card: z.record(z.string(), z.unknown()) }));

@@ -1153,3 +1153,9 @@ a decision, add or move the path here.
 - `apps/server/src/modules/a2a/`: `task-access.ts`, `routes.ts`
 - `apps/server/src/modules/agents/`: `approvals.ts`, `lessons.ts`, `refusal-lesson.ts`, `routes.ts`, `permission-rules-routes.ts`, `access.ts`
 - `apps/web/src/modules/agents/ApprovalCard.tsx`
+
+## D157: A2A clients use tokens for one agent; general API tokens are phased out there
+
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `token-routes.ts`, `server.ts`, `index.ts`, `migrations/853_a2a_scoped_tokens.sql`
+- `apps/web/src/modules/a2a/TokensDialog.tsx`
+- `packages/contracts/src/a2a.ts`

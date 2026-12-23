@@ -1002,7 +1002,7 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
       const { agent } = await ala.post('/api/agents', { name: `Public ${RUN}`, role: 'Agent shared over A2A', permissions: 'read_only' }, 201);
       const { agent: view } = await ala.put(`/api/a2a/exposures/${agent.id}`, { enabled: true });
       assert(view['published'], 'exposure not published');
-      const { token } = await bartek.post('/api/me/tokens', { name: `a2a ${RUN}` });
+      const { token } = await bartek.post(`/api/a2a/exposures/${agent.id}/tokens`, { name: `a2a ${RUN}` }, 201);
       const path = new URL(view['cardUrl']).pathname;
       const res = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${token}`, 'A2A-Version': '1.0' } });
       assert(res.ok, `card fetch ${res.status}`);

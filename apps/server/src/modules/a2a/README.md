@@ -2,7 +2,7 @@
 
 A2A **v1.0** (Linux Foundation spec, https://a2a-protocol.org/v1.0.0/specification/) with **v0.3
 compatibility**, built on the official `@a2a-js/sdk` 1.3 (framework-agnostic handlers mounted on
-Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/web/src/modules/a2a`
+Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`, `853_a2a_scoped_tokens.sql`). Web UI: `apps/web/src/modules/a2a`
 (Settings → A2A agents).
 
 ## 1. Hive5 agents as A2A servers
@@ -20,8 +20,11 @@ Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/w
   no header or `0.3` → v0.3 card (with `supportedInterfaces` embedded) and v0.3 methods
   (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`, `tasks/resubscribe`).
   Streaming = SSE. Push notifications: not supported (`capabilities.pushNotifications: false`).
-- Auth: `Authorization: Bearer <personal API token>` (Settings → API tokens, session client `api`)
-  of a member of the agent's org; 401 → JSON-RPC code `-32040`, 403 → `-32043`. The card is public
+- Auth: `Authorization: Bearer <A2A token>` (`tokens.ts`, `a2a_tokens`, D157) of a member of the agent's
+  org. A token opens one agent on `/a2a/*` and nothing on `/api`, lives at most 90 days, and is revoked when
+  its owner leaves the org. `GET|POST /exposures/:agentId/tokens`, `DELETE …/tokens/:tokenId`: members
+  see and revoke their own, admins all of the agent. A general API token is refused, except the ones that
+  were valid when migration 853 ran (`a2a_legacy_api_tokens`); each use of one is logged as a warning. 401 → JSON-RPC code `-32040`, 403 → `-32043`. The card is public
   unless `cardPublic = false` (then it needs the same token).
 - Execution: `ctx.services.agents.runAgent(agentId, { actingUserId: <token owner>, context:
   { workspace: 'none', conversationKey: 'a2a:<contextId>', a2a: {...} }, idempotencyKey })`:

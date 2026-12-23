@@ -4292,3 +4292,19 @@ Decision: applies D11 and D66 to three places they did not reach.
 Consequences: `a2a/task-access.ts`, `redactApproval`, `lessonContent`. An admin decides on another person's request with the tool name and the risk only. Lessons saved before this change are not rewritten.
 
 PRs: PLQ-873.
+
+<a id="d157"></a>
+## D157 (2026-12-23) A2A clients use tokens for one agent; general API tokens are phased out there
+
+Context: PLQ-885. A partner's A2A client got a personal API token. That token opens the whole API as its owner, for every organization, for a year.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- An A2A token belongs to one agent and one person. It works only on `/a2a/<organization>/<agent>`, never on `/api`, and lives at most 90 days.
+- Any member may create one, as with API tokens before; the agent still acts for the token's owner (D9). A session of an API token cannot create one. Members see and revoke their own, admins all of the agent.
+- The tokens end when the owner leaves the organization.
+- Transition: general API tokens that were valid at the upgrade keep working on `/a2a` until they expire (at most a year) or are revoked, and each use is logged. General API tokens created later are refused there with a message that says what to create.
+
+Consequences: migration 853, `a2a/tokens.ts`. A client that renews its general token must switch to an A2A token. Nothing stops working at the upgrade itself.
+
+PRs: PLQ-885.
