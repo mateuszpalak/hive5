@@ -1,8 +1,9 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLogger } from '../src/core/logger.ts';
+import { pinPlugin } from './pin-plugin.ts';
 import { PluginRegistry } from '../src/core/plugins.ts';
 
 const sdk = join(import.meta.dirname, '../../../packages/plugin-sdk/src/index.ts');
@@ -26,6 +27,8 @@ export default defineProviderPlugin((host) => ({
 }));
 `,
   );
+  await pinPlugin(dir);
+  return dir;
 }
 
 describe('PluginRegistry', () => {
@@ -60,6 +63,38 @@ describe('PluginRegistry', () => {
     expect(v2.models[0]!.label).toBe('v2');
     expect((globalThis as { __fakeDisposed?: number }).__fakeDisposed).toBe(1);
     expect(registry.activeVersion('fake')).toBe('1.1.0');
+  });
+
+  it('refuses code it cannot verify: no sha256, a bundled node_modules, a hidden file, a link', async () => {
+    const versionsAfterScan = async () => (await registry.scan()).map((p) => p.version);
+    const dir = await writeProvider(root, '2.0.0', 'v3');
+    expect(await versionsAfterScan()).toContain('2.0.0');
+
+    for (const extra of ['node_modules', '.hidden']) {
+      await mkdir(join(dir, extra));
+      expect(await versionsAfterScan(), extra).not.toContain('2.0.0');
+      await rm(join(dir, extra), { recursive: true });
+    }
+    await symlink(join(root, 'plugins', 'fake', '1.0.0', 'index.ts'), join(dir, 'linked.ts'));
+    expect(await versionsAfterScan()).not.toContain('2.0.0');
+    await rm(join(dir, 'linked.ts'));
+    expect(await versionsAfterScan()).toContain('2.0.0');
+
+    const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')) as { sha256?: string };
+    delete manifest.sha256;
+    await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
+    expect(await versionsAfterScan()).not.toContain('2.0.0');
+    await rm(dir, { recursive: true });
+  });
+
+  it('checks the files again when it loads them, also when the manifest was changed with them', async () => {
+    const dir = await writeProvider(root, '3.0.0', 'v4');
+    await registry.scan();
+    await writeFile(join(dir, 'index.ts'), 'globalThis.__changedPluginRan = true;');
+    await expect(registry.load('fake', '3.0.0')).rejects.toThrow(/SHA-256 mismatch/);
+    await pinPlugin(dir);
+    await expect(registry.load('fake', '3.0.0')).rejects.toThrow(/SHA-256 mismatch/);
+    expect((globalThis as { __changedPluginRan?: boolean }).__changedPluginRan).toBeUndefined();
   });
 
   it('throws for unknown plugins', async () => {

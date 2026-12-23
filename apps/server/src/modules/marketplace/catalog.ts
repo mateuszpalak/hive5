@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import semver from 'semver';
-import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
+import { assertVerifiableCode, MANIFEST_FILE } from '@hive/plugin-sdk/node';
 import { resolveItemFile } from '../../sdk.ts';
 import { channelTemplateProblems, readVerifiedCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import { automationFileSchema, extraWorkflowDeps, validateSkillMd, workflowFileSchema } from './formats.ts';
@@ -201,6 +201,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
         const { manifest, raw, sha256 } = await readVersionDir(dir);
         if (manifest.slug !== slug || manifest.version !== version) throw new Error(`manifest ${manifest.slug}@${manifest.version} does not match the directory ${slug}/${version}`);
         if (!isCodeKind(manifest.kind)) throw new Error('a code plugin must have kind app or provider');
+        await assertVerifiableCode(dir, manifest);
         code.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: dir });
       } catch (err) {
         errors.push({ dir, error: errorMessage(err) });
