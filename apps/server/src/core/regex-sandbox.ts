@@ -132,7 +132,8 @@ export class RegexSandbox {
     clearTimeout(this.#timer);
     const job = this.#current;
     this.#current = null;
-    job?.settle({ outcome, ms: performance.now() - this.#startedAt });
+    const ms = performance.now() - this.#startedAt;
+    job?.settle({ outcome, ms: outcome === 'timeout' ? Math.max(ms, job.limitMs) : ms });
     this.#next();
   }
 }

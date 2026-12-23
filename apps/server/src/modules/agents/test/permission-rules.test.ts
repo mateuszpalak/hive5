@@ -48,16 +48,17 @@ async function asked(runId: string): Promise<AgentApproval> {
 }
 
 async function finished(runId: string): Promise<boolean[]> {
+  let overdue: ReturnType<typeof setTimeout> | undefined;
   const done = await Promise.race([
     handleOf(runId).done,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => {
+    new Promise<never>((_, reject) => {
+      overdue = setTimeout(() => {
         void t.db<{ status: string }[]>`SELECT status FROM agent_approvals WHERE run_id = ${runId}`.then((rows) =>
           reject(new Error(`run ${runId} did not finish; approvals: ${rows.map((r) => r.status).join(', ') || 'none'}`)),
         );
-      }, 15_000).unref(),
-    ),
-  ]);
+      }, 15_000).unref();
+    }),
+  ]).finally(() => clearTimeout(overdue));
   await t.bus.idle();
   return JSON.parse(done.result ?? '[]') as boolean[];
 }

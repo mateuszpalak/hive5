@@ -1,16 +1,20 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { passwordChangedSchema, passwordStatusSchema, type AuthTokenResponse } from '@hive/contracts';
+import { passwordChangedSchema, passwordStatusSchema, type AuthTokenResponse, type Me } from '@hive/contracts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
 const OLD = 'correct horse battery';
 const NEW = 'another long password';
 
 let t: TestApp;
+let owner: { token: string };
+let orgId: string;
 let seq = 0;
 const nextIp = () => `10.89.0.${++seq}`;
 
 beforeAll(async () => {
   t = await createTestApp({ env: { HIVE_ALLOWED_DOMAINS: 'firma.example' } });
+  owner = await t.login('owner@firma.example', 'Olga Owner');
+  orgId = ((await t.app.inject({ url: '/api/me', headers: t.bearer(owner.token) })).json() as Me).orgs[0]!.id;
 });
 afterAll(() => t.close());
 
@@ -19,7 +23,8 @@ const signIn = (email: string, password: string) => post('/api/auth/password', {
 const statusOf = async (token: string) => (await t.app.inject({ url: '/api/me', headers: t.bearer(token) })).statusCode;
 
 async function account(email: string): Promise<string> {
-  const res = await post('/api/auth/signup', { email, name: 'Ala', password: OLD, client: 'desktop' });
+  const { inviteToken } = (await post(`/api/orgs/${orgId}/invites`, { email, role: 'member' }, owner.token)).json() as { inviteToken: string };
+  const res = await post('/api/auth/signup', { email, name: 'Ala', password: OLD, inviteToken, client: 'desktop' });
   expect(res.statusCode, res.body).toBe(200);
   return (res.json() as AuthTokenResponse).token;
 }
