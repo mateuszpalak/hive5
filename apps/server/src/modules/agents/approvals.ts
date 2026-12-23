@@ -39,7 +39,7 @@ export interface ApprovalAudience {
 export type ApprovalAudienceResolver = (approval: AgentApproval) => Promise<ApprovalAudience>;
 
 export function redactApproval<T extends AgentApproval>(approval: T): T {
-  return { ...approval, input: null, detail: '', risk: approval.risk ?? approvalRisk(approval) };
+  return { ...approval, title: approval.kind === 'tool' ? (approval.tool ?? '') : '', input: null, detail: '', risk: approval.risk ?? approvalRisk(approval) };
 }
 
 export function createApprovalAudience(ctx: Pick<ModuleContext, 'db' | 'identity' | 'services'>): ApprovalAudienceResolver {

@@ -134,6 +134,10 @@ export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | '
   const roleOf = async (userId: Id, orgId: Id, role: OrgRole | null | undefined) => (role === undefined ? await ctx.auth.getOrgRole(userId, orgId) : role);
 
   return {
+    async isDirect(run: RunAccessTarget): Promise<boolean> {
+      const channelId = runChannelId(run);
+      return channelId !== null && (await deps().checkChannel(run.actingUserId, channelId)).direct;
+    },
     async canRead(userId: Id, run: RunAccessTarget, role?: OrgRole | null): Promise<boolean> {
       return (await runAccessLevelWith(run, { userId, role: await roleOf(userId, run.orgId, role) }, deps())) === 'content';
     },

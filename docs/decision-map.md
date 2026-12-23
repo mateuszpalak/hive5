@@ -1141,3 +1141,9 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `review-push.ts`, `project-delete.ts`
 - `apps/server/src/modules/apps/`: `runtime.ts`, `outbound.test.ts`
 - `apps/server/test/repo-sources.test.ts`
+
+## D160: Remote A2A tasks and approval titles follow the run content rule
+
+- `apps/server/src/modules/a2a/`: `task-access.ts`, `routes.ts`
+- `apps/server/src/modules/agents/`: `approvals.ts`, `lessons.ts`, `refusal-lesson.ts`, `routes.ts`, `permission-rules-routes.ts`, `access.ts`
+- `apps/web/src/modules/agents/ApprovalCard.tsx`

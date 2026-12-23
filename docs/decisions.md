@@ -4265,3 +4265,19 @@ Decision (option 1 of PLQ-745, for the owner to review in the pull request):
 Consequences: after the upgrade a production server stops reading path and `file://` repositories, and integrations or repositories on private hosts stop working, until the operator sets the variables. The stored settings stay, the reason is shown at the repository or in the connection test, and code already indexed from a refused source is removed from the index. Repositories on devices are not affected: a device uses its own folder mapping.
 
 PRs: PLQ-872.
+
+<a id="d160"></a>
+## D160 (2026-12-23) Remote A2A tasks and approval titles follow the run content rule
+
+Context: PLQ-873. An admin could read the text and the answer of another person's remote A2A task, also when it came from a DM. A redacted approval kept its title, which is the command or the file path, and a lesson from a refusal copied that title into the agent's memory.
+
+Decision: applies D11 and D66 to three places they did not reach.
+
+- Only the person who sent a remote task reads its text, answer, artifacts, error and remote ids, whichever channel it came from. Admins get the state, the times and the source.
+- A viewer without content access sees the tool name as the title of an approval, and no title for a question. The risk chips stay. Admins may still approve or reject.
+- "Always allow" needs content access, because a rule pattern repeats the command.
+- A lesson from a refusal names the tool instead of the title when the run belongs to a DM or group DM, or when the person who refused has no content access.
+
+Consequences: `a2a/task-access.ts`, `redactApproval`, `lessonContent`. An admin decides on another person's request with the tool name and the risk only. Lessons saved before this change are not rewritten.
+
+PRs: PLQ-873.

@@ -110,7 +110,7 @@ export function ApprovalCard({
 
   return (
     <section
-      aria-label={t(approval.kind === 'tool' ? 'approval.labelTool' : 'approval.labelDecision', { title: approval.title })}
+      aria-label={t(approval.kind === 'tool' ? 'approval.labelTool' : 'approval.labelDecision', { title: approvalTitle(approval) })}
       className={cn(!bare && 'card-quiet', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
       <div className="flex items-start gap-3">
@@ -248,7 +248,7 @@ function ApprovalHead({
           <Badge tone="waiting">{canDecide ? t('approval.waitingForYou') : t('approval.waiting')}</Badge>
           <p className="min-w-32 flex-1 font-medium break-words text-ink">
             <span className="sr-only">{approval.kind === 'tool' ? t('approval.asksTool') : t('approval.asksDecision')}: </span>
-            {approval.title}
+            {approvalTitle(approval)}
           </p>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-subtle max-sm:w-full">
             {agentName && <span>{agentName}</span>}
@@ -286,6 +286,10 @@ function ApprovalHead({
   );
 }
 
+function approvalTitle(approval: AgentApproval): string {
+  return approval.title || t('approval.hiddenTitle');
+}
+
 export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentApproval; agentName?: string | undefined }) {
   const { user } = useSession();
   const who = approval.decidedBy === user.id ? t('you') : null;
@@ -305,7 +309,7 @@ export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentAp
       <span className="min-w-0 truncate">
         <span className="font-medium text-fg">{what.text}</span>
         {who && approval.status !== 'cancelled' ? ` (${who})` : ''}: {agentName ? `${agentName} · ` : ''}
-        {approval.title}
+        {approvalTitle(approval)}
         {approval.status === 'rejected' && approval.comment ? t('outcome.reason', { reason: approval.comment }) : ''}
       </span>
       {approval.decidedAt && <span className="ml-auto shrink-0 text-xs text-subtle">{relativeTime(approval.decidedAt)}</span>}
