@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const SESSION_SECRET_MIN_LENGTH = 32;
@@ -51,7 +51,7 @@ function persistedDevSecret(dataDir: string): string {
     writeFileSync(path, generated, { flag: 'wx', mode: 0o600 });
     return generated;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if (!existsSync(path)) throw err;
   }
   const stored = readFileSync(path, 'utf8').trim();
   if (stored.length < SESSION_SECRET_MIN_LENGTH) throw new Error(`${path} is damaged; delete it to generate a new development secret, or set SESSION_SECRET`);
