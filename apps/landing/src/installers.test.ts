@@ -218,7 +218,8 @@ describe('runner.sh option parsing', () => {
   it('prints its whole header with --help, including the Tailscale options', () => {
     const r = runRunner(['--help']);
     expect(r.status).toBe(0);
-    for (const flag of ['--token-stdin', '--tailscale-auth-key-stdin', '--tailscale-auth-key-file', 'HIVE5_TAILSCALE_AUTH_KEY', '5 joining the tailnet failed']) expect(r.stdout).toContain(flag);
+    for (const flag of ['--token-stdin', '--tailscale-auth-key-stdin', '--tailscale-auth-key-file', 'HIVE5_TAILSCALE_AUTH_KEY', '--allow-unsandboxed', '5 joining the tailnet failed'])
+      expect(r.stdout).toContain(flag);
     expect(r.stdout).not.toContain('set -eu');
   });
 
@@ -248,6 +249,16 @@ describe('runner.sh option parsing', () => {
     const r = runRunner(args, input);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain(message);
+  });
+
+  it('refuses a new runner without a working sandbox before it pairs, unless the operator allows it', () => {
+    const refusal = script.indexOf('no working sandbox for agents, so the runner was not installed');
+    const probe = script.indexOf('as_user bwrap --die-with-parent --unshare-all');
+    const pairing = script.indexOf('pair_by_code "$@"');
+    expect(probe).toBeGreaterThan(0);
+    expect(refusal).toBeGreaterThan(probe);
+    expect(pairing).toBeGreaterThan(refusal);
+    expect(script).toContain('"sandbox": "auto", "required": %s');
   });
 
   it('ignores an auth key in the environment for --uninstall', () => {

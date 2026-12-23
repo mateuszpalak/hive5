@@ -978,7 +978,7 @@ impl Plan {
         if self.seatbelt.is_none() {
             return Ok(());
         }
-        if opts.and_then(|o| o.required).unwrap_or(cfg.isolation.required) {
+        if chosen_required(cfg, opts) == Some(true) {
             return Err(RpcError::spawn_failed(
                 ErrorReason::IsolationUnavailable,
                 "The Seatbelt sandbox cannot wrap Codex (macOS does not nest Seatbelt sandboxes and Codex runs its commands in its own)",
@@ -1024,6 +1024,19 @@ pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
     (crate::sandbox::SANDBOX_PROXY_PORT..=u16::MAX).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
 }
 
+fn chosen_required(cfg: &Config, opts: Option<&IsolationOptions>) -> Option<bool> {
+    opts.and_then(|o| o.required).or(cfg.isolation.required)
+}
+
+fn no_sandbox(what: &str, for_the_proxy: bool) -> RpcError {
+    let why = if for_the_proxy {
+        "; a session with network mode proxy needs one. To run it without a sandbox on purpose, set isolation.required to false in the request or in config.json"
+    } else {
+        ""
+    };
+    RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("{what}{why}"))
+}
+
 pub fn plan(
     caps: &Caps,
     cfg: &Config,
@@ -1034,7 +1047,7 @@ pub fn plan(
 ) -> RpcResult<Plan> {
     let default = IsolationOptions::default();
     let o = opts.unwrap_or(&default);
-    let required = o.required.unwrap_or(cfg.isolation.required);
+    let chosen_required = chosen_required(cfg, opts);
     let mut plan = Plan { network: true, limits: o.limits.clone(), ..Default::default() };
     match o.network.as_ref() {
         None | Some(NetworkOption::Enabled(true)) => {}
@@ -1062,7 +1075,7 @@ pub fn plan(
             let uid = uid_for_key(key)?;
             plan.uid = Some(uid);
             plan.gid = Some(uid);
-        } else if required {
+        } else if chosen_required == Some(true) {
             return Err(RpcError::spawn_failed(
                 ErrorReason::IsolationUnavailable,
                 "Running as a separate user is not available (needs a daemon with root privileges and isolation.runAs.enabled)",
@@ -1070,21 +1083,22 @@ pub fn plan(
         }
     }
 
-    let mode = o.sandbox.or(cfg.isolation.sandbox).unwrap_or_default();
+    let proxied = plan.egress.is_some();
+    let required = chosen_required.unwrap_or(proxied);
+    let for_the_proxy = proxied && chosen_required.is_none();
+    let chosen_mode = o.sandbox.or(cfg.isolation.sandbox);
+    let mode = chosen_mode.unwrap_or_else(|| if proxied && required { SandboxMode::platform() } else { SandboxMode::None });
     match mode {
+        SandboxMode::None if proxied && required && chosen_mode.is_none() => return Err(no_sandbox("This computer has no Hive5 sandbox", for_the_proxy)),
         SandboxMode::None => {}
         SandboxMode::Seatbelt => match &caps.seatbelt {
             Some(b) => plan.seatbelt = Some(b.clone()),
-            None if required => {
-                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "The Seatbelt sandbox is not available on this computer (macOS only)"));
-            }
+            None if required => return Err(no_sandbox("The Seatbelt sandbox is not available on this computer (macOS only)", for_the_proxy)),
             None => plan.sandbox_unavailable = true,
         },
         SandboxMode::Bwrap | SandboxMode::Auto => match caps.bwrap_for(plan.uid) {
             Some(b) => plan.bwrap = Some(b),
-            None if required => {
-                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "The bwrap sandbox is not available on this computer"));
-            }
+            None if required => return Err(no_sandbox("The bwrap sandbox is not available on this computer", for_the_proxy)),
             None => plan.sandbox_unavailable = mode == SandboxMode::Bwrap,
         },
     }
@@ -2853,6 +2867,44 @@ mod tests {
         )
         .unwrap();
         assert_eq!((old.seatbelt, old.codex_own_sandbox), (None, false));
+    }
+
+    #[test]
+    fn a_proxied_session_needs_a_sandbox_unless_the_operator_says_otherwise() {
+        let none = Caps::default();
+        let with_policy = |sandbox, required| IsolationOptions {
+            sandbox,
+            required,
+            network: Some(serde_json::from_value(serde_json::json!({"mode": "proxy"})).unwrap()),
+            ..Default::default()
+        };
+        let run = |cfg: &Config, o: &IsolationOptions| plan(&none, cfg, Some(o), &[], true, |_| Ok(1));
+        let cfg = Config::default();
+        for mode in [None, Some(SandboxMode::Auto), Some(SandboxMode::Bwrap), Some(SandboxMode::Seatbelt)] {
+            let e = run(&cfg, &with_policy(mode, None)).unwrap_err();
+            assert_eq!(e.reason, ErrorReason::IsolationUnavailable);
+            assert!(e.message.contains("set isolation.required to false"), "{}", e.message);
+            let p = run(&cfg, &with_policy(mode, Some(false))).unwrap();
+            assert_eq!((p.sandbox_name(), p.egress.is_some()), ("none", true));
+        }
+        assert!(run(&cfg, &with_policy(Some(SandboxMode::None), None)).is_ok(), "an explicit none is the operator's choice");
+        let mut accepted = Config::default();
+        accepted.isolation.required = Some(false);
+        assert!(run(&accepted, &with_policy(Some(SandboxMode::Auto), None)).is_ok());
+        let direct = IsolationOptions { sandbox: Some(SandboxMode::Auto), ..Default::default() };
+        assert!(run(&cfg, &direct).is_ok(), "a session without the proxy keeps the old default");
+    }
+
+    #[test]
+    fn a_proxied_session_gets_the_platform_sandbox_when_nobody_chose_one() {
+        let all = Caps { bwrap: Some("/usr/bin/bwrap".into()), seatbelt: Some(crate::seatbelt::SANDBOX_EXEC.into()), ..Default::default() };
+        let o: IsolationOptions = serde_json::from_value(serde_json::json!({"network": {"mode": "proxy"}})).unwrap();
+        let got = plan(&all, &Config::default(), Some(&o), &[], true, |_| Ok(1)).map(|p| p.sandbox_name());
+        if cfg!(windows) {
+            assert!(got.is_err());
+        } else {
+            assert_eq!(got.unwrap(), if cfg!(target_os = "macos") { "seatbelt" } else { "bwrap" });
+        }
     }
 
     #[test]

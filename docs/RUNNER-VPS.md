@@ -25,8 +25,9 @@ paragraph below says what works today. A self-hosted server registers its own ho
   Log in with the account of the person who owns the device: under D60 the device runs only its
   owner's runs, so its login is the payer's own (D9).
 - **git** (agents commit in the checkouts) and **bubblewrap** (`bwrap`: each agent session runs in
-  a sandbox where only its checkout is writable; without it sessions run unsandboxed and the
-  installer says so). `--install-deps` installs git and bubblewrap with apt-get / dnf and the
+  a sandbox where only its checkout is writable). Where it does not work, the installer refuses a
+  new runner and the runner refuses its jobs (D156), unless you accept the risk with
+  `--allow-unsandboxed`. `--install-deps` installs git and bubblewrap with apt-get / dnf and the
   Claude Code CLI for the `hive5` user; without it the installer only explains what is missing.
 - For bubblewrap, unprivileged user namespaces: on by default on Debian 11+, Fedora and Ubuntu
   (Ubuntu 24.04+ allows them for `bwrap` through its AppArmor profile).
@@ -86,7 +87,9 @@ bubblewrap (`--install-deps`) on a VPS that should take them.
 - downloads `hive5-core` for the machine's architecture from `https://hive5.run/download/core/`
   and checks its SHA-256 against the release's `SHA256SUMS` (`--binary FILE` installs a local one);
 - creates the system user `hive5` (home `/var/lib/hive5`, state `/var/lib/hive5/core`, checkouts
-  `/var/lib/hive5/repos`) and `config.json` with `"sandbox": "auto"` (bubblewrap where it works);
+  `/var/lib/hive5/repos`) and `config.json` with `"sandbox": "auto", "required": true` (bubblewrap, and no
+  job without it; `--allow-unsandboxed` on a machine where it does not work writes
+  `"required": false`);
 - pairs: the token goes from stdin through a pipe to `hive5-core pair --token-file -`, so it is
   never in a command line, a file or the output; the device token is stored in
   `/var/lib/hive5/core/runner.token` (0600, `hive5`);

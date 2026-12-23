@@ -700,7 +700,7 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "env": { "allow": ["GH_TOKEN"], "set": { "GIT_TERMINAL_PROMPT": "0" } },
   "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
                             "configRoots": ["/data/users"] },
-                 "sandbox": "none", "required": false,
+                 "sandbox": "auto", "required": true,
                  "cgroup": { "mode": "auto", "memoryMb": 4096, "cpuPercent": 200, "maxProcesses": 4096 },
                  "egressPorts": [80, 443] },
   "herdr": { "export": false, "import": false }
@@ -898,13 +898,15 @@ symlink and its target is bound too when it lies outside `/usr` (systemd-resolve
 Everything else stays invisible, among it `shadow` / `gshadow`, `sudoers`, the ssh host keys,
 `machine-id`, NetworkManager / WireGuard / docker / cron / systemd configuration. Unavailable +
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
-`required:true` → `-32005 isolation_unavailable`. `auto` means bubblewrap only (Linux); macOS has
+`required:true` → `-32005 isolation_unavailable`. `required` comes from the request, else from
+`config.json`. Set in neither, it is **true for a session in network mode `proxy` and for every
+runner job** (§10.6) and false for other sessions (D156). `auto` means bubblewrap only (Linux); macOS has
 its own value, `sandbox: 'seatbelt'` (§9.10, PLQ-553). Windows has no sandbox: WSL2 is recommended
 instead (D53, §9.6). Desktop runner jobs get the platform's sandbox by default (§10.6, PLQ-554).
 
 `isolation.sandbox` in `config.json` is optional: absent, a session gets no sandbox unless it asks
-for one, and a runner job gets the platform's (§10.6); a value (also `none`) is the default of
-both.
+for one or runs in network mode `proxy` (then the platform's, D156), and a runner job gets the
+platform's (§10.6); a value (also `none`) is the default of both.
 
 **Extra read-only paths** (`isolation.readablePaths`, PLQ-554): absolute, existing (resolved), never
 `/`. Unlike `writablePaths` they may lie outside the workspace roots (a dataset in `/mnt`). bwrap
@@ -1169,7 +1171,9 @@ PLQ-553, §9.10) the profile allows outgoing connections only to the proxy's loo
 proxy is a boundary there too. **Without a sandbox** (Windows, Linux without user namespaces, macOS
 without `sandbox: 'seatbelt'`, Codex sessions on macOS, `sandbox: none`) the proxy is enforced only
 for programs that honour the proxy variables: such a process still reaches the network directly,
-so `proxy` mode stays a policy for cooperative tools there. There is no TLS interception and no credential injection (D53: a
+so `proxy` mode stays a policy for cooperative tools there. That is why a `proxy` session does not
+start without a sandbox unless `required: false` or `sandbox: none` says so (D156); Codex on macOS
+brings its own sandbox and starts. There is no TLS interception and no credential injection (D53: a
 separate decision).
 
 ### 9.8 Sandbox network, egress bridge and seccomp (PLQ-551, D53)
@@ -1707,7 +1711,7 @@ the session's `isolation` (`src/runner/sandbox.rs`):
 | mode | `config.json` `isolation.sandbox` when set (a VPS runner's `auto`, or an explicit `none`), else the platform's: Linux `auto` (bubblewrap), macOS `seatbelt`, Windows none (WSL2 recommended) |
 | `job.sandbox` (feature `sandbox_settings`) | `{enabled, readPaths, writePaths}` from the device's settings on the server (`runner_devices.sandbox`, owner only, Settings → Devices → Sandbox). Absent (an older server) = on, no extra paths. `enabled: false` = `sandbox: none` |
 | extra paths | `~/…` expands to the daemon user's home. Each must be absolute, exist, not be `/` and not hold the state dir; read-write ones must be inside the workspace roots (the home on a desktop). A path that fails is **skipped** (the run still starts) and named in a notice; the rest become `readablePaths` / `writablePaths` (§9.4). Without a working sandbox they are not passed |
-| `required` | not set: `config.json` `isolation.required` decides (a runner configured `required` refuses a job it cannot sandbox instead of running it unsandboxed) |
+| `required` | **true** unless `config.json` says `isolation.required: false` (D156): a device whose sandbox does not work answers `run.rejected` with the reason and how to allow it. Allowed on purpose: `enabled: false` from the device settings, `isolation.sandbox: "none"` or `isolation.required: false` in `config.json`. Codex under Seatbelt carries no `required`, because it runs its commands in its own sandbox (§9.10) |
 
 **Notices** (`agent.event {thinking}` right after `session.created`, in the run's transcript; they
 replace the daemon's generic "Sandbox unavailable" line):
@@ -1720,9 +1724,9 @@ replace the daemon's generic "Sandbox unavailable" line):
   Hive5 Core may give write access to`, `holds the Hive5 Core state directory`, `lies inside the
   Hive5 Core state directory` …: a path that is, holds or lies inside the state directory is
   never added, §9.1);
-- unavailable: `Sandbox unavailable: <reason>. The agent runs without a sandbox …` (Linux: how to
+- unavailable and allowed by `config.json`: `Sandbox unavailable: <reason>. The agent runs without a sandbox …` (Linux: how to
   install bubblewrap; macOS: the Seatbelt probe's reason, §9.10);
-- Windows: `No sandbox on Windows … Hive5 recommends running agents in WSL2`;
+- Windows with `isolation.required: false`: `No sandbox on Windows … Hive5 recommends running agents in WSL2`;
 - off: `Sandbox off: the owner switched it off for this device …`.
 
 **Reporting.** The runner's hello carries `sandbox {kind: bwrap|seatbelt|none, reason}`: what a

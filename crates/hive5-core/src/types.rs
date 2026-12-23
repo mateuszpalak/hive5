@@ -286,6 +286,18 @@ pub enum SandboxMode {
     Auto,
 }
 
+impl SandboxMode {
+    pub fn platform() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Auto
+        } else if cfg!(target_os = "macos") {
+            Self::Seatbelt
+        } else {
+            Self::None
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IsolationOptions {
