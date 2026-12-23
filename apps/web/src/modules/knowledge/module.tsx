@@ -32,6 +32,7 @@ export default defineWebModule({
       order: 50,
       useViews: knowledgePanelViews,
       panelAction: NewDocumentAction,
+      pageHasPanelAction: true,
     },
   ],
   sidebarSections: [{ id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeBlock, placement: 'before-views' }],

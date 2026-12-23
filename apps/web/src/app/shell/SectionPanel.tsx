@@ -1,11 +1,14 @@
+import { useId } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { NavItem, NavView, SidebarSection } from '@/module-api';
-import { cn } from '@/ui';
+import { ChevronRight } from 'lucide-react';
+import { cn, Collapse } from '@/ui';
 import { useSidebarFilter } from '../sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from '../SidebarFilters';
 import { shellMessages } from '../messages';
 import { activeView, HOME_PATH, sectionBlocks, useNoViews } from './nav';
 import { OrgProjectSwitcher } from './OrgSwitcher';
+import { usePanelGroups } from './panel-groups';
 import { LimitMeters } from './LimitMeters';
 import { SECTION_PANEL_ID } from './layout';
 
@@ -40,12 +43,18 @@ export function useActiveView(views: readonly NavView[]): NavView | null {
   return activeView(views, pathname, search);
 }
 
-function viewGroups(views: readonly NavView[]): { group: string | undefined; views: NavView[] }[] {
-  const groups: { group: string | undefined; views: NavView[] }[] = [];
+interface ViewGroup {
+  id: string;
+  group: string | undefined;
+  views: NavView[];
+}
+
+function viewGroups(views: readonly NavView[]): ViewGroup[] {
+  const groups: ViewGroup[] = [];
   for (const view of views) {
     const last = groups.at(-1);
     if (last && last.group === view.group) last.views.push(view);
-    else groups.push({ group: view.group, views: [view] });
+    else groups.push({ id: view.groupId ?? view.group ?? '', group: view.group, views: [view] });
   }
   return groups;
 }
@@ -53,53 +62,98 @@ function viewGroups(views: readonly NavView[]): { group: string | undefined; vie
 const VIEW_ROW =
   'flex min-h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch';
 
+function ViewRow({ view, active }: { view: NavView; active: boolean }) {
+  const Icon = view.icon;
+  const body = (
+    <>
+      {Icon && <Icon className="size-3.5 shrink-0 text-subtle" aria-hidden />}
+      <span className="min-w-0 flex-1 truncate">{view.label}</span>
+      {view.note && <span className="shrink-0 text-xs text-subtle">{view.note}</span>}
+      <ViewCount view={view} />
+    </>
+  );
+  if (view.onSelect) {
+    return (
+      <button type="button" onClick={view.onSelect} data-panel-view={view.id} className={cn(VIEW_ROW, 'text-muted hover:bg-selected hover:text-ink')}>
+        {body}
+      </button>
+    );
+  }
+  return (
+    <Link
+      to={view.to as never}
+      search={(view.search ?? {}) as never}
+      activeOptions={{ exact: true }}
+      aria-current={active ? 'page' : undefined}
+      data-panel-view={view.id}
+      className={cn(VIEW_ROW, active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink')}
+    >
+      {body}
+    </Link>
+  );
+}
+
+function ViewRows({ views, current }: { views: readonly NavView[]; current: NavView | null }) {
+  return views.map((view) => <ViewRow key={view.id} view={view} active={view === current} />);
+}
+
+function GroupLabel({ children }: { children: string }) {
+  return <div className="px-2 pt-3 pb-1 text-xs font-medium text-subtle">{children}</div>;
+}
+
 function PanelViews({ views }: { views: readonly NavView[] }) {
   const current = useActiveView(views);
   return (
     <div className="space-y-px">
-      {viewGroups(views).map(({ group, views: list }) => (
-        <div key={group ?? ''} className="space-y-px">
-          {group && <div className="px-2 pt-3 pb-1 text-xs font-medium text-subtle">{group}</div>}
-          {list.map((view) => {
-            const active = view === current;
-            const Icon = view.icon;
-            const body = (
-              <>
-                {Icon && <Icon className="size-3.5 shrink-0 text-subtle" aria-hidden />}
-                <span className="min-w-0 flex-1 truncate">{view.label}</span>
-                {view.note && <span className="shrink-0 text-xs text-subtle">{view.note}</span>}
-                <ViewCount view={view} />
-              </>
-            );
-            if (view.onSelect) {
-              return (
-                <button key={view.id} type="button" onClick={view.onSelect} data-panel-view={view.id} className={cn(VIEW_ROW, 'text-muted hover:bg-selected hover:text-ink')}>
-                  {body}
-                </button>
-              );
-            }
-            return (
-              <Link
-                key={view.id}
-                to={view.to as never}
-                search={(view.search ?? {}) as never}
-                activeOptions={{ exact: true }}
-                aria-current={active ? 'page' : undefined}
-                data-panel-view={view.id}
-                className={cn(VIEW_ROW, active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink')}
-              >
-                {body}
-              </Link>
-            );
-          })}
+      {viewGroups(views).map(({ id, group, views: list }) => (
+        <div key={id} className="space-y-px">
+          {group && <GroupLabel>{group}</GroupLabel>}
+          <ViewRows views={list} current={current} />
         </div>
       ))}
     </div>
   );
 }
 
+function FoldableViews({ views, openByDefault }: { views: readonly NavView[]; openByDefault: readonly string[] }) {
+  const current = useActiveView(views);
+  const { isOpen, toggle } = usePanelGroups(openByDefault);
+  const baseId = useId();
+  return (
+    <div>
+      {viewGroups(views).map(({ id, group, views: list }) => {
+        const holdsCurrent = current !== null && list.includes(current);
+        const open = holdsCurrent || isOpen(id);
+        const listId = `${baseId}-${id}`;
+        return (
+          <div key={id} data-panel-group={id}>
+            {holdsCurrent ? (
+              <GroupLabel>{group ?? ''}</GroupLabel>
+            ) : (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => toggle(id)}
+                className="mt-2 flex min-h-6 w-full items-center gap-1 rounded-sm px-2 text-left text-xs font-medium text-subtle transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch"
+              >
+                <span className="min-w-0 truncate">{group}</span>
+                <ChevronRight aria-hidden className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+              </button>
+            )}
+            <Collapse id={listId} open={open} className="space-y-px">
+              <ViewRows views={list} current={current} />
+            </Collapse>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function PanelHeading({ item }: { item: NavItem }) {
-  const Action = item.panelAction;
+  const onSectionPage = useRouterState({ select: (s) => s.location.pathname === item.to });
+  const Action = item.pageHasPanelAction && onSectionPage ? undefined : item.panelAction;
   return (
     <div className="flex h-8 items-center gap-1.5 pr-1 pl-2">
       <h2 className="min-w-0 flex-1 truncate font-semibold text-ink">{item.label}</h2>
@@ -122,7 +176,7 @@ function PanelBody({ item }: { item: NavItem }) {
       </div>
       <nav aria-label={item.label} className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 pb-3 scrollbar-thin">
         {before.length > 0 && <SectionBlocks blocks={before} />}
-        {views.length > 0 && <PanelViews views={views} />}
+        {views.length > 0 && (item.foldableGroups ? <FoldableViews views={views} openByDefault={item.foldableGroups.openByDefault} /> : <PanelViews views={views} />)}
         {after.length > 0 && <SectionBlocks blocks={after} />}
       </nav>
       {home && <LimitMeters className="shrink-0 border-t border-line px-4 py-2.5" />}

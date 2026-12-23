@@ -29,6 +29,7 @@ export default defineWebModule({
       order: 40,
       useViews: useAutomationsViews,
       panelAction: NewAutomationAction,
+      pageHasPanelAction: true,
     },
   ],
   sidebarSections: [{ id: 'automations.templates', nav: '/automations', order: 10, component: AutomationsPanelBlock }],
