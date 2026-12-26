@@ -1204,3 +1204,10 @@ a decision, add or move the path here.
 
 - `apps/server/src/core/auth/`: `login-delay.ts`, `routes/password.ts`, `routes/change-password.ts`, `routes/kit.ts`
 - `apps/server/test/`: `password-signup.test.ts`, `change-password.test.ts`
+
+## D173: Motion for things that move in space, CSS tokens for the rest
+
+- `apps/web/src/ui/`: `springs.ts`, `Tabs.tsx`
+- `apps/web/src/app/`: `shell/section-entrance.ts`, `Shell.tsx`
+- `apps/web/src/`: `main.tsx`, `companion.tsx`
+- `apps/landing/src/`: `page.html`

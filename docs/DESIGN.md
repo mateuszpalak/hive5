@@ -637,6 +637,11 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 | `--motion-layout` + `ease-layout` | 200 ms (slow), `ease-sharp` | a size changes: sidebar width, folds |
 | `--motion-drawer` + `ease-drawer` | 500 ms | a phone sheet or a drawer comes in from an edge |
 
+- Spatial motion (D173) uses `motion/react` with a spring from `@/ui` (`spring.follow` for
+  dragging, `spring.settle` for a release, `spring.soft` for panels and layout, `spring.noBounce`
+  for frequent changes): the selected `Tabs` indicator (underline and segmented) slides with
+  `layoutId`, and the page content rises in 8 px when the user moves to another section (not on
+  the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit

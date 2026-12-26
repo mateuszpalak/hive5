@@ -36,6 +36,7 @@ export { HoldButton, HOLD_MS, type HoldButtonProps } from './HoldButton';
 export { RiskChips } from './RiskChips';
 export { StatusMark, StatusText } from './StatusLine';
 export { agentStatus, personStatus, statusLabel, statusUntil, type ShownStatus } from './status-line';
+export { spring, fadeEase, sectionEnter } from './springs';
 export { afterMotion, Collapse, usePresence, type CollapseProps, type Presence, type PresenceState } from './motion';
 export { ComposerField, ComposerFrame, ComposerSendButton, composerTextareaClass, type ComposerFieldProps, type ComposerFrameProps, type ComposerLayout } from './ComposerField';
 export {
