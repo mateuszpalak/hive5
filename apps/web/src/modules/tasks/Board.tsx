@@ -21,6 +21,7 @@ import { DEFAULT_TASK_COLUMN_COLORS, type Id, type Task } from '@hive/contracts'
 import { Button, cn } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
+import { CARD_ATTRIBUTE, useCardMotion } from './card-motion';
 import type { TaskColumn } from './types';
 import { tasksMessages } from './messages';
 
@@ -74,6 +75,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   const [activeId, setActiveId] = useState<Id | null>(null);
   const items = dragItems ?? baseItems;
   const scroller = useRef<HTMLDivElement>(null);
+  useCardMotion(scroller, items, activeId !== null);
   const startedAtTasks = useRef(false);
   const [edges, setEdges] = useState({ start: false, end: false });
   const measure = useCallback(() => {
@@ -370,6 +372,7 @@ function SortableCard({
       selected={selected}
       dragging={isDragging}
       style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...{ [CARD_ATTRIBUTE]: task.id }}
       {...attributes}
       {...listeners}
       role="button"

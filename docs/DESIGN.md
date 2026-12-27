@@ -642,7 +642,7 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
   for frequent changes): the selected `Tabs` indicator (underline and segmented) slides with
   `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
   (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
-  arrives while the channel is open rises in (`useArrivals`); loaded history does not. The page content rises in 8 px when the user moves to another section (not on
+  arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. The page content rises in 8 px when the user moves to another section (not on
   the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 

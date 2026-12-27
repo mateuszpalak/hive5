@@ -1210,5 +1210,6 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `springs.ts`, `SelectionMark.tsx`, `arrivals.ts`, `Tabs.tsx`, `NavTabs.tsx`
 - `apps/web/src/app/`: `shell/section-entrance.ts`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `Shell.tsx`
 - `apps/web/src/modules/chat/components/`: `MessageList.tsx`
+- `apps/web/src/modules/tasks/`: `card-motion.ts`, `Board.tsx`
 - `apps/web/src/`: `main.tsx`, `companion.tsx`
 - `apps/landing/src/`: `page.html`
