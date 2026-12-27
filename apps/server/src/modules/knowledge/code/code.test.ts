@@ -298,6 +298,18 @@ describe('code index', () => {
     expect(res.body.repo).toMatchObject({ repoId, primary: true, enabled: true });
   });
 
+  it('stops serving code when the stored source is no longer allowed', async () => {
+    const [before] = await t.db<{ source: string }[]>`SELECT source FROM project_repos WHERE id = ${repoId}`;
+    await t.db`UPDATE project_repos SET source = ${`file://${t.config.dataDir}/code-index/${repoId}.git`} WHERE id = ${repoId}`;
+    await call(ala.token, 'POST', `/code/repos/${repoId}/sync`);
+    const refused = await waitFor((r) => r.status === 'error', 'refused sync');
+    expect(refused.lastError).toMatch(/data directory/);
+    expect((await search('searchDetailed', `&mode=fulltext&repoId=${repoId}`)).body.hits).toEqual([]);
+    await t.db`UPDATE project_repos SET source = ${before!.source} WHERE id = ${repoId}`;
+    await call(ala.token, 'POST', `/code/repos/${repoId}/sync`);
+    await waitFor((r) => r.status === 'ready' && r.files > 0, 'sync after the source is allowed again');
+  });
+
   it('switching off removes the indexed code', async () => {
     await call(ala.token, 'PUT', `/code/repos/${repoId}`, { enabled: false });
     const r = await repoInfo();

@@ -47,8 +47,35 @@ export class IntegrityError extends Error {
   }
 }
 
+export class UnverifiablePluginError extends Error {
+  constructor(dir: string, problem: string) {
+    super(`Cannot verify the code in ${dir}: ${problem}`);
+    this.name = 'UnverifiablePluginError';
+  }
+}
+
+const HARMLESS_LEFTOVERS = new Set(['.DS_Store']);
+
+async function firstUnhashedEntry(dir: string): Promise<string | null> {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (HARMLESS_LEFTOVERS.has(entry.name)) continue;
+    if (entry.name === 'node_modules' || entry.name.startsWith('.') || !(entry.isDirectory() || entry.isFile())) return entry.name;
+    const nested = entry.isDirectory() ? await firstUnhashedEntry(join(dir, entry.name)) : null;
+    if (nested) return `${entry.name}/${nested}`;
+  }
+  return null;
+}
+
+export async function assertVerifiableCode(dir: string, manifest: Pick<Manifest, 'kind' | 'sha256'>): Promise<void> {
+  if (manifest.kind !== 'provider' && manifest.kind !== 'app') return;
+  if (!manifest.sha256) throw new UnverifiablePluginError(dir, 'the manifest has no sha256');
+  const unhashed = await firstUnhashedEntry(dir);
+  if (unhashed) throw new UnverifiablePluginError(dir, `"${unhashed}" is not covered by the sha256`);
+}
+
 export async function readVerifiedManifest(dir: string): Promise<{ manifest: Manifest; sha256: string }> {
   const manifest = await readManifest(dir);
+  await assertVerifiableCode(dir, manifest);
   const sha256 = await hashPluginDir(dir);
   if (manifest.sha256 && manifest.sha256 !== sha256) throw new IntegrityError(dir, manifest.sha256, sha256);
   return { manifest, sha256 };

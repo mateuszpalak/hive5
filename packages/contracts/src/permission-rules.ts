@@ -1,6 +1,7 @@
 import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
 import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './primitives.ts';
+import { gitSubcommandRunsCommands, isInterpreter, opensShell, optionLeavesTheProject, optionStartsProgramOrWritesFile } from './shell-code-execution.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 import { touchedPaths, touchedRelativePaths } from './working-directory.ts';
 
@@ -207,6 +208,10 @@ const NO_PREFIX_PROGRAMS = new Set([
   'watch',
   'parallel',
   'find',
+  'tar',
+  'cp',
+  'tee',
+  'zip',
   'script',
   'sudo',
   'su',
@@ -297,22 +302,35 @@ const MULTIPLEXERS = new Set([
   'rustup',
 ]);
 
+function runsAnyCode(program: string): boolean {
+  return NO_PREFIX_PROGRAMS.has(program) || isInterpreter(program) || opensShell(program);
+}
+
+const RUNS_PROGRAMS_BY_NAME = new Set(['uv', 'poetry']);
+
 export function bashPrefixFor(argv: readonly string[]): string[] | null {
   const program = argv[0];
   if (!program || !SAFE_TOKEN.test(program) || program.includes('=') || program.startsWith('-')) return null;
   const base = program.split('/').at(-1) ?? program;
-  if (NO_PREFIX_PROGRAMS.has(base) || NO_PREFIX_PROGRAMS.has(program)) return null;
+  if (runsAnyCode(base) || NO_PREFIX_PROGRAMS.has(program)) return null;
   const sub = argv[1];
   if (MULTIPLEXERS.has(base)) {
     if (!sub || !SUBCOMMAND.test(sub) || NO_PREFIX_SUBCOMMANDS.has(sub)) return null;
-    if (base === 'npx' || base === 'pnpx' || base === 'bunx') return [program, sub];
+    if (base === 'git' && gitSubcommandRunsCommands(sub)) return null;
+    if (base === 'npx' || base === 'pnpx' || base === 'bunx') return runsAnyCode(sub) ? null : [program, sub];
     if (RUN_WORDS.has(sub)) {
       const script = argv[2];
-      return script && SUBCOMMAND.test(script) ? [program, sub, script] : null;
+      if (!script || !SUBCOMMAND.test(script) || (RUNS_PROGRAMS_BY_NAME.has(base) && runsAnyCode(script))) return null;
+      return [program, sub, script];
     }
     return [program, sub];
   }
   return [program];
+}
+
+function prefixCovers(prefix: readonly string[], argv: readonly string[]): boolean {
+  if (argv.length < prefix.length || !prefix.every((w, i) => argv[i] === w)) return false;
+  return !optionStartsProgramOrWritesFile(argv) && !optionLeavesTheProject(argv);
 }
 
 function shellLabel(words: readonly string[]): string {
@@ -488,10 +506,9 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
     case 'bash_prefix': {
       if (call.tool !== 'Bash') return false;
       const words = rule.pattern.split(' ');
-      if (!words.length || words.some((w) => !SAFE_TOKEN.test(w))) return false;
+      if (bashPrefixFor(words)?.length !== words.length) return false;
       const parsed = parseShellWords(str(input['command']));
-      if (!parsed.ok || parsed.argv.length < words.length) return false;
-      return words.every((w, i) => parsed.argv[i] === w);
+      return parsed.ok && prefixCovers(words, parsed.argv);
     }
     case 'edit_path':
     case 'write_path': {
@@ -557,9 +574,16 @@ export function proposePermissionRules(
     out.push(proposal('bash_exact', command, command, `The agent will run exactly this command without asking: ${command}`));
     const parsed = parseShellWords(command);
     const prefix = parsed.ok ? bashPrefixFor(parsed.argv) : null;
-    if (prefix) {
+    if (prefix && parsed.ok && prefixCovers(prefix, parsed.argv)) {
       const label = shellLabel(prefix);
-      out.push(proposal('bash_prefix', label, `${label} …`, `The agent will run "${label}" with any arguments without asking, but not combined with other commands (;, &&, |, $(…), redirections).`));
+      out.push(
+        proposal(
+          'bash_prefix',
+          label,
+          `${label} …`,
+          `The agent will run "${label}" with any arguments without asking, but not combined with other commands (;, &&, |, $(…), redirections) and not with options that start another program, write to another file or switch the project.`,
+        ),
+      );
     }
   } else if (writeKind(tool)) {
     const kind = writeKind(tool)!;

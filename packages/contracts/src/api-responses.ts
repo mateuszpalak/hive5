@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentPendingAccessSchema } from './agent-pending-access.ts';
 import { reviewerSpecsSchema } from './code-review.ts';
 import { AGENT_NETWORK_MODES, type AgentNetworkSetting, type AgentRunNetwork } from './agent-network.ts';
 import type { AuthConfigResponse, MeResponse } from './api.ts';
@@ -245,6 +246,7 @@ export const agentDetailsSchema = conforms<AgentDetails>()(
     planFirst: z.boolean().optional(),
     reviewModels: droppable(reviewerSpecsSchema.nullable()),
     network: droppable(agentNetworkWireSchema),
+    pendingAccess: droppable(agentPendingAccessSchema.nullable()),
   }),
 );
 

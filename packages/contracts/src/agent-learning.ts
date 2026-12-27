@@ -31,6 +31,10 @@ export const AGENT_FEEDBACK_REASON_LESSONS: Record<AgentFeedbackReason, string> 
 export const LESSON_TAG = 'lekcja';
 export const LESSON_SUGGESTION_TAG = 'sugestia';
 
+export function suggestionTags(tags: readonly string[]): string[] {
+  return [...new Set([LESSON_SUGGESTION_TAG, ...tags])];
+}
+
 export const agentFeedbackBodySchema = z.object({
   messageId: z.string().uuid(),
   rating: z.enum(['up', 'down']),

@@ -53,7 +53,7 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     const dataDir = join(base, 'data');
     await mkdir(join(dataDir, 'workspaces'), { recursive: true });
     await mkdir(state, { recursive: true });
-    await writeFile(join(state, 'config.json'), JSON.stringify({ workspaceRoots: [join(dataDir, 'workspaces')], claudePath: fakeClaude }));
+    await writeFile(join(state, 'config.json'), JSON.stringify({ workspaceRoots: [join(dataDir, 'workspaces')], claudePath: fakeClaude, isolation: { required: false } }));
     daemon = spawn(bin!, ['daemon', '--foreground', '--state-dir', state, '--socket', socket], {
       stdio: 'ignore',
       env: { PATH: process.env['PATH'] ?? '', HOME: base, HIVE5_CORE_CLAUDE_PATH: fakeClaude },

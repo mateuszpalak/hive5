@@ -2,8 +2,6 @@
 set -eu
 
 DATA=${HIVE_DATA_DIR:-/data}
-NODE_UID=$(id -u node)
-NODE_GID=$(id -g node)
 
 log() { printf '%s hive-entrypoint: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
 
@@ -11,11 +9,26 @@ as_node() {
   exec setpriv --reuid="$NODE_UID" --regid="$NODE_GID" --init-groups --inh-caps=-all --bounding-set=-all -- "$@"
 }
 
+default_gateway() {
+  hex=$(awk '$2 == "00000000" { print $3; exit }' /proc/net/route 2>/dev/null)
+  case "$hex" in
+    ????????) printf '%d.%d.%d.%d' "0x${hex#??????}" "0x$(printf %s "$hex" | cut -c5-6)" "0x$(printf %s "$hex" | cut -c3-4)" "0x${hex%??????}" ;;
+  esac
+}
+
+if [ "${HIVE_TRUST_PROXY_CUSTOM-unset}" = "" ]; then
+  gateway=$(default_gateway)
+  if [ -n "$gateway" ]; then export HIVE_TRUST_PROXY="loopback,$gateway"; else export HIVE_TRUST_PROXY=loopback; fi
+  log "X-Forwarded-For is trusted from $HIVE_TRUST_PROXY; set HIVE_TRUST_PROXY for a proxy elsewhere"
+fi
+
 if [ "$(id -u)" != "0" ]; then
   log "not running as root, starting hive-server directly"
   exec "$@"
 fi
 
+NODE_UID=$(id -u node)
+NODE_GID=$(id -g node)
 mkdir -p "$DATA" "$DATA/users" "$DATA/workspaces" "$DATA/repos"
 chown node:node "$DATA" "$DATA/users" "$DATA/workspaces" "$DATA/repos"
 for d in "$DATA" "$DATA"/*; do

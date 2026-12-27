@@ -31,6 +31,10 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   and the network restriction (PLQ-574). The judge job (PLQ-571) and result snapshots (PLQ-572)
   add `/ws/runner` messages (HIVE5-CORE §11). A self-hosted server's own host is paired like any
   VPS, as one person's device (`docs/RUNNER-VPS.md` "Runner on the server's own host").
+- **A device follows its owner's access** (PLQ-864, `owner-access.ts`, migration 828): `org.member.removed`
+  revokes the person's devices in that organization, ends their runs at once and closes the socket (4403); a
+  person who is added again pairs again. The socket is refused, and `deviceRunner().start` checks again, when
+  the owner is not a member now or is disabled (`users.disabled_at`); online devices are also rechecked every minute.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner
@@ -103,7 +107,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   without the module a device gets every tool off after its hello.
 - **judge jobs** (PLQ-571, D60 f2, HIVE5-CORE.md §10.7, `agents/test/quick-judge-device.test.ts`):
   feature `judge`; `RunnersService.judge` sends `judge.start` (one tool-less model turn) to an online
-  device the payer **owns** (never a shared one; "my device" ones first, the next one on `busy` or a
+  device the payer **owns** and marked "my device" (never a shared one or one paired without that mark, PLQ-875; the next one on `busy` or a
   disconnect) and waits for `judge.result` (job timeout + 5 s; a disconnect or an aborted caller ends
   the wait). No online own device → `no_device`; only older ones → `outdated`. Used by
   `agents.quickJudge` (router, workflow draft, review judge).

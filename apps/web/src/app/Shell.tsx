@@ -18,6 +18,7 @@ import { shellMessages } from './messages';
 import { activeNavItem, HOME_PATH, useNavItems } from './shell/nav';
 import { usePanelCollapsed } from './shell/layout';
 import { usePhoneChromeHidden } from './shell/phone-chrome';
+import { useSectionEntrance } from './shell/section-entrance';
 import { CompactChrome } from './shell/compact-chrome';
 import { useGuideWindowChrome } from './shell/guide-window';
 import { Rail } from './shell/Rail';
@@ -124,6 +125,7 @@ function FullShell() {
   const [collapsed, toggleCollapsed] = usePanelCollapsed();
   const panelHidden = collapsed || !active;
   const ownPhoneHeader = usePhoneChromeHidden();
+  const mainRef = useSectionEntrance(pathname);
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
@@ -163,7 +165,7 @@ function FullShell() {
           <ServerContractBanner />
           <ConnectionBanner />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
+            <main ref={mainRef} id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-bg outline-none">
               <ModuleRouteGate>
                 <Outlet />
               </ModuleRouteGate>

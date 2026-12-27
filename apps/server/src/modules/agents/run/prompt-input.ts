@@ -54,6 +54,7 @@ export async function promptInput(
             orgId: agent.orgId,
             owner: { kind: 'agent', id: agent.id },
             limit: 30,
+            withoutSuggestions: true,
             ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }),
             ...(projectId ? { projectId } : {}),
           });

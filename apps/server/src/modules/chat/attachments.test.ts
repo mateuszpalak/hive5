@@ -161,7 +161,7 @@ describe('posting and access', () => {
     expect((await api('GET', `${f1.url}?download=1`, bob.token)).raw.headers['content-disposition']).toBe(contentDisposition('attachment', 'notes.md'));
     const pdf = await api('GET', f2.url, eve.token);
     expect(pdf.raw.headers['content-disposition']).toMatch(/^inline;/);
-    expect(pdf.raw.headers['content-security-policy']).toBeUndefined();
+    expect(pdf.raw.headers['content-security-policy']).toBe("frame-ancestors 'none'");
     expect(pdf.raw.headers['x-content-type-options']).toBe('nosniff');
     expect((await post(ala.token, general, 'again', [f1.id])).status).toBe(400);
     const bobs = (await upload(bob.token, { name: 'b.txt', data: Buffer.from('b') })).body.attachment;

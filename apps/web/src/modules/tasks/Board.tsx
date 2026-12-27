@@ -18,9 +18,10 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { ChevronRight, Plus } from 'lucide-react';
 import { DEFAULT_TASK_COLUMN_COLORS, type Id, type Task } from '@hive/contracts';
-import { Button, cn } from '@/ui';
+import { Button, cn, RollingNumber } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
+import { CARD_ATTRIBUTE, useCardMotion } from './card-motion';
 import type { TaskColumn } from './types';
 import { tasksMessages } from './messages';
 
@@ -74,6 +75,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   const [activeId, setActiveId] = useState<Id | null>(null);
   const items = dragItems ?? baseItems;
   const scroller = useRef<HTMLDivElement>(null);
+  useCardMotion(scroller, items, activeId !== null);
   const startedAtTasks = useRef(false);
   const [edges, setEdges] = useState({ start: false, end: false });
   const measure = useCallback(() => {
@@ -267,7 +269,7 @@ function BoardColumn(props: {
         <span className="size-2 shrink-0 rounded-full border-[1.5px]" style={{ borderColor: columnColor(column) }} aria-hidden />
         <h2 className="min-w-0 truncate text-sm font-medium">{column.name}</h2>
         <span className="shrink-0 text-small text-subtle tabular-nums" title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}>
-          {shown !== props.total ? `${shown}/${props.total}` : props.total}
+          <RollingNumber value={shown} label={shown !== props.total ? `${shown}/${props.total}` : String(props.total)} />
         </span>
         <span className="flex-1" />
         <Button variant="ghost" size="icon-sm" className="text-subtle hover:text-ink" aria-label={tr('addATaskTo', { name: column.name })} onClick={props.onAdd}>
@@ -370,6 +372,7 @@ function SortableCard({
       selected={selected}
       dragging={isDragging}
       style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...{ [CARD_ATTRIBUTE]: task.id }}
       {...attributes}
       {...listeners}
       role="button"

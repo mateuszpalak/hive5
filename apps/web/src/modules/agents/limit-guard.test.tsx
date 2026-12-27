@@ -159,7 +159,21 @@ describe('flow budget card (PLQ-561 PR 7)', () => {
     wrap(<LimitPauseCard pause={flowPause} />);
     expect(screen.getByText('Czeka na decyzję')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Kontynuuj/ })).toBeNull();
-    expect(screen.getByText('Decyduje Bartek albo administrator.')).toBeTruthy();
+    expect(screen.getByText('Kontynuować może tylko Bartek, płacąc swoim limitem.')).toBeTruthy();
+  });
+
+  it.each([
+    ['flow budget', <LimitPauseCard pause={flowPause} />, /Zakończ/],
+    ['limit pause', <LimitPauseCard pause={{ ...pause, payerId: 'u2', payerName: 'Bartek' }} />, 'Anuluj'],
+    ['restart', <LimitPauseCard pause={{ ...pause, reason: 'restart', payerId: 'u2', payerName: 'Bartek' }} />, 'Anuluj'],
+    ['chain brake', <ChainBrakeCard brake={{ ...brake, payerId: 'u2', payerName: 'Bartek' }} />, 'Zatrzymaj łańcuch'],
+  ])('an admin who does not pay can stop, not continue: %s', (_name, card, stopLabel) => {
+    session = { user: { id: 'u9' }, org: { id: 'o1' }, admin: true };
+    wrap(card);
+    expect(screen.getByText('Czeka na decyzję')).toBeTruthy();
+    expect(screen.getByRole('button', { name: stopLabel })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Kontynuuj|Wznów/ })).toBeNull();
+    expect(screen.getByText('Kontynuować może tylko Bartek, płacąc swoim limitem.')).toBeTruthy();
   });
 
   it('a limit at its maximum leaves only "End"', () => {

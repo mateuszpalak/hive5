@@ -78,6 +78,7 @@ function FlowStop({
 }) {
   const { user, hasRole } = useSession();
   const canDecide = payerId === user.id || hasRole('admin');
+  const paysHere = payerId === user.id;
   const continueLabel = flowContinueLabel(stop);
   return (
     <section aria-label={label} className={cn('card-quiet', inChat ? 'p-3' : 'p-4')}>
@@ -95,20 +96,20 @@ function FlowStop({
               ))}
             </ul>
             <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
+              <Badge tone="waiting">{paysHere ? t('waitingForYou') : t('waiting')}</Badge>
             </div>
           </div>
           <p className="text-sm text-fg/85">{continueLabel ? t('description') : t('atMaximum')}</p>
-          {canDecide ? (
+          {canDecide && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {continueLabel && (
+              {continueLabel && paysHere && (
                 <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
                   {continueLabel}
                 </Button>
               )}
               <Button
                 size="sm"
-                variant={continueLabel ? 'ghost' : 'outline'}
+                variant={continueLabel && paysHere ? 'ghost' : 'outline'}
                 icon={<CircleSlash className="size-4" />}
                 loading={busy && pending === 'end'}
                 disabled={busy}
@@ -117,9 +118,8 @@ function FlowStop({
                 {t('end')}
               </Button>
             </div>
-          ) : (
-            <p className="text-xs text-muted">{t('decides', { payer: payerName ?? t('payerFallback') })}</p>
           )}
+          {!paysHere && <p className="text-xs text-muted">{t('decides', { payer: payerName ?? t('payerFallback') })}</p>}
         </div>
       </div>
     </section>

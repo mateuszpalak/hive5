@@ -111,7 +111,7 @@ export async function completeStepManually(core: EngineCore, input: { runId: Id;
       if (node) {
         const latest = await store.latestSteps(core.ctx.db, prepared.run.id);
         const scope = await core.buildScope(core.ctx.db, prepared.run, latest, idx, await core.workflowName(prepared.run.workflowId));
-        const spec = artifactSpec(renderInput(node, scope).input, node);
+        const spec = artifactSpec((await renderInput(prepared.run.orgId, node, scope)).input, node);
         if (spec) {
           const art = await saveArtifact(core, {
             runId: prepared.run.id,

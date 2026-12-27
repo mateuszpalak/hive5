@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { runWhereSchema, workflowLongFlowBodySchema } from '@hive/contracts';
-import { badRequest, forbidden, notFound, projectArchived, routeParams, sm, parseRequest } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, projectArchived, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
 import { approvalChanges, normalizeGraph, validateGraph } from '../graph.ts';
 import { idParams, isAdmin, uuid, type WorkflowRoutes } from './context.ts';
 
@@ -39,9 +39,10 @@ export function registerDefinitionSettingsRoutes(rt: WorkflowRoutes): void {
       if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
       if (project.archivedAt) throw projectArchived();
     }
-    if (body.graph !== undefined && !isAdmin(org.role)) {
+    if (body.graph !== undefined && (user.client === 'api' || !isAdmin(org.role))) {
       const changes = approvalChanges(def.graph, normalizeGraph(body.graph));
       if (changes.length) {
+        requirePersonInApp(user, sm('autonomyPersonInAppOnly'));
         const what = changes.map((c) => (c.change === 'removed' ? `"${c.label}" (removed)` : `"${c.label}" (${c.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')})`)).join('; ');
         throw forbidden(sm('changingApproversCriteriaApprovalGateNeeds', { what }));
       }
@@ -67,7 +68,7 @@ export function registerDefinitionSettingsRoutes(rt: WorkflowRoutes): void {
     const def = await loadDefinition(req, id);
     if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden(sm('workflowLongFlowAuthorOrAdmin'));
     const { longFlow } = parseRequest(workflowLongFlowBodySchema, req.body);
-    if (longFlow.mode === 'decide_and_report' && user.client === 'api') throw forbidden(sm('decideAndReportApiToken'));
+    if (longFlow.mode === 'decide_and_report') requirePersonInApp(user, sm('decideAndReportApiToken'));
     const settings = longFlow.mode === 'decide_and_report' ? longFlow : null;
     const workflow = await mod.setLongFlow(id, settings, user.id);
     return { workflow };

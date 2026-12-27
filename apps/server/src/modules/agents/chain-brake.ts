@@ -1,7 +1,6 @@
 import {
   agentChainSettingsBodySchema,
   DEFAULT_AGENT_CHAIN_LIMITS,
-  roleAtLeast,
   windowShareUsed,
   type AgentChainLimits,
   type AgentChainSettings,
@@ -15,8 +14,9 @@ import {
   DEFAULT_PROVIDER,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable, ServerLocale } from '../../sdk.ts';
-import { conflict, forbidden, notFound, notifyUsers, sm, renderServerMessage, parseRequest } from '../../sdk.ts';
+import { conflict, notFound, notifyUsers, sm, renderServerMessage, parseRequest } from '../../sdk.ts';
 import { createWindowReader, type FiveHourReading } from './window-share.ts';
+import { assertMayDecidePaidWork } from './payer-decision.ts';
 
 interface ChainRow {
   id: Id;
@@ -219,7 +219,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     async decide(id: Id, userId: Id, role: OrgRole | null, action: 'continue' | 'stop'): Promise<ChainBrake> {
       const [row] = await db<BrakeRow[]>`${SELECT()} WHERE b.id = ${id}`;
       if (!row || !role) throw notFound(sm('notFound'));
-      if (row.payerId !== userId && !roleAtLeast(role, 'admin')) throw forbidden(sm('chainDecidedPersonWhoseLimitAgents'));
+      assertMayDecidePaidWork({ by: { userId, role }, payerId: row.payerId, resumes: action === 'continue', refusal: sm('chainDecidedPersonWhoseLimitAgents') });
       if (row.status !== 'pending') throw conflict(sm('decisionAlreadyMade'));
       const pending = await db<{ id: Id; triggerMessageId: Id; pendingAgentIds: Id[] }[]>`
         UPDATE agent_chain_brakes SET status = ${action === 'continue' ? 'continued' : 'stopped'}, decided_by = ${userId}, decided_at = now()

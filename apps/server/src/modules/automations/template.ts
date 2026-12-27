@@ -1,4 +1,4 @@
-const TOKEN_RE = /\{\{\s*([a-zA-Z0-9_.$-]+)\s*(?:\|\s*([^}]*?)\s*)?\}\}/g;
+const TAG_HEAD = /\{\{\s*([a-zA-Z0-9_.$-]+)\s*(?:(\|)|\}\})/y;
 
 export function getPath(value: unknown, path: string): unknown {
   if (path === '' || path === '.') return value;
@@ -29,10 +29,29 @@ function stringify(value: unknown): string {
 }
 
 export function renderTemplate(template: string, vars: unknown): string {
-  return template.replace(TOKEN_RE, (_m, path: string, fallback: string | undefined) => {
-    const out = stringify(getPath(vars, path));
-    return out === '' && fallback !== undefined ? fallback : out;
-  });
+  let out = '';
+  let done = 0;
+  let brace = -1;
+  for (let open = template.indexOf('{{'); open >= 0; open = template.indexOf('{{', open)) {
+    TAG_HEAD.lastIndex = open;
+    const head = TAG_HEAD.exec(template);
+    let end = TAG_HEAD.lastIndex;
+    let fallback = '';
+    if (head?.[2]) {
+      if (brace < end) brace = template.indexOf('}', end);
+      if (brace < 0) break;
+      fallback = template.slice(end, brace).trim();
+      end = brace + 2;
+    }
+    if (!head || (head[2] && template[brace + 1] !== '}')) {
+      open += 1;
+      continue;
+    }
+    out += template.slice(done, open) + (stringify(getPath(vars, head[1]!)) || fallback);
+    done = end;
+    open = end;
+  }
+  return out + template.slice(done);
 }
 
 export function renderDeep<T>(value: T, vars: unknown): T {

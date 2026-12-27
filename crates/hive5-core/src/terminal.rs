@@ -186,13 +186,16 @@ pub fn spawn(d: Arc<Daemon>, s: &Arc<Session>) -> RpcResult<Arc<Terminal>> {
     full[0] = program.to_string_lossy().into_owned();
     let mut helpers = d.sandbox_helpers(&s.id, crate::seccomp::Profile::Strict);
     d.seatbelt_private_tmp(s, &plan, &mut env, &mut helpers)?;
+    let pair = portable_pty::native_pty_system()
+        .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open a PTY: {e}")))?;
+    #[cfg(unix)]
+    {
+        helpers.tty = pair.master.tty_name();
+    }
     let full = isolation::sandbox_argv(&plan, Path::new(&cwd), &[], &[], &full, &helpers, &env)?;
     let cg = d.caps.cgroup.prepare(plan.cgroup.as_ref(), &s.id, full, &env)?;
     let full = cg.argv;
-    let pty = portable_pty::native_pty_system();
-    let pair = pty
-        .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
-        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot open a PTY: {e}")))?;
     let mut cmd = CommandBuilder::from_argv(full.iter().map(std::ffi::OsString::from).collect());
     cmd.env_clear();
     for (k, v) in &env {

@@ -167,6 +167,9 @@ pub(super) enum Cmd {
     Runner {
         #[arg(long)]
         server: Option<String>,
+        /// accept an unencrypted http:// server outside a private network (remembered for this address)
+        #[arg(long)]
+        insecure: bool,
         #[arg(long, conflicts_with = "token_file")]
         device_token: Option<String>,
         #[arg(long)]
@@ -190,6 +193,9 @@ pub(super) enum Cmd {
     Pair {
         #[arg(long)]
         server: String,
+        /// accept an unencrypted http:// server outside a private network (remembered for this address)
+        #[arg(long)]
+        insecure: bool,
         #[arg(long)]
         name: Option<String>,
         /// one-time pairing token (`hive_rpt_…`) read from this file, `-` = stdin; the

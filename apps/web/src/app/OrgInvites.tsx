@@ -2,7 +2,7 @@ import { orgInviteResponseSchema, orgInvitesResponseSchema, errorMessage } from 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Mail, RotateCw, X } from 'lucide-react';
-import { inviteJoinLink, type InviteRole, type OrgInvite, type OrgInviteResponse } from '@hive/contracts';
+import { inviteJoinLink, inviteWebLink, type InviteRole, type OrgInvite, type OrgInviteResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { formatDate, lazyRecord } from '@/lib/i18n';
@@ -15,16 +15,17 @@ export const INVITE_ROLE_LABEL: Readonly<Record<InviteRole, string>> = lazyRecor
 
 const fmtDate = (iso: string) => formatDate(iso, { day: 'numeric', month: 'long', year: 'numeric' });
 
-export function inviteMessage(opts: { orgName: string; email: string; serverUrl: string; expiresAt: string }): string {
+export function inviteMessage(opts: { orgName: string } & Pick<OrgInviteResponse, 'invite' | 'serverUrl' | 'inviteToken'>): string {
+  const { invite, serverUrl, inviteToken } = opts;
   return [
     t('invite.msg.intro', { org: opts.orgName }),
     '',
-    t('invite.msg.step1', { url: opts.serverUrl }),
-    t('invite.msg.step2', { url: opts.serverUrl }),
-    t('invite.msg.step2link', { link: inviteJoinLink(opts.serverUrl) }),
-    t('invite.msg.step3', { email: opts.email }),
+    t('invite.msg.step1', { url: inviteWebLink(serverUrl, inviteToken) }),
+    t('invite.msg.step2', { url: serverUrl }),
+    t('invite.msg.step2link', { link: inviteJoinLink(serverUrl, inviteToken) }),
+    t(inviteToken ? 'invite.msg.step3' : 'invite.msg.step3google', { email: invite.email }),
     '',
-    t('invite.msg.valid', { date: fmtDate(opts.expiresAt) }),
+    t('invite.msg.valid', { date: fmtDate(invite.expiresAt) }),
   ].join('\n');
 }
 
@@ -55,7 +56,7 @@ export function InviteDialog({ open, onClose, orgId, orgName }: { open: boolean;
   };
 
   if (created) {
-    const text = inviteMessage({ orgName, email: created.invite.email, serverUrl: created.serverUrl, expiresAt: created.invite.expiresAt });
+    const text = inviteMessage({ orgName, ...created });
     return (
       <Dialog
         open={open}
@@ -130,7 +131,7 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
     mutationFn: (id: string) => api.post(`/api/orgs/${orgId}/invites/${id}/resend`, {}, orgInviteResponseSchema),
     onSuccess: (res) => {
       refresh();
-      copy(inviteMessage({ orgName, email: res.invite.email, serverUrl: res.serverUrl, expiresAt: res.invite.expiresAt }));
+      copy(inviteMessage({ orgName, ...res }));
     },
     onError: (err) => toast.error(t('invite.resendFailed'), { description: errorMessage(err) }),
   });
@@ -144,7 +145,6 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
   });
   const list = invites.data?.invites ?? [];
   if (list.length === 0) return null;
-  const serverUrl = invites.data?.serverUrl ?? '';
   return (
     <>
       <ListGroup label={t('invite.pending')}>
@@ -167,17 +167,6 @@ export function PendingInvites({ orgId, orgName }: { orgId: string; orgName: str
               .join(' · ')}
             actions={
               <>
-                {!inv.expired && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('invite.copy')}
-                    title={t('invite.copy')}
-                    onClick={() => copy(inviteMessage({ orgName, email: inv.email, serverUrl, expiresAt: inv.expiresAt }))}
-                  >
-                    <Copy className="size-4" />
-                  </Button>
-                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"

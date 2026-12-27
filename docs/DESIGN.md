@@ -116,7 +116,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
   label. ↑/↓, Home and End move between the buttons.
 - **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
-  with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D150;
+  with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
   `NavItem.panelAction`: new message, agent, workflow, automation,
   document; Home: the organization and project switcher instead), the section's **views**
   (`NavItem.useViews`, rows with a quiet count or a waiting chip; they link to the same routes the
@@ -126,14 +126,14 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
   Knowledge's list of places with its closed Filters fold; Chat's conversation filter, one quiet menu button, stays above
   its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip) and Inbox;
-  then Live (absent when there are none, D150) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
+  then Live (absent when there are none, D174) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
   the Home page no longer repeats it), then due reminders, and ends with the
   5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the
   workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
   on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
   (remembered per person on this device); routes without a section have no panel.
 - **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
-  when the section panel is collapsed, otherwise screen-reader text, D150; section / view; a detail
+  when the section panel is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
   `center` slot (conversation tabs), "Search or jump to… ⌘K" (opens the command palette), the
   `shell.topbar.end` slot (the Inbox bell), the `actions` slot and a neutral "New" menu (new message,
@@ -153,7 +153,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   organization") and the command palette entry per panel stay. A panel that only an admin can open shows a
   quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / panel (only with the panel collapsed). The groups fold: Your account
   and Team are open by default, the current panel's group is always open, and the choice is remembered
-  per person on the device (D150).
+  per person on the device (D174).
 - **Help** is an item at the bottom of the rail; its panel lists Support, What's new, Keyboard
   shortcuts and First steps.
 - Where a section's views are in the panel, the page's own `NavTabs` show only on phones
@@ -412,7 +412,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   (on load and when it changes): a selected pill by itself, a `Select` off its "all" value when the
   view marks it `data-filter-active` (workflow runs, code search).
   A view with several selects puts them behind one quiet "Filter" button with the active count; active
-  filters are removable chips in `below` (Tasks, D150).
+  filters are removable chips in `below` (Tasks, D174).
   Under a search field the filter line takes its own row; without a search it shares the row with
   the actions when they fit (at least 10 rem for the filters). Every filter stays reachable: by
   swiping, by the chevrons, by Tab / ←/→. Filters keep their natural width there (no squeezed
@@ -458,7 +458,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   32 px header row (status dot, name, a small count chip, a quiet "+"), then the cards. A card is a
   quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
   stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels, due date, source and board are 20 px chips, priority is a word only when urgent or high, and a
-  conversation or workflow run is an icon with a tooltip (D150). An empty lane is a small hint in the faint well (like
+  conversation or workflow run is an icon with a tooltip (D174). An empty lane is a small hint in the faint well (like
   `ListEmpty`), never a dashed box. On a phone the lanes scroll sideways with snap. The task panel
   is flat sections (`ListSection`), its properties compact rows (empty ones are "Add…" actions), its comments chat bubbles (D70).
 
@@ -501,7 +501,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
     row, so the owner's row lines up with the rest.
 - **The agent page and the agent form** use the same flat sections: the profile column has a short About,
   then closed `Disclosure`s (Details, Autonomy, Approval rules, Memory, Usage, Ratings) whose header
-  names the current value (D150), "Delegate a task" is a `SettingsWell` form with "Run" in
+  names the current value (D174), "Delegate a task" is a `SettingsWell` form with "Run" in
   its footer, the work history a `ListGroup` of runs; each part of the full-page agent form is a
   `ListSection` with its fields in a `SettingsWell` (the one primary stays in `FormHeader`). Numbers
   (usage, ratings) are quiet stat rows: the label muted on the left, the value right in `tabular-nums`.
@@ -607,7 +607,7 @@ project step alone when their org has no project left.
 - The workflow and agent run pages follow "Page header": a flat header (the agent run keeps its live
   avatar), then one row of chips and muted meta under the title (status, version, where it runs, who
   started it, who pays); a workflow run has the status
-  in its bar and the rest as one text line (D150). No band under the header: not for an error, not for a waiting decision.
+  in its bar and the rest as one text line (D174). No band under the header: not for an error, not for a waiting decision.
 - An error is text with a red icon next to the status chip (D15), never a red band or a tinted box.
 - Steps are a grouped list (`ListGroup`): the agent's activity rows, the steps of a private workflow
   run (a status dot on the step's kind, the state as a chip), artifacts. A failed row keeps a neutral
@@ -645,6 +645,13 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 | `--motion-layout` + `ease-layout` | 200 ms (slow), `ease-sharp` | a size changes: sidebar width, folds |
 | `--motion-drawer` + `ease-drawer` | 500 ms | a phone sheet or a drawer comes in from an edge |
 
+- Spatial motion (D173) uses `motion/react` with a spring from `@/ui` (`spring.follow` for
+  dragging, `spring.settle` for a release, `spring.soft` for panels and layout, `spring.noBounce`
+  for frequent changes): the selected `Tabs` indicator (underline and segmented) slides with
+  `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
+  (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
+  arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. A changing count rolls (`RollingNumber`: up from below when it grows, down from above when it shrinks, tabular figures, no layout shift); `CountBadge` and the kanban lane counts use it. The page content rises in 8 px when the user moves to another section (not on
+  the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit
@@ -743,7 +750,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   scroll sideways when they do not fit. There is no row above the field (no project line). A thread
   reply and an edited message keep the one-row field. The agent page's "Start a run" field is the same
   frame and bar (D84, D87): "Plan", the level of this run, the model and the round Run button (Ctrl/⌘+Enter; press-and-hold for Full). "Wait for me", the device, Decide and report and the network
-  are in one "Options" fold whose closed label names every value that is not the default (D150). The frame lives in
+  are in one "Options" fold whose closed label names every value that is not the default (D174). The frame lives in
   `ui/ComposerField.tsx` (`ComposerFrame`, `ComposerSendButton`).
 - **Working.** A reply being written shows a shimmering status word ("Working…" before the first word,
   "Drafting…" while the text streams; `text-shimmer`: a brighter band moves across the muted text in a

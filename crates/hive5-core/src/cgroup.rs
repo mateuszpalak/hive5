@@ -499,10 +499,10 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
         return Err("systemd-run --user is not used by a root daemon".into());
     }
     let path = env.get("PATH").map_or("/usr/bin:/bin", String::as_str);
-    let find = |p: &str| crate::isolation::resolve_program(p, Some(path));
-    let systemd_run = find("systemd-run").ok_or("systemd-run is not installed")?;
-    let env_bin = find("env").ok_or("env is not installed")?;
-    let cat = find("cat").ok_or("cat is not installed")?;
+    let find = |p: &str| crate::host_tools::resolve(p, path);
+    let systemd_run = find("systemd-run")?;
+    let env_bin = find("env")?;
+    let cat = find("cat")?;
     let uid = nix::unistd::geteuid().as_raw();
     let bus_env = user_bus_env(env, uid, std::path::Path::exists)
         .ok_or_else(|| format!("no user session bus (XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS not set and no /run/user/{uid}/bus)"))?;
@@ -521,7 +521,7 @@ fn probe_scope(env: &std::collections::HashMap<String, String>) -> Result<(Backe
     if controllers.is_empty() {
         return Err("the user manager does not delegate the cpu, memory or pids controller".into());
     }
-    let systemctl = find("systemctl");
+    let systemctl = find("systemctl").ok();
     Ok((Backend::SystemdScope { systemd_run, systemctl, env_bin, bus_env }, controllers))
 }
 

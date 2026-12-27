@@ -160,7 +160,7 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, local
       link: pauseLink(p),
       createdAt: p.createdAt,
       projectId: str(r.context?.['projectId']),
-      ref: { pauseId: p.id, runId: p.runId, ...(p.resetsAt ? { resetsAt: p.resetsAt } : {}) },
+      ref: { pauseId: p.id, runId: p.runId, ...(p.payerId === userId ? {} : { resumedBy: 'payer' }), ...(p.resetsAt ? { resetsAt: p.resetsAt } : {}) },
       from: p.agentName,
     };
   });

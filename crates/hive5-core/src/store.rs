@@ -212,6 +212,25 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     }
 }
 
+pub fn read_regular(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    let file = {
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        blocking_regular(opts.open(path).map_err(|e| link_is_untrusted(e, path))?, path)?
+    };
+    #[cfg(not(unix))]
+    let file = opts.open(path)?;
+    let mut bytes = Vec::new();
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} is too large", path.display())));
+    }
+    Ok(bytes)
+}
+
 pub fn open_append(path: &Path, mode: u32) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.append(true).create(true);

@@ -31,7 +31,7 @@ Repository structure:
 apps/server        # Fastify, domain modules, workflow/automation engine, plugin runtime (Dockerfile)
 apps/web           # React UI (runs in the browser and inside Tauri)
 apps/desktop       # Tauri 2 (src-tauri/), loads the built apps/web; configuration for future iOS/Android
-docker-compose.yml # postgres (pgvector/pgvector:pg17) + hive-server
+docker-compose.yml # postgres (PostgreSQL 17 with pgvector) + hive-server
 packages/contracts # shared types/zod (API, WS events, plugin manifest)
 packages/plugin-sdk# interfaces for plugins (provider, integration)
 plugins/<slug>/    # built-in plugins: claude, github, linear, sentry (each with manifest.json + semver)
@@ -45,7 +45,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 
 ## 2. Identity, organizations, projects
 - Google login (scopes `openid email profile`). Allow list: `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`. The first user to log in = the organization owner.
-- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only).
+- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only; refused in production and off loopback).
 - Many people logged in at the same time, presence (online/away) through WS.
 - Organization → many **projects** (GitHub repo, Linear project, Sentry project, project rules). Roles: owner / admin / member.
 
@@ -88,7 +88,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - Option "Automatically accept jobs from…" (selected people, up to a limit threshold, e.g. when I have >50% of the 5h window free). Automatic fallback: when a limit is exhausted the system proposes a handoff itself.
 - **Team collaboration: "shared agent, the caller pays"** (PLQ-414):
   - One agent = one identity, role and settings for the whole team (no copies per person).
-  - **Agent memory**: entries saved since this change are **shared with the team**: everyone who called the agent themselves reads and extends them (chat, task, manual run, their own workflow). Entries from before the change (written in the owner's runs) **stay private to the agent's owner** (the migration marks them as `owner`); the owner can share selected ones with "Share with team" in the "Agent memory" card on the agent page. Other people's runs see only shared entries (+ their own personal memory); the owner's runs see everything. The agent's private knowledge (the `agent` scope in Knowledge) stays only for the owner's runs. Webhooks, events and other people's automations get no agent memory (§15.1 p.3b).
+  - **Agent memory**: entries saved since this change are **shared with the team**: everyone who called the agent themselves reads them (chat, task, manual run, their own workflow). Only the agent's owner adds to them directly; an entry from anyone else is a suggestion the owner accepts or rejects (D152). Entries from before the change (written in the owner's runs) **stay private to the agent's owner** (the migration marks them as `owner`); the owner can share selected ones with "Share with team" in the "Agent memory" card on the agent page. Other people's runs see only shared entries (+ their own personal memory); the owner's runs see everything. The agent's private knowledge (the `agent` scope in Knowledge) stays only for the owner's runs. Webhooks, events and other people's automations get no agent memory (§15.1 p.3b).
   - **DM**: every person has their own private conversation with the agent (a separate DM channel) and pays with their own Claude limit. The content of DM runs (prompt, transcript, tool results) is visible only to the conversation participants, **admins included: they do not see it**; admins see only usage and cost (per run and per person). Admins see channel runs as before.
   - **Channel / thread**: the person who called the agent pays: the author of the @mention or of the thread reply (in an agent → agent chain: the person at the start of the chain). Everyone in the channel pays for their own calls.
   - **No silent fallback**: when the payer has no connected account or an exhausted limit, the agent does not start on someone else's account. The limit is checked before the start from the last limit reading, on the server (Agent SDK, Hive5 Core) and **on the payer's own device** (runner), and after a CLI error. In chat the reply says what happened and the caller gets "Hand off…"; after acceptance the executor's reply goes to the same conversation/thread with the note "on the limit of: <executor>".

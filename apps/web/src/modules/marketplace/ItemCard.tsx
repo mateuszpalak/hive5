@@ -4,8 +4,8 @@ import { ArrowUpCircle, Check, Download } from 'lucide-react';
 import { Badge, Button } from '@/ui';
 import { ItemIcon } from './components';
 import { InstallDialog } from './InstallDialog';
-import { canInstallMarketplaceItem, useMarketplaceActor } from './permissions';
 import { KIND_META } from './lib';
+import { canInstallMarketplaceItem, canUpdateInstallation, useMarketplaceActor } from './permissions';
 import type { CatalogItemView } from './types';
 import { browseMessages } from './browse.messages';
 import { marketplaceMessages } from './messages';
@@ -26,7 +26,7 @@ function CardAction({ item, onInstall, onUpdate }: { item: CatalogItemView; onIn
   const { t } = browseMessages.useT();
   const actor = useMarketplaceActor();
   const canInstall = canInstallMarketplaceItem(actor.role, item);
-  if (item.installed && item.updateAvailable && canInstall)
+  if (item.installed && item.updateAvailable && canUpdateInstallation(actor, item.installed))
     return (
       <Button size="sm" variant="secondary" icon={<ArrowUpCircle className="size-3.5" />} onClick={onUpdate}>
         {t('updateTo', { version: item.latestVersion })}

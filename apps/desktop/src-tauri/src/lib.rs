@@ -1,3 +1,4 @@
+#![cfg_attr(mobile, allow(dead_code))]
 use tauri::{AppHandle, Manager};
 
 #[cfg(desktop)]
@@ -5,6 +6,8 @@ mod auth_listener;
 mod commands;
 #[cfg(desktop)]
 mod companion;
+#[cfg(desktop)]
+mod confirm;
 #[cfg(desktop)]
 mod core;
 mod error;
@@ -36,6 +39,7 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 pub fn show_main_window(app: &AppHandle) {
     startup::reveal(app, "native");
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -46,6 +50,7 @@ pub fn show_main_window(app: &AppHandle) {
 #[allow(clippy::expect_used)]
 pub fn run() {
     startup::mark_process_start();
+    #[cfg_attr(mobile, allow(unused_mut))]
     let mut builder = tauri::Builder::default().manage(startup::StartupState::default()).manage(i18n::ShellLocale::default());
 
     #[cfg(target_os = "macos")]
@@ -63,6 +68,7 @@ pub fn run() {
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_dialog::init())
             .manage(core::CoreManager::default())
+            .manage(confirm::NativeConfirm::default())
             .manage(local_server::LocalServerManager::default())
             .manage(vps::VpsManager::default())
             .manage(updates::PendingUpdate::default())

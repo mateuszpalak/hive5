@@ -1,6 +1,7 @@
 import { isHttpUrl, type Actor, type ChatService, type CreateTaskInput, type Id, type Json, type JsonObject, type Task, type TaskSourceKind, isUuid, uuidOrNull } from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { actionProvenance } from '../provenance.ts';
+import { assertOwnersWorkflow, startsWithoutPerson } from '../owner-consent.ts';
 import { getPath, renderDeep, renderTemplate } from '../template.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord } from '../types.ts';
 import { isNoChangesResult, NO_CHANGES_HINT, StepNoChanges, truncate } from './shared.ts';
@@ -124,6 +125,8 @@ const runWorkflow: ActionHandler<'run_workflow'> = async ({ ctx }, automation, r
     if (!wf) throw new Error(`Workflow "${action.workflowSlug}" not found; install it from the Marketplace`);
     workflowId = wf.id;
   }
+  const provenance = actionProvenance(automation.id, run);
+  if (startsWithoutPerson(provenance)) await assertOwnersWorkflow(workflows, automation, workflowId);
   const renderedTask = action.taskId ? renderTemplate(action.taskId, vars).trim() : '';
   const taskId = renderedTask || (typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : '');
   const projectId = (typeof getPath(vars, 'task.projectId') === 'string' ? (getPath(vars, 'task.projectId') as string) : '') || (typeof vars['projectId'] === 'string' ? vars['projectId'] : '');
@@ -140,7 +143,7 @@ const runWorkflow: ActionHandler<'run_workflow'> = async ({ ctx }, automation, r
     taskId: uuidOrNull(taskId),
     context,
     startedBy: owner,
-    provenance: actionProvenance(automation.id, run),
+    provenance,
     idempotencyKey: `automation:${run.id}:${action.id ?? 'action'}:${workflowId}`,
   });
   return { workflowRunId: wfRun.id, workflowId, status: wfRun.status };
@@ -153,6 +156,8 @@ const createTask: ActionHandler<'create_task'> = async ({ ctx }, automation, run
   if (!isUuid(projectId)) throw new Error('No project for the task; choose a project in the automation or map the integration to a project');
   const project = await ctx.identity.getProject(projectId);
   if (!project || project.orgId !== automation.orgId) throw new Error('The project does not exist in this organization');
+  const provenance = actionProvenance(automation.id, run);
+  if (action.startWorkflowId && startsWithoutPerson(provenance)) await assertOwnersWorkflow(ctx.services.workflows, automation, action.startWorkflowId);
   const title = truncate(renderTemplate(action.title, vars).trim(), 500) || automation.name;
   const description = action.description ? renderTemplate(action.description, vars) : '';
   const assignee = action.assignee ? await resolveAssignee(ctx, automation.orgId, action.assignee, vars) : null;
@@ -173,7 +178,7 @@ const createTask: ActionHandler<'create_task'> = async ({ ctx }, automation, run
     source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(externalUrl ? { url: externalUrl } : {}) },
     context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
     ...(externalUrl ? { links: [{ kind: 'url', url: externalUrl, title: external?.kind === 'sentry' ? 'Sentry' : external?.kind === 'github' ? 'GitHub' : 'Source' }] } : {}),
-    ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: actionProvenance(automation.id, run) } : {}),
+    ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: provenance } : {}),
   };
   let task: Task;
   let reused = false;

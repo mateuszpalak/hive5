@@ -91,9 +91,8 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
   const resumeSessionId = live.resumeSessionId ?? (await d.resumeSession(agent, options, runner)) ?? claudeImport?.sessionId ?? null;
   const project = route.project;
   const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
-  const token = d.tokens ? await d.tokens.issue(live.runId) : null;
   const mcpUrl = runMcpUrl(ctx);
-  const network = (await egressFor(d, agent, options, token ? [mcpUrl] : [], true))?.network ?? null;
+  const network = (await egressFor(d, agent, options, d.tokens ? [mcpUrl] : [], true))?.network ?? null;
   const job: RunnerJob = {
     runId: live.runId,
     agentId: agent.id,
@@ -118,7 +117,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
       : null,
     ...(route.repo ? { repo: runnerJobRepo(route.repo) } : {}),
     workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
-    mcp: token ? { url: mcpUrl, token: token.token, expiresAt: token.expiresAt } : null,
+    mcp: null,
     attachments: runAttachments(d, pendingAttachments(options)),
     maxTurns: options.maxTurns ?? 60,
     systemPromptMode: 'append',
@@ -205,6 +204,12 @@ async function deviceSkills({ ctx }: RunBackendDeps, agent: AgentDetails, io: Ru
   return { skills };
 }
 
+async function runMcpAccess(d: RunBackendDeps, runId: Id): Promise<RunnerJob['mcp']> {
+  if (!d.tokens) return null;
+  const { token, expiresAt } = await d.tokens.issue(runId);
+  return { url: runMcpUrl(d.ctx), token, expiresAt };
+}
+
 async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
   const { ctx } = d;
   const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
@@ -230,7 +235,7 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
   const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
-  live.execution = await runner.start({ ...sent, ...skills }, sink);
+  live.execution = await runner.start({ ...sent, ...skills, mcp: await runMcpAccess(d, live.runId) }, sink);
   d.deviceRuns.add(live.runId);
   return true;
 }

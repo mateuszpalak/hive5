@@ -128,6 +128,32 @@ describe('a run on a device of the payer', () => {
   });
 });
 
+describe('the MCP token of a device run (PLQ-890)', () => {
+  const storedJob = async (runId: Id) => (await t.db<{ job: string }[]>`SELECT runner_job::text AS job FROM agent_runs WHERE id = ${runId}`)[0]!.job;
+
+  it('goes to the device and is not stored in the run', async () => {
+    const { runId, job } = await startWaitingRun();
+    expect(job.mcp?.token).toMatch(/^hive_run_/);
+    expect(await storedJob(runId)).not.toContain('hive_run_');
+    await api('POST', `/api/agents/runs/${runId}/cancel`);
+  });
+
+  it('is issued when a waiting run starts, so none exists while it waits', async () => {
+    const agent = await createAgent();
+    const device = devices.deviceOf(user.user.id, agent.orgId);
+    await devices.setOnline(device.id, false);
+    const { runId } = await t.services.agents.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id });
+    await waitUntil(async () => (await runOf(runId)).run.status === 'waiting_for_runner');
+    expect(await storedJob(runId)).not.toContain('hive_run_');
+    expect(await t.db`SELECT 1 FROM agent_run_tokens WHERE run_id = ${runId}`).toHaveLength(0);
+    await devices.setOnline(device.id, true);
+    await waitUntil(async () => (await runOf(runId)).run.status === 'succeeded');
+    const ofFinishedRun = await callRunMcp(devices.jobOf(runId)!.mcp!.token, 'tools/list');
+    expect(ofFinishedRun.statusCode).toBe(410);
+    expect(await storedJob(runId)).not.toContain('hive_run_');
+  });
+});
+
 describe('skills of a device run (D148)', () => {
   const run = async (agent: AgentDetails) => {
     const started = await t.services.agents.runAgent(agent.id, { prompt: 'Step 1', actingUserId: user.user.id });

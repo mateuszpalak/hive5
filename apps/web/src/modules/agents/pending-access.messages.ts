@@ -1,0 +1,35 @@
+import { defineMessages } from '@/shell';
+
+export const pendingAccessMessages = defineMessages(
+  'agents.pendingAccess',
+  {
+    waitingForYou: 'Waiting for you',
+    waitingForOwner: 'Waiting for the owner',
+    title: 'Version {version} asks for more access',
+    explain: 'The update is installed, but the agent works with its old access until you decide.',
+    explainOther: 'The update is installed, but the agent works with its old access until its owner decides.',
+    permissions: 'Permissions: {from} → {to}',
+    skills: 'New skills: {list}',
+    apps: 'New apps: {list}',
+    allow: 'Allow',
+    keep: 'Keep the old access',
+    allowed: 'The agent has the new access',
+    kept: 'The agent keeps its old access',
+    failed: 'Could not save the decision',
+  },
+  {
+    waitingForYou: 'Czeka na Ciebie',
+    waitingForOwner: 'Czeka na właściciela',
+    title: 'Wersja {version} prosi o szerszy dostęp',
+    explain: 'Aktualizacja jest zainstalowana, ale agent działa ze starym dostępem, dopóki nie zdecydujesz.',
+    explainOther: 'Aktualizacja jest zainstalowana, ale agent działa ze starym dostępem, dopóki nie zdecyduje jego właściciel.',
+    permissions: 'Uprawnienia: {from} → {to}',
+    skills: 'Nowe skille: {list}',
+    apps: 'Nowe aplikacje: {list}',
+    allow: 'Zezwól',
+    keep: 'Zostaw stary dostęp',
+    allowed: 'Agent ma nowy dostęp',
+    kept: 'Agent zachowuje stary dostęp',
+    failed: 'Nie udało się zapisać decyzji',
+  },
+);

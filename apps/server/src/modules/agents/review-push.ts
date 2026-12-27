@@ -1,5 +1,5 @@
 import { GITHUB_REPO_RE, parseDeviceWorkspace, type Id } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import { resolveGitRemote, type ModuleContext } from '../../sdk.ts';
 import type { ReviewGit } from './review-git.ts';
 import { projectRepoSource, repoSource, type GitHubAccess } from './workspace.ts';
 
@@ -65,7 +65,7 @@ export async function pushAccepted(
   }
   try {
     if (onDevice && githubRepo) await git.pushFromDevice(row.workspace, { branch: commit.branch, sha: commit.sha, githubRepo });
-    else await git.pushTo(row.workspace, { branch: commit.branch, sha: commit.sha, target: { url: target, token: github?.token ?? null } });
+    else await git.pushTo(row.workspace, { branch: commit.branch, sha: commit.sha, target: { ...(await resolveGitRemote(ctx.config.repoSources, target)), token: github?.token ?? null } });
     return { pushed: true, pushError: null, url: pullRequestUrl(target, commit.branch) };
   } catch (err) {
     const message = (err instanceof Error ? err.message : String(err)).replace(/https:\/\/[^@\s]+@/g, 'https://').slice(0, MAX_PUSH_ERROR);

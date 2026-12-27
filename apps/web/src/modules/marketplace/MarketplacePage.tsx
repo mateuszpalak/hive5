@@ -7,7 +7,7 @@ import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, use
 import { ItemIcon, SectionTitle } from './components';
 import { ItemCard } from './ItemCard';
 import { InstallDialog } from './InstallDialog';
-import { canInstallMarketplaceItem, canManageInstallation, useMarketplaceActor } from './permissions';
+import { canManageInstallation, canUpdateInstallation, useMarketplaceActor } from './permissions';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
 import { useMarketplaceTabs, type MarketplaceTab } from './tabs';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
@@ -264,7 +264,7 @@ function InstalledTab({ query, installations, loading, onlyUpdates }: { query: s
               meta={
                 <>
                   {i.updateAvailable &&
-                    (canInstallMarketplaceItem(actor.role, i) ? (
+                    (canUpdateInstallation(actor, i) ? (
                       <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
                         {i.latestVersion}
                       </Button>

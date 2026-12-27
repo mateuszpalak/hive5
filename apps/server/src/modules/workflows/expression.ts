@@ -383,32 +383,40 @@ function num(v: unknown): number {
   return Number.isNaN(n) ? 0 : n;
 }
 
-function evalNode(e: Expr, scope: Record<string, unknown>): unknown {
+export type MatchText = (pattern: string, text: string) => boolean;
+
+const MAX_PATTERN_LENGTH = 200;
+
+const noMatcher: MatchText = () => {
+  throw new ExpressionError('"matches" is not available here', 0);
+};
+
+function evalNode(e: Expr, scope: Record<string, unknown>, match: MatchText): unknown {
   switch (e.k) {
     case 'lit':
       return e.v;
     case 'array':
-      return e.items.map((it) => evalNode(it, scope));
+      return e.items.map((it) => evalNode(it, scope, match));
     case 'path': {
       let cur = getMember(scope, e.root);
-      for (const seg of e.segments) cur = getMember(cur, evalNode(seg, scope));
+      for (const seg of e.segments) cur = getMember(cur, evalNode(seg, scope, match));
       return cur;
     }
     case 'unary':
-      return e.op === '!' ? !truthy(evalNode(e.arg, scope)) : -num(evalNode(e.arg, scope));
+      return e.op === '!' ? !truthy(evalNode(e.arg, scope, match)) : -num(evalNode(e.arg, scope, match));
     case 'call':
-      return FUNCTIONS[e.fn]!(...e.args.map((a) => evalNode(a, scope)));
+      return FUNCTIONS[e.fn]!(...e.args.map((a) => evalNode(a, scope, match)));
     case 'binary': {
       if (e.op === '&&') {
-        const l = evalNode(e.left, scope);
-        return truthy(l) ? evalNode(e.right, scope) : l;
+        const l = evalNode(e.left, scope, match);
+        return truthy(l) ? evalNode(e.right, scope, match) : l;
       }
       if (e.op === '||') {
-        const l = evalNode(e.left, scope);
-        return truthy(l) ? l : evalNode(e.right, scope);
+        const l = evalNode(e.left, scope, match);
+        return truthy(l) ? l : evalNode(e.right, scope, match);
       }
-      const l = evalNode(e.left, scope);
-      const r = evalNode(e.right, scope);
+      const l = evalNode(e.left, scope, match);
+      const r = evalNode(e.right, scope, match);
       switch (e.op) {
         case '==':
           return looseEquals(l, r);
@@ -432,12 +440,7 @@ function evalNode(e: Expr, scope: Record<string, unknown>): unknown {
           return toStr(l).toLowerCase().endsWith(toStr(r).toLowerCase());
         case 'matches': {
           const pattern = toStr(r);
-          if (pattern.length > 200) return false;
-          try {
-            return new RegExp(pattern, 'i').test(toStr(l));
-          } catch {
-            return false;
-          }
+          return pattern.length <= MAX_PATTERN_LENGTH && match(pattern, toStr(l));
         }
         case '+':
           return typeof l === 'number' && typeof r === 'number' ? l + r : typeof l === 'string' || typeof r === 'string' ? toStr(l) + toStr(r) : num(l) + num(r);
@@ -456,10 +459,10 @@ function evalNode(e: Expr, scope: Record<string, unknown>): unknown {
   }
 }
 
-export function evaluate(src: string, scope: Record<string, unknown>): unknown {
-  return evalNode(parseExpression(src), scope);
+export function evaluate(src: string, scope: Record<string, unknown>, match: MatchText = noMatcher): unknown {
+  return evalNode(parseExpression(src), scope, match);
 }
 
-export function evaluateBool(src: string, scope: Record<string, unknown>): boolean {
-  return truthy(evaluate(src, scope));
+export function evaluateBool(src: string, scope: Record<string, unknown>, match: MatchText = noMatcher): boolean {
+  return truthy(evaluate(src, scope, match));
 }

@@ -98,7 +98,7 @@ describe('approval events (PLQ-616)', () => {
     expect(receivers(approval.id, 'agent.approval.requested', true)).toEqual([bartek.user.id]);
     expect(receivers(approval.id, 'agent.approval.requested', false)).toEqual([ala.user.id, cezary.user.id].sort());
     const redacted = framesOf(approval.id, 'agent.approval.requested').find((f) => f.userId === ala.user.id)!.approval;
-    expect(redacted).toMatchObject({ id: approval.id, tool: 'Bash', title: 'Run command: ls', input: null, detail: '', risk: { level: 'low' } });
+    expect(redacted).toMatchObject({ id: approval.id, tool: 'Bash', title: 'Bash', input: null, detail: '', risk: { level: 'low' } });
     expect(framesOf(approval.id, 'agent.approval.requested').some((f) => f.userId === eryk.user.id)).toBe(false);
 
     const decided = await api<{ approval: AgentApproval }>('POST', `/api/agents/approvals/${approval.id}`, ala.token, { decision: 'approve' });
@@ -141,7 +141,7 @@ describe('approval routes (PLQ-616)', () => {
 
     type List = { approvals: AgentApproval[] };
     const asAdmin = (await api<List>('GET', '/api/agents/approvals?all=1', ala.token)).body.approvals.find((a) => a.id === approval.id);
-    expect(asAdmin).toMatchObject({ id: approval.id, tool: 'Bash', title: 'Run command: ls', input: null, detail: '', risk: { level: 'low' } });
+    expect(asAdmin).toMatchObject({ id: approval.id, tool: 'Bash', title: 'Bash', input: null, detail: '', risk: { level: 'low' } });
     const own = (await api<List>('GET', '/api/agents/approvals', bartek.token)).body.approvals.find((a) => a.id === approval.id);
     expect(own?.input).toEqual({ command: 'ls' });
     expect((await api<List>('GET', '/api/agents/approvals?all=1', eryk.token)).body.approvals.some((a) => a.id === approval.id)).toBe(false);
@@ -152,12 +152,38 @@ describe('approval routes (PLQ-616)', () => {
     expect(await card(ala.token)).toMatchObject({ input: null, detail: '' });
 
     expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, bartek.token)).status).toBe(200);
-    expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, ala.token)).status).toBe(200);
+    const adminOptions = await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, ala.token);
+    expect(adminOptions).toMatchObject({ status: 200, body: { options: { eligible: false } } });
+    expect(JSON.stringify(adminOptions.body)).not.toContain('bash_exact');
+    expect((await api('POST', `/api/agents/approvals/${approval.id}`, ala.token, { decision: 'approve', rule: { key: 'bash_exact:ls', scope: 'agent' } })).status).toBe(400);
     expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, cezary.token)).status).toBe(403);
     expect((await api('GET', `/api/agents/approvals/${approval.id}/rule-options`, eryk.token)).status).toBe(403);
 
     expect((await api('POST', `/api/agents/approvals/${approval.id}`, bartek.token, { decision: 'approve' })).status).toBe(200);
     expect((await handle.done).result).toBe('approved');
+  });
+
+  it('a request for a decision has no title for a viewer without content access', () => {
+    const request = { kind: 'request', tool: null, title: 'Fire Jan?', detail: '', input: null } as AgentApproval;
+    expect(redactApproval(request).title).toBe('');
+  });
+
+  it('a lesson from a DM refusal names the tool only; one from a channel keeps the title', async () => {
+    const saved: string[] = [];
+    t.services.provide('knowledge', { remember: async (input: { content: string }) => (saved.push(input.content), { id: crypto.randomUUID() }) } as never);
+    const refuse = async (channelId: string, token: string) => {
+      const { handle, approval } = await ask({ channelId });
+      expect((await api('POST', `/api/agents/approvals/${approval.id}`, token, { decision: 'reject', comment: 'Not now' })).status).toBe(200);
+      await handle.done;
+      return saved.at(-1);
+    };
+    const inDm = await refuse(channel('dm', [bartek.user.id]), bartek.token);
+    expect(inDm).toContain('Request: a tool call (tool Bash)');
+    expect(inDm).toContain('Not now');
+    expect(inDm).not.toContain('Run command');
+    const open = channel('public', [bartek.user.id]);
+    expect(await refuse(open, ala.token)).not.toContain('Run command');
+    expect(await refuse(open, bartek.token)).toContain('Request: Run command: ls (tool Bash)');
   });
 
   it('redactApproval keeps what deciding needs, drops the input and the detail', () => {
@@ -179,7 +205,7 @@ describe('approval routes (PLQ-616)', () => {
       decidedAt: null,
     } satisfies AgentApproval;
     const r: AgentApproval = redactApproval<AgentApproval>(a);
-    expect(r).toMatchObject({ id: 'a', tool: 'Bash', title: 'Run command: rm -rf build', input: null, detail: '' });
+    expect(r).toMatchObject({ id: 'a', tool: 'Bash', title: 'Bash', input: null, detail: '' });
     expect(r.risk?.traits).toContain('irreversible');
   });
 });

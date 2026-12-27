@@ -25,7 +25,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - **Run workflow without a task (D104):** the action never creates a task. A workflow that needs one fails the
   action with the workflows start error; the editor options carry `needsTask` and the web editor offers "Add Create task".
 - Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
-  `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
+  `filter.ts` (`$regex` runs in the shared regex worker, never on the event loop: 100 ms per match, 250 ms per filter, then it does not match) / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
   `apps` summary plus the delivery part, webhook activity and pollers; `setPolling`),
   `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
@@ -39,6 +39,19 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - "No changes": agent answer `[[brak-zmian]]` (or action `noChangesMarker`), duplicate dedupe key, empty message →
   run status `no_changes`, nothing posted; consecutive scheduled no-change runs collapse (`repeatCount`).
 - `run_agent` with `replyToOwnerDm` posts the answer in the DM between the automation's owner and the agent (`chat.ensureDirectChannel`) and runs in that DM's context (D109, D11).
+
+## Owner consent (D154)
+
+- An automation runs on its owner's account, so only the owner turns it on (`owner-consent.ts`). When
+  somebody else (an admin, or a change of marketplace settings or version) sets it up or changes what
+  runs (owner, trigger, actions, project, dedupe key, device), it goes off and the owner gets a
+  notification. Others can still rename it, turn it off, delete it, or take it over as the new owner.
+- By hand, somebody else runs only an automation that is on; `POST /:id/run` allows 30 calls a minute.
+- `automation_runs.owner_id` (migration 625) is the person the run ran for. Only that person reads the
+  payload and the output; admins get status, error and timing (`redactRun`), as in the agents module.
+- An automatic start (`run_workflow`, `create_task` with `startWorkflowId`) uses only a workflow whose
+  author is the automation owner, because the author pays (D9). A run by hand is paid by the owner.
+- A run that waits for a device does not start while the automation is off.
 
 ## Reliability (v2)
 
@@ -70,6 +83,9 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   row when the marketplace module is absent). Apps merely present in `plugins/` are installed from the
   Marketplace "Apps" tab. An installed app whose plugin is missing stays listed with
   `available: false` (state taken from the installation) so its settings are not silently hidden.
+- **Marketplace updates (D153)**: when someone who is neither the automation's owner nor an admin updates its installation or
+  its settings and that changes the trigger, project or actions, the automation is turned off until its owner turns it on
+  (`catalog-bridge.ts`).
 - **create_task reuse**: a create_task `dedupeKey` is task-level now (no longer the run dedupe key):
   `tasks.createTaskDeduped` returns the open task with that key → a comment "The event occurred
   again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second

@@ -5,9 +5,9 @@
 # restarted when it exits.
 
 # ---- build: install all deps, build the web UI ---------------------------------------------
-FROM node:26-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
 COPY packages/hive5-core-client/package.json packages/hive5-core-client/
@@ -21,9 +21,9 @@ COPY apps/web apps/web
 RUN npm run build -w @hive/web
 
 # ---- runtime deps only ---------------------------------------------------------------------
-FROM node:26-bookworm-slim AS deps
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
 COPY packages/hive5-core-client/package.json packages/hive5-core-client/
@@ -33,7 +33,7 @@ COPY apps/desktop/package.json apps/desktop/
 RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk --include-workspace-root
 
 # ---- runtime -------------------------------------------------------------------------------
-FROM node:26-bookworm-slim
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini \
   && rm -rf /var/lib/apt/lists/*

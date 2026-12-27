@@ -865,9 +865,7 @@ fn probe_bwrap() -> Result<PathBuf, String> {
     if !cfg!(target_os = "linux") {
         return Err("bubblewrap is Linux only".into());
     }
-    let missing = || "bubblewrap (bwrap) is not installed".to_string();
-    let path = std::env::var("PATH").map_err(|_| missing())?;
-    let bin = which_in(&path, "bwrap").ok_or_else(missing)?;
+    let bin = crate::host_tools::resolve("bwrap", &std::env::var("PATH").unwrap_or_default()).map_err(|e| e.replacen("bwrap", "bubblewrap (bwrap)", 1))?;
     if bwrap_works(&bin, None) {
         Ok(bin)
     } else {
@@ -978,7 +976,7 @@ impl Plan {
         if self.seatbelt.is_none() {
             return Ok(());
         }
-        if opts.and_then(|o| o.required).unwrap_or(cfg.isolation.required) {
+        if chosen_required(cfg, opts) == Some(true) {
             return Err(RpcError::spawn_failed(
                 ErrorReason::IsolationUnavailable,
                 "The Seatbelt sandbox cannot wrap Codex (macOS does not nest Seatbelt sandboxes and Codex runs its commands in its own)",
@@ -1024,6 +1022,19 @@ pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
     (crate::sandbox::SANDBOX_PROXY_PORT..=u16::MAX).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
 }
 
+fn chosen_required(cfg: &Config, opts: Option<&IsolationOptions>) -> Option<bool> {
+    opts.and_then(|o| o.required).or(cfg.isolation.required)
+}
+
+fn no_sandbox(what: &str, for_the_proxy: bool) -> RpcError {
+    let why = if for_the_proxy {
+        "; a session with network mode proxy needs one. To run it without a sandbox on purpose, set isolation.required to false in the request or in config.json"
+    } else {
+        ""
+    };
+    RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("{what}{why}"))
+}
+
 pub fn plan(
     caps: &Caps,
     cfg: &Config,
@@ -1034,7 +1045,7 @@ pub fn plan(
 ) -> RpcResult<Plan> {
     let default = IsolationOptions::default();
     let o = opts.unwrap_or(&default);
-    let required = o.required.unwrap_or(cfg.isolation.required);
+    let chosen_required = chosen_required(cfg, opts);
     let mut plan = Plan { network: true, limits: o.limits.clone(), ..Default::default() };
     match o.network.as_ref() {
         None | Some(NetworkOption::Enabled(true)) => {}
@@ -1062,7 +1073,7 @@ pub fn plan(
             let uid = uid_for_key(key)?;
             plan.uid = Some(uid);
             plan.gid = Some(uid);
-        } else if required {
+        } else if chosen_required == Some(true) {
             return Err(RpcError::spawn_failed(
                 ErrorReason::IsolationUnavailable,
                 "Running as a separate user is not available (needs a daemon with root privileges and isolation.runAs.enabled)",
@@ -1070,21 +1081,22 @@ pub fn plan(
         }
     }
 
-    let mode = o.sandbox.or(cfg.isolation.sandbox).unwrap_or_default();
+    let proxied = plan.egress.is_some();
+    let required = chosen_required.unwrap_or(proxied);
+    let for_the_proxy = proxied && chosen_required.is_none();
+    let chosen_mode = o.sandbox.or(cfg.isolation.sandbox);
+    let mode = chosen_mode.unwrap_or_else(|| if proxied && required { SandboxMode::platform() } else { SandboxMode::None });
     match mode {
+        SandboxMode::None if proxied && required && chosen_mode.is_none() => return Err(no_sandbox("This computer has no Hive5 sandbox", for_the_proxy)),
         SandboxMode::None => {}
         SandboxMode::Seatbelt => match &caps.seatbelt {
             Some(b) => plan.seatbelt = Some(b.clone()),
-            None if required => {
-                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "The Seatbelt sandbox is not available on this computer (macOS only)"));
-            }
+            None if required => return Err(no_sandbox("The Seatbelt sandbox is not available on this computer (macOS only)", for_the_proxy)),
             None => plan.sandbox_unavailable = true,
         },
         SandboxMode::Bwrap | SandboxMode::Auto => match caps.bwrap_for(plan.uid) {
             Some(b) => plan.bwrap = Some(b),
-            None if required => {
-                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "The bwrap sandbox is not available on this computer"));
-            }
+            None if required => return Err(no_sandbox("The bwrap sandbox is not available on this computer", for_the_proxy)),
             None => plan.sandbox_unavailable = mode == SandboxMode::Bwrap,
         },
     }
@@ -1315,6 +1327,16 @@ pub fn seatbelt_config_binds(checked: Vec<(PathBuf, PathBuf)>, explicit: &[PathB
     Ok(out)
 }
 
+#[cfg(unix)]
+pub fn own_uid() -> u32 {
+    nix::unistd::geteuid().as_raw()
+}
+
+#[cfg(not(unix))]
+pub fn own_uid() -> u32 {
+    0
+}
+
 const MAX_UNLOCK_DEPTH: u32 = 64;
 
 pub fn remove_tree_forcefully(root: &Path, owner: u32) -> std::io::Result<()> {
@@ -1476,7 +1498,10 @@ pub fn seatbelt_spec(
     }
     let home = env.get("HOME").filter(|h| !h.is_empty()).map(|h| canonical(Path::new(h)));
     let mut deny = Vec::new();
-    for d in [Some(PathBuf::from("/Users")), Some(PathBuf::from("/Volumes")), home.clone(), helpers.state_dir.as_deref().map(canonical)].into_iter().flatten() {
+    for shared in ["/Users", "/Volumes"].iter().chain(crate::seatbelt::SHARED_TEMP_DIRS) {
+        push(&mut deny, PathBuf::from(shared));
+    }
+    for d in [home.clone(), helpers.state_dir.as_deref().map(canonical)].into_iter().flatten() {
         push(&mut deny, d);
     }
     let mut read_only = Vec::new();
@@ -1508,6 +1533,15 @@ pub fn seatbelt_spec(
         if w.is_file() || (!w.exists() && helpers.file_binds.contains(w)) {
             push(&mut files, canonical(w));
         }
+    }
+    let mut config = Vec::new();
+    let mut config_open = Vec::new();
+    if let Some(access) = &helpers.seatbelt_config {
+        for p in &access.read_only {
+            push(&mut config, p.clone());
+            push(&mut config, canonical(p));
+        }
+        config_open.extend(writable.iter().filter(|w| config.iter().any(|c| w.starts_with(c))).cloned());
     }
     let mut socket_dirs = Vec::new();
     if let Some(tmp) = &helpers.private_tmp {
@@ -1560,9 +1594,12 @@ pub fn seatbelt_spec(
         socket_dirs,
         protected,
         protected_nodes,
+        config,
+        config_open,
         network,
         mcp_ports,
         keychain_home: if helpers.keychain { home } else { None },
+        tty: helpers.tty.clone(),
     }
 }
 
@@ -1609,7 +1646,9 @@ fn bwrap_argv_pinned(
         (Some(exe), Some(sock)) if plan.egress.is_some() => Some((exe.clone(), sock.to_string_lossy().into_owned())),
         _ => None,
     };
-    let mut mounts = pins.map_or_else(|| bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers), |p| p.mounts.clone());
+    let mounts = pins.map_or_else(|| bwrap_user_mounts(plan, cwd, ro, binds, argv, helpers), |p| p.mounts.clone());
+    let inside_config = |(dest, _): &(PathBuf, bool)| helpers.config.as_ref().is_some_and(|c| dest.starts_with(&c.root));
+    let (in_config, mut mounts): (Vec<_>, Vec<_>) = mounts.into_iter().partition(inside_config);
     let last = mounts.pop();
     for (dest, writable) in &mounts {
         bind_args(&mut a, *writable, dest, pins, &mut used)?;
@@ -1620,6 +1659,14 @@ fn bwrap_argv_pinned(
     if let Some((dest, writable)) = last {
         mounts.push((dest.clone(), writable));
         bind_args(&mut a, writable, &dest, pins, &mut used)?;
+    }
+    for m in helpers.config.iter().flat_map(|c| &c.mounts) {
+        let flag = if m.writable { "--bind" } else { "--ro-bind" };
+        a.extend([flag.into(), m.source.to_string_lossy().into_owned(), m.dest.to_string_lossy().into_owned()]);
+    }
+    for (dest, writable) in in_config {
+        bind_args(&mut a, writable, &dest, pins, &mut used)?;
+        mounts.push((dest, writable));
     }
     let writable_roots: Vec<PathBuf> = mounts.into_iter().filter(|(_, w)| *w).map(|(d, _)| d).collect();
     a.extend(protect_program_dirs(&helpers.protected, &writable_roots)?);
@@ -2643,6 +2690,23 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn seatbelt_keeps_the_config_folder_closed_in_a_home_session() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path().canonicalize().unwrap();
+        let access = crate::agent_config::ConfigFolder::in_home(crate::agent_config::Cli::Claude, &h).seatbelt_access();
+        let plan = Plan { seatbelt: Some("/usr/bin/sandbox-exec".into()), ..Default::default() };
+        let helpers = crate::sandbox::Helpers { file_binds: access.files.clone(), seatbelt_config: Some(access.clone()), ..Default::default() };
+        let spec = seatbelt_spec(&plan, &h, &access.read_only, &access.writable, &[], &helpers, &BTreeMap::new());
+        assert!(spec.writable.contains(&h), "the session folder is the home folder");
+        assert!(spec.config.contains(&h.join(".claude")) && spec.config.contains(&h.join(".claude.json")), "{spec:?}");
+        assert!(spec.config_open.contains(&h.join(".claude/projects")) && !spec.config_open.contains(&h), "{spec:?}");
+        let (profile, _) = crate::seatbelt::profile(&spec);
+        let deny = profile.find("(deny file-write* (require-all (require-any (subpath (param \"CONFIG_0\"))").expect(&profile);
+        assert!(deny > profile.find("(allow file-write*").unwrap(), "the later rule wins");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn paths_are_checked_again_before_a_respawn() {
         let root = tempfile::tempdir().unwrap();
         let state = root.path().join("state");
@@ -2856,6 +2920,44 @@ mod tests {
     }
 
     #[test]
+    fn a_proxied_session_needs_a_sandbox_unless_the_operator_says_otherwise() {
+        let none = Caps::default();
+        let with_policy = |sandbox, required| IsolationOptions {
+            sandbox,
+            required,
+            network: Some(serde_json::from_value(serde_json::json!({"mode": "proxy"})).unwrap()),
+            ..Default::default()
+        };
+        let run = |cfg: &Config, o: &IsolationOptions| plan(&none, cfg, Some(o), &[], true, |_| Ok(1));
+        let cfg = Config::default();
+        for mode in [None, Some(SandboxMode::Auto), Some(SandboxMode::Bwrap), Some(SandboxMode::Seatbelt)] {
+            let e = run(&cfg, &with_policy(mode, None)).unwrap_err();
+            assert_eq!(e.reason, ErrorReason::IsolationUnavailable);
+            assert!(e.message.contains("set isolation.required to false"), "{}", e.message);
+            let p = run(&cfg, &with_policy(mode, Some(false))).unwrap();
+            assert_eq!((p.sandbox_name(), p.egress.is_some()), ("none", true));
+        }
+        assert!(run(&cfg, &with_policy(Some(SandboxMode::None), None)).is_ok(), "an explicit none is the operator's choice");
+        let mut accepted = Config::default();
+        accepted.isolation.required = Some(false);
+        assert!(run(&accepted, &with_policy(Some(SandboxMode::Auto), None)).is_ok());
+        let direct = IsolationOptions { sandbox: Some(SandboxMode::Auto), ..Default::default() };
+        assert!(run(&cfg, &direct).is_ok(), "a session without the proxy keeps the old default");
+    }
+
+    #[test]
+    fn a_proxied_session_gets_the_platform_sandbox_when_nobody_chose_one() {
+        let all = Caps { bwrap: Some("/usr/bin/bwrap".into()), seatbelt: Some(crate::seatbelt::SANDBOX_EXEC.into()), ..Default::default() };
+        let o: IsolationOptions = serde_json::from_value(serde_json::json!({"network": {"mode": "proxy"}})).unwrap();
+        let got = plan(&all, &Config::default(), Some(&o), &[], true, |_| Ok(1)).map(|p| p.sandbox_name());
+        if cfg!(windows) {
+            assert!(got.is_err());
+        } else {
+            assert_eq!(got.unwrap(), if cfg!(target_os = "macos") { "seatbelt" } else { "bwrap" });
+        }
+    }
+
+    #[test]
     fn codex_keeps_its_own_seatbelt() {
         let mac = Caps { seatbelt: Some(crate::seatbelt::SANDBOX_EXEC.into()), ..Default::default() };
         let cfg = Config::default();
@@ -3027,7 +3129,8 @@ mod tests {
         let binds = vec![session_dir.clone(), h.join(".claude"), h.join(".claude.json")];
         let prog = h.join(".local/bin/claude");
         let spec = seatbelt_spec(&plan, &repo, &[], &binds, &[prog.to_string_lossy().into_owned()], &helpers, &env);
-        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state] {
+        let shared_temp = ["/private/tmp", "/private/var/tmp", "/private/var/folders"].map(PathBuf::from);
+        for d in [PathBuf::from("/Users"), PathBuf::from("/Volumes"), h.clone(), state].into_iter().chain(shared_temp) {
             assert!(spec.deny_read.contains(&d), "{d:?} must be unreadable: {spec:?}");
         }
         for w in [repo.clone(), session_dir, h.join(".claude"), h.join(".claude.json"), private_tmp.clone()] {
@@ -3042,6 +3145,9 @@ mod tests {
         assert!(!spec.writable.contains(&h) && !spec.read_only.contains(&h), "never the whole home");
         assert_eq!(spec.network, Network::Proxy(Some(52011)));
         assert_eq!(spec.keychain_home.as_deref(), Some(h.as_path()));
+        assert_eq!(spec.tty, None);
+        let terminal = crate::sandbox::Helpers { tty: Some("/dev/ttys004".into()), ..helpers.clone() };
+        assert_eq!(seatbelt_spec(&plan, &repo, &[], &[], &[], &terminal, &env).tty, Some(PathBuf::from("/dev/ttys004")));
         let closed = seatbelt_spec(&plan, &repo, &[], &[], &[], &crate::sandbox::Helpers::default(), &env);
         assert_eq!((closed.network, closed.keychain_home), (Network::Proxy(None), None));
         let direct = Plan { egress: None, ..plan.clone() };

@@ -94,7 +94,12 @@ pub async fn core_runner_status(app: AppHandle) -> CommandResult<CoreRunnerInfo>
 #[specta::specta]
 pub async fn core_runner_configure(app: AppHandle, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
     #[cfg(desktop)]
-    return hive5_core::configure_runner(&app, &app.state::<CoreManager>(), input).await;
+    {
+        if let Some(origin) = hive5_core::new_pairing_origin(&input)? {
+            crate::confirm::new_pairing(&app, &origin).await?;
+        }
+        hive5_core::configure_runner(&app, &app.state::<CoreManager>(), input).await
+    }
     #[cfg(mobile)]
     {
         let _ = (app, input);
@@ -187,7 +192,16 @@ pub async fn core_session_approve(app: AppHandle, session_id: String, request_id
 #[specta::specta]
 pub async fn core_session_attach(app: AppHandle, session_id: String, mode: AttachMode, force: bool) -> CommandResult<CoreAttachment> {
     #[cfg(desktop)]
-    return hive5_core::attach(&app, &app.state::<CoreManager>(), &session_id, mode, force).await;
+    {
+        let mgr = app.state::<CoreManager>();
+        if mode == AttachMode::Control {
+            if let Some(cwd) = hive5_core::terminal_cwd(&app, &mgr, &session_id).await? {
+                crate::confirm::terminal_folder(&app, &cwd).await?;
+                crate::confirm::grant_terminal(&app, &session_id).await;
+            }
+        }
+        hive5_core::attach(&app, &mgr, &session_id, mode, force).await
+    }
     #[cfg(mobile)]
     {
         let _ = (app, session_id, mode, force);
@@ -211,7 +225,13 @@ pub async fn core_session_detach(app: AppHandle, attachment_id: String) -> Comma
 #[specta::specta]
 pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> CommandResult<LocalCoreSession> {
     #[cfg(desktop)]
-    return hive5_core::start_terminal(&app, &app.state::<CoreManager>(), input).await;
+    {
+        hive5_core::validate_repo_path(&input.cwd)?;
+        crate::confirm::terminal_folder(&app, &input.cwd).await?;
+        let session = hive5_core::start_terminal(&app, &app.state::<CoreManager>(), input).await?;
+        crate::confirm::grant_terminal(&app, &session.id).await;
+        Ok(session)
+    }
     #[cfg(mobile)]
     {
         let _ = (app, input);
@@ -223,7 +243,10 @@ pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> C
 #[specta::specta]
 pub async fn core_terminal_input(app: AppHandle, session_id: String, data: String) -> CommandResult<()> {
     #[cfg(desktop)]
-    return hive5_core::terminal_input(&app, &app.state::<CoreManager>(), &session_id, &data).await;
+    {
+        crate::confirm::require_terminal(&app, &session_id).await?;
+        hive5_core::terminal_input(&app, &app.state::<CoreManager>(), &session_id, &data).await
+    }
     #[cfg(mobile)]
     {
         let _ = (app, session_id, data);

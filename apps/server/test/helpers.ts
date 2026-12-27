@@ -20,6 +20,7 @@ export interface TestAppOptions {
   google?: GoogleOAuth | null;
   modulesDir?: string;
   previewFeatures?: PreviewFeatureDescriptor[];
+  guardedOutboundFetch?: boolean;
   log?: Logger;
 }
 
@@ -42,6 +43,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     ...(opts.modules || !opts.modulesDir ? { modules: opts.modules ?? [] } : {}),
     ...(opts.google !== undefined ? { google: opts.google } : {}),
     ...(opts.modulesDir ? { modulesDir: opts.modulesDir } : {}),
+    ...(opts.guardedOutboundFetch ? {} : { outboundFetch: (input, init) => globalThis.fetch(input, init) }),
     ...(opts.previewFeatures ? { previewFeatures: opts.previewFeatures } : {}),
   });
   const close = hive.close;

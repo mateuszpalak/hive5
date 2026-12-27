@@ -2,9 +2,11 @@ name: hive
 
 services:
   hive-postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:1.0.0-pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
     container_name: hive-postgres
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hive}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - run docker/rotate-postgres-password.sh}
@@ -28,6 +30,11 @@ services:
     container_name: hive-server
     restart: unless-stopped
     user: '0:0'
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETPCAP, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 1024
     stop_grace_period: 60s
     depends_on:
       hive-postgres:
@@ -45,13 +52,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-hive}
       HIVE_SECRETS_FILE: /run/secrets/hive-env
       HIVE_TRUST_PROXY: ${HIVE_TRUST_PROXY:-loopback,uniquelocal}
+      HIVE_TRUST_PROXY_CUSTOM: ${HIVE_TRUST_PROXY:+1}
       HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '3560'
       LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
       HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-}
-      ALLOW_DEV_LOGIN: ${HIVE_DOCKER_DEV_LOGIN:-0}
+      ALLOW_DEV_LOGIN: '0'
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
       TEST_DATABASE_URL: ''

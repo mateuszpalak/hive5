@@ -7,6 +7,7 @@ import { Button, EmptyState, Spinner, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled } from './api';
 import { AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
+import { PendingAccessCard } from './PendingAccessCard';
 import { AgentSetupCard } from './AgentSetup';
 import { relativeTime } from './format';
 import { AgentHeader } from './agent/AgentHeader';
@@ -84,6 +85,7 @@ export function AgentPage() {
                 )}
               </div>
             )}
+            <PendingAccessCard agent={agent} />
             {(pending.length > 0 || canManage) && (
               <div className="space-y-3 empty:hidden">
                 {pending.map((a) => (

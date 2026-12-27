@@ -10,6 +10,8 @@ export const HARDENED_GIT_ARGS: readonly string[] = [
   '-c',
   'protocol.ext.allow=never',
   '-c',
+  'protocol.file.allow=user',
+  '-c',
   'core.commitGraph=false',
   '-c',
   'core.multiPackIndex=false',

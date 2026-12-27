@@ -9,7 +9,7 @@ import {
   type RunToolRefusalsResponse,
   type ToolRefusal,
 } from '@hive/contracts';
-import { conflict, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable, parseRequest } from '../../sdk.ts';
+import { conflict, forbidden, HttpError, notFound, sm, type ModuleContext, type Queryable, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { approvalClock, type RefuseWhenUnanswered } from './approvals.ts';
 import { getRunLongFlow } from './decide-and-report.ts';
@@ -156,7 +156,7 @@ export async function approveAndFinish(
   const run = row ? await repo.getRun(db, row.runId) : null;
   const role = row ? await ctx.identity.getOrgRole(input.user.id, row.orgId) : null;
   if (!row || !run || !role || !(await deps.readable(input.user.id, run))) throw notFound(sm('toolRefusalNotFound'));
-  if (input.user.client === 'api') throw forbidden(sm('approveAndFinishApiToken'));
+  requirePersonInApp(input.user, sm('approveAndFinishApiToken'));
   if (row.principalId !== input.user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('approveAndFinishNotAllowed'));
   if (row.finishAt) {
     if (row.finishBy === input.user.id && row.finishRequestId === input.requestId && row.finishRunId) return { refusal: view(row), runId: row.finishRunId };

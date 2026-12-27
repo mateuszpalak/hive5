@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isNoChangesResult } from './engine.ts';
 import { matchesEventName, matchesFilter, normalizeText, validateFilter } from './filter.ts';
+import { filterMatcher } from './safe-regex.ts';
 import { compileSchedule, nextRuns, Scheduler, scheduleFromPreset, slotOf, validateSchedule } from './schedule.ts';
 import { getPath, renderDeep, renderTemplate } from './template.ts';
 
@@ -12,6 +13,11 @@ describe('template', () => {
     expect(getPath(vars, 'issue.missing.deep')).toBeUndefined();
     expect(getPath(vars, 'issue.title.length')).toBeUndefined();
   });
+  it('an unclosed tag costs linear time', () => {
+    const started = performance.now();
+    for (const text of [`{{a|${' '.repeat(100_000)}`, `${'{{a|'.repeat(25_000)}}x}}`]) expect(renderTemplate(text, vars)).toBe(text);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
   it('renders values, JSON and defaults', () => {
     expect(renderTemplate('Error: {{ issue.title }} ({{issue.count}}x)', vars)).toBe('Error: Boom (3x)');
     expect(renderTemplate('{{issue.tags}}', vars)).toBe('["a","b"]');
@@ -22,26 +28,27 @@ describe('template', () => {
 
 describe('filter', () => {
   const payload = { issue: { level: 'Error', count: 12, title: 'Zażółć gęślą' }, message: { body: 'Proszę o DEPLOY na prod', author: { kind: 'user' } }, pr: { draft: false, labels: ['bug', 'ui'] } };
-  it('matches literals, lists and operators', () => {
-    expect(matchesFilter(undefined, payload)).toBe(true);
-    expect(matchesFilter({}, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.level': 'error' }, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.level': ['fatal', 'error'] }, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.level': 'warning' }, payload)).toBe(false);
-    expect(matchesFilter({ 'message.body': { $contains: 'deploy' } }, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.title': { $contains: 'zazolc' } }, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.count': { $gte: 10, $lt: 20 } }, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.count': { $gt: '12' } }, payload)).toBe(false);
-    expect(matchesFilter({ 'pr.draft': { $ne: true } }, payload)).toBe(true);
-    expect(matchesFilter({ 'pr.draft': 'false' }, payload)).toBe(true);
-    expect(matchesFilter({ 'pr.labels': 'bug' }, payload)).toBe(true);
-    expect(matchesFilter({ 'pr.missing': { $exists: false } }, payload)).toBe(true);
-    expect(matchesFilter({ 'issue.level': { $exists: true } }, payload)).toBe(true);
-    expect(matchesFilter({ 'message.body': { $regex: '^proszę' } }, payload)).toBe(true);
-    expect(matchesFilter({ 'message.body': { $regex: '([' } }, payload)).toBe(false);
-    expect(matchesFilter({ $or: [{ 'issue.level': 'fatal' }, { 'issue.count': 12 }] }, payload)).toBe(true);
-    expect(matchesFilter({ $or: [{ 'issue.level': 'fatal' }] }, payload)).toBe(false);
-    expect(matchesFilter({ 'issue.level': { $in: ['error'] }, 'issue.count': { $nin: [1, 2] } }, payload)).toBe(true);
+  it('matches literals, lists and operators', async () => {
+    const match = filterMatcher('org');
+    expect(await matchesFilter(undefined, payload, match)).toBe(true);
+    expect(await matchesFilter({}, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.level': 'error' }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.level': ['fatal', 'error'] }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.level': 'warning' }, payload, match)).toBe(false);
+    expect(await matchesFilter({ 'message.body': { $contains: 'deploy' } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.title': { $contains: 'zazolc' } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.count': { $gte: 10, $lt: 20 } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.count': { $gt: '12' } }, payload, match)).toBe(false);
+    expect(await matchesFilter({ 'pr.draft': { $ne: true } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'pr.draft': 'false' }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'pr.labels': 'bug' }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'pr.missing': { $exists: false } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'issue.level': { $exists: true } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'message.body': { $regex: '^proszę' } }, payload, match)).toBe(true);
+    expect(await matchesFilter({ 'message.body': { $regex: '([' } }, payload, match)).toBe(false);
+    expect(await matchesFilter({ $or: [{ 'issue.level': 'fatal' }, { 'issue.count': 12 }] }, payload, match)).toBe(true);
+    expect(await matchesFilter({ $or: [{ 'issue.level': 'fatal' }] }, payload, match)).toBe(false);
+    expect(await matchesFilter({ 'issue.level': { $in: ['error'] }, 'issue.count': { $nin: [1, 2] } }, payload, match)).toBe(true);
   });
   it('validates syntax', () => {
     expect(validateFilter({ a: { $foo: 1 } })).toHaveLength(1);

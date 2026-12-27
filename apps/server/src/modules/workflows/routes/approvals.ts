@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { roleAtLeast } from '@hive/contracts';
-import { badRequest, forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
 import * as store from '../store.ts';
 import { nodeParams, uuid, type WorkflowRoutes } from './context.ts';
 
@@ -34,7 +34,7 @@ export function registerApprovalRoutes(rt: WorkflowRoutes): void {
 
   app.post('/runs/:runId/approvals/:nodeId', member, async (req) => {
     const { runId, nodeId } = routeParams(req, nodeParams);
-    const user = auth.user(req);
+    const user = requirePersonInApp(auth.user(req));
     await loadRun(req, runId);
     const body = parseRequest(decisionBody, req.body);
     await mod.engine.approveGate({
@@ -50,7 +50,7 @@ export function registerApprovalRoutes(rt: WorkflowRoutes): void {
 
   app.post('/runs/:runId/approvals/:nodeId/criteria', member, async (req) => {
     const { runId, nodeId } = routeParams(req, nodeParams);
-    const user = auth.user(req);
+    const user = requirePersonInApp(auth.user(req));
     await loadRun(req, runId);
     const body = parseRequest(criterionBody, req.body);
     await mod.engine.setGateCriterion({ runId, nodeId, itemId: body.itemId, checked: body.checked, actingUserId: user.id });

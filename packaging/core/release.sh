@@ -14,9 +14,11 @@ Settings -> Devices -> "Add VPS" gives a command that runs it. Release steps: do
 
 Steps:
   1. `cargo build --release --locked --target <arch>-unknown-linux-musl` of crates/hive5-core for
-     every architecture in ONE `rust:1-alpine` container of the host's own platform: clang + lld
+     every architecture in ONE Rust Alpine container (the image pinned by digest in
+     packaging/core/Dockerfile) of the host's own platform: clang + lld
      cross-compile against a musl sysroot of the target architecture taken from Alpine's own
-     packages (`apk --arch`), so no emulation (binfmt / QEMU) is needed (PLQ-579). musl links
+     packages (`apk --arch`, checked against Alpine's keys for that architecture), so no
+     emulation (binfmt / QEMU) is needed (PLQ-579). musl links
      statically: the binary runs on any Linux distribution (glibc or not). Built in /build inside
      the container, so no host paths end up in the binary.
   2. Checks: `file` says statically linked and the right architecture; `--version` says the
@@ -77,14 +79,17 @@ host_data() {
 build_all() {
   local out=$1
   shift
-  echo "[core] building hive5-core for $* (musl, one rust:1-alpine container, no emulation) ..."
+  local builder
+  builder=$(sed -n 's/^FROM //p' "$here/Dockerfile")
+  [[ "$builder" == *@sha256:* ]] || { echo "error: packaging/core/Dockerfile must pin the build image by digest" >&2; return 1; }
+  echo "[core] building hive5-core for $* (musl, one $builder container, no emulation) ..."
   mkdir -p "$out"
   # shellcheck disable=SC2016 # expanded by the container shell
   $docker run --rm \
     -v "$repo/crates/hive5-core:/src:ro" \
     -v "hive5-core-cargo-$(uname -m):/usr/local/cargo/registry" \
     -v "$out:/out" \
-    rust:1-alpine sh -euc '
+    "$builder" sh -euc '
       apk add --no-cache musl-dev clang lld llvm >/dev/null
       mkdir -p /build && cp -r /src/. /build/ && rm -rf /build/target
       cd /build
@@ -92,8 +97,9 @@ build_all() {
         triple=$arch-unknown-linux-musl
         sysroot=/sysroot-$arch
         # musl headers and libc.a of the target architecture, from the Alpine packages
-        mkdir -p "$sysroot/etc/apk" && cp /etc/apk/repositories "$sysroot/etc/apk/"
-        apk add --root "$sysroot" --arch "$arch" --initdb --allow-untrusted --no-cache --no-scripts musl-dev >/dev/null
+        mkdir -p "$sysroot/etc/apk/keys" && cp /etc/apk/repositories "$sysroot/etc/apk/"
+        cp "/usr/share/apk/keys/$arch/"* "$sysroot/etc/apk/keys/"
+        apk add --root "$sysroot" --arch "$arch" --initdb --no-cache --no-scripts musl-dev >/dev/null
         rustup target add "$triple" >/dev/null 2>&1
         T=$(printf %s "$triple" | tr a-z- A-Z_)
         t=$(printf %s "$triple" | tr - _)

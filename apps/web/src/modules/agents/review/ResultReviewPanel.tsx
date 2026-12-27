@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
 import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { lazyRecord, useMediaQuery, useSession } from '@/shell';
-import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone } from '@/ui';
+import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone, ExternalAnchor } from '@/ui';
 import { relativeTime } from '../format';
 import { useAcceptResult, useMergeResult, useReviewDiff } from './api';
 import { useDiffComments, useSendReviewComments, type CommentScope } from './comments-api';
@@ -224,14 +224,12 @@ function DecisionBar({
           {!m.pushed && !m.pushError && <span className="block text-xs text-muted">{t('panel.noRemote')}</span>}
         </span>
         {m.pullRequestUrl && (
-          <a
+          <ExternalAnchor
             href={m.pullRequestUrl}
-            target="_blank"
-            rel="noreferrer"
             className="inline-flex h-control-sm items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-2 pointer-coarse:h-control-md"
           >
             <ExternalLink className="size-3.5" aria-hidden /> {t('panel.openPr')}
-          </a>
+          </ExternalAnchor>
         )}
       </div>
     );

@@ -1,6 +1,8 @@
 import { approvalRisk } from './approval-risk.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
+import { analyzeShellCommand } from './shell-analysis.ts';
+import { expandsVariables, runsLooseCode } from './shell-code-execution.ts';
 import { workspaceRelativePath } from './working-directory.ts';
 
 export type AutonomyLevel = (typeof AUTONOMY_LEVELS)[number];
@@ -19,7 +21,8 @@ export const AUTONOMY_LEVEL_LABEL = {
   auto: {
     label: 'Auto',
     title: 'Decides small things on its own',
-    description: 'Low-risk operations in the working directory go through without asking. Deletion, network, medium and high risk: it asks.',
+    description:
+      'Low-risk operations in the working directory go through without asking. Deletion, network, scripts, medium and high risk: it asks. This saves questions, it does not isolate the agent: tests and project tasks it starts can do whatever the agent can.',
   },
   full: {
     label: 'Full',
@@ -102,17 +105,25 @@ const AUTO_DESTRUCTIVE =
   /(^|[\s;&|(])(rm|rmdir|unlink|mv|dd|shred|truncate|chmod|chown|chgrp|kill|pkill|killall|mkfs|crontab|launchctl|systemctl)(\s|$)|\bgit\s+(reset|clean|checkout|restore|rebase|push|stash\s+(drop|clear)|branch\s+-[dD]|tag\s+-d|filter-branch|update-ref|gc|prune)\b|\bfind\b[^\n]*\s-(delete|exec|execdir|ok)\b|\b(npm|pnpm|yarn)\s+(publish|unpublish|login|logout|config|cache\s+clean)\b/;
 const AUTO_HIDDEN_CODE =
   /\$\(|`|<\(|\b(eval|exec|source)\b|(^|[\s;&|(])\.\s|\b(sh|bash|zsh|dash|ksh|fish)\s+(-\w*c|<)|\b(python[23]?|node|deno|bun|ruby|perl|php|lua|osascript)\s+-\w*[ce]\b|\bxargs\b/;
-const SHELL_SPLIT = /[\s;&|()<>="']+/;
+const SHELL_SPLIT = /[\s;&|()<>="'{},]+/;
+const SHELL_QUOTING = /[\\"']/g;
+const LEAVES_DIRECTORY = /(^|[\s;&|(])(cd|pushd|popd)\s*($|[;&|)-])/;
+const GLOB_MAY_MATCH_PARENT = /(^|\/)\.[^/]*[*?[][^/]*\//;
+const GIT_DIRECTORY = /(^|\/)\.git(\/|$)/;
+const PATH_AFTER_SHORT_OPTION = /^-[A-Za-z]+(\/.*)$/;
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
 
 export function shellStaysInWorkspace(command: string, env: PermissionEnv): boolean {
-  for (const word of command.split(SHELL_SPLIT)) {
+  if (LEAVES_DIRECTORY.test(command)) return false;
+  const unquoted = command.replace(SHELL_QUOTING, '');
+  for (const written of [...command.split(SHELL_SPLIT), ...unquoted.split(SHELL_SPLIT)]) {
+    const word = PATH_AFTER_SHORT_OPTION.exec(written)?.[1] ?? written;
     if (!word) continue;
     if (word.startsWith('~')) return false;
-    if (/(^|\/)\.\.(\/|$)/.test(word)) return false;
+    if (/(^|\/)\.\.(\/|$)/.test(word) || GLOB_MAY_MATCH_PARENT.test(word) || GIT_DIRECTORY.test(word)) return false;
     if (word.startsWith('/') && workspaceRelativePath(word, env) === null && !isDevNull(word)) return false;
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) return false;
   }
@@ -123,14 +134,29 @@ function isDevNull(word: string): boolean {
   return word === '/dev/null';
 }
 
+function hiddenOrDestructive(command: string): boolean {
+  return [command, ...analyzeShellCommand(command).commands.map((c) => c.argv.join(' '))].some((text) => AUTO_DESTRUCTIVE.test(text) || AUTO_HIDDEN_CODE.test(text));
+}
+
+const READ_TOOLS = new Set(['Read', 'NotebookRead', 'Glob', 'Grep', 'LS']);
+const READ_PATH_KEYS = ['file_path', 'filePath', 'notebook_path', 'notebookPath', 'path'];
+
+function readsOnlyWorkspace(input: Record<string, unknown>, env: PermissionEnv): boolean {
+  const paths = READ_PATH_KEYS.map((key) => str(input[key])).filter(Boolean);
+  const pattern = str(input['pattern']);
+  if (/^[/~]|(^|\/)\.\.(\/|$)/.test(pattern)) return false;
+  return paths.every((path) => path === env.cwd || workspaceRelativePath(path, env) !== null);
+}
+
 export function autoLevelAllows(call: PermissionToolCall, env: PermissionEnv): boolean {
   if (call.kind !== 'tool' || !call.tool) return false;
   if (approvalRisk(call).level !== 'low') return false;
+  const input = call.input && typeof call.input === 'object' ? (call.input as Record<string, unknown>) : {};
+  if (READ_TOOLS.has(call.tool)) return readsOnlyWorkspace(input, env);
   if (call.tool === 'Bash') {
-    const input = call.input && typeof call.input === 'object' ? (call.input as Record<string, unknown>) : {};
     const cmd = str(input['command']);
     if (!cmd.trim() || /[\r\n]/.test(cmd.trim())) return false;
-    if (AUTO_DESTRUCTIVE.test(cmd) || AUTO_HIDDEN_CODE.test(cmd)) return false;
+    if (hiddenOrDestructive(cmd) || expandsVariables(cmd) || runsLooseCode(cmd)) return false;
     return shellStaysInWorkspace(cmd, env);
   }
   if (call.tool === 'WebFetch') return false;

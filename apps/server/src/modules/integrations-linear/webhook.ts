@@ -1,6 +1,6 @@
 import { apiErrorBody, type ApiErrorBody, type Id, type IntegrationEventPayload, type JsonObject, type Task, type TaskUpdateOrigin, errorMessage, isUuid } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
-import { moduleOff } from '../../sdk.ts';
+import { DUPLICATE_DELIVERY, moduleOff, oncePerDelivery } from '../../sdk.ts';
 import { applyParsed } from './apply.ts';
 import { storedLinearContext, storedLinearObject } from './stored-json.ts';
 import { LINEAR, SYSTEM, type LinearDeps, type Ready, MODULE_ID } from './types.ts';
@@ -28,18 +28,20 @@ async function forwardToAutomations(d: LinearDeps, r: Ready, orgId: Id, req: Web
 export async function handleWebhook(d: LinearDeps, req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }> {
   const orgId = await orgForWebhook(d, req);
   if (!orgId) return { status: 400, body: apiErrorBody('bad_request', 'Missing parameter ?org=<organization ID>') };
-  if (!(await d.isOn(orgId))) throw moduleOff(MODULE_ID);
   const r = await d.resolve(orgId);
-  if (!r) return { status: 404, body: apiErrorBody('not_found', 'The Linear app is not installed') };
-  if (!r.ok) return { status: 409, body: apiErrorBody('misconfigured', r.error) };
-  if (!r.settings.webhookSecret) return { status: 401, body: apiErrorBody('unauthorized', 'The Linear webhook has no configured secret') };
-  if (!r.plugin.taskSync.verifyWebhook(r.settings, req)) return { status: 401, body: apiErrorBody('unauthorized', 'Invalid webhook signature') };
+  if (!r?.ok || !r.settings.webhookSecret || !r.plugin.taskSync.verifyWebhook(r.settings, req)) return { status: 401, body: apiErrorBody('unauthorized', 'Invalid webhook signature') };
 
+  if (!(await d.isOn(orgId))) throw moduleOff(MODULE_ID);
+  const result = await oncePerDelivery(d.ctx.db, { orgId, app: 'linear', rawBody: req.rawBody }, () => applyVerified(d, r, orgId, req));
+  return { status: 200, body: result === DUPLICATE_DELIVERY ? { ok: true, duplicate: true } : result };
+}
+
+async function applyVerified(d: LinearDeps, r: Ready, orgId: Id, req: WebhookRequest): Promise<JsonObject> {
   const parsed = r.plugin.taskSync.parseWebhook(req.body ?? req.rawBody);
-  if (!parsed) return { status: 200, body: { ok: true, ignored: true } };
+  if (!parsed) return { ok: true, ignored: true };
   const applied = await applyParsed(d, r, parsed);
   await forwardToAutomations(d, r, orgId, req);
-  return { status: 200, body: { ok: true, event: parsed.event, result: applied } };
+  return { ok: true, event: parsed.event, result: applied };
 }
 
 export async function handleIntegrationEvent(d: LinearDeps, ev: IntegrationEventPayload): Promise<string | null> {

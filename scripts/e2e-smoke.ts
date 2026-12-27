@@ -1002,7 +1002,7 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
       const { agent } = await ala.post('/api/agents', { name: `Public ${RUN}`, role: 'Agent shared over A2A', permissions: 'read_only' }, 201);
       const { agent: view } = await ala.put(`/api/a2a/exposures/${agent.id}`, { enabled: true });
       assert(view['published'], 'exposure not published');
-      const { token } = await bartek.post('/api/me/tokens', { name: `a2a ${RUN}` });
+      const { token } = await bartek.post(`/api/a2a/exposures/${agent.id}/tokens`, { name: `a2a ${RUN}` }, 201);
       const path = new URL(view['cardUrl']).pathname;
       const res = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${token}`, 'A2A-Version': '1.0' } });
       assert(res.ok, `card fetch ${res.status}`);
@@ -1034,10 +1034,10 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
   }
   const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive5-core/tests/fake_claude.py');
   const real = !claude.endsWith('fake_claude.py');
-  const state = await mkdtemp(join(tmpdir(), 'hive-smoke-device-'));
+  const home = await mkdtemp(join(tmpdir(), 'hive-smoke-device-'));
+  const state = join(home, 'core');
   const socket = join(state, 'hive5-core.sock');
-  const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE5_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
-  if (process.env['LANG']) childEnv['LANG'] = process.env['LANG'];
+  const childEnv = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: (real && process.env['HOME']) || home, HIVE5_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn', LANG: 'C.UTF-8' };
   let runner: ChildProcess | null = null;
   let deviceId = '';
   let repoDir = '';
@@ -1174,7 +1174,7 @@ async function devicePart(ala: Client, bartek: Client, project: Json): Promise<v
       await Promise.race([new Promise((res) => r.on('exit', res)), sleep(10_000)]);
     }
     if (deviceId) await ala.del(`/api/runners/devices/${deviceId}`).catch(() => {});
-    await rm(state, { recursive: true, force: true }).catch(() => {});
+    await rm(home, { recursive: true, force: true }).catch(() => {});
     if (repoDir) await rm(repoDir, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -1303,7 +1303,7 @@ async function d60Part(c: {
 
   if (real) skip('D60: code result review accepted on the device', 'it needs the fake CLI (it edits the repository by a `write:` line)');
   else
-    await check('D60: a code result is reviewed and accepted on the device, then committed and pushed there (i1)', async () => {
+    await check('D60: a code result is reviewed and accepted on the device, then committed there and not pushed to a remote that is not GitHub (i1)', async () => {
       const head = gitIn('rev-parse', 'HEAD');
       const { run } = await ala.post(`/api/agents/${agent['id']}/runs`, { prompt: `write:src/pay.ts ${JSON.stringify('export const fee = 2;\n')}`, projectId: project['id'] }, 201);
       const d = await finished(run.id);
@@ -1321,11 +1321,11 @@ async function d60Part(c: {
       assert(gitIn('rev-parse', 'HEAD') === head, 'the branch moved before acceptance');
       await ala.post(`/api/agents/reviews/${review['id']}/accept`, { version: 1 });
       const merged = (await ala.post(`/api/agents/reviews/${review['id']}/merge`, { version: 1 }))['review'] as Json;
-      assert(merged['status'] === 'merged' && merged['merge']?.['pushed'] === true, `merge ${JSON.stringify(merged['merge'] ?? merged['status'])}`);
+      assert(merged['status'] === 'merged' && merged['merge']?.['pushed'] === false, `merge ${JSON.stringify(merged['merge'] ?? merged['status'])}`);
       const sha = gitIn('rev-parse', 'HEAD');
       assert(sha === merged['merge']['commitSha'] && sha !== head, `HEAD ${sha} vs commit ${merged['merge']['commitSha']}`);
-      assert(execFileSync('git', ['--git-dir', join(repo, '..', 'remote.git'), 'rev-parse', 'main'], { encoding: 'utf8' }).trim() === sha, 'origin/main was not pushed');
-      return `v1 accepted, commit ${sha.slice(0, 8)} on ${merged['merge']['branch']}, pushed`;
+      assert(execFileSync('git', ['--git-dir', join(repo, '..', 'remote.git'), 'for-each-ref']).length === 0, 'the remote got a branch');
+      return `v1 accepted, commit ${sha.slice(0, 8)} on ${merged['merge']['branch']}, not pushed`;
     });
 
   await check('D60: a person without a device is blocked at once with "Hand off..."', async () => {

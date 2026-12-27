@@ -58,6 +58,7 @@ export interface AgentsService {
   usage: AgentsUsageService;
   quickJudge(input: QuickJudgeInput): Promise<QuickJudgeResult>;
   proposeInstructionsChange(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
+  announceMemorySuggestion(input: { agentId: Id; giverId: Id | null; content: string }): Promise<void>;
   checkChain(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
   recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
   checkFlowBudget(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; providers?: string[]; workflowRunId?: Id | null; startingRuns?: number }): Promise<FlowBudgetCheck>;

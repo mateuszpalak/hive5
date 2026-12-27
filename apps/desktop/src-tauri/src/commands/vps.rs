@@ -40,7 +40,10 @@ pub async fn vps_trust_host(app: AppHandle, host: String, fingerprint: String) -
     #[cfg(desktop)]
     {
         let known_hosts = crate::vps::known_hosts_path(&app)?;
-        crate::vps::trust_host(&host, &fingerprint, &known_hosts).await
+        crate::confirm::ssh_key(&app, &host, &fingerprint).await?;
+        let key = crate::vps::trust_host(&host, &fingerprint, &known_hosts).await?;
+        crate::confirm::grant_ssh_host(&app, &host).await?;
+        Ok(key)
     }
     #[cfg(mobile)]
     {
@@ -60,6 +63,7 @@ pub async fn vps_install_runner(app: AppHandle, host: String, install_id: String
         let emit = move |event: crate::vps::InstallEvent| {
             let _ = emitter.emit(crate::vps::INSTALL_EVENT, event);
         };
+        crate::confirm::ssh_host(&app, &host).await?;
         crate::vps::install_runner(&app.state::<crate::vps::VpsManager>(), &host, &install_id, args, &known_hosts, &emit).await
     }
     #[cfg(mobile)]
@@ -87,6 +91,7 @@ pub async fn vps_read_setup_token(app: AppHandle, host: String, dir: Option<Stri
     #[cfg(desktop)]
     {
         let known_hosts = crate::vps::known_hosts_path(&app)?;
+        crate::confirm::ssh_host(&app, &host).await?;
         crate::setup_token_ssh::read_setup_token(&host, dir, &known_hosts).await
     }
     #[cfg(mobile)]
@@ -107,6 +112,7 @@ pub async fn vps_install_server(app: AppHandle, host: String, install_id: String
         let emit = move |event: crate::vps::InstallEvent| {
             let _ = emitter.emit(crate::vps::INSTALL_EVENT, event);
         };
+        crate::confirm::ssh_host(&app, &host).await?;
         crate::server_ssh::install_server(&app.state::<crate::vps::VpsManager>(), &host, &install_id, args, &known_hosts, &emit).await
     }
     #[cfg(mobile)]

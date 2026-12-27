@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ArrowDown, AtSign } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession, markdownToPlain } from '@/shell';
-import { Button, cn, Spinner } from '@/ui';
+import { Button, cn, Spinner, useArrivals } from '@/ui';
 import { buildRows, firstUnreadId, groupByDay, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
@@ -41,9 +41,9 @@ function offsetIn(el: HTMLElement, node: Element): number {
 export function MessageList(props: MessageListProps) {
   const { messages, lookup, directory, actions, canWrite, canModerate, lastReadAt, hasMore, loadingMore, onLoadMore, highlightId, header, empty, inThread, resetKey } = props;
   const { user } = useSession();
-  const [appearance] = useChatAppearance();
-  const frame = chatFrameProps(appearance);
+  const frame = chatFrameProps(useChatAppearance()[0]);
   const scroller = useRef<HTMLDivElement>(null);
+  useArrivals(scroller, messages, 'data-message-id');
   const atBottom = useRef(true);
   const prevHeight = useRef(0);
   const prevFirstId = useRef<string | null>(null);

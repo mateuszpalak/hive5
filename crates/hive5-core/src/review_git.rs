@@ -455,7 +455,7 @@ impl Repo {
     }
 
     async fn exec(&self, args: &[&str], env: &[(&str, &str)], cap: usize, timeout: Duration) -> Result<Exec, String> {
-        let mut cmd = tokio::process::Command::new("git");
+        let mut cmd = crate::host_tools::git()?;
         cmd.arg("-C").arg(&self.cwd).args(HARDEN).args(args);
         for k in [
             "GIT_DIR",

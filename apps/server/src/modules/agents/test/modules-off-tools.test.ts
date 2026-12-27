@@ -10,7 +10,7 @@ describe('agent tools of modules turned off', () => {
     buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
       log: SILENT_LOG,
-      agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
+      agent: { id: 'agent1', name: 'A', orgId: 'org', ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u1',
       runId: 'r1',

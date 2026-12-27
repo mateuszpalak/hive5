@@ -11,6 +11,7 @@ export const automationPageMessages = defineMessages(
     notRunYet: 'Not run yet',
     cancel: 'Cancel',
     filterFormat: 'Filter format',
+    ownerTurnsOn: 'Only this person can turn the automation on. When you save a change for them, it is off until they do.',
   },
   {
     payer: '{name} · korzysta z limitu tej osoby',
@@ -21,5 +22,6 @@ export const automationPageMessages = defineMessages(
     notRunYet: 'Jeszcze nie uruchomiono',
     cancel: 'Anuluj',
     filterFormat: 'Format filtra',
+    ownerTurnsOn: 'Włączyć automatyzację może tylko ta osoba. Gdy zapiszesz za nią zmianę, automatyzacja będzie wyłączona, dopóki sama jej nie włączy.',
   },
 );

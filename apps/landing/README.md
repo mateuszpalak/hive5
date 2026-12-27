@@ -127,7 +127,7 @@ binaries and the embedded web build (`apps/web/dist`, stored compressed in `hive
 binary check) it uploads the package and its `.sha256` to the GitHub release `arch-<package name>` and moves `arch/LATEST` (the `arch-latest` release) last; a package
 name already published with a different checksum is refused (bump `pkgrel`).
 
-Every release needs a logged-in GitHub CLI (`gh auth login`, or `GH_TOKEN` with `contents: write` on the repository) and Docker; on a host where your user is not in the `docker` group wrap the release in `sg docker -c '...'`. Deploying the Worker needs a logged-in Wrangler:
+Every release needs a logged-in GitHub CLI (`gh auth login`, or `GH_TOKEN` with `contents: write` on the repository) and Docker; on a host where your user is not in the `docker` group wrap the release in `sg docker -c '...'`. Deploying the Worker needs a logged-in Wrangler (the version is pinned in `apps/landing/package.json` and its lockfile; `landing:deploy` installs it there):
 
 ```bash
 # once, and after a change in apps/landing: the Worker with the /download/* route
@@ -147,7 +147,7 @@ curl -fsSL https://hive5.run/install.sh | head -n 3
 ### Releasing hive5-core for headless runners
 
 ```bash
-packaging/core/release.sh             # build x86_64 + aarch64 in one docker container (rust:1-alpine, cross-compiled, no emulation), check, into ~/plq/hive-dist/core/<release>/
+packaging/core/release.sh             # build x86_64 + aarch64 in one docker container (image pinned in packaging/core/Dockerfile, cross-compiled, no emulation), check, into ~/plq/hive-dist/core/<release>/
 packaging/core/release.sh --upload    # the same, then the GitHub release core-v<release> and core/LATEST last (needs a clean checkout of a commit on origin/main)
 packaging/core/release.sh --upload-only
 curl -fsSL https://hive5.run/download/core/LATEST
@@ -160,7 +160,8 @@ End-to-end test of `runner.sh` against a throwaway server (never a real one; ALL
 database, a spare port): `HIVE5_TEST_SERVER=http://127.0.0.1:3591 packaging/core/test-runner-sh.sh ~/plq/hive-dist/core`
 (systemd in a Debian container, an Ubuntu container without systemd on the other architecture, a
 tampered download). On a Linux host whose firewall drops container -> host traffic, run the
-throwaway server in a container on a docker network and pass it with
+throwaway server in a container on a docker network (with `NODE_ENV=test`: test login is refused on a
+non-loopback `HOST` otherwise) and pass it with
 `HIVE5_TEST_DOCKER_NETWORK=<net> HIVE5_TEST_SERVER_IN_DOCKER=http://<server container>:<port>`.
 
 Manual upload (what `--upload-only` runs, for `F=hive5-<ver>-<rel>-x86_64.pkg.tar.zst`):

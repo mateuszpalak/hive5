@@ -176,6 +176,27 @@ describe('app, canvas and remote agent tools on a device job (PLQ-818)', () => {
     await dev.close();
   });
 
+  it.each([
+    ['read_only', true],
+    ['ask_first', false],
+  ] as const)('%s: a direct call of a write tool with the run token is refused: %s', async (permissions, refused) => {
+    const { dev, agent } = await connected(permissions, { apps: ['demo'] });
+    const { job, finish } = await startJob(dev, agent.id);
+    const callTool = async (name: string) => {
+      const res = await t.app.inject({
+        method: 'POST',
+        url: '/mcp/run',
+        headers: { authorization: `Bearer ${job.mcp!.token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+        payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } },
+      });
+      return res.json<{ result: { isError?: boolean } }>().result.isError === true;
+    };
+    expect(await callTool('demo_create_issue')).toBe(refused);
+    expect(await callTool('demo_get_issue')).toBe(false);
+    await finish();
+    await dev.close();
+  });
+
   it('a planning run gets submit_plan once and may call it, never a write tool', async () => {
     const { dev, agent } = await connected('full', { apps: ['demo'] });
     const { job, finish } = await startJob(dev, agent.id, { planFirst: true });

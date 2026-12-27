@@ -9,6 +9,7 @@ import { listOpenQuestions } from '../open-questions.ts';
 import { capabilitiesFor, type RunCapabilities } from '../policy.ts';
 import { setupStatus } from '../setup-status.ts';
 import { proposeAction } from '../action-proposals.ts';
+import { refuseWritesWhenReadOnly } from '../plan-tools.ts';
 import * as repo from '../repo.ts';
 import type { RunToolSet } from '../run-mcp.ts';
 import type { LiveRun, RunIO } from '../runner.ts';
@@ -147,7 +148,8 @@ export function createRunTools(d: RunToolsDeps) {
       runId: live.runId,
       ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
     };
-    const tools = d.planTools(live, agent, io, [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools]);
+    const available = [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools];
+    const tools = d.planTools(live, agent, io, agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : available);
     return { tools, context, unavailable: apps.unavailable };
   };
 

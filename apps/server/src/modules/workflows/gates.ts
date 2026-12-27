@@ -2,6 +2,7 @@ import type { Actor, CiChecksResult, GateCiRepo, GateRuleSet, Id, JsonObject, Or
 import { makeProvenance, roleAtLeast, runProvenanceSchema } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { cleanRuleSet, evaluateGate, gateDeciders, mergeRuleLevels, workflowRulesFromConfig, type GateAuthor, type GateCard, type GateEvalInput, type GateRuleLevels } from './gate-rules.ts';
+import { TRUSTED_CI_KEY } from './run-context.ts';
 import * as store from './store.ts';
 import { contextAssignee } from './stored-json.ts';
 import type { CiTarget, RunRow, WorkflowApproval } from './types.ts';
@@ -100,8 +101,6 @@ const int = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : NaN;
   return Number.isInteger(n) && n > 0 ? n : null;
 };
-
-export const TRUSTED_CI_KEY = 'ciTarget';
 
 export function resolveCiTarget(input: Record<string, unknown>, context: JsonObject, opts: { triggerOnly?: boolean } = {}): CiTarget | null {
   if (opts.triggerOnly) {

@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { useNavigate } from '@tanstack/react-router';
 import { platform, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
-import { cn } from '@/ui';
+import { cn, externalImagesAsLinks } from '@/ui';
 import { markupToMarkdownLinks } from '../mentions';
 import { isBareLink, parsePermalink } from '../permalink';
 import { MessageRef } from './MessageRef';
@@ -92,7 +92,7 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
 
   return (
     <div className={cn('text-[15px] break-words text-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={urlTransform}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[externalImagesAsLinks]} components={components} urlTransform={urlTransform}>
         {source}
       </ReactMarkdown>
     </div>

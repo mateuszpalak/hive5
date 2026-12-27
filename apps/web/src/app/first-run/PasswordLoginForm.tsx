@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { passwordLogin } from '@/lib/auth';
 import { Button, Field, Input } from '@/ui';
 import { passwordLoginErrorText } from './errors';
+import { clearPendingInviteToken, pendingInviteToken } from './invite-token';
 import { firstRunMessages } from './messages';
 import { SecretInput } from './SecretInput';
 
@@ -17,7 +18,8 @@ export function PasswordLoginForm({ onDone }: { onDone: () => Promise<void> | vo
     setError(null);
     setBusy(true);
     try {
-      await passwordLogin(email.trim(), password);
+      await passwordLogin(email.trim(), password, pendingInviteToken());
+      clearPendingInviteToken();
       await onDone();
     } catch (err) {
       setError(passwordLoginErrorText(err));

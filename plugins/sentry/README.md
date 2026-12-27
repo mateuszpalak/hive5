@@ -5,7 +5,7 @@ App plugin **Sentry** (PLAN §9, §11): auth token, issue webhook → `issue.cre
 Layout (versions are immutable from the first release on, D90; hot-swapped by `PluginRegistry` without restarting the server):
 
 ```
-plugins/sentry/<semver>/manifest.json   # @hive/plugin-sdk manifestSchema (kind provider|app), optional sha256
+plugins/sentry/<semver>/manifest.json   # @hive/plugin-sdk manifestSchema (kind provider|app), sha256 (required for code)
 plugins/sentry/<semver>/index.ts        # export default defineAppPlugin((host) => ...)
 ```
 

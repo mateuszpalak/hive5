@@ -1,5 +1,5 @@
 import type { WorkflowStepStatus } from '@hive/contracts';
-import { evaluateBool, truthy } from './expression.ts';
+import { evaluateBool, truthy, type MatchText } from './expression.ts';
 import { classifyEdge, forwardReachable, type GraphIndex } from './graph.ts';
 
 export type EdgeState = 'taken' | 'skipped';
@@ -71,7 +71,7 @@ export interface EdgeEvaluation {
   errors: string[];
 }
 
-export function evaluateEdges(idx: GraphIndex, nodeId: string, scope: Record<string, unknown>): EdgeEvaluation {
+export function evaluateEdges(idx: GraphIndex, nodeId: string, scope: Record<string, unknown>, match?: MatchText): EdgeEvaluation {
   const node = idx.nodes.get(nodeId);
   const out: EdgeEvaluation = { states: {}, loops: [], errors: [] };
   if (!node) return out;
@@ -101,7 +101,7 @@ export function evaluateEdges(idx: GraphIndex, nodeId: string, scope: Record<str
         break;
       case 'expression':
         try {
-          taken = evaluateBool(k.expression, scope);
+          taken = evaluateBool(k.expression, scope, match);
         } catch (err) {
           out.errors.push(`Edge ${e.label || e.id}: ${err instanceof Error ? err.message : String(err)}`);
           taken = false;

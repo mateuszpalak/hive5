@@ -67,8 +67,10 @@ describe('<NavTabs> (D59)', () => {
     render(<NavTabs label="Workflow" value="runs" items={items} />);
     const [defs, runs, approvals] = screen.getAllByRole('tab');
     for (const tab of [defs!, runs!, approvals!]) expect(tab.className).toMatch(/\brounded-full\b.*\bh-control-md\b|\bh-control-md\b.*\brounded-full\b/);
-    expect(runs!.className).toContain('bg-selected');
-    expect(runs!.className).toContain('border-border-strong');
+    const mark = runs!.querySelector('[data-selection-mark]')!;
+    expect(mark.className).toContain('bg-selected');
+    expect(mark.className).toContain('border-border-strong');
+    expect(defs!.querySelector('[data-selection-mark]')).toBeNull();
     expect(runs!.className).toContain('text-fg');
     expect(defs!.className).not.toContain('bg-selected');
     expect(defs!.className).toContain('text-muted');

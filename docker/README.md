@@ -16,6 +16,10 @@ tini ── hive-entrypoint (root)
 - The container runs no agents (D60, D146): they run on the payer's devices, and the image has no
   `hive5-core`, bubblewrap or provider CLI. `HIVE_LEGACY_SERVER_RUNTIME`, `HIVE_AGENT_RUNTIME` and the
   `HIVE5_CORE_*` variables have no effect; for the first one the server logs a warning at startup.
+- The container has only the capabilities the entrypoint uses (prepare `/data`, read a root-owned
+  `.env`, switch to `node`, stop hive-server), `no-new-privileges` and a process limit; hive-server
+  itself runs as `node` with none. The entrypoint also narrows the compose default of
+  `HIVE_TRUST_PROXY` to loopback and the network's gateway (D159).
 - `git` and `openssh-client` stay for the knowledge code index and for result reviews of old server runs.
 - `/data` and its folders are `0700`, owned by `node`. `/data/core` (state of the removed daemon) is
   unused and may be deleted; while it exists, the entrypoint gives files of the old per-user session uids

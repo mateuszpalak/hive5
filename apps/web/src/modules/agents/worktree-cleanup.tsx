@@ -12,7 +12,7 @@ import {
   errorMessage,
 } from '@hive/contracts';
 import { api, lazyRecord, useSession } from '@/shell';
-import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone } from '@/ui';
+import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone, ExternalAnchor } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
 
@@ -84,9 +84,9 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
           {cleanup.taskTitle ? `${cleanup.taskTitle} · ` : ''}
           {cleanup.projectName ? `${cleanup.projectName} · ` : ''}
           {cleanup.pullUrl ? (
-            <a href={cleanup.pullUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
+            <ExternalAnchor href={cleanup.pullUrl} className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
               PR #{cleanup.pullNumber} <ExternalLink className="size-3" aria-hidden />
-            </a>
+            </ExternalAnchor>
           ) : (
             `PR #${cleanup.pullNumber}`
           )}{' '}
