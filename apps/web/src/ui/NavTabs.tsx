@@ -1,16 +1,20 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CountBadge } from './Badge';
 import { cn } from './cn';
+import { SelectionMark } from './SelectionMark';
 import { PAGE_WIDTH, type PageWidth } from './page-width';
 import { ScrollEdges, useScrollEdges } from './ScrollEdges';
 
-export function pillClass(selected: boolean): string {
+export function pillClass(selected: boolean, marked = false): string {
   return cn(
     'inline-flex h-control-md shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [&>svg]:size-3.5',
-    selected ? 'border-border-strong bg-selected text-fg' : 'border-border text-muted hover:bg-hover hover:text-fg',
+    marked && 'relative isolate',
+    selected ? (marked ? 'border-transparent text-fg' : 'border-border-strong bg-selected text-fg') : 'border-border text-muted hover:bg-hover hover:text-fg',
   );
 }
+
+export const PILL_MARK = 'border border-border-strong';
 
 export interface NavTabItem<T extends string = string> {
   id: T;
@@ -38,6 +42,7 @@ export function NavTabs<T extends string>({
   className?: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  const markGroup = useId();
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const { edges, measure, nudge } = useScrollEdges(listRef);
   const selectedIndex = items.findIndex((it) => it.id === value);
@@ -85,11 +90,12 @@ export function NavTabs<T extends string>({
               aria-selected={selected}
               tabIndex={i === stop ? 0 : -1}
               onKeyDown={(e: KeyboardEvent<HTMLAnchorElement>) => onKeyDown(e, i)}
-              className={pillClass(selected)}
+              className={pillClass(selected, true)}
             >
               {it.icon}
               {it.label}
               {it.count ? <CountBadge count={it.count} tone="quiet" /> : null}
+              {selected && <SelectionMark group={markGroup} className={PILL_MARK} />}
             </Link>
           );
         })}

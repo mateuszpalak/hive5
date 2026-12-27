@@ -1,6 +1,7 @@
 import '@/lib/zod-without-eval';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import { applyTheme } from '@/lib/theme';
 import { setLocalePreference, storedLocalePreference } from '@/lib/i18n';
 import { LocaleRoot } from '@/lib/i18n/LocaleRoot';
@@ -15,8 +16,10 @@ window.addEventListener('storage', (e) => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LocaleRoot>
-      <CompanionApp />
-    </LocaleRoot>
+    <MotionConfig reducedMotion="user">
+      <LocaleRoot>
+        <CompanionApp />
+      </LocaleRoot>
+    </MotionConfig>
   </StrictMode>,
 );

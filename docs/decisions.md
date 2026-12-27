@@ -4434,3 +4434,18 @@ Decision: the owner accepted all of them on 2026-12-23, as written.
 Consequences: they are owner decisions like any other entry; changing one needs a new entry.
 
 PRs: PLQ-894.
+
+<a id="d173"></a>
+## D173 (2026-12-26) Motion for things that move in space, CSS tokens for the rest
+
+Context: the owner asked for a landing page and an app that feel more dynamic (PLQ-900). The D68 / D113 CSS tokens cover overlays and folds, but not an element that travels from one place to another.
+
+Decision:
+- `apps/web` uses the `motion` library (MIT) for spatial movement: a selection that slides to the chosen item (tabs, pill tabs, the rail and the section panel, through `SelectionMark` and `layoutId`), a chat message that arrives while the channel is open rising in, a kanban card flying to its new place when it moves without a drag, a count that rolls to its new value, and the content of a section rising in when the user moves to another section. Its springs live in one file, `apps/web/src/ui/springs.ts` (`follow`, `settle`, `soft`, `noBounce`); opacity and colour never use a spring.
+- Overlays, folds and presses keep the CSS tokens and `usePresence` / `Collapse`.
+- `MotionConfig reducedMotion="user"` wraps the app: under reduced motion nothing moves, only opacity changes briefly.
+- The landing page stays without a framework: its sections fade and rise in once as they scroll into view (IntersectionObserver and CSS), and appear at once under reduced motion or without JavaScript.
+
+Consequences: new spatial motion in the app imports `motion/react` and a spring from `@/ui`; no other animation library is added.
+
+PRs: PLQ-900.
