@@ -93,18 +93,16 @@ function Loading() {
 
 function PageActions({ onNew }: { onNew: () => void }) {
   return (
-    <>
-      <DescribeWorkflowButton />
-      <Button variant="primary" icon={<Plus className="size-4" />} onClick={onNew}>
-        <span className="hidden sm:inline">{tr('newWorkflow')}</span>
-        <span className="sm:hidden">{tr('new')}</span>
-      </Button>
-    </>
+    <Button variant="primary" icon={<Plus className="size-4" />} onClick={onNew}>
+      <span className="hidden sm:inline">{tr('newWorkflow')}</span>
+      <span className="sm:hidden">{tr('new')}</span>
+    </Button>
   );
 }
 
 function DefinitionsTab({ query, scope, onNew, onRun }: { query: string; scope: ReturnType<typeof useProjectScope>; onNew: () => void; onRun: (w: WorkflowListItem) => void }) {
   const workflows = useWorkflows();
+  const approvals = usePendingApprovals().data;
   if (workflows.isLoading) return <Loading />;
   if (!workflows.data?.length) {
     return (
@@ -128,7 +126,7 @@ function DefinitionsTab({ query, scope, onNew, onRun }: { query: string; scope: 
   return (
     <ul role="list" aria-label={tr('definitions')} className={LIST}>
       {filtered.map((w) => (
-        <WorkflowRow key={w.id} workflow={w} onRun={() => onRun(w)} />
+        <WorkflowRow key={w.id} workflow={w} waiting={approvals?.filter((a) => a.workflowId === w.id).length} onRun={() => onRun(w)} />
       ))}
     </ul>
   );

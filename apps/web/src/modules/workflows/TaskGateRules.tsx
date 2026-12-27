@@ -1,8 +1,12 @@
+import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { GitPullRequest, ShieldCheck } from 'lucide-react';
-import { workflowTaskGateCardsResponseSchema, type Id } from '@hive/contracts';
+import { ChevronRight, GitPullRequest } from 'lucide-react';
+import { workflowTaskGateCardsResponseSchema, type Id, type WorkflowTaskGateCard } from '@hive/contracts';
 import { api, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
+import { buttonClass, cn, Collapse } from '@/ui';
+import { usePendingApprovals } from './api';
+import { cardProgress } from './gate-logic';
 import { GateRulesCard } from './GateRulesCard';
 import { workflowsMessages } from './messages';
 
@@ -30,28 +34,58 @@ export function TaskGateRules({ taskId }: TaskSlotProps) {
   const gates = q.data ?? [];
   if (!gates.length) return null;
   return (
-    <section className="space-y-2" aria-label={t('approvalGates')}>
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">
-        <ShieldCheck className="size-3.5" /> {t('approvalGates')}
-      </h3>
+    <section className="border-t border-line pt-3" aria-label={t('approvalGates')}>
+      <h3 className="mb-1 text-xs font-medium text-subtle">{t('approvalGates')}</h3>
       {gates.map((g) => (
-        <div key={`${g.runId}:${g.nodeId}`} className="space-y-1.5">
-          <Link to="/workflows/runs/$runId" params={{ runId: g.runId }} className="block truncate text-sm font-medium text-accent-hover hover:underline dark:text-accent">
-            {g.workflowName} · {g.title}
-          </Link>
-          {g.pullRequest && (
-            <a
-              href={`https://github.com/${g.pullRequest.repo}/pull/${g.pullRequest.number}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg hover:underline"
-            >
-              <GitPullRequest className="size-3.5" /> PR {g.pullRequest.repo}#{g.pullRequest.number}
-            </a>
-          )}
-          <GateRulesCard card={g.card} status="pending" compact />
-        </div>
+        <TaskGate key={`${g.runId}:${g.nodeId}`} gate={g} />
       ))}
     </section>
+  );
+}
+
+function TaskGate({ gate }: { gate: WorkflowTaskGateCard }) {
+  const { met, total, failed } = cardProgress(gate.card);
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? failed > 0;
+  const rulesId = useId();
+  const pending = usePendingApprovals();
+  const mine = !!pending.data?.some((a) => a.runId === gate.runId && a.nodeId === gate.nodeId);
+  return (
+    <div>
+      <div className="flex min-h-control-lg items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={rulesId}
+          title={`${gate.workflowName} · ${gate.title}`}
+          onClick={() => setToggled(!open)}
+          className="flex min-h-control-lg min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRight aria-hidden className={cn('size-3.5 shrink-0 text-subtle transition-transform duration-(--motion-layout) ease-layout motion-reduce:transition-none', open && 'rotate-90')} />
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-1.5">
+            <span className="max-w-full truncate font-medium text-ink">{gate.title}</span>
+            <span className="text-muted">{t('gate.progress', { met, total, requirements: t('gate.requirementsWord', { count: total }), metWord: t('gate.metWord', { count: met }) })}</span>
+          </span>
+        </button>
+        <Link to="/workflows/runs/$runId" params={{ runId: gate.runId }} search={{ gate: gate.nodeId }} className={buttonClass({ size: 'sm' })}>
+          {mine ? t('openAndDecide') : t('openTheRun')}
+        </Link>
+      </div>
+      <Collapse id={rulesId} open={open}>
+        <div className="pt-1 pb-2 [&_section>header]:hidden">
+          <GateRulesCard card={gate.card} status="pending" compact />
+          {gate.pullRequest && (
+            <a
+              href={`https://github.com/${gate.pullRequest.repo}/pull/${gate.pullRequest.number}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-control-sm items-center gap-1 text-xs text-muted hover:text-ink hover:underline"
+            >
+              <GitPullRequest className="size-3.5" aria-hidden /> PR {gate.pullRequest.repo}#{gate.pullRequest.number}
+            </a>
+          )}
+        </div>
+      </Collapse>
+    </div>
   );
 }

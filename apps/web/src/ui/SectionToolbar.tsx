@@ -77,7 +77,7 @@ export interface SectionToolbarProps {
 
 export function SectionToolbar({ search, filters, actions, below, width = 'wide', className }: SectionToolbarProps) {
   return (
-    <div data-section-toolbar className={cn('sticky top-0 z-10 shrink-0 bg-bg/95 py-3 backdrop-blur', className)}>
+    <div data-section-toolbar className={cn('sticky top-0 z-10 shrink-0 bg-bg/95 py-2 backdrop-blur', className)}>
       <div className={cn('mx-auto flex w-full flex-wrap items-center gap-2 px-4 sm:px-6', WIDTH[width])}>
         {search && <SearchField {...search} className={cn('flex-1 basis-48 sm:max-w-xs', search.className)} />}
         {filters && <FilterRow ownLine={!!search}>{filters}</FilterRow>}

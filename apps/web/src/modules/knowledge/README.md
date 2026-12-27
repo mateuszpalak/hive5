@@ -4,7 +4,7 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
 
 | route | page |
 |---|---|
-| `/knowledge?scope&projectId&type&tag&q&mode` | `DocsPage`: tree (scope → project → type, tags), list, hybrid search (mode picker: default / hybrid / keywords / semantic), badges "words" / "meaning", fallback note |
+| `/knowledge?scope&projectId&type&tag&q&mode` | `DocsPage`: tree (one list of places; types and tags in the "Filters" fold), list, hybrid search (mode picker: default / hybrid / keywords / semantic), badges "words" / "meaning", fallback note |
 | `/knowledge/new?scope&projectId&type` | `DocEditorPage`: a bar (`DocEditorBar`: breadcrumb, Cancel, Save with its shortcut), the title, one row of type / scope / tags (`DocEditorFields`) with "Link to a document" and Edit / Preview / Side by side (side by side from 1024 px), markdown editor + preview, Ctrl+S |
 | `/knowledge/doc/$docId` | `DocPage`: a bar with the breadcrumb, Document / History and Edit; the rendered doc and the inspector (`DocInspector`: properties, links and backlinks, the latest versions, who can read it); history tab (`HistoryPanel`: line diff, restore) |
 | `/knowledge/doc/$docId/edit` | `DocEditorPage`: optimistic concurrency (409) + banner when someone else saves |

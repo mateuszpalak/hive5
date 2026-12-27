@@ -26,6 +26,7 @@ export default defineWebModule({
       order: 20,
       useViews: useTasksViews,
       panelAction: NewTaskAction,
+      pageHasPanelAction: true,
     },
   ],
   sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],

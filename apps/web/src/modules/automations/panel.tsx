@@ -18,11 +18,7 @@ function dotClass(a: Pick<AutomationDef, 'enabled' | 'lastStatus'>): string {
   return a.enabled ? 'bg-done' : 'bg-idle';
 }
 
-function AutomationList({ openId }: { openId: string | null }) {
-  const { project } = useSession();
-  const list = useAutomations().data;
-  const shown = list?.filter((a) => !project || !a.projectId || a.projectId === project.id);
-  if (!shown?.length) return null;
+function AutomationList({ openId, shown }: { openId: string; shown: AutomationDef[] }) {
   return (
     <section aria-label={t('nav')}>
       <h3 className="px-2 pb-1 text-xs font-medium text-subtle">{t('nav')}</h3>
@@ -62,10 +58,12 @@ function useOpenAutomationId(): string | null {
 
 export function AutomationsPanelBlock() {
   const openId = useOpenAutomationId();
+  const { project } = useSession();
+  const shown = useAutomations().data?.filter((a) => !project || !a.projectId || a.projectId === project.id);
   return (
     <>
-      <AutomationList openId={openId} />
-      <TemplatesBlock />
+      {openId && !!shown?.length && <AutomationList openId={openId} shown={shown} />}
+      <TemplatesBlock folded={shown?.length !== 0} />
     </>
   );
 }

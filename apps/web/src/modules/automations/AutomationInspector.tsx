@@ -103,7 +103,7 @@ function RecentRuns({ automationId }: { automationId: string }) {
   );
 }
 
-export function AutomationInspector({ automation: a, canEdit, onClose, closable }: { automation: AutomationDef; canEdit: boolean; onClose: () => void; closable: boolean }) {
+export function AutomationInspector({ automation: a, canEdit, onClose }: { automation: AutomationDef; canEdit: boolean; onClose: () => void }) {
   const { projects } = useSession();
   const navigate = useNavigate();
   const options = useOptions();
@@ -121,11 +121,9 @@ export function AutomationInspector({ automation: a, canEdit, onClose, closable 
       <div className="border-b border-line px-[18px] py-4">
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 text-lg font-semibold break-words">{a.name}</h2>
-          {closable && (
-            <Button variant="ghost" size="icon-sm" aria-label={t('close')} onClick={onClose}>
-              <X className="size-4" />
-            </Button>
-          )}
+          <Button variant="ghost" size="icon-sm" aria-label={t('close')} onClick={onClose}>
+            <X className="size-4" />
+          </Button>
         </div>
         <p className="mt-0.5 text-sm text-muted">{owner ? t('payer', { name: owner.name }) : t('payerUnknown')}</p>
         {a.description && <p className="mt-1 text-sm text-muted">{a.description}</p>}

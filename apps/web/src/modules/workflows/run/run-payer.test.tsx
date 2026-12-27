@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import type { Catalog, RunDetail } from '../types';
 
 vi.mock('@/shell', async () => ({
@@ -14,6 +15,11 @@ const { t: rt } = runMessages;
 afterEach(cleanup);
 
 const catalog = { members: [{ id: 'ada', name: 'Ada Lovelace', email: 'ada@example.com', avatarUrl: null, role: 'member' }], agents: [], actions: [] } as unknown as Catalog;
+
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  Link: ({ children, params }: { children: ReactNode; params: { taskId: string } }) => <a href={`/tasks/${params.taskId}`}>{children}</a>,
+}));
 
 function detail(payer: RunDetail['run']['payer']): RunDetail {
   return {
@@ -50,6 +56,13 @@ describe('the Pays fact on the run page (D9, PLQ-717)', () => {
   it('says nobody pays when the run has no payer', () => {
     render(<RunFacts detail={detail(null)} catalog={catalog} />);
     expect(screen.getByText(rt('paysNobody')).getAttribute('title')).toBe(rt('paysNobodyTitle'));
+  });
+
+  it('links the task the run works on', () => {
+    const d = detail({ userId: 'me', rule: 'workflow' });
+    d.run.context = { task: { id: 't1', number: 2, title: 'Fix sign-in' } };
+    render(<RunFacts detail={d} catalog={catalog} />);
+    expect(screen.getByRole('link', { name: '#2 Fix sign-in' }).getAttribute('href')).toBe('/tasks/t1');
   });
 
   it('falls back to an unknown person when the payer left the team', () => {

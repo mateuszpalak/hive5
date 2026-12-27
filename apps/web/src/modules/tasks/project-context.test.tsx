@@ -51,6 +51,8 @@ vi.mock('@/shell', async () => {
     ApiError,
     useBreadcrumbTail: () => undefined,
     TopBarActions: () => null,
+    useMediaQuery: () => false,
+    usePanelCollapsed: () => [false, () => undefined],
     PickProjectState: ({ title }: { title: string }) => (
       <div>
         <p>{title}</p>

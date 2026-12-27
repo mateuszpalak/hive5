@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { CircleHelp, Gift, Keyboard, LifeBuoy, ListChecks, Settings, type LucideIcon } from 'lucide-react';
-import type { NavItem, NavView, SectionRoute, SidebarSection } from '@/module-api';
+import type { NavItem, NavView, SectionRoute, SettingsGroup, SidebarSection } from '@/module-api';
 import { enabledOnly, isModuleOn, useModulesOff } from '@/lib/org-modules';
 import { openShortcutsHelp } from '@/lib/commands';
 import { useSession } from '../session';
@@ -23,6 +23,7 @@ function useSettingsViews(): NavView[] {
         to: '/settings',
         ...(i === 0 ? {} : { search: { tab: p.id } }),
         group: GROUP_LABEL[p.group],
+        groupId: p.group,
         ...(p.adminOnly ? { note: settingsMessages.t('adminOnly') } : {}),
       })),
     [panels],
@@ -79,6 +80,7 @@ export const SETTINGS_NAV_ITEM: NavItem = {
   order: 1020,
   placement: 'footer',
   useViews: useSettingsViews,
+  foldableGroups: { openByDefault: ['account', 'team'] satisfies SettingsGroup[] },
 };
 
 export const HELP_NAV_ITEM: NavItem = {
@@ -178,6 +180,10 @@ export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match' | '
     if (entries.every(([key, value]) => search[key] === value)) consider(view, view.to.length * 100 + entries.length);
   }
   return best;
+}
+
+export function isSectionView(item: Pick<NavItem, 'to'>, views: readonly Pick<NavView, 'to' | 'onSelect'>[], pathname: string): boolean {
+  return pathname === item.to || views.some((view) => !view.onSelect && view.to === pathname);
 }
 
 const NO_VIEWS: readonly NavView[] = [];

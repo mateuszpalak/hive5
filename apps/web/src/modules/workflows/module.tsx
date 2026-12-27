@@ -74,6 +74,7 @@ export default defineWebModule({
       badgeTone: 'waiting',
       useViews: useWorkflowsViews,
       panelAction: NewWorkflowAction,
+      pageHasPanelAction: true,
     },
   ],
   sidebarSections: [{ id: 'workflows.panel', nav: '/workflows', order: 10, component: WorkflowsPanelBlock }],

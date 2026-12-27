@@ -14,7 +14,7 @@ export function DashboardGrid({ widgets, render, lead, after }: { widgets: Resol
     wide,
   );
   const cell = (id: WidgetId) => (
-    <div key={id} className="min-w-0" data-widget={id}>
+    <div key={id} className="min-w-0 empty:hidden has-[>:only-child:empty]:hidden" data-widget={id}>
       {render(id)}
     </div>
   );
@@ -27,7 +27,7 @@ export function DashboardGrid({ widgets, render, lead, after }: { widgets: Resol
           {main.map(cell)}
           {after}
         </div>
-        {side.length > 0 && <div className="flex w-full flex-col gap-7 lg:w-75 lg:flex-none">{side.map(cell)}</div>}
+        {side.length > 0 && <div className="flex w-full flex-col gap-7 not-has-[>[data-widget]>*>*]:hidden lg:w-75 lg:flex-none">{side.map(cell)}</div>}
       </div>
     </div>
   );

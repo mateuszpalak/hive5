@@ -64,10 +64,26 @@ describe('GateRulesCard', () => {
     expect(document.querySelector('[data-requirement="no_agent_substitute"]')!.textContent).toContain('Organizacja');
     expect(screen.getByText('Kryterium: Testy przechodzą')).toBeTruthy();
     const pending = document.querySelector('[data-requirement="criteria:c1"]')!;
-    const stateChip = [...pending.querySelectorAll('[data-tone="neutral"]')].at(-1)!;
-    expect(stateChip.textContent).toContain('Oczekuje');
-    expect(stateChip.querySelector('svg')).not.toBeNull();
-    expect(pending.querySelector('[data-tone="warning"]')).toBeNull();
+    expect(pending.textContent).toContain('Oczekuje');
+    expect(pending.querySelector('svg')).not.toBeNull();
+    expect(document.querySelector('[data-tone]')).toBeNull();
+  });
+
+  it('folds the explanation of a met rule and never the one of an unmet rule', () => {
+    render(<GateRulesCard card={card} status="pending" />);
+    const met = document.querySelector('[data-requirement="approvers"]')!;
+    expect(met.querySelector('details')!.open).toBe(false);
+    expect(met.querySelector('summary')!.textContent).toContain('Spełnione');
+    expect(met.querySelector('summary')!.textContent).not.toContain('Workflow');
+    expect(met.querySelector('details')!.textContent).toContain('1 z 1');
+    for (const id of ['ci:build', 'criteria:c1']) expect(document.querySelector(`[data-requirement="${id}"] details`)).toBeNull();
+  });
+
+  it('says in words that a rule is unmet in the compact card too', () => {
+    render(<GateRulesCard card={card} status="pending" compact />);
+    const summary = document.querySelector('[data-requirement="ci:build"] summary')!;
+    expect(summary.querySelector('.sr-only')).toBeNull();
+    expect(summary.textContent).toContain('Niespełnione');
   });
 
   it('lets deciders tick criteria and refresh CI', () => {

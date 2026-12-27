@@ -3,7 +3,8 @@ import { Link } from '@tanstack/react-router';
 import { ArrowRight, ChevronDown, Coins } from 'lucide-react';
 import type { RunTriggerKind } from '@hive/contracts';
 import { formatDate, formatNumber } from '@/shell';
-import { cn, Collapse, ListGroup, ListRow, ListSection, Select, Spinner } from '@/ui';
+import { cn, Collapse, ListGroup, ListRow, Select, Spinner } from '@/ui';
+import { InspectorFold } from './agent/InspectorFold';
 import { useAgentUsage, useRunUsage } from './api';
 import { formatCost, formatTokens, formatTotals, preview, relativeTime, RUN_TRIGGER_LABEL, totalTokens } from './format';
 import type { AgentDetails, UsageTotals } from './types';
@@ -75,17 +76,12 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
   if (!visible) return null;
   const report = usage.data;
   return (
-    <ListSection
-      title={tr('usage.title')}
-      description={tr('usage.description')}
-      actions={
-        <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label={tr('usage.period')}>
-          <option value="7">{tr('usage.days', { n: 7 })}</option>
-          <option value="30">{tr('usage.days', { n: 30 })}</option>
-          <option value="90">{tr('usage.days', { n: 90 })}</option>
-        </Select>
-      }
-    >
+    <InspectorFold title={tr('usage.title')} help={tr('usage.description')} summary={formatCost(agent.usage30d?.costUsd ?? 0, agent.usage30d?.costPartial)}>
+      <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label={tr('usage.period')}>
+        <option value="7">{tr('usage.days', { n: 7 })}</option>
+        <option value="30">{tr('usage.days', { n: 30 })}</option>
+        <option value="90">{tr('usage.days', { n: 90 })}</option>
+      </Select>
       {usage.isLoading || !report ? (
         <Spinner />
       ) : (
@@ -129,7 +125,7 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
           )}
         </>
       )}
-    </ListSection>
+    </InspectorFold>
   );
 }
 

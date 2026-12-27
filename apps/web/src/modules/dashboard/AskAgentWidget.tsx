@@ -5,7 +5,7 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { ArrowUp, Check, ChevronDown, ListChecks, MessageSquareText, X } from 'lucide-react';
 import type { DashboardSettings, Id, Message } from '@hive/contracts';
 import { api, isModalOpen, isTypingEvent, lazyRecord, ModuleSlot, useMediaQuery, useSession, useWsEvent } from '@/shell';
-import { Avatar, Button, cn, Kbd, Menu, Spinner, toast, type MenuItem } from '@/ui';
+import { Avatar, Button, cn, Menu, Spinner, toast, type MenuItem } from '@/ui';
 import { askableAgents, askBody, askLink, askOnMessage, defaultAgent, isAskKey, type AskAgent, type AskProgress } from './ask';
 import { dashboardMessages } from './messages';
 import { homeMessages } from './home.messages';
@@ -64,7 +64,7 @@ function AgentMenu({ agents, agent, extra, onPick }: { agents: AskAgent[]; agent
 }
 
 export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
-  const { t, rich } = dashboardMessages.useT();
+  const { t } = dashboardMessages.useT();
   const { org, project } = useSession();
   const ids = useId();
   const agentsQ = useQuery({
@@ -80,8 +80,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
   const [planPicked, setPlanPicked] = useState(false);
   const planAlways = agent?.planFirst === true;
   const planFirst = planAlways || planPicked;
-  const [focused, setFocused] = useState(false);
-  const showHint = !focused && !text;
   const [runs, setRuns] = useState<AskProgress[]>([]);
   const busy = runs.some((r) => r.status === 'sending');
   const canSend = !!text.trim() && !!agent && !busy;
@@ -170,11 +168,9 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             maxLength={8000}
             placeholder={agent ? t('ask.placeholderAgent', { name: agent.name }) : t('ask.placeholder')}
-            aria-describedby={showHint ? `${ids}-hint` : undefined}
+            aria-keyshortcuts="/"
             className="field-sizing-content block max-h-48 min-h-9 w-full resize-none bg-transparent pb-1 text-base text-ink caret-ring outline-none placeholder:text-muted pointer-coarse:text-base"
           />
           <div className="flex flex-wrap items-center gap-1.5 max-sm:flex-nowrap">
@@ -205,11 +201,6 @@ export function AskAgentWidget({ settings, onSave }: { settings: DashboardSettin
               </span>
             )}
             <span className="flex-1" />
-            {showHint && (
-              <span id={`${ids}-hint`} className="hidden items-center gap-1.5 text-xs text-muted xl:inline-flex">
-                {rich('ask.hint', { key: <Kbd>/</Kbd> })}
-              </span>
-            )}
             <span className="ml-auto inline-flex items-center gap-3">
               <Button
                 type="submit"

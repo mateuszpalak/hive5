@@ -5,9 +5,9 @@ export const browseMessages = defineMessages(
   {
     browse: 'Browse',
     yours: 'Yours',
-    byline: '{version} · {author}',
     adminsInstall: 'Admins install',
     installed: 'Installed',
+    installedOff: 'Installed, off',
     install: 'Install',
     updateTo: 'Update to {version}',
     open: 'Open {name}',
@@ -20,9 +20,9 @@ export const browseMessages = defineMessages(
   {
     browse: 'Przeglądaj',
     yours: 'Twoje',
-    byline: '{version} · {author}',
     adminsInstall: 'Instalują admini',
     installed: 'Zainstalowano',
+    installedOff: 'Zainstalowano, wyłączone',
     install: 'Zainstaluj',
     updateTo: 'Aktualizuj do {version}',
     open: 'Otwórz {name}',

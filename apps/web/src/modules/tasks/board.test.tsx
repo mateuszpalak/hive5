@@ -91,4 +91,25 @@ describe('Board', () => {
     expect(card.className).not.toMatch(/opacity-80/);
     expect(within(card).getByText('Zadanie 1').className).not.toMatch(/line-through/);
   });
+
+  it('shows only a high or urgent priority, icons for the origin and words for a live agent', () => {
+    const run = { runId: 'r', agentId: 'a', agentName: 'Bug Triager', status: 'running', startedAt: '', startedBy: { kind: 'system' } };
+    const tasks = [
+      mk(1, { priority: 'urgent' }),
+      mk(2, { priority: 'medium' }),
+      mk(3, {
+        priority: 'none',
+        links: [{ kind: 'workflow_run', runId: 'w' }],
+        context: { conversation: { channelId: 'c', messageId: 'm', threadId: null, transcript: '' }, agentRuns: [run] },
+      }),
+    ];
+    render(<Board columns={columns} tasks={tasks} allTasks={tasks} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={vi.fn()} />);
+    expect(screen.getByText('Pilny')).toBeTruthy();
+    expect(screen.queryByText('Średni')).toBeNull();
+    expect(screen.queryByText('Brak')).toBeNull();
+    const third = screen.getByText('WEB-3').parentElement!.parentElement!;
+    expect(third.querySelector('[role="img"][aria-label="Z rozmowy"]')).not.toBeNull();
+    expect(third.querySelector('[role="img"][aria-label="Ma przebieg workflow"]')).not.toBeNull();
+    expect(within(third).getByText('Bug Triager pracuje')).toBeTruthy();
+  });
 });

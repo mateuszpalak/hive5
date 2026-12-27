@@ -36,7 +36,7 @@ export function ChannelWelcome({ vm, conversationId, onInvite }: { vm: ChannelVi
             ? t('welcome.agentHint', { role: sentence(agentPeer.role, '', ' '), name: agentPeer.name })
             : direct
               ? t('welcome.dmHint')
-              : t('welcome.channelHint', { topic: sentence(channel.topic, '', ' ') })
+              : t('welcome.channelHint')
       }
       action={
         canInvite ? (
@@ -73,7 +73,7 @@ export function ChannelIntro({ vm, currentTab }: { vm: ChannelViewModel; current
             ? t('intro.agent', { name: agentPeer.name, role: agentPeer.role ? ` (${agentPeer.role})` : '' })
             : direct
               ? t('intro.dm')
-              : t('intro.channel', { name: channel.name, topic: sentence(channel.topic, ' ', '') })}
+              : t('intro.channel')}
       </p>
     </div>
   );

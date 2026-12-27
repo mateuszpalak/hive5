@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Bot, ExternalLink, Link2, MoreHorizontal, Trash2, Workflow, X } from 'lucide-react';
-import { HandoffButton, ModuleSlot, platform } from '@/shell';
+import { Bot, ExternalLink, Forward, Link2, MoreHorizontal, Plus, Trash2, Workflow, X } from 'lucide-react';
+import { HandoffDialog, ModuleSlot, platform } from '@/shell';
 import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
-import { ActivitySection, AgentRunsSection, ContextSection, CreatedBy, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD } from './drawer-sections';
+import { ActivitySection, AgentRunsSection, ContextSection, CreatedLine, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD } from './drawer-sections';
 import { dateFromInput, dateInputValue, SOURCE_LABEL } from './format';
 import { ActorAvatar } from './parts';
 import { DueDateField } from './DueDateField';
@@ -16,6 +16,8 @@ import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
+const OPEN_LAYER = '[role="dialog"][aria-modal="true"], [role="menu"]';
+
 export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }: { taskId: string; onClose: () => void; labelSuggestions: string[]; state?: PresenceState }) {
   const { data, isLoading, error } = useTaskDetail(taskId);
   const open = state === 'open';
@@ -23,7 +25,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="dialog"][aria-modal="true"]')) onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OPEN_LAYER)) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -43,7 +45,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
       <EmptyState title={t('taskNotFound')} description={error instanceof Error ? error.message : t('theTaskMayHaveBeen')} />
     </div>
   ) : (
-    <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} />
+    <DrawerContent key={data.task.id} detail={data} onClose={onClose} labelSuggestions={labelSuggestions} />
   );
 
   return (
@@ -96,9 +98,13 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const del = useDeleteTask();
   const [agentOpen, setAgentOpen] = useState(false);
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [adding, setAdding] = useState({ labels: false, due: false });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const agentRuns = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).slice().reverse();
   const repos = useTaskRepos(task.projectId);
+  const showLabels = adding.labels || task.labels.length > 0;
+  const showDue = adding.due || !!task.dueAt;
   const board = detail.boards?.find((b) => b.id === task.boardId) ?? null;
 
   return (
@@ -110,7 +116,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
           <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
-          <dl className="flex flex-col gap-1 text-sm">
+          <dl className="flex flex-col text-sm">
             <Prop label={t('status')}>
               <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className={cn('h-control-sm', QUIET_FIELD)} />
             </Prop>
@@ -147,36 +153,54 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                 />
               </Prop>
             )}
-            <Prop label={t('labels')}>
-              <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} quiet />
-            </Prop>
-            <Prop label={t('dueDate')}>
-              <DueDateField
-                className="-ml-2 h-control-sm w-[calc(100%+0.5rem)]"
-                quiet
-                aria-label={t('dueDate')}
-                value={dateInputValue(task.dueAt)}
-                onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })}
-              />
-            </Prop>
-            <Prop label={t('created')}>
-              <CreatedBy detail={detail} />
-            </Prop>
+            {showLabels && (
+              <Prop label={t('labels')}>
+                <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} quiet autoFocus={adding.labels} />
+              </Prop>
+            )}
+            {showDue && (
+              <Prop label={t('dueDate')}>
+                <DueDateField
+                  className="-ml-2 h-control-sm w-[calc(100%+0.5rem)]"
+                  quiet
+                  defaultOpen={adding.due}
+                  aria-label={t('dueDate')}
+                  value={dateInputValue(task.dueAt)}
+                  onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })}
+                />
+              </Prop>
+            )}
           </dl>
+          {(!showLabels || !showDue) && (
+            <div className="-mt-2.5 -ml-2 flex flex-wrap">
+              {!showLabels && (
+                <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding((a) => ({ ...a, labels: true }))}>
+                  {t('addLabel')}
+                </Button>
+              )}
+              {!showDue && (
+                <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding((a) => ({ ...a, due: true }))}>
+                  {t('addDueDate')}
+                </Button>
+              )}
+            </div>
+          )}
 
-          <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" className="flex-1" icon={<Bot className="size-3.5" />} onClick={() => setAgentOpen(true)}>
+          <div className="flex items-center gap-1.5">
+            <Button className="flex-1" icon={<Bot className="size-3.5" />} onClick={() => setAgentOpen(true)}>
               {t('assignToAnAgent')}
             </Button>
-            <Button size="sm" className="flex-1" icon={<Workflow className="size-3.5" />} onClick={() => setWorkflowOpen(true)}>
-              {t('runWorkflow')}
-            </Button>
-            <HandoffButton
-              variant="ghost"
-              size="sm"
-              className="basis-full"
-              target={{ kind: 'task', id: task.id, title: `#${task.number} ${task.title}` }}
-              agentId={task.assignee?.kind === 'agent' ? task.assignee.id : null}
+            <Menu
+              align="end"
+              items={[
+                { label: t('runWorkflow'), icon: <Workflow />, onSelect: () => setWorkflowOpen(true) },
+                { label: t('handOff'), icon: <Forward />, onSelect: () => setHandoffOpen(true) },
+              ]}
+              trigger={(p) => (
+                <Button {...p} ref={p.ref as never} variant="outline" size="icon" aria-label={t('moreActions')} title={t('moreActions')}>
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              )}
             />
           </div>
 
@@ -186,11 +210,19 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
             <Comments taskId={task.id} comments={detail.comments} />
           </DrawerSection>
           <ActivitySection detail={detail} />
+          <CreatedLine detail={detail} />
         </div>
       </div>
 
       <AssignAgentDialog open={agentOpen} onClose={() => setAgentOpen(false)} task={task} board={board} />
       <RunWorkflowDialog open={workflowOpen} onClose={() => setWorkflowOpen(false)} task={task} />
+      {handoffOpen && (
+        <HandoffDialog
+          target={{ kind: 'task', id: task.id, title: `#${task.number} ${task.title}` }}
+          agentId={task.assignee?.kind === 'agent' ? task.assignee.id : null}
+          onClose={() => setHandoffOpen(false)}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}

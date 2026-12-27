@@ -46,9 +46,8 @@ describe('D84: the agent page start field uses the chat composer parts', () => {
     const { rerender } = render(<BarToggle icon={<svg />} label="Wait for me" on={false} title="t" testId="chip" onToggle={onToggle} />);
     fireEvent.click(screen.getByTestId('chip'));
     expect(onToggle).toHaveBeenCalledTimes(1);
-    rerender(<BarToggle icon={<svg />} label="Plan" on fixed title="always" keys="⇧Tab" testId="chip" onToggle={onToggle} />);
+    rerender(<BarToggle icon={<svg />} label="Plan" on fixed title="always" testId="chip" onToggle={onToggle} />);
     expect(screen.getByTestId('chip').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('chip').textContent).not.toContain('⇧Tab');
     fireEvent.click(screen.getByTestId('chip'));
     expect(onToggle).toHaveBeenCalledTimes(1);
   });

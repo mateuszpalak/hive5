@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Search, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
@@ -8,7 +8,7 @@ import { ModuleSlot } from '@/lib/slots';
 import { Button, cn, Kbd } from '@/ui';
 import { registerTopBarSlot, TopBarButton } from '../top-bar-slots';
 import { shellMessages } from '../messages';
-import { useNoViews } from './nav';
+import { isSectionView, useNoViews } from './nav';
 import { segmentLabel, useBreadcrumbTrail, type BreadcrumbSegment } from './breadcrumb';
 import { useActiveView } from './SectionPanel';
 import { PANEL_TOGGLE_SHORTCUT, SECTION_PANEL_ID } from './layout';
@@ -36,11 +36,20 @@ function Crumb({ segment, last }: { segment: BreadcrumbSegment; last: boolean })
   );
 }
 
-function Breadcrumb({ item }: { item: NavItem }) {
+function Breadcrumb({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const useViews = item.useViews ?? useNoViews;
-  const active = useActiveView(useViews());
+  const views = useViews();
+  const active = useActiveView(views);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const tail = useBreadcrumbTrail();
   const segments: readonly BreadcrumbSegment[] = tail ?? (active ? [active.label] : []);
+  if (!collapsed && isSectionView(item, views, pathname)) {
+    return (
+      <nav aria-label={shellMessages.t('topbar.breadcrumb')} className="sr-only">
+        <span aria-current="page">{[item.label, ...segments.map(segmentLabel)].join(' / ')}</span>
+      </nav>
+    );
+  }
   return (
     <nav aria-label={shellMessages.t('topbar.breadcrumb')} className="flex min-w-0 shrink items-center gap-2 text-sm">
       {segments.length || tail ? (
@@ -93,7 +102,7 @@ export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | nul
           {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
         </TopBarButton>
       )}
-      {item && <Breadcrumb key={item.to} item={item} />}
+      {item && <Breadcrumb key={item.to} item={item} collapsed={collapsed} />}
       <div ref={centerRef} data-top-bar-slot="center" className="flex h-full min-w-0 flex-1 items-center gap-1" />
       <div ref={actionsRef} data-top-bar-slot="actions" className="flex shrink-0 items-center gap-1 empty:hidden" />
       <div data-top-bar-cluster="fixed" className="flex shrink-0 items-center gap-2.5">

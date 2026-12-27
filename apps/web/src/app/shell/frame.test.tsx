@@ -41,7 +41,7 @@ vi.mock('../modules', () => ({
   sidebarCountHooks: [],
   moduleOf: () => undefined,
 }));
-vi.mock('../SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, sidebarTabId: () => 't' }));
+vi.mock('../SidebarFilters', () => ({ SIDEBAR_PANEL_ID: 'p', SidebarFilters: () => null, SIDEBAR_FILTER_TRIGGER_ID: 't' }));
 vi.mock('../status-bar/data', () => ({
   useStatusDashboard: () => ({ data: { limits: { windows: [{ id: 'five_hour', label: '5-hour window', usedPercent: 62, resetsAt: null }] } } }),
 }));
@@ -52,6 +52,8 @@ vi.mock('@/lib/theme', () => ({ useTheme: () => ['system', vi.fn()] }));
 
 const { Rail } = await import('./Rail');
 const { SectionPanel } = await import('./SectionPanel');
+const { TopBar } = await import('./TopBar');
+const { resetPanelGroupsCache } = await import('./panel-groups');
 const { HELP_NAV_ITEM, SETTINGS_NAV_ITEM } = await import('./nav');
 const { LayoutDashboard, MessageSquare, Store } = await import('lucide-react');
 
@@ -67,6 +69,18 @@ const HOME: NavItem = {
   ],
 };
 const CHAT: NavItem = { to: '/chat', label: 'Chat', icon: MessageSquare, order: 10, useBadge: () => 3 };
+const WORKFLOWS: NavItem = {
+  to: '/workflows',
+  label: 'Workflows',
+  icon: MessageSquare,
+  order: 30,
+  useViews: (): NavView[] => [
+    { id: 'workflows', label: 'Definitions', to: '/workflows' },
+    { id: 'runs', label: 'Runs', to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'] },
+  ],
+  panelAction: () => <button type="button">New workflow</button>,
+  pageHasPanelAction: true,
+};
 const MARKETPLACE: NavItem = { to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, placement: 'footer', useBadge: () => 2 };
 
 vi.mock('./nav', async (importOriginal) => {
@@ -129,6 +143,8 @@ describe('icon rail (D113)', () => {
 describe('section panel (D113)', () => {
   afterEach(() => {
     cleanup();
+    localStorage.clear();
+    resetPanelGroupsCache();
     h.pathname = '/dashboard';
     h.search = {};
   });
@@ -180,5 +196,69 @@ describe('section panel (D113)', () => {
     wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
     expect(screen.getByRole('link', { name: 'Gate rules admin' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Appearance' }).textContent).toBe('Appearance');
+  });
+
+  it('Settings opens Your account and Team, folds the other groups and remembers a choice', () => {
+    h.pathname = '/settings';
+    const { unmount } = wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
+    expect(screen.getByRole('button', { name: 'Team' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('link', { name: /Gate rules/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Safety' }));
+    expect(screen.getByRole('link', { name: /Gate rules/ })).toBeTruthy();
+    unmount();
+    resetPanelGroupsCache();
+    wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
+    expect(screen.getByRole('button', { name: 'Safety' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps the group of the open Settings panel open with nothing to fold', () => {
+    h.pathname = '/settings';
+    h.search = { tab: 'gate-rules' };
+    localStorage.setItem('hive.panel.groups.me', JSON.stringify({ safety: false }));
+    wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
+    expect(screen.queryByRole('button', { name: 'Safety' })).toBeNull();
+    expect(screen.getByRole('link', { name: /Gate rules/ })).toBeTruthy();
+  });
+
+  it('shows "+" only where the page has no button of its own', () => {
+    h.pathname = '/workflows';
+    h.search = { tab: 'runs' };
+    const { unmount } = wrap(<SectionPanel item={WORKFLOWS} />);
+    expect(screen.queryByRole('button', { name: 'New workflow' })).toBeNull();
+    unmount();
+    h.pathname = '/workflows/runs/r1';
+    wrap(<SectionPanel item={WORKFLOWS} />);
+    expect(screen.getByRole('button', { name: 'New workflow' })).toBeTruthy();
+  });
+});
+
+describe('breadcrumb in the top bar', () => {
+  afterEach(() => {
+    cleanup();
+    h.pathname = '/dashboard';
+    h.search = {};
+  });
+  const crumb = (collapsed: boolean) => {
+    wrap(<TopBar item={WORKFLOWS} collapsed={collapsed} onTogglePanel={() => {}} />);
+    return screen.getByRole('navigation', { name: 'You are here' });
+  };
+
+  it('is only read out on a view of the section, where the panel and the title already say it', () => {
+    h.pathname = '/workflows';
+    h.search = { tab: 'runs' };
+    const nav = crumb(false);
+    expect(nav.className).toBe('sr-only');
+    expect(nav.textContent).toBe('Workflows / Runs');
+    expect(within(nav).queryByRole('link')).toBeNull();
+  });
+
+  it('is visible while the panel is collapsed', () => {
+    h.pathname = '/workflows';
+    expect(within(crumb(true)).getByRole('link', { name: 'Workflows' })).toBeTruthy();
+  });
+
+  it('is the way back on a detail page', () => {
+    h.pathname = '/workflows/runs/r1';
+    expect(within(crumb(false)).getByRole('link', { name: 'Workflows' }).getAttribute('href')).toBe('/workflows');
   });
 });

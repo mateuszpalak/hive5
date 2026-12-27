@@ -15,6 +15,7 @@ import {
 } from '@hive/contracts';
 import { api, useSession, useWsEvent, type DecisionSlotProps } from '@/shell';
 import { Badge, Button, cn, ListEmpty, ListGroup, ListSection, Spinner, Textarea, toast } from '@/ui';
+import { InspectorFold } from './agent/InspectorFold';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { ProseDiff } from './ProseDiff';
@@ -245,7 +246,13 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
   const d = q.data;
   const total = (d?.up ?? 0) + (d?.down ?? 0);
   return (
-    <ListSection title={t('learn.ratings')} description={t('learn.ratingsHelp')}>
+    <InspectorFold
+      title={t('learn.ratings')}
+      help={t('learn.ratingsHelp')}
+      failed={q.isError}
+      none={d !== undefined && total === 0}
+      summary={d && t('learn.ratingsSummary', { up: d.up, down: d.down })}
+    >
       {q.isLoading ? (
         <Spinner />
       ) : q.error || !d ? (
@@ -304,7 +311,7 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
           })()}
         </>
       )}
-    </ListSection>
+    </InspectorFold>
   );
 }
 

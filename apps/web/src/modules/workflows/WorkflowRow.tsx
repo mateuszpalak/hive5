@@ -5,7 +5,7 @@ import type { WorkflowNodeKind } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Menu, toast } from '@/ui';
 import { useDeleteWorkflow, useDuplicateWorkflow } from './api';
-import { NODE_KIND_META, relativeTime } from './meta';
+import { formatDateTime, NODE_KIND_META, relativeTime } from './meta';
 import type { WorkflowListItem } from './types';
 import { workflowsMessages } from './messages';
 
@@ -17,18 +17,11 @@ export function kindCounts(workflow: Pick<WorkflowListItem, 'graph'>): [Workflow
   return [...counts.entries()];
 }
 
-function KindChips({ workflow }: { workflow: WorkflowListItem }) {
-  const counts = kindCounts(workflow);
-  if (!counts.length) return null;
-  return (
-    <span className="hidden shrink-0 gap-1 xl:flex">
-      {counts.slice(0, 3).map(([kind, count]) => (
-        <Badge key={kind} tone="tag">
-          {NODE_KIND_META[kind].label} <span className="font-mono">{count}</span>
-        </Badge>
-      ))}
-    </span>
-  );
+export function workflowFacts(workflow: Pick<WorkflowListItem, 'graph' | 'version' | 'source' | 'stats'>): string[] {
+  return [
+    [`v${workflow.version}`, ...(workflow.source === 'marketplace' ? ['Marketplace'] : []), ...(workflow.stats.total ? [tr('runsCount', { count: workflow.stats.total })] : [])].join(' · '),
+    ...kindCounts(workflow).map(([kind, count]) => `${NODE_KIND_META[kind].label}: ${count}`),
+  ];
 }
 
 function RowMenu({ workflow }: { workflow: WorkflowListItem }) {
@@ -48,6 +41,8 @@ function RowMenu({ workflow }: { workflow: WorkflowListItem }) {
           </Button>
         )}
         items={[
+          ...workflowFacts(workflow).map((label) => ({ type: 'label' as const, label })),
+          { type: 'separator' },
           { label: tr('edit'), icon: <Pencil />, onSelect: () => void navigate({ to: '/workflows/$workflowId', params: { workflowId: workflow.id } }) },
           {
             label: tr('duplicate'),
@@ -83,40 +78,31 @@ function RowMenu({ workflow }: { workflow: WorkflowListItem }) {
   );
 }
 
-export function WorkflowRow({ workflow, onRun }: { workflow: WorkflowListItem; onRun: () => void }) {
-  const runs = workflow.stats.total ? tr('runsLast', { runs: tr('runsCount', { count: workflow.stats.total }), last: relativeTime(workflow.stats.lastRunAt) }) : tr('notRunYet');
+export function WorkflowRow({ workflow, waiting = 0, onRun }: { workflow: WorkflowListItem; waiting?: number; onRun: () => void }) {
+  const lastRun = workflow.stats.lastRunAt;
   return (
-    <li data-list-row className="group/row relative flex min-h-[60px] items-center gap-3.5 rounded-sm border-b border-line px-2 py-2 transition-colors hover:bg-selected motion-reduce:transition-none">
-      <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-md bg-raised text-muted max-sm:hidden">
-        <Workflow className="size-[15px]" />
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="flex min-w-0 items-center gap-2">
-          <Link
-            to="/workflows/$workflowId"
-            params={{ workflowId: workflow.id }}
-            className='min-w-0 truncate text-sm font-medium text-ink outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset'
-          >
-            {workflow.name}
-          </Link>
-          <span className="shrink-0 font-mono text-xs text-subtle">v{workflow.version}</span>
-          {workflow.stats.active > 0 && (
-            <Badge tone="working" className="relative z-1">
-              {tr('activeCount', { count: workflow.stats.active })}
-            </Badge>
-          )}
-          {workflow.source === 'marketplace' && (
-            <Badge tone="tag" className="relative z-1 max-sm:hidden">
-              Marketplace
-            </Badge>
-          )}
-        </span>
-        <span className="mt-1 block truncate text-small text-muted">
-          {runs}
-          {workflow.description && <> · {workflow.description}</>}
+    <li data-list-row className="group/row relative flex min-h-11 items-center gap-3 rounded-sm border-b border-line px-2 py-1.5 transition-colors hover:bg-selected motion-reduce:transition-none">
+      <Workflow aria-hidden className="size-4 shrink-0 text-subtle max-sm:hidden" />
+      <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-center">
+        <Link
+          to="/workflows/$workflowId"
+          params={{ workflowId: workflow.id }}
+          className='min-w-0 truncate text-sm font-medium text-ink outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset sm:max-w-[50%] sm:shrink-0'
+        >
+          {workflow.name}
+        </Link>
+        {workflow.description && (
+          <span className="min-w-0 truncate text-small text-muted sm:flex-1" title={workflow.description}>
+            {workflow.description}
+          </span>
+        )}
+        <span className="flex shrink-0 items-center gap-3 max-sm:mt-1 sm:ml-auto">
+          {waiting > 0 ? <Badge tone="waiting">{tr('waitingForADecision')}</Badge> : workflow.stats.active > 0 && <Badge tone="working">{tr('activeCount', { count: workflow.stats.active })}</Badge>}
+          <span className="text-xs text-subtle" title={lastRun ? formatDateTime(lastRun) : undefined}>
+            {lastRun ? relativeTime(lastRun) : tr('notRunYet')}
+          </span>
         </span>
       </span>
-      <KindChips workflow={workflow} />
       <span className="relative z-1 flex shrink-0 items-center gap-1">
         <Button variant="secondary" onClick={onRun}>
           {tr('run2')}

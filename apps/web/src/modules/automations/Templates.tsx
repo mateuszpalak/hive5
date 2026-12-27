@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
-import { cn } from '@/ui';
+import { cn, Disclosure } from '@/ui';
 import { TEMPLATES, type TemplateId } from './logic';
 import { automationsMessages } from './messages';
 
@@ -33,7 +33,13 @@ export function TemplateCards({ className, clamp }: { className?: string; clamp?
   );
 }
 
-export function TemplatesBlock() {
+export function TemplatesBlock({ folded }: { folded: boolean }) {
+  if (folded)
+    return (
+      <Disclosure title={t('templates')} className="px-1">
+        <TemplateCards clamp />
+      </Disclosure>
+    );
   return (
     <section aria-label={t('templates')}>
       <h3 className="px-2 pt-3 pb-1.5 text-xs font-medium text-subtle">{t('templates')}</h3>

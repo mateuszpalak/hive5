@@ -143,12 +143,32 @@ function lineOf(t: ReturnType<typeof networkMessages.useT>['t'], access: AgentNe
   return t('line.allowlist', { count: entries });
 }
 
-export function AgentNetworkSummary({ agent, project = null }: { agent: Pick<AgentDetails, 'provider' | 'network'>; project?: { id: string; name: string } | null }) {
+interface AgentNetworkPlace {
+  agent: Pick<AgentDetails, 'provider' | 'network'>;
+  project?: { id: string; name: string } | null;
+}
+
+function useAgentEgress({ agent, project = null }: AgentNetworkPlace) {
+  const { data } = useEgressSettings();
+  if (!data) return null;
+  const override = project ? (data.projects.find((p) => p.projectId === project.id) ?? null) : null;
+  return { override, eff: effectiveAgentEgress(data.org, override?.policy ?? null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK }) };
+}
+
+export function useAgentNetworkException(place: AgentNetworkPlace): string | null {
   const { t } = networkMessages.useT();
-  const query = useEgressSettings();
-  if (!query.data) return null;
-  const override = project ? (query.data.projects.find((p) => p.projectId === project.id) ?? null) : null;
-  const eff = effectiveAgentEgress(query.data.org, override?.policy ?? null, { provider: agent.provider, network: agent.network ?? DEFAULT_AGENT_NETWORK });
+  const eff = useAgentEgress(place)?.eff;
+  if (!eff) return null;
+  if (eff.downgraded) return t('exception', { access: t('chip.reduced') });
+  const { word } = chip(eff.access, eff.restricted);
+  return word === 'allowlist' ? null : t('exception', { access: t(`chip.${word}`) });
+}
+
+export function AgentNetworkSummary({ agent, project = null }: AgentNetworkPlace) {
+  const { t } = networkMessages.useT();
+  const egress = useAgentEgress({ agent, project });
+  if (!egress) return null;
+  const { eff, override } = egress;
   const where = !eff.restricted ? '' : !project ? t('line.orgOnly') : override ? t('line.inProject', { name: project.name }) : t('line.inProjectOrg', { name: project.name });
   return (
     <div className="flex min-w-0 flex-col gap-1 text-xs text-muted" data-testid="agent-network">

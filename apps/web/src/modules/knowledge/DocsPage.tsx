@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Code2, Library, ListFilter, Plus, Search, Store } from 'lucide-react';
+import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
+import { Code2, Library, ListFilter, Plus, Search } from 'lucide-react';
 import { formatDateTime, usePanelCollapsed, useSession } from '@/shell';
-import { Badge, Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, SectionToolbar, Spinner } from '@/ui';
+import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
-import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
-import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
+import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, useScopeLabel, useSearchParams } from './components';
+import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
 import { MatchBadges, SearchModeNote } from './semantic';
 import { clean, DocTree, parseFilters } from './tree';
 import type { DocFilters, DocSummary, SearchResponse } from './types';
@@ -43,6 +44,7 @@ export function DocsPage() {
     <DocTree
       counts={tree.data ?? []}
       filters={filters}
+      filterOpen
       onSelect={(f) => {
         setFilters({ ...f, q: filters.q });
         setTreeOpen(false);
@@ -78,13 +80,7 @@ export function DocsPage() {
                 <CodeTeaser q={filters.q ?? ''} />
               </>
             ) : (
-              <DocList
-                docs={docs.data}
-                loading={docs.isLoading}
-                filtered={!!(filters.scope || filters.projectId || filters.type || filters.tag)}
-                onClear={() => setFilters({})}
-                onTag={(tag) => setFilters({ ...filters, tag })}
-              />
+              <DocList docs={docs.data} loading={docs.isLoading} filtered={!!(filters.scope || filters.projectId || filters.type || filters.tag)} onClear={() => setFilters({})} />
             )}
           </div>
         </section>
@@ -124,7 +120,8 @@ function ActiveFilters({ filters, onChange }: { filters: DocFilters; onChange: (
   );
 }
 
-function DocList({ docs, loading, filtered, onClear, onTag }: { docs: DocSummary[] | undefined; loading: boolean; filtered: boolean; onClear: () => void; onTag: (tag: string) => void }) {
+function DocList({ docs, loading, filtered, onClear }: { docs: DocSummary[] | undefined; loading: boolean; filtered: boolean; onClear: () => void }) {
+  const scopeLabel = useMixedScopeLabel(docs ?? []);
   const navigate = useNavigate();
   if (loading) return <Spinner className="mx-auto my-10 size-5" />;
   if ((!docs || docs.length === 0) && filtered) {
@@ -157,17 +154,16 @@ function DocList({ docs, loading, filtered, onClear, onTag }: { docs: DocSummary
   return (
     <ListGroup aria-label={t('knowledge')}>
       {docs.map((d) => (
-        <li key={d.id}>
-          <DocRow doc={d} snippet={<span className="line-clamp-2">{d.excerpt}</span>} onTag={onTag} />
-        </li>
+        <DocRow key={d.id} doc={d} scope={scopeLabel(d.scope)} />
       ))}
     </ListGroup>
   );
 }
 
 export function SearchResults({ result, loading }: { result: SearchResponse | undefined; loading: boolean }) {
-  if (loading) return <Spinner className="mx-auto my-10 size-5" />;
   const hits = result?.hits ?? [];
+  const scopeLabel = useMixedScopeLabel(hits.map((h) => h.doc));
+  if (loading) return <Spinner className="mx-auto my-10 size-5" />;
   const note = result && <SearchModeNote mode={result.mode} fallback={result.fallback} />;
   if (hits.length === 0) {
     return (
@@ -185,13 +181,13 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
       </p>
       <ListGroup aria-label={t('results', { length: hits.length })}>
         {hits.map((h) => (
-          <li key={h.doc.id}>
-            <DocRow
-              doc={{ ...h.doc, excerpt: '', source: 'hive', authorName: '' }}
-              snippet={<Highlight text={h.snippet} className="line-clamp-3" />}
-              badges={<MatchBadges matchedBy={h.matchedBy} score={h.score} />}
-            />
-          </li>
+          <DocRow
+            key={h.doc.id}
+            doc={{ ...h.doc, excerpt: '', source: 'hive', authorName: '' }}
+            scope={scopeLabel(h.doc.scope)}
+            snippet={<Highlight text={h.snippet} className="line-clamp-2 whitespace-normal" />}
+            badges={<MatchBadges matchedBy={h.matchedBy} score={h.score} />}
+          />
         ))}
       </ListGroup>
     </>
@@ -240,37 +236,39 @@ function CodeTeaser({ q }: { q: string }) {
   );
 }
 
-function DocRow({ doc, snippet, onTag, badges }: { doc: DocSummary; snippet: ReactNode; onTag?: (tag: string) => void; badges?: ReactNode }) {
+function TypeMark({ type }: { type: KnowledgeDocType }) {
+  const Icon = TYPE_ICON[type];
   return (
-    <div className="group relative flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-hover">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to="/knowledge/doc/$docId"
-          params={{ docId: doc.id } as never}
-          className="min-w-0 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-        >
-          <span className="line-clamp-1">{doc.title}</span>
-        </Link>
-        <TypeBadge type={doc.type} />
-        <ScopeBadge scope={doc.scope} />
-        {doc.source === 'marketplace' && (
-          <Badge>
-            <Store className="size-3" /> Marketplace
-          </Badge>
-        )}
-        {badges}
-      </div>
-      {snippet && <div className="text-sm text-muted">{snippet}</div>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
-        {doc.authorName && <span>{doc.authorName}</span>}
-        <span title={formatDateTime(doc.updatedAt)}>{timeAgo(doc.updatedAt)}</span>
-        <span>v{doc.version}</span>
-        {doc.tags.length > 0 && (
-          <span className="relative z-[1]">
-            <TagList tags={doc.tags} {...(onTag ? { onClick: onTag } : {})} />
+    <span role="img" aria-label={TYPE_LABEL[type]} title={TYPE_LABEL[type]} className="text-subtle">
+      <Icon className="size-4" aria-hidden />
+    </span>
+  );
+}
+
+function useMixedScopeLabel(docs: readonly Pick<DocSummary, 'scope'>[]): (scope: KnowledgeScope) => string {
+  const label = useScopeLabel();
+  const mixed = new Set(docs.map((d) => label(d.scope))).size > 1;
+  return (scope) => (mixed ? label(scope) : '');
+}
+
+export function DocRow({ doc, scope, snippet, badges }: { doc: DocSummary; scope: string; snippet?: ReactNode; badges?: ReactNode }) {
+  const origin = [scope, doc.source === 'marketplace' && 'Marketplace', doc.authorName].filter(Boolean).join(' · ');
+  return (
+    <ListRow
+      to="/knowledge/doc/$docId"
+      params={{ docId: doc.id }}
+      leading={<TypeMark type={doc.type} />}
+      title={doc.title}
+      titleExtra={badges}
+      description={snippet ?? doc.excerpt}
+      meta={
+        <>
+          {origin && <span className="max-w-64 truncate max-sm:hidden">{origin}</span>}
+          <span className="whitespace-nowrap" title={formatDateTime(doc.updatedAt)}>
+            {timeAgo(doc.updatedAt)}
           </span>
-        )}
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

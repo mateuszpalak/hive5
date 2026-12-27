@@ -3569,6 +3569,8 @@ follows in code and product), **links**.
 <a id="d117"></a>
 ## D117 (2026-12-15) New workflows use the current project; the Automations side panel lists your automations
 
+Point 2 superseded by D174.
+
 - **Context:** PLQ-731. "New workflow" and "Describe workflow" asked for a project although the user
   already works inside one, and the Automations side panel showed only templates until the user
   opened an automation, so their own automations and run history were one extra step away.
@@ -4449,3 +4451,22 @@ Decision:
 Consequences: new spatial motion in the app imports `motion/react` and a spring from `@/ui`; no other animation library is added.
 
 PRs: PLQ-900.
+
+<a id="d174"></a>
+## D174 (2026-12-23) Calmer screens: the rail and panel stay, repeated and secondary content folds away
+
+Context: the owner found the interface overwhelming and asked for a friendlier, calmer one, with restraint like in Linear (PLQ-856). Asked about the shell, the owner chose to keep the icon rail and the section panel (D113) and to simplify what is in them. The status bar, the honey page buttons (D127) and the onboarding cards on Home stay.
+
+Decision: a screen shows what a person needs for the next step; the rest is folded, in a "..." menu, in a tooltip or on the detail page. The details below are engineering choices for the owner to review in the pull request.
+
+- Nothing is said twice. The panel's "+" is hidden where the page has its own create button, and the breadcrumb shows only on detail pages or with the panel collapsed.
+- A closed fold names every value that is not the default. Who pays (D9), a request waiting for a person, gate decisions (D5, D7), errors and blocked states are never folded away.
+- Lists show a name and one line. Version, tags, model, step counts and the Hive5 publisher are on the detail page or in the row's menu.
+- Settings groups fold; Tasks has one "Filter" button; the chat filters are one menu.
+- The agent page keeps the field, Plan, the autonomy level, the model and Delegate in view; "Wait for me", the device, Decide and report and the network are under "Options" (refines D84 and D87).
+- The Automations side panel lists the automations only on an automation's own page, because the list page already shows them; templates fold into one row once there are automations (supersedes D117 point 2).
+- Install and Update on Marketplace cards are secondary buttons (one primary per surface); the item's page keeps the honey one.
+
+Consequences: `docs/DESIGN.md` (Shell, Page header, search and filter row, Kanban boards, agent page, run pages, composer). Web only: no API, database or permission change.
+
+PRs: `feat/plq-856-ui-simplify` (PLQ-856).
