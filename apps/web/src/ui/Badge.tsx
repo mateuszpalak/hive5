@@ -1,3 +1,4 @@
+import { RollingNumber } from './RollingNumber';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Hand, TriangleAlert } from 'lucide-react';
 import type { AgentStatus, PresenceStatus } from '@hive/contracts';
@@ -72,7 +73,7 @@ export function CountBadge({ count, tone = 'solid', className }: { count: number
         className,
       )}
     >
-      {count > 99 ? '99+' : count}
+      <RollingNumber value={Math.min(count, 100)} label={count > 99 ? '99+' : String(count)} />
     </span>
   );
 }
