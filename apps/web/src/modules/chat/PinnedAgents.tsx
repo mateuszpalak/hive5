@@ -1,6 +1,6 @@
 import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Ellipsis, MessageSquare } from 'lucide-react';
+import { Ellipsis, MessageSquare, Pin } from 'lucide-react';
 import type { AgentStatus, Id } from '@hive/contracts';
 import { pinAgentMenuItem, SidebarHeading, useAgentList, usePinnedAgents, useSession, type PinnedAgentsApi } from '@/shell';
 import { Avatar, CountBadge, Menu, STATUS_LABEL, cn } from '@/ui';
@@ -19,6 +19,7 @@ const AGENT_STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'i
 export interface AgentTile {
   agent: DirectoryAgent;
   dm: ChannelSummary | null;
+  pinned: boolean;
 }
 
 export const LIVE_AGENTS = 6;
@@ -33,11 +34,12 @@ export function agentTiles(pinned: readonly Id[], agents: readonly DirectoryAgen
   const first = firstId ? byId.get(firstId) : undefined;
   const pinnedAgents = pinned.flatMap((id) => byId.get(id) ?? []);
   const ordered = [...pinnedAgents, ...liveAgents(agents), ...(first ? [first] : []), ...recentAgents(byId, dmOf)];
+  const pinnedIds = new Set(pinnedAgents.map((a) => a.id));
   const seen = new Set<Id>();
   const tiles = ordered.flatMap((agent) => {
     if (seen.has(agent.id)) return [];
     seen.add(agent.id);
-    return [{ agent, dm: dmOf.get(agent.id) ?? null }];
+    return [{ agent, dm: dmOf.get(agent.id) ?? null, pinned: pinnedIds.has(agent.id) }];
   });
   return { tiles, recent: pinnedAgents.length === 0 };
 }
@@ -59,8 +61,9 @@ function recentAgents(byId: ReadonlyMap<Id, DirectoryAgent>, dmOf: ReadonlyMap<I
     .flatMap(([id]) => byId.get(id) ?? []);
 }
 
-export function tileLabel(agent: DirectoryAgent, unread: number, mentions: number): string {
+export function tileLabel(agent: DirectoryAgent, unread: number, mentions: number, pinned = false): string {
   const parts = [agent.name];
+  if (pinned) parts.push(t('tile.pinned'));
   if (agent.status === 'working' || agent.status === 'blocked') parts.push(STATUS_LABEL[agent.status].toLowerCase());
   if (mentions > 0) parts.push(t('tile.mentions', { count: mentions }));
   else if (unread > 0) parts.push(t('tile.unread', { count: unread }));
@@ -83,7 +86,7 @@ function StateWord({ agent }: { agent: DirectoryAgent }) {
 }
 
 function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean; pins: PinnedAgentsApi; onOpen: () => void }) {
-  const { agent, dm } = tile;
+  const { agent, dm, pinned } = tile;
   const menuButton = useRef<HTMLButtonElement | null>(null);
   const unread = dm && !active ? Math.max(dm.unread, dm.mentions) : 0;
   const mentions = dm && !active ? dm.mentions : 0;
@@ -99,7 +102,7 @@ function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean;
       <button
         type="button"
         data-pinned-tile
-        aria-label={tileLabel(agent, unread, mentions)}
+        aria-label={tileLabel(agent, unread, mentions, pinned)}
         aria-current={active ? 'page' : undefined}
         onClick={onOpen}
         onKeyDown={(e) => {
@@ -117,6 +120,7 @@ function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean;
         <span aria-hidden className={cn('min-w-0 flex-1 truncate', active || unread > 0 ? 'font-medium text-ink' : 'text-muted')}>
           {agent.name}
         </span>
+        {pinned && <Pin aria-hidden data-pinned-mark className="size-3 shrink-0 -rotate-45 text-subtle" />}
         <StateWord agent={agent} />
         {unread > 0 && (
           <span aria-hidden className="shrink-0 group-hover/tile:invisible group-focus-within/tile:invisible">

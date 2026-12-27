@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Copy, Info, Plug, Store, Trash2, TriangleAlert, Wr
 import type { Json, JsonObject } from '@hive/contracts';
 import { SettingsPageAction, compareText, slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
-import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, ListSection, Select, SettingsWell, Spinner, Switch, toast, useCopy } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
@@ -259,23 +259,13 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
 }
 
 function WebhookBox({ integration: i, pendingSave }: { integration: IntegrationSummary; pendingSave: boolean }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <div className="space-y-2 rounded-lg border border-border-faint bg-surface p-3">
       <p className="text-sm font-medium">Webhook</p>
       <div className="flex gap-2">
         <Input readOnly value={i.webhookUrl} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" aria-label={tr('webhookAddress')} />
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label={tr('copyTheAddress')}
-          onClick={() =>
-            void navigator.clipboard?.writeText(i.webhookUrl).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            })
-          }
-        >
+        <Button variant="outline" size="icon" aria-label={tr('copyTheAddress')} onClick={() => void copy(i.webhookUrl)}>
           {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
         </Button>
       </div>

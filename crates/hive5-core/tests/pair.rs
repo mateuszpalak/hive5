@@ -134,3 +134,54 @@ async fn pairs_with_a_one_time_token() {
 
     handle.abort();
 }
+
+fn state_with_paired_device(server: &str) -> tempfile::TempDir {
+    let state = tempfile::tempdir().unwrap();
+    std::fs::write(state.path().join("runner.token"), "hive_dev_devicetoken\n").unwrap();
+    std::fs::write(state.path().join("runner.json"), serde_json::json!({"server": server, "enabled": true}).to_string()).unwrap();
+    state
+}
+
+fn configured_server(state: &tempfile::TempDir) -> Value {
+    serde_json::from_str::<Value>(&std::fs::read_to_string(state.path().join("runner.json")).unwrap()).unwrap()["server"].clone()
+}
+
+#[test]
+fn a_pairing_token_is_not_sent_unencrypted_outside_a_private_network() {
+    let state = tempfile::tempdir().unwrap();
+    let out = bin()
+        .args(["--state-dir", state.path().to_str().unwrap(), "pair", "--server", "http://hive.example.com"])
+        .env("HIVE5_PAIRING_TOKEN", GOOD)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--insecure"));
+    assert!(!state.path().join("runner.token").exists());
+}
+
+#[test]
+fn the_stored_token_follows_only_the_server_it_was_paired_with() {
+    let state = state_with_paired_device("https://hive.example.com");
+    let run = |args: &[&str]| {
+        let out = bin().args(["--state-dir", state.path().to_str().unwrap(), "runner", "--no-start"]).args(args).output().unwrap();
+        (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    let (code, err) = run(&["--server", "https://other.example.com"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("paired with https://hive.example.com"), "{err}");
+    assert_eq!(configured_server(&state), "https://hive.example.com");
+
+    assert_eq!(run(&[]).0, Some(0), "a device paired before the origin was recorded keeps working");
+    assert_eq!(run(&["--server", "https://other.example.com"]).0, Some(2));
+    assert_eq!(run(&["--server", "https://other.example.com", "--device-token", "hive_dev_other"]).0, Some(0));
+    assert_eq!(configured_server(&state), "https://other.example.com");
+}
+
+#[test]
+fn an_unencrypted_public_server_needs_the_insecure_flag() {
+    let state = state_with_paired_device("http://hive.example.com");
+    let run = |args: &[&str]| bin().args(["--state-dir", state.path().to_str().unwrap(), "runner", "--no-start"]).args(args).output().unwrap().status.code();
+    assert_eq!(run(&[]), Some(2));
+    assert_eq!(run(&["--insecure"]), Some(0));
+    assert_eq!(run(&[]), Some(0), "remembered for this address");
+}

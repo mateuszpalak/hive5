@@ -58,7 +58,7 @@ async function waitForStatus(runId: string, status: string): Promise<void> {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['workflows', 'agents', 'tasks'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['workflows', 'agents', 'tasks'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   const ala = await t.login('ala@contracts.test', 'Ala');
   token = ala.token;
   userId = ala.user.id;

@@ -7,6 +7,8 @@ mod commands;
 #[cfg(desktop)]
 mod companion;
 #[cfg(desktop)]
+mod confirm;
+#[cfg(desktop)]
 mod core;
 mod error;
 #[cfg(desktop)]
@@ -66,6 +68,7 @@ pub fn run() {
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_dialog::init())
             .manage(core::CoreManager::default())
+            .manage(confirm::NativeConfirm::default())
             .manage(local_server::LocalServerManager::default())
             .manage(vps::VpsManager::default())
             .manage(updates::PendingUpdate::default())

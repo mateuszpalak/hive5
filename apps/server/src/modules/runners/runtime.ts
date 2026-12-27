@@ -1,17 +1,15 @@
-import { EXTERNAL_WORKSPACE_SOURCES, type Device, type DeviceMetrics, type DeviceIntegrationSettings, type DeviceWorkspaceSignal, type ExternalWorkspaceSource, type Id } from '@hive/contracts';
+import type { Device, DeviceMetrics, DeviceWorkspaceSignal, ExternalWorkspaceSource, Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { RunnersContext } from './settings.ts';
 import { badRequest, hmac, notFound, sm } from '../../sdk.ts';
 import { RunnerHub } from './hub.ts';
-import { DevicesRepo, type DeviceRecord } from './repo.ts';
+import { ALL_TOOLS_OFF, DevicesRepo, type DeviceRecord } from './repo.ts';
 
 const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
   herdr: sm('herdrIntegrationOff'),
   orca: sm('orcaIntegrationOff'),
   rex: sm('rexIntegrationOff'),
 };
-
-const ALL_TOOLS_OFF = Object.fromEntries(EXTERNAL_WORKSPACE_SOURCES.map((source) => [source, { export: false, import: false }])) as Required<DeviceIntegrationSettings>;
 
 type WorkspaceListener = (deviceId: Id, signal: DeviceWorkspaceSignal) => Promise<void> | void;
 

@@ -16,6 +16,7 @@ import {
   SearchChipPill,
   SuggestionContent,
   useSearchChips,
+  useDebounced,
 } from '@/shell';
 import { Avatar, Button, cn, Dialog, EmptyState, Menu, Spinner, Switch } from '@/ui';
 import { FileIcon } from '../attachments/FileIcon';
@@ -27,15 +28,6 @@ import type { Directory } from '../types';
 import { chatDialogMessages } from './messages';
 
 const { t: tr } = chatDialogMessages;
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 function resultsLabel(n: number): string {
   return tr('search.results', { count: n });

@@ -143,6 +143,17 @@ describe('channels', () => {
     await t.db`UPDATE chat_channels SET name = 'general' WHERE id = ${def!.id}`;
   });
 
+  it('never makes a private #general the public default channel', async () => {
+    const [def] = await t.db<{ id: string }[]>`SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default`;
+    await t.db`UPDATE chat_channels SET is_default = false, kind = 'private' WHERE id = ${def!.id}`;
+    const listed = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
+    const created = listed.body.channels.find((c) => c.isDefault)!;
+    expect(created).toMatchObject({ name: 'general-2', kind: 'public' });
+    expect(listed.body.channels.find((c) => c.id === def!.id)).toMatchObject({ kind: 'private' });
+    await t.db`DELETE FROM chat_channels WHERE id = ${created.id}`;
+    await t.db`UPDATE chat_channels SET is_default = true, kind = 'public' WHERE id = ${def!.id}`;
+  });
+
   it('creates public channels, normalizes names and rejects duplicates', async () => {
     const res = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: '  #Team Backend ', topic: 'API' });
     expect(res.status).toBe(201);

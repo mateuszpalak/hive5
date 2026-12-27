@@ -32,15 +32,6 @@ export interface ReminderMessagePreview {
 export type ReminderPreset = (typeof REMINDER_PRESETS)[number];
 export const REMINDER_PRESETS = ['20m', '1h', '3h', 'tomorrow', 'next_week', 'custom'] as const;
 
-export const REMINDER_PRESET_LABELS: Record<ReminderPreset, string> = {
-  '20m': 'In 20 minutes',
-  '1h': 'In an hour',
-  '3h': 'In 3 hours',
-  tomorrow: 'Tomorrow at 9:00',
-  next_week: 'Next week',
-  custom: 'Pick a date and time…',
-};
-
 export const REMINDER_MORNING_HOUR = 9;
 
 export function reminderPresetTime(preset: ReminderPreset, now: Date = new Date()): Date | null {

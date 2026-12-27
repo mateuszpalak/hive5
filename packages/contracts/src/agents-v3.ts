@@ -164,21 +164,6 @@ export const EMPTY_USAGE_TOTALS: UsageTotals = {
   costPartial: false,
 };
 
-export function sumUsage(rows: Iterable<Pick<AgentTurnUsage, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'costUsd'>>): UsageTotals {
-  const t = { ...EMPTY_USAGE_TOTALS };
-  for (const r of rows) {
-    t.turns++;
-    t.inputTokens += r.inputTokens;
-    t.outputTokens += r.outputTokens;
-    t.cacheReadTokens += r.cacheReadTokens;
-    t.cacheWriteTokens += r.cacheWriteTokens;
-    if (r.costUsd === null) t.costPartial = true;
-    else t.costUsd += r.costUsd;
-  }
-  t.costUsd = Math.round(t.costUsd * 1e6) / 1e6;
-  return t;
-}
-
 export interface UsageReport {
   totals: UsageTotals;
   perDay: { day: string; totals: UsageTotals }[];
@@ -209,10 +194,6 @@ export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
   guarded: 'Safety brake',
   failed: 'Error',
 };
-
-export function activityVerbLabel(row: { verb: AgentActivityVerb; detail?: { autonomy?: 'auto' | 'full' } | null }): string {
-  return row.verb === 'allowed' && row.detail?.autonomy ? 'Decided automatically' : AGENT_ACTIVITY_VERB_LABELS[row.verb];
-}
 
 export type AgentActivityStatus = 'running' | 'ok' | 'error' | 'blocked';
 

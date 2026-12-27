@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound, parseRequest } from '../errors.ts';
-import { slugify } from '../identity.ts';
+import { assertSettingsSize, slugify } from '../identity.ts';
 import type { ProjectRepos } from '../project-repos.ts';
 import { routeParams } from '../route-params.ts';
 import { idParams, type CoreRoutesDeps } from './deps.ts';
@@ -25,6 +25,7 @@ export function registerProjectRoutes(app: FastifyInstance, deps: CoreRoutesDeps
     const org = auth.org(req);
     const user = auth.user(req);
     if (org.role === 'member' && Object.keys(body.settings).length > 0) throw forbidden(sm('onlyAdminProjectRepository'));
+    assertSettingsSize(body.settings);
     const slug = body.slug ?? slugify(body.name);
     const created = await db.begin(async (tx) => {
       const rows = await tx<Project[]>`
@@ -62,6 +63,7 @@ export function registerProjectRoutes(app: FastifyInstance, deps: CoreRoutesDeps
     await auth.assertOrgRole(user.id, existing.orgId, 'admin');
     if (Object.keys(body).length === 0) throw badRequest(sm('noChanges'));
     const settings = body.settings ? { ...existing.settings, ...body.settings } : existing.settings;
+    if (body.settings) assertSettingsSize(settings);
     const { project, change } = await db.begin(async (tx) => {
       const [row] = await tx<Project[]>`
         UPDATE projects SET

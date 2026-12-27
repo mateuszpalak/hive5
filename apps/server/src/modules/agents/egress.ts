@@ -20,7 +20,7 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, sm, parseRequest } from '../../sdk.ts';
+import { notFound, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 
 export interface Egress {
   settings(orgId: Id, role: OrgRole | null): Promise<EgressSettingsResponse>;
@@ -149,17 +149,20 @@ export function registerEgressRoutes(ctx: ModuleContext, egress: Egress): void {
   });
 
   app.put('/egress', admin, async (req): Promise<{ org: EgressOrgPolicy }> => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const org = auth.org(req);
     return { org: await egress.setOrg(org.id, auth.user(req).id, parseRequest(egressOrgPolicySchema, req.body)) };
   });
 
   app.put('/egress/projects/:projectId', admin, async (req): Promise<{ project: EgressProjectOverride }> => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const { projectId } = parseRequest(projectIdParam, req.params);
     const org = auth.org(req);
     return { project: await egress.setProject(org.id, auth.user(req).id, projectId, parseRequest(egressProjectPolicySchema, req.body)) };
   });
 
   app.delete('/egress/projects/:projectId', admin, async (req): Promise<{ ok: true }> => {
+    requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly'));
     const { projectId } = parseRequest(projectIdParam, req.params);
     const org = auth.org(req);
     await egress.removeProject(org.id, auth.user(req).id, projectId);

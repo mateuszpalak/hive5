@@ -27,7 +27,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `service.ts`
 - `apps/server/src/modules/workspace-tools/`: `orca-handoff.ts`
 - `apps/server/src/modules/team/`: `modules-off.test.ts`, `service.ts`
-- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`
+- `apps/server/src/modules/workflows/`: `draft.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `long-flow.ts`, `multi-review.ts`, `revision.test.ts`, `revision.ts`, `routes.ts`, `run-context.ts`, `step-executors.ts`, `step-executors-migration.test.ts`
 - `apps/web/src/modules/agents/`: `AgentForm.tsx`, `agent-decisions.tsx`, `continue-run.tsx`, `start-flow.tsx`
 - `apps/web/src/modules/agents/agent/`: `WorkHistory.tsx`
 - `apps/web/src/modules/agents/run/`: `RunHeaderParts.tsx`
@@ -49,6 +49,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `continue-run.ts`, `conversation-erase.ts`, `decide-and-report.ts`, `decision-changes.ts`, `decision-report.ts`, `refuse-and-continue.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`
 - `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `conversation-delete.test.ts`, `decision-inbox.test.ts`, `diff-comments.test.ts`, `private-retention.test.ts`, `refuse-and-continue.test.ts`, `reviews.test.ts`, `run-shares.test.ts`
 - `apps/server/src/modules/chat/`: `conversations.ts`
+- `apps/server/src/modules/chat/service/`: `audience-cache.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`
 - `apps/web/src/modules/agents/`: `agent-decisions.tsx`, `run-share.tsx`
 - `apps/web/src/modules/chat/panel/`: `ConversationMembers.tsx`
@@ -230,7 +231,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workspace-tools/`: `live.ts`
 - `apps/server/src/modules/workspace-tools/`: `routes.ts`
 - `apps/server/src/modules/workspace-tools/test/`: `herdr-live-lease.test.ts`, `herdr-live.test.ts`, `orca.test.ts`, `rex.test.ts`
-- `apps/web/src/modules/workspace-tools/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `rex.ts`
+- `apps/web/src/modules/workspace-tools/`: `HerdrLiveView.tsx`, `OrcaPreviewPage.tsx`, `RexSessionPage.tsx`, `herdr-live.ts`, `tools.ts`
 - `crates/hive5-core/src/daemon/`: `attach.rs`, `mod.rs`
 - `crates/hive5-core/src/workspace/`: `herdr_live.rs`, `orca.rs`, `orca_live.rs`, `rex.rs`
 - `crates/hive5-core/tests/`: `herdr.rs`, `orca.rs`, `runner.rs`
@@ -334,12 +335,12 @@ a decision, add or move the path here.
 ## D53: Agent isolation: native sandbox everywhere first, containers as an opt-in runner mode later
 
 - `apps/server/src/modules/agents/`: `egress.ts`, `index.ts`, `routes.ts`, `runner.ts`
-- `apps/server/src/modules/agents/test/`: `agents.test.ts`, `core-runtime.test.ts`, `egress.test.ts`
+- `apps/server/src/modules/agents/test/`: `agents.test.ts`, `egress.test.ts`
 - `apps/server/src/modules/runners/`: `repo.ts`, `service.ts`
 - `apps/server/src/modules/runners/routes/`: `devices.ts`
 - `apps/server/src/modules/runners/test/`: `runners-sandbox.test.ts`
 - `apps/web/src/app/`: `module-provided.tsx`
-- `apps/web/src/modules/agents/`: `RunWhere.tsx`, `ServerSandbox.tsx`, `egress.tsx`, `module.tsx`
+- `apps/web/src/modules/agents/`: `RunWhere.tsx`, `SandboxBadge.tsx`, `egress.tsx`, `module.tsx`
 - `apps/web/src/modules/runners/`: `SandboxSettings.tsx`, `api.ts`, `sandbox.messages.ts`, `sandbox.test.tsx`, `sandbox.ts`
 - `crates/hive5-core/src/`: `config.rs`, `seatbelt.rs`, `seccomp.rs`
 - `crates/hive5-core/src/egress/`: `mod.rs`
@@ -355,7 +356,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workspace-tools/test/`: `orca-handoff.test.ts`, `orca.test.ts`, `rex.test.ts`
 - `apps/web/src/modules/dashboard/`: `LocalSessions.tsx`
 - `apps/web/src/modules/runners/`: `DevicesPanel.tsx`, `module.tsx`, `orca-handoff.test.tsx`, `orca.test.tsx`, `rex.test.tsx`
-- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `orca-handoff.messages.ts`, `orca.ts`, `rex.ts`
+- `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`, `OrcaHandoffPanel.tsx`, `OrcaPreviewPage.tsx`, `OrcaSettings.tsx`, `RexSessionPage.tsx`, `RexSettings.tsx`, `orca-handoff.messages.ts`, `tools.ts`
 - `apps/web/src/modules/tasks/`: `comment-body.test.tsx`
 - `crates/hive5-core/src/runner/client/`: `live.rs`, `server.rs`, `session.rs`
 - `crates/hive5-core/src/workspace/`: `mod.rs`, `orca.rs`, `orca_handoff.rs`, `orca_live.rs`, `rex.rs`
@@ -364,7 +365,6 @@ a decision, add or move the path here.
 
 ## D55: Agent network allowlist on by default; Hive5's own tools through a pinned MCP origin
 
-- `apps/server/src/core/`: `server-mode.ts`
 - `apps/web/src/modules/agents/`: `network.tsx`
 
 ## D57: "Decide and report" for very long flows: the agent picks its recommended option, people review and change it on a click
@@ -408,21 +408,21 @@ a decision, add or move the path here.
 - `apps/desktop/src-tauri/src/`: `core.rs`
 - `apps/landing/public/`: `compose.yml`
 - `apps/server/src/`: `sdk.ts`
-- `apps/server/src/core/`: `config.ts`, `server-mode.ts`
+- `apps/server/src/core/`: `config.ts`
 - `apps/server/src/modules/agents/`: `continue-run.ts`, `decision-changes.ts`, `index.ts`, `providers.ts`, `quick-judge.ts`, `repo.ts`, `review-git.ts`, `reviews.ts`, `routes.ts`, `runner-choice.ts`, `runner.ts`, `types.ts`
-- `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `core-runtime.test.ts`, `device-reviews.test.ts`, `device-routing.test.ts`, `egress.test.ts`, `provider-logins.test.ts`, `quick-judge-device.test.ts`, `quick-judge.test.ts`, `runner-choice.test.ts`, `runners.test.ts`, `server-runtime-off.test.ts`
+- `apps/server/src/modules/agents/test/`: `continue-run.test.ts`, `device-reviews.test.ts`, `device-routing.test.ts`, `egress.test.ts`, `provider-logins.test.ts`, `quick-judge-device.test.ts`, `quick-judge.test.ts`, `runner-choice.test.ts`, `runners.test.ts`, `server-runtime-off.test.ts`
 - `apps/server/src/modules/automations/`: `automations.test.ts`, `engine.ts`, `index.ts`, `provenance.test.ts`, `provenance.ts`, `repo.ts`, `run-where.test.ts`, `schemas.ts`, `service.ts`, `types.ts`
 - `apps/server/src/modules/chat/`: `agent-runner.ts`, `index.ts`, `routes.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`, `repo.ts`, `service.ts`
 - `apps/server/src/modules/runners/test/`: `runners-provider-login.test.ts`
 - `apps/server/src/modules/team/`: `service.ts`
 - `apps/server/src/modules/workflows/`: `decide-and-report.test.ts`, `draft.ts`, `engine.test.ts`, `engine.ts`, `executors.ts`, `gates.test.ts`, `index.ts`, `modules-off.test.ts`, `routes.ts`, `run-where.test.ts`, `service.ts`, `store.ts`
-- `apps/server/test/`: `fake-runners.ts`, `helpers.ts`
+- `apps/server/test/`: `fake-device.ts`, `fake-runners.ts`, `helpers.ts`
 - `apps/web/src/`: `module-api.ts`, `shell.ts`
 - `apps/web/src/app/`: `DeviceWait.tsx`, `LoginPage.tsx`, `devices.messages.ts`, `module-provided.tsx`, `offer-host-runner.ts`
 - `apps/web/src/app/first-run/`: `VpsStep.tsx`
 - `apps/web/src/app/onboarding/`: `steps.ts`
-- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `AgentPage.tsx`, `AiAccountsPanel.tsx`, `OnboardingAiStep.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `ServerSandbox.tsx`, `WorkBlock.tsx`, `ai-accounts.test.tsx`, `api.ts`, `composer-context.tsx`, `continue-run.tsx`, `module.tsx`, `network.tsx`, `profile.messages.ts`, `server-mode.test.tsx`
+- `apps/web/src/modules/agents/`: `AgentForm.tsx`, `AgentPage.tsx`, `AiAccountsPanel.tsx`, `OnboardingAiStep.tsx`, `RunPage.tsx`, `RunWhere.tsx`, `SandboxBadge.tsx`, `WorkBlock.tsx`, `ai-accounts.test.tsx`, `api.ts`, `composer-context.tsx`, `continue-run.tsx`, `module.tsx`, `network.tsx`, `profile.messages.ts`
 - `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `AutomationEditor.tsx`, `logic.ts`, `types.ts`
 - `apps/web/src/modules/chat/components/`: `MessageItem.tsx`
 - `apps/web/src/modules/chat/components/message/`: `payer.tsx`
@@ -1011,7 +1011,7 @@ a decision, add or move the path here.
 
 - `apps/server/src/`: `password-cli.ts`; root `package.json` (`password:reset`)
 - `apps/server/src/core/`: `config.ts`, `identity.ts`
-- `apps/server/src/core/auth/`: `lockout.ts`, `routes/kit.ts`, `routes/password.ts`, `routes/config.ts`
+- `apps/server/src/core/auth/`: `login-delay.ts`, `routes/kit.ts`, `routes/password.ts`, `routes/config.ts`
 - `apps/server/test/`: `password-signup.test.ts`, `setup-password.test.ts`
 - `apps/web/src/app/`: `LoginPage.tsx`; `apps/web/src/app/first-run/`: `PasswordSignupForm.tsx`, `errors.ts`, `messages.ts`
 - `apps/web/src/lib/`: `auth.ts`
@@ -1041,3 +1041,175 @@ a decision, add or move the path here.
 ## D141: The landing page gets a polish pass: one hero call to action, a proof strip, pricing, a link footer
 
 - `apps/landing/`: `src/page.html`, `src/i18n/pl.ts`, `README.md`
+
+## D142: hive5-core has the same version number as the app
+
+- `.github/workflows/`: `release.yml`
+- `crates/hive5-core/`: `Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`
+
+## D146: The server agent runtime is removed
+
+- `apps/server/src/`: `app.ts`
+- `apps/server/src/core/`: `config.ts`
+- `apps/server/src/modules/agents/`: `runner-choice.ts`, `providers.ts`, `review-parent.ts`, `workspace.ts`
+- `apps/server/src/modules/agents/run/`: `routing.ts`, `backends/device.ts`
+- `apps/server/src/modules/agents/test/`: `server-runtime-off.test.ts`, `server-results.test.ts`, `device-run.test.ts`
+- `apps/server/test/`: `startup-log.test.ts`, `fake-device.ts`
+- `apps/web/src/modules/agents/`: `SandboxBadge.tsx`
+- `packages/contracts/src/`: `run-runner.ts`, `run-where.ts`
+- `docker/`: `hive-entrypoint.sh`
+
+## D147: No compatibility with versions older than the first release
+
+- `packages/contracts/src/`: `server-contract.ts`, `runner-protocol.ts`, `release.ts`
+- `scripts/compat-gates.test.ts`
+- `apps/web/src/lib/server-contract.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-v2.test.ts`
+- `crates/hive5-core/`: `src/runner/mod.rs`, `src/runner/client/mod.rs`, `src/runner/client/session.rs`, `tests/runner.rs`
+
+## D148: Skills reach device runs as read-only files of the session
+
+- `apps/server/src/modules/agents/`: `skills.ts`, `run/backends/device.ts`, `test/device-run.test.ts`, `test/unit.test.ts`
+- `packages/contracts/src/`: `runner-jobs.ts`, `runner-protocol.ts`
+- `crates/hive5-core/`: `src/session_skills.rs`, `src/daemon/start.rs`, `src/runner/client/jobs.rs`, `tests/runner.rs`
+
+## D149: Rules on device runs use the directory the device reports for the current session
+
+- `packages/contracts/src/`: `working-directory.ts`, `permission-rules.ts`, `stop-rules.ts`
+- `apps/server/src/modules/agents/`: `permission-rules.ts`, `stop-rules.ts`, `repo.ts`, `run/backends/device.ts`, `migrations/297_agents_session_cwd.sql`
+- `apps/server/src/modules/agents/test/`: `permission-rules-repo.test.ts`, `device-reviews.test.ts`
+
+## D167: Signing and the image tags run in the `release` environment
+
+- `.github/workflows/`: `release.yml`
+
+## D168: Desktop releases are built without secrets and signed in a separate job
+
+- `.github/workflows/`: `release.yml`
+- `scripts/`: `desktop-release-manifest.ts`, `desktop-release-manifest.test.ts`
+- `packaging/core/`: `release.sh`, `Dockerfile`
+
+## D159: The server container trusts `X-Forwarded-For` only from its gateway and runs with fewer privileges
+
+- `docker/`: `hive-entrypoint.sh`
+- `deploy/compose.yml`, `docker-compose.yml`, `apps/landing/public/compose.yml`
+- `scripts/entrypoint-trust-proxy.test.ts`, `apps/landing/src/compose.test.ts`
+
+## D161: Changing the password signs out everything else, API tokens too
+
+- `apps/server/src/core/`: `identity.ts`, `auth/sessions.ts`, `auth/routes/change-password.ts`, `routes/me.ts`
+- `apps/server/test/`: `change-password.test.ts`
+- `apps/web/src/app/settings/PasswordSection.tsx`
+
+## D154: Only its owner turns an automation on, and it starts only the owner's workflows
+
+- `apps/server/src/modules/automations/`: `owner-consent.ts`, `service.ts`, `engine.ts`, `engine/actions.ts`, `routes.ts`, `catalog-bridge.ts`, `migrations/625_automations_owner_consent.sql`, `owner-consent.test.ts`
+- `apps/server/src/modules/marketplace/service/`: `install.ts`, `settings.ts`
+- `packages/contracts/src/events.ts`
+- `apps/web/src/modules/automations/AutomationEditor.tsx`
+
+## D169: Images from other hosts are links, and the server sends a content security policy
+
+- `apps/server/src/`: `app.ts`, `core/security-headers.ts`, `modules/chat/attachment-routes.ts`
+- `apps/server/test/`: `security-headers.test.ts`
+- `apps/web/src/`: `ui/external-images.ts`, `ui/Markdown.tsx`, `modules/chat/components/MessageBody.tsx`
+
+## D165: The device token travels encrypted and only to the server it was paired with
+
+- `crates/hive5-core/`: `src/runner/address.rs`, `src/runner/mod.rs`, `src/runner/pairing.rs`, `src/cli/runner.rs`, `tests/pair.rs`, `tests/runner.rs`
+- `apps/desktop/src-tauri/src/core/`: `settings.rs`, `rpc.rs`, `tests.rs`
+
+## D166: The desktop app asks in a native window before a terminal, a pairing or an SSH host
+
+- `apps/desktop/src-tauri/src/`: `confirm.rs`, `i18n.rs`, `commands/hive5_core.rs`, `commands/vps.rs`, `commands/tests.rs`
+
+## D150: A password sign-up needs the token of the invite
+
+- `apps/server/src/core/`: `invites.ts`, `identity.ts`, `routes/invites.ts`, `migrations/040_core_invite_tokens.sql`
+- `apps/server/src/core/auth/routes/`: `password.ts`, `google.ts`, `config.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `invites.test.ts`
+- `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
+- `apps/web/src/platform/`: `index.ts`
+- `packages/contracts/src/`: `api.ts`, `schemas/core.ts`
+
+## D153: Marketplace updates: installer or admin, and never wider access without the agent's owner
+
+- `packages/contracts/src/`: `marketplace-permissions.ts`, `agent-pending-access.ts`
+- `apps/server/src/modules/marketplace/`: `service/install.ts`, `service/deps.ts`, `installation-updates.test.ts`, `guideline-permissions.test.ts`, `migrations/305_marketplace_guideline_approval.sql`
+- `apps/server/src/modules/agents/`: `catalog-agent.ts`, `pending-access.ts`, `migrations/212_agents_pending_access.sql`
+- `apps/server/src/modules/automations/`: `catalog-bridge.ts`, `integrations.test.ts`
+- `apps/web/src/modules/agents/`: `PendingAccessCard.tsx`
+
+## D163: A sandboxed session never writes the CLI configuration of the device
+
+- `crates/hive5-core/src/`: `agent_config.rs`, `agent/driver.rs` (`config_access`), `isolation.rs` (bwrap and Seatbelt specs), `seatbelt.rs` (config deny rule)
+- `crates/hive5-core/tests/`: `config_folder.rs`
+
+## D151: A personal API token never decides for a person or widens autonomy
+
+- `apps/server/src/core/auth/`: `guards.ts` (`requirePersonInApp`)
+- `apps/server/src/modules/agents/`: `routes.ts`, `template-agent.ts`, `autonomy-routes.ts`, `limit-routes.ts`, `learning.ts`, `action-proposals.ts`, `worktree-cleanup.ts`, `permission-rules-routes.ts`, `egress.ts`, `plan-routes.ts`
+- `apps/server/src/modules/workflows/routes/`: `approvals.ts`, `steps.ts`, `gate-rules.ts`, `definition-settings.ts`
+- `apps/server/src/modules/`: `chat/routes/message-actions.ts`, `team/index.ts`, `knowledge/routes/memories.ts`
+- `apps/server/test/`: `api-token-decisions.test.ts`
+
+## D155: Integrations and server-read repositories reach only public hosts and listed folders
+
+- `apps/server/src/core/`: `net-guard.ts`, `app-fetch.ts`, `repo-sources.ts`, `project-repos.ts`, `config.ts`, `connection-test.ts`
+- `apps/server/src/modules/knowledge/code/`: `git.ts`, `sync.ts`, `search.ts`
+- `apps/server/src/modules/agents/`: `review-push.ts`, `project-delete.ts`
+- `apps/server/src/modules/apps/`: `runtime.ts`, `outbound.test.ts`
+- `apps/server/test/repo-sources.test.ts`
+
+## D160: Remote A2A tasks and approval titles follow the run content rule
+
+- `apps/server/src/modules/a2a/`: `task-access.ts`, `routes.ts`
+- `apps/server/src/modules/agents/`: `approvals.ts`, `lessons.ts`, `refusal-lesson.ts`, `routes.ts`, `permission-rules-routes.ts`, `access.ts`
+- `apps/web/src/modules/agents/ApprovalCard.tsx`
+
+## D157: A2A clients use tokens for one agent; general API tokens are phased out there
+
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `token-routes.ts`, `server.ts`, `index.ts`, `migrations/853_a2a_scoped_tokens.sql`
+- `apps/web/src/modules/a2a/TokensDialog.tsx`
+- `packages/contracts/src/a2a.ts`
+
+## D152: An agent memory from anyone but the owner is a suggestion
+
+- `apps/server/src/modules/agents/`: `lessons.ts` (`saveRunMemory`), `tools/memory.ts`, `prompt.ts`, `run/prompt-input.ts`, `service.ts` (`announceMemorySuggestion`), `test/unit.test.ts`
+- `apps/server/src/modules/knowledge/`: `routes/memories.ts`, `service/memories.ts`, `migrations/706_knowledge_memory_suggested_change.sql`, `knowledge.test.ts`
+- `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`
+- `packages/contracts/src/`: `agent-learning.ts`, `knowledge.ts`
+
+## D156: A run without a working sandbox is refused unless the device's operator allows it
+
+- `crates/hive5-core/src/`: `isolation.rs`, `config.rs`, `types.rs`, `runner/sandbox.rs`, `runner/client/jobs.rs`
+- `crates/hive5-core/tests/`: `runner.rs`
+- `apps/landing/`: `public/runner.sh`, `src/installers.test.ts`
+- `apps/web/src/modules/runners/`: `sandbox.messages.ts`, `sandbox.test.tsx`
+- `packaging/core/`: `test-runner-sh.sh`
+
+## D158: Auto and prefix rules save questions, they are not isolation
+
+- `packages/contracts/src/`: `shell-code-execution.ts`, `autonomy.ts`, `permission-rules.ts`
+- `apps/web/src/modules/agents/guard.messages.ts`
+- `crates/hive5-core/src/agent/policy.rs`
+
+## D170: Only the payer continues work that stopped at a limit
+
+- `apps/server/src/modules/agents/`: `payer-decision.ts`, `limit-routes.ts`, `chain-brake.ts`, `flow-budget.ts`, `limit-pause.ts`
+- `apps/web/src/modules/agents/`: `limit-pause-card.tsx`, `chain-brake-card.tsx`, `flow-budget.tsx`
+- `apps/web/src/modules/dashboard/`: `logic.ts`
+
+## D171: Failed sign-ins delay the client that made them, not the account
+
+- `apps/server/src/core/auth/`: `login-delay.ts`, `routes/password.ts`, `routes/change-password.ts`, `routes/kit.ts`
+- `apps/server/test/`: `password-signup.test.ts`, `change-password.test.ts`
+
+## D173: Motion for things that move in space, CSS tokens for the rest
+
+- `apps/web/src/ui/`: `springs.ts`, `SelectionMark.tsx`, `arrivals.ts`, `RollingNumber.tsx`, `Badge.tsx`, `Tabs.tsx`, `NavTabs.tsx`
+- `apps/web/src/app/`: `shell/section-entrance.ts`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `Shell.tsx`
+- `apps/web/src/modules/chat/components/`: `MessageList.tsx`
+- `apps/web/src/modules/tasks/`: `card-motion.ts`, `Board.tsx`
+- `apps/web/src/`: `main.tsx`, `companion.tsx`
+- `apps/landing/src/`: `page.html`

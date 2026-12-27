@@ -74,7 +74,7 @@ interface RunRow {
   orgId: Id;
   agentId: Id;
   actingUserId: Id;
-  cwd: string | null;
+  sessionCwd: string | null;
   repoId: Id | null;
   context: AgentRunContext | null;
   planPhase?: 'planning' | 'approved' | null;
@@ -115,7 +115,7 @@ function projectOf(run: RunRow): Id | null {
 }
 
 function envOf(run: RunRow | null, repo: Pick<ProjectRepo, 'name'> | null = null): PermissionEnv {
-  return { cwd: run?.cwd ?? null, repoId: run?.repoId ?? null, ...(repo ? { repoName: repo.name } : {}) };
+  return { cwd: run?.sessionCwd ?? null, repoId: run?.repoId ?? null, ...(repo ? { repoName: repo.name } : {}) };
 }
 
 function callOf(a: Pick<AgentApproval, 'kind' | 'tool' | 'input' | 'title' | 'detail'>): PermissionToolCall {
@@ -174,7 +174,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
   }
 
   async function loadRun(runId: Id): Promise<RunRow | null> {
-    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, repo_id, context, plan_phase FROM agent_runs WHERE id = ${runId}`;
+    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, session_cwd, repo_id, context, plan_phase FROM agent_runs WHERE id = ${runId}`;
     return row ?? null;
   }
 

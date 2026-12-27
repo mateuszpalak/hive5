@@ -1,17 +1,17 @@
 import { z } from 'zod';
 import type { Id } from './primitives.ts';
-import type { RunStatus } from './runs.ts';
+import { RUN_STATUSES, type RunStatus } from './runs.ts';
 import { runSnapshotSchema, type DeviceReviewRequest } from './device-review.ts';
 import type { RunnerJob, RunnerApprovalRequest, RunnerSink, RunnerExecution } from './runner-jobs.ts';
 import { deviceSandboxStatusSchema } from './device-sandbox.ts';
-import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
+import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, type ExternalWorkspaceSource, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
 import { CLAUDE_CLI_LIST_MAX, claudeCliSessionSchema, claudeCliTranscriptSchema } from './claude-cli-sessions.ts';
 import { providerLimitsSchema } from './run-events.ts';
 import { deviceMetricsSchema } from './device-metrics.ts';
 import { deviceProviderReportSchema, type DeviceProviderLoginProvider } from './device-provider-login.ts';
 
 export const RUNNER_PROTOCOL_VERSION = 2;
-export const RUNNER_PROTOCOL_MIN_VERSION = 1;
+export const RUNNER_PROTOCOL_MIN_VERSION = 2;
 
 export const RUNNER_FEATURES = [
   'seq',
@@ -43,8 +43,19 @@ export const RUNNER_FEATURES = [
   'max_runs_config',
   'review_parent',
   'host_metrics',
+  'run_skills',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
+
+export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1', run_skills: '0.1.3' } as const satisfies Partial<Record<RunnerFeature, string>>;
+
+export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
+
+export const EXTERNAL_WORKSPACE_RUNNER_FEATURES: Record<ExternalWorkspaceSource, Record<'list' | 'live', readonly RunnerFeature[]>> = {
+  herdr: { list: ['local_sessions'], live: LOCAL_LIVE_RUNNER_FEATURES },
+  orca: { list: ['local_sessions', 'local_sessions_orca'], live: [...LOCAL_LIVE_RUNNER_FEATURES, 'local_sessions_orca', 'local_sessions_orca_live'] },
+  rex: { list: ['local_sessions', 'local_sessions_rex'], live: [...LOCAL_LIVE_RUNNER_FEATURES, 'local_sessions_rex'] },
+};
 
 export const RUNNER_JUDGE_LIMITS = {
   systemChars: 32_000,
@@ -110,7 +121,7 @@ export type RunnerServerMessage =
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
-const runStatusSchema = z.enum(['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled']) satisfies z.ZodType<RunStatus>;
+const runStatusSchema = z.enum(RUN_STATUSES) satisfies z.ZodType<RunStatus>;
 
 const usageSchema = z.object({
   inputTokens: z.number().nonnegative(),

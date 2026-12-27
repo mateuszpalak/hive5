@@ -11,6 +11,7 @@ import type { RunPlanPhase } from './plan-first.ts';
 import type { RunRunnerWaitReason } from './run-runner.ts';
 import type { AgentRunNetwork } from './agent-network.ts';
 import type { StopRuleRef } from './stop-rules.ts';
+import type { AgentPendingAccess } from './agent-pending-access.ts';
 
 export interface AgentDetails extends Agent {
   traits: string[];
@@ -23,6 +24,7 @@ export interface AgentDetails extends Agent {
   archivedAt: IsoDate | null;
   guards?: AgentGuardSettings;
   usage30d?: UsageTotals | null;
+  pendingAccess?: AgentPendingAccess | null;
 }
 
 export type AgentRunRuntime = 'sdk' | 'core' | 'device';
@@ -33,12 +35,6 @@ export const AGENT_RUN_SANDBOXES = ['none', 'bwrap', 'seatbelt'] as const;
 
 export function agentRunSandbox(value: unknown): AgentRunSandbox | null {
   return (AGENT_RUN_SANDBOXES as readonly unknown[]).includes(value) ? (value as AgentRunSandbox) : null;
-}
-
-export interface AgentsRuntimeResponse {
-  server: 'core' | 'sdk' | 'unavailable' | 'off';
-  sandbox?: AgentRunSandbox;
-  serverAgents?: boolean;
 }
 
 export interface AgentRunDetails extends AgentRun {

@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import type { NavItem, NavView, SidebarSection } from '@/module-api';
-import { cn } from '@/ui';
+import { useId } from 'react';
+import { cn, SelectionMark } from '@/ui';
 import { useSidebarFilter } from '../sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from '../SidebarFilters';
 import { shellMessages } from '../messages';
@@ -51,10 +52,11 @@ function viewGroups(views: readonly NavView[]): { group: string | undefined; vie
 }
 
 const VIEW_ROW =
-  'flex min-h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch';
+  'relative isolate flex min-h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch';
 
 function PanelViews({ views }: { views: readonly NavView[] }) {
   const current = useActiveView(views);
+  const markGroup = useId();
   return (
     <div className="space-y-px">
       {viewGroups(views).map(({ group, views: list }) => (
@@ -86,8 +88,9 @@ function PanelViews({ views }: { views: readonly NavView[] }) {
                 activeOptions={{ exact: true }}
                 aria-current={active ? 'page' : undefined}
                 data-panel-view={view.id}
-                className={cn(VIEW_ROW, active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink')}
+                className={cn(VIEW_ROW, active ? 'text-ink' : 'text-muted hover:bg-selected hover:text-ink')}
               >
+                {active && <SelectionMark group={markGroup} />}
                 {body}
               </Link>
             );

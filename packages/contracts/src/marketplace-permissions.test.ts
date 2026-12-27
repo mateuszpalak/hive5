@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { canConfigureInstallation, canInstallMarketplaceItem, canInstallMarketplaceKind, canManageInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
+import { canConfigureInstallation, canInstallMarketplaceItem, canManageInstallation, canUpdateInstallation, isAdminOnlyItem } from './marketplace-permissions.ts';
 
 const member = { id: 'u-member', role: 'member' as const };
 const admin = { id: 'u-admin', role: 'admin' as const };
 const owner = { id: 'u-owner', role: 'owner' as const };
 
 describe('Marketplace permissions (D74)', () => {
-  it('members install every kind but providers; admins and owners install everything', () => {
-    for (const kind of ['agent', 'skill', 'guideline', 'workflow', 'automation', 'channel-template', 'app'] as const) {
-      expect(canInstallMarketplaceKind('member', kind), kind).toBe(true);
+  it('members install every kind but providers and guidelines; admins and owners install everything', () => {
+    for (const kind of ['agent', 'skill', 'workflow', 'automation', 'channel-template', 'app'] as const) {
+      expect(canInstallMarketplaceItem('member', { kind, slug: 'example' }), kind).toBe(true);
     }
-    expect(canInstallMarketplaceKind('member', 'provider')).toBe(false);
-    expect(canInstallMarketplaceKind('admin', 'provider')).toBe(true);
-    expect(canInstallMarketplaceKind('owner', 'provider')).toBe(true);
+    expect(canInstallMarketplaceItem('member', { kind: 'provider', slug: 'example' })).toBe(false);
+    expect(canInstallMarketplaceItem('admin', { kind: 'provider', slug: 'example' })).toBe(true);
+    expect(canInstallMarketplaceItem('owner', { kind: 'provider', slug: 'example' })).toBe(true);
+  });
+
+  it('guidelines are mandatory for the whole organization, so only admins install, turn on or uninstall them', () => {
+    const guideline = { kind: 'guideline', slug: 'house-rules' } as const;
+    expect(isAdminOnlyItem(guideline)).toBe(true);
+    expect(canInstallMarketplaceItem('member', guideline)).toBe(false);
+    expect(canInstallMarketplaceItem('admin', guideline)).toBe(true);
+    expect(canManageInstallation(member, { ...guideline, installedBy: 'u-member' })).toBe(false);
+    expect(canManageInstallation(member, { kind: 'guideline', installedBy: 'u-member' })).toBe(false);
+    expect(canConfigureInstallation(member, { kind: 'guideline', installedBy: 'u-member' })).toBe(false);
+    expect(canManageInstallation(admin, { ...guideline, installedBy: 'u-member' })).toBe(true);
   });
 
   it('the installer or an admin manages an installation', () => {
@@ -22,6 +33,16 @@ describe('Marketplace permissions (D74)', () => {
     expect(canManageInstallation(member, { installedBy: '' })).toBe(false);
     expect(canManageInstallation(admin, { installedBy: 'u-other' })).toBe(true);
     expect(canManageInstallation(owner, { installedBy: null })).toBe(true);
+  });
+
+  it('the installer or an admin updates an installation (D153)', () => {
+    const skill = { kind: 'skill', slug: 'notes' } as const;
+    expect(canUpdateInstallation(member, { ...skill, installedBy: 'u-member' })).toBe(true);
+    expect(canUpdateInstallation(member, { ...skill, installedBy: 'u-other' })).toBe(false);
+    expect(canUpdateInstallation(member, { ...skill, installedBy: null })).toBe(false);
+    expect(canUpdateInstallation(admin, { ...skill, installedBy: 'u-other' })).toBe(true);
+    expect(canUpdateInstallation(member, { kind: 'provider', slug: 'claude', installedBy: 'u-member' })).toBe(false);
+    expect(canUpdateInstallation(member, { kind: 'guideline', slug: 'go', installedBy: 'u-member' })).toBe(false);
   });
 
   it('app and provider settings stay admin only, even for their installer', () => {

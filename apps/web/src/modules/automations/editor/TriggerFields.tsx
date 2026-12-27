@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CalendarClock } from 'lucide-react';
-import { formatDateParts } from '@/shell';
+import { formatDateParts, useDebounced } from '@/shell';
 import { Choice, Field, Input, Select } from '@/ui';
 import { useSchedulePreview } from '../api';
 import { OptionTiles, TriggerIcon } from '../components';
@@ -63,7 +62,8 @@ export function TriggerSection({ draft, update, options, errors }: { draft: Draf
 function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Partial<Draft>) => void; error: string | undefined }) {
   const s = draft.schedule;
   const set = (patch: Partial<Draft['schedule']>) => update({ schedule: { ...s, ...patch } });
-  const presetInput = useDebounced(draftTrigger(draft), 400);
+  const trigger = draftTrigger(draft);
+  const presetInput = useDebounced(trigger, 400, JSON.stringify(trigger));
   const preview = useSchedulePreview(
     presetInput.kind === 'schedule' && presetInput.preset
       ? { preset: presetInput.preset as SchedulePreset, ...(presetInput.preset.type === 'cron' ? { cron: presetInput.cron } : {}), timezone: presetInput.timezone ?? 'Europe/Warsaw' }
@@ -190,15 +190,4 @@ function WebhookEditor({
       </Field>
     </div>
   );
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const key = JSON.stringify(value);
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const h = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(h);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the serialized value, so an equal new object does not restart the timer
-  }, [key, ms]);
-  return v;
 }

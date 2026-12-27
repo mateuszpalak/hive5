@@ -2,11 +2,12 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './primitives.ts';
 import type { UserSettings } from './user-settings.ts';
 import type { AgentRunDetails } from './modules.ts';
+import { TERMINAL_RUN_STATUSES } from './runs.ts';
 
 export type ContinueRunMode = (typeof CONTINUE_RUN_MODES)[number];
 export const CONTINUE_RUN_MODES = ['revise', 'same_session', 'new_session'] as const;
 
-export const CONTINUABLE_RUN_STATUSES = ['succeeded', 'failed', 'cancelled'] as const;
+export const CONTINUABLE_RUN_STATUSES = TERMINAL_RUN_STATUSES;
 
 export const MAX_CONTINUE_TEXT = 20_000;
 

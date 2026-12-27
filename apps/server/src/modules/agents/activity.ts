@@ -1,6 +1,7 @@
 import { diffLines } from 'diff';
 import {
   clipText,
+  parseDeviceWorkspace,
   renderServerMessage,
   sm,
   type AgentActivityRow,
@@ -42,6 +43,10 @@ export const countOf = (count: number, one: string, few: string, many: string): 
 export function splitTool(name: string): { server: string | null; name: string } {
   const m = /^mcp__(.+?)__(.+)$/.exec(name);
   return m ? { server: m[1]!, name: m[2]! } : { server: null, name };
+}
+
+function folderOf(workspace: string | null): string | null {
+  return parseDeviceWorkspace(workspace)?.cwd ?? workspace;
 }
 
 function shortPath(path: string, cwd: string | null): string {
@@ -127,11 +132,11 @@ export class ActivityTracker {
 
   constructor(runId: Id, opts: { cwd?: string | null } = {}) {
     this.#runId = runId;
-    this.#cwd = opts.cwd ?? null;
+    this.#cwd = folderOf(opts.cwd ?? null);
   }
 
   setCwd(cwd: string | null): void {
-    this.#cwd = cwd;
+    this.#cwd = folderOf(cwd);
   }
 
   rows(): AgentActivityRow[] {

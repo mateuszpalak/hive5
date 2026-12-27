@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { CircleAlert, Sparkles } from 'lucide-react';
 import { WORKFLOW_DRAFT_DESCRIPTION_MAX } from '@hive/contracts';
-import { useServerCapability, useSession } from '@/shell';
+import { useSession } from '@/shell';
 import { Button, Dialog, Field, Spinner, Textarea } from '@/ui';
 import { requestWorkflowDraft } from './api';
 import { draftErrorView, draftStore, isAbort, type DraftErrorView } from './draft';
@@ -157,9 +157,7 @@ export function DescribeWorkflowDialog({ open, onClose }: { open: boolean; onClo
 }
 
 export function DescribeWorkflowButton({ variant = 'secondary' }: { variant?: 'secondary' | 'outline' }) {
-  const supported = useServerCapability('workflow-draft') === true;
   const [open, setOpen] = useState(false);
-  if (!supported) return null;
   return (
     <>
       <Button variant={variant} icon={<Sparkles className="size-4" />} onClick={() => setOpen(true)}>

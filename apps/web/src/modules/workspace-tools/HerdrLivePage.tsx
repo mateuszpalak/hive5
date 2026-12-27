@@ -1,6 +1,5 @@
-import { PREVIEW_FEATURE_IDS, type LocalSession } from '@hive/contracts';
-import { useServerCapability } from '@/shell';
-import { sessionName, useLocalSessions } from './herdr-live';
+import type { LocalSession } from '@hive/contracts';
+import { sessionName } from './herdr-live';
 import { herdrMessages } from './herdr.messages';
 import { toolSessionTexts, ToolSessionPage } from './ToolSessionPage';
 
@@ -14,20 +13,15 @@ export function attachCommand(s: Pick<LocalSession, 'workspace' | 'herdrSession'
 }
 
 export function HerdrLivePage() {
-  const devices = useLocalSessions();
-  const serverLive = useServerCapability('herdr-live') !== false;
   return (
     <ToolSessionPage
-      tool="herdr"
-      featureId={PREVIEW_FEATURE_IDS.herdr}
-      devices={devices}
-      serverLive={serverLive}
+      source="herdr"
       texts={toolSessionTexts(herdrMessages.tKey, t('previewOnly'))}
       title={sessionName}
       screen={{
         hint: (device, session) => (
           <>
-            {serverLive ? t('preview.deviceOld', { device: device.deviceName }) : t('preview.serverOld')} {t('preview.answer')} <code className="font-mono">{attachCommand(session)}</code>
+            {t('preview.deviceOld', { device: device.deviceName })} {t('preview.answer')} <code className="font-mono">{attachCommand(session)}</code>
           </>
         ),
       }}

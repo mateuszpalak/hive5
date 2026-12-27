@@ -14,8 +14,9 @@ import {
   type Message,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { activityFromEvents } from '../activity.ts';
-import { LIMIT_RESUME_PROMPT } from '../runner.ts';
+import { limitResumePrompt } from '../runner.ts';
 import { agentsSettings } from '../settings.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
@@ -142,7 +143,8 @@ const pausesIn = async (ch: Channel) => (await api<{ pauses: LimitPause[] }>('GE
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['codex'] });
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@limits.test', 'Ala');
@@ -158,7 +160,7 @@ afterAll(async () => {
   await rm(pluginsDir, { recursive: true, force: true });
 });
 
-const notices: { kind: string; link?: string }[] = [];
+const notices: { kind: string; body?: string; link?: string }[] = [];
 
 beforeEach(async () => {
   notices.length = 0;
@@ -196,8 +198,38 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect(done.status).toBe('succeeded');
     expect(fakeState().sessions).toHaveLength(2);
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
-    expect(fakeState().prompts.at(-1)).toBe(LIMIT_RESUME_PROMPT);
+    expect(fakeState().prompts.at(-1)).toBe(limitResumePrompt('claude'));
     expect((await pausesIn(ch)).filter((p) => p.status === 'pending')).toHaveLength(0);
+  });
+
+  it.each([
+    { provider: 'claude', label: 'Claude', session: 'kept' },
+    { provider: 'claude', label: 'Claude', session: 'lost' },
+    { provider: 'codex', label: 'Codex', session: 'kept' },
+    { provider: 'codex', label: 'Codex', session: 'lost' },
+  ])('PLQ-819: a paused $provider run (session $session) names the $label limit in the note, the notification and the resume prompt', async ({ provider, label, session }) => {
+    const ch = channel([ala.user.id]);
+    const setProviderLimits = provider === 'codex' ? setCodexLimits : setLimits;
+    await setProviderLimits(ala.user.id, 96);
+    const run = await chatTurn(ch, ala.user.id, 'long', { agentId: provider === 'codex' ? codexAgentId : agentId });
+    const pause = await waitFor(async () => (await pausesIn(ch))[0]);
+    const notice = await waitFor(async () => notices.find((n) => n.link?.endsWith(`limitPause=${pause.id}`)));
+    expect(notice.body).toContain(`Your limit for ${label} (Session (5 hours)) is almost used up.`);
+    const events = await t.db<{ data: { text?: string } }[]>`SELECT data FROM agent_run_events WHERE run_id = ${run.runId} ORDER BY seq`;
+    expect(events.map((e) => e.data.text ?? '')).toContain(`The ${label} limit (Session (5 hours)) reached 96%; pausing the work after the finished step.`);
+
+    if (session === 'lost') await t.db`UPDATE agent_runs SET provider_session_id = NULL WHERE id = ${run.runId}`;
+    expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'continue' })).status).toBe(200);
+    expect((await run.done).status).toBe('succeeded');
+    const resumed = fakeState().prompts.at(-1)!;
+    if (session === 'kept') {
+      expect(resumed).toBe(limitResumePrompt(provider));
+      expect(resumed).toContain(`because the ${label} limit of the person`);
+    } else {
+      expect(resumed).toMatch(/^long\n/);
+      expect(resumed).toContain(`paused at 95% of the ${label} limit.`);
+    }
+    await setProviderLimits(ala.user.id, 10);
   });
 
   it('"Resume after reset" schedules the continuation for the window reset', async () => {
@@ -229,6 +261,37 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     const cancelled = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'cancel' });
     expect(cancelled.body.pause.status).toBe('cancelled');
     expect((await run.done).status).toBe('cancelled');
+  });
+
+  it('PLQ-894: an admin who does not pay cancels a pause of another person, but does not resume it', async () => {
+    const ch = channel([ala.user.id, bartek.user.id]);
+    await setLimits(bartek.user.id, 96);
+    const run = await chatTurn(ch, bartek.user.id, 'long');
+    const pause = await waitFor(async () => (await pausesIn(ch))[0]);
+    expect(pause.payerId).toBe(bartek.user.id);
+    const decide = (action: string) => api<{ error?: { key: string }; pause?: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action });
+    for (const action of ['continue', 'after_reset']) {
+      const refused = await decide(action);
+      expect([refused.status, refused.body.error?.key]).toEqual([403, 'onlyPayerContinues']);
+    }
+    expect((await pausesIn(ch))[0]!.status).toBe('pending');
+    expect((await decide('cancel')).body.pause?.status).toBe('cancelled');
+    expect((await run.done).status).toBe('cancelled');
+    await setLimits(bartek.user.id, 10);
+  });
+
+  it('PLQ-894: an admin who does not pay stops a chain, but does not continue it', async () => {
+    const ch = channel([ala.user.id, bartek.user.id]);
+    await api('PUT', '/api/agents/chain-settings', ala.token, { org: { maxRuns: 1, maxFiveHourPercent: 50 } });
+    const check = (chainId: Id) => agentsSvc().checkChain({ orgId, channelId: ch.id, chainId, payerId: bartek.user.id, triggerMessageId: crypto.randomUUID(), agentIds: [helperId] });
+    const chainId = crypto.randomUUID();
+    expect((await check(chainId)).allowed).toBe(true);
+    expect((await check(chainId)).allowed).toBe(false);
+    const [brake] = (await api<{ brakes: ChainBrake[] }>('GET', `/api/agents/chain-brakes/channel/${ch.id}`, ala.token)).body.brakes;
+    const decide = (action: string) => api<{ error?: { key: string }; brake?: ChainBrake }>('POST', `/api/agents/chain-brakes/${brake!.id}/decide`, ala.token, { action });
+    const refused = await decide('continue');
+    expect([refused.status, refused.body.error?.key]).toEqual([403, 'onlyPayerContinues']);
+    expect((await decide('stop')).body.brake?.status).toBe('stopped');
   });
 
   it('a run under 95 % is not paused', async () => {

@@ -102,9 +102,12 @@ export function buildTranscript(events: readonly AgentRunEvent[]): Transcript {
   return { items, status, usage, limits };
 }
 
-export function mergeEvents(persisted: readonly AgentRunEvent[], live: readonly AgentRunEvent[]): AgentRunEvent[] {
+export function persistedTail(persisted: readonly AgentRunEvent[]): ReadonlySet<string> {
+  return new Set(persisted.slice(-50).map((e) => JSON.stringify(e)));
+}
+
+export function mergeEvents(persisted: readonly AgentRunEvent[], live: readonly AgentRunEvent[], tail = persistedTail(persisted)): AgentRunEvent[] {
   if (live.length === 0 || persisted.at(-1)?.type === 'done') return [...persisted];
-  const tail = new Set(persisted.slice(-50).map((e) => JSON.stringify(e)));
   const out = [...persisted];
   let overlapping = true;
   for (const ev of live) {

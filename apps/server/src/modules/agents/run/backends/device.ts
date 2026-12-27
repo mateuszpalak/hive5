@@ -13,6 +13,7 @@ import {
   type RunnerJob,
   type RunnerSink,
   type TokenUsage,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../../../sdk.ts';
 import { sm } from '../../../../sdk.ts';
@@ -21,22 +22,19 @@ import { buildSystemPrompt } from '../../prompt.ts';
 import * as repo from '../../repo.ts';
 import { deviceCannotRunRepo, runnerJobRepo } from '../../repo-routing.ts';
 import { runQueue } from '../../runner-choice.ts';
-import { runMcpUrls } from '../../run-mcp.ts';
+import { runMcpUrl } from '../../run-mcp.ts';
 import type { LiveRun, RunIO } from '../../runner.ts';
 import { pendingExternalApprovals, setCoreLastSeq } from '../../runtime-repo.ts';
 import { readOnlyToolNames } from '../../sandbox-policy.ts';
-import { buildHiveTools } from '../../tools.ts';
 import { enterSlotQueue, mustQueue, queuesAtLimit } from '../queue.ts';
+import { packSkills, skillsDeviceTooOldNote, unavailableSkillsNote } from '../../skills.ts';
 import type { AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
-import { decisionTools, modulesOffIn, statusAndQuestionTools } from '../tools.ts';
 import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote, pendingAttachments, recordNetwork, type BackendRun, type RunBackendDeps } from './backend.ts';
 
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
 type DeviceSink = ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> };
 type FinishOptions = Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext };
-
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 export function claudeImportOf(context: AgentRunContext): { deviceId: Id; sessionId: string } | null {
   const v = context['claudeImport'];
@@ -80,34 +78,21 @@ function deviceWorkspace(route: Awaited<ReturnType<RunBackendDeps['deviceRoute']
 async function buildJob(d: RunBackendDeps, { live, agent, options, io }: BackendRun, runner: string): Promise<{ job: RunnerJob; repoId: Id | null } | null> {
   const { ctx } = d;
   const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
-  const tools = buildHiveTools({
-    services: ctx.services,
-    log: ctx.log,
-    agent,
-    orgId: agent.orgId,
-    actingUserId: options.actingUserId,
-    runId: live.runId,
-    context: options.context,
-    capabilities: caps,
-    ...statusAndQuestionTools(ctx, agent, options, live.runId),
-    ...(await decisionTools(ctx, live.runId)),
-    modulesOff: await modulesOffIn(ctx, agent.orgId),
-    requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
-  });
+  const set = await d.tools.build(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
   const route = await d.deviceRoute(agent, options, live, io);
   if (live.abort.signal.aborted || live.finished) {
     await d.finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
     return null;
   }
+  for (const u of set.unavailable) io.emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
   if (route.note) io.emit({ type: 'thinking', text: route.note });
-  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), [], d.gates.planTools(live, agent, io, tools), live.runId));
+  const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), set.tools, live.runId));
   const claudeImport = claudeImportOf(options.context);
   const resumeSessionId = live.resumeSessionId ?? (await d.resumeSession(agent, options, runner)) ?? claudeImport?.sessionId ?? null;
   const project = route.project;
   const projectId = route.note ? null : (options.context.projectId ?? project?.id ?? null);
-  const token = d.tokens ? await d.tokens.issue(live.runId) : null;
-  const mcpUrl = runMcpUrls(ctx).public;
-  const network = (await egressFor(d, agent, options, token ? [mcpUrl] : [], true))?.network ?? null;
+  const mcpUrl = runMcpUrl(ctx);
+  const network = (await egressFor(d, agent, options, d.tokens ? [mcpUrl] : [], true))?.network ?? null;
   const job: RunnerJob = {
     runId: live.runId,
     agentId: agent.id,
@@ -132,7 +117,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
       : null,
     ...(route.repo ? { repo: runnerJobRepo(route.repo) } : {}),
     workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
-    mcp: token ? { url: mcpUrl, token: token.token, expiresAt: token.expiresAt } : null,
+    mcp: null,
     attachments: runAttachments(d, pendingAttachments(options)),
     maxTurns: options.maxTurns ?? 60,
     systemPromptMode: 'append',
@@ -143,7 +128,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
     resumeWindowMs: await resumeWindowMs(d, live.executorUserId),
     ...(options.context.continuation?.session === 'same' ? { continuesRunId: options.context.continuation.runId } : {}),
     ...(await privateConversation(d, options.context)),
-    allowedTools: readOnlyToolNames(tools),
+    allowedTools: readOnlyToolNames(set.tools),
   };
   return { job, repoId: route.repo?.id ?? null };
 }
@@ -208,6 +193,23 @@ async function deviceNetwork(d: RunBackendDeps, live: LiveRun, agent: AgentDetai
   return job;
 }
 
+async function deviceSkills({ ctx }: RunBackendDeps, agent: AgentDetails, io: RunIO, deviceId: Id): Promise<Pick<RunnerJob, 'skills'>> {
+  if (!agent.skills.length) return {};
+  if (!ctx.services.optional('runners')?.supportsFeature(deviceId, 'run_skills')) {
+    io.emit({ type: 'thinking', text: skillsDeviceTooOldNote(agent.skills) });
+    return {};
+  }
+  const { skills, unavailable } = await packSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir, log: ctx.log });
+  if (unavailable.length) io.emit({ type: 'thinking', text: unavailableSkillsNote(unavailable) });
+  return { skills };
+}
+
+async function runMcpAccess(d: RunBackendDeps, runId: Id): Promise<RunnerJob['mcp']> {
+  if (!d.tokens) return null;
+  const { token, expiresAt } = await d.tokens.issue(runId);
+  return { url: runMcpUrl(d.ctx), token, expiresAt };
+}
+
 async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
   const { ctx } = d;
   const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
@@ -218,7 +220,7 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
     return false;
   }
   if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
-    const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or move the run to the server.`;
+    const error = `The device has an older Hive5 Core version that does not know repository paths, and this run works in the repository ${job.repo!.name}. Update the Hive5 app on the device or choose another one.`;
     io.emit({ type: 'error', message: error });
     await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
     return false;
@@ -227,25 +229,13 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   if (!networked) return false;
   job = networked;
   await recordNetwork(d, live.runId, agent, options, Boolean(job.network), io.emit, true);
-  if (ctx.services.optional('runners')?.supportsFeature(deviceId!, 'resume_window') && job.resumeWindowMs) {
-    await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
-  } else {
-    const { resumeWindowMs: _window, continuesRunId: _continues, ...older } = job;
-    job = older;
-  }
-  if (job.privateConversation && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'private_retention')) {
-    const { privateConversation: _private, ...older } = job;
-    job = older;
-  }
-  if (job.allowedTools && !ctx.services.optional('runners')?.supportsFeature(deviceId!, 'allowed_tools')) {
-    const { allowedTools: _allowed, ...older } = job;
-    job = older;
-  }
+  await repo.clearSessionDirectory(ctx.db, live.runId);
+  if (job.resumeWindowMs) await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
+  const skills = await deviceSkills(d, agent, io, deviceId!);
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
-  const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
-  const sent: RunnerJob = job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
-  live.execution = await runner.start(sent, sink);
+  const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
+  live.execution = await runner.start({ ...sent, ...skills, mcp: await runMcpAccess(d, live.runId) }, sink);
   d.deviceRuns.add(live.runId);
   return true;
 }
@@ -255,6 +245,7 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
   let usage: TokenUsage | null = null;
   let seqTimer: NodeJS.Timeout | null = null;
   let lastSeq = 0;
+  let directoryRecorded: Promise<void> = Promise.resolve();
   const requestApproval = d.gates.approvalRequester(live, agent, io, live.executorUserId);
   const sink: DeviceSink = {
     event: (event) => {
@@ -263,6 +254,7 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       io.emit(event);
     },
     approval: async (req) => {
+      await directoryRecorded;
       const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
       return {
         decision: outcome.approved ? 'allow' : 'deny',
@@ -275,7 +267,10 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       void repo.updateRun(ctx.db, live.runId, { sandbox }).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the sandbox of a device run'));
     },
     snapshot: (info) => {
-      void (d.reviews?.beginDeviceRun(live.runId, info) ?? Promise.resolve()).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'));
+      directoryRecorded = repo
+        .recordSessionDirectory(ctx.db, { runId: live.runId, deviceId, cwd: info.cwd })
+        .catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the working directory of a device run'));
+      void directoryRecorded.then(() => d.reviews?.beginDeviceRun(live.runId, info)).catch((err: unknown) => ctx.log.warn({ err, runId: live.runId }, 'could not record the snapshot of a device run'));
     },
     progress: (seq) => {
       lastSeq = Math.max(lastSeq, seq);

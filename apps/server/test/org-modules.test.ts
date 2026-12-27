@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { wsServerControlMessageSchema, type HiveEventMap, type ModulesResponse, type OrgWithRole } from '@hive/contracts';
 import { SERVER_SRC } from '../src/core/config.ts';
 import { readManifest } from '../src/core/modules.ts';
+import { isModuleOn, moduleOff } from '../src/core/org-modules.ts';
+import { createServiceRegistry } from '../src/core/services.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
 const moduleSource = (manifest: string) => `
@@ -110,6 +112,9 @@ describe('module registry and per-org switch', () => {
 
     expect(await t.services.modules.offIds(owner.orgId)).toEqual(['optb']);
     expect(await t.services.modules.offIds(outsider.orgId)).toEqual([]);
+    expect(await isModuleOn(t, owner.orgId, 'optb')).toBe(false);
+    expect(await isModuleOn(t, owner.orgId, 'opta')).toBe(true);
+    expect(await isModuleOn(t, outsider.orgId, 'optb')).toBe(true);
     const audit = await t.db<{ action: string; target: string; data: unknown; actorId: string }[]>`
       SELECT action, target, data, actor_id FROM audit_log WHERE action = 'org.module.toggle'`;
     expect(audit).toEqual([{ action: 'org.module.toggle', target: 'optb', data: { enabled: false }, actorId: owner.userId }]);
@@ -189,5 +194,15 @@ describe('module manifests', () => {
       'workflows',
       'workspace-tools',
     ]);
+  });
+});
+
+describe('shared module checks', () => {
+  it('treats every module as on when the modules service is absent', async () => {
+    expect(await isModuleOn({ services: createServiceRegistry() }, 'org', 'team')).toBe(true);
+  });
+
+  it('builds the 404 module_off error with the module id', () => {
+    expect(moduleOff('team')).toMatchObject({ status: 404, code: 'module_off', details: { module: 'team' } });
   });
 });

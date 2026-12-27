@@ -8,7 +8,6 @@ import {
   canEnableDecideAndReport,
   chosenOption,
   flowBudgetSchema,
-  isUnreviewedDecision,
   longFlowSettingsSchema,
   type AgentDecisionInput,
 } from './agent-decisions.ts';
@@ -172,8 +171,6 @@ describe('agent decision record', () => {
   it('parses, and helpers read it', () => {
     const d = agentDecisionSchema.parse(record);
     expect(chosenOption(d)?.label).toBe('Small patch');
-    expect(isUnreviewedDecision(d.status)).toBe(true);
-    expect(isUnreviewedDecision('confirmed')).toBe(false);
     expect(agentDecisionSchema.safeParse({ ...record, status: 'approved' }).success).toBe(false);
   });
 });

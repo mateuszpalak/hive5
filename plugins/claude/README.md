@@ -5,7 +5,7 @@ Provider plugin **Claude** (PLAN §5): `defineProviderPlugin` → login through 
 Layout (versions are immutable from the first release on, D90; hot-swapped by `PluginRegistry` without restarting the server):
 
 ```
-plugins/claude/<semver>/manifest.json   # @hive/plugin-sdk manifestSchema (kind provider|app), optional sha256
+plugins/claude/<semver>/manifest.json   # @hive/plugin-sdk manifestSchema (kind provider|app), sha256 (required for code)
 plugins/claude/<semver>/index.ts        # export default defineProviderPlugin((host) => ...)
 ```
 

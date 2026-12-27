@@ -2,9 +2,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { CANVAS_MCP_TOOLS, ORG_HEADER, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
+import { CANVAS_MCP_TOOLS, ORG_HEADER, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project, isUuid } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
-import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound, sm, toolErrorText } from '../../sdk.ts';
+import { ServiceUnavailableError, badRequest, forbidden, notFound, sm, toolErrorText, isModuleOn, moduleOff } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
@@ -399,10 +399,6 @@ export const MCP_TOOLS = [
   }),
 ];
 
-async function moduleOn(t: McpToolContext, moduleId: string): Promise<boolean> {
-  return (await t.ctx.services.optional('modules')?.isEnabled(t.orgId, moduleId)) ?? true;
-}
-
 export function buildMcpServer(t: McpToolContext, version: string, modulesOff: ReadonlySet<string> = new Set()): McpServer {
   const server = new McpServer(
     { name: 'hive', version },
@@ -416,7 +412,7 @@ export function buildMcpServer(t: McpToolContext, version: string, modulesOff: R
     if (tool.module && modulesOff.has(tool.module)) continue;
     server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, openWorldHint: false } }, (async (args: unknown) => {
       try {
-        if (tool.module && !(await moduleOn(t, tool.module))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: tool.module }), { module: tool.module });
+        if (tool.module && !(await isModuleOn(t.ctx, t.orgId, tool.module))) throw moduleOff(tool.module);
         const text = await tool.run(args as never, t);
         return { content: [{ type: 'text', text }] };
       } catch (err) {
@@ -439,14 +435,12 @@ export function bearerToken(req: FastifyRequest): string | null {
 }
 
 export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): void {
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
   async function resolveOrg(req: FastifyRequest, userId: Id): Promise<Id | null> {
     const header = req.headers[ORG_HEADER];
     const query = (req.query ?? {}) as Record<string, unknown>;
     const candidate = (typeof header === 'string' && header) || (typeof query['orgId'] === 'string' && query['orgId']) || null;
     if (candidate) {
-      if (!UUID_RE.test(candidate)) return null;
+      if (!isUuid(candidate)) return null;
       return (await ctx.auth.getOrgRole(userId, candidate)) ? candidate : null;
     }
     const [first] = await ctx.db<{ orgId: Id }[]>`SELECT org_id FROM org_members WHERE user_id = ${userId} ORDER BY joined_at LIMIT 1`;

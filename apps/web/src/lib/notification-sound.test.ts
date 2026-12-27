@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOTIFICATION_SOUND_DEFAULTS } from '@hive/contracts';
 import { MIN_GAP_MS, SENT_GAP_MS, SOUND_TOGGLE, buzz, notificationSound, play, resetBuzzThrottle, shouldBuzz, shouldPlay, soundCategory, soundPrefs, type BuzzContext } from './notification-sound';
-import { normalizeBuffer, normalizeShortTerm, SOUND_EVENTS, SOUNDS } from './sounds';
+import { normalizeShortTerm, SOUND_EVENTS, SOUNDS } from './sounds';
 
 const ctx = (over: Partial<BuzzContext> = {}): BuzzContext => ({
   prefs: { ...NOTIFICATION_SOUND_DEFAULTS },
@@ -71,20 +71,6 @@ describe('buzz throttle', () => {
     expect(buzz(0.5, 50_000, () => true)).toBe(true);
     localStorage.setItem('hive.notificationSound.lastAt', String(80_000));
     expect(buzz(0.5, 81_000, () => true)).toBe(false);
-  });
-});
-
-describe('normalizeBuffer', () => {
-  it('scales to the RMS target without exceeding the peak ceiling', () => {
-    const ch = new Float32Array(1000).map((_, i) => Math.sin(i / 5) * 0.02);
-    const buffer = { numberOfChannels: 1, getChannelData: () => ch };
-    normalizeBuffer(buffer);
-    const rms = Math.sqrt(ch.reduce((s, v) => s + v * v, 0) / ch.length);
-    expect(rms).toBeCloseTo(0.12, 2);
-    const spike = new Float32Array(1000);
-    spike[10] = 0.5;
-    normalizeBuffer({ numberOfChannels: 1, getChannelData: () => spike });
-    expect(Math.max(...spike)).toBeCloseTo(0.7, 5);
   });
 });
 

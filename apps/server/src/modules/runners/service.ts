@@ -1,11 +1,11 @@
 import { DEFAULT_DEVICE_SANDBOX, contractIssues, deviceReviewResultSchemas, parseRunnerTarget, roleAtLeast, runnerJobSandbox, type RunnerJudgeOutcome, type RunnersService } from '@hive/contracts';
+import { DeviceRequestError } from '../../sdk.ts';
 import type { RunnersRuntime } from './runtime.ts';
 
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
 export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): RunnersService {
   return {
-    protocolOf: (deviceId) => hub.protocolOf(deviceId),
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
     releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),
     freeSlots: (deviceId) => hub.freeSlots(deviceId),
@@ -27,19 +27,19 @@ export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): Runner
       return {
         ...runner,
         start: async (job, sink) => {
+          if (!(await repo.withActiveOwner([deviceId])).has(deviceId)) {
+            hub.disconnect(deviceId);
+            throw new DeviceRequestError('The device is no longer connected to this organization');
+          }
           const d = await repo.get(deviceId);
           return runner.start({ ...job, sandbox: runnerJobSandbox(d?.sandbox ?? DEFAULT_DEVICE_SANDBOX) }, sink);
         },
       };
     },
-    async onlineDeviceOf(userId, orgId) {
-      const own = (await repo.ownIn(orgId, userId)).filter((d) => d.myDevice !== false);
-      return own.find((d) => hub.isOnline(d.id))?.id ?? null;
-    },
     async judge(input) {
-      const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => hub.isOnline(d.id));
+      const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => d.myDevice !== false && hub.isOnline(d.id));
       if (!own.length) return { ok: false, reason: 'no_device' };
-      const able = own.filter((d) => hub.supportsFeature(d.id, 'judge')).sort((a, b) => Number(b.myDevice !== false) - Number(a.myDevice !== false));
+      const able = own.filter((d) => hub.supportsFeature(d.id, 'judge'));
       if (!able.length) return { ok: false, reason: 'outdated', code: 'outdated', error: 'Your device runs an older Hive5 app; update it' };
       let last: RunnerJudgeOutcome = { ok: false, reason: 'no_device' };
       for (const d of able) {

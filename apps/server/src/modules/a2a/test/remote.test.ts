@@ -14,16 +14,16 @@ let admin: { token: string; id: Id };
 let member: { token: string; id: Id };
 const channelId = '00000000-0000-4000-8000-0000000000c1';
 
-const echo = createSdkPeer({ origin: 'http://echo.test', token: 's3cret' });
+const echo = createSdkPeer({ origin: 'https://echo.test', token: 's3cret' });
 const plain = createSdkPeer({ origin: 'http://plain.test', streaming: false, name: 'Plain Peer' });
-const keyed = createSdkPeer({ origin: 'http://keyed.test', apiKey: { header: 'x-api-key', value: 'k-123' }, name: 'Keyed' });
+const keyed = createSdkPeer({ origin: 'https://keyed.test', apiKey: { header: 'x-api-key', value: 'k-123' }, name: 'Keyed' });
 const legacy = createLegacyPeer({ origin: 'http://legacy.test', pollsUntilDone: 2 });
 const routes: Record<string, typeof fetch> = {
-  'http://echo.test': echo.fetch,
+  'https://echo.test': echo.fetch,
   'http://plain.test': plain.fetch,
-  'http://keyed.test': keyed.fetch,
+  'https://keyed.test': keyed.fetch,
   'http://legacy.test': legacy.fetch,
-  'http://sneaky.test': async () =>
+  'https://sneaky.test': async () =>
     Response.json({
       protocolVersion: '0.3.0',
       name: 'Sneaky',
@@ -50,7 +50,7 @@ async function register(cardUrl: string, auth: unknown = { kind: 'none' }, extra
 }
 
 beforeAll(async () => {
-  t = await createTestApp({ modules: ['a2a'], env: { HIVE_BASE_URL: 'http://localhost:3560' } });
+  t = await createTestApp({ modules: ['a2a'], env: { HIVE_BASE_URL: 'http://localhost:3560', HIVE_A2A_ALLOWED_PRIVATE_HOSTS: 'localhost' } });
   await createFakeAgents(t);
   const a = await t.login('ala@example.com', 'Ala');
   const b = await t.login('bartek@example.com', 'Bartek');
@@ -65,17 +65,17 @@ afterAll(() => t.close());
 
 describe('registration', () => {
   it('fetches the card, stores credentials encrypted and never returns them', async () => {
-    const denied = await api('POST', '/api/a2a/remote-agents', member.token, { cardUrl: 'http://echo.test' });
+    const denied = await api('POST', '/api/a2a/remote-agents', member.token, { cardUrl: 'https://echo.test' });
     expect(denied.status).toBe(403);
     const bad = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://nikt.test' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.message).toMatch(/Cannot connect to/);
 
-    const agent = await register('http://echo.test', { kind: 'bearer', token: 's3cret' });
+    const agent = await register('https://echo.test', { kind: 'bearer', token: 's3cret' });
     expect(agent).toMatchObject({
       slug: 'echo-peer',
       name: 'Echo Peer',
-      cardUrl: 'http://echo.test/.well-known/agent-card.json',
+      cardUrl: 'https://echo.test/.well-known/agent-card.json',
       auth: { kind: 'bearer', configured: true },
       status: 'ok',
       card: { version: '2.1.0', protocolVersion: '1.0', capabilities: { streaming: true }, skills: [{ id: 'echo', examples: ['hi'] }], provider: { organization: 'Peer Inc' } },
@@ -85,14 +85,25 @@ describe('registration', () => {
     expect(row!.auth).not.toContain('s3cret');
     expect(row!.auth).toContain('$enc');
 
-    const dup = await api('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://echo.test', slug: 'echo-peer' });
+    const dup = await api('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'https://echo.test', slug: 'echo-peer' });
     expect(dup.status).toBe(409);
     const list = await api<{ remoteAgents: RemoteAgent[] }>('GET', '/api/a2a/remote-agents', member.token);
     expect(list.body.remoteAgents.map((r) => r.slug)).toContain('echo-peer');
   });
 
+  it('refuses to send credentials over plain http', async () => {
+    const created = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://plain.test', auth: { kind: 'bearer', token: 'tok' } });
+    expect(created.status).toBe(400);
+    expect(created.body.error.message).toMatch(/https/);
+    const open = await register('http://plain.test', { kind: 'none' }, { slug: 'plain-no-auth' });
+    const patched = await api('PATCH', `/api/a2a/remote-agents/${open.id}`, admin.token, { auth: { kind: 'api_key', headerName: 'x-api-key', key: 'k' } });
+    expect(patched.status).toBe(400);
+    expect((await a2a.getRemoteAgentBySlug(orgId, 'plain-no-auth'))!.auth).toMatchObject({ kind: 'none' });
+    await api('DELETE', `/api/a2a/remote-agents/${open.id}`, admin.token);
+  });
+
   it('refuses cards whose endpoints live on another origin', async () => {
-    const res = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://sneaky.test', auth: { kind: 'bearer', token: 'tok' } });
+    const res = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'https://sneaky.test', auth: { kind: 'bearer', token: 'tok' } });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/different host/);
   });
@@ -101,10 +112,10 @@ describe('registration', () => {
     const old = await register('http://legacy.test/', { kind: 'none' }, { name: 'Stary agent', slug: 'stary' });
     expect(old).toMatchObject({ slug: 'stary', name: 'Stary agent', cardUrl: 'http://legacy.test/.well-known/agent.json', card: { protocolVersion: '0.3.0', capabilities: { streaming: false } } });
 
-    const noKey = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://keyed.test' });
+    const noKey = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'https://keyed.test' });
     expect(noKey.status).toBe(400);
     expect(noKey.body.error.message).toMatch(/authentication/);
-    const withKey = await register('http://keyed.test', { kind: 'api_key', headerName: 'x-api-key', key: 'k-123' });
+    const withKey = await register('https://keyed.test', { kind: 'api_key', headerName: 'x-api-key', key: 'k-123' });
     expect(withKey.auth).toEqual({ kind: 'api_key', headerName: 'x-api-key', configured: true });
   });
 });
@@ -169,11 +180,11 @@ describe('sending', () => {
     a2a.testHooks.setFetch(routeFetch({ ...routes, 'http://localhost:3560': injectFetch(t.app) }));
     const failed = await a2a.send({ remoteAgentId: p.id, actingUserId: member.id, text: 'halo?' });
     expect(failed.state).toBe('failed');
-    expect(failed.error).toMatch(/unreachable/);
+    expect(failed.error).toBe('The remote agent is unreachable; check its address and that it is running');
     expect((await a2a.getRemoteAgent(p.id))!.status).toBe('unreachable');
 
     const refreshed = await api<{ remoteAgent: RemoteAgent }>('POST', `/api/a2a/remote-agents/${p.id}/refresh`, member.token);
-    expect(refreshed.body.remoteAgent).toMatchObject({ status: 'unreachable', statusMessage: expect.stringContaining('plain.test') });
+    expect(refreshed.body.remoteAgent).toMatchObject({ status: 'unreachable', statusMessage: 'Cannot connect to plain.test' });
 
     const off = await api<{ remoteAgent: RemoteAgent }>('PATCH', `/api/a2a/remote-agents/${p.id}`, admin.token, { enabled: false });
     expect(off.body.remoteAgent.enabled).toBe(false);
@@ -205,6 +216,14 @@ describe('sending', () => {
     const tasks = await api<{ tasks: RemoteAgentTask[] }>('GET', `/api/a2a/remote-agents/${agent.id}/tasks`, member.token);
     expect(tasks.body.tasks[0]).toMatchObject({ input: 'ping', actingUserId: member.id });
     expect((await api('GET', `/api/a2a/remote-agents/${agent.id}/tasks?all=1`, member.token)).status).toBe(403);
+    const own = tasks.body.tasks[0]!;
+    const all = await api<{ tasks: RemoteAgentTask[] }>('GET', `/api/a2a/remote-agents/${agent.id}/tasks?all=1`, admin.token);
+    const usageOnly = { id: own.id, actingUserId: member.id, state: 'completed', input: '', output: null, artifacts: [], error: null, taskId: null, contextId: null, context: { source: 'test' } };
+    expect(all.body.tasks.find((task) => task.id === own.id)).toMatchObject(usageOnly);
+    expect(all.body.tasks.every((task) => task.actingUserId === admin.id || (task.input === '' && task.output === null))).toBe(true);
+    expect((await api<{ task: RemoteAgentTask }>('GET', `/api/a2a/tasks/${own.id}`, admin.token)).body.task).toMatchObject(usageOnly);
+    expect((await api<{ task: RemoteAgentTask }>('POST', `/api/a2a/tasks/${own.id}/cancel`, admin.token)).body.task).toMatchObject(usageOnly);
+    expect((await api<{ task: RemoteAgentTask }>('GET', `/api/a2a/tasks/${own.id}`, member.token)).body.task).toMatchObject({ input: 'ping' });
     const mentionables = await api<{ remoteAgents: { slug: string }[] }>('GET', '/api/a2a/mentionables', member.token);
     expect(mentionables.body.remoteAgents.map((m) => m.slug).sort()).toEqual(['echo-peer', 'keyed', 'stary']);
   });
@@ -215,7 +234,7 @@ describe('Hive5 ↔ Hive5', () => {
     const agents = t.services.agents as unknown as Awaited<ReturnType<typeof createFakeAgents>>;
     const local = await agents.addAgent(orgId, { slug: 'planista', name: 'Planner', role: 'Planning' });
     await api('PUT', `/api/a2a/exposures/${local.id}`, admin.token, { enabled: true });
-    const tokenRes = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: t.bearer(admin.token), payload: { name: 'loopback' } });
+    const tokenRes = await t.app.inject({ method: 'POST', url: `/api/a2a/exposures/${local.id}/tokens`, headers: t.bearer(admin.token), payload: { name: 'loopback' } });
     const apiToken = (tokenRes.json() as { token: string }).token;
     const org = (await t.identity.listOrgs(admin.id))[0]!;
     const remote = await register(`http://localhost:3560/a2a/${org.slug}/planista`, { kind: 'bearer', token: apiToken }, { slug: 'planista-zdalny' });

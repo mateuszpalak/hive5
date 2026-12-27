@@ -35,8 +35,6 @@ export interface RepoRow {
 
 export type IndexedRepo = ProjectRepo & { projectName: string };
 
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function resolve(repo: Pick<ProjectRepo, 'sourceKind' | 'source' | 'defaultBranch'>): { src: RepoSource | null; branch: string | null } {
   return { src: repoSourceOf(repo), branch: validBranch(repo.defaultBranch) };
 }
@@ -51,7 +49,7 @@ export function createCodeDeps(ctx: CodeCtx, semantic: SemanticIndex | null, opt
     log: ctx.log,
     semantic,
     config: opts.config ?? ctx.settings.codeIndex,
-    mirror: new CodeMirror(ctx.config.dataDir),
+    mirror: new CodeMirror(ctx.config.repoSources),
     indexKey: semantic?.indexKey ?? '',
     sourceVersion: `#c${CODE_CHUNKER_VERSION}`,
     moduleOn: () => db`NOT EXISTS (SELECT 1 FROM org_modules om WHERE om.org_id = k.org_id AND om.module_id = 'knowledge' AND NOT om.enabled)`,

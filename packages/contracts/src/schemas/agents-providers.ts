@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { AgentApproval, AgentsRuntimeResponse, ProviderInfo } from '../modules.ts';
-import type { ProviderAccountStatus, ProviderDeviceLogin, ProviderLimits, ProviderLimitsOrigin, ProviderLoginStart } from '../providers.ts';
+import type { AgentApproval, ProviderInfo } from '../modules.ts';
+import type { ProviderAccountStatus, ProviderDeviceLogin, ProviderLimits, ProviderLimitsOrigin } from '../providers.ts';
 import type { AgentActivityRow, AgentRunWorkSummary, AgentTurnUsage, UsageReport, UsageTotals } from '../agents-v3.ts';
 import type { RunPayer } from '../payer.ts';
 import type { RunReviewLine } from '../code-review-view.ts';
@@ -8,7 +8,8 @@ import type { ServerMessage } from '../server-messages.ts';
 import type { AgentPermissionRule } from '../permission-rules.ts';
 import { PERMISSION_RULE_KINDS } from '../permission-rules.ts';
 import { RUN_TRIGGER_KINDS } from '../runs.ts';
-import { agentApprovalSchema, RUN_STATUSES, runPayerSchema } from '../api-responses.ts';
+import { agentApprovalSchema, runPayerSchema } from '../api-responses.ts';
+import { RUN_STATUSES } from '../runs.ts';
 import { conforms, droppable, idSchema, isoDateSchema, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
 
 export interface PickerOption {
@@ -135,19 +136,6 @@ export const providerLimitsWireSchema = conforms<ProviderLimits>()(
 
 export const providerLimitsResponseSchema = conforms<{ limits: ProviderLimits }>()(z.looseObject({ limits: providerLimitsWireSchema }));
 
-export const providerLoginStartResponseSchema = conforms<{ login: ProviderLoginStart }>()(
-  z.looseObject({
-    login: z.looseObject({
-      loginId: z.string(),
-      url: z.string(),
-      instructions: z.string().optional(),
-      expiresAt: isoDateSchema,
-      mode: tolerantEnum(['paste_code', 'device_code'], 'paste_code').optional(),
-      userCode: z.string().optional(),
-    }),
-  }),
-);
-
 export const removeServerLoginResponseSchema = conforms<{ removed: boolean; status: ProviderAccountStatus }>()(z.looseObject({ removed: z.boolean(), status: providerAccountStatusSchema }));
 
 const serverLoginsCountSchema = conforms<ServerLoginsCount>()(z.looseObject({ provider: z.string(), members: z.number() }));
@@ -156,14 +144,6 @@ export const serverLoginsResponseSchema = conforms<{ serverLogins: ServerLoginsC
 
 export const removeServerLoginsResponseSchema = conforms<{ removed: number; serverLogins: ServerLoginsCount[] }>()(
   z.looseObject({ removed: z.number(), serverLogins: z.array(serverLoginsCountSchema) }),
-);
-
-export const agentsRuntimeResponseSchema = conforms<AgentsRuntimeResponse>()(
-  z.looseObject({
-    server: tolerantEnum(['core', 'sdk', 'unavailable', 'off'], 'unavailable'),
-    sandbox: tolerantEnum(['none', 'bwrap', 'seatbelt'], 'none').optional(),
-    serverAgents: z.boolean().optional(),
-  }),
 );
 
 export const usageTotalsSchema = conforms<UsageTotals>()(

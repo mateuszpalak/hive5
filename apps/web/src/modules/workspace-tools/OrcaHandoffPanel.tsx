@@ -14,7 +14,7 @@ import {
   type OrcaHandoffsResponse,
   errorMessage,
 } from '@hive/contracts';
-import { api, useFeature, useServerCapability, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
+import { api, useFeature, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Field, Select, Spinner, Switch, Textarea, toast, type BadgeTone } from '@/ui';
 import { orcaHandoffMessages } from './orca-handoff.messages';
 
@@ -62,8 +62,7 @@ export function preferredRepo(repos: OrcaHandoffOptions['repos'], githubRepo: st
 
 export function OrcaHandoffPanel({ taskId }: TaskSlotProps) {
   const featureOn = useFeature(PREVIEW_FEATURE_IDS.orca);
-  const serverSupports = useServerCapability('orca-handoff') === true;
-  const q = useOrcaHandoffs(taskId, featureOn && serverSupports);
+  const q = useOrcaHandoffs(taskId, featureOn);
   const [open, setOpen] = useState(false);
   const { user } = useSession();
   const qc = useQueryClient();
@@ -76,7 +75,7 @@ export function OrcaHandoffPanel({ taskId }: TaskSlotProps) {
     },
     onError: (err) => toast.error(t('stopFailed'), { description: errorMessage(err) }),
   });
-  if (!featureOn || !serverSupports || !data?.enabled) return null;
+  if (!featureOn || !data?.enabled) return null;
 
   const usable = data.devices.filter((d) => d.online && d.supported);
   const outdated = data.devices.find((d) => d.online && !d.supported);

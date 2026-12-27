@@ -61,3 +61,32 @@ fn the_guide_chat_window_is_the_app_with_the_main_window_rights() {
     let capability: serde_json::Value = serde_json::from_str(&crate_file("capabilities/default.json")).unwrap();
     assert_eq!(capability["windows"], serde_json::json!(["main", "guide-chat"]));
 }
+
+fn command_body(file: &str, command: &str) -> String {
+    let source = crate_file(file);
+    let body = source.split_once(&format!("pub async fn {command}(")).unwrap().1;
+    body.split("#[tauri::command]").next().unwrap().to_owned()
+}
+
+#[test]
+fn commands_that_reach_a_shell_ask_in_a_native_window() {
+    for (file, command, gate) in [
+        ("src/commands/hive5_core.rs", "core_terminal_start", "confirm::terminal_folder"),
+        ("src/commands/hive5_core.rs", "core_session_attach", "confirm::terminal_folder"),
+        ("src/commands/hive5_core.rs", "core_terminal_input", "confirm::require_terminal"),
+        ("src/commands/hive5_core.rs", "core_runner_configure", "confirm::new_pairing"),
+        ("src/commands/vps.rs", "vps_trust_host", "confirm::ssh_key"),
+        ("src/commands/vps.rs", "vps_install_runner", "confirm::ssh_host"),
+        ("src/commands/vps.rs", "vps_install_server", "confirm::ssh_host"),
+        ("src/commands/vps.rs", "vps_read_setup_token", "confirm::ssh_host"),
+    ] {
+        assert!(command_body(file, command).contains(gate), "{command} must go through {gate}");
+    }
+}
+
+#[test]
+fn the_web_app_cannot_drive_the_native_dialogs() {
+    for file in ["default", "desktop", "macos", "companion"] {
+        assert!(!crate_file(&format!("capabilities/{file}.json")).contains("\"dialog:"), "{file}");
+    }
+}

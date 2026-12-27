@@ -1,6 +1,6 @@
 import type { HiveEventMap, Id, WorkflowGraph, WorkflowRun, WsServerMessage } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
-import { createKeyedLock, HttpError, notFound, sm } from '../../../sdk.ts';
+import { createKeyedLock, notFound, sm, isModuleOn, moduleOff } from '../../../sdk.ts';
 import type { GraphIndex } from '../graph.ts';
 import { CiStatusCache } from '../gates.ts';
 import { restrictRunView } from '../participants.ts';
@@ -158,8 +158,7 @@ export class EngineCore {
   }
 
   async assertModuleOn(orgId: Id): Promise<void> {
-    const modules = this.ctx.services.optional('modules');
-    if (modules && !(await modules.isEnabled(orgId, 'workflows'))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'workflows' }), { module: 'workflows' });
+    if (!(await isModuleOn(this.ctx, orgId, 'workflows'))) throw moduleOff('workflows');
   }
 
   bufferLog(runId: Id, stepId: Id, line: string): void {

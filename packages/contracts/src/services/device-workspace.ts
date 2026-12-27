@@ -1,7 +1,7 @@
 import type { Device } from '../devices.ts';
 import type { Id } from '../primitives.ts';
 import type { DeviceIntegrationSettings, ExternalWorkspaceSource, LocalLiveMode, LocalSession } from '../local-sessions.ts';
-import type { RunnerServerMessage } from '../runner-protocol.ts';
+import type { RunnerFeature, RunnerServerMessage } from '../runner-protocol.ts';
 
 export type StoredDevice = Omit<Device, 'online'>;
 
@@ -43,11 +43,7 @@ export interface DeviceWorkspaceService {
   ofOrg(orgId: Id): Promise<StoredDevice[]>;
   watch(listener: (deviceId: Id, signal: DeviceWorkspaceSignal) => Promise<void> | void): () => void;
   isOnline(deviceId: Id): boolean;
-  supportsLiveSessions(deviceId: Id): boolean;
-  supportsOrca(deviceId: Id): boolean;
-  supportsOrcaLive(deviceId: Id): boolean;
-  supportsOrcaHandoff(deviceId: Id): boolean;
-  supportsRex(deviceId: Id): boolean;
+  supportsFeature(deviceId: Id, feature: RunnerFeature): boolean;
   localSessions(deviceId: Id, source: ExternalWorkspaceSource): DeviceLocalState | null;
   readLocal(deviceId: Id, sessionId: string, lines?: number): Promise<string>;
   sendSettings(deviceId: Id, integrations: Required<DeviceIntegrationSettings>): boolean;

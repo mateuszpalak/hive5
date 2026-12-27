@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { payerBlockReason, type AgentRunSandbox, type Device, errorMessage } from '@hive/contracts';
 import { api } from '@/shell';
-import { NoSandboxBadge, SandboxBadge, useServerSandbox } from './ServerSandbox';
+import { NoSandboxBadge, SandboxBadge } from './SandboxBadge';
 import { cn, ComposerField, toast } from '@/ui';
 import { FactChip } from './run/FactChip';
 import { useRunnerDevices } from './api';
@@ -36,11 +36,10 @@ export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'conte
   };
 }
 
-export function serverRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>, serverSandbox: AgentRunSandbox | undefined): AgentRunSandbox | undefined {
+export function serverRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>): AgentRunSandbox | undefined {
   if (run.runner.startsWith('device:') || run.runtime === 'device') return undefined;
   if (run.sandbox) return run.sandbox;
-  if (run.runtime === 'sdk') return 'none';
-  return serverSandbox;
+  return run.runtime === 'sdk' ? 'none' : undefined;
 }
 
 export function deviceRunSandbox(run: Pick<AgentRunDetails, 'runner' | 'runtime' | 'sandbox'>): AgentRunSandbox | undefined {
@@ -80,9 +79,8 @@ export function RunSandboxNote({ run, notices }: { run: Pick<AgentRunDetails, 'r
 
 export function RunWhereFact({ run }: { run: AgentRunDetails }) {
   const devices = useRunnerDevices();
-  const serverSandbox = useServerSandbox();
   const where = describeRunLocation(run, devices.data ?? []);
-  const noSandbox = where.kind === 'server' && serverRunSandbox(run, serverSandbox) === 'none';
+  const noSandbox = where.kind === 'server' && serverRunSandbox(run) === 'none';
   const onDevice = where.kind === 'device' ? deviceRunSandbox(run) : undefined;
   return (
     <>

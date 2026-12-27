@@ -1,12 +1,12 @@
 import { memo, useState } from 'react';
 import { Download, ExternalLink, ImageOff } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
+import { useAttachmentSrc } from '@/shell';
 import { Button, cn, usePresence } from '@/ui';
 import { downloadAttachment, openAttachment } from './actions';
 import { FileIcon } from './FileIcon';
 import { formatBytes, isPlayable, isPreviewableImage, kindLabel } from './files';
 import { Lightbox } from './Lightbox';
-import { useAttachmentSrc } from './useAttachmentSrc';
 import { chatAttachmentMessages } from './messages';
 
 const { t: tr } = chatAttachmentMessages;

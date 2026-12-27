@@ -1,7 +1,7 @@
-import type { CodeIndexOverview, CodeRepoInfo, Id, ProjectRepo } from '@hive/contracts';
+import { UUID_RE, type CodeIndexOverview, type CodeRepoInfo, type Id, type ProjectRepo } from '@hive/contracts';
 import { badRequest, notFound, sm } from '../../../sdk.ts';
 import { sourceLabel } from './git.ts';
-import { UUID_RE, resolve, type CodeDeps, type IndexedRepo, type RepoRow } from './deps.ts';
+import { resolve, type CodeDeps, type IndexedRepo, type RepoRow } from './deps.ts';
 
 export function createCodeRepos(deps: CodeDeps) {
   const { ctx, db, log, config, state } = deps;

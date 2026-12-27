@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   boundQuote,
   diffCommentsMessage,
+  isRunActive,
   parseDeviceWorkspace,
   type DiffComment,
   type DiffCommentSentVia,
@@ -13,7 +14,7 @@ import {
   type RunWorktree,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { forbidden, HttpError, notFound, sm, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, reviewGitFor } from './review-git.ts';
@@ -45,7 +46,6 @@ interface CommentRow {
 }
 
 const COLS = `id, org_id, run_id, review_id, version, workspace, snapshot, base, path, side, start_line, end_line, quote, body, author_id, state, sent_at, sent_via, sent_run_id, created_at, updated_at`;
-const ACTIVE_RUN = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
 const MAX_COMMENTS_PER_TARGET = 500;
 
 type Anchor = DiffLineRange;
@@ -93,7 +93,7 @@ export class DiffComments {
   }
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden(sm('diffCommentsOnlyByPerson'));
+    requirePersonInApp(actor, sm('diffCommentsOnlyByPerson'));
   }
 
   async #readableRun(runId: Id, viewer: ReviewActor, orgId: Id): Promise<AgentRunDetails> {
@@ -236,12 +236,16 @@ export class DiffComments {
     return row!.id;
   }
 
-  async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
-    const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch((err: unknown) => {
+  #changesUnreadable(path: string): (err: unknown) => never {
+    return (err) => {
       if (err instanceof ReviewGitError && err.code !== 'git-failed') throw reviewGitHttpError(err);
-      this.#ctx.log.warn({ err, path: anchor.path }, 'diff comment: reading the changes failed');
+      this.#ctx.log.warn({ err, path }, 'diff comment: reading the changes failed');
       throw new HttpError(410, 'gone', sm('couldNotReadChanges'));
-    });
+    };
+  }
+
+  async #quote(cwd: string, base: string, snapshot: string, anchor: Anchor): Promise<string> {
+    const h = await this.#git.pathHunks(cwd, base, snapshot, anchor.path).catch(this.#changesUnreadable(anchor.path));
     const quote = h ? quoteOf(h, anchor) : null;
     if (quote === null) throw new HttpError(400, 'validation_failed', sm('theseLinesNotChangesRefreshView'));
     return quote;
@@ -276,8 +280,9 @@ export class DiffComments {
     const run = await this.#readableRun(runId, actor, orgId);
     const cwd = this.#localCwd(run);
     if (!cwd) throw new HttpError(410, 'gone', sm('runNoWorkingDirectoryRepositoryServer'));
-    const live = await this.#liveBase(run, cwd);
-    const snap = await this.#git.snapshot(cwd);
+    const unreadable = this.#changesUnreadable(input.path);
+    const live = await this.#liveBase(run, cwd).catch(unreadable);
+    const snap = await this.#git.snapshot(cwd).catch(unreadable);
     const quote = await this.#quote(cwd, live.base, snap.tree, input);
     const id = await this.#insert({ orgId, runId, reviewId: null, version: null, workspace: cwd, snapshot: snap.tree, base: live.base, anchor: input, quote, body: input.body, authorId: actor.id });
     return (await this.listForRun(runId, actor, orgId)).find((c) => c.id === id)!;
@@ -350,7 +355,7 @@ export class DiffComments {
       return { mode, runId: target, comments: after.filter((c) => ids.includes(c.id)) };
     };
 
-    if ((ACTIVE_RUN as readonly string[]).includes(run.status)) {
+    if (isRunActive(run.status)) {
       if (run.actingUserId !== actor.id) throw forbidden(sm('agentWorkingAnotherPersonNowOnly'));
       try {
         await this.#deps.steer(run.id, diffCommentsMessage(input.text, comments), { id: actor.id, name: actor.name });

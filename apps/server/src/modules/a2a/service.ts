@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { A2AService, Agent, ExposedAgentView, Id, RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import { HttpError, notFound, type ModuleContext, sm, parseRequest } from '../../sdk.ts';
+import { notFound, type ModuleContext, sm, parseRequest, isModuleOn, moduleOff } from '../../sdk.ts';
 import { cardToJson } from './card.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
-import { a2aOn, advertisedSkills, buildCardFor, cardUrl, endpointUrl } from './server.ts';
+import { advertisedSkills, buildCardFor, cardUrl, endpointUrl } from './server.ts';
 import { remoteAgentTools } from './tools.ts';
 
 export type { ExposedAgentView } from '@hive/contracts';
@@ -64,7 +64,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
   });
 
   const assertOn = async (orgId: Id) => {
-    if (!(await a2aOn(ctx, orgId))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'a2a' }), { module: 'a2a' });
+    if (!(await isModuleOn(ctx, orgId, 'a2a'))) throw moduleOff('a2a');
   };
 
   const loadAgent = async (agentId: Id): Promise<Agent> => {
@@ -92,7 +92,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
     cancel: (taskId, actingUserId) => remote.cancel(taskId, actingUserId),
     agentTools: (orgId) => remoteAgentTools(ctx, remote, orgId),
     async mentionables(orgId) {
-      if (!(await a2aOn(ctx, orgId))) return [];
+      if (!(await isModuleOn(ctx, orgId, 'a2a'))) return [];
       return (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled).map((a) => ({ id: a.id, slug: a.slug, name: a.name, description: a.card?.description ?? '' }));
     },
 

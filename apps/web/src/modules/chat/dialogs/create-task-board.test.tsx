@@ -31,7 +31,6 @@ vi.mock('@/shell', async () => ({
     ],
     settings: { tasks: { lastBoard } },
   }),
-  useServerCapability: () => true,
 }));
 vi.mock('../api', () => ({
   chatKeys: {

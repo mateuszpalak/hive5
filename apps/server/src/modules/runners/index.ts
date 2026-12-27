@@ -1,5 +1,6 @@
 import type { ModuleManifestInput } from '../../sdk.ts';
 import { tokenBox } from './pairing.ts';
+import { watchDeviceOwners } from './owner-access.ts';
 import { registerClaudeSessionRoutes } from './routes/claude-sessions.ts';
 import { registerDeviceRoutes } from './routes/devices.ts';
 import { registerDeviceLoadRoute } from './routes/load.ts';
@@ -23,7 +24,8 @@ export async function register(ctx: RunnersContext): Promise<void> {
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register({
       id: 'runners',
-      async collect(q) {
+      decisions: null,
+      async overview(q) {
         const devices = await service.visibleDevices(q.userId, q.orgId);
         return { counters: { devices: { online: devices.filter((d) => d.online).length, total: devices.length } } };
       },
@@ -41,6 +43,7 @@ export async function register(ctx: RunnersContext): Promise<void> {
   registerHostRunner(ctx, { box, pairingTokens, mintPairingToken });
   registerInstallCommandRoute(rt, mintPairingToken);
   registerRunnerSocket(rt);
+  watchDeviceOwners(rt);
 
   ctx.onClose(async () => {
     rt.hub.close();

@@ -1,4 +1,4 @@
-import type { ModuleManifestInput } from '../../sdk.ts';
+import { isModuleOn, type ModuleManifestInput } from '../../sdk.ts';
 import { automationsDashboard } from './dashboard.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
@@ -48,7 +48,7 @@ export async function register(ctx: AutomationsContext): Promise<void> {
   ctx.services.provide('automations', service);
   ctx.services.provide('appAutomations', {
     emitTrigger: (input) => engine.emitTrigger(input),
-    isOn: async (orgId) => (await ctx.services.optional('modules')?.isEnabled(orgId, 'automations')) !== false,
+    isOn: (orgId) => isModuleOn(ctx, orgId, 'automations'),
   });
   internals.set(service, { engine, scheduler, integrations, service, polls });
 

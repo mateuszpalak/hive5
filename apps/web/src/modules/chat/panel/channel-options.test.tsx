@@ -32,7 +32,6 @@ vi.mock('@/shell', async () => ({
     settings: { chatAppearance: { layout: 'bubbles', textSize: 'l', density: 'compact', wallpaper: 'meadow' } },
     updateSettings,
   }),
-  useServerCapability: () => true,
   usePresence: () => null,
   ModuleSlot: ({ name }: { name: string }) => <div data-testid={`slot-${name}`} />,
 }));

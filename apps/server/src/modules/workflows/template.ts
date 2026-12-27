@@ -1,4 +1,4 @@
-import { evaluate, toStr } from './expression.ts';
+import { evaluate, toStr, type MatchText } from './expression.ts';
 
 export interface RenderResult {
   text: string;
@@ -6,7 +6,25 @@ export interface RenderResult {
   errors: string[];
 }
 
-const TEMPLATE_RE = /\{\{\s*([\s\S]+?)\s*\}\}/g;
+const MIN_TAG_BODY = 1;
+
+function replaceTags(template: string, replace: (body: string) => string): string {
+  let out = '';
+  let done = 0;
+  for (;;) {
+    const open = template.indexOf('{{', done);
+    const close = open < 0 ? -1 : template.indexOf('}}', open + 2 + MIN_TAG_BODY);
+    if (close < 0) return out + template.slice(done);
+    out += template.slice(done, open) + replace(template.slice(open + 2, close).trim());
+    done = close + 2;
+  }
+}
+
+function wholeTag(value: string): string | null {
+  if (!value.startsWith('{{') || !value.endsWith('}}') || value.length < 4 + MIN_TAG_BODY) return null;
+  const body = value.slice(2, -2).trim();
+  return body.includes('}}') ? null : body;
+}
 
 function splitFilters(src: string): { expr: string; filters: { name: string; arg: string | null }[] } {
   const parts: string[] = [];
@@ -85,24 +103,24 @@ function applyFilters(value: unknown, filters: { name: string; arg: string | nul
   return v;
 }
 
-function evalPiece(src: string, scope: Record<string, unknown>): unknown {
+function evalPiece(src: string, scope: Record<string, unknown>, match?: MatchText): unknown {
   const { expr, filters } = splitFilters(src);
-  return applyFilters(evaluate(expr, scope), filters);
+  return applyFilters(evaluate(expr, scope, match), filters);
 }
 
-export function renderTemplate(template: string, scope: Record<string, unknown>): RenderResult {
+export function renderTemplate(template: string, scope: Record<string, unknown>, match?: MatchText): RenderResult {
   const missing: string[] = [];
   const errors: string[] = [];
-  const text = template.replace(TEMPLATE_RE, (_m, src: string) => {
+  const text = replaceTags(template, (src) => {
     try {
-      const v = evalPiece(src, scope);
+      const v = evalPiece(src, scope, match);
       if (v === undefined || v === null) {
-        missing.push(src.trim());
+        missing.push(src);
         return '';
       }
       return toStr(v);
     } catch (err) {
-      errors.push(`{{${src.trim()}}}: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(`{{${src}}}: ${err instanceof Error ? err.message : String(err)}`);
       return '';
     }
   });
@@ -113,28 +131,28 @@ export function render(template: string, scope: Record<string, unknown>): string
   return renderTemplate(template, scope).text;
 }
 
-export function renderDeep(value: unknown, scope: Record<string, unknown>, report?: { missing: string[]; errors: string[] }): unknown {
+export function renderDeep(value: unknown, scope: Record<string, unknown>, report?: { missing: string[]; errors: string[] }, match?: MatchText): unknown {
   if (typeof value === 'string') {
-    const whole = /^\{\{\s*([\s\S]+?)\s*\}\}$/.exec(value);
-    if (whole && !whole[1]!.includes('}}')) {
+    const whole = wholeTag(value);
+    if (whole !== null) {
       try {
-        const v = evalPiece(whole[1]!, scope);
-        if (v === undefined || v === null) report?.missing.push(whole[1]!.trim());
+        const v = evalPiece(whole, scope, match);
+        if (v === undefined || v === null) report?.missing.push(whole);
         return v ?? '';
       } catch (err) {
         report?.errors.push(`${value}: ${err instanceof Error ? err.message : String(err)}`);
         return '';
       }
     }
-    const r = renderTemplate(value, scope);
+    const r = renderTemplate(value, scope, match);
     report?.missing.push(...r.missing);
     report?.errors.push(...r.errors);
     return r.text;
   }
-  if (Array.isArray(value)) return value.map((v) => renderDeep(v, scope, report));
+  if (Array.isArray(value)) return value.map((v) => renderDeep(v, scope, report, match));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = renderDeep(v, scope, report);
+    for (const [k, v] of Object.entries(value)) out[k] = renderDeep(v, scope, report, match);
     return out;
   }
   return value;
@@ -142,6 +160,9 @@ export function renderDeep(value: unknown, scope: Record<string, unknown>, repor
 
 export function templateVariables(template: string): string[] {
   const out = new Set<string>();
-  for (const m of template.matchAll(TEMPLATE_RE)) out.add(splitFilters(m[1]!).expr);
+  replaceTags(template, (src) => {
+    out.add(splitFilters(src).expr);
+    return '';
+  });
   return [...out];
 }

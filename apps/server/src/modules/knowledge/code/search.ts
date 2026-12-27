@@ -186,7 +186,8 @@ export function createCodeSearch(deps: CodeDeps, repos: CodeRepos, resolveViewer
     if (!repo) return null;
     const { src } = resolve(repo);
     if (!src) return null;
-    const dir = src.kind === 'path' ? src.path : mirror.mirrorDir(file.repoId);
+    const dir = src.kind === 'path' ? await mirror.localDir(src.path).catch(() => null) : mirror.mirrorDir(file.repoId);
+    if (!dir) return null;
     const buf = await mirror.readFile(dir, file.commit, path);
     if (!buf) return null;
     const all = buf.toString('utf8').replace(/\r\n?/g, '\n').split('\n');

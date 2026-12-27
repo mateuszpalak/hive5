@@ -8,11 +8,9 @@ const get = vi.fn();
 const put = vi.fn();
 const del = vi.fn();
 const session = { org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: vi.fn(() => true) };
-let tailscaleCap: boolean | null = true;
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  useServerCapability: (c: string) => (c === 'tailscale' ? tailscaleCap : true),
   useSession: () => session,
   api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), delete: (...a: unknown[]) => del(...a) },
   useWsEvent: vi.fn(),
@@ -48,7 +46,6 @@ const wrap = () =>
 beforeEach(() => {
   setLocalePreference('en');
   session.hasRole.mockReturnValue(true);
-  tailscaleCap = true;
 });
 afterEach(() => {
   cleanup();
@@ -131,10 +128,5 @@ describe('Tailscale form (PLQ-534)', () => {
     wrap();
     expect(screen.getByText('Only an org admin can connect Tailscale.')).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
-    cleanup();
-    session.hasRole.mockReturnValue(true);
-    tailscaleCap = false;
-    wrap();
-    expect(screen.getByText(/does not support the Tailscale integration/)).toBeTruthy();
   });
 });

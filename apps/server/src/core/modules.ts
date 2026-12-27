@@ -36,6 +36,7 @@ export interface ModuleContext<S = unknown> {
   log: Logger;
   dataDir: string;
   audit: AuditFn;
+  appFetch: typeof fetch;
   onReady(fn: () => void | Promise<void>): void;
   onClose(fn: () => void | Promise<void>): void;
   onProjectDelete(fn: ProjectDeleteHandler): void;

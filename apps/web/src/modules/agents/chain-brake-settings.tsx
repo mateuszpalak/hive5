@@ -1,7 +1,6 @@
 import { useId, useState } from 'react';
 import { Hash, Plus, X } from 'lucide-react';
 import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type Id } from '@hive/contracts';
-import { useServerCapability } from '@/shell';
 import { Button, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner } from '@/ui';
 import { OrgAutonomyCard } from './autonomy';
 import { guardMessages } from './guard.messages';
@@ -47,17 +46,6 @@ export function AgentAutonomyPanel() {
 }
 
 export function ChainBrakePanel() {
-  const brake = useServerCapability('chain-brake') !== false;
-  return brake ? (
-    <ChainBrakeForm />
-  ) : (
-    <ListSection title={t('settings.brake')}>
-      <ListEmpty icon={<Hash />}>{t('settings.unsupported')}</ListEmpty>
-    </ListSection>
-  );
-}
-
-function ChainBrakeForm() {
   const settingsQ = useChainSettings();
   const channelsQ = useChainChannels();
   const [form, setForm] = useState<LimitsForm | null>(null);

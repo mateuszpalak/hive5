@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Attachment } from '@hive/contracts';
 
+vi.mock('@/lib/api', () => ({ apiUrl: (p: string) => `http://hive.test${p}` }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  apiUrl: (p: string) => `http://hive.test${p}`,
-  platform: { isNative: false, token: () => null, openExternal: vi.fn() },
+  ...(await vi.importActual<object>('@/lib/attachment-src')),
 }));
 vi.mock('../api', () => ({ chatApi: { attachmentLink: vi.fn() } }));
 

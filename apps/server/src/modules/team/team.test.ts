@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, Id, TeamLimitsResponse, TeamSettings } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
 import { renderServerMessage, systemMessageI18n } from '@hive/contracts';
 import { autoAccepts, availableOf, handoffRequestMessage, limitsVisible } from './service.ts';
 
 let t: TestApp;
+let devices: FakeDevices;
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
 let celina: AuthTokenResponse;
@@ -27,9 +29,10 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   catalogDir = await mkdtemp(join(tmpdir(), 'hive-team-catalog-'));
   t = await createTestApp({
-    modules: ['agents', 'team', 'dashboard', 'runners', 'chat'],
-    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
+    modules: ['agents', 'team', 'dashboard', 'chat'],
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_TEAM_BACKGROUND: '0' },
   });
+  devices = installFakeDevices(t);
   ala = await t.login('ala@example.com', 'Ala');
   bartek = await t.login('bartek@example.com', 'Bartek');
   celina = await t.login('celina@example.com', 'Celina');
@@ -111,7 +114,7 @@ describe('handoffs', () => {
     expect((await api('POST', `/api/team/handoffs/${h.id}/decide`, ala.token, { decision: 'accept' })).status).toBe(403);
     expect((await api('GET', `/api/team/handoffs/${h.id}`, celina.token)).status).toBe(404);
 
-    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${h.id}/decide`, bartek.token, { decision: 'accept', runnerTarget: 'server' });
+    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${h.id}/decide`, bartek.token, { decision: 'accept' });
     expect(accepted.status).toBe(200);
     expect(accepted.body.handoff.status).toBe('running');
     const runId = accepted.body.handoff.runId!;
@@ -123,10 +126,13 @@ describe('handoffs', () => {
       return x.status === 'done' ? x : null;
     });
     expect(done.usage).toMatchObject({ inputTokens: 10, outputTokens: 3 });
-    expect(fakeState().sessions.at(-1)!.configDir).toContain(bartek.user.id);
+    expect(run.runner).toBe(`device:${devices.deviceOf(bartek.user.id, run.orgId).id}`);
     expect(fakeState().sessions.at(-1)!.maxTurns).toBe(5);
 
-    const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${h.id} ORDER BY created_at`;
+    const audit = await waitUntil(async () => {
+      const rows = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${h.id} ORDER BY created_at`;
+      return rows.length >= 3 ? rows : null;
+    });
     expect(audit.map((a) => a.action)).toEqual(['team.handoff.requested', 'team.handoff.accepted', 'team.handoff.finished']);
     expect((await api('POST', `/api/team/handoffs/${h.id}/decide`, bartek.token, { decision: 'reject' })).status).toBe(409);
   });
@@ -158,14 +164,16 @@ describe('dashboard', () => {
   it('merges contributions and survives a failing contributor', async () => {
     t.services.get('dashboard').register({
       id: 'broken',
-      async collect() {
+      decisions: null,
+      async overview() {
         throw new Error('nope');
       },
     });
+    await t.services.get('providers').recordLimits(ala.user.id, 'claude', limits(20));
     const res = await api<DashboardData>('GET', '/api/dashboard', ala.token);
     expect(res.status).toBe(200);
     expect(res.body.unavailable).toEqual(['broken']);
-    expect(res.body.counters.devices).toEqual({ online: 0, total: 0 });
+    expect(res.body.counters.devices).toBeNull();
     expect(res.body.counters.agents).toMatchObject({ working: expect.any(Number) });
     expect(res.body.activity.some((a) => a.kind === 'agent_finished')).toBe(true);
     expect(res.body.limits?.windows[0]).toMatchObject({ id: 'five_hour' });

@@ -80,10 +80,6 @@ export function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, getLocale, getLocale);
 }
 
-export function useLocalePreference(): LocalePreference {
-  return useSyncExternalStore(subscribeLocale, getLocalePreference, getLocalePreference);
-}
-
 export function useSyncedLocale(serverPref: unknown): void {
   const pref = parseLocalePreference(serverPref);
   useEffect(() => {

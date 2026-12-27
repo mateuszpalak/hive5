@@ -7,7 +7,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/app/DecideAndReport')),
   ...(await vi.importActual<object>('@/app/decide-and-report.messages')),
   useSession: () => ({ projects: [], project: null }),
-  useServerCapability: () => false,
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('./api', () => ({

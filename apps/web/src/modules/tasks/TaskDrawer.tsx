@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Link2, MoreHorizontal, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform } from '@/shell';
-import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState } from '@/ui';
+import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -47,12 +47,12 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
   );
 
   return (
-    <div inert={!open} className="fixed inset-0 z-40 flex justify-end lg:static lg:inset-auto lg:z-auto lg:h-full">
+    <div inert={!open} className="fixed inset-0 z-40 flex justify-end lg:absolute lg:inset-y-0 lg:right-0 lg:left-auto lg:z-30">
       <div data-state={state} className="absolute inset-0 motion-fade bg-scrim lg:hidden" onClick={onClose} aria-hidden />
       <aside
         aria-label={t('taskDetails')}
         data-state={state}
-        className="relative flex h-full w-full flex-col border-l border-line bg-panel shadow-dialog safe-area-pad max-lg:motion-drawer-right sm:max-w-[400px] lg:w-[360px] lg:shadow-none xl:w-[400px]"
+        className="relative flex h-full w-full flex-col border-l border-line bg-panel shadow-dialog safe-area-pad motion-drawer-right sm:max-w-[400px] lg:w-[400px] xl:max-w-[440px] xl:w-[440px]"
       >
         {body}
       </aside>
@@ -63,14 +63,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
 function DrawerHeader({ detail, onClose, onDelete }: { detail: TaskDetailResponse; onClose: () => void; onDelete: () => void }) {
   const { task, key } = detail;
   const linearIdentifier = (task.context['linear'] as { identifier?: string } | undefined)?.identifier;
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(platform.absoluteUrl(`/tasks/${task.id}`));
-      toast.success(t('linkCopied'));
-    } catch {
-      toast.error(t('couldNotCopyTheLink'));
-    }
-  };
+  const copyLink = () => copyWithToast(platform.absoluteUrl(`/tasks/${task.id}`), { copied: t('linkCopied') });
   return (
     <header className="flex h-topbar shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
       <span className="font-mono text-xs text-muted">{key}</span>

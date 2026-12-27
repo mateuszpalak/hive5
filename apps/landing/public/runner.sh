@@ -51,6 +51,9 @@ Options:
   --purge               with --uninstall: also delete /var/lib/hive5 and the hive5 user
   --binary FILE         install this hive5-core binary instead of downloading one
   --no-start            write everything but do not call systemctl (containers, images)
+  --allow-unsandboxed   install although the bubblewrap sandbox does not work here: agents can then
+                        read and change every file of the service user. Without it a new runner
+                        is not installed on such a machine
   --user NAME           service user (default hive5)
 
 Environment:
@@ -58,6 +61,8 @@ Environment:
   HIVE5_TAILSCALE_AUTH_KEY
                         the one-time Tailscale auth key (instead of --tailscale-auth-key-*)
   HIVE5_BASE_URL        where to download hive5-core from (default https://hive5.run)
+  HIVE5_ALLOW_UNSANDBOXED=1
+                        the same as --allow-unsandboxed (also for the runner server.sh installs)
 
 Safe to run again: it upgrades the binary when a newer one is published, keeps an existing
 pairing (unless --repair), rewrites the unit and restarts the service. The token and the auth
@@ -242,6 +247,8 @@ HELPER
   purge=0
   binary=''
   no_start=0
+  allow_unsandboxed=0
+  if [ "${HIVE5_ALLOW_UNSANDBOXED:-}" = 1 ]; then allow_unsandboxed=1; fi
   svc_user=hive5
   while [ $# -gt 0 ]; do
     case $1 in
@@ -273,6 +280,7 @@ $2
       --purge) purge=1; shift ;;
       --binary) [ $# -ge 2 ] || usage "--binary needs a file"; binary=$2; shift 2 ;;
       --no-start) no_start=1; shift ;;
+      --allow-unsandboxed) allow_unsandboxed=1; shift ;;
       --user) [ $# -ge 2 ] || usage "--user needs a name"; svc_user=$2; shift 2 ;;
       -h | --help) print_help; exit 0 ;;
       *) usage "unknown option $1" ;;
@@ -475,8 +483,25 @@ $2
   chmod 0750 "$home"
   chown "$svc_user:" "$state"
   chmod 0700 "$state"
+  bwrap_ok=0
+  if command -v bwrap >/dev/null 2>&1 \
+    && as_user bwrap --die-with-parent --unshare-all --share-net --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1; then
+    bwrap_ok=1
+  fi
   if [ ! -e "$state/config.json" ]; then
-    printf '{\n  "isolation": { "sandbox": "auto" }\n}\n' >"$state/config.json"
+    sandbox_required=true
+    if [ "$bwrap_ok" = 0 ] && [ "$allow_unsandboxed" = 1 ]; then
+      sandbox_required=false
+      warn "--allow-unsandboxed: agents on this machine can read and change every file of the user $svc_user"
+    elif [ "$bwrap_ok" = 0 ] && [ "$no_start" = 0 ]; then
+      if command -v bwrap >/dev/null 2>&1; then
+        warn "bubblewrap cannot create user namespaces here (Ubuntu 24.04+: check the AppArmor bwrap profile; Debian: sysctl kernel.unprivileged_userns_clone=1)"
+      else
+        warn "bubblewrap is missing (apt-get install bubblewrap / dnf install bubblewrap, or --install-deps)"
+      fi
+      fail "no working sandbox for agents, so the runner was not installed. Fix it and run this again, or accept the risk with --allow-unsandboxed (HIVE5_ALLOW_UNSANDBOXED=1)"
+    fi
+    printf '{\n  "isolation": { "sandbox": "auto", "required": %s }\n}\n' "$sandbox_required" >"$state/config.json"
     chown "$svc_user:" "$state/config.json"
     chmod 0600 "$state/config.json"
   fi
@@ -671,16 +696,11 @@ EOF
   if as_user sh -c 'command -v claude' >/dev/null 2>&1; then claude_ok=1; fi
   if [ "$claude_ok" = 0 ] && [ "$install_deps" = 1 ]; then
     say "Hive5: installing the Claude Code CLI for $svc_user (https://claude.ai/install.sh) ..."
-    if as_user sh -c 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 && as_user sh -c 'command -v claude' >/dev/null 2>&1; then
+    if as_user sh -c 'curl -fsSL --proto =https --proto-redir =https https://claude.ai/install.sh | bash' >/dev/null 2>&1 && as_user sh -c 'command -v claude' >/dev/null 2>&1; then
       claude_ok=1
     else
       warn "could not install the Claude Code CLI automatically"
     fi
-  fi
-  bwrap_ok=0
-  if command -v bwrap >/dev/null 2>&1 \
-    && as_user bwrap --die-with-parent --unshare-all --share-net --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1; then
-    bwrap_ok=1
   fi
 
   if [ "$have_systemd" = 1 ]; then
@@ -724,12 +744,14 @@ EOF
     *" git "*) say "  Missing: git (apt-get install git / dnf install git), or run again with --install-deps" ;;
   esac
   if [ "$bwrap_ok" = 0 ]; then
+    no_sandbox="agent runs are refused until it works"
+    if grep -Eq '"required": *false|"sandbox": *"none"' "$state/config.json"; then no_sandbox="agents run without a sandbox, as $state/config.json allows"; fi
     if command -v bwrap >/dev/null 2>&1; then
-      say "  Sandbox: bubblewrap cannot create user namespaces here; agent sessions run without it."
+      say "  Sandbox: bubblewrap cannot create user namespaces here; $no_sandbox."
       say "           Ubuntu 24.04+: check the AppArmor bwrap profile; Debian: sysctl kernel.unprivileged_userns_clone=1"
     else
       say "  Sandbox: bubblewrap is missing (apt-get install bubblewrap / dnf install bubblewrap, or --install-deps);"
-      say "           agent sessions run without a sandbox until it is installed (then restart the service)"
+      say "           $no_sandbox (after installing it, restart the service)"
     fi
   fi
   say "  Projects: clone repositories into $home/repos as $svc_user and map them with"

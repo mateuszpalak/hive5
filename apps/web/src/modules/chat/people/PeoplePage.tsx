@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { InviteDialog, ORG_ROLE_LABEL, compareText, useMediaQuery, useOnlineUsers, useOrgMembers, useServerCapability, useSession, type ProfileTarget } from '@/shell';
+import { InviteDialog, ORG_ROLE_LABEL, compareText, useMediaQuery, useOnlineUsers, useOrgMembers, useSession, type ProfileTarget } from '@/shell';
 import { Avatar, Button, EmptyState, FullPageSpinner, ListEmpty, PageHeader, SectionToolbar, STATUS_LABEL, cn } from '@/ui';
 import { ChatProfileDialog } from '../components/ChatProfileDialog';
 import { useOpenDm } from '../dm';
@@ -25,8 +25,7 @@ export function PeoplePage() {
   const online = useOnlineUsers();
   const [query, setQuery] = useState('');
   const [inviting, setInviting] = useState(false);
-  const invitesSupported = useServerCapability('org-invites') !== false;
-  const canInvite = hasRole('admin') && invitesSupported;
+  const canInvite = hasRole('admin');
   const wide = useMediaQuery(WIDE);
   useEffect(() => () => closeChatProfile(), []);
 

@@ -15,7 +15,8 @@ const OPEN = `NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.board_id = t.boar
 export function tasksDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'tasks',
-    async collect(q) {
+    decisions: null,
+    async overview(q) {
       const pid = q.projectId;
       const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const byStatus = await db.unsafe<{ status: string; mine: number; team: number }[]>(

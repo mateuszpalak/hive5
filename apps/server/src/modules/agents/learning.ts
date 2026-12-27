@@ -17,9 +17,10 @@ import {
   type Id,
   type OrgRole,
   type RunProvenance,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext, ServerLocale } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, notFound, renderServerMessage, sm, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound, notifyUsers, renderServerMessage, sm, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
@@ -29,25 +30,16 @@ type Row = Record<string, unknown>;
 
 export { isPendingSuggestion };
 
-export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id) {
+export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id | null) {
   return async (ownerId: Id, content: string): Promise<void> => {
     if (ownerId === giverId) return;
-    const giver = await ctx.identity.getUser(giverId).catch(() => null);
-    const locale = await ctx.identity.localeOf(ownerId);
-    await ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'agent',
-          title: renderServerMessage(locale, sm('notify.lessonSuggestion', { agent: agent.name })),
-          body: `${giver ? giver.name || giver.email : renderServerMessage(locale, sm('notify.someoneFromTeam'))}: ${content}`.slice(0, 300),
-          link: `/agents/${agent.id}`,
-          createdAt: new Date().toISOString(),
-        },
-      },
-      { audience: { users: [ownerId] } },
-    );
+    const giver = giverId ? await ctx.identity.getUser(giverId).catch(() => null) : null;
+    await notifyUsers(ctx, [ownerId], {
+      kind: 'agent',
+      title: sm('notify.lessonSuggestion', { agent: agent.name }),
+      body: (locale) => `${giver ? giver.name || giver.email : renderServerMessage(locale, sm('notify.someoneFromTeam'))}: ${content}`.slice(0, 300),
+      link: `/agents/${agent.id}`,
+    });
   };
 }
 
@@ -86,7 +78,7 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
     if (!agent) throw notFound(sm('agentNotFound'));
     const role = await ctx.auth.getOrgRole(userId, agent.orgId);
     if (!role) throw notFound(sm('agentReplyNotFound'));
-    const runId = typeof message.metadata['runId'] === 'string' && /^[0-9a-f-]{36}$/i.test(message.metadata['runId']) ? message.metadata['runId'] : null;
+    const runId = uuidOrNull(message.metadata['runId']);
     return { message, agent, runId };
   }
 
@@ -238,20 +230,12 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       await emitProposal(agent, id, 'pending');
       const owner = agentOwnerId(agent);
       if (owner) {
-        await ctx.bus.emit(
-          'notification',
-          {
-            notification: {
-              id: crypto.randomUUID(),
-              kind: 'approval',
-              title: renderServerMessage(await ctx.identity.localeOf(owner), sm('notify.instructionsProposal', { agent: agent.name })),
-              body: rationale.slice(0, 200),
-              link: `/agents/${agent.id}?proposal=${id}`,
-              createdAt: new Date().toISOString(),
-            },
-          },
-          { audience: { users: [owner] } },
-        );
+        await notifyUsers(ctx, [owner], {
+          kind: 'approval',
+          title: sm('notify.instructionsProposal', { agent: agent.name }),
+          body: rationale.slice(0, 200),
+          link: `/agents/${agent.id}?proposal=${id}`,
+        });
       }
       return { proposalId: id, ownerName: await userName(owner) };
     },
@@ -406,6 +390,7 @@ export function registerLearningRoutes(ctx: ModuleContext, learning: Learning): 
 
   app.post('/proposals/:proposalId/decide', signedIn, async (req) => {
     const { proposalId } = parseRequest(z.object({ proposalId: uuid }), req.params);
+    requirePersonInApp(auth.user(req));
     return { proposal: await learning.proposals.decide(proposalId, auth.user(req).id, req.body ?? {}) };
   });
 }

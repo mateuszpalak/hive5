@@ -1,4 +1,4 @@
-import { ATTACHMENT_ORPHAN_TTL_MS, ATTACHMENTS_PER_MESSAGE_MAX, sanitizeAttachmentName, type Attachment, type ChannelKind, type Id, type StoredAttachment } from '@hive/contracts';
+import { ATTACHMENT_ORPHAN_TTL_MS, ATTACHMENTS_PER_MESSAGE_MAX, sanitizeAttachmentName, type Attachment, type ChannelKind, type Id, type StoredAttachment, isUuid } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import type { Chat } from './service.ts';
@@ -274,9 +274,4 @@ export class ChatAttachments {
 
 export function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function isUuid(v: string): boolean {
-  return UUID_RE.test(v);
 }

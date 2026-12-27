@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { parseCiCheckRef, type Id, type ProjectRepo } from '@hive/contracts';
-import { badRequest, forbidden, notFound, routeParams, sm, parseRequest } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
 import { cleanRuleSet, gateRuleSetSchema } from '../gate-rules.ts';
 import * as store from '../store.ts';
 import { isAdmin, uuid, type WorkflowRoutes } from './context.ts';
@@ -25,6 +25,7 @@ export function registerGateRuleRoutes(rt: WorkflowRoutes): void {
   app.put('/gate-rules/org', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
+    requirePersonInApp(user, sm('autonomyPersonInAppOnly'));
     if (!isAdmin(org.role)) throw forbidden(sm('onlyAdminChangeGateRulesOrganization'));
     const { rules } = parseRequest(rulesBody, req.body);
     const clean = cleanRuleSet(rules);
@@ -38,6 +39,7 @@ export function registerGateRuleRoutes(rt: WorkflowRoutes): void {
   app.put('/gate-rules/projects/:projectId', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
+    requirePersonInApp(user, sm('autonomyPersonInAppOnly'));
     if (!isAdmin(org.role)) throw forbidden(sm('onlyAdminChangeGateRulesProject'));
     const { projectId } = routeParams(req, projectParams);
     const project = await ctx.identity.getProject(projectId);
@@ -54,6 +56,7 @@ export function registerGateRuleRoutes(rt: WorkflowRoutes): void {
   app.delete('/gate-rules/projects/:projectId', member, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
+    requirePersonInApp(user, sm('autonomyPersonInAppOnly'));
     if (!isAdmin(org.role)) throw forbidden(sm('onlyAdminChangeGateRulesProject'));
     const { projectId } = routeParams(req, projectParams);
     await store.deleteGateRules(ctx.db, org.id, projectId);

@@ -1,11 +1,11 @@
-import type { Id, KnowledgeDoc } from '@hive/contracts';
+import { isUuid, type Id, type KnowledgeDoc } from '@hive/contracts';
 import { badRequest, forbidden, notFound, sm } from '../../../sdk.ts';
 import { canWriteScope, type Viewer } from '../access.ts';
 import { syncMarketplaceGuidelines } from '../guidelines.ts';
 import { toDoc, type Row } from '../mapping.ts';
 import { renderGuidelines } from '../text.ts';
 import type { DocSummary } from '../types.ts';
-import { DOC_COLS, SUMMARY_COLS, UUID_RE, type KnowledgeDeps } from './deps.ts';
+import { DOC_COLS, SUMMARY_COLS, type KnowledgeDeps } from './deps.ts';
 
 export interface RulesOverview {
   projectId: Id;
@@ -90,7 +90,7 @@ export function createRules(deps: Pick<KnowledgeDeps, 'ctx' | 'db' | 'summarize'
       ? (
           await db<{ id: Id }[]>`
             SELECT id FROM knowledge_docs WHERE org_id = ${viewer.orgId} AND scope_kind = 'org' AND type = 'guideline'
-              AND id = ANY(${ids.filter((i) => UUID_RE.test(i))}::uuid[])`
+              AND id = ANY(${ids.filter(isUuid)}::uuid[])`
         ).map((r) => r.id)
       : [];
     await db`

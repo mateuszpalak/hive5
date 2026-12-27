@@ -1,16 +1,17 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { ModuleManifest } from '@hive/contracts';
-import { loadConfig, resolveDatabaseUrl, SERVER_SRC } from '../src/core/config.ts';
+import { loadConfig as loadRawConfig, resolveDatabaseUrl, SERVER_SRC } from '../src/core/config.ts';
 import { readManifest } from '../src/core/modules.ts';
 import { parseModuleSettings } from '../src/core/settings.ts';
 
 const base = { NODE_ENV: 'development', DATABASE_URL: '', HIVE_DATABASE_HOST: '', POSTGRES_USER: 'hive', POSTGRES_PASSWORD: '', POSTGRES_DB: 'hive' };
 const prodSecret = 'x'.repeat(40);
+const loadConfig = (env: NodeJS.ProcessEnv) => loadRawConfig(env['NODE_ENV'] === 'production' ? env : { SESSION_SECRET: prodSecret, ...env });
 
 describe('database URL', () => {
   it('falls back to the dev default only outside production', () => {
@@ -72,15 +73,12 @@ describe('module settings (PLQ-530, D94)', () => {
   };
 
   it('keeps the defaults of the former process.env reads', async () => {
-    expect(loadConfig({}).legacyServerRuntime).toBe(false);
+    expect(loadConfig({}).removedServerRuntimeRequested).toBe(false);
     expect(loadConfig({}).moduleEnv).toEqual({});
     expect(await settingsOf('agents', {})).toMatchObject({
-      runtime: 'auto',
       limitPause: true,
       limitPauseSweep: true,
       limitPauseSweepMs: null,
-      coreMcpUrl: '',
-      coreIsolation: { requireRunAs: false, sandbox: 'auto' },
     });
     expect(await settingsOf('automations', {})).toEqual({ background: true });
     expect(await settingsOf('team', {})).toEqual({ background: true });
@@ -106,18 +104,14 @@ describe('module settings (PLQ-530, D94)', () => {
       limitPauseSweepMs: 150,
     });
     expect(await settingsOf('agents', { HIVE_LIMIT_PAUSE_SWEEP_MS: '99' })).toMatchObject({ limitPauseSweepMs: null });
-    expect(await settingsOf('agents', { HIVE5_CORE_SANDBOX: 'none', HIVE5_CORE_REQUIRE_ISOLATION: 'yes', HIVE5_CORE_MCP_URL: 'http://x' })).toMatchObject({
-      coreMcpUrl: 'http://x',
-      coreIsolation: { requireRunAs: true, sandbox: 'none' },
-    });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '1000' })).toEqual({ gatePollMs: 5_000 });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: '0' })).toEqual({ gatePollMs: 0 });
     expect(await settingsOf('workflows', { HIVE_WORKFLOW_GATE_POLL_MS: 'x' })).toEqual({ gatePollMs: 0 });
     expect(await settingsOf('runners', { HIVE_RUNNER_RESUME_GRACE_MS: '600' })).toMatchObject({ resumeGraceMs: 600 });
     expect(await settingsOf('workspace-tools', { HIVE_RUNNER_LIVE_LEASE_MS: '-1', HIVE_ORCA_HANDOFF_POLL_MS: '100' })).toEqual({ liveLeaseMs: null, orcaHandoffPollMs: 100 });
     expect(await settingsOf('chat', { HIVE_CHAT_REMINDER_TICK_MS: '1000', HIVE_CHAT_TTL_SWEEP_MS: '999' })).toMatchObject({ reminderTickMs: 1000, ttlSweepMs: null });
-    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).legacyServerRuntime).toBe(true);
-    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: 'true' }).legacyServerRuntime).toBe(false);
+    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '1' }).removedServerRuntimeRequested).toBe(true);
+    expect(loadConfig({ HIVE_LEGACY_SERVER_RUNTIME: '0' }).removedServerRuntimeRequested).toBe(false);
     expect(await settingsOf('a2a', { HIVE_A2A_ALLOWED_PRIVATE_HOSTS: ' 127.0.0.1, LocalHost ,' })).toEqual({ allowedPrivateHosts: ['127.0.0.1', 'localhost'] });
     expect(await settingsOf('knowledge', { HIVE_CODE_INDEX: 'off', HIVE_EMBEDDINGS: 'off', SESSION_SECRET: 'x'.repeat(40) })).toMatchObject({
       codeIndex: { enabled: false },
@@ -136,5 +130,56 @@ describe('module settings (PLQ-530, D94)', () => {
     expect(parseModuleSettings('x1', schema, { HIVE_X_MS: '12' })).toEqual({ HIVE_X_MS: '12' });
     expect(() => parseModuleSettings('x1', schema, { HIVE_X_MS: 'abc' })).toThrow(/module "x1": HIVE_X_MS/);
     expect(parseModuleSettings('x1', undefined, { HIVE_X_MS: 'abc' })).toEqual({});
+  });
+});
+
+describe('startup guards (PLQ-869)', () => {
+  const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://hive:0123456789abcdef0123@db:5432/hive', SESSION_SECRET: prodSecret };
+  const formerDevSecret = 'dev-insecure-session-secret-change-me';
+
+  it('refuses dev login in production, on any address', () => {
+    expect(() => loadRawConfig({ ...prod, HOST: '0.0.0.0', ALLOW_DEV_LOGIN: '1' })).toThrow(/ALLOW_DEV_LOGIN/);
+    expect(() => loadRawConfig({ ...prod, HOST: '127.0.0.1', ALLOW_DEV_LOGIN: '1' })).toThrow(/ALLOW_DEV_LOGIN/);
+  });
+
+  it.each([{ HOST: '0.0.0.0' }, { HOST: '::' }, { HOST: '192.168.1.10' }, { HOST: '' }, { HOST: '127.0.0.1.example.com' }, { HIVE_BASE_URL: 'https://hive.example.com' }])(
+    'refuses dev login when others can reach the server: %o',
+    (env) => {
+      expect(() => loadConfig({ ALLOW_DEV_LOGIN: '1', ...env })).toThrow(/ALLOW_DEV_LOGIN/);
+      expect(() => loadConfig({ ALLOW_DEV_LOGIN: '1', NODE_ENV: 'development', ...env })).toThrow(/ALLOW_DEV_LOGIN/);
+    },
+  );
+
+  it.each([{}, { HOST: 'localhost' }, { HOST: '::1' }, { HOST: '127.0.0.2' }, { HIVE_BASE_URL: 'http://[::1]:3560' }])('keeps dev login for local work: %o', (env) => {
+    expect(loadConfig({ ALLOW_DEV_LOGIN: '1', ...env }).allowDevLogin).toBe(true);
+  });
+
+  it('starts the container configuration (production on 0.0.0.0 without dev login)', () => {
+    expect(loadRawConfig({ ...prod, HOST: '0.0.0.0', ALLOW_DEV_LOGIN: '0', HIVE_BASE_URL: 'https://hive.example.com' })).toMatchObject({ allowDevLogin: false, isProd: true });
+  });
+
+  it('generates a random development secret once and keeps it private', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'hive-secret-')), 'data');
+    const first = loadRawConfig({ HIVE_DATA_DIR: dir }).sessionSecret;
+    const file = join(dir, 'dev-session-secret');
+    expect(first).not.toBe(formerDevSecret);
+    expect(first.length).toBeGreaterThanOrEqual(32);
+    expect(readFileSync(file, 'utf8')).toBe(first);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(loadRawConfig({ HIVE_DATA_DIR: dir, HOST: '0.0.0.0' }).sessionSecret).toBe(first);
+    const other = mkdtempSync(join(tmpdir(), 'hive-secret-'));
+    expect(loadRawConfig({ HIVE_DATA_DIR: other }).sessionSecret).not.toBe(first);
+  });
+
+  it('still requires a configured secret in production and writes no file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hive-secret-'));
+    expect(() => loadRawConfig({ ...prod, SESSION_SECRET: '', HIVE_DATA_DIR: dir })).toThrow(/SESSION_SECRET is required/);
+    expect(existsSync(join(dir, 'dev-session-secret'))).toBe(false);
+  });
+
+  it('refuses the former public development secret off this machine', () => {
+    expect(() => loadRawConfig({ ...prod, SESSION_SECRET: formerDevSecret })).toThrow(/former built-in/);
+    expect(() => loadRawConfig({ SESSION_SECRET: formerDevSecret, HOST: '0.0.0.0' })).toThrow(/former built-in/);
+    expect(loadRawConfig({ SESSION_SECRET: formerDevSecret }).sessionSecret).toBe(formerDevSecret);
   });
 });

@@ -62,7 +62,6 @@ export const rulesMessages = defineMessages(
     'perm.agentHelp': 'Operations the agent does not ask about, because someone chose "Always allow…". Delete a rule to make the agent ask again.',
     'perm.agentEmpty': 'No rules: the agent asks about every operation that needs approval.',
     'perm.filesNoRepo': 'Files without a repository',
-    'perm.unsupported': 'This Hive5 server does not support "Always allow…" rules yet. Ask an admin to update the server.',
     'perm.adminHelp': 'All "Always allow…" rules in the organization. High-risk operations always need approval, regardless of the rules.',
     'perm.memberHelp': 'The "Always allow…" rules that work in your runs or that you created. High-risk operations always need approval.',
     'perm.repository': 'Repository',
@@ -93,7 +92,6 @@ export const rulesMessages = defineMessages(
     'stop.wholeOrg': 'Whole organization',
     'stop.add': 'Add a rule',
     'stop.title': 'Stop rules',
-    'stop.unsupported': 'This Hive5 server does not support stop rules yet. Ask an admin to update the server.',
     'stop.description':
       'Before these commands the agent always stops and waits for a person, even in "full access" mode and despite "Always allow…" rules. It is enough that one command of a chain matches (&&, ;, |, bash -c, sudo).',
     'stop.loadFailed': 'Could not load the stop rules.',
@@ -135,7 +133,6 @@ export const rulesMessages = defineMessages(
     'plan.runPlan': 'Run plan',
     'plan.first': 'Plan first',
     'plan.firstHelp': 'The agent starts read only and prepares a plan. Only after you approve the plan does it work with its usual permissions.',
-    'plan.unsupported': 'This Hive5 server does not support "Plan first" mode yet.',
     'plan.channelOn': 'Agents in this conversation present a plan first',
     'plan.channelOff': 'Agents in this conversation work without a plan',
     'plan.channelLabel': 'Plan first in this conversation',
@@ -167,7 +164,6 @@ export const rulesMessages = defineMessages(
     'wt.removeLabel': 'Remove the worktree {branch}',
     'wt.keep': 'Keep',
     'wt.title': 'Agent worktrees',
-    'wt.unsupported': 'This Hive5 server does not support cleaning up worktrees after a PR merge yet. Ask an admin to update the server.',
     'wt.settingTitle': 'Remove worktrees after merge',
     'wt.settingHelp':
       'An agent works on a task in a separate worktree on the server (branch hive/task-… or hive/run-…). Once its pull request is merged on GitHub, the worktree is not needed anymore. The branch always stays.',
@@ -286,7 +282,6 @@ export const rulesMessages = defineMessages(
     'perm.agentHelp': 'Operacje, na które agent nie pyta, bo ktoś wybrał „Zawsze pozwalaj na…”. Usuń regułę, aby agent znów pytał.',
     'perm.agentEmpty': 'Brak reguł: agent pyta o każdą operację wymagającą zgody.',
     'perm.filesNoRepo': 'Pliki bez repozytorium',
-    'perm.unsupported': 'Ten serwer Hive5 nie obsługuje jeszcze reguł „Zawsze pozwalaj na…”. Poproś administratora o aktualizację serwera.',
     'perm.adminHelp': 'Wszystkie reguły „Zawsze pozwalaj na…” w organizacji. Operacje wysokiego ryzyka zawsze wymagają zgody, niezależnie od reguł.',
     'perm.memberHelp': 'Reguły „Zawsze pozwalaj na…”, które działają w Twoich przebiegach albo które utworzyłeś. Operacje wysokiego ryzyka zawsze wymagają zgody.',
     'perm.repository': 'Repozytorium',
@@ -317,7 +312,6 @@ export const rulesMessages = defineMessages(
     'stop.wholeOrg': 'Cała organizacja',
     'stop.add': 'Dodaj regułę',
     'stop.title': 'Reguły zatrzymania',
-    'stop.unsupported': 'Ten serwer Hive5 nie obsługuje jeszcze reguł zatrzymania. Poproś administratora o aktualizację serwera.',
     'stop.description':
       'Przed tymi poleceniami agent zawsze zatrzymuje się i czeka na człowieka, także w trybie „pełny dostęp” i mimo reguł „Zawsze pozwalaj na…”. Wystarczy, że pasuje jedno polecenie z łańcucha (&&, ;, |, bash -c, sudo).',
     'stop.loadFailed': 'Nie udało się wczytać reguł zatrzymania.',
@@ -359,7 +353,6 @@ export const rulesMessages = defineMessages(
     'plan.runPlan': 'Plan przebiegu',
     'plan.first': 'Najpierw plan',
     'plan.firstHelp': 'Agent zaczyna tylko do odczytu i przygotowuje plan. Dopiero po Twojej akceptacji planu działa ze zwykłymi uprawnieniami.',
-    'plan.unsupported': 'Ten serwer Hive5 nie obsługuje jeszcze trybu „Najpierw plan”.',
     'plan.channelOn': 'Agenty w tej rozmowie najpierw przedstawią plan',
     'plan.channelOff': 'Agenty w tej rozmowie pracują bez planu',
     'plan.channelLabel': 'Najpierw plan w tej rozmowie',
@@ -391,7 +384,6 @@ export const rulesMessages = defineMessages(
     'wt.removeLabel': 'Usuń worktree {branch}',
     'wt.keep': 'Zostaw',
     'wt.title': 'Worktree agentów',
-    'wt.unsupported': 'Ten serwer Hive5 nie obsługuje jeszcze sprzątania worktree po scaleniu PR. Poproś administratora o aktualizację serwera.',
     'wt.settingTitle': 'Usuwaj worktree po scaleniu',
     'wt.settingHelp':
       'Agent pracuje nad zadaniem w osobnym worktree na serwerze (gałąź hive/task-… albo hive/run-…). Gdy jego pull request zostanie scalony na GitHubie, worktree nie jest już potrzebne. Gałąź zawsze zostaje.',

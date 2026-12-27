@@ -16,8 +16,6 @@ const path = z
   .max(DEVICE_REVIEW_LIMITS.pathChars)
   .refine((p) => !p.includes('\0'));
 
-export const DEVICE_REVIEW_REF_RE = /^refs\/hive\/(runs|results|decisions)\/[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)?$/;
-
 export type DeviceReviewOp =
   | { op: 'snapshot' }
   | { op: 'commit'; tree: string; parent: string; message: string; ref: string }

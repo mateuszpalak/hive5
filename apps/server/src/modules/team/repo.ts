@@ -1,4 +1,4 @@
-import { DEFAULT_TEAM_SETTINGS, type Handoff, type HandoffSource, type HandoffStatus, type Id, type JsonObject, type TeamSettings, type TeamSettingsBody } from '@hive/contracts';
+import { DEFAULT_TEAM_SETTINGS, type Handoff, type HandoffSource, type HandoffStatus, type Id, type JsonObject, type TeamSettings, type TeamSettingsBody, isUuid } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 interface SettingsRow {
@@ -133,7 +133,7 @@ export async function insertHandoff(
 }
 
 export async function getHandoff(db: Queryable, id: Id): Promise<HandoffRow | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   const rows = await db.unsafe<HandoffRow[]>(`${SELECT} WHERE h.id = $1`, [id]);
   return rows[0] ?? null;
 }

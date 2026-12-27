@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { nullableText } from './nullable-text.ts';
+import { UUID_RE } from './uuid.ts';
 
 export const CLAUDE_CLI_LIST_MAX = 200;
 export const CLAUDE_CLI_MESSAGES_MAX = 400;
 
-export const CLAUDE_SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const CLAUDE_SESSION_ID_RE = UUID_RE;
 
 export const claudeCliSessionSchema = z.object({
   id: z.string().regex(CLAUDE_SESSION_ID_RE),

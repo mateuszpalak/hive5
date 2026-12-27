@@ -101,6 +101,25 @@ export interface SendToRemoteAgentInput {
   onUpdate?: (update: { state: A2ATaskState; text?: string }) => void;
 }
 
+export const A2A_TOKEN_MAX_DAYS = 90;
+
+export const createA2ATokenBodySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  expiresInDays: z.number().int().min(1).max(A2A_TOKEN_MAX_DAYS).optional(),
+});
+export type CreateA2ATokenBody = z.infer<typeof createA2ATokenBodySchema>;
+
+export interface A2AToken {
+  id: Id;
+  agentId: Id;
+  userId: Id;
+  userName: string;
+  name: string;
+  createdAt: IsoDate;
+  lastUsedAt: IsoDate | null;
+  expiresAt: IsoDate;
+}
+
 export interface AgentA2AExposure {
   exposed: boolean;
   cardUrl: string | null;

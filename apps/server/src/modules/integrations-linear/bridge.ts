@@ -1,9 +1,9 @@
 import type { ApiErrorBody, Id, IntegrationEventPayload, JsonObject } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
-import type { ModuleContext } from '../../sdk.ts';
-import { isModuleOn, resolveLinear } from './plugin.ts';
+import { isModuleOn, type ModuleContext } from '../../sdk.ts';
+import { resolveLinear } from './plugin.ts';
 import { dueOrgs, syncOnce, syncStatus } from './sync.ts';
-import type { LinearDeps, LinearSyncStatus, Resolved, SyncResult } from './types.ts';
+import { MODULE_ID, type LinearDeps, type LinearSyncStatus, type Resolved, type SyncResult } from './types.ts';
 import { handleIntegrationEvent, handleWebhook, pushStatus, type TaskUpdatedEvent } from './webhook.ts';
 
 export interface LinearBridge {
@@ -26,7 +26,7 @@ export function createLinearBridge(ctx: ModuleContext): LinearBridge {
     ctx,
     tasks: () => ctx.services.tasks,
     sync: () => ctx.services.taskSync,
-    isOn: (orgId) => isModuleOn(ctx, orgId),
+    isOn: (orgId) => isModuleOn(ctx, orgId, MODULE_ID),
     resolve: (orgId) => resolveLinear(ctx, orgId),
   };
 

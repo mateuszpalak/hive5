@@ -33,20 +33,19 @@ describe('run location', () => {
 });
 
 describe('sandbox of a server run (PLQ-556, D53)', () => {
-  it('uses what the run recorded, then the runtime, then the server state', () => {
-    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'bwrap' }, 'none')).toBe('bwrap');
-    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'none' }, 'bwrap')).toBe('none');
-    expect(serverRunSandbox({ runner: 'server', runtime: 'sdk', sandbox: null }, 'bwrap')).toBe('none');
-    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: null }, 'none')).toBe('none');
-    expect(serverRunSandbox({ runner: 'server', runtime: null }, undefined)).toBeUndefined();
-    expect(serverRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: null }, 'none')).toBeUndefined();
+  it('uses what the run recorded, then the runtime; unknown stays unknown', () => {
+    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'bwrap' })).toBe('bwrap');
+    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'none' })).toBe('none');
+    expect(serverRunSandbox({ runner: 'server', runtime: 'sdk', sandbox: null })).toBe('none');
+    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: null })).toBeUndefined();
+    expect(serverRunSandbox({ runner: 'server', runtime: null })).toBeUndefined();
+    expect(serverRunSandbox({ runner: 'device:d1', runtime: 'device', sandbox: null })).toBeUndefined();
   });
 });
 
 describe('sandbox of a run (PLQ-554, D53)', () => {
   it('a Seatbelt server run is not shown as unsandboxed', () => {
-    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'seatbelt' }, 'none')).toBe('seatbelt');
-    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: null }, 'seatbelt')).toBe('seatbelt');
+    expect(serverRunSandbox({ runner: 'server', runtime: 'core', sandbox: 'seatbelt' })).toBe('seatbelt');
   });
 
   it('device runs show what the device reported, nothing when unknown', () => {

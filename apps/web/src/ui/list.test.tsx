@@ -122,7 +122,7 @@ describe('<Tabs variant="pill">', () => {
     );
     const [all, today] = screen.getAllByRole('tab');
     expect(all!.className).toContain('rounded-full');
-    expect(all!.className).toContain('bg-selected');
+    expect(all!.querySelector('[data-selection-mark]')!.className).toContain('bg-selected');
     expect(today!.className).toContain('rounded-full');
     expect(today!.className).not.toContain('bg-selected');
   });

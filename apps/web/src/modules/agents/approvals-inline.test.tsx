@@ -12,7 +12,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
-  useServerCapability: () => true,
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 
@@ -104,6 +103,11 @@ describe('ApprovalCard', () => {
     expect(screen.queryByRole('list', { name: /ryzyk/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/ap1', { decision: 'approve' }, approvalDecisionResponseSchema));
+  });
+
+  it('says that a question is hidden from a viewer without content access', () => {
+    wrap(<ApprovalCard approval={{ ...base, kind: 'request', tool: null, title: '', input: null, detail: '' }} />);
+    expect(screen.getByText('Pytanie widoczne tylko dla uczestników uruchomienia')).toBeTruthy();
   });
 
   it('shows a shell command in its own mono well, the primary after Reject and Always allow (v2)', () => {

@@ -11,6 +11,7 @@ use super::mapper::{CliResult, Mapper};
 use super::policy;
 use super::AgentHandle;
 use super::TurnStatus;
+use crate::agent_config::{Cli, ConfigFolder};
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
@@ -269,14 +270,11 @@ impl Actor<Claude> {
         let mut argv = vec![resolved.to_string_lossy().into_owned()];
         argv.extend(args);
         let daemon_binds = exchange_binds(&self.drv.permission_socket, &dir);
-        let binds = config_binds(&spec, &env);
+        let config = config_folder(&spec, &env);
         let mut helpers = self.d.sandbox_helpers(&self.s.id, PROFILE);
         helpers.keychain = true;
         helpers.permission_socket = Some(self.drv.permission_socket.clone());
-        if spec.claude_config_dir.is_none() {
-            helpers.file_binds = env.get("HOME").map(|h| PathBuf::from(h).join(".claude.json")).into_iter().collect();
-        }
-        Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds, binds, helpers, plan, env, cwd, dir })
+        Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds, config, helpers, plan, env, cwd, dir })
     }
 
     fn write_mcp_config(&self, spec: &AgentSessionSpec, plan: &Plan, dir: &Path) -> RpcResult<PathBuf> {
@@ -316,11 +314,11 @@ fn exchange_binds(socket: &Path, dir: &Path) -> Vec<PathBuf> {
     vec![dir.join("hooks"), socket.to_path_buf()]
 }
 
-fn config_binds(spec: &AgentSessionSpec, env: &std::collections::BTreeMap<String, String>) -> Vec<PathBuf> {
-    if let Some(c) = &spec.claude_config_dir {
-        return vec![PathBuf::from(c)];
+fn config_folder(spec: &AgentSessionSpec, env: &std::collections::BTreeMap<String, String>) -> Option<ConfigFolder> {
+    match &spec.claude_config_dir {
+        Some(c) => Some(ConfigFolder::explicit(Cli::Claude, PathBuf::from(c))),
+        None => env.get("HOME").map(|home| ConfigFolder::in_home(Cli::Claude, Path::new(home))),
     }
-    env.get("HOME").map(|home| [".claude", ".claude.json", ".config/claude"].map(|p| PathBuf::from(home).join(p)).to_vec()).unwrap_or_default()
 }
 
 fn base_args(model: Option<String>, spec: &AgentSessionSpec, plan: &Plan, dir: &Path) -> RpcResult<Vec<String>> {

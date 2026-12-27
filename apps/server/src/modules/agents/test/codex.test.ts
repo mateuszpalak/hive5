@@ -2,8 +2,9 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { approvalRisk, type AgentsService, type AuthTokenResponse } from '@hive/contracts';
+import { approvalRisk, type AgentsService, type AuthTokenResponse, type ProviderAccountStatus } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import * as repo from '../repo.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
@@ -14,6 +15,7 @@ const FAKE = join(REPO, 'plugins/codex/test/fake-codex.mjs');
 let t: TestApp;
 let member: AuthTokenResponse;
 let pluginsDir: string;
+let deviceLogin: string;
 const savedBin = process.env['HIVE_CODEX_BIN'];
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
@@ -21,10 +23,8 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-async function fakeScenario(userId: string, scenario: string): Promise<void> {
-  const home = join(t.config.dataDir, 'users', userId, 'codex');
-  await mkdir(home, { recursive: true });
-  await writeFile(join(home, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_SCENARIO: scenario }));
+async function fakeScenario(scenario: string, extra: Record<string, string> = {}): Promise<void> {
+  await writeFile(join(deviceLogin, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_SCENARIO: scenario, ...extra }));
 }
 
 beforeAll(async () => {
@@ -37,12 +37,15 @@ beforeAll(async () => {
   process.env['HIVE_CODEX_BIN'] = FAKE;
   const catalogDir = await mkdtemp(join(tmpdir(), 'hive-codex-catalog-'));
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
+  deviceLogin = await mkdtemp(join(tmpdir(), 'hive-codex-device-'));
+  installFakeDevices(t, { loginDir: deviceLogin });
   member = await t.login('ala@example.com', 'Ala');
 });
 
 afterAll(async () => {
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
+  await rm(deviceLogin, { recursive: true, force: true });
   if (savedBin === undefined) delete process.env['HIVE_CODEX_BIN'];
   else process.env['HIVE_CODEX_BIN'] = savedBin;
 });
@@ -55,13 +58,13 @@ describe('Codex provider (PLQ-427)', () => {
       ['codex', 'experimental', true],
     ]);
     expect(list.body.providers[1]!.models[0]).toEqual({ id: 'default', label: 'Default Codex model (recommended)' });
-    await fakeScenario(member.user.id, 'text');
-    const status = await api<{ status: { connected: boolean; account?: { plan?: string } } }>('GET', '/api/agents/providers/codex/status', member.token);
-    expect(status.body.status).toMatchObject({ connected: true, account: { plan: 'ChatGPT Plus' } });
+    await fakeScenario('text');
+    const status = await api<{ status: ProviderAccountStatus }>('GET', '/api/agents/providers/codex/status', member.token);
+    expect(status.body.status).toMatchObject({ connected: true, source: 'devices' });
   });
 
   it('runs a Codex agent: the command waits for the person on an approval card, then the reply and usage land', async () => {
-    await fakeScenario(member.user.id, 'approval');
+    await fakeScenario('approval');
     const created = await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex', provider: 'codex', model: 'default', permissions: 'ask_first' });
     expect(created.status).toBe(201);
     const agent = created.body.agent;
@@ -92,7 +95,7 @@ describe('Codex provider (PLQ-427)', () => {
   });
 
   it('a rejected approval declines the command (the agent goes on without it)', async () => {
-    await fakeScenario(member.user.id, 'approval');
+    await fakeScenario('approval');
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex 2', provider: 'codex', model: 'default', permissions: 'ask_first' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' })).body.run.id;
     const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === runId);
@@ -102,7 +105,7 @@ describe('Codex provider (PLQ-427)', () => {
   });
 
   it('PLQ-434: a full-access Codex run still stops on a stop rule (rm -rf) and waits for the person', async () => {
-    await fakeScenario(member.user.id, 'approval');
+    await fakeScenario('approval');
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex full', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Clean up' })).body.run.id;
     const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === runId);
@@ -115,8 +118,7 @@ describe('Codex provider (PLQ-427)', () => {
   });
 
   it('PLQ-434: a full-access Codex run gets everything else allowed by the server without a card', async () => {
-    const home = join(t.config.dataDir, 'users', member.user.id, 'codex');
-    await writeFile(join(home, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_SCENARIO: 'approval', FAKE_CODEX_COMMAND: 'npm test' }));
+    await fakeScenario('approval', { FAKE_CODEX_COMMAND: 'npm test' });
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Codex full 2', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Run the tests' })).body.run.id;
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string | null }> } }).getHandle(runId);
@@ -126,7 +128,7 @@ describe('Codex provider (PLQ-427)', () => {
   });
 
   it('PLQ-539: a Claude agent runs one run on Codex; the run, its usage and its handle name the provider', async () => {
-    await fakeScenario(member.user.id, 'text');
+    await fakeScenario('text');
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Reviewer 539', provider: 'claude', model: 'sonnet', permissions: 'read_only' })).body.agent;
     const agents = t.services.agents as unknown as AgentsService;
     const handle = await agents.runAgent(agent.id, { prompt: 'Review this', actingUserId: member.user.id, provider: 'codex' });
@@ -200,7 +202,7 @@ describe('Codex provider (PLQ-427)', () => {
     });
 
     it('"different from the author": code written with Claude is reviewed with Codex, and the run says so', async () => {
-      await fakeScenario(member.user.id, 'text');
+      await fakeScenario('text');
       await setLimits('codex', 10);
       const agent = await reviewerAgent('Reviewer auto', [{ kind: 'different_from_author' }]);
       const handle = await agents().runAgent(agent.id, { prompt: 'Review', actingUserId: member.user.id, context: { authorModels: [{ provider: 'claude', model: 'sonnet' }] } });
@@ -233,7 +235,7 @@ describe('Codex provider (PLQ-427)', () => {
     });
 
     it('an explicit run provider / model wins over the reviewer rule; reviewer: null switches it off', async () => {
-      await fakeScenario(member.user.id, 'text');
+      await fakeScenario('text');
       const agent = await reviewerAgent('Reviewer explicit', [{ kind: 'model', provider: 'codex' }]);
       const explicit = await agents().runAgent(agent.id, { prompt: 'x', actingUserId: member.user.id, provider: 'claude', model: 'opus' });
       expect(explicit).toMatchObject({ provider: 'claude', model: 'opus' });

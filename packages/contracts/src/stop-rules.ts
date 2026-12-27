@@ -1,6 +1,9 @@
 import type { Id, IsoDate } from './primitives.ts';
 import type { PermissionEnv, PermissionToolCall } from './permission-rules.ts';
 import { analyzeShellCommand, patternWords, shellProgramName, type ShellAnalysis, type ShellCommand } from './shell-analysis.ts';
+import { GIT_VALUE_OPTS, quoteWords } from './shell-words.ts';
+import { SHELLS } from './shell-wrappers.ts';
+import { insideWorkingDirectory } from './working-directory.ts';
 
 export type BuiltinStopRuleId =
   | 'git_force_push'
@@ -92,8 +95,6 @@ function positional(args: readonly string[]): string[] {
   return out;
 }
 
-const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path']);
-
 function git(cmd: ShellCommand): { sub: string; args: readonly string[] } | null {
   if (prog(cmd) !== 'git') return null;
   let i = 1;
@@ -123,45 +124,19 @@ const PROTECTED_BRANCH = /^(refs\/heads\/|origin\/)?(main|master|trunk|develop|d
 const ROOTISH =
   /^(\/+|\/+\*|\/+\.\*?|~[^/]*\/?|~[^/]*\/\*|\$\{?HOME\}?\/?|\$\{?HOME\}?\/\*|\/(bin|boot|dev|etc|home|lib|lib64|opt|proc|root|sbin|srv|sys|usr|var|Users|System|Library|Applications|private|Volumes)\/?\*?)$/;
 
-function normalizePath(p: string): string {
-  const out: string[] = [];
-  for (const seg of p.split('/')) {
-    if (!seg || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
-  }
-  return `/${out.join('/')}`;
-}
-
-function insideCwd(target: string, cwd: string | null): boolean {
-  if (!cwd || !cwd.startsWith('/')) return false;
-  const root = normalizePath(cwd);
-  const full = normalizePath(target);
-  return full !== root && full.startsWith(`${root}/`);
-}
-
 function dangerousTarget(t: string, env: PermissionEnv): boolean {
   if (ROOTISH.test(t)) return true;
   if (t === '.' || t === './' || t === '..' || t.startsWith('../') || t.includes('/../') || t.endsWith('/..')) return true;
   if (t.startsWith('~') || t.startsWith('$')) return true;
   if (/[*?[]/.test(t)) return true;
-  if (t.startsWith('/')) return !insideCwd(t, env.cwd);
+  if (t.startsWith('/')) return !insideWorkingDirectory(t, env.cwd);
   return false;
 }
 
 const DOWNLOADERS = new Set(['curl', 'wget', 'fetch', 'http', 'https', 'xh', 'aria2c', 'lwp-request', 'get', 'invoke-webrequest', 'iwr', 'irm', 'invoke-restmethod']);
 const CODE_RUNNERS = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'dash',
-  'ksh',
-  'mksh',
-  'ash',
-  'fish',
-  'csh',
-  'tcsh',
-  'busybox',
+  ...SHELLS,
+  'parallel',
   'python',
   'python2',
   'python3',
@@ -345,35 +320,39 @@ function worldWritable(mode: string): boolean {
   });
 }
 
-const INFRA: Record<string, { skip: ReadonlySet<string>; subs: readonly string[] }> = {
-  terraform: { skip: new Set(), subs: ['apply', 'destroy'] },
-  tofu: { skip: new Set(), subs: ['apply', 'destroy'] },
-  terragrunt: { skip: new Set(), subs: ['apply', 'destroy', 'run-all', 'run'] },
-  pulumi: { skip: new Set(['-s', '--stack', '-C', '--cwd']), subs: ['up', 'update', 'destroy'] },
-  cdk: { skip: new Set(['-a', '--app', '--profile']), subs: ['deploy', 'destroy'] },
-};
+const INFRA = new Map<string, { skip: ReadonlySet<string>; subs: readonly string[] }>(
+  Object.entries({
+    terraform: { skip: new Set(), subs: ['apply', 'destroy'] },
+    tofu: { skip: new Set(), subs: ['apply', 'destroy'] },
+    terragrunt: { skip: new Set(), subs: ['apply', 'destroy', 'run-all', 'run'] },
+    pulumi: { skip: new Set(['-s', '--stack', '-C', '--cwd']), subs: ['up', 'update', 'destroy'] },
+    cdk: { skip: new Set(['-a', '--app', '--profile']), subs: ['deploy', 'destroy'] },
+  }),
+);
 
 const KUBECTL_VALUE = new Set(['-n', '--namespace', '--context', '--cluster', '--kubeconfig', '-s', '--server', '--user', '--token', '--as', '--as-group', '--request-timeout', '-v']);
 
-const PUBLISHERS: Record<string, readonly string[][]> = {
-  npm: [['publish'], ['unpublish']],
-  pnpm: [['publish']],
-  yarn: [['publish'], ['npm', 'publish']],
-  bun: [['publish']],
-  cargo: [['publish']],
-  gem: [['push']],
-  twine: [['upload']],
-  poetry: [['publish']],
-  uv: [['publish']],
-  deno: [['publish']],
-  jsr: [['publish']],
-  vsce: [['publish']],
-  ovsx: [['publish']],
-  changeset: [['publish']],
-  dotnet: [['nuget', 'push']],
-  flit: [['publish']],
-  hatch: [['publish']],
-};
+const PUBLISHERS = new Map<string, readonly string[][]>(
+  Object.entries({
+    npm: [['publish'], ['unpublish']],
+    pnpm: [['publish']],
+    yarn: [['publish'], ['npm', 'publish']],
+    bun: [['publish']],
+    cargo: [['publish']],
+    gem: [['push']],
+    twine: [['upload']],
+    poetry: [['publish']],
+    uv: [['publish']],
+    deno: [['publish']],
+    jsr: [['publish']],
+    vsce: [['publish']],
+    ovsx: [['publish']],
+    changeset: [['publish']],
+    dotnet: [['nuget', 'push']],
+    flit: [['publish']],
+    hatch: [['publish']],
+  }),
+);
 
 const DEFAULT_BRANCH_NAMES = ['main', 'master'];
 
@@ -719,7 +698,7 @@ export const STOP_RULES: readonly StopRule[] = [
     description: 'terraform / tofu / terragrunt apply and destroy, pulumi up / destroy, cdk deploy / destroy.',
     examples: ['terraform apply -auto-approve', 'terraform -chdir=infra destroy', 'pulumi up --yes'],
     matchCommand: (cmd) => {
-      const spec = INFRA[prog(cmd)];
+      const spec = INFRA.get(prog(cmd));
       if (!spec) return false;
       const s = subcommand(cmd.argv, 1, spec.skip);
       if (!s) return false;
@@ -733,7 +712,7 @@ export const STOP_RULES: readonly StopRule[] = [
     description: 'Sends a package to a public registry (npm, pnpm, yarn, cargo, gem, PyPI…). Publishing cannot be fully undone.',
     examples: ['npm publish', 'pnpm publish --access public', 'cargo publish', 'twine upload dist/*'],
     matchCommand: (cmd) => {
-      const shapes = PUBLISHERS[prog(cmd)];
+      const shapes = PUBLISHERS.get(prog(cmd));
       if (!shapes) return false;
       const args = cmd.argv.slice(1);
       if (args.includes('--dry-run') || args.includes('-n') || args.includes('--dryrun')) return false;
@@ -754,7 +733,7 @@ export const STOP_RULES: readonly StopRule[] = [
       const [mode, ...targets] = positional(args);
       if (!mode) return false;
       if (p === 'chmod' && worldWritable(mode) && (recursive || targets.some((t) => ROOTISH.test(t)))) return true;
-      return recursive && targets.some((t) => ROOTISH.test(t) || (t.startsWith('/') && !insideCwd(t, env.cwd)) || t.startsWith('~'));
+      return recursive && targets.some((t) => ROOTISH.test(t) || (t.startsWith('/') && !insideWorkingDirectory(t, env.cwd)) || t.startsWith('~'));
     },
   },
   {
@@ -839,7 +818,7 @@ function compileCustom(pattern: string): ((cmd: ShellCommand) => boolean) | null
       if (shellProgramName(cmd.argv[0] ?? '') !== name) return false;
       for (const [k, re] of envWords) {
         const v =
-          cmd.env[k] ??
+          (Object.hasOwn(cmd.env, k) ? cmd.env[k] : undefined) ??
           cmd.argv
             .slice(1)
             .find((a) => a.startsWith(`${k}=`))
@@ -866,19 +845,11 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
 
-function quote(a: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`;
-}
-
 export function shellCommandOf(call: PermissionToolCall): string | null {
   if (!call.tool || !SHELL_TOOLS.test(call.tool)) return null;
   const input = call.input && typeof call.input === 'object' && !Array.isArray(call.input) ? (call.input as Record<string, unknown>) : {};
   const command = input['command'] ?? input['cmd'];
-  if (Array.isArray(command))
-    return command
-      .filter((a): a is string => typeof a === 'string')
-      .map(quote)
-      .join(' ');
+  if (Array.isArray(command)) return quoteWords(command.filter((a): a is string => typeof a === 'string'));
   return str(command);
 }
 

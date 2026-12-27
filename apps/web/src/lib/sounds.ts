@@ -1,5 +1,4 @@
 export const BUZZ_DURATION_S = 0.85;
-const TARGET_RMS = 0.12;
 const PEAK_CEILING = 0.7;
 
 type AudioContextCtor = new () => AudioContext;
@@ -129,40 +128,6 @@ export function buildBeeBuzz(ctx: BaseAudioContext, out: AudioNode, t0 = 0): voi
     src.start(t0);
     src.stop(end + 0.02);
   }
-}
-
-export function normalizeBuffer(buffer: { numberOfChannels: number; getChannelData(c: number): Float32Array }): number {
-  let sum = 0;
-  let count = 0;
-  let peak = 0;
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    const ch = buffer.getChannelData(c);
-    for (let i = 0; i < ch.length; i++) {
-      const v = ch[i]!;
-      sum += v * v;
-      peak = Math.max(peak, Math.abs(v));
-    }
-    count += ch.length;
-  }
-  if (!count || peak === 0) return 1;
-  const rms = Math.sqrt(sum / count);
-  const gain = Math.min(TARGET_RMS / rms, PEAK_CEILING / peak);
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    const ch = buffer.getChannelData(c);
-    for (let i = 0; i < ch.length; i++) ch[i]! *= gain;
-  }
-  return gain;
-}
-
-export async function renderBeeBuzz(sampleRate = 48_000): Promise<AudioBuffer> {
-  const Offline = offlineCtor();
-  if (!Offline) throw new Error('OfflineAudioContext unavailable');
-  const length = Math.ceil((BUZZ_DURATION_S + 0.05) * sampleRate);
-  const ctx = new Offline(2, length, sampleRate);
-  buildBeeBuzz(ctx, ctx.destination, 0);
-  const buffer = await ctx.startRendering();
-  normalizeBuffer(buffer);
-  return buffer;
 }
 
 export type SoundEvent = 'sent' | 'mention' | 'dm' | 'decision' | 'approved' | 'runDone' | 'error' | 'handoff';
@@ -388,10 +353,6 @@ export function installAudioUnlock(): void {
   for (const type of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(type, onInput, { capture: true, passive: true });
 }
 
-export function audioReady(): boolean {
-  return audio?.state === 'running';
-}
-
 async function playOn(ctx: AudioContext, event: SoundEvent, volume: number): Promise<boolean> {
   const buffer = await prepareBuffer(ctx, event);
   if (!buffer || ctx.state !== 'running') return false;
@@ -415,12 +376,4 @@ export async function previewSound(event: SoundEvent, volume: number): Promise<b
   const ctx = await unlock();
   if (!ctx) return false;
   return playOn(ctx, event, volume).catch(() => false);
-}
-
-export function playBeeBuzz(volume: number): boolean {
-  return playSound('dm', volume);
-}
-
-export function previewBeeBuzz(volume: number): Promise<boolean> {
-  return previewSound('dm', volume);
 }

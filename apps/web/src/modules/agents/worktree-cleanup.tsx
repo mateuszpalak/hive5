@@ -11,8 +11,8 @@ import {
   type WorktreeMergeCleanup,
   errorMessage,
 } from '@hive/contracts';
-import { api, lazyRecord, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone } from '@/ui';
+import { api, lazyRecord, useSession } from '@/shell';
+import { Badge, Button, Field, ListEmpty, ListGroup, ListSection, Select, Spinner, toast, type BadgeTone, ExternalAnchor } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
 
@@ -36,10 +36,8 @@ const status = (s: WorktreeCleanupStatus) => ({ label: t(`wt.status.${s}`), tone
 
 export function useWorktreeCleanups() {
   const { org } = useSession();
-  const supported = useServerCapability('worktree-cleanup') !== false;
   return useQuery({
     queryKey: worktreeCleanupKeys.list(org.id),
-    enabled: supported,
     queryFn: () => api.get('/api/agents/worktree-cleanups', worktreeCleanupListingSchema),
   });
 }
@@ -86,9 +84,9 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
           {cleanup.taskTitle ? `${cleanup.taskTitle} · ` : ''}
           {cleanup.projectName ? `${cleanup.projectName} · ` : ''}
           {cleanup.pullUrl ? (
-            <a href={cleanup.pullUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
+            <ExternalAnchor href={cleanup.pullUrl} className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline">
               PR #{cleanup.pullNumber} <ExternalLink className="size-3" aria-hidden />
-            </a>
+            </ExternalAnchor>
           ) : (
             `PR #${cleanup.pullNumber}`
           )}{' '}
@@ -129,15 +127,8 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
 }
 
 export function WorktreeCleanupPanel() {
-  const supported = useServerCapability('worktree-cleanup') !== false;
   const query = useWorktreeCleanups();
   const setMode = useSetMode();
-  if (!supported)
-    return (
-      <ListSection title={t('wt.title')}>
-        <ListEmpty icon={<FolderGit2 />}>{t('wt.unsupported')}</ListEmpty>
-      </ListSection>
-    );
   const data = query.data;
   const pending = data?.cleanups.filter((c) => c.status === 'pending') ?? [];
   const history = data?.cleanups.filter((c) => c.status !== 'pending') ?? [];

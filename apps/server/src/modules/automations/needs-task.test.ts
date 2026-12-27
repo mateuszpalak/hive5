@@ -75,6 +75,17 @@ describe('PLQ-680: Run workflow without a task (D104)', () => {
     expect(options.body.workflows.find((w) => w.id === workflowId)?.needsTask).toBe(true);
   });
 
+  it('offers a private channel only to its members', async () => {
+    expect((await api('POST', '/api/chat/channels', { name: 'board-secret', kind: 'private' })).status).toBe(201);
+    expect((await api('POST', '/api/chat/channels', { name: 'open-topic', kind: 'public' })).status).toBe(201);
+    const other = await t.login('other@example.com', 'Olek');
+    const namesFor = async (as: string) =>
+      (await t.app.inject({ url: '/api/automations/options', headers: { ...t.bearer(as), 'x-hive-org': orgId } })).json<{ channels: { name: string }[] }>().channels.map((c) => c.name);
+    expect(await namesFor(token)).toEqual(expect.arrayContaining(['board-secret', 'open-topic']));
+    expect(await namesFor(other.token)).toContain('open-topic');
+    expect(await namesFor(other.token)).not.toContain('board-secret');
+  });
+
   it('fails the Run workflow action at once with a clear error and starts no workflow run', async () => {
     const a = await createAutomation([{ id: 'workflow', kind: 'run_workflow', workflowId }]);
     await fire(1);

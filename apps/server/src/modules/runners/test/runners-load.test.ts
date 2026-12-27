@@ -25,8 +25,10 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
 
 const SAMPLE = { cpuPercent: 42.5, cpuCount: 8, memoryUsed: 4_000_000_000, memoryTotal: 16_000_000_000 };
 
-async function connect(token: string, features: string[]): Promise<{ id: string; ws: WebSocket }> {
-  const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', token, { name: `VPS ${Math.random().toString(36).slice(2, 6)}`, os: 'linux' })).body;
+const register = async (token: string) => (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', token, { name: `VPS ${Math.random().toString(36).slice(2, 6)}`, os: 'linux' })).body;
+
+async function connect(token: string, features: string[], registered?: RegisterDeviceResponse): Promise<{ id: string; ws: WebSocket }> {
+  const reg = registered ?? (await register(token));
   const ws = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${reg.token}` } });
   await new Promise<void>((resolve, reject) => {
     ws.once('open', () => resolve());
@@ -88,6 +90,29 @@ describe('device load (PLQ-789, D135)', () => {
     await waitFor(async () => (await load(admin.token)).some((m) => m.deviceId === mine.id));
     expect((await load(member.token)).some((m) => m.deviceId === mine.id)).toBe(false);
     await close(mine.ws);
+  });
+
+  it('handles a report sent while the connection is still being stored after the buffered hello', async () => {
+    const reg = await register(member.token);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let locked = () => {};
+    const rowLocked = new Promise<void>((r) => (locked = r));
+    const tx = t.db.begin(async (sql) => {
+      await sql`SELECT id FROM runner_devices WHERE id = ${reg.device.id} FOR UPDATE`;
+      locked();
+      await held;
+    });
+    await rowLocked;
+    const { id, ws } = await connect(member.token, ['host_metrics'], reg);
+    await waitFor(async () => (await load(member.token)).some((m) => m.deviceId === id));
+    ws.send(JSON.stringify({ t: 'device.metrics', metrics: SAMPLE }));
+    await new Promise((r) => setTimeout(r, 200));
+    release();
+    await tx;
+    const machine = await waitFor(async () => (await load(member.token)).find((m) => m.deviceId === id && m.metrics));
+    expect(machine.metrics).toEqual(SAMPLE);
+    await close(ws);
   });
 
   it('refuses a caller without a session', async () => {

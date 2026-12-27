@@ -3,8 +3,7 @@ import { defineTool, type ToolDefinition } from '@hive/plugin-sdk';
 import type { Id } from '@hive/contracts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
-import type { ModuleContext } from '../../sdk.ts';
-import { a2aOn } from './server.ts';
+import { isModuleOn, type ModuleContext } from '../../sdk.ts';
 import { errorMessage } from '@hive/contracts';
 
 const MODULE_OFF = 'Remote A2A agents are turned off in this organization.';
@@ -16,7 +15,7 @@ export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId
     inputSchema: z.object({}),
     readOnly: true,
     async handler() {
-      if (!(await a2aOn(ctx, orgId))) return { content: MODULE_OFF, isError: true };
+      if (!(await isModuleOn(ctx, orgId, 'a2a'))) return { content: MODULE_OFF, isError: true };
       const agents = (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled);
       return {
         content: agents.map((a) => ({
@@ -41,7 +40,7 @@ export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId
       taskId: z.string().optional(),
     }),
     async handler(input, call) {
-      if (!(await a2aOn(ctx, orgId))) return { content: MODULE_OFF, isError: true };
+      if (!(await isModuleOn(ctx, orgId, 'a2a'))) return { content: MODULE_OFF, isError: true };
       const agent = await repo.getRemoteAgentBySlug(ctx.db, call.orgId, input.agent);
       if (!agent || agent.orgId !== orgId) return { content: `Remote agent @${input.agent} not found`, isError: true };
       try {

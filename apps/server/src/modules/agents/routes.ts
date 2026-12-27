@@ -9,19 +9,18 @@ import type {
   AgentRunResponse,
   AgentRunsResponse,
   AgentsResponse,
-  AgentsRuntimeResponse,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { approvalRisk, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
+import { approvalRisk, providerLabel, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, forbidden, notFound, sm, routeParams, parseRequest } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm, routeParams, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { activityFromEvents } from './activity.ts';
 import { decodeRunEvents } from './run-event-codec.ts';
 import { getRunLongFlow, listDecisions } from './decide-and-report.ts';
 import type { DecisionReport } from './decision-report.ts';
 import { createRunAccess, redactRun } from './access.ts';
-import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
+import { agentOwnerId, capabilitiesFor, describeRestrictions } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
 import { redactApproval, type ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
@@ -31,36 +30,12 @@ import type { DiffComments } from './diff-comments.ts';
 import { runHasNoRepository } from './no-repository.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
-import { guardSettingsOf } from './guards.ts';
-import { createAgentFromBody } from './template-agent.ts';
-import { saveRejectionLesson, type LessonScope } from './lessons.ts';
-import { lessonNotifier } from './learning.ts';
+import { decideApprovalBodySchema, startRunBodySchema, type AgentDetails } from './types.ts';
+import { agentPatchBy, createAgentFromBody } from './template-agent.ts';
+import { lessonFromRefusal } from './refusal-lesson.ts';
 import type { PermissionRules } from './permission-rules.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
-
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
-  if (v && typeof v === 'object') {
-    return `{${Object.keys(v)
-      .sort()
-      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
-
-export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { ownerId: boolean; invocationPolicy: boolean; guards: boolean; disabled: boolean } {
-  return {
-    ownerId: patch.ownerId !== undefined && patch.ownerId !== agentOwnerId(agent),
-    invocationPolicy:
-      patch.invocationPolicy !== undefined && stable(invocationPolicyOf({ invocationPolicy: patch.invocationPolicy as AgentDetails['invocationPolicy'] })) !== stable(invocationPolicyOf(agent)),
-    guards: patch.guards !== undefined && stable(guardSettingsOf(patch.guards)) !== stable(guardSettingsOf(agent.guards)),
-    disabled: patch.disabled !== undefined && patch.disabled !== Boolean(agent.disabledAt),
-  };
-}
 
 const idValue = z.string().uuid('Invalid identifier');
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
@@ -129,8 +104,7 @@ export function registerRoutes(
     return { run, role, user, level };
   }
 
-  const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
-  const canSeeUsage = (agent: AgentDetails, userId: Id, role: string) => agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
+  const isOwnerOrAdmin = (agent: AgentDetails, userId: Id, role: string) => agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
   const runProjectFilter = z.union([z.literal('none'), z.string().uuid('Invalid identifier')]).optional();
   const daysQuery = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) });
 
@@ -142,7 +116,7 @@ export function registerRoutes(
 
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
-    const agent = await createAgentFromBody(ctx, service, { orgId: org.id, userId: auth.user(req).id, role: org.role }, req.body);
+    const agent = await createAgentFromBody(ctx, service, { orgId: org.id, user: auth.user(req), role: org.role }, req.body);
     return reply.status(201).send({ agent } satisfies AgentResponse);
   });
 
@@ -156,7 +130,7 @@ export function registerRoutes(
     const { agent, role } = await agentFor(req);
     const userId = auth.user(req).id;
     const recentRuns = await visibleRuns(userId, role, { agentId: agent.id, limit: 10 });
-    const usage30d = canSeeUsage(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
+    const usage30d = isOwnerOrAdmin(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
     const [shown] = await withVisibleStatusLines([agent], userId, role);
     return { agent: { ...(shown ?? agent), usage30d }, runs: recentRuns } satisfies AgentDetailResponse;
   });
@@ -164,7 +138,7 @@ export function registerRoutes(
   app.get('/:agentId/usage', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const user = auth.user(req);
-    if (!canSeeUsage(agent, user.id, role)) throw forbidden(sm('agentUsageVisibleOwnerAdmins'));
+    if (!isOwnerOrAdmin(agent, user.id, role)) throw forbidden(sm('agentUsageVisibleOwnerAdmins'));
     const { days } = parseRequest(daysQuery, req.query);
     const range = lastDays(days);
     const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
@@ -192,21 +166,14 @@ export function registerRoutes(
   app.patch('/:agentId', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const userId = auth.user(req).id;
-    if (!canEdit(agent, userId, role)) throw forbidden(sm('agentEditedAuthorAdmin'));
-    const body = parseRequest(agentPatchSchema, req.body ?? {});
-    const admin = roleAtLeast(role, 'admin');
-    const isOwner = agentOwnerId(agent) === userId;
-    const changed = safeguardChanges(agent, body);
-    if (changed.ownerId && !admin && !isOwner) throw forbidden(sm('onlyCurrentOwnerHandingAgentOver'));
-    if ((changed.invocationPolicy || changed.guards || changed.disabled) && !admin && !isOwner) {
-      throw forbidden(sm('onlyAgentOwnerAdminChangeWho'));
-    }
+    if (!isOwnerOrAdmin(agent, userId, role)) throw forbidden(sm('agentEditedOwnerAdmin'));
+    agentPatchBy(auth.user(req), agent, req.body);
     return { agent: await service.updateAgent(agent.id, req.body as never, userId) };
   });
 
   app.delete('/:agentId', signedIn, async (req, reply) => {
     const { agent, role } = await agentFor(req, false);
-    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden(sm('agentDeletedAuthorAdmin'));
+    if (!isOwnerOrAdmin(agent, auth.user(req).id, role)) throw forbidden(sm('agentDeletedOwnerAdmin'));
     await service.archiveAgent(agent.id);
     return reply.status(204).send();
   });
@@ -220,7 +187,7 @@ export function registerRoutes(
   app.post('/:agentId/runs', signedIn, async (req, reply) => {
     const { agent } = await agentFor(req, false);
     const body = parseRequest(startRunBodySchema, req.body);
-    const user = auth.user(req);
+    const user = body.autonomyLevel ? requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly')) : auth.user(req);
     const handle = await service.runAgent(agent.id, {
       prompt: body.prompt,
       actingUserId: user.id,
@@ -396,11 +363,6 @@ export function registerRoutes(
     return { ok: true };
   });
 
-  app.get('/runtime', signedIn, async (): Promise<AgentsRuntimeResponse> => {
-    const [server, sandbox] = await Promise.all([runs.serverRuntime(), runs.serverSandbox()]);
-    return { server, sandbox, serverAgents: runs.serverAgents };
-  });
-
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
     if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedRun'));
   };
@@ -410,13 +372,6 @@ export function registerRoutes(
     assertRunOwner(run, user, role);
     const started = await runs.resume(run.id);
     if (!started) throw badRequest(sm('deviceStillOfflineStartHive5App'));
-    return { run: await repo.getRun(db, run.id) };
-  });
-
-  app.post('/runs/:runId/move-to-server', signedIn, async (req) => {
-    const { run, role, user } = await runFor(req);
-    assertRunOwner(run, user, role);
-    await runs.moveToServer(run.id);
     return { run: await repo.getRun(db, run.id) };
   });
 
@@ -464,7 +419,7 @@ export function registerRoutes(
   app.post('/approvals/:approvalId', signedIn, async (req) => {
     const { approvalId } = routeParams(req, z.object({ approvalId: idValue }));
     const body = parseRequest(decideApprovalBodySchema, req.body);
-    const user = auth.user(req);
+    const user = requirePersonInApp(auth.user(req));
     const approval = await repo.getApproval(db, approvalId);
     if (!approval) throw notFound(sm('approvalRequestNotFound'));
     const role = await auth.getOrgRole(user.id, approval.orgId);
@@ -472,27 +427,15 @@ export function registerRoutes(
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('decisionBelongsPersonAgentActsAdmin'));
     if (body.rule && body.decision !== 'approve') throw badRequest(sm('alwaysAllowRuleCreatedOnlyApproval'));
     if (body.rule && approval.status !== 'pending') throw badRequest(sm('requestAlreadyDecided'));
+    const readsContent = (await readableApprovalRuns(user.id, [approval], role)).has(approval.runId);
+    if (body.rule && !readsContent) throw badRequest(sm('ruleCannotCreatedRequest'));
     const ruleSpec = body.rule ? await rules.prepare(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }, body.rule) : null;
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest(sm('requestAlreadyDecided'));
     const rule = ruleSpec ? await rules.create(ruleSpec) : null;
-    let lesson: LessonScope | null = null;
-    if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
-      const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
-      if (agent)
-        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), {
-          approval: decided,
-          agent,
-          rejecterId: user.id,
-          reason: decided.comment,
-          notifyOwner: lessonNotifier(ctx, agent, user.id),
-        }).catch((err: unknown) => {
-          ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
-          return null;
-        });
-    }
-    const shown = (await readableApprovalRuns(user.id, [decided], role)).has(decided.runId) ? decided : redactApproval(decided);
-    return { approval: shown, lesson, ...(rule ? { rule } : {}) };
+    const wantsLesson = decided.status === 'rejected' && decided.comment && body.lesson !== false;
+    const lesson = wantsLesson ? await lessonFromRefusal(ctx, access, { approval: decided, rejecterId: user.id, readsContent }) : null;
+    return { approval: readsContent ? decided : redactApproval(decided), lesson, ...(rule ? { rule } : {}) };
   });
 
   app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));
@@ -502,16 +445,13 @@ export function registerRoutes(
     return { status: await providers.status(auth.user(req).id, provider) };
   });
 
-  app.post('/providers/:provider/login', { ...signedIn, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-    const { provider } = routeParams(req, providerParam);
-    return { login: await providers.startLogin(auth.user(req).id, provider) };
-  });
-
-  app.post('/providers/:provider/login/complete', { ...signedIn, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
-    const { provider } = routeParams(req, providerParam);
-    const body = parseRequest(loginCompleteBodySchema, req.body);
-    return { status: await providers.completeLogin(auth.user(req).id, provider, body) };
-  });
+  for (const path of ['/providers/:provider/login', '/providers/:provider/login/complete']) {
+    app.post(path, signedIn, async (req) => {
+      const { provider } = routeParams(req, providerParam);
+      await providers.plugin(provider);
+      throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: providerLabel(provider) }));
+    });
+  }
 
   app.post('/providers/:provider/logout', signedIn, async (req) => {
     const { provider } = routeParams(req, providerParam);

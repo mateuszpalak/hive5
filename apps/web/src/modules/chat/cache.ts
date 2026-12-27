@@ -34,10 +34,12 @@ export function upsertInPages(data: MessagesData | undefined, message: ChatMessa
 
 function mapPages(data: MessagesData | undefined, fn: (m: ChatMessage) => ChatMessage | null): MessagesData | undefined {
   if (!data) return data;
-  return {
-    ...data,
-    pages: data.pages.map((p) => ({ ...p, messages: p.messages.map(fn).filter((m): m is ChatMessage => m !== null) })),
-  };
+  const pages = data.pages.map((page) => {
+    const mapped = page.messages.map(fn);
+    if (mapped.every((m, i) => m === page.messages[i])) return page;
+    return { ...page, messages: mapped.filter((m): m is ChatMessage => m !== null) };
+  });
+  return pages.every((page, i) => page === data.pages[i]) ? data : { ...data, pages };
 }
 
 function mapThread(data: ThreadData | undefined, fn: (m: ChatMessage) => ChatMessage | null): ThreadData | undefined {

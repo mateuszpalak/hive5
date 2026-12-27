@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { tailscaleAuthKeyBodySchema, tailscaleConnectBodySchema, type TailscaleAuthKeyCreated, type TailscaleDevicesResponse, type TailscaleStatus } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
-import { HttpError, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
+import { HttpError, sm, type ModuleContext, parseRequest, moduleOff } from '../../sdk.ts';
 import { scopesAllowAuthKeys, type TailscaleCredential } from './client.ts';
-import { moduleOff, type TailscaleIntegration } from './integration.ts';
+import { MODULE_ID, type TailscaleIntegration } from './integration.ts';
 
 const BASE = '/api/runners/tailscale';
 const limit = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
@@ -11,7 +11,7 @@ const limit = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 min
 export function registerTailscaleRoutes(ctx: ModuleContext, ts: TailscaleIntegration): void {
   const { auth, rootApp } = ctx;
   const onFor = async (req: FastifyRequest): Promise<void> => {
-    if (!(await ts.isOn(auth.org(req).id))) throw moduleOff();
+    if (!(await ts.isOn(auth.org(req).id))) throw moduleOff(MODULE_ID);
   };
   const admin = { preHandler: [auth.requireOrgRole('admin'), onFor] };
 

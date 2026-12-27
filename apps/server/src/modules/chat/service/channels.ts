@@ -12,12 +12,13 @@ import {
   type JsonObject,
   type Mention,
   type MemberKind,
+  isUuid,
 } from '@hive/contracts';
-import type { ServerMessage } from '../../../sdk.ts';
+import type { Queryable, ServerMessage } from '../../../sdk.ts';
 import { badRequest, forbidden, projectArchived, renderServerMessage, sm } from '../../../sdk.ts';
 import type { ChannelMemberRole, ChannelRow, ChannelSummary } from '../types.ts';
 import type { ChatDeps } from './access.ts';
-import { CHANNEL_COLS, DEFAULT_CHANNEL_NAME, TAB_READ_JOIN, TAB_READ_SQL, bindDeps, dmKey, isUniqueViolation, isUuid, normalizeChannelName, systemI18n, toChannel, type ChatMessage } from './core.ts';
+import { CHANNEL_COLS, DEFAULT_CHANNEL_NAME, TAB_READ_JOIN, TAB_READ_SQL, bindDeps, dmKey, isUniqueViolation, normalizeChannelName, systemI18n, toChannel, type ChatMessage } from './core.ts';
 import { validateMembers } from './members.ts';
 
 const DEFAULT_CHANNEL_NAMES = [DEFAULT_CHANNEL_NAME, 'ogólny'];
@@ -100,31 +101,45 @@ async function listChannels(d: ChatDeps, orgId: Id): Promise<ContractChannelSumm
       ORDER BY lower(name)`;
 }
 
+async function freeDefaultName(sql: Queryable, orgId: Id): Promise<string> {
+  const rows = await sql<{ name: string }[]>`
+      SELECT lower(name) AS name FROM chat_channels
+      WHERE org_id = ${orgId} AND kind IN ('public', 'private') AND archived_at IS NULL AND starts_with(lower(name), ${DEFAULT_CHANNEL_NAME})`;
+  const taken = new Set(rows.map((r) => r.name));
+  if (!taken.has(DEFAULT_CHANNEL_NAME)) return DEFAULT_CHANNEL_NAME;
+  let suffix = 2;
+  while (taken.has(`${DEFAULT_CHANNEL_NAME}-${suffix}`)) suffix += 1;
+  return `${DEFAULT_CHANNEL_NAME}-${suffix}`;
+}
+
 async function ensureDefaults(d: ChatDeps, orgId: Id, userId: Id): Promise<void> {
-  await d.ctx.db.begin(async (tx) => {
+  const joined = await d.ctx.db.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-defaults:${orgId}`}))`;
     const [existing] = await tx<{ id: Id }[]>`
         SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default AND archived_at IS NULL LIMIT 1`;
     if (!existing) {
       const [byName] = await tx<{ id: Id }[]>`
           SELECT id FROM chat_channels
-          WHERE org_id = ${orgId} AND kind IN ('public','private') AND lower(name) = ANY(${DEFAULT_CHANNEL_NAMES}::text[]) AND archived_at IS NULL
+          WHERE org_id = ${orgId} AND kind = 'public' AND lower(name) = ANY(${DEFAULT_CHANNEL_NAMES}::text[]) AND archived_at IS NULL
           ORDER BY lower(name) = ${DEFAULT_CHANNEL_NAME} DESC, created_at
           LIMIT 1`;
-      if (byName) await tx`UPDATE chat_channels SET is_default = true, kind = 'public' WHERE id = ${byName.id}`;
+      if (byName) await tx`UPDATE chat_channels SET is_default = true WHERE id = ${byName.id}`;
       else {
+        const name = await freeDefaultName(tx, orgId);
         const topic = renderServerMessage(await d.ctx.identity.localeOf(userId), sm('seed.defaultChannelTopic'));
         await tx`
             INSERT INTO chat_channels (org_id, kind, name, topic, is_default, created_by)
-            VALUES (${orgId}, 'public', ${DEFAULT_CHANNEL_NAME}, ${topic}, true, ${userId})`;
+            VALUES (${orgId}, 'public', ${name}, ${topic}, true, ${userId})`;
       }
     }
-    await tx`
+    const added = await tx`
         INSERT INTO chat_channel_members (channel_id, member_kind, member_id, last_read_at)
         SELECT c.id, 'user', ${userId}, now() FROM chat_channels c
         WHERE c.org_id = ${orgId} AND c.is_default AND c.archived_at IS NULL
         ON CONFLICT DO NOTHING`;
+    return added.count;
   });
+  if (joined > 0) d.self.audienceCache.invalidate();
 }
 
 async function createChannel(

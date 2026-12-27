@@ -41,7 +41,9 @@ workflows, automations, team, integrations-linear, integrations-github, integrat
 person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
 `tool_approval`, `handoff`, `mention`, `dm` with the ids the web needs to act), counters (errors
 with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
-automations, devices online) and activity. The dashboard module runs them in parallel with a
+automations, devices online) and activity. Decisions come from the contributor's `decisions` reader,
+counters and activity from `overview` (`null` when a module has none), so the Inbox reads decisions
+alone. The dashboard module runs them in parallel with a
 timeout (a failing contributor is listed in `unavailable`), adds the person's Claude limits and a
 "Team limits" summary. The web page (first nav item) refreshes on WS events (debounced) and keeps
 widget order/visibility and the project filter in `UserSettings.dashboard`.
@@ -56,7 +58,7 @@ workflow step / chat, estimate, caps, status, run id, usage). Accepting starts
 the run uses the executor's `CLAUDE_CONFIG_DIR`, hive5-core uid and devices, while tools, knowledge
 scope and results stay the requester's (`agent_runs.executor_user_id`; tool approvals go to the
 executor, who can also stop the run). Workflow steps are handed off with
-`WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
+`WorkflowsService.handoffStep` (`workflow_runs.step_executors[nodeId]`, failed runs are retried). Limits
 come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
 `rate_limit` events; also hive5-core and device runs), one reading per provider account (D85: a
 person may use different accounts on different devices; a run's checks read its device's account). A run that fails on exhausted limits sends
@@ -98,8 +100,10 @@ own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`)
   executor's account. The team module's proposal links to the workflow run.
 
 **Agent memory** (`knowledge_memories.visibility`, migration 703): agent memories written from
-PLQ-414 on are `team`: read and added to by everyone who calls the agent themselves
-(`RunCapabilities.agentMemory`). Memories that existed before are `owner`: visible, editable and
+PLQ-414 on are `team`: read by everyone who calls the agent themselves
+(`RunCapabilities.agentMemory`). Only the agent's owner adds to it directly: a memory from anyone
+else's run, or from an admin through REST, is an owner-only suggestion that no run uses until the
+owner accepts it (D152; a suggested edit or removal names its entry in `change_memory_id`). Memories that existed before are `owner`: visible, editable and
 used only by the agent's owner (`agentPrivateMemory` = owner authority; `recall({ sharedOnly })`
 for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for non-owners, admins
 included, and returns `canShare`; `PATCH … { visibility: 'team' }` ("Share with team")
@@ -111,7 +115,8 @@ projectId })` ranks the current project first, then memories without a project, 
 projects, without filtering. A `remember about=agent` from a DM / group DM is stored as `pending`
 with `pending_user_id` = the requester: only that person sees it (list and WS events), no run
 recalls it, and the agent's owner and admins can't edit or delete it. The requester decides on the
-agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`),
+agent's Memory card (`POST /api/knowledge/memories/:id/resolve`): "Save for the team" (`team`, or a
+suggestion for the owner when someone else decides, D152),
 "Keep personal" (moved into their own memory) or "Discard". Knowledge documents, rules and the
 code index stay org-wide.
 
@@ -167,7 +172,7 @@ content: prompt, transcript, events, tool calls and output, result, diffs and re
 | part | status | PR |
 |---|---|---|
 | decision and docs | done | PLQ-606 |
-| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | done (`access.ts` levels content / usage / status, `privateView` on runs, `private` summaries; the `runSharedWith` hook waits for sharing) | PLQ-607 |
+| participant rule (no admin or org-level access), `agent.run.finished`, status line, Dashboard / chat summaries, automation trigger, "Private: you see usage and cost" in the web | done (`access.ts` levels content / usage / status, `privateView` on runs, `private` summaries; shares: `agent_run_shares`, PLQ-615) | PLQ-607 |
 | workflow run list per project, run page and live topic for participants | done (status-only view and "Private" chip for everyone else; admins also see the error) | PLQ-608 |
 | `agent_runs.project_id` and the project filter on every list | planned; today the project is only in `context` | PLQ-609 |
 | memories with project and source run, DM confirmation | done (migration 708) | PLQ-610 |
@@ -195,25 +200,23 @@ with `resolveRunRunner` (below, PLQ-573).
 
 `packages/contracts/src/runner-jobs.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`) and the
 `RunnerJob` a runner receives; `runner-protocol.ts` holds the `/ws/runner` protocol. The agents module prepares every run
-(instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
-(provider session in this process) or a device runner from the `runners` service. Runs whose device
+(instructions, guidelines, memories, tools) and executes it on a device runner from the `runners` service. Runs whose device
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
 started when the device connects (`runner.device.changed`; the runner is resolved again first). A
 waiting run has a deadline (`agent_runs.runner_wait_until`: chat 30 min, workflow steps and
 automations 24 h); "Hand off..." is offered right away, and after the deadline the run fails with
 a `no_runner` reason (`payerBlockReason`), so the chat, the run page and workflow steps offer
-"Hand off..." (D60, a1). "Move to the server" exists only in the transitional server mode.
+"Hand off..." (D60, a1).
 
-**Server runs today (D53, PLQ-556).** Agents that run on the server itself have no OS sandbox
-(bwrap does not work in the `hive-server` container). `GET /api/agents/runtime` reports
-`sandbox: 'none' | 'bwrap'` for server runs, each server run records what it got in
-`agent_runs.sandbox`, and the web shows a "No sandbox" warning chip (`ServerSandboxWarning`
-from `@/shell`, `NoSandboxBadge` in the agents module) where the server is chosen and on the run page. Details and the
-user-namespace investigation: `docs/HIVE5-CORE.md` §9.9. D60 replaces this mode (below).
+**No server runs (D60, D146).** The agent runtime inside `hive-server` is removed. A run or an
+attended choice that names `server` is blocked with `runnerBlockedError('server_disabled')` ("Hand
+off..." / choose a device), never moved to another runner or payer (D9). Rows with `runner = 'server'`
+stay readable: transcript, cost, `agent_runs.sandbox` and the "No sandbox" badge on the run page
+(`SandboxBadge.tsx`), and an accepted result can still be committed from its server worktree.
 
 ### Where agents run (D60, PLQ-568)
 
-**Target state.** The server keeps the database, chat, knowledge, embeddings (local model), the
+The server keeps the database, chat, knowledge, embeddings (local model), the
 code index, decisions, result reviews and the `/ws/runner` hub. Every agent session and every
 model call made for a person runs on a runner the run's **payer** (`resolveRunPayer`, D9) owns:
 their desktop app or their VPS. The server keeps no provider login.
@@ -222,15 +225,15 @@ their desktop app or their VPS. The server keeps no provider login.
 |---|---|---|---|
 | runner choice | the run's choice, else the payer's preferred device, else any of their online devices; one pure function `resolveRunRunner` in contracts next to `resolveRunPayer` | done (PLQ-573): `agents/run/routing.ts` `placeRun` + `runner-choice.ts`; preferred device: `GET/PUT /api/runners/preferred-device` | PLQ-570, PLQ-573 |
 | whose device | a device runs only its owner's runs (DM runs therefore stay with a member, D11, D14) | done (PLQ-573) | PLQ-573 |
-| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); stored `server` values mean the server while `HIVE_LEGACY_SERVER_RUNTIME=1` and "no choice" once it is off | PLQ-573 |
-| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573); with `HIVE_LEGACY_SERVER_RUNTIME=1` a run without a fixed device goes to the server instead of waiting | PLQ-573 |
-| event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | done (PLQ-574, PLQ-573): "Where to run" of the workflow / automation (`runWhere`, migrations 515, 612), held steps wait up to 24 h then blocked (`runnerHold`); a device job of an unattended start always carries the network restriction; even with `HIVE_LEGACY_SERVER_RUNTIME=1` the server takes no unattended start | PLQ-574 |
-| judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | done (PLQ-571): `judge.start` job on the payer's own device (§10.7 of HIVE5-CORE.md); the in-process call only with `HIVE_LEGACY_SERVER_RUNTIME=1` and no online device | PLQ-571 |
+| defaults | agents and team `defaultRunner`: `my-device`; an agent names requirements, not a device | new rows `my-device` (migrations 279, 875); an agent's stored `server` is not used as a choice, a person's (team `defaultRunner`, an attended start) blocks the run until they pick a device (D146) | PLQ-573 |
+| no online device | `waiting_for_runner` with "Hand off...", blocked after 30 min (chat) / 24 h (workflows); no device at all: blocked at once with "Add device" | done (PLQ-573) | PLQ-573 |
+| event / schedule / webhook starts | the author's runner chosen in the workflow or automation, without owner authority (D5), only with a working sandbox and the network restriction; offline queue up to 24 h | done (PLQ-574, PLQ-573): "Where to run" of the workflow / automation (`runWhere`, migrations 515, 612), held steps wait up to 24 h then blocked (`runnerHold`); a device job of an unattended start always carries the network restriction | PLQ-574 |
+| judge calls (router D18, workflow draft, multi-review D52) | a tool-less job on the payer's device | done (PLQ-571): `judge.start` job on the payer's own device (§10.7 of HIVE5-CORE.md) | PLQ-571 |
 | result review (D28, D52, D57) | snapshots and bounded diffs taken on the device | done (PLQ-572): `run.snapshot` and `review.git` on the device (§10.8 of HIVE5-CORE.md), commit and push after acceptance on the device; only runs in a mapped repository | PLQ-572 |
-| server runtime (`core` / `sdk`) | off by default, transitional opt-in for one release, then removed | done (PLQ-575): off by default, the server starts no agent session (no `CoreBridge`, `RunManager.#executeOnServer` blocks a server run with "Hand off...", `GET /api/agents/runtime` says `server: 'off'`), the container starts no session daemon, compose files without `HIVE5_CORE_SANDBOX`, the server option and its "No sandbox" chip only in the mode; `HIVE_LEGACY_SERVER_RUNTIME=1` opts in (admins see a transitional-mode strip), `HIVE_AGENT_RUNTIME` then picks `core` / `sdk` | PLQ-575 |
-| provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`) and read their plan limits every 5 minutes (`device.limits`, D129) besides the readings from device runs; the server login stays only in the transitional mode (`HIVE_LEGACY_SERVER_RUNTIME=1`) and is removed by "Remove server login", never automatically | PLQ-576 |
+| server runtime (`core` / `sdk`) | removed | done (PLQ-575 turned it off by default, PLQ-593 / D146 removed it): no `HIVE_LEGACY_SERVER_RUNTIME`, `HIVE_AGENT_RUNTIME`, `GET /api/agents/runtime` or session daemon in the container | PLQ-593 |
+| provider logins and limits | on devices only | landed (PLQ-576): devices report their logins (`device.providers`) and read their plan limits every 5 minutes (`device.limits`, D129) besides the readings from device runs; a login stored on the server earlier is unused and removed by "Remove server login", never automatically | PLQ-576 |
 | UI | "Where to run" for a person, a workflow and an automation; "Add device"; the self-host wizard offers `runner.sh` on the same host | done (PLQ-574, PLQ-577): the agent form shows "On a device of the person who pays" (no device pin; requirements are not enforced by `resolveRunRunner` yet); "Add a device" card on the Dashboard (desktop app, "Add server (VPS)", this host for admins, opened right after the first admin is created); one "waiting for a device" notice with the countdown in chat, the run page, workflow steps and automation history (`apps/web/src/modules/runners/AddDevice.tsx`, `apps/web/src/app/DeviceWait.tsx`); the forced network restriction of unattended runs is recorded (`AgentRunNetwork.forced`) | PLQ-577 |
-| end to end | `npm run smoke` with a real `hive5-core` device runner and no server runtime; post-merge verification (D21) | done (PLQ-578): against a server without `HIVE_LEGACY_SERVER_RUNTIME` the smoke runs the D60 part ("End-to-end smoke test" below); with it the transitional mode is checked as before | PLQ-578 |
+| end to end | `npm run smoke` with a real `hive5-core` device runner and no server runtime; post-merge verification (D21) | done (PLQ-578): the D60 part of the smoke ("End-to-end smoke test" below) | PLQ-578 |
 
 Until a part has landed, the code behaves as in the "today" column; module READMEs say the same.
 A self-hosted install registers its host as one person's runner (`docs/SELF-HOSTING.md`,
@@ -245,19 +248,13 @@ integration shows Hive5 sessions in herdr and herdr sessions in Hive5, HIVE5-COR
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
 a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
-- Server runs (transitional under D60, off by default from PLQ-575): `agents` module →
-  `CoreBridge` (one subscription, cursor in the DB) →
-  `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
-  agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
-  `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin),
-  read only with `HIVE_LEGACY_SERVER_RUNTIME=1`; without it neither runtime exists.
-  Steering (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for core and device runs; SDK
-  runs are turn based (409 `not_steerable`); the chat then queues the message for the next turn
-  (idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
+- Tools of a run go through `POST /mcp/run` (run tokens `hive_run_…`). Steering
+  (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for runs whose device has the feature
+  (otherwise 409 `not_steerable`, and the chat queues the message for the next turn,
+  idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
   device-code pairing); the device is `hive5-core runner` (desktop sidecar or standalone).
-- Docker: the daemon runs as root with an empty env inside `hive-server` (`docker/hive-entrypoint.sh`),
-  hive-server as `node`; sessions survive hive-server restarts.
+- Docker: `hive-server` contains no daemon and runs as `node` (D146).
 
 ### v2 modules and shared types
 
@@ -336,7 +333,7 @@ module contributions, so a module that is switched off takes its UI with it:
   actions with one provider each. The consumer imports the same-named facade from `@/shell`
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
-  `NoDeviceHint`, `AddDeviceCard`; agents: `useServerAgents`, `ServerSandboxWarning`, `useAgentList`,
+  `NoDeviceHint`, `AddDeviceCard`; agents: `useAgentList`,
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
   `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
@@ -348,8 +345,7 @@ module contributions, so a module that is switched off takes its UI with it:
   search hits). The shell keeps its own items, the debounce and the ranking.
 - **`WebModule.onboardingFacts`**: the onboarding (D76) reads my devices (runners), my Claude account
   and the agents (agents) through the owning module; the shell reads only members and invites.
-- The slot `shell.banner` puts a strip above the content (the agents module's transitional server
-  mode warning). Chat's Alt+↑/↓, Esc "mark as read" and the activity heartbeat run in the chat
+- Chat's Alt+↑/↓, Esc "mark as read" and the activity heartbeat run in the chat
   module's `Background`.
 
 What stays in the shell: `runnerLabel` / `RunnerSettingsLink` (no API call), the "waiting for a
@@ -371,8 +367,7 @@ option and a reason, and each answer is recorded as an agent decision for people
   `planFirstAtStart`) are stored in `agent_run_long_flow`; no row = `ask`. `planFirstAtStart: true`
   makes the run plan first (one human stop at the start, D35).
 - **Records:** `agent_run_decisions` (agents module; flows, workflow runs, channels and
-  conversations are plain uuids). `AgentsService.recordDecision` / `listDecisions` /
-  `getRunLongFlow`; events `agent.decision.recorded` and `agent.decision.changed` go to the
+  conversations are plain uuids). `AgentsService.recordDecision`; events `agent.decision.recorded` and `agent.decision.changed` go to the
   conversation (when there is one) and the person reported to. Options, reasons and context are
   agent output: bounded, shown as data.
 - **"Change to…":** `POST /api/agents/decisions/:id/change` (app session only, first click wins,
@@ -389,8 +384,8 @@ option and a reason, and each answer is recorded as an agent decision for people
   decisions, runs, the payer's 5-hour window share per provider summed across windows since the
   flow started (`tallyWindowShare`, D40) and duration. A chat / task run parks after the current
   step on a `flow_budget` pause; a workflow asks `AgentsService.checkFlowBudget` before each agent
-  step and waits for `agent.flow_budget.decided`. The payer or an admin decides "Continue (+N)" /
-  "End" in an app session; the 95 % pause (D19) and restarts (D31) are unchanged.
+  step and waits for `agent.flow_budget.decided`. Only the payer decides "Continue (+N)", an admin can
+  choose "End" (D170), in an app session; the 95 % pause (D19) and restarts (D31) are unchanged.
 - Never an approval (D5): gates, tool approvals, stop rules, plan approval, result acceptance, the
   payer, DM privacy and lessons are unchanged.
 - **Refuse and continue** (`toolApprovalPolicy: 'refuse_after_15m'`, part 8): a tool approval nobody
@@ -462,7 +457,7 @@ extension-less imports and the `@/` alias.
 
 ```bash
 npm run db:up          # docker postgres (pgvector/pg17) on 127.0.0.1:5442
-cp .env.example .env   # ALLOW_DEV_LOGIN=1 for local work
+cp .env.example .env   # set ALLOW_DEV_LOGIN=1 for local work
 npm run dev            # server :3560 (node --watch) + vite :5173 (proxies /api /auth /ws /mcp /webhooks)
 open http://127.0.0.1:5173   # dev login form on the login page
 npm test               # vitest: server (real postgres), web (happy-dom), packages
@@ -544,7 +539,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   `module_off`** while the module is off there. Requests without a session or for an org the
   person is not in fall through to the route's own guard. Routes a module registers on `rootApp`
   (`/a2a/…`, `/webhooks/<app>`, `/mcp`) are not covered: each module checks
-  `services.modules.isEnabled` there itself.
+  `isModuleOn(ctx, orgId, id)` there itself and refuses with `moduleOff(id)` (both from `sdk.ts`).
 - **Clients:** the WS `hello` carries `modulesOff: [{ orgId, ids }]`; a switch emits
   `modules.changed { orgId, moduleId, enabled, modules }` to the org. Capability `org-modules`.
 - **Off means:** data kept, migrations still run, routes 404. A module's agent tools, schedulers
@@ -595,7 +590,9 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   integrations-linear module, which also syncs the board, D97). The raw body is kept for the plugin's signature check
   (JSON and GitHub form deliveries), verified events go to `emitTrigger` of the `appAutomations` port *and* the bus
   event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
-  the same effects. No session auth.
+  the same effects. No session auth. Without `?org=` only a server with one organization accepts a
+  delivery. `core/webhook-replay.ts` processes a signed GitHub, Sentry or Linear body once per org (hash of the
+  signed body, because delivery ids are in unsigned headers).
 
 ### Database
 
@@ -756,7 +753,7 @@ What each service offers beyond the basics (all typed in contracts):
 | service | notable methods used across modules |
 |---|---|
 | `chat` | `postMessage`, `getThreadTranscript`, `ensureDirectChannel`, `getChannel`, `getMessage`, `addMembers`, `canRead`, `listChannels` |
-| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` / `listDecisions` / `getRunLongFlow` (D57), `checkFlowBudget` / `getFlowBudget` (D57 flow budget) |
+| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`; `longFlow` for "Decide and report"), `getAgent(BySlug)`, `listAgents`, `getRun`, `recordDecision` (D57), `checkFlowBudget` / `getFlowBudget` (D57 flow budget) |
 | `providers` | account status, login start/complete, limits per user |
 | `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
 | `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |
@@ -764,7 +761,7 @@ What each service offers beyond the basics (all typed in contracts):
 | `automations` | `emitTrigger`, `createAutomation`, `runNow` |
 | `apps` | `tools` (app tools with project ↔ repo mapping), `runAction`, `checkAction`, `appSettings`, `registerAppMapping`, `withProject` |
 | `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
-| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `protocolOf`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
+| `runners` | `resolveDevice`, `deviceRunner`, `supportsFeature` (orphaned device runs go to the `runOrphans` port) |
 | `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
 | `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 
@@ -785,16 +782,20 @@ ctx.bus.onAny((type, payload) => …);                                 // automa
 
 - `emit` without `audience` = internal only. With an audience the event is also sent over WS:
   `{ users: [ids] }`, `{ org: id }`, `{ project: id }` (org members), `{ channel: id }`
-  (resolved by the chat module), `{ topic: 'workflow.run:<id>' }` (subscribers), or an array.
+  (channel members who are in the organization now, resolved by the chat module),
+  `{ topic: 'workflow.run:<id>' }` (subscribers), or an array. `{ users: [ids], org: id }` keeps only
+  the listed people who are organization members now: use it when the frame carries organization data.
 - Listeners run asynchronously and never block the emitter; failures are logged. In tests use
   `await t.bus.idle()` or `await t.bus.waitFor('task.created', pred)`.
 - Owners register resolvers/authorizers in `register()`:
   - chat: `ctx.bus.registerAudienceResolver('channel', (channelId) => userIdsOfMembers)`
   - topics: `ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => canSee)`;
     core already authorizes `user:<ownId>` and `org:<orgId>`.
-- Notifications: emit `notification` with `{ users: [...] }` audience; the shell shows a toast
-  and, when the window is in background, a native notification:
-  `ctx.bus.emit('notification', { notification: { id, kind: 'mention', title, body, link: '/chat/…', createdAt } }, { audience: { users: [uid] } })`.
+- Notifications: `notifyUsers(ctx, userIds, { kind, title, body, link })` from `sdk.ts` renders the
+  text (`sm(...)`, a plain string or `(locale) => string`) in each person's language and emits one
+  `notification` event per person, so nobody sees another person's text; `id`, `createdAt`,
+  `hintsFor` and `onlyMembersOf` (an org id: only its current members get it) are optional. A failed emit rejects. The shell shows a toast and, when the window is
+  in background, a native notification.
 
 WebSocket (`/ws`, protocol in `events.ts`): auth by cookie, `Authorization: Bearer` or `?token=`.
 Client frames: `subscribe`/`unsubscribe` topics, `typing {channelId, threadId}` (forwarded to
@@ -814,9 +815,25 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
   check). A lower server revision shows a persistent strip "The server needs an update (version X,
   Y needed)" with what does not work; a higher one shows "Update the app" (desktop: the
   updater, browser: reload). The status bar's connection item says the same.
-- Gate UI on capabilities, never on versions: `useServerCapability('dm-tabs')` from `@/shell` is
-  `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1); then
-  keep the old behaviour. When it is `false`, hide or disable the feature and say why.
+- Gate UI on capabilities, never on versions: `useServerCapability('<id>')` from `@/shell` is
+  `true`/`false`, or `null` when unknown (not loaded yet); then keep the old behaviour. When it is
+  `false`, hide or disable the feature and say why.
+
+**How long a compatibility gate lives (D147).** Supported versions are the current minor version of the
+app and the previous one, from the first release (v0.1.0) on: app 0.3.x works with servers and devices
+from 0.2.0. Nothing older than v0.1.0 is supported.
+
+- **Mark:** a capability or runner feature that an older supported version lacks is listed with the
+  release that introduced it: `GATED_SERVER_CAPABILITIES` (`server-contract.ts`) or
+  `GATED_RUNNER_FEATURES` (`runner-protocol.ts`). `useServerCapability` accepts only listed
+  capabilities, so a gate on something every supported server has does not compile. A capability
+  that v0.1.0 has needs no gate.
+- **Remove:** `scripts/compat-gates.test.ts` fails once every supported version has the
+  feature (added in 0.1.1: from app version 0.3.0). The pull request that raises the version then
+  removes the gate, its dead branch, texts and tests, and the entry. A new major version (x.0) expires
+  nothing by itself; its first pull request decides.
+- **Keep announcing:** the id stays in `SERVER_CAPABILITIES` / `RUNNER_FEATURES` and is still sent,
+  because older apps read it.
 
 ### API responses are validated by the client (PLQ-422)
 
@@ -860,12 +877,27 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   accepted and the person joins that org with the invited role (`Identity.ensureMembership`). The
   allowlist fallback to the oldest org skips people an admin removed (`org_member_removals`); a new
   accepted invite clears that. Removing someone from their last org revokes their sessions.
+  Accepting by address needs a proven mailbox, so only Google does it. A password sign-up or sign-in accepts just
+  the invite whose single-use token it sends (`inviteToken`, D150); `org_invites.token_hash` keeps its SHA-256
+  and creating or resending an invite returns the token once. The first Google login of a password account
+  clears the password and revokes its sessions (`Identity.clearUnverifiedPassword`).
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
-  Settings → API tokens) authenticate MCP and scripts.
+  Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
+  agents may do without asking: such a route calls `requirePersonInApp(auth.user(req))` from the SDK
+  (403 for client `api`, D151). An API token cannot create another one.
+- Web flow: `GET /auth/google/start` stores a hash of `state` in the short-lived httpOnly cookie `hive_oauth_state`, and
+  the callback needs it, so a callback link works only in the browser that started the login. A start on another
+  host name first moves to the host of `HIVE_BASE_URL`, where the callback arrives. Native clients have PKCE instead.
+- The desktop app drops its session token when the server origin changes and when the server answers
+  401 `unauthorized` to it.
+- `GET /api/me/password` says whether the account can change its password; `POST /api/me/password
+  {currentPassword, newPassword}` changes it and ends every other session and API token (D161).
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
-- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
+- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in
+  production and when `HOST` or `HIVE_BASE_URL` is not loopback (`core/startup-guards.ts`; `NODE_ENV=test`
+  is exempt).
 - First-run setup and password login (PLQ-523, D50): while the server has no users,
   `GET /api/setup` answers `{ needsSetup: true }` and `POST /api/setup/admin {token, email, name,
   password, client?}` creates the org and its first account (role `owner`) and signs it in like
@@ -874,14 +906,14 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   account exists (a first Google or dev login closes setup too). `POST /api/auth/password {email,
   password, client?}` signs in accounts that have a password (`users.password_hash`, scrypt from
   `node:crypto`, `core/auth/passwords.ts`); it never creates an account and admits only existing
-  members or pending invites (no allowlist fallback). `GET /auth/config` says `password: true`
+  members or the invite whose token is sent (no allowlist fallback). `GET /auth/config` says `password: true`
   when an active account has a password. Both POST routes are limited to 10 attempts per IP and
   minute. Errors: `invalid_setup_token`, `already_set_up`, `weak_password` (under 12 characters),
   `invalid_credentials`.
 - Roles: `owner > admin > member` (`roleAtLeast` in contracts).
 
 Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST|DELETE /api/me/tokens`,
-`GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
+`GET|POST /api/me/password`, `GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
 `PATCH|DELETE /api/orgs/:orgId/members/:userId`, `GET|POST /api/orgs/:orgId/invites`,
 `POST /api/orgs/:orgId/invites/:id/resend`, `DELETE /api/orgs/:orgId/invites/:id`, `GET|POST /api/projects`, `GET|PATCH /api/projects/:id`, `GET /api/audit`.
 
@@ -906,6 +938,10 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
   `sha256("info:secret")` key and `iv.tag.ct`. `encrypt` / `decrypt` / `isEncrypted` use the
   `{ $enc }` envelope stored in JSON columns. The `info` string of a module never changes: data
   sealed with it must stay readable (each module tests a stored ciphertext).
+- Text written by people or agents that goes into a prompt: `quotedData(tag, text)`, `neutralizeMessageBody`, `promptLine` and
+  `promptName` from `sdk.ts` (`core/prompt-data.ts`); it is quoted data and cannot close its block.
+- Patterns a user wrote never run on the event loop: `regexSandbox.matcher({ lane, … })` from `sdk.ts`
+  runs them in one worker with a hard time limit per match and in total; lanes (one per org) take turns.
 - Per-key serialisation: `createKeyedLock()` from `sdk.ts` runs work for the same key one after
   another (a failure does not block the next one) and forgets a key once its queue is empty.
 
@@ -983,7 +1019,7 @@ export default defineWebModule({
   `hasRole`, `settings`, `updateSettings`), `api` (`get/post/put/patch/delete`, sends cookie or
   bearer + `x-hive-org`, throws `ApiError` with a readable message), `ws`, hooks `useWsEvent(type, fn)`,
   `useWsTopic(topic)`, `useWsStatus()`, `usePresence(userId)`, `useOnlineUsers()`,
-  `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`, `ComingSoon`,
+  `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`,
   sidebar building blocks `SidebarHeading`, `SidebarItem`, `SidebarAddButton`, and `PickProjectState`.
 - **Project context (D36, PLQ-460):** the top bar's project (`useSession().project`, stored as
   `UserSettings.currentProjectId`) is the only project context. Screens that show one project's data
@@ -1010,7 +1046,7 @@ export default defineWebModule({
 `status` dot), `Badge`, `CountBadge`, `StatusDot` (agent `working|blocked|done|idle`, presence
 `online|away|offline`, labels in `STATUS_LABEL`), `Tabs`, `Markdown` (GFM, external links via
 `platform.openExternal`), `EmptyState`, `toast.success|error|info|warning()` (+ `Toaster` mounted by
-the shell), `Spinner`, `FullPageSpinner`, `Card`, `CardHeader`, `PageHeader`, `Kbd`, `cn()`.
+the shell), `Spinner`, `FullPageSpinner`, `Card`, `PageHeader`, `Kbd`, `cn()`.
 
 Design tokens (Tailwind utilities from `styles.css`, auto dark mode): `bg-bg`, `bg-surface`,
 `bg-surface-2/3`, `text-fg`, `text-muted`, `text-subtle`, `border-border`, `bg-accent`,
@@ -1047,6 +1083,8 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 - `catalog/automations/*/automation.json` (slug references, `{{settings.*}}`, `replyTo`,
   `noChangesMarker`, `dedupeKey`) is validated by the marketplace and converted by
   `automations/catalog-bridge.ts#fromCatalogFile`; the same test checks no action is dropped.
+- The server loads a code plugin only when its manifest pins a matching `sha256` and the folder has nothing the hash does not cover
+  (`node_modules`, hidden files, links), and checks the files again right before the import (PLQ-893).
 - Code plugins (`plugins/<slug>/<ver>`) pin `manifest.sha256` (`hashPluginDir`); the test fails if
   a released version's files change; bump the version instead.
 
@@ -1075,7 +1113,7 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 running server over HTTP + WebSocket: dev logins, public/private channels + DM with realtime
 delivery, thread → task (transcript kept), kanban move, marketplace install with dependencies,
 Feature delivery up to and through the first approval gate (without a Claude account an agent step
-waits as `blocked` with `payerBlocked: no_account`, D9; `no_runner` with the server runtime off), knowledge search + `/mcp`, an
+waits as `blocked` with `payerBlocked: no_account`, D9; `no_runner` without a device), knowledge search + `/mcp`, an
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
 device runner (`hive5-core pair` + `hive5-core runner`, fake or (`SMOKE_CLAUDE=$(which claude)`)
@@ -1096,15 +1134,13 @@ takes the recommended edge (the fake CLI answers a `reply:` line) and its "Chang
 a personal API token refused (403). Devices call the run MCP at `<HIVE_BASE_URL>/mcp/run`: leave
 `HIVE_BASE_URL` unset on the test server (it then follows `PORT`) or point it at that server; another
 instance answers the run token with 401 (PLQ-646).
-D60 (PLQ-578): the smoke reads the server's mode (`GET /api/agents/runtime`, `serverAgents`;
-`SMOKE_SERVER_RUNTIME=on|off` makes a mismatch fail). Without `HIVE_LEGACY_SERVER_RUNTIME` (the
-default) agent steps before a device exists wait with `payerBlocked: no_runner`, and with the real
+D60 (PLQ-578): agent steps before a device exists wait with `payerBlocked: no_runner`, and with the real
 `hive5-core` paired as Ala's device: the device reports its provider login (`device.providers`), a chat
 @mention runs on it, a GitHub-signed webhook starts a workflow whose agent step runs on the author's
 device with the network restriction forced (b1, an unsigned delivery is refused), a code result is
 reviewed, accepted, committed and pushed on the device (a mapped repository with a bare `origin`, i1),
 a person without a device is blocked at once, and with the runner stopped a run waits 30 minutes
-("Move to the server" 409) and, with the deadline moved through `SMOKE_DATABASE_URL`, is blocked with
+and, with the deadline moved through `SMOKE_DATABASE_URL`, is blocked with
 `no_runner`. The judge job on the device is the workflow draft check. With the real Claude CLI the chat
 and review checks are skipped (fewer real turns). Start the server with `HIVE_LIMIT_PAUSE_SWEEP_MS=1000`
 so the expired wait is picked up quickly.
@@ -1131,13 +1167,13 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 ## Deployment
 
 `sg docker -c 'docker compose -p hive up -d --build'` → `hive-postgres` (volume `hive-pg`,
-127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI,
-`hive5-core` built in a Rust stage, bubblewrap; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
+127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26 and git; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL}` (required in `.env`; empty = hive-server refuses to start) and
-`ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
-(tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
+`ALLOW_DEV_LOGIN=0`. Desktop releases: `.github/workflows/release.yml`
+(tags `v*`: unsigned build, then signing in the `release` environment, D167 and D168; draft release
+for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
 contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
 to the legacy default.

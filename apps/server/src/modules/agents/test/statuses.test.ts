@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse, ChatService, Id } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { listOpenQuestions, openQuestionsText } from '../open-questions.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
@@ -47,7 +48,8 @@ async function message(input: { channelId: Id; author: { kind: 'user' | 'agent';
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   ala = await t.login('ala@example.com', 'Ala Kowalska');
   bob = await t.login('bob@example.com', 'Bob Nowak');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;

@@ -1,4 +1,4 @@
-import { jsonObjectSchema, type Json, type JsonObject } from '@hive/contracts';
+import { jsonObjectSchema, type Json, type JsonObject, isUuid, UUID_RE } from '@hive/contracts';
 import { formatDate, formatDateParts, formatNumber, formatRelative, lazyRecord } from '@/shell';
 import { automationsMessages } from './messages';
 import { replySuffix } from './reply-target';
@@ -453,7 +453,6 @@ export function draftToInput(d: Draft): AutomationInput {
   };
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isRef = (v: string | undefined) => !!v && (UUID_RE.test(v) || v.includes('{{'));
 
 export function validateDraft(d: Draft): Record<string, string> {
@@ -585,12 +584,12 @@ export function automationToCatalogFile(
 ): { schemaVersion: 1; trigger: unknown; actions: unknown[]; settings: unknown[] } {
   const settings = new Map<string, { key: string; label: string; type: 'project' | 'channel'; required: boolean }>();
   const project = (v: string | undefined | null) => {
-    if (!v || !UUID_RE.test(v)) return v ?? '';
+    if (!isUuid(v)) return v ?? '';
     settings.set('projectId', { key: 'projectId', label: t('setting.project'), type: 'project', required: true });
     return '{{settings.projectId}}';
   };
   const channel = (v: string | undefined | null) => {
-    if (!v || !UUID_RE.test(v)) return v ?? '';
+    if (!isUuid(v)) return v ?? '';
     settings.set('channelId', { key: 'channelId', label: t('setting.channel'), type: 'channel', required: true });
     return '{{settings.channelId}}';
   };
@@ -635,7 +634,7 @@ export function automationToCatalogFile(
           description: act.description ?? '',
           priority: act.priority ?? 'none',
           labels: act.labels ?? [],
-          ...(act.assignee && !UUID_RE.test(act.assignee.slugOrId) ? { assignee: act.assignee } : {}),
+          ...(act.assignee && !isUuid(act.assignee.slugOrId) ? { assignee: act.assignee } : {}),
           ...(act.dedupeKey ? { dedupeKey: act.dedupeKey } : {}),
         };
       case 'post_message':

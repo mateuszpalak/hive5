@@ -1,6 +1,6 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { matchesFilter, validateFilter } from './filter.ts';
-import { checkPattern, hasNestedQuantifier, RegexSandbox } from './safe-regex.ts';
+import { checkPattern, filterMatcher, hasNestedQuantifier } from './safe-regex.ts';
 
 describe('checkPattern', () => {
   it('accepts ordinary patterns', () => {
@@ -25,31 +25,21 @@ describe('checkPattern', () => {
   });
 });
 
-describe('RegexSandbox', () => {
-  const sandbox = new RegexSandbox({ budgetMs: 150 });
-  afterAll(() => sandbox.close());
+describe('filter patterns', () => {
+  const orgId = '00000000-0000-4000-8000-000000000000';
 
-  it('matches in a worker', () => {
-    expect(sandbox.test('^proszę', 'Proszę o deploy')).toBe(true);
-    expect(sandbox.test('^deploy', 'Proszę o deploy')).toBe(false);
+  it('match in a worker, case-insensitively', async () => {
+    const match = filterMatcher(orgId);
+    expect(await match('^proszę', 'Proszę o deploy')).toBe('match');
+    expect(await match('^deploy', 'Proszę o deploy')).toBe('no_match');
+    expect(await match('^(a+)+$', 'aaa')).toBe('invalid');
   });
 
-  it('times out on catastrophic backtracking without blocking the event loop for long', () => {
-    const evil = new RegexSandbox({ budgetMs: 150 });
-    let timedOut = '';
-    evil.onTimeout = (p) => (timedOut = p);
-    expect(evil.test('^x', 'x')).toBe(true);
+  it('one filter gets a limited total time, however many slow patterns it has', async () => {
+    const slow = { 'message.body': { $regex: '.*.*.*.*.*.*.*.*x' } };
     const started = Date.now();
-    expect(evil.test('.*.*.*.*.*.*.*.*x', 'a'.repeat(5000))).toBe(false);
-    expect(Date.now() - started).toBeLessThan(1000);
-    expect(timedOut).toBe('.*.*.*.*.*.*.*.*x');
-    expect(evil.test('^ok', 'ok')).toBe(true);
-    evil.close();
-  });
-
-  it('filters never run regexes on the main thread', () => {
-    const started = Date.now();
-    expect(matchesFilter({ 'message.body': { $regex: '^(a+)+$' } }, { message: { body: `${'a'.repeat(40)}!` } })).toBe(false);
+    expect(await matchesFilter({ $or: new Array(50).fill(slow) }, { message: { body: 'a'.repeat(5000) } }, filterMatcher(orgId))).toBe(false);
     expect(Date.now() - started).toBeLessThan(3000);
+    expect(await matchesFilter({ 'message.body': { $regex: '^a' } }, { message: { body: 'abc' } }, filterMatcher(orgId))).toBe(true);
   });
 });

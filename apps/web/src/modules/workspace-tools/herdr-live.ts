@@ -1,41 +1,8 @@
-import {
-  localSessionsResponseSchema,
-  localLiveAttachResponseSchema,
-  okResponseSchema,
-  PREVIEW_FEATURE_IDS,
-  type DeviceLocalSessions,
-  type LocalLiveAttachRequest,
-  type LocalLiveEndReason,
-  type LocalSession,
-  toError,
-} from '@hive/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, lazyRecord, useFeature, useSession, useWsEvent, type IslandNotice } from '@/shell';
+import { localLiveAttachResponseSchema, okResponseSchema, type DeviceLocalSessions, type LocalLiveAttachRequest, type LocalLiveEndReason, type LocalSession, toError } from '@hive/contracts';
+import { api, lazyRecord } from '@/shell';
 import { herdrMessages } from './herdr.messages';
 
 const { t } = herdrMessages;
-
-export function herdrLiveLink(deviceId: string, sessionId: string): string {
-  return `/herdr/${deviceId}/${encodeURIComponent(sessionId)}`;
-}
-
-export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions', orgId] as const;
-
-export function useLocalSessions(opts: { enabled?: boolean } = {}) {
-  const { org } = useSession();
-  const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
-  const qc = useQueryClient();
-  useWsEvent('runner.local_sessions.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
-  useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
-  const query = useQuery({
-    queryKey: localSessionsKey(org.id),
-    queryFn: async () => (await api.get('/api/runners/local-sessions', localSessionsResponseSchema)).devices,
-    staleTime: 10_000,
-    refetchInterval: 30_000,
-    enabled: herdr && (opts.enabled ?? true),
-  });
-  return { ...query, data: herdr ? query.data : undefined };
-}
 
 export function findLocalSession(devices: readonly DeviceLocalSessions[] | undefined, deviceId: string, sessionId: string): { device: DeviceLocalSessions; session: LocalSession | null } | null {
   const device = devices?.find((d) => d.deviceId === deviceId);
@@ -61,27 +28,6 @@ export function statusTone(s: LocalSession['status']): 'waiting' | 'info' | 'suc
     default:
       return 'neutral';
   }
-}
-
-export const herdrNoticeKey = (deviceId: string, sessionId: string) => `herdr:${deviceId}:${sessionId}`;
-
-export function blockedNotices(devices: readonly DeviceLocalSessions[], now = new Date()): IslandNotice[] {
-  const out: IslandNotice[] = [];
-  for (const d of devices) {
-    for (const s of d.sessions) {
-      if (s.status !== 'blocked') continue;
-      out.push({
-        key: herdrNoticeKey(d.deviceId, s.id),
-        kind: 'herdr',
-        sticky: true,
-        title: t('notice.waiting', { agent: s.agent ?? t('notice.agent') }),
-        body: [s.title, d.deviceName].filter(Boolean).join(' · '),
-        link: herdrLiveLink(d.deviceId, s.id),
-        createdAt: now.toISOString(),
-      });
-    }
-  }
-  return out;
 }
 
 export type QuickKey = 'enter' | 'esc' | 'ctrl-c' | 'up' | 'down' | 'tab';

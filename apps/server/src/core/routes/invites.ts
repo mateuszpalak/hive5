@@ -27,16 +27,17 @@ export function registerInviteRoutes(app: FastifyInstance, deps: CoreRoutesDeps)
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: actor.id }, action: 'org.invite.created', target: result.invite.id, data: { email, role }, ip: req.ip });
     await invitesChanged(org.id);
     reply.status(201);
-    return { invite: result.invite, serverUrl };
+    return { invite: result.invite, serverUrl, inviteToken: result.inviteToken };
   });
 
   app.post('/api/orgs/:orgId/invites/:id/resend', { preHandler: auth.requireOrgRole('admin') }, async (req): Promise<OrgInviteResponse> => {
     const org = auth.org(req);
-    const invite = await invites.resend(org.id, inviteId(req));
-    if (!invite) throw notFound(sm('noSuchPendingInvite'));
+    const sent = await invites.resend(org.id, inviteId(req));
+    if (!sent) throw notFound(sm('noSuchPendingInvite'));
+    const { invite, inviteToken } = sent;
     await writeAudit(db, { orgId: org.id, actor: { kind: 'user', id: auth.user(req).id }, action: 'org.invite.resent', target: invite.id, data: { email: invite.email }, ip: req.ip });
     await invitesChanged(org.id);
-    return { invite, serverUrl };
+    return { invite, serverUrl, inviteToken };
   });
 
   app.delete('/api/orgs/:orgId/invites/:id', { preHandler: auth.requireOrgRole('admin') }, async (req) => {

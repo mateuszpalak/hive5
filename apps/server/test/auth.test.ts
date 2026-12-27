@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AuthTokenResponse, Me } from '@hive/contracts';
+import { WS_CLOSE, type AuthTokenResponse, type Me, type OrgRole } from '@hive/contracts';
 import type { GoogleIdentity, GoogleOAuth } from '../src/core/auth/google.ts';
 import { isAllowedNativeRedirect, safeReturnTo } from '../src/core/auth/routes.ts';
 import { isEmailAllowed } from '../src/core/config.ts';
@@ -105,6 +105,28 @@ describe('dev login, sessions and guards', () => {
     expect((me.json() as Me).user.email).toBe('web@example.com');
   });
 
+  it('a session cookie sent from a foreign origin does not authenticate a write or a socket', async () => {
+    const cookie = cookieFrom((await t.app.inject({ method: 'POST', url: '/auth/dev-login', payload: { email: 'web@example.com' } })).headers['set-cookie']);
+    const write = async (headers: Record<string, string>) => (await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers, payload: { theme: 'dark' } })).statusCode;
+    const own = { host: 'hive.lan:3000', origin: 'http://hive.lan:3000' };
+    expect(await write({ cookie })).toBe(200);
+    expect(await write({ cookie, ...own })).toBe(200);
+    expect(await write({ cookie, origin: 'tauri://localhost' })).toBe(200);
+    for (const origin of ['https://evil.example', 'http://hive.lan:4000', 'null']) expect(await write({ cookie, host: own.host, origin })).toBe(401);
+    const { token } = await t.login('web@example.com');
+    expect(await write({ ...t.bearer(token), origin: 'https://evil.example' })).toBe(200);
+
+    await t.app.ready();
+    const firstFrame = async (headers: Record<string, string>) => {
+      const ws = await t.app.injectWS('/ws', { headers });
+      const code = await Promise.race([new Promise<number>((resolve) => ws.once('close', resolve)), new Promise<string>((resolve) => ws.once('message', () => resolve('hello')))]);
+      ws.terminate();
+      return code;
+    };
+    expect(await firstFrame({ cookie, ...own })).toBe('hello');
+    expect(await firstFrame({ cookie, host: own.host, origin: 'https://evil.example' })).toBe(WS_CLOSE.unauthorized);
+  });
+
   it('logout revokes the session', async () => {
     const s = await t.login('temp@example.com');
     expect((await t.app.inject({ method: 'POST', url: '/auth/logout', headers: t.bearer(s.token) })).statusCode).toBe(200);
@@ -159,6 +181,35 @@ describe('dev login, sessions and guards', () => {
         .members.map((m: { role: string }) => m.role)
         .sort(),
     ).toEqual(['admin', 'member', 'member', 'owner']);
+  });
+
+  it('two owners who demote or remove each other at the same time leave one owner', async () => {
+    const orgId = ((await t.app.inject({ url: '/api/me', headers: t.bearer(owner.token) })).json() as Me).orgs[0]!.id;
+    const setRole = (userId: string, role: OrgRole) => t.db`UPDATE org_members SET role = ${role} WHERE org_id = ${orgId} AND user_id = ${userId}`;
+    const owners = async () => (await t.db`SELECT 1 FROM org_members WHERE org_id = ${orgId} AND role = 'owner'`).length;
+    for (let round = 0; round < 5; round++) {
+      await setRole(member.user.id, 'owner');
+      const results = await Promise.allSettled([t.identity.setMemberRole(orgId, owner.user.id, 'admin'), t.identity.setMemberRole(orgId, member.user.id, 'admin')]);
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(await owners()).toBe(1);
+      await setRole(owner.user.id, 'owner');
+    }
+    await setRole(member.user.id, 'admin');
+    await expect(t.identity.removeMember(orgId, owner.user.id, member.user.id)).rejects.toMatchObject({ status: 409 });
+    expect(await owners()).toBe(1);
+  });
+
+  it('refuses settings over the size limit, also when they grow in small steps', async () => {
+    const h = t.bearer(member.token);
+    const patch = async (payload: Record<string, unknown>) => (await t.app.inject({ method: 'PATCH', url: '/api/me/settings', headers: h, payload })).statusCode;
+    const third = 'x'.repeat(100 * 1024);
+    expect(await patch({ a: third.repeat(3) })).toBe(413);
+    expect(await patch({ a: third })).toBe(200);
+    expect(await patch({ b: third })).toBe(200);
+    expect(await patch({ c: third })).toBe(413);
+    expect(await patch({ a: null, b: null })).toBe(200);
+    const project = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Big', settings: { a: third.repeat(3) } } });
+    expect(project.statusCode).toBe(413);
   });
 
   it('merges user settings and removes nulls', async () => {
@@ -216,6 +267,8 @@ describe('dev login, sessions and guards', () => {
     const created = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: h, payload: { name: 'MCP laptop' } });
     const { token, id } = created.json();
     expect((await t.auth.verifyToken(token))?.client).toBe('api');
+    const minted = await t.app.inject({ method: 'POST', url: '/api/me/tokens', headers: t.bearer(token), payload: { name: 'copy that outlives a revoke' } });
+    expect(minted.statusCode).toBe(403);
     const list = await t.app.inject({ url: '/api/me/tokens', headers: h });
     expect(list.json().tokens.map((x: { name: string }) => x.name)).toEqual(['MCP laptop']);
     await t.app.inject({ method: 'DELETE', url: `/api/me/tokens/${id}`, headers: h });
@@ -286,14 +339,14 @@ describe('Google OAuth flow', () => {
     const res = await t.app.inject({ url: `/auth/google/start?${query}` });
     expect(res.statusCode).toBe(302);
     const location = new URL(res.headers.location as string);
-    return { state: location.searchParams.get('state')!, location };
+    return { state: location.searchParams.get('state')!, location, headers: { cookie: cookieFrom(res.headers['set-cookie']) } };
   }
 
   it('web: start → callback sets a session cookie and redirects to returnTo', async () => {
-    const { state, location } = await start('returnTo=/chat');
+    const { state, location, headers } = await start('returnTo=/chat');
     expect(location.host).toBe('accounts.google.test');
     expect(location.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const cb = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
+    const cb = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}`, headers });
     expect(cb.statusCode).toBe(302);
     expect(cb.headers.location).toBe('/chat');
     const sent = google.seen.at(-1)!;
@@ -303,10 +356,46 @@ describe('Google OAuth flow', () => {
     expect((me.json() as Me).orgs[0]!.role).toBe('owner');
   });
 
+  it('web: a callback in a browser that did not start the login is refused and signs nobody in (PLQ-881)', async () => {
+    const attacker = await start('');
+    const before = google.seen.length;
+    const victim = await start('');
+    for (const headers of [{}, victim.headers, { cookie: `hive_oauth_state=${attacker.state}` }]) {
+      const flow = await start('');
+      const res = await t.app.inject({ url: `/auth/google/callback?code=code-jan&state=${flow.state}`, headers });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toContain('not started in this browser');
+      expect(res.headers['set-cookie']).toBeUndefined();
+    }
+    expect(google.seen).toHaveLength(before);
+  });
+
+  it('web: the state cookie is HttpOnly, short-lived, limited to the login routes and holds no state', async () => {
+    const res = await t.app.inject({ url: '/auth/google/start' });
+    const state = new URL(res.headers.location as string).searchParams.get('state')!;
+    const cookie = String(res.headers['set-cookie']);
+    expect(cookie).toMatch(/^hive_oauth_state=[a-f0-9]{64};/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Path=/auth/google');
+    expect(cookie).toContain('SameSite=Lax');
+    expect(cookie).toContain('Max-Age=600');
+    expect(cookie).not.toContain(state);
+  });
+
+  it('web: a start on another host name moves to the host of the callback once, so the cookie is there', async () => {
+    const res = await t.app.inject({ url: '/auth/google/start?returnTo=/chat', headers: { host: '127.0.0.1:5173' } });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('http://localhost:3560/auth/google/start?canonical=1&returnTo=%2Fchat');
+    expect(res.headers['set-cookie']).toBeUndefined();
+    const behindProxy = await t.app.inject({ url: '/auth/google/start?canonical=1&returnTo=/chat', headers: { host: 'upstream:3560' } });
+    expect(new URL(behindProxy.headers.location as string).host).toBe('accounts.google.test');
+    expect(String(behindProxy.headers['set-cookie'])).toContain('hive_oauth_state=');
+  });
+
   it('state is single use', async () => {
-    const { state } = await start('');
-    await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
-    const replay = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}` });
+    const { state, headers } = await start('');
+    await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}`, headers });
+    const replay = await t.app.inject({ url: `/auth/google/callback?code=code-ala&state=${state}`, headers });
     expect(replay.statusCode).toBe(400);
   });
 
@@ -362,7 +451,7 @@ describe('Google OAuth flow', () => {
 
   it('enforces the allowlist and verified e-mail', async () => {
     const a = await start('');
-    const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}` });
+    const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}`, headers: a.headers });
     expect(denied.statusCode).toBe(403);
     expect(denied.body).toContain('has no access');
     const b = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${'a'.repeat(43)}`);

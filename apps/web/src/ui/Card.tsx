@@ -6,18 +6,6 @@ export function Card({ flush = false, className, ...rest }: HTMLAttributes<HTMLD
   return <div className={cn('rounded-lg border border-line-strong bg-bg', flush ? 'overflow-hidden' : 'p-3', className)} {...rest} />;
 }
 
-export function CardHeader({ title, description, actions, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string }) {
-  return (
-    <div className={cn('flex flex-wrap items-start gap-2.5 rounded-t-[inherit] border-b border-line bg-panel px-3 py-2.5', className)}>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold">{title}</h3>
-        {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
-      </div>
-      {actions}
-    </div>
-  );
-}
-
 export interface PageHeaderProps {
   title: ReactNode;
   description?: ReactNode;

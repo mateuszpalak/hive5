@@ -1,7 +1,18 @@
-import { randomUUID } from 'node:crypto';
-import { BACKGROUND_RUN_MS, RUN_WAITING_HASH, resumeWindowEndsAt, type AgentRunContext, type AgentRunEvent, type Id, type RunAgentOptions, type RunStatus, type TokenUsage } from '@hive/contracts';
+import {
+  BACKGROUND_RUN_MS,
+  DEFAULT_PROVIDER,
+  RUN_WAITING_HASH,
+  resumeWindowEndsAt,
+  type AgentRunContext,
+  type AgentRunEvent,
+  type Id,
+  type RunAgentOptions,
+  type RunStatus,
+  type TokenUsage,
+  uuidOrNull,
+} from '@hive/contracts';
 import type { Localizable, Tx } from '../../../sdk.ts';
-import { renderLocalizable, sm } from '../../../sdk.ts';
+import { notifyUsers, sm } from '../../../sdk.ts';
 import { runParticipants } from '../access.ts';
 import { ActivityTracker } from '../activity.ts';
 import { decodeRunEvents } from '../run-event-codec.ts';
@@ -12,19 +23,15 @@ import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
 import { aggregateStatus } from '../status.ts';
 import type { AgentDetails } from '../types.ts';
 import { UsageRecorder, type TurnUsageInput } from '../usage.ts';
-import type { CoreRunEntry } from './backends/backend.ts';
 import type { RunGates } from './gates.ts';
 import type { RunParking } from './parking.ts';
 import type { RunTools } from './tools.ts';
 
 const KEEP_FINISHED_MS = 10 * 60_000;
 
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
-
-export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'core' | 'tokens' | 'reviews'> {
+export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'tokens' | 'reviews'> {
   live: Map<Id, LiveRun>;
   ios: Map<Id, RunIO>;
-  coreRuns: Map<Id, CoreRunEntry>;
   deviceRuns: Set<Id>;
   tools: Pick<RunTools, 'forget'>;
   gates: Pick<RunGates, 'parkForPlan'>;
@@ -68,12 +75,6 @@ async function finalize(
   d.tools.forget(runId);
   d.deviceRuns.delete(runId);
   await d.tokens?.finish(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'expiring run tokens failed'));
-  const core = d.coreRuns.get(runId);
-  if (core) {
-    d.coreRuns.delete(runId);
-    d.core?.unbind(runId);
-    if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
-  }
   const participants = runParticipants({ actingUserId: live.actingUserId, executorUserId: live.executorUserId });
   if (await repo.clearRunStatusLine(ctx.db, agent.id, runId).catch(() => false)) {
     await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: null }, { audience: { users: participants } });
@@ -87,9 +88,9 @@ async function finalize(
   const background = Date.now() - live.startedAt >= BACKGROUND_RUN_MS;
   const fromChat = (Boolean(options.context.channelId) && !background) || Boolean(options.context.workflowRunId);
   if (status === 'failed') {
-    await notify(d, options.actingUserId, { kind: 'agent', title: sm('notify.agentError', { agent: agent.name }), body: error ?? '', link: `/agents/runs/${runId}` });
+    await notifyUsers(ctx, [options.actingUserId], { kind: 'agent', title: sm('notify.agentError', { agent: agent.name }), body: error ?? '', link: `/agents/runs/${runId}` });
   } else if (options.context.waitForMe && (await waitsForPerson(d, runId))) {
-    await notify(d, options.actingUserId, {
+    await notifyUsers(ctx, [options.actingUserId], {
       kind: 'agent',
       title: sm('notify.agentWaiting', { agent: agent.name }),
       body: (result ?? error ?? '').slice(0, 200),
@@ -103,7 +104,7 @@ async function finalize(
             chat: { channelId, threadId: null, triggerMessageId: null, conversationId: typeof options.context['conversationId'] === 'string' ? options.context['conversationId'] : null },
           })
         : `/agents/runs/${runId}`;
-    await notify(d, options.actingUserId, {
+    await notifyUsers(ctx, [options.actingUserId], {
       kind: 'agent',
       title: background ? sm('notify.agentFinishedBackground', { agent: agent.name }) : sm('notify.agentFinished', { agent: agent.name }),
       body: (result ?? '').slice(0, 200),
@@ -124,24 +125,6 @@ async function waitsForPerson(d: FinalizeCtx, runId: Id): Promise<boolean> {
   const w = await repo.getResumeWindow(d.ctx.db, runId).catch(() => null);
   const end = w ? resumeWindowEndsAt(w) : null;
   return Boolean(end && end.getTime() > Date.now());
-}
-
-async function notify(d: FinalizeCtx, userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }): Promise<void> {
-  const locale = await d.ctx.identity.localeOf(userId);
-  await d.ctx.bus.emit(
-    'notification',
-    {
-      notification: {
-        id: randomUUID(),
-        kind: n.kind,
-        title: renderLocalizable(locale, n.title),
-        body: renderLocalizable(locale, n.body),
-        link: n.link,
-        createdAt: new Date().toISOString(),
-      },
-    },
-    { audience: { users: [userId] } },
-  );
 }
 
 async function refreshAgentStatus(d: FinalizeCtx, agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }): Promise<void> {
@@ -187,7 +170,7 @@ function openIO(d: FinalizeCtx, live: LiveRun, agent: Pick<AgentDetails, 'id' | 
       if (event.type === 'done') closed = true;
       if (event.type === 'rate_limit') {
         void d.providers
-          .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits, { runId })
+          .recordLimits(live.executorUserId, event.limits.provider || DEFAULT_PROVIDER, event.limits, { runId })
           .catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
         d.parking.noteLimits(live, event.limits);
       }
@@ -285,10 +268,9 @@ export function createRunFinalize(deps: RunFinalizeDeps) {
   return {
     finalize: (live: LiveRun, agent: AgentDetails, io: RunIO, out: Parameters<typeof finalize>[4], options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }) =>
       finalize(d, live, agent, io, out, options),
-    notify: (userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }) => notify(d, userId, n),
+    notify: (userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }) => notifyUsers(d.ctx, [userId], n),
     refreshAgentStatus: (agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }) => refreshAgentStatus(d, agentId, input),
     openIO: (live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>, startSeq?: number) => openIO(d, live, agent, startSeq),
-    setCwd: (runId: Id, cwd: string) => d.activity.get(runId)?.tracker.setCwd(cwd),
   };
 }
 

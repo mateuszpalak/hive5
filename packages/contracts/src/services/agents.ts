@@ -1,8 +1,8 @@
-import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest, RunLongFlow } from '../agent-decisions.ts';
+import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest } from '../agent-decisions.ts';
 import type { Agent } from '../agents.ts';
 import type { AgentRun, AgentRunContext, AgentRunEvent, RunStatus } from '../runs.ts';
 import type { Id } from '../primitives.ts';
-import type { ProviderAccountStatus, ProviderLimits, ProviderLoginStart } from '../providers.ts';
+import type { ProviderAccountStatus, ProviderLimits } from '../providers.ts';
 import type { Attachment } from '../chat.ts';
 import type { ReviewerChoice, ReviewerSpec } from '../code-review.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from '../quick-judge.ts';
@@ -12,7 +12,6 @@ export interface RunAgentOptions {
   prompt: string;
   actingUserId: Id;
   context?: AgentRunContext;
-  cwd?: string;
   provider?: string;
   reviewer?: ReviewerSpec | null;
   model?: string;
@@ -59,10 +58,9 @@ export interface AgentsService {
   usage: AgentsUsageService;
   quickJudge(input: QuickJudgeInput): Promise<QuickJudgeResult>;
   proposeInstructionsChange(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
+  announceMemorySuggestion(input: { agentId: Id; giverId: Id | null; content: string }): Promise<void>;
   checkChain(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
-  getRunLongFlow(runId: Id): Promise<RunLongFlow | null>;
   recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
-  listDecisions(query: { runId: Id } | { orgId: Id; flowId: Id }): Promise<AgentDecision[]>;
   checkFlowBudget(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; providers?: string[]; workflowRunId?: Id | null; startingRuns?: number }): Promise<FlowBudgetCheck>;
   getFlowBudget(flowId: Id): Promise<FlowBudgetState | null>;
 }
@@ -70,8 +68,6 @@ export interface AgentsService {
 export interface ProvidersService {
   list(): Promise<{ id: string; name: string; version: string; available: boolean }[]>;
   status(userId: Id, provider: string): Promise<ProviderAccountStatus>;
-  startLogin(userId: Id, provider: string): Promise<ProviderLoginStart>;
-  completeLogin(userId: Id, provider: string, input: { loginId: string; code: string }): Promise<ProviderAccountStatus>;
   logout(userId: Id, provider: string): Promise<void>;
   limits(userId: Id, provider: string, options?: { force?: boolean; deviceId?: Id }): Promise<ProviderLimits>;
   configDir(userId: Id, provider: string): string;

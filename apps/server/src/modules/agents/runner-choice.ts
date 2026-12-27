@@ -3,32 +3,17 @@ import { isUnattendedProvenance, NO_RUNNER_MARK, parseRunnerTarget, RUN_RUNNER_W
 export interface RunnerChoiceInput {
   option: string | null | undefined;
   context: string | null | undefined;
-  agent: string | null | undefined;
   ownDeviceIds: ReadonlySet<Id>;
-  serverMode: boolean;
   unattended: boolean;
 }
 
 export function runnerChoice(input: RunnerChoiceInput): string | null {
   const option = input.option?.trim();
-  if (option) {
-    const target = parseRunnerTarget(option);
-    if (target?.kind === 'server' && !input.serverMode && !input.unattended) return null;
-    return option;
-  }
+  if (option) return option;
   if (input.unattended) return null;
   const carried = input.context?.trim();
-  if (carried) {
-    const target = parseRunnerTarget(carried);
-    if (target?.kind === 'server' && input.serverMode) return carried;
-    if (target?.kind === 'device' && input.ownDeviceIds.has(target.deviceId)) return carried;
-  }
-  const stored = input.agent?.trim();
-  if (stored && input.serverMode) {
-    const target = parseRunnerTarget(stored);
-    if (target?.kind === 'server') return stored;
-    if (target?.kind === 'device' && input.ownDeviceIds.has(target.deviceId)) return stored;
-  }
+  const target = carried ? parseRunnerTarget(carried) : null;
+  if (carried && (target?.kind === 'server' || (target?.kind === 'device' && input.ownDeviceIds.has(target.deviceId)))) return carried;
   return null;
 }
 

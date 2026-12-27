@@ -1,5 +1,5 @@
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import type { CoreRepoCloneDone, CoreRepoCloneProgress, CoreRunnerInfo, DeviceHerdrSettings } from '@hive/contracts';
+import type { CoreRepoCloneDone, CoreRepoCloneProgress, CoreRunnerInfo } from '@hive/contracts';
 import type * as B from './bindings';
 import { CoreUnavailableError, desktopCommands, run, type DesktopCommands } from './commands';
 import { platformMessages } from './messages';
@@ -71,10 +71,6 @@ export class PlatformCore {
 
   herdrStatus(): Promise<LocalHerdrStatus> {
     return this.#cmd('coreHerdrStatus');
-  }
-
-  configureHerdr(settings: DeviceHerdrSettings): Promise<LocalHerdrStatus> {
-    return this.#cmd('coreHerdrConfigure', settings);
   }
 
   listSessions(): Promise<LocalCoreSession[]> {

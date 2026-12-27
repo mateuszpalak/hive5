@@ -14,7 +14,7 @@ import {
   type Id,
   errorMessage,
 } from '@hive/contracts';
-import { api, ProjectOverrideRow, useServerCapability, useSession, type ProjectSlotProps } from '@/shell';
+import { api, ProjectOverrideRow, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
 import { egressMessages } from './egress.messages';
 import { networkMessages } from './network.messages';
@@ -24,11 +24,7 @@ export const egressKeys = { settings: (orgId: Id) => ['agents', 'egress', orgId]
 
 export function useEgressSettings() {
   const { org } = useSession();
-  const supported = useServerCapability('egress-allowlist') !== false;
-  return {
-    supported,
-    query: useQuery({ queryKey: egressKeys.settings(org.id), enabled: supported, queryFn: () => api.get('/api/agents/egress', egressSettingsResponseSchema) }),
-  };
+  return useQuery({ queryKey: egressKeys.settings(org.id), queryFn: () => api.get('/api/agents/egress', egressSettingsResponseSchema) });
 }
 
 function useInvalidate() {
@@ -209,7 +205,6 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
 
 function AgentPermissions({ draft, disabled, onChange }: { draft: EgressOrgPolicy; disabled: boolean; onChange: (p: EgressOrgPolicy) => void }) {
   const { t } = networkMessages.useT();
-  if (useServerCapability('agent-network') === false) return null;
   return (
     <div className="space-y-3 border-t border-border-faint pt-3">
       <div className="space-y-0.5">
@@ -409,13 +404,7 @@ function ProjectsSection({ data }: { data: EgressSettingsResponse }) {
 
 export function AgentNetworkPanel() {
   const { t } = egressMessages.useT();
-  const { supported, query } = useEgressSettings();
-  if (!supported)
-    return (
-      <ListSection title={t('title')}>
-        <ListEmpty icon={<Globe />}>{t('unsupported')}</ListEmpty>
-      </ListSection>
-    );
+  const query = useEgressSettings();
   if (query.isLoading) return <Spinner />;
   const data = query.data;
   if (!data)
@@ -435,8 +424,7 @@ export function AgentNetworkPanel() {
 
 export function ProjectNetworkSummary({ projectId }: ProjectSlotProps) {
   const { t } = egressMessages.useT();
-  const { supported, query } = useEgressSettings();
-  if (!supported) return null;
+  const query = useEgressSettings();
   const data = query.data;
   const override = data?.projects.find((p) => p.projectId === projectId) ?? null;
   const eff = data ? effectiveEgress(data.org, override?.policy ?? null) : null;

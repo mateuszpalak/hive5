@@ -1,6 +1,9 @@
 import {
+  ACTIVE_RUN_STATUSES,
   DEFAULT_AGENT_INVOCATION_POLICY,
   activeAgentStatus,
+  pendingAccessOf,
+  type AgentPendingAccess,
   type AgentStatusLine,
   resolveRunPayer,
   type AgentGuardSettings,
@@ -28,7 +31,7 @@ import {
 import { guardSettingsOf } from './guards.ts';
 import type { Db, Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
-import { viewerStatus } from './status.ts';
+import { DISPATCHED_RUN_STATUSES, runStatusLiterals, viewerStatus } from './status.ts';
 import type { AgentApproval, AgentDetails, AgentInputParsed, AgentRunDetails, ApprovalStatus, PersistedRunEvent } from './types.ts';
 
 interface AgentRow {
@@ -72,6 +75,7 @@ interface AgentRow {
   reviewModels: ReviewerSpec[] | null;
   networkAccess: AgentNetworkMode;
   networkExtraDomains: string[];
+  pendingAccess: AgentPendingAccess | null;
   lineEmoji?: string | null;
   lineText?: string | null;
   lineExpiresAt?: IsoDate | null;
@@ -94,6 +98,7 @@ function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
     guards: guardSettingsOf(row.guards),
     reviewModels: row.reviewModels?.length ? row.reviewModels : null,
     network: { mode: networkAccess ?? 'allowlist', extraDomains: networkAccess === 'allowlist_plus' ? (networkExtraDomains ?? []) : [] },
+    pendingAccess: row.pendingAccess ? pendingAccessOf(row, row.pendingAccess) : null,
     status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status,
   };
 }
@@ -198,11 +203,12 @@ const PATCHABLE = [
   'reviewModels',
   'networkAccess',
   'networkExtraDomains',
+  'pendingAccess',
 ] as const;
-const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards', 'reviewModels']);
+const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards', 'reviewModels', 'pendingAccess']);
 export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
 
-export async function updateAgentRow(db: Db, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
+export async function updateAgentRow(db: Queryable, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
   const values: Record<string, unknown> = {};
   for (const key of PATCHABLE) {
     const v = patch[key];
@@ -374,6 +380,14 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
+export async function clearSessionDirectory(db: Queryable, runId: Id): Promise<void> {
+  await db`UPDATE agent_runs SET session_cwd = NULL WHERE id = ${runId} AND session_cwd IS NOT NULL`;
+}
+
+export async function recordSessionDirectory(db: Queryable, input: { runId: Id; deviceId: Id; cwd: string }): Promise<void> {
+  await db`UPDATE agent_runs SET session_cwd = ${input.cwd} WHERE id = ${input.runId} AND runner = ${`device:${input.deviceId}`} AND session_cwd IS NULL`;
+}
+
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, sandbox, network, cwd, branch, provider_session_id,
   result, error, usage, event_count, started_at, finished_at, provenance, plan_phase, runner_wait_until, runner_wait_reason, project_id`;
 
@@ -506,7 +520,7 @@ export async function codeAuthorsOfTask(db: Queryable, taskId: Id): Promise<Auth
 export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | null): Promise<{ id: Id; channelId: Id | null }[]> {
   return db<{ id: Id; channelId: Id | null }[]>`
     SELECT id, context ->> 'channelId' AS channel_id FROM agent_runs
-    WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
+    WHERE agent_id = ${agentId} AND status IN (${runStatusLiterals(db, ACTIVE_RUN_STATUSES)})
     ORDER BY (context ->> 'channelId') IS NOT DISTINCT FROM ${channelId ?? null} DESC, started_at DESC`;
 }
 
@@ -515,14 +529,14 @@ export async function listActiveRunsOfPayer(db: Queryable, input: { orgId: Id; u
     SELECT ${db.unsafe(RUN_COLS.replace(/(^|,\s*)(\w+)/g, '$1r.$2'))}, pr.name AS repo_name
     FROM agent_runs r LEFT JOIN project_repos pr ON pr.id = r.repo_id
     WHERE r.org_id = ${input.orgId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.userId}
-      AND r.status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
+      AND r.status IN (${runStatusLiterals(db, ACTIVE_RUN_STATUSES)})
       AND NOT (r.context ? 'ownerCommand')
     ORDER BY r.started_at DESC LIMIT ${Math.min(input.limit ?? 50, 100)}`;
   return rows.map((row) => ({ ...toRun(row), repoName: row.repoName }));
 }
 
 export async function activeRunStatuses(db: Queryable, agentId: Id): Promise<RunStatus[]> {
-  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')`;
+  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN (${runStatusLiterals(db, ACTIVE_RUN_STATUSES)})`;
   return rows.map((r) => r.status);
 }
 
@@ -559,10 +573,6 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
   return db<PersistedRunEvent[]>`SELECT seq, type, data, created_at FROM agent_run_events WHERE run_id = ${runId} AND seq > ${afterSeq} ORDER BY seq`;
 }
 
-export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {
-  return (await recoverRestartedRuns(db, keep)).failed;
-}
-
 export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ failed: number; pauseIds: Id[] }> {
   return db.begin(async (tx) => {
     const pauses = await tx<{ id: Id; runId: Id }[]>`
@@ -579,7 +589,7 @@ export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ f
     keep = [...keep, ...pauses.map((p) => p.runId)];
     const runs = await tx<{ id: Id; agentId: Id }[]>`
       UPDATE agent_runs SET status = 'failed', error = 'Run interrupted by a server restart', finished_at = now()
-      WHERE status IN ('queued', 'running', 'blocked') AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
+      WHERE status IN (${runStatusLiterals(tx, DISPATCHED_RUN_STATUSES)}) AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
     await tx`
       UPDATE agents a SET status = 'done', status_reason = 'interrupted', turn = turn + 1
       WHERE a.status IN ('working', 'blocked')

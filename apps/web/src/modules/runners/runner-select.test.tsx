@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { setLocalePreference } from '@/lib/i18n';
 
-const h = vi.hoisted(() => ({ get: vi.fn(), serverAgents: false }));
+const h = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('@/lib/api', () => ({ api: { get: h.get }, ApiError: class extends Error {} }));
 vi.mock('@/app/session', () => ({ useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => false }) }));
 vi.mock('@tanstack/react-router', () => ({
@@ -12,17 +12,6 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 const { RunnerField, RunnerSelect, RunWhereField } = await import('./RunnerSelect');
-const { registerModuleContributions } = await import('@/lib/provides');
-
-registerModuleContributions([
-  {
-    id: 'agents',
-    provides: {
-      useServerAgents: () => h.serverAgents,
-      ServerSandboxWarning: ({ target }) => (target === 'server' && h.serverAgents ? <p data-testid="server-sandbox-warning">No sandbox</p> : null),
-    },
-  },
-]);
 
 const devices = [
   { id: 'd1', name: 'Desk', online: true, ownerId: 'u1', revokedAt: null },
@@ -32,7 +21,6 @@ const devices = [
 ];
 
 h.get.mockImplementation(async (url: string) => {
-  if (url === '/api/agents/runtime') return { server: 'off', sandbox: 'none', serverAgents: false };
   if (url === '/api/runners/devices') return { devices };
   throw new Error(`unexpected ${url}`);
 });
@@ -42,7 +30,6 @@ const options = () => Array.from(document.querySelectorAll('option')).map((o) =>
 
 afterEach(() => {
   cleanup();
-  h.serverAgents = false;
   setLocalePreference('pl');
 });
 
@@ -94,8 +81,8 @@ describe('RunnerSelect (D65)', () => {
   });
 });
 
-describe('RunnerSelect and the transitional server mode (PLQ-575, D60 h2)', () => {
-  it('does not offer the server while the mode is off; a stored server value shows as off', async () => {
+describe('RunnerSelect and a stored server target (D60, D146)', () => {
+  it('never offers the server; a stored server value stays visible as removed until a device is chosen', async () => {
     setLocalePreference('en');
     wrap(<RunnerSelect value="my-device" onChange={() => {}} />);
     await screen.findByRole('option', { name: /Desk/ });
@@ -105,16 +92,7 @@ describe('RunnerSelect and the transitional server mode (PLQ-575, D60 h2)', () =
     wrap(<RunnerSelect value="server" onChange={() => {}} />);
     await screen.findByRole('option', { name: /Desk/ });
     expect(options().map(([v]) => v)).toEqual(['', 'server', 'device:d1', 'device:d2']);
-    expect(screen.getByRole('option', { name: 'Hive5 server (off: runs on your device instead)' })).toBeTruthy();
-  });
-
-  it('offers the server while the mode is on, and the field keeps the "No sandbox" warning', async () => {
-    h.serverAgents = true;
-    wrap(<RunnerField label="Gdzie uruchomić" value="server" onChange={() => {}} />);
-    await screen.findByRole('option', { name: /Desk/ });
-    expect(options().map(([v]) => v)).toEqual(['', 'server', 'device:d1', 'device:d2']);
-    expect(screen.getByRole('option', { name: 'Serwer Hive5' })).toBeTruthy();
-    expect(screen.getByTestId('server-sandbox-warning')).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Hive5 server (removed: choose a device)' })).toBeTruthy();
   });
 });
 

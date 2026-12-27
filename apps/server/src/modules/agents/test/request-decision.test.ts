@@ -58,7 +58,7 @@ function setup(wait: (opts: { timeoutMs: number; signal?: AbortSignal }) => Prom
   const tools = buildHiveTools({
     services,
     log: SILENT_LOG,
-    agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
+    agent: { id: 'agent1', name: 'A', orgId: 'org', ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
     orgId: 'org',
     actingUserId: 'u1',
     runId: 'r1',
@@ -217,7 +217,7 @@ describe('PLQ-561 (D57): request_decision and ask_choices in "Decide and report"
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
       log: SILENT_LOG,
-      agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
+      agent: { id: 'agent1', name: 'A', orgId: 'org', ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u1',
       runId: 'r1',

@@ -192,14 +192,10 @@ describe('collapsed section panel', () => {
 });
 
 describe('project edit dialog', () => {
-  const project: Project = { id: 'p', orgId: 'o', name: 'Sklep', slug: 'sklep', description: '', settings: { githubRepo: 'acme/sklep' }, createdAt: '', archivedAt: null };
+  const project: Project = { id: 'p', orgId: 'o', name: 'Sklep', slug: 'sklep', description: '', settings: { githubRepo: 'acme/sklep', linearTeamId: 'ENG' }, createdAt: '', archivedAt: null };
   it('sends only changed fields and clears settings with ""', () => {
     const d = draftOf(project);
     expect(projectPatch(project, d)).toEqual({});
-    expect(projectPatch(project, { ...d, githubRepo: '', sentryProject: 'backend', name: ' Sklep 2 ' })).toEqual({ name: 'Sklep 2', settings: { githubRepo: '', sentryProject: 'backend' } });
-  });
-  it('with project repositories (PLQ-451) never sends the repository keys', () => {
-    const d = draftOf(project);
-    expect(projectPatch(project, { ...d, githubRepo: '', defaultBranch: 'x', sentryProject: 'backend' }, false)).toEqual({ settings: { sentryProject: 'backend' } });
+    expect(projectPatch(project, { ...d, linearTeamId: '', sentryProject: 'backend', name: ' Sklep 2 ' })).toEqual({ name: 'Sklep 2', settings: { linearTeamId: '', sentryProject: 'backend' } });
   });
 });

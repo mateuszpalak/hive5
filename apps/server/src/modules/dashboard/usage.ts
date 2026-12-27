@@ -1,6 +1,4 @@
-import { EMPTY_USAGE_TOTALS, type AgentUsageRow, type DashboardUsageResponse, type Id, type UsagePeriod, type UsageTotals } from '@hive/contracts';
-import type { Logger, Queryable } from '../../sdk.ts';
-import type { UsageReportShim } from './shims.ts';
+import { EMPTY_USAGE_TOTALS, type AgentsUsageService, type AgentUsageRow, type DashboardUsageResponse, type Id, type UsagePeriod, type UsageTotals } from '@hive/contracts';
 
 export interface UsageBucket {
   agentId: Id;
@@ -74,7 +72,6 @@ export function buildUsageResponse(
     now: Date;
     tzOffsetMin: number;
     scope: 'mine' | 'org';
-    source: DashboardUsageResponse['source'];
   },
 ): DashboardUsageResponse {
   const days = lastDays(opts.now, opts.tzOffsetMin);
@@ -83,7 +80,7 @@ export function buildUsageResponse(
   const week = period(inRange);
   return {
     scope: opts.scope,
-    source: opts.source,
+    source: 'service',
     today: period(inRange.filter((b) => b.day === today)),
     last7Days: {
       ...week,
@@ -101,106 +98,15 @@ export function buildUsageResponse(
   };
 }
 
-interface LocalOpts {
-  orgId: Id;
-  userId: Id | null;
-  from: Date;
-  tzOffsetMin: number;
-}
+const TOP_AGENTS = 50;
 
-const BUCKET_COLS = `count(*)::int AS turns,
-  coalesce(sum(input_tokens), 0)::float8 AS input_tokens, coalesce(sum(output_tokens), 0)::float8 AS output_tokens,
-  coalesce(sum(cache_read_tokens), 0)::float8 AS cache_read_tokens, coalesce(sum(cache_write_tokens), 0)::float8 AS cache_write_tokens,
-  coalesce(sum(cost_usd), 0)::float8 AS cost_usd, bool_or(cost_usd IS NULL) AS cost_partial`;
-
-async function turnBuckets(db: Queryable, o: LocalOpts): Promise<UsageBucket[]> {
-  return db.unsafe<UsageBucket[]>(
-    `SELECT t.agent_id, coalesce(a.name, 'Agent') AS name,
-            to_char((t.created_at - make_interval(mins => $4::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, ${BUCKET_COLS}
-     FROM agent_turn_usage t LEFT JOIN agents a ON a.id = t.agent_id
-     WHERE t.org_id = $1 AND t.created_at >= $3 AND ($2::uuid IS NULL OR t.user_id = $2)
-     GROUP BY 1, 2, 3`,
-    [o.orgId, o.userId, o.from.toISOString(), o.tzOffsetMin] as never[],
-  );
-}
-
-async function runBuckets(db: Queryable, o: LocalOpts, skipTurnRuns = false): Promise<UsageBucket[]> {
-  return db.unsafe<UsageBucket[]>(
-    `SELECT agent_id, name, day, ${BUCKET_COLS} FROM (
-       SELECT r.agent_id, coalesce(a.name, 'Agent') AS name,
-              to_char((r.finished_at - make_interval(mins => $4::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-              (r.usage ->> 'inputTokens')::float8 AS input_tokens, (r.usage ->> 'outputTokens')::float8 AS output_tokens,
-              (r.usage ->> 'cacheReadTokens')::float8 AS cache_read_tokens, (r.usage ->> 'cacheWriteTokens')::float8 AS cache_write_tokens,
-              (r.usage ->> 'costUsd')::float8 AS cost_usd
-       FROM agent_runs r LEFT JOIN agents a ON a.id = r.agent_id
-       WHERE r.org_id = $1 AND r.finished_at >= $3 AND r.usage IS NOT NULL AND jsonb_typeof(r.usage) = 'object'
-         AND ($2::uuid IS NULL OR r.acting_user_id = $2 OR r.executor_user_id = $2)
-         ${skipTurnRuns ? 'AND NOT EXISTS (SELECT 1 FROM agent_turn_usage t WHERE t.run_id = r.id)' : ''}
-     ) x GROUP BY 1, 2, 3`,
-    [o.orgId, o.userId, o.from.toISOString(), o.tzOffsetMin] as never[],
-  );
-}
-
-async function hasTurnTable(db: Queryable): Promise<boolean> {
-  const [r] = await db<{ ok: boolean }[]>`SELECT to_regclass('agent_turn_usage') IS NOT NULL AS ok`;
-  return !!r?.ok;
-}
-
-export async function dashboardUsage(
-  deps: { db: Queryable; log: Logger; service: UsageReportShim | null },
-  q: { orgId: Id; userId: Id; admin: boolean; tzOffsetMin: number; now?: Date },
-): Promise<DashboardUsageResponse> {
+export async function dashboardUsage(usage: Pick<AgentsUsageService, 'report'>, q: { orgId: Id; userId: Id; admin: boolean; tzOffsetMin: number; now?: Date }): Promise<DashboardUsageResponse> {
   const now = q.now ?? new Date();
-  const scope = q.admin ? 'org' : 'mine';
-  const o: LocalOpts = {
-    orgId: q.orgId,
-    userId: q.admin ? null : q.userId,
-    from: localMidnight(now, q.tzOffsetMin, 6),
-    tzOffsetMin: q.tzOffsetMin,
-  };
-  if (deps.service) {
-    try {
-      const days = lastDays(now, q.tzOffsetMin);
-      const reports = await Promise.all(
-        days.map((_, i) =>
-          deps.service!.usageReport({
-            orgId: o.orgId,
-            userId: o.userId,
-            from: localMidnight(now, q.tzOffsetMin, 6 - i).toISOString(),
-            to: (i === 6 ? now : localMidnight(now, q.tzOffsetMin, 5 - i)).toISOString(),
-          }),
-        ),
-      );
-      const buckets = reports.flatMap((r, i) =>
-        r.perAgent.map((a) => ({
-          agentId: a.agentId,
-          name: a.name,
-          day: days[i]!,
-          ...a.totals,
-        })),
-      );
-      return buildUsageResponse(buckets, {
-        now,
-        tzOffsetMin: q.tzOffsetMin,
-        scope,
-        source: 'service',
-      });
-    } catch (err) {
-      deps.log.warn({ err }, 'agents usage report failed: falling back to local query');
-    }
-  }
-  if (await hasTurnTable(deps.db).catch(() => false)) {
-    try {
-      const [turns, legacy] = await Promise.all([turnBuckets(deps.db, o), runBuckets(deps.db, o, true)]);
-      return buildUsageResponse([...turns, ...legacy], { now, tzOffsetMin: q.tzOffsetMin, scope, source: 'turns' });
-    } catch (err) {
-      deps.log.warn({ err }, 'agent_turn_usage query failed: falling back to agent_runs.usage');
-    }
-  }
-  return buildUsageResponse(await runBuckets(deps.db, o), {
-    now,
-    tzOffsetMin: q.tzOffsetMin,
-    scope,
-    source: 'runs',
-  });
+  const days = lastDays(now, q.tzOffsetMin);
+  const midnight = (daysAgo: number) => localMidnight(now, q.tzOffsetMin, daysAgo);
+  const reports = await Promise.all(
+    days.map((_, i) => usage.report({ orgId: q.orgId, ...(q.admin ? {} : { userId: q.userId }), from: midnight(6 - i), to: i === 6 ? now : midnight(5 - i) }, { topAgents: TOP_AGENTS })),
+  );
+  const buckets = reports.flatMap((r, i) => r.perAgent.map((a) => ({ agentId: a.agentId, name: a.name, day: days[i]!, ...a.totals })));
+  return buildUsageResponse(buckets, { now, tzOffsetMin: q.tzOffsetMin, scope: q.admin ? 'org' : 'mine' });
 }

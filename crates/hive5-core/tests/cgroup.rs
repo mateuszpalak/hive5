@@ -11,7 +11,7 @@ use std::time::Duration;
 const MIB: u64 = 1024 * 1024;
 
 fn limits_config() -> Value {
-    json!({"isolation": {"cgroup": {"memoryMb": 512, "cpuPercent": 50, "maxProcesses": 100}}})
+    json!({"isolation": {"sandbox": "none", "cgroup": {"memoryMb": 512, "cpuPercent": 50, "maxProcesses": 100}}})
 }
 
 fn scope_bus() -> Option<String> {

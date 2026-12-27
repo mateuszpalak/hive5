@@ -1,9 +1,10 @@
 import type { Actor, Id, JsonObject, LongFlowRefusal, RunProvenance, StartWorkflowRunInput, Task, WorkflowGraph } from '@hive/contracts';
 import { toJsonObject, workflowNeedsTask, isJsonObject } from '@hive/contracts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../../sdk.ts';
-import { TRUSTED_CI_KEY, ciTargetOfTask, resolveCiTarget, runProvenance } from '../gates.ts';
+import { ciTargetOfTask, resolveCiTarget, runProvenance } from '../gates.ts';
 import { hasErrors, validateGraph } from '../graph.ts';
 import { describeLongFlowNote, resolveRunLongFlow, type WorkflowStartKind } from '../long-flow.ts';
+import { callerContext, TRUSTED_CI_KEY } from '../run-context.ts';
 import * as store from '../store.ts';
 import type { WorkflowRunView } from '../types.ts';
 import { advanceLocked } from './advance.ts';
@@ -65,10 +66,7 @@ export function startInputs(graph: WorkflowGraph): { key: string; label: string;
 }
 
 async function runContext(core: EngineCore, input: StartRunInput, def: { projectId: Id | null }, graph: WorkflowGraph): Promise<{ context: JsonObject; projectId: Id | null; taskId: Id | null }> {
-  const context: JsonObject = { ...(input.context ?? {}) };
-  delete context['task'];
-  delete context['project'];
-  delete context[TRUSTED_CI_KEY];
+  const context = callerContext(input.context ?? {});
   if (input.projectId && def.projectId && input.projectId !== def.projectId) throw badRequest(sm('workflowAssignedAnotherProject'));
   let projectId = input.projectId ?? def.projectId ?? null;
   const taskId = input.taskId ?? null;

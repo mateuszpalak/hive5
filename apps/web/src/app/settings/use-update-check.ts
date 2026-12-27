@@ -14,7 +14,7 @@ export function useUpdateCheck(channel: UpdateChannel) {
       if (!update) toast.success(t('app.upToDate'));
       else
         toast.info(t('app.available', { version: update.version }), {
-          description: update.notes,
+          description: t('app.availableBody'),
           action: {
             label: t('app.install'),
             onClick: () => void update.install().catch((err: unknown) => toast.error(t('app.installFailed'), { description: err instanceof Error ? err.message : String(err) })),

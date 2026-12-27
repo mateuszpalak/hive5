@@ -1,4 +1,4 @@
-import { workflowStepIdempotencyKey, errorMessage } from '@hive/contracts';
+import { isRunActive, workflowStepIdempotencyKey, errorMessage } from '@hive/contracts';
 import { actionParams, checkActionEffect } from '../executors.ts';
 import { flowIdOf } from '../revision.ts';
 import * as store from '../store.ts';
@@ -9,8 +9,6 @@ import { completeLocked } from './complete.ts';
 import { clock, type EngineCore } from './core.ts';
 import { onFlowBudgetDecided } from './lifecycle.ts';
 import { onTaskChanged } from './manual.ts';
-
-const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waiting_for_runner', 'queued']);
 
 async function recoveryPlan(core: EngineCore, run: RunRow, st: StepRow): Promise<{ kind: 'complete'; outcome: StepOutcome } | { kind: 'requeue'; inheritKey: boolean; log: string }> {
   if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
@@ -24,7 +22,7 @@ async function recoveryPlan(core: EngineCore, run: RunRow, st: StepRow): Promise
         outcome: { status: 'succeeded', output: { result: agentRun.result ?? '', agentRunId: agentRun.id, agentId: agentRun.agentId }, log: 'Agent result recovered after a restart' },
       };
     }
-    if (agentRun && LIVE_AGENT_RUN.has(String(agentRun.status))) return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the running agent run' };
+    if (agentRun && isRunActive(agentRun.status)) return { kind: 'requeue', inheritKey: true, log: 'Resumed after a server restart; joining the running agent run' };
     return { kind: 'requeue', inheritKey: false, log: 'Resumed after a server restart' };
   }
   const revisionChoice = st.nodeKind === 'decision' && st.meta['revisionChoice'] ? storedJsonObject(st.meta['revisionChoice'], core.ctx.log, 'workflow_steps.meta.revisionChoice', st.id) : null;

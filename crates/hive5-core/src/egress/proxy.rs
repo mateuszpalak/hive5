@@ -381,7 +381,16 @@ fn absolute_http(target: &str) -> Option<(&str, String)> {
     Some((authority, path))
 }
 
-const HOP_BY_HOP: &[&str] = &["proxy-connection", "proxy-authorization", "connection", "keep-alive"];
+const REPLACED_HEADERS: &[&str] = &["proxy-connection", "proxy-authorization", "connection", "keep-alive", "host"];
+
+fn host_header(host: &str, port: u16) -> String {
+    let host = normalize_host(host).unwrap_or_else(|| host.to_string());
+    match port {
+        80 if host.contains(':') => format!("[{host}]"),
+        80 => host,
+        _ => host_port(&host, port),
+    }
+}
 
 async fn http<S>(mut s: S, first: u8, sh: &Shared) -> io::Result<()>
 where
@@ -397,6 +406,9 @@ where
     let Ok(head) = String::from_utf8(head) else {
         return reject(&mut s, &reply("400 Bad Request", "Malformed request\n")).await;
     };
+    if head.replace("\r\n", "").contains(['\r', '\n']) {
+        return reject(&mut s, &reply("400 Bad Request", "Malformed request\n")).await;
+    }
     let mut lines = head.split("\r\n");
     let mut parts = lines.next().unwrap_or("").split(' ');
     let (Some(method), Some(target), Some(version), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
@@ -434,10 +446,10 @@ where
     if connect {
         s.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await?;
     } else {
-        let mut out = format!("{method} {path} {version}\r\n");
+        let mut out = format!("{method} {path} {version}\r\nHost: {}\r\n", host_header(host, port));
         for line in lines {
             let name = line.split(':').next().unwrap_or("").trim();
-            if !HOP_BY_HOP.iter().any(|h| name.eq_ignore_ascii_case(h)) {
+            if !REPLACED_HEADERS.iter().any(|h| name.eq_ignore_ascii_case(h)) {
                 out.push_str(line);
                 out.push_str("\r\n");
             }
@@ -857,6 +869,29 @@ mod tests {
         assert_eq!(*f.dialer.dialed.lock().unwrap(), vec![SocketAddr::new(PUBLIC.parse().unwrap(), 80)]);
         let r = roundtrip(addr, b"GET https://example.com/ HTTP/1.1\r\n\r\n").await;
         assert!(r.starts_with("HTTP/1.1 400"), "{r}");
+    }
+
+    #[tokio::test]
+    async fn plain_http_names_the_allowed_host_whatever_the_client_sent() {
+        let f = fixture(&["example.com"], &[("example.com", PUBLIC)]).await;
+        let addr = f.proxy.tcp_addr().unwrap();
+        for sent in ["Host: other.example\r\n", "Host: example.com\r\nhost: other.example\r\n", "Host : other.example\r\n", ""] {
+            let r = roundtrip(addr, format!("GET http://example.com/ HTTP/1.1\r\n{sent}Accept: */*\r\n\r\n").as_bytes()).await;
+            assert!(r.starts_with("HTTP/1.1 200 OK") && r.contains("Host: example.com\r\n"), "{sent:?}: {r}");
+            assert!(!r.contains("other.example"), "{sent:?}: {r}");
+        }
+        for smuggled in ["Accept: a\nHost: other.example\r\n", "Accept: a\rHost: other.example\r\n"] {
+            let r = roundtrip(addr, format!("GET http://example.com/ HTTP/1.1\r\n{smuggled}\r\n").as_bytes()).await;
+            assert!(r.starts_with("HTTP/1.1 400"), "{smuggled:?}: {r}");
+        }
+    }
+
+    #[test]
+    fn the_host_header_has_the_port_only_when_it_is_not_80() {
+        assert_eq!(host_header("Example.com.", 80), "example.com");
+        assert_eq!(host_header("example.com", 8080), "example.com:8080");
+        assert_eq!(host_header("::1", 80), "[::1]");
+        assert_eq!(host_header("::1", 8787), "[::1]:8787");
     }
 
     #[test]

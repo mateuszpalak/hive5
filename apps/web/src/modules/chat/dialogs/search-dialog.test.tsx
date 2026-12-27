@@ -7,6 +7,7 @@ const search = vi.fn(async (_query: Record<string, string | undefined>, _limit?:
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/use-debounced')),
   ...(await vi.importActual<typeof import('@/lib/plain-text')>('@/lib/plain-text')),
   ...(await vi.importActual<typeof import('@/lib/search-chips')>('@/lib/search-chips')),
   ...(await vi.importActual<typeof import('@/lib/search-chips-ui')>('@/lib/search-chips-ui')),

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "github",
+  "name": "GitHub",
+  "version": "0.1.1",
+  "description": "Pull requests for agents (details, diff, files, comments, review), workflow actions and PR webhooks that trigger automations.",
+  "author": "Hive5",
+  "icon": "github",
+  "category": "development",
+  "tags": [
+    "git",
+    "code-review",
+    "pull-request"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-23",
+      "notes": "A repository name with \".\" or \"..\" as the owner or the name is refused."
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      {
+        "key": "token",
+        "label": "Access token",
+        "type": "secret",
+        "required": true
+      },
+      {
+        "key": "webhookSecret",
+        "label": "Webhook secret",
+        "type": "secret",
+        "required": false
+      },
+      {
+        "key": "defaultRepo",
+        "label": "Default repository",
+        "type": "string",
+        "required": false,
+        "placeholder": "owner/repo"
+      },
+      {
+        "key": "apiUrl",
+        "label": "API URL",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://api.github.com"
+      }
+    ],
+    "webhooks": [
+      "pull_request.opened",
+      "pull_request.reopened",
+      "pull_request.synchronize",
+      "pull_request.ready_for_review",
+      "pull_request.closed"
+    ],
+    "tools": [
+      "github_get_pr",
+      "github_get_pr_diff",
+      "github_list_files",
+      "github_comment_pr",
+      "github_create_review"
+    ],
+    "actions": [
+      "github.comment",
+      "github.create_pr"
+    ]
+  },
+  "sha256": "daf1e93088a6184fbdcb641ed7a83be6f915b9023b162b2b4225af9979b9ecb9"
+}

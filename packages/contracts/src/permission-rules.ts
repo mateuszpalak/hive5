@@ -1,7 +1,9 @@
 import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
 import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './primitives.ts';
+import { gitSubcommandRunsCommands, isInterpreter, opensShell, optionLeavesTheProject, optionStartsProgramOrWritesFile } from './shell-code-execution.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
+import { touchedPaths, touchedRelativePaths } from './working-directory.ts';
 
 export type PermissionRuleKind = (typeof PERMISSION_RULE_KINDS)[number];
 export const PERMISSION_RULE_KINDS = ['bash_exact', 'bash_prefix', 'edit_path', 'write_path', 'mcp_tool', 'web_domain'] as const;
@@ -206,6 +208,10 @@ const NO_PREFIX_PROGRAMS = new Set([
   'watch',
   'parallel',
   'find',
+  'tar',
+  'cp',
+  'tee',
+  'zip',
   'script',
   'sudo',
   'su',
@@ -296,22 +302,35 @@ const MULTIPLEXERS = new Set([
   'rustup',
 ]);
 
+function runsAnyCode(program: string): boolean {
+  return NO_PREFIX_PROGRAMS.has(program) || isInterpreter(program) || opensShell(program);
+}
+
+const RUNS_PROGRAMS_BY_NAME = new Set(['uv', 'poetry']);
+
 export function bashPrefixFor(argv: readonly string[]): string[] | null {
   const program = argv[0];
   if (!program || !SAFE_TOKEN.test(program) || program.includes('=') || program.startsWith('-')) return null;
   const base = program.split('/').at(-1) ?? program;
-  if (NO_PREFIX_PROGRAMS.has(base) || NO_PREFIX_PROGRAMS.has(program)) return null;
+  if (runsAnyCode(base) || NO_PREFIX_PROGRAMS.has(program)) return null;
   const sub = argv[1];
   if (MULTIPLEXERS.has(base)) {
     if (!sub || !SUBCOMMAND.test(sub) || NO_PREFIX_SUBCOMMANDS.has(sub)) return null;
-    if (base === 'npx' || base === 'pnpx' || base === 'bunx') return [program, sub];
+    if (base === 'git' && gitSubcommandRunsCommands(sub)) return null;
+    if (base === 'npx' || base === 'pnpx' || base === 'bunx') return runsAnyCode(sub) ? null : [program, sub];
     if (RUN_WORDS.has(sub)) {
       const script = argv[2];
-      return script && SUBCOMMAND.test(script) ? [program, sub, script] : null;
+      if (!script || !SUBCOMMAND.test(script) || (RUNS_PROGRAMS_BY_NAME.has(base) && runsAnyCode(script))) return null;
+      return [program, sub, script];
     }
     return [program, sub];
   }
   return [program];
+}
+
+function prefixCovers(prefix: readonly string[], argv: readonly string[]): boolean {
+  if (argv.length < prefix.length || !prefix.every((w, i) => argv[i] === w)) return false;
+  return !optionStartsProgramOrWritesFile(argv) && !optionLeavesTheProject(argv);
 }
 
 function shellLabel(words: readonly string[]): string {
@@ -334,40 +353,6 @@ function str(v: unknown): string {
 
 function record(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-}
-
-function normalizeSegments(path: string): string[] | null {
-  const out: string[] = [];
-  for (const seg of path.split('/')) {
-    if (!seg || seg === '.') continue;
-    if (seg === '..') {
-      if (!out.length) return null;
-      out.pop();
-      continue;
-    }
-    out.push(seg);
-  }
-  return out;
-}
-
-export function workspaceRelativePath(filePath: string, env: PermissionEnv): string | null {
-  if (!filePath || filePath.includes('\0') || filePath.includes('\\') || /[\r\n]/.test(filePath)) return null;
-  if (filePath.startsWith('~')) return null;
-  if (filePath.startsWith('/')) {
-    if (!env.cwd || !env.cwd.startsWith('/')) return null;
-    const root = normalizeSegments(env.cwd);
-    const full = normalizeSegments(filePath);
-    if (!root || !full || full.length <= root.length) return null;
-    for (let i = 0; i < root.length; i += 1) if (root[i] !== full[i]) return null;
-    return full.slice(root.length).join('/');
-  }
-  const rel = normalizeSegments(filePath);
-  return rel && rel.length ? rel.join('/') : null;
-}
-
-function callPath(call: PermissionToolCall): string {
-  const rec = record(call.input);
-  return str(rec['file_path']) || str(rec['filePath']) || str(rec['notebook_path']) || str(rec['notebookPath']);
 }
 
 const PATH_PATTERN = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\0\\\r\n*?[\]{}]+?(\/\*\*)?$/;
@@ -477,9 +462,10 @@ const OTHER_STOPS: readonly PermissionStopCheck[] = [
   },
   (call, env) => {
     if (!writeKind(call.tool)) return null;
-    const rel = workspaceRelativePath(callPath(call), env);
-    if (rel === null) return "The file is outside the run's working directory; it always needs approval.";
-    if (SENSITIVE_PATH.test(rel)) return 'Files with secrets and tool configuration always need approval.';
+    if (touchedPaths(call) === null) return 'A patch that changes, moves or deletes existing files always needs approval.';
+    const inside = touchedRelativePaths(call, env);
+    if (inside === null) return "The file is outside the run's working directory; it always needs approval.";
+    if (inside.some((rel) => SENSITIVE_PATH.test(rel))) return 'Files with secrets and tool configuration always need approval.';
     return null;
   },
   (call) => {
@@ -520,17 +506,15 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
     case 'bash_prefix': {
       if (call.tool !== 'Bash') return false;
       const words = rule.pattern.split(' ');
-      if (!words.length || words.some((w) => !SAFE_TOKEN.test(w))) return false;
+      if (bashPrefixFor(words)?.length !== words.length) return false;
       const parsed = parseShellWords(str(input['command']));
-      if (!parsed.ok || parsed.argv.length < words.length) return false;
-      return words.every((w, i) => parsed.argv[i] === w);
+      return parsed.ok && prefixCovers(words, parsed.argv);
     }
     case 'edit_path':
     case 'write_path': {
       if (!PATH_RULE_TOOLS[rule.kind].includes(call.tool) || !PATH_PATTERN.test(rule.pattern)) return false;
       if ((rule.repoId !== undefined || env.repoId !== undefined) && (rule.repoId ?? null) !== (env.repoId ?? null)) return false;
-      const rel = workspaceRelativePath(callPath(call), env);
-      return rel !== null && pathMatches(rule.pattern, rel);
+      return touchedRelativePaths(call, env)?.every((rel) => pathMatches(rule.pattern, rel)) ?? false;
     }
     case 'mcp_tool':
       return MCP_TOOL.test(rule.pattern) && call.tool === rule.pattern;
@@ -590,13 +574,21 @@ export function proposePermissionRules(
     out.push(proposal('bash_exact', command, command, `The agent will run exactly this command without asking: ${command}`));
     const parsed = parseShellWords(command);
     const prefix = parsed.ok ? bashPrefixFor(parsed.argv) : null;
-    if (prefix) {
+    if (prefix && parsed.ok && prefixCovers(prefix, parsed.argv)) {
       const label = shellLabel(prefix);
-      out.push(proposal('bash_prefix', label, `${label} …`, `The agent will run "${label}" with any arguments without asking, but not combined with other commands (;, &&, |, $(…), redirections).`));
+      out.push(
+        proposal(
+          'bash_prefix',
+          label,
+          `${label} …`,
+          `The agent will run "${label}" with any arguments without asking, but not combined with other commands (;, &&, |, $(…), redirections) and not with options that start another program, write to another file or switch the project.`,
+        ),
+      );
     }
   } else if (writeKind(tool)) {
     const kind = writeKind(tool)!;
-    const rel = workspaceRelativePath(callPath(call), env)!;
+    const [rel, ...others] = touchedRelativePaths(call, env)!;
+    if (!rel || others.length) return { ok: false, reason: 'This change touches several files; approval is one-time only.' };
     if (rel.length > MAX_RULE_PATTERN || !PATH_PATTERN.test(rel)) return { ok: false, reason: 'This path cannot be saved as a rule.' };
     const where = env.repoName ? `in repository ${env.repoName}` : 'in the working directory';
     const only = env.repoName ? ` Only in repository ${env.repoName}.` : '';
@@ -646,12 +638,3 @@ export function permissionRuleLabel(rule: PermissionRuleSpec): string {
     }
   }
 }
-
-export const PERMISSION_RULE_KIND_LABEL = {
-  bash_exact: 'Command (exact)',
-  bash_prefix: 'Command with arguments',
-  edit_path: 'Editing files',
-  write_path: 'Writing and editing files',
-  mcp_tool: 'Tool',
-  web_domain: 'Pages from a domain',
-} as const satisfies Record<PermissionRuleKind, string>;

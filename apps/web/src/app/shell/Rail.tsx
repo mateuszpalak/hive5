@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { WifiOff } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { useWsStatus } from '@/lib/hooks';
-import { cn } from '@/ui';
+import { cn, SelectionMark } from '@/ui';
 import { NavTip } from '../NavTip';
 import { UserMenu } from '../UserMenu';
 import { shellMessages } from '../messages';
@@ -24,10 +24,11 @@ function RailLink({ item, active, count }: { item: NavItem; active: boolean; cou
         aria-current={active ? 'page' : undefined}
         data-nav-item
         className={cn(
-          'relative grid size-9 shrink-0 place-items-center rounded-md transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:size-touch',
-          active ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
+          'relative isolate grid size-9 shrink-0 place-items-center rounded-md transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:size-touch',
+          active ? 'text-ink' : 'text-muted hover:bg-selected hover:text-ink',
         )}
       >
+        {active && <SelectionMark group="rail-active" />}
         <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden />
         {count > 0 && <span aria-hidden data-rail-dot className="absolute top-[7px] right-[7px] size-1.5 rounded-full bg-honey" />}
       </Link>

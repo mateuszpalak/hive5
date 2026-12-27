@@ -101,7 +101,7 @@ describe('propose_action (D110)', () => {
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
       log: SILENT_LOG,
-      agent: { id: 'a', name: 'Guide', orgId: 'o', knowledgeScope: { kind: 'org' } },
+      agent: { id: 'a', name: 'Guide', orgId: 'o', ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
       orgId: 'o',
       actingUserId: 'u',
       runId: 'r',

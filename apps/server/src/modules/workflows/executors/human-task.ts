@@ -1,5 +1,5 @@
 import type { JsonObject } from '@hive/contracts';
-import { renderServerMessage, sm } from '../../../sdk.ts';
+import { notifyUsers, sm } from '../../../sdk.ts';
 import type { StepOutcome } from '../types.ts';
 import { asActor, createTaskOnce } from './actors.ts';
 import type { Executor } from './context.ts';
@@ -37,21 +37,12 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
   await ec.setMeta({ taskId: task.id, ...assigneeMeta });
   ec.log(`Created the task #${task.number}: ${task.title}`);
   if (assignee?.kind === 'user') {
-    const locale = await ec.ctx.identity.localeOf(assignee.id);
-    await ec.ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'task',
-          title: renderServerMessage(locale, sm('notify.workflowNewTask', { title })),
-          body: ec.workflowName,
-          link: `/workflows/runs/${ec.run.id}`,
-          createdAt: new Date().toISOString(),
-        },
-      },
-      { audience: { users: [assignee.id] } },
-    );
+    await notifyUsers(ec.ctx, [assignee.id], {
+      kind: 'task',
+      title: sm('notify.workflowNewTask', { title }),
+      body: ec.workflowName,
+      link: `/workflows/runs/${ec.run.id}`,
+    });
   }
   return { status: 'blocked', output: { taskId: task.id, taskNumber: task.number, title }, meta: { taskId: task.id, ...assigneeMeta } };
 };

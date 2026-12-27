@@ -3,34 +3,26 @@ import { cleanup, renderHook } from '@testing-library/react';
 import type { OrgRole } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import { ApiError } from '@/lib/api';
-
-let capability: boolean | null = true;
 let role: OrgRole = 'member';
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ApiError: (await vi.importActual<{ ApiError: unknown }>('@/lib/api')).ApiError,
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1', name: 'Acme', role } }),
-  useServerCapability: (name: string) => (name === 'decide-and-report' ? capability : true),
 }));
 
 const { decideAndReportError, useDecideAndReportAvailable } = await import('./start-flow');
 
 afterEach(() => {
   cleanup();
-  capability = true;
   role = 'member';
   setLocalePreference('pl');
 });
 
 describe('Decide and report on the agent start form (PLQ-561, D57; the form itself: app/decide-and-report.test.tsx)', () => {
-  it('is shown only with the server capability to an org member (the payer of a run started by hand)', () => {
+  it('is shown to an org member (the payer of a run started by hand)', () => {
     expect(renderHook(() => useDecideAndReportAvailable()).result.current).toBe(true);
     role = 'admin';
     expect(renderHook(() => useDecideAndReportAvailable()).result.current).toBe(true);
-    capability = false;
-    expect(renderHook(() => useDecideAndReportAvailable()).result.current).toBe(false);
-    capability = null;
-    expect(renderHook(() => useDecideAndReportAvailable()).result.current).toBe(false);
   });
 
   it('turns the server refusals into clear messages', () => {

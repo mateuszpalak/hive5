@@ -44,6 +44,7 @@ interface RunRow {
   orgId: Id;
   actingUserId: Id;
   cwd: string | null;
+  sessionCwd: string | null;
   context: AgentRunContext | null;
   defaultBranch: string | null;
 }
@@ -106,13 +107,13 @@ export function createStopRules(ctx: ModuleContext) {
 
     async check(input: { runId: Id; agentPermissions: string; tool: string; toolInput: unknown; title: string; detail: string }): Promise<{ stopRule: StopRuleRef | null; fullAccess: boolean }> {
       const [run] = await db<RunRow[]>`
-        SELECT r.org_id, r.acting_user_id, r.cwd, r.context, pr.default_branch
+        SELECT r.org_id, r.acting_user_id, r.cwd, r.session_cwd, r.context, pr.default_branch
         FROM agent_runs r LEFT JOIN project_repos pr ON pr.id = r.repo_id
         WHERE r.id = ${input.runId}`;
       if (!run) return { stopRule: null, fullAccess: false };
       const projectId = typeof run.context?.projectId === 'string' && run.context.projectId ? run.context.projectId : null;
       const custom = await customFor(run.orgId, projectId);
-      const env = { cwd: run.cwd, defaultBranch: run.defaultBranch, currentBranch: await checkedOutBranch(run.cwd) };
+      const env = { cwd: run.sessionCwd, defaultBranch: run.defaultBranch, currentBranch: await checkedOutBranch(run.cwd) };
       const stopRule = matchStopRule({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, env, custom);
       const fullAccess = input.agentPermissions === 'full' && capabilitiesFor(run.context?.provenance, run.actingUserId).autoApproveTools;
       return { stopRule, fullAccess };

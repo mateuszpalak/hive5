@@ -1,4 +1,16 @@
-import { isHttpUrl, type Actor, type CreateTaskInput, type Id, type JsonObject, type RunProvenance, type Task, type TaskLink, type TaskUpdateOrigin, type UpdateTaskInput } from '@hive/contracts';
+import {
+  isHttpUrl,
+  type Actor,
+  type CreateTaskInput,
+  type Id,
+  type JsonObject,
+  type RunProvenance,
+  type Task,
+  type TaskLink,
+  type TaskUpdateOrigin,
+  type UpdateTaskInput,
+  isUuid,
+} from '@hive/contracts';
 import type { Queryable } from '../../../sdk.ts';
 import { badRequest, notFound, projectArchived, sm } from '../../../sdk.ts';
 import { positionAt, renumbered, statusOnBoard } from '../board.ts';
@@ -103,7 +115,7 @@ export function createTaskQueries(deps: Pick<TasksDeps, 'db'>) {
         if (a === 'none') ors.push('assignee_id IS NULL');
         else {
           const [kind, id] = a.split(':');
-          if ((kind === 'user' || kind === 'agent') && id && /^[0-9a-f-]{36}$/i.test(id)) ors.push(`(assignee_kind = ${p(kind)} AND assignee_id = ${p(id)}::uuid)`);
+          if ((kind === 'user' || kind === 'agent') && isUuid(id)) ors.push(`(assignee_kind = ${p(kind)} AND assignee_id = ${p(id)}::uuid)`);
         }
       }
       if (ors.length) where.push(`(${ors.join(' OR ')})`);

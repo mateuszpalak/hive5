@@ -7,13 +7,12 @@ import type { Attachment } from '@hive/contracts';
 const discard = vi.fn(async (_id: string) => {});
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/attachment-src')),
   ...(await vi.importActual<object>('@/lib/composer-tokens')),
   ...(await vi.importActual<object>('@/lib/composer-options')),
   ws: { sendTyping: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),
   api: { get: vi.fn(async () => ({ maxBytes: 1000, perMessage: 2 })), post: vi.fn(), delete: vi.fn(async () => undefined) },
-  apiUrl: (p: string) => p,
-  platform: { isNative: false, token: () => null },
   ApiError: class extends Error {},
 }));
 const sharedFiles = vi.fn(async (_q: string) => ({

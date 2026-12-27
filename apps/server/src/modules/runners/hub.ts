@@ -7,8 +7,11 @@ import {
   DEVICE_PROVIDER_LOGIN_ERROR_CODES,
   DEVICE_PROVIDER_LOGIN_LIMITS,
   isDeviceProviderLoginUrl,
+  EXTERNAL_WORKSPACE_RUNNER_FEATURES,
+  LOCAL_LIVE_RUNNER_FEATURES,
   RUNNER_FEATURES,
   RUNNER_JUDGE_ERROR_CODES,
+  RUNNER_PROTOCOL_MIN_VERSION,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
@@ -39,10 +42,11 @@ import {
   type TokenUsage,
 } from '@hive/contracts';
 import { DeviceRequestError, type Logger } from '../../sdk.ts';
-import { rejectionMessage } from './rejections.ts';
+import type { DeviceRun, DeviceRunSink } from './device-run.ts';
+import { DEVICE_OUTDATED, rejectionMessage } from './rejections.ts';
 import { SERVER_RUNNER_FEATURES } from './server-features.ts';
 
-export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
+export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, outdated: 4426, shutdown: 1001 } as const;
 
 const HEARTBEAT_MS = 30_000;
 const ACK_EVERY = 50;
@@ -109,37 +113,20 @@ interface PendingClaude {
   timer: NodeJS.Timeout;
 }
 
-export type DeviceRunSink = RunnerSink;
-
 type DoneInput = Parameters<RunnerSink['done']>[0] & { usage?: TokenUsage | null };
 
 interface Connection {
   deviceId: Id;
   socket: WebSocket;
   alive: boolean;
-  protocol: number;
   features: Set<string>;
-  helloReceived: boolean;
+  refused: boolean;
   sandbox: DeviceSandboxStatus | null;
   onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void;
 }
 
 type MessageHandler<M extends RunnerClientMessage> = (conn: Connection, msg: M) => void | Promise<void>;
 type MessageHandlers = { [K in RunnerClientMessage['t']]: MessageHandler<Extract<RunnerClientMessage, { t: K }>> };
-
-interface DeviceRun {
-  runId: Id;
-  deviceId: Id;
-  sink: DeviceRunSink;
-  lastSeq: number;
-  ackedSeq: number;
-  unacked: number;
-  ackTimer: NodeJS.Timeout | null;
-  graceTimer: NodeJS.Timeout | null;
-  queue: RunnerServerMessage[];
-  approvals: Set<string>;
-  cancelled: boolean;
-}
 
 export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' }>;
 
@@ -202,10 +189,6 @@ export class RunnerHub {
     return [...this.#connections.keys()];
   }
 
-  protocolOf(deviceId: Id): number | null {
-    return this.#connections.get(deviceId)?.protocol ?? null;
-  }
-
   localSessions(deviceId: Id, source: ExternalWorkspaceSource = 'herdr'): DeviceLocalState | null {
     return this.#local.get(deviceId)?.get(source) ?? null;
   }
@@ -262,15 +245,6 @@ export class RunnerHub {
     });
   }
 
-  supportsOrca(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_orca') ?? false);
-  }
-
-  supportsOrcaHandoff(deviceId: Id): boolean {
-    return this.#connections.get(deviceId)?.features.has('orca_handoff') ?? false;
-  }
-
   orcaHandoff(deviceId: Id, ask: OrcaHandoffAsk, timeoutMs: number): Promise<unknown> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
@@ -287,25 +261,10 @@ export class RunnerHub {
     return this.#ask(this.#reviews, conn, requestId, timeoutMs, { t: 'review.git', requestId, ...request } as RunnerServerMessage);
   }
 
-  supportsRex(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_rex') ?? false);
-  }
-
-  supportsOrcaLive(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return this.supportsLiveSessions(deviceId) && this.supportsOrca(deviceId) && (f?.has('local_sessions_orca_live') ?? false);
-  }
-
-  supportsLiveSessions(deviceId: Id): boolean {
-    const f = this.#connections.get(deviceId)?.features;
-    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_live') ?? false);
-  }
-
   openLive(deviceId: Id, attachId: string, req: DeviceLiveRequest, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
-    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
+    if (!LOCAL_LIVE_RUNNER_FEATURES.every((f) => conn.features.has(f))) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
     return new Promise<LiveOpened>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#live.delete(attachId);
@@ -580,7 +539,7 @@ export class RunnerHub {
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
-    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false, sandbox: null, onHello };
+    const conn: Connection = { deviceId, socket, alive: true, features: new Set(), refused: false, sandbox: null, onHello };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
@@ -594,10 +553,25 @@ export class RunnerHub {
   }
 
   disconnect(deviceId: Id, code: number = RUNNER_CLOSE.revoked, reason = 'revoked'): void {
-    this.#connections.get(deviceId)?.socket.close(code, reason);
+    const conn = this.#connections.get(deviceId);
+    if (conn) conn.refused = true;
+    for (const run of [...this.#runs.values()]) {
+      if (run.deviceId !== deviceId) continue;
+      this.#end(run);
+      run.sink.done({ status: 'failed', result: null, error: 'The device was removed from the organization' });
+    }
+    conn?.socket.close(code, reason);
+  }
+
+  #refuseOutdated(conn: Connection): void {
+    conn.refused = true;
+    this.#log.warn({ deviceId: conn.deviceId }, 'refused a device with an outdated runner protocol');
+    this.#send(conn, { t: 'error', code: 'protocol_outdated', message: DEVICE_OUTDATED });
+    conn.socket.close(RUNNER_CLOSE.outdated, DEVICE_OUTDATED);
   }
 
   async #onMessage(conn: Connection, raw: string): Promise<void> {
+    if (conn.refused) return;
     let msg: RunnerClientMessage;
     try {
       msg = runnerClientMessageSchema.parse(JSON.parse(raw));
@@ -611,14 +585,13 @@ export class RunnerHub {
 
   readonly #handlers = {
     hello: async (conn, msg) => {
-      conn.helloReceived = true;
-      conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
+      if ((msg.protocol ?? 1) < RUNNER_PROTOCOL_MIN_VERSION) return this.#refuseOutdated(conn);
       conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
       conn.sandbox = msg.sandbox ? { kind: msg.sandbox.kind, reason: msg.sandbox.reason ?? null } : null;
       if (msg.maxConcurrentRuns) this.#maxRuns.set(conn.deviceId, msg.maxConcurrentRuns);
       else this.#maxRuns.delete(conn.deviceId);
       conn.onHello(msg);
-      if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
+      await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
     },
     ping: (conn, msg) => {
       this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
@@ -683,9 +656,7 @@ export class RunnerHub {
   } satisfies MessageHandlers;
 
   #onLocalSessionsMessage(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'local.sessions' }>): void {
-    if (!conn.features.has('local_sessions')) return;
-    if (msg.source === 'orca' && !conn.features.has('local_sessions_orca')) return;
-    if (msg.source === 'rex' && !conn.features.has('local_sessions_rex')) return;
+    if (!EXTERNAL_WORKSPACE_RUNNER_FEATURES[msg.source].list.every((f) => conn.features.has(f))) return;
     const sessions = msg.sessions.filter((s) => s.source === msg.source);
     let tools = this.#local.get(conn.deviceId);
     if (!tools) this.#local.set(conn.deviceId, (tools = new Map()));
@@ -841,11 +812,6 @@ export class RunnerHub {
       if (run.deviceId !== conn.deviceId) continue;
       if (run.ackTimer) clearTimeout(run.ackTimer);
       run.ackTimer = null;
-      if (conn.protocol < 2) {
-        this.#end(run);
-        run.sink.done({ status: 'failed', result: null, error: 'The device disconnected during the run; start it again or move it to the server.' });
-        continue;
-      }
       run.graceTimer ??= setTimeout(() => {
         if (this.#runs.get(run.runId) !== run) return;
         this.#end(run);

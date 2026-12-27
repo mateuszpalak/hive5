@@ -1,4 +1,5 @@
-import type { AgentStatus, RunStatus } from '@hive/contracts';
+import { ACTIVE_RUN_STATUSES, type AgentStatus, type RunStatus } from '@hive/contracts';
+import type { Queryable } from '../../sdk.ts';
 
 export function viewerStatus(raw: AgentStatus, turn: number, seenTurn: number | null | undefined): AgentStatus {
   if (raw === 'working' || raw === 'blocked') return raw;
@@ -12,8 +13,8 @@ export function aggregateStatus(activeRunStatuses: RunStatus[], finishedAny: boo
   return finishedAny ? 'done' : 'idle';
 }
 
-export const TERMINAL_RUN_STATUSES: readonly RunStatus[] = ['succeeded', 'failed', 'cancelled'];
+export const DISPATCHED_RUN_STATUSES: readonly RunStatus[] = ACTIVE_RUN_STATUSES.filter((s) => s !== 'waiting_for_runner');
 
-export function isTerminal(status: RunStatus): boolean {
-  return TERMINAL_RUN_STATUSES.includes(status);
+export function runStatusLiterals(db: Queryable, statuses: readonly RunStatus[]) {
+  return db.unsafe(statuses.map((s) => `'${s}'`).join(', '));
 }

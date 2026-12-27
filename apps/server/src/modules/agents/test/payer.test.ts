@@ -15,6 +15,7 @@ import {
   type UsageReport,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -53,6 +54,7 @@ describe('payer rules (pure)', () => {
 });
 
 let t: TestApp;
+let devices: FakeDevices;
 let pluginsDir: string;
 let ala: AuthTokenResponse;
 let bartek: AuthTokenResponse;
@@ -153,7 +155,8 @@ const runOf = async (runId: string, token = ala.token) => {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' } });
+  t = await createTestApp({ modules: ['agents', 'team'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_TEAM_BACKGROUND: '0' } });
+  devices = installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@payer.test', 'Ala');
   bartek = await t.login('bartek@payer.test', 'Bartek');
@@ -182,7 +185,7 @@ beforeEach(async () => {
   await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(10));
 });
 
-describe('shared agent, the caller pays (server)', () => {
+describe('shared agent, the caller pays', () => {
   it('a channel @mention and a thread reply are paid by whoever wrote the message', async () => {
     const ch = channel('public', [ala.user.id, bartek.user.id]);
     const byBartek = await chatTurn(ch, bartek.user.id, 'usage');
@@ -228,7 +231,7 @@ describe('shared agent, the caller pays (server)', () => {
     expect(req.status).toBe(201);
     expect(req.body.handoff.source).toMatchObject({ kind: 'chat', channelId: ch.id, threadId: run.context.threadId });
     expect((await api('POST', '/api/team/handoffs', cezary.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } })).status).toBe(403);
-    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${req.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
+    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${req.body.handoff.id}/decide`, ala.token, { decision: 'accept' });
     expect(accepted.body.handoff.status).toBe('running');
     const handedRun = await runOf(accepted.body.handoff.runId!, bartek.token);
     expect(handedRun).toMatchObject({ actingUserId: bartek.user.id, executorUserId: ala.user.id, payer: { userId: ala.user.id, name: 'Ala', rule: 'handoff' } });
@@ -245,17 +248,16 @@ describe('shared agent, the caller pays (server)', () => {
     expect(payerBlockReason(done.error)).toBe('no_account');
   });
 
-  it('the up-front limit check also blocks a run on the payer’s own device (no fallback to the server)', async () => {
-    const reg = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Bartek laptop', os: 'linux' });
-    expect(reg.status).toBe(201);
+  it('the up-front limit check also blocks a run on the payer’s own device (no fallback to another one)', async () => {
+    const device = devices.deviceOf(bartek.user.id, orgId);
     await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
-    const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: `device:${reg.body.device.id}` });
+    const h = await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id, runnerTarget: `device:${device.id}` });
     const done = await h.done;
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('limit');
     expect(fakeState().sessions).toHaveLength(0);
     const run = await runOf(h.runId, bartek.token);
-    expect(run.runner).toBe(`device:${reg.body.device.id}`);
+    expect(run.runner).toBe(`device:${device.id}`);
     expect(run.status).toBe('failed');
   });
 });
@@ -273,7 +275,7 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     const req = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } });
     expect(req.status).toBe(201);
     expect(req.body.handoff.source).toMatchObject({ kind: 'chat', channelId: dm.id, conversationId: tab, link: `/chat/${dm.id}?c=${tab}` });
-    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${req.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
+    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${req.body.handoff.id}/decide`, ala.token, { decision: 'accept' });
     expect((await runOf(accepted.body.handoff.runId!, bartek.token)).context).toMatchObject({ conversationId: tab });
     const answer = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === req.body.handoff.id));
     expect(answer).toMatchObject({ channelId: dm.id, conversationId: tab });
@@ -287,7 +289,7 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
     });
     expect(fromMenu.status).toBe(201);
     expect(fromMenu.body.handoff.source).toMatchObject({ conversationId: gone });
-    await api('POST', `/api/team/handoffs/${fromMenu.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
+    await api('POST', `/api/team/handoffs/${fromMenu.body.handoff.id}/decide`, ala.token, { decision: 'accept' });
     const fallback = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === fromMenu.body.handoff.id));
     expect(fallback).toMatchObject({ channelId: dm.id, conversationId: null });
   });

@@ -11,8 +11,9 @@ import {
   type LimitsScope,
   type ProviderLimitsOrigin,
   type ProvidersService,
+  isUuid,
 } from '@hive/contracts';
-import { ProviderError, type ProviderErrorCode, type ProviderManifest, type ProviderPlugin, type ProviderUserContext } from '@hive/plugin-sdk';
+import { ProviderError, type ProviderErrorCode, type ProviderManifest, type ProviderPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, notFound, sm } from '../../sdk.ts';
 import { SLUG_RE, type ProviderInfo } from './types.ts';
@@ -34,14 +35,10 @@ export const COMING_SOON_PROVIDERS: ProviderInfo[] = [
   },
 ];
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export interface ProvidersServiceImpl extends ProvidersService {
   info(): Promise<ProviderInfo[]>;
   infoForOrg(orgId: Id): Promise<ProviderInfo[]>;
   update(provider: string, actingUserId: Id, orgId: Id): Promise<ProviderInfo>;
-  userContext(userId: Id, provider: string, signal?: AbortSignal): ProviderUserContext;
-  serverStatus(userId: Id, provider: string): Promise<ProviderAccountStatus>;
   serverLoginsOf(userIds: Id[]): Promise<{ provider: string; userIds: Id[] }[]>;
   plugin(provider: string): Promise<ProviderPlugin>;
 }
@@ -70,8 +67,6 @@ export function providerError(err: unknown, status = 400): Error {
 
 const SNAPSHOT_FRESH_MS = 30 * 60_000;
 
-const label = (provider: string): string => (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude' : provider);
-
 export function accountFromDevices(provider: string, devices: ProviderDeviceLogin[], checkedAt: string): ProviderAccountStatus {
   const loggedIn = devices.find((d) => d.loggedIn === true);
   const unknown = devices.find((d) => d.loggedIn === null);
@@ -88,8 +83,6 @@ export function accountFromDevices(provider: string, devices: ProviderDeviceLogi
 }
 
 export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl {
-  const legacy = (): boolean => ctx.config.legacyServerRuntime;
-
   async function deviceLogins(userId: Id, provider: string): Promise<ProviderDeviceLogin[]> {
     const runners = ctx.services.optional('runners');
     if (!runners) return [];
@@ -114,7 +107,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
   }
 
   async function runnerOf(runId: Id | undefined): Promise<{ kind: 'device'; deviceId: Id } | { kind: 'server' } | null> {
-    if (!runId || !UUID_RE.test(runId)) return null;
+    if (!isUuid(runId)) return null;
     const [row] = await ctx.db<{ runner: string }[]>`SELECT runner FROM agent_runs WHERE id = ${runId}`.catch(() => []);
     if (!row) return null;
     if (row.runner.startsWith('device:')) return { kind: 'device', deviceId: row.runner.slice('device:'.length) };
@@ -183,48 +176,20 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
   }
 
   function configDir(userId: Id, provider: string): string {
-    if (!UUID_RE.test(userId) || !SLUG_RE.test(provider)) throw new Error('Invalid user or provider');
+    if (!isUuid(userId) || !SLUG_RE.test(provider)) throw new Error('Invalid user or provider');
     return join(ctx.config.dataDir, 'users', userId, provider);
-  }
-
-  function userContext(userId: Id, provider: string, signal?: AbortSignal): ProviderUserContext {
-    return { userId, configDir: configDir(userId, provider), log: ctx.log.child({ provider, userId }), ...(signal ? { signal } : {}) };
   }
 
   async function statusOf(userId: Id, provider: string): Promise<ProviderAccountStatus> {
     if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
     const [devices, stored] = await Promise.all([deviceLogins(userId, provider), hasServerLogin(userId, provider)]);
-    const serverLogin = { stored, allowed: legacy() };
-    if (!legacy()) {
-      await plugin(provider);
-      return { ...accountFromDevices(provider, devices, new Date().toISOString()), serverLogin };
-    }
-    return { ...(await serverStatus(userId, provider)), source: 'server', devices, serverLogin };
-  }
-
-  async function serverStatus(userId: Id, provider: string): Promise<ProviderAccountStatus> {
-    if (isKnownSoon(provider)) return { provider, connected: false, error: 'Soon', checkedAt: new Date().toISOString() };
-    const p = await plugin(provider);
-    try {
-      return await p.status(userContext(userId, provider));
-    } catch (err) {
-      throw providerError(err, 500);
-    }
+    await plugin(provider);
+    return { ...accountFromDevices(provider, devices, new Date().toISOString()), serverLogin: { stored, allowed: false } };
   }
 
   async function removeServerLogin(userId: Id, provider: string): Promise<{ removed: boolean }> {
     if (!SLUG_RE.test(provider)) throw notFound(sm('unknownProvider'));
     const stored = await hasServerLogin(userId, provider);
-    if (legacy()) {
-      const p = await plugin(provider).catch(() => null);
-      if (p) {
-        try {
-          await p.logout(userContext(userId, provider));
-        } catch (err) {
-          ctx.log.warn({ err, provider }, 'provider sign-out failed; deleting the server login anyway');
-        }
-      }
-    }
     await rm(configDir(userId, provider), { recursive: true, force: true });
     if (stored) ctx.log.info({ userId, provider }, 'removed the server login (D60)');
     const now = await statusOf(userId, provider).catch(() => ({ provider, connected: false, checkedAt: new Date().toISOString() }));
@@ -294,31 +259,8 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     info,
     infoForOrg,
     plugin,
-    userContext,
     configDir,
     status: statusOf,
-    serverStatus,
-    async startLogin(userId, provider) {
-      const p = await plugin(provider);
-      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: label(provider) }));
-      try {
-        return await p.login.start(userContext(userId, provider));
-      } catch (err) {
-        throw providerError(err);
-      }
-    },
-    async completeLogin(userId, provider, input) {
-      const p = await plugin(provider);
-      if (!legacy()) throw new HttpError(409, 'server_login_disabled', sm('serverLoginDisabled', { provider: label(provider) }));
-      let status: ProviderAccountStatus;
-      try {
-        status = await p.login.complete(userContext(userId, provider), input);
-      } catch (err) {
-        throw providerError(err);
-      }
-      await notifyChanged(userId, provider, status);
-      return status;
-    },
     async logout(userId, provider) {
       await removeServerLogin(userId, provider);
     },
@@ -333,23 +275,9 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
       return out;
     },
     async limits(userId, provider, options): Promise<ProviderLimits> {
-      if (!legacy() || options?.deviceId) {
-        await plugin(provider);
-        const scope = options?.deviceId ? { deviceId: options.deviceId } : undefined;
-        return (await readingOf(userId, provider, await snapshotRows([userId], provider), scope)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
-      }
-      const p = await plugin(provider);
-      try {
-        const pulled = await p.limits(userContext(userId, provider), options);
-        const limits: ProviderLimits = pulled.windows.length ? { ...pulled, origin: { kind: 'server' } } : pulled;
-        if (limits.windows.length && !limits.stale) await saveSnapshot(userId, provider, 'server', limits, 'pull');
-        if (!limits.windows.length) return (await readingOf(userId, provider, await snapshotRows([userId], provider), undefined)) ?? limits;
-        return limits;
-      } catch (err) {
-        const snap = await readingOf(userId, provider, await snapshotRows([userId], provider), undefined);
-        if (snap) return { ...snap, stale: true };
-        throw providerError(err, 503);
-      }
+      await plugin(provider);
+      const scope = options?.deviceId ? { deviceId: options.deviceId } : undefined;
+      return (await readingOf(userId, provider, await snapshotRows([userId], provider), scope)) ?? { provider, windows: [], fetchedAt: new Date().toISOString(), stale: false };
     },
     async recordLimits(userId, provider, pushed, from) {
       const { key, origin } = await accountOfReading(userId, provider, from);
@@ -364,14 +292,6 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         ...(origin ? { origin } : {}),
       };
       await saveSnapshot(userId, provider, key, merged, 'push');
-      if (legacy()) {
-        const p = await plugin(provider).catch(() => null);
-        try {
-          p?.pushLimits?.(userContext(userId, provider), merged);
-        } catch (err) {
-          ctx.log.warn({ err, provider }, 'feeding pushed limits to the provider failed');
-        }
-      }
       await ctx.bus.emit('agent.provider.limits', { userId, provider, limits: merged }, { audience: { users: [userId] } });
     },
     async latestLimits(userIds, provider, scope) {

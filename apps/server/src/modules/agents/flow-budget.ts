@@ -3,7 +3,6 @@ import {
   flowBudgetHits,
   flowBudgetSchema,
   raisedFlowBudget,
-  roleAtLeast,
   tallyShare,
   tallyWindowShare,
   type DashboardDecision,
@@ -19,13 +18,15 @@ import {
   type OrgRole,
   type ProvidersService,
   type WindowTally,
+  DEFAULT_PROVIDER,
+  providerLabel,
 } from '@hive/contracts';
-import { randomUUID } from 'node:crypto';
 import type { ModuleContext, ServerLocale, ServerMessage } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound, renderLocalizable, renderServerMessage, sm } from '../../sdk.ts';
+import { conflict, HttpError, notFound, notifyUsers, renderServerMessage, sm } from '../../sdk.ts';
 import { getRunLongFlow } from './decide-and-report.ts';
 import { openPauseOf, pauseLink } from './limit-pause.ts';
-import { createWindowReader, DEFAULT_PROVIDER } from './window-share.ts';
+import { createWindowReader } from './window-share.ts';
+import { assertMayDecidePaidWork } from './payer-decision.ts';
 
 interface FlowRow {
   flowId: Id;
@@ -46,14 +47,13 @@ interface FlowRow {
 const iso = (v: string | null): string | null => (v ? new Date(v).toISOString() : null);
 
 export function flowHitMessage(hit: FlowBudgetHit): ServerMessage {
-  const provider = !hit.provider || hit.provider === DEFAULT_PROVIDER ? 'Claude' : hit.provider === 'codex' ? 'Codex' : hit.provider;
   switch (hit.limit) {
     case 'decisions':
       return sm('card.flowBudget.decisions', { used: hit.used, allowed: hit.allowed });
     case 'runs':
       return sm('card.flowBudget.runs', { used: hit.used, allowed: hit.allowed });
     case 'window':
-      return sm('card.flowBudget.window', { used: hit.used, allowed: hit.allowed, provider });
+      return sm('card.flowBudget.window', { used: hit.used, allowed: hit.allowed, provider: providerLabel(hit.provider) });
     case 'duration':
       return sm('card.flowBudget.duration', { used: hit.used, allowed: hit.allowed });
   }
@@ -154,15 +154,6 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
     return flow;
   }
 
-  async function notify(userId: Id, n: { title: ServerMessage; body: ServerMessage; link: string }): Promise<void> {
-    const locale = await ctx.identity.localeOf(userId);
-    await ctx.bus.emit(
-      'notification',
-      { notification: { id: randomUUID(), kind: 'approval', title: renderLocalizable(locale, n.title), body: renderLocalizable(locale, n.body), link: n.link, createdAt: new Date().toISOString() } },
-      { audience: { users: [userId] } },
-    );
-  }
-
   return {
     async checkRun(runId: Id, input: { payerId: Id; provider: string }): Promise<{ kind: 'ok' } | { kind: 'stop'; flowId: Id; stop: FlowBudgetStop } | { kind: 'ended'; flowId: Id } | null> {
       const lf = await getRunLongFlow(db, runId);
@@ -190,7 +181,8 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
       const parked = await park(r.flowId, stopOf(budget, hits), { workflowRunId: input.workflowRunId ?? null });
       if (parked) {
         const first = hits[0]!;
-        await notify(r.payerId, {
+        await notifyUsers(ctx, [r.payerId], {
+          kind: 'approval',
           title: sm('notify.flowBudgetWorkflow'),
           body: flowHitMessage(first),
           link: parked.workflowRunId ? `/workflows/runs/${parked.workflowRunId}?flowBudget=${r.flowId}` : '/',
@@ -207,7 +199,7 @@ export function createFlowBudgets(ctx: ModuleContext, deps: { providers: Pick<Pr
     async decide(flowId: Id, by: { userId: Id; role: OrgRole | null }, action: FlowBudgetAction): Promise<{ flow: FlowBudgetState; parkedRunId: Id | null; previous: FlowBudget }> {
       const r = await row(flowId);
       if (!r || !by.role) throw notFound(sm('flowNotFound'));
-      if (r.payerId !== by.userId && !roleAtLeast(by.role, 'admin')) throw forbidden(sm('flowBudgetPayerOrAdmin'));
+      assertMayDecidePaidWork({ by, payerId: r.payerId, resumes: action === 'continue', refusal: sm('flowBudgetPayerOrAdmin') });
       if (r.status !== 'parked') throw conflict(sm('decisionAlreadyMade'));
       const previous = budgetOf(r);
       let next = previous;

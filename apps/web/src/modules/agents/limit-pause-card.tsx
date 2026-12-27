@@ -73,6 +73,7 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
   const { user } = useSession();
   const decide = useDecidePause();
   const canDecide = useCanDecidePause(pause);
+  const paysHere = pause.payerId === user.id;
   const [handoff, setHandoff] = useState(false);
   const now = useMinute();
   const restart = pause.reason === 'restart';
@@ -107,7 +108,7 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
   const busy = decide.isPending;
   const pending = decide.variables?.action ?? null;
 
-  if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} busy={busy} pending={pending} onDecide={run} />;
+  if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} paysHere={paysHere} busy={busy} pending={pending} onDecide={run} />;
 
   return (
     <>
@@ -122,13 +123,13 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
               <Timer aria-hidden /> {t('pause.resumes', { when: formatRenewsAt(pause.resumeAt, now) || t('pause.afterRenewal') })}
             </Badge>
           ) : (
-            <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
+            <Badge tone="waiting">{paysHere ? t('waitingForYou') : t('waiting')}</Badge>
           )
         }
         title={t('pause.title', { percent: LIMIT_PAUSE_PERCENT })}
         meter={{ label: whose, detail: pauseLimitLine(pause, now), percent: pause.usedPercent, tone: 'honey' }}
-        actions={canDecide && <WindowPauseActions pause={pause} scheduled={scheduled} busy={busy} pending={pending} onDecide={run} onHandoff={() => setHandoff(true)} />}
-        footer={!canDecide && <p className="text-xs text-muted">{t('pause.decides', { payer: pause.payerName ?? t('pause.payerFallback') })}</p>}
+        actions={canDecide && <WindowPauseActions pause={pause} paysHere={paysHere} scheduled={scheduled} busy={busy} pending={pending} onDecide={run} onHandoff={() => setHandoff(true)} />}
+        footer={!paysHere && <p className="text-xs text-muted">{t('pause.decides', { payer: pause.payerName ?? t('pause.payerFallback') })}</p>}
       >
         {scheduled ? t('pause.scheduled') : t('pause.nothingLost')}
       </AgentStateCard>
@@ -139,6 +140,7 @@ function WindowPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPau
 
 interface WindowPauseActionsProps {
   pause: LimitPause;
+  paysHere: boolean;
   scheduled: boolean;
   busy: boolean;
   pending: LimitPauseAction | null;
@@ -146,27 +148,29 @@ interface WindowPauseActionsProps {
   onHandoff: () => void;
 }
 
-function WindowPauseActions({ pause, scheduled, busy, pending, onDecide, onHandoff }: WindowPauseActionsProps) {
+function WindowPauseActions({ pause, paysHere, scheduled, busy, pending, onDecide, onHandoff }: WindowPauseActionsProps) {
   const left = Math.max(0, 100 - pause.usedPercent);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button
-        size="sm"
-        variant="primary"
-        icon={<Play className="size-4" />}
-        loading={busy && pending === 'continue'}
-        disabled={busy}
-        title={t('pause.useRest', { left })}
-        onClick={() => onDecide('continue')}
-      >
-        {t('pause.continueNow')}
-      </Button>
+      {paysHere && (
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Play className="size-4" />}
+          loading={busy && pending === 'continue'}
+          disabled={busy}
+          title={t('pause.useRest', { left })}
+          onClick={() => onDecide('continue')}
+        >
+          {t('pause.continueNow')}
+        </Button>
+      )}
       {!scheduled && (
         <Button size="sm" variant="outline" icon={<Forward className="size-4" />} disabled={busy} onClick={onHandoff}>
           {t('pause.handoff')}
         </Button>
       )}
-      {!scheduled && (
+      {paysHere && !scheduled && (
         <Button size="sm" variant="ghost" icon={<Timer className="size-4" />} loading={busy && pending === 'after_reset'} disabled={busy} onClick={() => onDecide('after_reset')}>
           {t('pause.resumeAfter')}
         </Button>
@@ -182,6 +186,7 @@ function RestartPause({
   pause,
   inChat,
   canDecide,
+  paysHere,
   busy,
   pending,
   onDecide,
@@ -189,6 +194,7 @@ function RestartPause({
   pause: LimitPause;
   inChat: boolean;
   canDecide: boolean;
+  paysHere: boolean;
   busy: boolean;
   pending: LimitPauseAction | null;
   onDecide: (action: LimitPauseAction) => void;
@@ -199,21 +205,23 @@ function RestartPause({
       compact={inChat}
       label={t('restart.label', { agent: pause.agentName })}
       context={`${pause.agentName} · ${relativeTime(pause.createdAt)}`}
-      chip={<Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>}
+      chip={<Badge tone="waiting">{paysHere ? t('waitingForYou') : t('waiting')}</Badge>}
       title={t('restart.title')}
       actions={
         canDecide && (
           <>
-            <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
-              {t('continue')}
-            </Button>
+            {paysHere && (
+              <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
+                {t('continue')}
+              </Button>
+            )}
             <Button size="sm" variant="ghost" icon={<X className="size-4" />} loading={busy && pending === 'cancel'} disabled={busy} onClick={() => onDecide('cancel')}>
               {t('cancel')}
             </Button>
           </>
         )
       }
-      footer={!canDecide && <p className="text-xs text-muted">{t('restart.decides')}</p>}
+      footer={!paysHere && <p className="text-xs text-muted">{t('restart.decides', { payer: pause.payerName ?? t('pause.payerFallback') })}</p>}
     >
       {t('restart.description')}
     </AgentStateCard>

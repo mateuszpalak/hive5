@@ -41,11 +41,11 @@ describe('"Where to run" (PLQ-574, D60 b2)', () => {
   it('maps resolveRunRunner: a fitting device runs it, the server never does (b1), otherwise a hold', () => {
     const base = { payerUserId: AUTHOR, runWhere: null, now: NOW };
     expect(unattendedRunnerOf({ ...base, devices: [dev('d1')] })).toEqual({ kind: 'run', runnerTarget: 'device:d1' });
-    expect(unattendedRunnerOf({ ...base, devices: [], serverMode: { sandbox: false, networkRestriction: false } })).toEqual({
+    expect(unattendedRunnerOf({ ...base, devices: [] })).toEqual({
       kind: 'hold',
       hold: { state: 'blocked', reason: 'no_device', deviceId: null },
     });
-    expect(unattendedRunnerOf({ ...base, runWhere: 'my-device', devices: [dev('d1', { sandboxKind: 'none' })], serverMode: { sandbox: false, networkRestriction: false } })).toMatchObject({
+    expect(unattendedRunnerOf({ ...base, runWhere: 'my-device', devices: [dev('d1', { sandboxKind: 'none' })] })).toMatchObject({
       hold: { state: 'blocked', reason: 'needs_sandbox' },
     });
     expect(unattendedRunnerOf({ ...base, devices: null })).toEqual({ kind: 'hold', hold: { state: 'blocked', reason: 'no_device', deviceId: null } });

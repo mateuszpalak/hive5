@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { RUN_WAITING_HASH, type HiveNotification } from '@hive/contracts';
+import { EXTERNAL_WORKSPACE_SOURCES, RUN_WAITING_HASH, type HiveNotification } from '@hive/contracts';
 import type { IslandNotice, NoticeKind } from '../../module-api';
 
 export const AGENT_DECISIONS_HASH = '#agent-decisions';
@@ -22,7 +22,7 @@ const set = (next: NoticeState) => {
   listeners.forEach((l) => l());
 };
 
-const STICKY_KINDS: ReadonlySet<NoticeKind> = new Set(['approval', 'handoff', 'decision', 'choice', 'herdr', 'orca', 'rex']);
+const STICKY_KINDS: ReadonlySet<NoticeKind> = new Set(['approval', 'handoff', 'decision', 'choice', ...EXTERNAL_WORKSPACE_SOURCES]);
 
 export function isDecisionKind(kind: NoticeKind): boolean {
   return STICKY_KINDS.has(kind);

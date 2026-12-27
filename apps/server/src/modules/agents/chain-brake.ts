@@ -1,7 +1,6 @@
 import {
   agentChainSettingsBodySchema,
   DEFAULT_AGENT_CHAIN_LIMITS,
-  roleAtLeast,
   windowShareUsed,
   type AgentChainLimits,
   type AgentChainSettings,
@@ -12,11 +11,12 @@ import {
   type Id,
   type OrgRole,
   type ProvidersService,
+  DEFAULT_PROVIDER,
 } from '@hive/contracts';
-import { randomUUID } from 'node:crypto';
-import type { ModuleContext, Queryable, Localizable, ServerLocale } from '../../sdk.ts';
-import { conflict, forbidden, notFound, sm, renderLocalizable, renderServerMessage, parseRequest } from '../../sdk.ts';
-import { createWindowReader, DEFAULT_PROVIDER, type FiveHourReading } from './window-share.ts';
+import type { ModuleContext, Queryable, ServerLocale } from '../../sdk.ts';
+import { conflict, notFound, notifyUsers, sm, renderServerMessage, parseRequest } from '../../sdk.ts';
+import { createWindowReader, type FiveHourReading } from './window-share.ts';
+import { assertMayDecidePaidWork } from './payer-decision.ts';
 
 interface ChainRow {
   id: Id;
@@ -156,13 +156,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     await ctx.bus.emit('agent.chain_brake.changed', { brake }, { audience: [{ channel: brake.channelId }, { users: [brake.payerId] }] });
   }
 
-  async function notify(userId: Id, n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
-    const locale = await ctx.identity.localeOf(userId);
-    const title = renderLocalizable(locale, n.title);
-    const body = renderLocalizable(locale, n.body);
-    await ctx.bus.emit('notification', { notification: { id: randomUUID(), kind: 'approval', title, body, link: n.link, createdAt: new Date().toISOString() } }, { audience: { users: [userId] } });
-  }
-
   return {
     limitsFor,
 
@@ -210,7 +203,8 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       await emit(brake);
       const chat = ctx.services.optional('chat');
       const channel = chat ? await chat.getChannel(input.channelId).catch(() => null) : null;
-      await notify(input.payerId, {
+      await notifyUsers(ctx, [input.payerId], {
+        kind: 'approval',
         title: sm('notify.chainSteps', { count: runCount }),
         body:
           channel && (channel.kind === 'public' || channel.kind === 'private')
@@ -225,7 +219,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     async decide(id: Id, userId: Id, role: OrgRole | null, action: 'continue' | 'stop'): Promise<ChainBrake> {
       const [row] = await db<BrakeRow[]>`${SELECT()} WHERE b.id = ${id}`;
       if (!row || !role) throw notFound(sm('notFound'));
-      if (row.payerId !== userId && !roleAtLeast(role, 'admin')) throw forbidden(sm('chainDecidedPersonWhoseLimitAgents'));
+      assertMayDecidePaidWork({ by: { userId, role }, payerId: row.payerId, resumes: action === 'continue', refusal: sm('chainDecidedPersonWhoseLimitAgents') });
       if (row.status !== 'pending') throw conflict(sm('decisionAlreadyMade'));
       const pending = await db<{ id: Id; triggerMessageId: Id; pendingAgentIds: Id[] }[]>`
         UPDATE agent_chain_brakes SET status = ${action === 'continue' ? 'continued' : 'stopped'}, decided_by = ${userId}, decided_at = now()

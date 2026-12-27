@@ -248,6 +248,7 @@ follows in code and product), **links**.
   go only to the owner.
 - **Links:** PR #20; `docs/ARCHITECTURE.md` "Agent memory".
 - Amended by D66 (a memory about the agent written in a DM / group DM waits for the requester's confirmation before it is shared with the team; memories record their project and source run).
+- Clarified by D152 (a new agent memory is `team` only when it comes from the agent's owner; from anyone else it is a suggestion).
 
 <a id="d11"></a>
 ## D11 (2026-11-27) DM privacy: admins see usage and cost, never content
@@ -380,6 +381,7 @@ follows in code and product), **links**.
     Runs are reserved atomically. `MAX_AGENT_DEPTH` = 24 is the hard ceiling behind the brake.
 - **Consequences:** migration 215; both cards use a neutral surface with the amber `waiting` chip
   (D15); both are decisions on Dashboard / Inbox and play the decision sound.
+- **Partly superseded by D170** (who may continue).
 - **Links:** PR #52.
 
 <a id="d20"></a>
@@ -1242,6 +1244,7 @@ follows in code and product), **links**.
   PLQ-554 (on by default on desktop), PLQ-555 (egress allowlist UI), PLQ-556 (production server
   coordinates runners), PLQ-557 (container mode spike), D9, D32, D33, D48.
 - Superseded in part by D60 (the server no longer runs agents; the unsandboxed server mode stays only as a transitional opt-in for one release).
+- Superseded in one point by D156: a run whose sandbox does not work is refused by default.
 
 <a id="d54"></a>
 ## D54 (2026-12-02) External workspace tools (herdr, Orca, Rex) share one adapter layer and the D12/D46 rules; each is its own experimental feature, off by default
@@ -1400,6 +1403,7 @@ follows in code and product), **links**.
   runs, flow budget, refuse-and-continue, smoke). A stop rule for merging a PR and pushing to the
   default branch was a separate task (answer e, D58). Extends D19 and D30; does not change D5, D7, D17,
   D28, D31, D33, D35.
+- **Partly superseded by D170** (who may continue a flow at its budget).
 - **Links:** PLQ-561, D5, D7, D9, D10, D11, D16, D17, D19, D28, D30, D31, D32, D33, D35, D40.
   Delivered in PRs #209-#218 with migrations 259, 264, 268, 271, 274 (agents) and 507, 511
   (workflows).
@@ -1558,6 +1562,7 @@ follows in code and product), **links**.
 - **Links:** PLQ-568, PLQ-569 to PLQ-578, D2, D3, D5, D9, D11, D14, D18, D19, D28, D48, D50, D52,
   D53, D55, D57; `docs/HIVE5-CORE.md` §9.9, §11; `docs/RUNNER-VPS.md`; `docs/SELF-HOSTING.md`.
 - Amended by D65 (where the run-location choice lives).
+- Superseded in part by D146 (the transitional server mode is removed).
 
 <a id="d61"></a>
 ## D61 (2026-12-03) No right sidebar: secondary content lives on the page, in a "…" menu or a dialog; the workflow editor keeps its own panel
@@ -2161,6 +2166,7 @@ follows in code and product), **links**.
   their own admin guards.
 - **Links:** D9, D42.
 - Extended by D86 (Tailscale is installed from the Marketplace by an admin only).
+- Narrowed by D153 (updates: the installer or an admin; organization guidelines: admins only).
 
 <a id="d75"></a>
 ## D75 (2026-12-05) The conversation header has a Members button; DMs have no details dialog
@@ -2736,6 +2742,7 @@ follows in code and product), **links**.
   devices (a running daemon with a higher version would otherwise be reused). Tests that pinned old
   plugin versions test 0.1.0 and its English texts.
 - **Links:** PLQ-642, D37, D45, D77.
+- Superseded in part by D142 (hive5-core has the app's version; no minor bump per protocol change).
 
 ## D91 (2026-12-10) Code carries no comments; it describes itself
 
@@ -3924,6 +3931,8 @@ follows in code and product), **links**.
   users) and `signup`; the sign-in page has "Create an account". No migration: the columns from
   `030_core_password_login.sql` are enough. D50's follow-up "letting invited people set a password
   (and resetting one)" is done.
+- **Partly superseded by D171** (the limit of failed sign-ins per account).
+- **Partly superseded by D150** (who may sign up with a password, and what a first Google login does).
 - **Links:** D41, D50, D64; PLQ-787.
 
 <a id="d135"></a>
@@ -4003,3 +4012,440 @@ Decision: the hero has one honey download and an outlined "Self-host with Docker
 Consequences: the landing stays dark only (D47) and in the app's language (D73, D113, D119). New copy goes through `src/i18n/pl.ts`. Testimonials and real usage numbers are added only when they exist.
 
 PRs: PLQ-802.
+
+<a id="d142"></a>
+## D142 (2026-12-21) hive5-core has the same version number as the app
+
+Context: preparing the release 0.1.1, the owner was asked whether hive5-core goes to 0.2.0 (D90: the minor version grows with every protocol change, here `providers.limits`) or to 0.1.1. The owner wants one number: "the same number, unless I say otherwise".
+
+Decision: supersedes the part of D90 that bumps the hive5-core minor version with every protocol change. The crate `crates/hive5-core` (`Cargo.toml`, `Cargo.lock`, `schema/hive5-core.openrpc.json`) always has the app's version (`apps/desktop`, `apps/web`, D77), changed in the same pull request. The release workflow refuses a tag when they differ. A daemon is still taken over by a newer one (`take_over`, same or newer version is reused), and compatibility is still decided by features, capabilities and the contract revision, never by comparing numbers (D90).
+
+Consequences: 0.1.1 is the first release with one number; hive5-core 0.2.0 was never published. A release with no hive5-core change still gives the crate the new number; the headless runner release (`core-v<version>-g<commit>`) is cut when the crate changed. A protocol change no longer shows in the version number, so its pull request names the new methods in the release notes.
+
+PRs: #54.
+
+## D143 (2026-12-21) The agent profile dialog in chat shows only the header
+
+Context: clicking an agent in chat opened a profile dialog (D44 layout, `profile.agent` slot) with the whole agent page block: About, model, where it runs, permissions, skills, autonomy level. The owner wants only a way to the full profile there.
+
+Decision: the `profile.agent` dialog shows the agent's avatar, name, role, status, "Message" (outside a DM with that agent) and "Open the full profile". Details, autonomy and settings live only on the agent page.
+
+Consequences: `AgentProfileSlot` no longer renders `AgentProfileBlock`; the agent page is the one place for them.
+
+PRs: PLQ-808.
+
+## D144 (2026-12-22) Agent replies in chat stay out of the Inbox and the bell
+
+Context: the owner, 2026-12-22 (PLQ-811): every answer of the Guide in a DM showed up in the notifications bell as "Guide finished the work". The Inbox's agent activity source listed every run I started in the last 7 days, including the runs a chat message started, so D133's rule (chat stays out of the Inbox) was broken through agent activity.
+
+Decision: extends D133. Agent activity in the Inbox and the bell skips runs started by a chat message (`context.chatMessageId`), unless the run is blocked (waiting for a decision) or a "Wait for me" run (D67). Their answer is in the chat, which already has its counters and notifications. Runs started elsewhere (tasks, workflows, automations, the agent page, A2A) stay agent activity.
+
+Consequences: `agentActivitySource` in `apps/server/src/modules/dashboard/inbox-sources.ts`. The Inbox counter (D62) and the bell (D108) drop those items too. A chat run longer than a minute still notifies its person when it ends ("finished the work in the background", the agents module), and a failed one still notifies.
+
+PRs: PLQ-811.
+
+## D145 (2026-12-22) A task someone assigns to me shows in the Inbox and the bell
+
+Context: the owner, 2026-12-22 (PLQ-814): the "You were assigned a task" notification appeared once and was then nowhere, neither in the Inbox nor in the bell. The notification is a live event only; the Inbox had no source for assigned tasks.
+
+Decision: the Inbox gets a source "Assigned to me" (kind `task_assigned`, filter `assigned`): every task assigned to me now that someone else (a person, an agent or the system) assigned to me in the last 7 days, at creation or later. The item links to the task, says who assigned it, and is unread until I open it or mark it read; it needs no decision (D17). A task I assign to myself, or one reassigned to someone else, is not listed. The live notification stays.
+
+Consequences: `assignedTasksSource` in `apps/server/src/modules/dashboard/inbox-sources.ts`, read from `task_activity`. The Inbox counter (D62) and the bell (D108) count these items. A new Inbox tab "Assigned to me".
+
+PRs: PLQ-814.
+
+<a id="d146"></a>
+## D146 (2026-12-22) The server agent runtime is removed
+
+Context: D60 moved agents to the payer's own runners and kept the old runtime inside `hive-server` for a transition, behind `HIVE_LEGACY_SERVER_RUNTIME=1` (h2, off by default since PLQ-575). The flag kept two extra execution paths (the hive5-core session daemon in the container, the in-process Agent SDK), a second sign-in and an unsandboxed way to run agents. The owner approved the removal on 2026-12-22 as part of the simplification work (PLQ-593).
+
+Decision: supersedes the transition part of D60 (h2). The server has no agent runtime and no mode that turns one on: the flag, `HIVE_AGENT_RUNTIME`, `agentServerMode`, the `core` and `sdk` backends, the server-side `quickJudge`, the server sign-in, `GET /api/agents/runtime`, "Move to the server" and the daemon, bubblewrap and provider CLIs of the server image are gone. When the old variable is still set, the server starts and logs one warning that it has no effect. A run or a person's choice that names `server` is blocked with "Hand off..." / choose a device, never moved to another runner or payer (D9). hive5-core stays the desktop sidecar and the device / VPS runner.
+
+Consequences:
+
+- Rows with `runner = 'server'` stay readable; no data migration. An accepted result of an old server run can still be committed from its server worktree, and the worktree cleanup (D28 reviews, merged pull requests) still works.
+- A team `default_runner` stored as `server` blocks accepted handoffs until the person picks a device. Before, with the mode off, it meant "no choice".
+- Provider logins stored on the server are unused and are not deleted automatically: the person or an admin removes them ("Remove server login"). The entrypoint gives files of the old per-user session uids back to `node`, so the removal works.
+- Two things worked only on the server runtime and are still missing on devices: an agent's Hive5 skills are not sent with a device job, and "remember" rules for a file path do not match a device run. They already did not work with the mode off; both need their own change.
+- Upgrade notes: `docs/SELF-HOSTING.md` "Upgrading from the server agent runtime".
+
+PRs: PLQ-593.
+
+## D147 (2026-12-22) No compatibility with versions older than the first release
+
+Context: the web app had about 70 checks for servers without a capability, and the runner protocol still had a fallback to version 1. The first release (v0.1.0, 2026-12-16) already reports every one of those capabilities and speaks runner protocol 2, so no released version needs either. On 2026-12-22 the owner approved dropping compatibility with versions older than 0.1.0 as part of the simplification work.
+
+Decision: nothing older than v0.1.0 is supported. Both sides of the runner protocol refuse a version below 2 with a readable message that names the side to update, and neither retries in a tight loop. The web app has no gate for a capability that v0.1.0 has. What was added after v0.1.0 stays gated (today the runner features `provider_limits` and `host_metrics`, added in 0.1.1), and the server keeps announcing every capability, because released apps read them. Opt-in switches (herdr, Orca, Rex: D12, D46, D54) are not compatibility gates and stay.
+
+Proposal for the owner to confirm: the support window is the current minor version and the previous one, counted from the first release. A gate names the release that introduced the feature, and a test fails when the gate has expired.
+
+Confirmed by the owner on 2026-12-22: the support window is the current minor version and the previous one.
+
+Consequences: `docs/ARCHITECTURE.md` (Contract revision and capabilities) has the rule, `docs/HIVE5-CORE.md` §10 the refusal. Changing the window changes `oldestSupportedRelease` and that section.
+
+PRs: #89 (no Linear issue).
+
+<a id="d148"></a>
+## D148 (2026-12-23) Skills reach device runs as read-only files of the session
+
+Context: an agent's Hive5 skills, including the Guide's, worked only on the server runtime that D146 removed. A device run did not get them. The owner asked for a fix on 2026-12-23.
+
+Decision: closes the skills gap named in D146. The server puts the agent's skills (instructions and files) into the job when it sends the run to a device; the device writes them into the session's own folder, outside every repository, read-only for the agent, and removes them when the session ends. The device itself lists them to the agent, so the list has exactly the skills that are there. Claude and Codex get them the same way: a name, a description and the path of the instruction file, which the agent reads like any file.
+
+- Skills grant nothing. The CLIs' own skill loading is not used, because Claude Code would apply `allowed-tools`, hooks and inline shell commands from a skill file.
+- A skill that is missing, turned off in the Marketplace, too large or not safe to write is left out as a whole and said in the run; the run starts. A skill turned off in the Marketplace is not replaced by the catalog copy.
+- A device older than the feature gets the run without skills, and the run says so (runner feature `run_skills`, a D147 gate added in 0.1.3).
+- Limits per run: 2 MiB together, 256 KiB a file, 64 files a skill.
+- A continued conversation gets the list in its message, because both CLIs keep the system prompt a conversation started with.
+
+Consequences: `RunnerJob.skills`, `apps/server/src/modules/agents/skills.ts`, `crates/hive5-core/src/session_skills.rs`, `docs/HIVE5-CORE.md` §10.3 "Skills". Nothing is written into `.claude/skills` or `.hive` of a workspace any more. Payer, privacy and approval rules do not change.
+
+PRs: no Linear issue.
+
+<a id="d149"></a>
+## D149 (2026-12-23) Rules on device runs use the directory the device reports for the current session
+
+Context: "remember" rules for a file path never matched a device run (known gap in D146). The run stored its directory as `device:<id>:<path>`, and the rule check wanted a plain absolute path. The stop rules and the autonomy levels had the same input, so every absolute path counted as outside the working directory.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- The device reports the directory at the start of each session. The server keeps it for that session only (`agent_runs.session_cwd`), takes it only from the run's own device and clears it at every dispatch. A continued run never uses the directory of an earlier session.
+- A directory is usable as a root only when it is a plain absolute POSIX path (no `.`, `..` or empty parts, no backslash), at least two levels deep, and not a home directory or another shared parent (`/home/<name>`, `/Users/<name>`, `/mnt/<x>`, `/Volumes/<x>` and similar). The device names its own folder, so a wrong or very wide value must not turn a repository rule into a rule for the whole disk.
+- Rules stay relative to the repository, with the scope they had (agent or project, repository, person). Existing rules keep their meaning.
+- Without a usable directory a person is asked, also for a relative path.
+- A patch counts as inside only when it only adds files and all of them are inside.
+
+Consequences: migration 297. On a device run, Auto and Full now treat files inside the worktree as inside, as D32 describes, and the stop rules for recursive deletion and recursive permission changes no longer stop an absolute path inside the worktree that would pass as a relative one. All other stops are unchanged. Parallel runs in a temporary worktree, Windows paths and symlinked folders keep asking.
+
+PRs: `fix/device-path-permission-rules` (no Linear issue).
+
+<a id="d167"></a>
+## D167 (2026-12-23) Signing and the image tags run in the `release` environment
+
+Context: a pushed `v*` tag signed the desktop builds and moved `hive5-server:latest`, which self-hosters pull by default, without a human step. The signing secrets are repository secrets, so a workflow on any branch can read them (security audit, PLQ-862).
+
+Decision (engineering choice, for the owner to review in the pull request): the jobs of `release.yml` that use signing secrets and the job that writes `:<version>` and `:latest` run in the GitHub environment `release`. The environment is meant to have the owner as required reviewer, to accept only `v*` tags and to be the only place with the signing secrets.
+
+Consequences: the workflow alone is not a gate. GitHub creates a referenced environment without protection, so nothing waits until the owner applies the settings in `apps/desktop/README.md` ("Release gate"). After that a release needs two approvals: one for the desktop builds, one for the image tags. The per-platform images are still pushed by digest before the approval; no tag points at them.
+
+PRs: PLQ-862.
+
+<a id="d168"></a>
+## D168 (2026-12-23) Desktop releases are built without secrets and signed in a separate job
+
+Context: the step that ran the whole web and Rust build had the updater key and the Apple credentials in its environment, so any build script of a dependency could read them (security audit, PLQ-884).
+
+Decision (engineering choice, for the owner to review in the pull request): `release.yml` compiles in `desktop-build`, with no secrets, read-only access and no caches. `desktop-sign` runs in the `release` environment (D167), installs only the Tauri CLI without dependency scripts, bundles the already compiled macOS app and signs the Linux and Windows files. `release-draft` has write access but no signing secret; it writes `latest.json` itself instead of using tauri-action.
+
+Consequences: a bad dependency can still change what gets built, but it can no longer read the keys. The static runner binaries are built in an image pinned by digest, and Alpine packages are checked against Alpine's keys. Signatures over the checksum files are open, because the key has to come from the owner: `docs/RUNNER-VPS.md` has the steps.
+
+PRs: PLQ-884.
+
+<a id="d159"></a>
+## D159 (2026-12-23) The server container trusts `X-Forwarded-For` only from its gateway and runs with fewer privileges
+
+Context: the compose files trusted `X-Forwarded-For` from every private address. Any machine or container on a private network that reached the port could choose the address used for login limits and the audit log. The container also had Docker's default capabilities (security audit, PLQ-892).
+
+Decision (engineering choice, for the owner to review in the pull request): without `HIVE_TRUST_PROXY` in `.env`, the server trusts loopback and the default gateway of its network, which is where a proxy on the host connects from. A value in `.env` is used as it is. The container drops all capabilities except those its entrypoint uses, cannot gain new privileges and has a process limit.
+
+Consequences: an install whose proxy runs in another container or on another machine has to set `HIVE_TRUST_PROXY` when it upgrades; until then all its visitors share one address for the login limits. The image works out the gateway, and compose only marks whether the value is its own default, so an older image with the new compose file and a newer image with an older compose file both keep the previous behaviour.
+
+PRs: PLQ-892.
+
+<a id="d161"></a>
+## D161 (2026-12-23) Changing the password signs out everything else, API tokens too
+
+Context: PLQ-890. Only an operator could change a password (D134), so a person who lost a device had no way to end its session.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- A person with a password changes it in Settings, with the current password. Wrong attempts count towards the sign-in limits of D134.
+- The change ends every other session of the account and revokes its personal API tokens, as the operator's reset does. Only the session that made the change stays. Scripts and MCP clients need a new token.
+- An API token can neither change the password nor create another API token.
+- An account that signs in with Google only still gets a first password from an operator (D134).
+
+Consequences: `GET|POST /api/me/password`, audit entry `auth.password.changed`. Tokens of paired devices are separate and stay.
+
+PRs: `fix/plq-890-session-hygiene` (PLQ-890).
+
+<a id="d154"></a>
+## D154 (2026-12-23) Only its owner turns an automation on, and it starts only the owner's workflows
+
+Context: PLQ-883 (security audit PLQ-857). An automation runs with the authority and the account of its owner. An admin could set one up or change it for another member, without that member agreeing, and read the result. A member's automation could start another member's workflow, and by D9 the author of that workflow paid. This entry records the choice made in the security fix; the owner has not confirmed it separately, and reviews it with the pull request.
+
+Decision: applies D9, D5 and D11. Narrows D153 in one point: a change by an admin also turns another person's automation off.
+- Only the owner of an automation turns it on. When somebody else sets it up or changes what runs (owner, trigger, actions, project, dedupe key, device), it goes off until the owner turns it on; the owner is notified. This includes changes made through the marketplace.
+- Only the person a run ran for reads its payload and output. Admins see status, errors and timing.
+- An automatic start uses only a workflow whose author is the automation owner. The payer rule of D9 does not change; the start is refused instead of being charged to somebody who did not set it up.
+
+Consequences: an admin who wants to change and run a member's automation takes it over (becomes the owner). A team workflow installed by one person can be started automatically only by that person's automations. Migration 625 turns off automations that somebody else defined and the owner has not saved since. An existing automation with another author's workflow fails at that action, with a message that says why.
+
+PRs: PLQ-883.
+
+<a id="d169"></a>
+## D169 (2026-12-23) Images from other hosts are links, and the server sends a content security policy
+
+Context: security audit (PLQ-857). An image in a message or an agent's reply was loaded by every browser that showed the text, also from a foreign host, so the text could report to that host who read it and carry data out of a private conversation (D11). The web app had no content security policy; the desktop app had one.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- An image from another host in Markdown shows as a link with its description and host. Nothing is loaded until a person opens the link, in the browser. "Click to load" inside the app was not chosen, because the policy below would have to allow images from every host.
+- The server sends the web app the same policy as the desktop build: scripts, connections, fonts and images only from its own address (images also from the Google avatar hosts), no plugins, no frames. Inline scripts of the built `index.html` are allowed by their hash.
+- No other site can show Hive5 in a frame. `Strict-Transport-Security` is sent only when the public address is `https://`, without subdomains.
+
+Consequences: `apps/server/src/core/security-headers.ts`, `apps/web/src/ui/external-images.ts`. A new external source in the web app needs a change of both policies (server and `tauri.conf.json`). An avatar on another host falls back to the initials.
+
+PRs: PLQ-880.
+
+<a id="d165"></a>
+## D165 (2026-12-23) The device token travels encrypted and only to the server it was paired with
+
+Context: the security audit (PLQ-857, PLQ-874) found that `hive5-core` accepted an unencrypted `http://` server on any host, and that both the daemon and the desktop app sent the stored device token to whatever server address they were given.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- `http://` and `ws://` are accepted only for a loopback, private or tailnet host, by the rule the desktop's VPS installer already had. `--insecure` on `hive5-core pair` and `hive5-core runner` accepts another address, for that address only. The app has no switch for it.
+- The device token belongs to the origin (scheme, host, port) it was paired with. Another origin, also another address of the same server, needs a new pairing.
+- Devices paired before this change keep working: a token without a recorded origin belongs to the server that is configured now, and the origin is recorded on the next use.
+
+Consequences: a runner that was paired with an unencrypted public address stops connecting after the update until its owner moves to HTTPS or accepts it with `--insecure`; the reason is in the log and in `runner.status`. `docs/HIVE5-CORE.md` §10.1, `docs/RUNNER-VPS.md`.
+
+PRs: PLQ-874.
+
+<a id="d166"></a>
+## D166 (2026-12-23) The desktop app asks in a native window before a terminal, a pairing or an SSH host
+
+Context: the security audit (PLQ-857, PLQ-889) found that JavaScript in the app's main window could open a terminal, pair the computer with another server and trust an SSH host without the person seeing a prompt outside the web page. No way to run foreign JavaScript there is known; this limits the damage if one appears.
+
+Decision (engineering choice, for the owner to review in the pull request): the Rust side asks with a native dialog, in the app language, before
+
+- a terminal is started, or an existing terminal is taken over: once per folder in one app run. Typing works only into a terminal that passed this;
+- a new device token is stored: every pairing. Settings of the current pairing do not ask;
+- an SSH host key is trusted: the dialog shows the host and the fingerprint;
+- commands run on an SSH host (runner or server installation, reading the setup token) that was not confirmed in this app run, for example one already in `~/.ssh/known_hosts`.
+
+Consequences: one more click in these flows, next to the confirmation the web app already shows for a pairing and a host key. Approving an agent's tool call and cloning a repository from the app are unchanged. Files: `apps/desktop/src-tauri/src/confirm.rs`.
+
+PRs: PLQ-889.
+
+<a id="d150"></a>
+## D150 (2026-12-23) A password sign-up needs the token of the invite
+
+Context: PLQ-858. D134 let a password sign-up in on the same terms as a Google login: an allowlisted or invited address. Google proves that the person owns the mailbox, a password form does not. Whoever knew an invited address could take the invite, an administrator's included, and an allowlisted domain let anyone register. The owner decided on 2026-12-23.
+
+Decision (supersedes the admission and account linking parts of D134):
+
+- Every invite has a random single-use token. The server stores only its hash. The invite link carries the token, for the browser (`<server>/#invite=...`) and the app (`hive5://join?server=...#token=...`).
+- A password sign-up needs the token of a valid invite for that address. The allowlist (`HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS`) admits people through Google only.
+- There is no sign-up while the server has no users. The first account comes from the setup token (D50) or an allowlisted Google login.
+- Sign-up joins only the organization whose token it brings. A password sign-in does not accept invites by address either: it takes the token of the invite, so a person with a password who is invited again opens the link and signs in. Google and invites by address stay as in D41.
+- The first Google login that links to an account with a password removes the password and signs out every session and API token of that account.
+- Every refused sign-up gets the same answer, so it does not show whether an address is invited or has an account.
+- Invites sent before this change have no token. They still work through Google; for a password an admin sends them again.
+
+Consequences: migration 040 (`org_invites.token_hash`). The token is shown only when an invite is created or sent again, so the list of pending invites has "Send again" (new link, the previous one stops working) and no "Copy". Accounts that already exist keep working.
+
+PRs: PLQ-858.
+
+<a id="d153"></a>
+## D153 (2026-12-23) Marketplace updates: installer or admin, and never wider access without the agent's owner
+
+Context: D74 let every member update an installation someone else made. The author of an organization item could therefore publish a new version and apply it to another person's agent, with new instructions, skills, apps and a higher permission mode (PLQ-878). The owner decided on 2026-12-23. Narrows D74.
+
+Decision:
+
+- **Who updates.** Only the person who installed an item, or an organization admin, updates that installation: from the update button, by installing another version, or as a dependency of another item. When the installer has left the organization, only an admin.
+- **An update does not widen an agent.** The new text and settings of the version are applied, but a higher permission mode, new skills and new apps wait for the agent's owner. The agent works with its old access until then. Only the owner decides (an admin only when the agent has no owner), in the app, never with an API token. Narrower access is applied at once. An agent item cannot change network access.
+- **The same principle elsewhere.** An automation whose trigger, project or actions are changed by someone who is neither its owner nor an admin is turned off, and its owner turns it on again (narrowed by D154: an admin's change turns it off too). A workflow from the Marketplace belongs to its installer, so the first rule is enough. A skill grants nothing (D148). Organization guidelines are installed, updated, turned on or off and uninstalled by admins only (PLQ-860), because they are mandatory in every run.
+- **Exception:** the built-in Guide (D107) is updated by the server from the Hive5 catalog and gets its new skills at once.
+
+Consequences: migration 212 (`agents.pending_access`); no existing row changes. `POST /api/agents/:id/pending-access`. The events `marketplace.updated` and `marketplace.settings.updated` say who made the change (`updatedBy`). The files of an organization item are deleted with it and written again when they do not match its published version.
+
+PRs: PLQ-878, PLQ-860.
+
+<a id="d163"></a>
+## D163 (2026-12-23) A sandboxed session never writes the CLI configuration of the device
+
+Context: PLQ-861. Agent sessions got the device user's `~/.claude`, `~/.claude.json` and `~/.codex` read-write. Content an agent reads could make it plant hooks, MCP servers or permission rules there. Checked with Claude Code 2.1.357 against a local stand-in for the API: a planted `permissions.allow` rule lets a later session run the tool without asking (against D5 and D17), and a planted legacy `.config.json` starts its MCP server in the user's own CLI, outside any sandbox.
+
+Decision (engineering choice, for the owner to review in the pull request): the session sees a config folder of its own. Conversations are shared read-write, the login is kept in step by the daemon, every other entry of the real folder is read-only, and what the CLI writes elsewhere stays in the session. The list names what is writable, not what is protected, so a config file added by a later CLI version is protected without a change here.
+
+Consequences:
+
+- Hooks, skills, plugins and settings of the user keep working in Hive5 sessions, but cannot be changed from one. A user hook that writes into `~/.claude` fails there.
+- What a session changes in `~/.claude.json` is dropped.
+- Conversation files stay writable, the auto memory in `~/.claude/projects` included: an agent can still leave text there that a later session reads. It carries no hooks or rules.
+- Sessions without a sandbox and run-as sessions are not covered (`docs/HIVE5-CORE.md` §9.4).
+
+PRs: PLQ-861.
+
+<a id="d151"></a>
+## D151 (2026-12-23) A personal API token never decides for a person or widens autonomy
+
+Context: plans, accepted results, flow budgets, continued runs and agent decisions already refused a personal API token (D28, D35, D57). Tool approvals, autonomy levels, chain brakes, limit pauses, learning proposals and workflow gates and steps did not, so a script or an MCP client holding a member's token could record a decision that counts as a person's (PLQ-866). The owner was asked on 2026-12-23 whether to block it and chose "block it everywhere".
+
+Decision: a personal API token (session client `api`) is refused (403) on every route that records a human decision or widens what agents may do without asking. Only a signed-in person in the Hive5 app decides.
+
+- Human decisions: tool approvals and their "Always allow" rules, limit pauses and flow budgets, chain brakes, plans, result reviews, agent decisions, learning proposals, action proposals, worktree cleanups, answers to choice cards and decision requests, accepting or declining a handoff, memories waiting for a person and sharing an agent's memory with the team; in workflows the gate decision and its criteria, completing, reviewing and choosing in a step, and skipping a reviewer.
+- Autonomy: autonomy levels, `autonomyLevel` when starting a run, chain limits, deleting a stop rule, the agent network policy, turning "Plan first" off for a channel or an agent, giving an agent wider permissions or network access (also when creating it), the worktree cleanup mode, gate rules, and removing or changing an approval gate of a workflow (also as an admin).
+- A token still reads, starts runs, tasks and workflows, creates agents that ask first, and may narrow: revoke an "Always allow" rule, add a stop rule, cancel a run, lower an agent's permissions.
+- An agent's gate opinion recorded by its owner stays open to tokens: it is input, never an approval (D5).
+
+Consequences: one guard, `requirePersonInApp` (`apps/server/src/core/auth/guards.ts`, exported from the SDK), replaces the copies. Scripts that approve or raise autonomy through an API token stop working; there is no exception setting. The `/mcp` server has no deciding tools and `hive ask` uses a decision token that can only ask, so neither changes.
+
+PRs: PLQ-866.
+
+<a id="d155"></a>
+## D155 (2026-12-23) Integrations and server-read repositories reach only public hosts and listed folders
+
+Context: PLQ-872 and the policy question in PLQ-745. An org admin chooses the base URL of an integration and the source of a project repository, but the request or the read is made by the server. On a server with more than one organization that crosses the boundary between them.
+
+Decision (option 1 of PLQ-745, for the owner to review in the pull request):
+
+- Integrations connect only over https and only to public addresses. The server connects to the address it checked. Redirects to another host are refused.
+- Git repositories the server fetches or pushes to follow the same address rule, over https or ssh. GitHub may redirect inside github.com (renamed repositories); other hosts may not redirect.
+- `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` lists the hosts of self-hosted services on a private network. Only the operator of the server can set it. A listed host may also use http.
+- A repository given as a path or `file://` must be inside a folder of `HIVE_REPO_ROOTS`, checked after resolving symbolic links. Without the variable no folder is allowed, except on a development server that listens on and is opened at a loopback address, where every folder works as before.
+- The data directory of the server is never a repository.
+
+Consequences: after the upgrade a production server stops reading path and `file://` repositories, and integrations or repositories on private hosts stop working, until the operator sets the variables. The stored settings stay, the reason is shown at the repository or in the connection test, and code already indexed from a refused source is removed from the index. Repositories on devices are not affected: a device uses its own folder mapping.
+
+PRs: PLQ-872.
+
+<a id="d160"></a>
+## D160 (2026-12-23) Remote A2A tasks and approval titles follow the run content rule
+
+Context: PLQ-873. An admin could read the text and the answer of another person's remote A2A task, also when it came from a DM. A redacted approval kept its title, which is the command or the file path, and a lesson from a refusal copied that title into the agent's memory.
+
+Decision: applies D11 and D66 to three places they did not reach.
+
+- Only the person who sent a remote task reads its text, answer, artifacts, error and remote ids, whichever channel it came from. Admins get the state, the times and the source.
+- A viewer without content access sees the tool name as the title of an approval, and no title for a question. The risk chips stay. Admins may still approve or reject.
+- "Always allow" needs content access, because a rule pattern repeats the command.
+- A lesson from a refusal names the tool instead of the title when the run belongs to a DM or group DM, or when the person who refused has no content access.
+
+Consequences: `a2a/task-access.ts`, `redactApproval`, `lessonContent`. An admin decides on another person's request with the tool name and the risk only. Lessons saved before this change are not rewritten.
+
+PRs: PLQ-873.
+
+<a id="d157"></a>
+## D157 (2026-12-23) A2A clients use tokens for one agent; general API tokens are phased out there
+
+Context: PLQ-885. A partner's A2A client got a personal API token. That token opens the whole API as its owner, for every organization, for a year.
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- An A2A token belongs to one agent and one person. It works only on `/a2a/<organization>/<agent>`, never on `/api`, and lives at most 90 days.
+- Any member may create one, as with API tokens before; the agent still acts for the token's owner (D9). A session of an API token cannot create one. Members see and revoke their own, admins all of the agent.
+- The tokens end when the owner leaves the organization.
+- Transition: general API tokens that were valid at the upgrade keep working on `/a2a` until they expire (at most a year) or are revoked, and each use is logged. General API tokens created later are refused there with a message that says what to create.
+
+Consequences: migration 853, `a2a/tokens.ts`. A client that renews its general token must switch to an A2A token. Nothing stops working at the upgrade itself.
+
+PRs: PLQ-885.
+
+<a id="d152"></a>
+## D152 (2026-12-23) An agent memory from anyone but the owner is a suggestion
+
+Context: D10 says new agent memories are shared with the team, D16 says a lesson from anyone but the agent's owner is only a suggestion. The `remember` tool and the admin memory routes followed D10 alone, so anyone who may call an agent could add a note that later entered the owner's runs (PLQ-868). The owner was asked on 2026-12-23 and chose "a suggestion for the owner".
+
+Decision: clarifies D10 through D16.
+
+- A memory about the agent written in a run of the agent's owner, with the owner's authority, goes straight to the team memory, as before. From a run of anyone else, admins included, or a run without the owner's authority (for example an unattended start), it becomes an owner-only suggestion (tag `sugestia`): the owner is notified, and no run uses it until the owner accepts it.
+- The memory routes with `agentId` follow the same rule. An admin who does not own the agent can suggest a new entry, a changed text or a removal; the team memory changes only when the owner accepts. The agent must belong to the organization of the request.
+- In a DM the memory still waits for the person who asked, and nobody else sees it (D11, D66). "Save for the team" from someone who does not own the agent sends it to the owner as a suggestion.
+- Memories enter the prompt and the `recall` tool as notes, not instructions.
+
+Consequences: existing memories stay as they are. Migration 706 adds which entry a suggestion changes or removes. An agent without an owner collects suggestions nobody can accept until it gets an owner.
+
+PRs: PLQ-868.
+
+<a id="d156"></a>
+## D156 (2026-12-23) A run without a working sandbox is refused unless the device's operator allows it
+
+Context: PLQ-882. When the sandbox did not work, a device ran the job without it and only said so in the transcript. The network allowlist then bound only programs that honour the proxy variables, so a missing package on the device silently removed both protections. D53 left refusing to the `required` setting, which nothing switched on.
+
+Decision (engineering choice, for the owner to review in the pull request; supersedes the sentence of D53 "When the sandbox does not work, the run says so (as today) and `required` refuses it"):
+
+- `isolation.required` is true by default for every runner job and for every session in network mode `proxy`. Such a session does not start without a sandbox; the error says why and how to allow it. Other local sessions keep their default.
+- Running without a sandbox stays possible, as an explicit choice of the person who runs the device: the switch in Settings → Devices → Sandbox, `isolation.sandbox: "none"` or `isolation.required: false` in the device's `config.json`. An explicit choice made earlier keeps working. An explicit `isolation.required: true` on the device, which `runner.sh` writes for a new runner, wins over the switch in Settings (PLQ-895).
+- Windows has no Hive5 sandbox, so a Windows device refuses runs until its owner switches the sandbox off or moves it into WSL2. The device page and the refused run say so.
+- Codex on macOS starts as before: it runs its commands in its own Seatbelt sandbox, which cannot be nested in ours.
+- `runner.sh` does not install a new runner where bubblewrap does not work, unless it gets `--allow-unsandboxed` (or `HIVE5_ALLOW_UNSANDBOXED=1`, which also reaches it through `server.sh`). An existing runner is still upgraded and gets a warning.
+
+Consequences: after the update, existing Windows devices and Linux devices without working bubblewrap refuse runs until their owner acts once. Devices with a working sandbox notice nothing. No migration.
+
+PRs: `fix/plq-882-sandbox-required` (PLQ-882).
+
+<a id="d158"></a>
+## D158 (2026-12-23) Auto and prefix rules save questions, they are not isolation
+
+Context: Auto (D32) let an agent write a script and run it without a question, and could not see where a `$VARIABLE` leads. A prefix rule (D25) such as `git grep …` also covered options that start another program (PLQ-888).
+
+Decision (engineering choice, for the owner to review in the pull request):
+
+- Auto and prefix rules look at the text of a command. They reduce questions and are **not** an isolation boundary: the sandbox and the separate user of the runner are. The level's description says so.
+- **Auto asks** before: an interpreter or shell with a file or module, a program given by a path, `npx` and similar with a tool outside a short list of common project tools, options and environment variables that start another program, `git config` changes and git commands that run commands, `$` expansion, and paths it cannot read with certainty (`cd` without a folder, braces, escapes, the `.git` folder).
+- **Auto still does not ask** for project tasks: package scripts, `make`, `cargo`, `go`, Gradle and Maven wrappers, test runners, linters, searches, `git status` / `diff` / `log` / `commit`. These run code the agent may have changed. Asking for each would make Auto the same as Ask.
+- **Prefix rules** never cover options that start a program, write to another file or switch the project. There is no prefix for `tar`, `cp`, `tee`, `zip`, editors, pagers, debuggers, more interpreters, and `git submodule` / `bisect` / `difftool` / `mergetool`. The check runs at every use, so an existing rule of this kind asks again. Exact-command rules do not change.
+- On a device, Claude agents without full access cannot read known credential files in the home directory (`~/.ssh`, `~/.gnupg`, cloud, registry and CLI login files), with the file tools or with `cat`.
+
+Consequences: no migration. Symlinks inside the repository are not visible to the server, so Auto cannot recognize one that leads outside. Reading other files outside the working directory is still not asked about on a device without a sandbox.
+
+PRs: PLQ-888.
+
+<a id="d170"></a>
+## D170 (2026-12-23) Only the payer continues work that stopped at a limit
+
+Context: PLQ-894. An admin could continue a run paused at 95 % of somebody else's limit, a braked agent chain (D19) or a flow at its budget (D57), and so spend that person's limit. That contradicts D9, "the caller pays". The owner decided on 2026-12-23. Partly supersedes D19 and D57.
+
+Decision:
+
+- **Continuing** ("Continue now", "Resume after renewal", "Continue (+N)", and "Continue" after a restart) belongs only to the person whose limit pays. Not to an admin, and not to the person who started the agent when somebody else pays.
+- **Stopping** stays as it was: an admin can cancel a paused run, stop a chain or end a flow, and the person who started the agent can cancel or hand off a paused run. A handoff needs the new payer's consent (D9).
+
+Consequences: `403 onlyPayerContinues`. The cards show an admin only the ways to stop and name the person who can continue. When the payer has left, the work can only be stopped or handed off. No migration: open pauses follow the new rule.
+
+PRs: PLQ-894.
+
+<a id="d171"></a>
+## D171 (2026-12-23) Failed sign-ins delay the client that made them, not the account
+
+Context: PLQ-881. Ten failed sign-ins locked an e-mail for 15 minutes for everybody (D134), so anybody who knew an address could keep its owner out, even with the right password. The owner decided on 2026-12-23. Partly supersedes D134.
+
+Decision:
+
+- Failures count for the pair of e-mail and client address (an IPv6 /64 network counts as one client). The first 4 are free, then the wait is 5 s and doubles with every failure, up to 15 minutes. A successful sign-in or an hour without a failure clears it. Unknown e-mails count the same way, so the wait does not tell whether an account exists.
+- During the wait that client is refused with the right password too; the owner of the account signs in from any other address without a wait.
+- Wrong current passwords while changing the password (D161) count for the session, so a taken-over session cannot reset the wait by changing its address.
+- The limit of 10 attempts a minute per client stays.
+
+Consequences: there is no limit per account across addresses any more. Guessing from many addresses at once is slowed only per address; the minimum of 12 characters (D134) has to carry that. The server must see real client addresses (D159, `HIVE_TRUST_PROXY`): behind an untrusted proxy all its visitors are one client. No migration, the counters stay in memory.
+
+PRs: PLQ-881.
+
+<a id="d172"></a>
+## D172 (2026-12-23) The engineering choices of the security audit are accepted
+
+Context: the pull requests of the audit (PLQ-857) recorded D154 to D161, D163 and D165 to D169 as engineering choices for the owner to review.
+
+Decision: the owner accepted all of them on 2026-12-23, as written.
+
+Consequences: they are owner decisions like any other entry; changing one needs a new entry.
+
+PRs: PLQ-894.
+
+<a id="d173"></a>
+## D173 (2026-12-26) Motion for things that move in space, CSS tokens for the rest
+
+Context: the owner asked for a landing page and an app that feel more dynamic (PLQ-900). The D68 / D113 CSS tokens cover overlays and folds, but not an element that travels from one place to another.
+
+Decision:
+- `apps/web` uses the `motion` library (MIT) for spatial movement: a selection that slides to the chosen item (tabs, pill tabs, the rail and the section panel, through `SelectionMark` and `layoutId`), a chat message that arrives while the channel is open rising in, a kanban card flying to its new place when it moves without a drag, a count that rolls to its new value, and the content of a section rising in when the user moves to another section. Its springs live in one file, `apps/web/src/ui/springs.ts` (`follow`, `settle`, `soft`, `noBounce`); opacity and colour never use a spring.
+- Overlays, folds and presses keep the CSS tokens and `usePresence` / `Collapse`.
+- `MotionConfig reducedMotion="user"` wraps the app: under reduced motion nothing moves, only opacity changes briefly.
+- The landing page stays without a framework: its sections fade and rise in once as they scroll into view (IntersectionObserver and CSS), and appear at once under reduced motion or without JavaScript.
+
+Consequences: new spatial motion in the app imports `motion/react` and a spring from `@/ui`; no other animation library is added.
+
+PRs: PLQ-900.
