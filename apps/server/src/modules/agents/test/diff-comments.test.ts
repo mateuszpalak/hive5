@@ -17,8 +17,10 @@ import {
   type TasksService,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { quoteOf, rangeTouched } from '../diff-comments.ts';
+import { deviceCwd, devicesWithRepository } from './device-git.ts';
 import { parseHunks } from '../review-git.ts';
 import type { AgentDetails } from '../types.ts';
 
@@ -88,6 +90,7 @@ beforeAll(async () => {
   git(['commit', '-q', '-m', 'init'], repo);
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t, devicesWithRepository({ root, repo, branchOf: (taskId) => `hive/task-${tasks.get(taskId)!.number}` }));
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
   t.services.provide('agentTasks', fakeTasks);
@@ -126,37 +129,37 @@ describe('line comments on a result version', () => {
     expect(review.latestVersion).toBe(1);
 
     const base = `/api/agents/reviews/${review.id}/comments`;
-    const created = await api<{ comment: DiffComment }>('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 2, end: 3, body: 'b should stay 2, remove c' });
+    const created = await api<{ comment: DiffComment }>('POST', base, owner.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 2, end: 3, body: 'b should stay 2, remove c' });
     expect(created.status).toBe(201);
     expect(diffCommentResponseSchema.safeParse(created.body).success).toBe(true);
-    expect(created.body.comment).toMatchObject({ version: 1, runId: run1, state: 'draft', quote: 'export const b = 3;\nexport const c = 4;', outdated: false, author: { id: member.user.id } });
-    const deleted = await api<{ comment: DiffComment }>('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'old', start: 2, end: 2, body: 'why removed?' });
+    expect(created.body.comment).toMatchObject({ version: 1, runId: run1, state: 'draft', quote: 'export const b = 3;\nexport const c = 4;', outdated: false, author: { id: owner.user.id } });
+    const deleted = await api<{ comment: DiffComment }>('POST', base, owner.token, { version: 1, path: 'src/pay.ts', side: 'old', start: 2, end: 2, body: 'why removed?' });
     expect(deleted.body.comment.quote).toBe('export const b = 2;');
-    const stays = await api<{ comment: DiffComment }>('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'a is fine' });
+    const stays = await api<{ comment: DiffComment }>('POST', base, owner.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'a is fine' });
 
-    expect((await api('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 40, end: 41, body: 'x' })).status).toBe(400);
-    expect((await api('POST', base, member.token, { version: 1, path: 'src/nope.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(400);
-    expect((await api('POST', base, member.token, { version: 9, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(404);
-    expect((await api('POST', base, member.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 3, end: 2, body: 'x' })).status).toBe(400);
-    const apiToken = await t.auth.createApiToken(member.user.id, 'script');
+    expect((await api('POST', base, owner.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 40, end: 41, body: 'x' })).status).toBe(400);
+    expect((await api('POST', base, owner.token, { version: 1, path: 'src/nope.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(400);
+    expect((await api('POST', base, owner.token, { version: 9, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(404);
+    expect((await api('POST', base, owner.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 3, end: 2, body: 'x' })).status).toBe(400);
+    const apiToken = await t.auth.createApiToken(owner.user.id, 'script');
     expect((await api('POST', base, apiToken.token, { version: 1, path: 'src/pay.ts', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(403);
 
-    expect((await api<{ comments: DiffComment[] }>('GET', base, owner.token)).body.comments).toEqual([]);
-    const mine = await api<{ comments: DiffComment[] }>('GET', base, member.token);
+    expect((await api<{ comments: DiffComment[] }>('GET', base, member.token)).body.comments).toEqual([]);
+    const mine = await api<{ comments: DiffComment[] }>('GET', base, owner.token);
     expect(diffCommentsResponseSchema.safeParse(mine.body).success).toBe(true);
     expect(mine.body.comments.map((c) => c.id)).toEqual([created.body.comment.id, deleted.body.comment.id, stays.body.comment.id]);
-    expect((await api('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, owner.token, { body: 'someone else' })).status).toBe(404);
-    const edited = await api<{ comment: DiffComment }>('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, member.token, { body: 'b = 2, no c' });
+    expect((await api('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, member.token, { body: 'someone else' })).status).toBe(404);
+    const edited = await api<{ comment: DiffComment }>('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, owner.token, { body: 'b = 2, no c' });
     expect(edited.body.comment.body).toBe('b = 2, no c');
-    expect((await api('DELETE', `/api/agents/diff-comments/${deleted.body.comment.id}`, member.token)).status).toBe(204);
+    expect((await api('DELETE', `/api/agents/diff-comments/${deleted.body.comment.id}`, owner.token)).status).toBe(204);
 
-    const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, member.token, {
+    const revise = await api<{ review: ResultReview; runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, {
       version: 1,
       feedback: `Fix according to the comments.\n${write('src/pay.ts', 'export const a = 1;\nexport const b = 2;\n')}`,
       commentIds: [created.body.comment.id],
     });
     expect(revise.status).toBe(201);
-    expect(await t.services.agents.getRun(revise.body.runId)).toMatchObject({ actingUserId: member.user.id, context: { taskId: task.id, resumeRunId: run1 } });
+    expect(await t.services.agents.getRun(revise.body.runId)).toMatchObject({ actingUserId: owner.user.id, context: { taskId: task.id, resumeRunId: run1 } });
     await finish(revise.body.runId);
     const prompt = fakeState().prompts.at(-1)!;
     expect(prompt).toContain('A revision of version v1');
@@ -166,19 +169,19 @@ describe('line comments on a result version', () => {
     expect(prompt).toContain('b = 2, no c');
     expect(prompt).not.toContain('a is fine');
 
-    const after = (await api<{ comments: DiffComment[] }>('GET', base, owner.token)).body.comments;
+    const after = (await api<{ comments: DiffComment[] }>('GET', base, member.token)).body.comments;
     expect(after).toHaveLength(1);
     expect(after[0]).toMatchObject({ id: created.body.comment.id, state: 'sent', sentVia: 'turn', sentRunId: revise.body.runId, outdated: true, version: 1 });
-    const memberView = (await api<{ comments: DiffComment[] }>('GET', base, member.token)).body.comments;
+    const memberView = (await api<{ comments: DiffComment[] }>('GET', base, owner.token)).body.comments;
     expect(memberView.find((c) => c.id === stays.body.comment.id)).toMatchObject({ state: 'draft', outdated: false });
-    const v2 = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, owner.token)).body.review;
+    const v2 = (await api<{ review: ResultReview }>('GET', `/api/agents/reviews/${review.id}`, member.token)).body.review;
     expect(v2.latestVersion).toBe(2);
     expect(v2.versions[1]!.feedback).toContain('Line comments: src/pay.ts:2–3');
 
-    expect((await api('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, member.token, { body: 'x' })).status).toBe(409);
-    const again = await api('POST', `/api/agents/reviews/${review.id}/revise`, member.token, { version: 2, commentIds: [created.body.comment.id] });
+    expect((await api('PATCH', `/api/agents/diff-comments/${created.body.comment.id}`, owner.token, { body: 'x' })).status).toBe(409);
+    const again = await api('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 2, commentIds: [created.body.comment.id] });
     expect(again.status).toBe(409);
-    expect((await api('POST', `/api/agents/reviews/${review.id}/revise`, member.token, { version: 2 })).status).toBe(400);
+    expect((await api('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, { version: 2 })).status).toBe(400);
   });
 });
 
@@ -187,7 +190,7 @@ describe('live worktree changes', () => {
     const agent = await createAgent();
     const task = newTask(12);
     const run1 = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 10;\nexport const b = 2;\n'));
-    const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd;
+    const cwd = deviceCwd((await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${run1}`)[0]!.cwd);
     await writeFile(join(cwd, 'src', 'extra.ts'), 'export const extra = true;\n');
 
     const detail = await api<{ worktree?: boolean; noRepository?: boolean }>('GET', `/api/agents/runs/${run1}`, owner.token);
@@ -249,7 +252,7 @@ describe('live worktree changes', () => {
     expect((await api<{ noRepository?: boolean }>('GET', `/api/agents/runs/${handle.runId}`, owner.token)).body.noRepository).toBe(true);
     const live = await api<{ worktree: RunWorktree }>('GET', `/api/agents/runs/${handle.runId}/worktree`, owner.token);
     expect(live.body.worktree).toMatchObject({ available: false, files: [] });
-    expect(live.body.worktree.reason).toContain('git');
+    expect(live.body.worktree.reason).toContain('device');
     expect((await api('POST', `/api/agents/runs/${handle.runId}/comments`, owner.token, { path: 'a', side: 'new', start: 1, end: 1, body: 'x' })).status).toBe(410);
     expect((await api('GET', `/api/agents/runs/${handle.runId}/worktree`, member.token)).status).toBe(404);
   });

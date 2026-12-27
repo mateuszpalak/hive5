@@ -1,4 +1,5 @@
 export * from './primitives.ts';
+export * from './uuid.ts';
 export * from './identity.ts';
 export * from './projects.ts';
 export * from './user-settings.ts';
@@ -89,6 +90,7 @@ export * from './release.ts';
 export * from './onboarding-flow.ts';
 export * from './marketplace-catalog.ts';
 export * from './marketplace-permissions.ts';
+export * from './agent-pending-access.ts';
 export * from './guide.ts';
 export * from './org-setup.ts';
 export * from './action-proposals.ts';
@@ -138,3 +140,4 @@ export * from './schemas/a2a.ts';
 export * from './schemas/chat.ts';
 export * from './schemas/canvas.ts';
 export * from './schemas/core.ts';
+export * from './working-directory.ts';

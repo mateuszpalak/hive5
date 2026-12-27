@@ -1,4 +1,4 @@
-import type { Id, IsoDate, Reminder } from '@hive/contracts';
+import type { Id, IsoDate } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import type { InboxItemState } from './inbox.ts';
 
@@ -109,26 +109,6 @@ export function createInboxRepo(db: Queryable) {
         body,
         updatedAt: new Date(r!.updatedAt).toISOString(),
       };
-    },
-
-    async mirrorReminder(r: Reminder, deleted = false): Promise<void> {
-      if (deleted || r.status === 'cancelled') {
-        await db`DELETE FROM dashboard_reminder_mirror WHERE reminder_id = ${r.id}`;
-        return;
-      }
-      await db`
-        INSERT INTO dashboard_reminder_mirror (reminder_id, org_id, user_id, status, remind_at, data)
-        VALUES (${r.id}, ${r.orgId}, ${r.userId}, ${r.status}, ${new Date(r.remindAt)}, ${db.json(r as never)})
-        ON CONFLICT (reminder_id) DO UPDATE SET status = EXCLUDED.status, remind_at = EXCLUDED.remind_at, data = EXCLUDED.data, updated_at = now()
-        WHERE dashboard_reminder_mirror.org_id = EXCLUDED.org_id AND dashboard_reminder_mirror.user_id = EXCLUDED.user_id`;
-    },
-
-    async mirroredReminders(orgId: Id, userId: Id): Promise<Reminder[]> {
-      const rows = await db<{ data: Reminder }[]>`
-        SELECT data FROM dashboard_reminder_mirror
-        WHERE user_id = ${userId} AND org_id = ${orgId} AND status IN ('pending', 'fired')
-        ORDER BY remind_at LIMIT 200`;
-      return rows.map((r) => r.data);
     },
   };
 }

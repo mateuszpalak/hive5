@@ -20,13 +20,18 @@ paragraph below says what works today. A self-hosted server registers its own ho
 - **Network reach to the Hive5 server**: the runner only connects *out* (HTTPS + WebSocket), nothing
   listens on the VPS. Either the server is on the internet over HTTPS, or both machines are in the
   same private network, e.g. **Tailscale** (`--server http://hive:3560` or the MagicDNS name).
+  `http://` works only on such a private network (D165). For an unencrypted public address, pair by
+  hand as the `hive5` user with `hive5-core pair --server URL --insecure`; a runner that was already
+  paired with one stops connecting after the update until `hive5-core runner --no-start --insecure`
+  accepts it (then restart the service). HTTPS is the better fix.
 - **Claude Code CLI**, installed for the `hive5` user and **logged in once as that user** (the
   sessions run as `hive5`, with its `~/.claude` login, and the usage is billed to that account).
   Log in with the account of the person who owns the device: under D60 the device runs only its
   owner's runs, so its login is the payer's own (D9).
 - **git** (agents commit in the checkouts) and **bubblewrap** (`bwrap`: each agent session runs in
-  a sandbox where only its checkout is writable; without it sessions run unsandboxed and the
-  installer says so). `--install-deps` installs git and bubblewrap with apt-get / dnf and the
+  a sandbox where only its checkout is writable). Where it does not work, the installer refuses a
+  new runner and the runner refuses its jobs (D156), unless you accept the risk with
+  `--allow-unsandboxed`. `--install-deps` installs git and bubblewrap with apt-get / dnf and the
   Claude Code CLI for the `hive5` user; without it the installer only explains what is missing.
 - For bubblewrap, unprivileged user namespaces: on by default on Debian 11+, Fedora and Ubuntu
   (Ubuntu 24.04+ allows them for `bwrap` through its AppArmor profile).
@@ -76,9 +81,9 @@ the owner's preferred device (Settings → Devices → "Make preferred"). Under 
 its owner's runs: it cannot be shared with other members (PLQ-573). A team VPS on which every
 member runs under their own uid with their own provider login is a later step (D60, option c3).
 
-**Unattended starts.** Event, schedule and webhook starts of a workflow or automation will run on
+**Unattended starts.** Event, schedule and webhook starts of a workflow or automation run on
 the author's runner chosen in its settings, and only where the sandbox works (bubblewrap here)
-together with the network restriction (D60, PLQ-574; until then they run on the server). Install
+together with the network restriction (D60, PLQ-574). Install
 bubblewrap (`--install-deps`) on a VPS that should take them.
 
 ### What the installer does
@@ -86,7 +91,9 @@ bubblewrap (`--install-deps`) on a VPS that should take them.
 - downloads `hive5-core` for the machine's architecture from `https://hive5.run/download/core/`
   and checks its SHA-256 against the release's `SHA256SUMS` (`--binary FILE` installs a local one);
 - creates the system user `hive5` (home `/var/lib/hive5`, state `/var/lib/hive5/core`, checkouts
-  `/var/lib/hive5/repos`) and `config.json` with `"sandbox": "auto"` (bubblewrap where it works);
+  `/var/lib/hive5/repos`) and `config.json` with `"sandbox": "auto", "required": true` (bubblewrap, and no
+  job without it; `--allow-unsandboxed` on a machine where it does not work writes
+  `"required": false`);
 - pairs: the token goes from stdin through a pipe to `hive5-core pair --token-file -`, so it is
   never in a command line, a file or the output; the device token is stored in
   `/var/lib/hive5/core/runner.token` (0600, `hive5`);
@@ -118,8 +125,7 @@ host bubblewrap, the seccomp filter and the delegated cgroups work, which they d
    person). Use the address people open (`HIVE_PUBLIC_URL`): device jobs call the run tools at
    `<HIVE_PUBLIC_URL>/mcp/run`, so the runner must reach it.
 3. `sudo -iu hive5 claude` and log in with that person's own account.
-4. Pick the device as the runner (or `my-device`). Until PLQ-575 the server runtime still runs
-   agents whose target is `server`; from then it is an opt-in, off by default, for one release.
+4. Pick the device as the runner (or `my-device`). The server itself runs no agents (D60, D146).
 
 Hive5 offers this step itself (PLQ-577): right after the first admin is created, and for every admin
 without a device of their own, the Dashboard's "Add a device" card has "Run agents on this server's
@@ -195,11 +201,12 @@ The Settings → Devices flow runs the same script, non-interactively:
 
    ```sh
    printf '%s' "$TOKEN" | ssh -T user@vps \
-     'curl -fsSL https://hive5.run/runner.sh -o /tmp/hive5-runner.sh && sudo -n sh /tmp/hive5-runner.sh --server https://hive.example.com --token-stdin'
+     'd=$(mktemp -d) && curl -fsSL https://hive5.run/runner.sh -o "$d/runner.sh" && sudo -n sh "$d/runner.sh" --server https://hive.example.com --token-stdin; s=$?; rm -rf "$d"; exit $s'
    ```
 
    or show it as a copy-paste one-liner:
-   `curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=hive_rpt_… sh -s -- --server https://hive.example.com`.
+   `curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf '%s\n' hive_rpt_… | sudo sh runner.sh --server https://hive.example.com --token-stdin`
+   (the token never becomes an argument of `sudo`, which logs its command line).
 3. Exit codes: 0 installed (and paired), 1 error, 2 usage, 4 the token was rejected (expired, used
    or revoked: mint a new one), 5 joining the tailnet failed. The device then shows up online
    through `runner.device.changed`.
@@ -224,7 +231,7 @@ stdin, where nothing else on the machine sees them. `runner.sh` hands the auth k
 
 The desktop app does step 2 itself through the system `ssh` (`apps/desktop/src-tauri/src/vps.rs`,
 `platform.vps` in the web app): `vps_probe` shows the host key fingerprints (`ssh-keyscan`), the
-user confirms one, `vps_trust_host` stores exactly that key in `<app data>/ssh/known_hosts`
+user confirms one, there and in a native window (D166), `vps_trust_host` stores exactly that key in `<app data>/ssh/known_hosts`
 (host names not hashed, mode 0600), and `vps_install_runner` connects with `BatchMode=yes`,
 `StrictHostKeyChecking=yes` and that file plus `~/.ssh/known_hosts`. Its install arguments are
 the `args` of the install command (`RunnerInstallArgs`, checked with `runnerInstallArgsSchema` in
@@ -318,8 +325,26 @@ for `uname -m` and `SHA256SUMS` into a temporary directory, takes the one line f
 (`<64 hex>  hive5-core-<triple>`), compares it with `sha256sum` of the download and stops with
 "checksum mismatch ... nothing was installed" when they differ. Then the binary must run
 (`--version`) before it replaces `/usr/local/bin/hive5-core`. The checksum guards against a
-broken or swapped file on the way; the binary and `SHA256SUMS` come from the same origin, so the
-trust anchor is the hive5.run domain (HTTPS) and the R2 bucket's credentials.
+broken file on the way; the binary and `SHA256SUMS` come from the same origin, so the trust anchor
+is the hive5.run domain (HTTPS) and write access to the GitHub releases (D126).
+
+### Not there yet: a signature the installers check (D168, PLQ-884)
+
+A signature needs a key that only the owner can create, so nothing in the repository expects one
+today. The steps, in an order that never breaks an installer that is already in use:
+
+1. The owner creates a key pair on an offline or trusted machine and keeps the private key and its
+   password out of this repository and out of GitHub. Choose the tool first: `minisign` is small but
+   missing on most fresh servers (the installer would have to install it from the distribution);
+   an ECDSA P-256 key checked with `openssl dgst -sha256 -verify` needs only OpenSSL.
+2. `packaging/core/release.sh` and `packaging/arch/release.sh` sign `SHA256SUMS` and
+   `<package>.sha256` and upload the signature next to them; `apps/landing/src/downloads.ts` lets the
+   new file names through. Publish at least one release this way.
+3. Only then `runner.sh` and `install.sh` get the public key and refuse a release without a valid
+   signature.
+
+The scripts themselves come from hive5.run, so the signature protects against a changed GitHub
+release, not against a changed landing site.
 
 ### Versions
 

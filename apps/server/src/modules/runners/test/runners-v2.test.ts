@@ -318,20 +318,20 @@ describe('/ws/runner protocol v2', () => {
     await dev.close();
   });
 
-  it('still speaks v1 with old runners', async () => {
+  it.each([
+    { name: 'without a protocol', hello: {} },
+    { name: 'with protocol 1', hello: { protocol: 1 } },
+  ])('refuses a device $name with a readable reason and gives it no run', async ({ hello }) => {
     const { device, agent } = await deviceAgent('full');
     const ws = new WebSocket(`${base.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${device.token}` } });
     const messages: RunnerServerMessage[] = [];
     ws.on('message', (raw) => messages.push(JSON.parse(raw.toString()) as RunnerServerMessage));
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
     await new Promise<void>((resolve) => ws.once('open', () => resolve()));
-    ws.send(JSON.stringify({ t: 'hello', runnerVersion: '0.1.0' }));
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'v1' })).body.run.id;
-    await waitFor(() => messages.find((m) => m.t === 'run.start'));
-    ws.close();
-    const r = await waitFor(async () => {
-      const x = await runOf(runId);
-      return x.run.status === 'failed' ? x : null;
-    });
-    expect(r.run.error).toMatch(/disconnected/);
+    ws.send(JSON.stringify({ t: 'hello', runnerVersion: '0.0.9', ...hello }));
+    expect(await closed).toEqual({ code: 4426, reason: expect.stringMatching(/update the Hive5 app/) });
+    expect(messages.find((m) => m.t === 'error')).toMatchObject({ code: 'protocol_outdated', message: expect.stringMatching(/update the Hive5 app/) });
+    await api('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'v1' });
+    expect(messages.some((m) => m.t === 'run.start')).toBe(false);
   });
 });

@@ -127,7 +127,7 @@ beforeAll(async () => {
         const tools = buildHiveTools({
           services: t.services as never,
           log: SILENT_LOG,
-          agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
+          agent: { id: A_ID, name: 'Asystent', orgId, ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
           orgId,
           actingUserId: options.actingUserId,
           runId,
@@ -249,7 +249,7 @@ describe('choice cards', () => {
     const tools = buildHiveTools({
       services: t.services as never,
       log: SILENT_LOG,
-      agent: { id: A_ID, name: 'Asystent', orgId, knowledgeScope: { kind: 'org' } },
+      agent: { id: A_ID, name: 'Asystent', orgId, ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
       orgId,
       actingUserId: ala.id,
       runId: crypto.randomUUID(),

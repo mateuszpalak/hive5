@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { FolderGit2, RefreshCw } from 'lucide-react';
-import type { AgentRunContext, Id, RunStatus } from '@hive/contracts';
+import { isRunActive, type AgentRunContext, type Id, type RunStatus } from '@hive/contracts';
 import { useSession, type ComposerTarget } from '@/shell';
 import { Button, cn, Spinner, toast } from '@/ui';
 import { clockTime } from '../format';
@@ -12,8 +12,6 @@ import { reviewMessages } from './messages';
 import { errorMessage, optionalErrorMessage } from '@hive/contracts';
 
 const { t } = reviewMessages;
-
-const ACTIVE: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
 
 const baseNote = (base: 'review' | 'turn' | 'head') => t(`wt.base.${base}`);
 
@@ -37,7 +35,7 @@ export function chatTargetOf(context: AgentRunContext): ComposerTarget | null {
 export const runTakesSteers = (run: Pick<WorktreeRun, 'runner' | 'runtime'>) => run.runner.startsWith('device:') || run.runtime === 'core';
 
 export function WorktreePanel({ run, mode, stacked = false, className }: { run: WorktreeRun; mode: DiffMode; stacked?: boolean; className?: string }) {
-  const active = ACTIVE.includes(run.status);
+  const active = isRunActive(run.status);
   const worktree = useRunWorktree(run.id, { live: active });
   const scope: CommentScope = { kind: 'run', runId: run.id };
   const comments = useDiffComments(scope);

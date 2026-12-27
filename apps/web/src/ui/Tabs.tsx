@@ -1,8 +1,15 @@
-import { useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
+import { SelectionMark } from './SelectionMark';
 import { cn } from './cn';
-import { pillClass } from './NavTabs';
+import { PILL_MARK, pillClass } from './NavTabs';
 
 type TabsVariant = 'underline' | 'pill' | 'segmented';
+
+const INDICATOR: Record<TabsVariant, string> = {
+  underline: 'top-auto z-0 h-0.5 rounded-none bg-ink',
+  pill: PILL_MARK,
+  segmented: '',
+};
 
 const LIST: Record<TabsVariant, string> = {
   underline: 'gap-1 border-b border-line',
@@ -11,16 +18,16 @@ const LIST: Record<TabsVariant, string> = {
 };
 
 function tabClass(variant: TabsVariant, selected: boolean): string {
-  if (variant === 'pill') return pillClass(selected);
+  if (variant === 'pill') return pillClass(selected, true);
   if (variant === 'segmented')
     return cn(
-      'flex h-control-sm shrink-0 items-center gap-1.5 rounded-[5px] px-2.5 text-small whitespace-nowrap transition-colors [&>svg]:size-3.5',
-      selected ? 'bg-selected text-ink' : 'text-muted hover:text-ink',
+      'relative isolate flex h-control-sm shrink-0 items-center gap-1.5 rounded-[5px] px-2.5 text-small whitespace-nowrap transition-colors [&>svg]:size-3.5',
+      selected ? 'text-ink' : 'text-muted hover:text-ink',
     );
   return cn(
     'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors [&>svg]:size-4',
-    '-mb-px h-control-lg border-b-2 px-3 pointer-coarse:h-control-md',
-    selected ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink',
+    'relative -mb-px h-control-lg px-3 pointer-coarse:h-control-md',
+    selected ? 'text-ink' : 'text-muted hover:text-ink',
   );
 }
 
@@ -44,6 +51,8 @@ export function Tabs<T extends string>({
   className?: string;
   variant?: TabsVariant;
 }) {
+  const indicatorId = useId();
+  const indicator = INDICATOR[variant];
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div role="tablist" className={cn('flex overflow-x-auto scrollbar-thin', LIST[variant], className)}>
@@ -71,6 +80,7 @@ export function Tabs<T extends string>({
             {it.icon}
             {it.label}
             {it.badge}
+            {selected && <SelectionMark group={indicatorId} className={indicator} />}
           </button>
         );
       })}

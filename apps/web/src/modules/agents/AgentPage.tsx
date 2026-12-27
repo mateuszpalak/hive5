@@ -8,11 +8,8 @@ import {
   DecideAndReportFields,
   decideAndReportMessages,
   RunnerSettingsLink,
-  ServerSandboxWarning,
-  useServerAgents,
   useRunnerDeviceList,
   useBreadcrumbTail,
-  useServerCapability,
   useSession,
   type PlanContext,
 } from '@/shell';
@@ -29,6 +26,7 @@ import { composerMessages } from './composer.messages';
 import { BarToggle } from './composer-tools';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
+import { PendingAccessCard } from './PendingAccessCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
 import { INVOCATION_MODE_LABEL, PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
@@ -41,7 +39,6 @@ const { t: tr } = profileMessages;
 
 function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal?: number }) {
   const { project, settings, user } = useSession();
-  const resumeServer = useServerCapability('run-resume-window') === true;
   const [waitForMe, setWaitForMe] = useState(() => runEndOf(settings).mode === 'wait');
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
@@ -49,14 +46,11 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
   const projectId = project?.id ?? '';
   const [runner, setRunner] = useState<string | null>(null);
   const ownDevices = (useRunnerDeviceList().data ?? []).filter((d) => !d.revokedAt && d.ownerId === user.id);
-  const serverAgents = useServerAgents();
-  const shellRunnerServer = tr('start.server');
   const [planFirst, setPlanFirst] = useState(false);
   const providers = useAgentOptions().data?.providers;
   const planSupport = providerPlanSupport(providers, agent.provider);
   const providerName = providers?.find((p) => p.id === agent.provider)?.name ?? null;
   const planFirstOn = Boolean(agent.planFirst) || planFirst;
-  const planServer = useServerCapability('plan-first') !== false;
   const decideAvailable = useDecideAndReportAvailable();
   const [decide, setDecide] = useState(() => decideAndReportDraft());
   const decideOn = decideAvailable && decide.on;
@@ -85,7 +79,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
         ...(autonomy ? { autonomyLevel: autonomy } : {}),
         ...(!decideOn && planFirst && !agent.planFirst ? { planFirst: true } : {}),
         ...(decideOn && decideCheck.settings ? { longFlow: decideCheck.settings } : {}),
-        ...(resumeServer && waitForMe ? { waitForMe: true } : {}),
+        ...(waitForMe ? { waitForMe: true } : {}),
       },
       {
         onSuccess: (run) => {
@@ -127,7 +121,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
         {tr('start.run')}
       </Button>
     );
-  const planAvailable = planServer && !decideOn && planSupport.status === 'supported';
+  const planAvailable = !decideOn && planSupport.status === 'supported';
   return (
     <ListSection title={tr('start.title')} description={providerName ? tr('start.description', { provider: providerName }) : tr('start.descriptionAi')}>
       <form
@@ -172,17 +166,9 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
                     onToggle={() => setPlanFirst((v) => !v)}
                   />
                 )}
-                {resumeServer && (
-                  <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
-                )}
+                <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />
                 <span className="flex-1" aria-hidden />
-                <WhereChips
-                  devices={ownDevices}
-                  runnerTarget={runner ?? undefined}
-                  onDevice={(target) => setRunner(target ?? null)}
-                  server={serverAgents || runner === 'server' ? { label: shellRunnerServer } : null}
-                  labelled
-                />
+                <WhereChips devices={ownDevices} runnerTarget={runner ?? undefined} onDevice={(target) => setRunner(target ?? null)} labelled />
                 <RunAutonomyChip value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
                 {agent.model && (
                   <span className="hidden max-w-40 shrink-0 truncate px-2 text-xs text-muted sm:inline" title={agent.model}>
@@ -200,8 +186,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal
           )}
         </div>
         {decideAvailable && <DecideAndReportFields draft={decide} onChange={setDecide} plan={planContext} errors={decideCheck.errors} />}
-        <ServerSandboxWarning target={runner ?? agent.runnerTarget} />
-        <AgentNetworkSummary agent={agent} target={runner ?? agent.runnerTarget} project={project} />
+        <AgentNetworkSummary agent={agent} project={project} />
       </form>
     </ListSection>
   );
@@ -362,6 +347,7 @@ export function AgentPage() {
                 )}
               </div>
             )}
+            <PendingAccessCard agent={agent} />
             {(pending.length > 0 || canManage) && (
               <div className="space-y-3 empty:hidden">
                 {pending.map((a) => (

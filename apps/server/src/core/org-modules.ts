@@ -6,6 +6,7 @@ import type { EventBus } from './bus.ts';
 import type { Db } from './db.ts';
 import { conflict, HttpError, notFound, parseRequest } from './errors.ts';
 import type { Identity } from './identity.ts';
+import type { ServiceRegistryApi } from './services.ts';
 import { writeAudit } from './audit.ts';
 
 export interface ModulesServiceImpl extends ModulesService {
@@ -85,13 +86,19 @@ export function createModulesService({ db, bus }: { db: Db; bus: EventBus }): Mo
   };
 }
 
+export const moduleOff = (moduleId: string): HttpError => new HttpError(404, 'module_off', sm('moduleOff', { module: moduleId }), { module: moduleId });
+
+export async function isModuleOn(ctx: { services: Pick<ServiceRegistryApi, 'optional'> }, orgId: Id, moduleId: string): Promise<boolean> {
+  return (await ctx.services.optional('modules')?.isEnabled(orgId, moduleId)) ?? true;
+}
+
 export function moduleGuard(moduleId: string, deps: { identity: Identity; modules: ModulesService }): onRequestAsyncHookHandler {
   return async (req: FastifyRequest) => {
     if (!req.user) return;
     const orgId = await resolveRequestOrgId(req, req.user.id, deps.identity);
     if (!orgId) return;
     if (!(await deps.identity.getOrgRole(req.user.id, orgId))) return;
-    if (!(await deps.modules.isEnabled(orgId, moduleId))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: moduleId }), { module: moduleId });
+    if (!(await deps.modules.isEnabled(orgId, moduleId))) throw moduleOff(moduleId);
   };
 }
 

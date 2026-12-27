@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Actor, AuthTokenResponse, CreateTaskInput, KnowledgeService, MemoryItem, Task, TasksService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 import { addFakeVersion, fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
@@ -86,6 +87,7 @@ beforeAll(async () => {
   await writeFile(join(skillDir, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'review-checklist', name: 'Review checklist', version: '1.0.0', description: 'Code review checklist' }));
   await writeFile(join(skillDir, 'SKILL.md'), '# Review checklist\n\n- tests\n- security\n');
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
+  installFakeDevices(t);
   t.services.provide('knowledge', fakeKnowledge);
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
@@ -201,11 +203,10 @@ describe('runs', () => {
     const agent = await createAgent(member.token, { name: 'Helper' });
     const { run, events } = await runAndWait(member.token, agent.id, 'hey');
     expect(run).toMatchObject({ status: 'succeeded', result: 'Hi! hey', actingUserId: member.user.id, usage: { inputTokens: 10, outputTokens: 3 } });
-    expect(events.map((e) => e.type)).toEqual(['status', 'thinking', 'message', 'usage', 'done']);
-    expect(JSON.stringify(events[1])).toContain('Network: not restricted.');
+    expect(events.map((e) => e.type)).toEqual(['thinking', 'status', 'message', 'usage', 'done']);
+    expect(JSON.stringify(events[0])).toContain('Network: only the allowlist');
 
     const session = fakeState().sessions[0]!;
-    expect(session.configDir).toBe(join(t.config.dataDir, 'users', member.user.id, 'claude'));
     expect(session.permissionMode).toBe('ask_first');
     expect(session.systemPrompt).toContain('You are **Helper** (Code reviewer)');
     expect(session.systemPrompt).toContain('Traits: thorough, concise.');
@@ -217,9 +218,6 @@ describe('runs', () => {
       expect.arrayContaining(['search_knowledge', 'write_knowledge', 'remember', 'recall', 'create_task', 'update_task', 'post_message', 'request_approval']),
     );
 
-    const skill = await readFile(join(session.cwd, '.claude/skills/review-checklist/SKILL.md'), 'utf8');
-    expect(skill).toMatch(/^---\nname: "review-checklist"\ndescription: "Code review checklist"\n---/);
-
     const forOwner = await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, owner.token);
     expect(forOwner.body.agent.status).toBe('done');
     await api('POST', `/api/agents/${agent.id}/seen`, member.token);
@@ -228,8 +226,7 @@ describe('runs', () => {
 
     const history = await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agent.id}/runs`, member.token);
     expect(history.body.runs).toHaveLength(1);
-    expect(history.body.runs[0]).toMatchObject({ runtime: 'sdk', sandbox: 'none' });
-    expect((await api<{ server: string; sandbox: string }>('GET', '/api/agents/runtime', member.token)).body).toEqual({ server: 'sdk', sandbox: 'none', serverAgents: true });
+    expect(history.body.runs[0]).toMatchObject({ runtime: 'device', sandbox: 'bwrap' });
   });
 
   it('resumes the provider session within a conversation', async () => {
@@ -275,7 +272,7 @@ describe('runs', () => {
     const done = await (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string }> } }).getHandle(started.body.run.id).done;
     expect(done.result).toBe('approved');
     const detail = await api<{ events: PersistedRunEvent[] }>('GET', `/api/agents/runs/${started.body.run.id}`, member.token);
-    expect(detail.body.events.map((e) => e.type)).toEqual(['status', 'thinking', 'approval_request', 'status', 'status', 'message', 'done']);
+    expect(detail.body.events.map((e) => e.type)).toEqual(['thinking', 'status', 'approval_request', 'status', 'status', 'message', 'done']);
   });
 
   it('lists the approvals of a chat channel with risk chips and keeps a rejection reason as a lesson (idea F2)', async () => {
@@ -368,11 +365,11 @@ describe('runs', () => {
     expect(await t.bus.authorizeTopic(owner.user.id, 'agent.run:nope')).toBe(false);
   });
 
-  it('without the runners module: the server mode takes "my-device" runs, a fixed device is refused (D60)', async () => {
+  it('"my-device" runs on a device of the payer, someone else’s device is refused (D60)', async () => {
     const agent = await createAgent(member.token, { name: 'Local', runnerTarget: 'my-device' });
     const ok = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' });
     expect(ok.status).toBe(201);
-    expect(ok.body.run.runner).toBe('server');
+    expect(ok.body.run.runner).toMatch(/^device:/);
     const res = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x', runnerTarget: 'device:abc' });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/device/);
@@ -380,31 +377,13 @@ describe('runs', () => {
 });
 
 describe('providers (AI accounts)', () => {
-  it('lists, logs in, reads limits, logs out and updates the plugin', async () => {
+  it('lists, refuses a server sign-in and updates the plugin', async () => {
     const list = await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token);
     expect(list.body.providers[0]).toMatchObject({ id: 'claude', version: '1.0.0', updateAvailable: false, available: true, installed: true });
     expect(list.body.providers.find((p) => p.id === 'codex')).toMatchObject({ available: false, installed: false });
 
-    fakeState().connected = false;
-    const start = await api<{ login: { loginId: string; url: string } }>('POST', '/api/agents/providers/claude/login', member.token);
-    expect(start.body.login.url).toMatch(/^https:\/\/claude\.ai/);
-    const bad = await api<{ error: { code: string; message: string } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'bad' });
-    expect(bad.status).toBe(400);
-    expect(bad.body.error).toMatchObject({ code: 'provider_refused', message: 'The code was refused' });
-    const changed = t.bus.waitFor('agent.provider.changed', (p) => p.userId === member.user.id);
-    const ok = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/login/complete', member.token, { loginId: start.body.login.loginId, code: 'ok#state' });
-    expect(ok.body.status.connected).toBe(true);
-    await changed;
-
-    const limits = await api<{ limits: { windows: { id: string; usedPercent: number }[] } }>('GET', '/api/agents/providers/claude/limits?force=1', member.token);
-    expect(limits.body.limits.windows[0]).toMatchObject({ id: 'five_hour', usedPercent: 37 });
-
-    const out = await api<{ status: { connected: boolean } }>('POST', '/api/agents/providers/claude/logout', member.token);
-    expect(out.body.status.connected).toBe(false);
-    expect(fakeState().loggedOut).toContain(member.user.id);
-
-    expect((await api('GET', '/api/agents/providers/codex/status', member.token)).body).toMatchObject({ status: { connected: false } });
-    expect((await api('POST', '/api/agents/providers/codex/login', member.token)).status).toBe(400);
+    expect((await api('POST', '/api/agents/providers/claude/login', member.token)).status).toBe(409);
+    expect((await api('GET', '/api/agents/providers/codex/status', member.token)).body).toMatchObject({ status: { provider: 'codex' } });
     expect((await api('GET', '/api/agents/providers/nope/status', member.token)).status).toBe(404);
 
     await addFakeVersion(pluginsDir, '1.1.0');

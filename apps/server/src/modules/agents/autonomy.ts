@@ -22,6 +22,7 @@ import {
   type RunProvenance,
   storedRunProvenanceSchema,
   UNTRUSTED_RUN_PROVENANCE,
+  uuidOrNull,
 } from '@hive/contracts';
 import { z } from 'zod';
 import type { JsonColumnLog, ModuleContext } from '../../sdk.ts';
@@ -76,8 +77,6 @@ export interface AutonomyRun {
 }
 
 const iso = (v: Date | string): string => (v instanceof Date ? v.toISOString() : v);
-const strId = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
-
 function toSetting(r: SettingRow, scopeName?: string | null): AutonomySetting {
   return {
     id: r.id,
@@ -97,10 +96,10 @@ export function runPlace(run: AutonomyRun): AutonomyPlace {
   const c = run.context ?? {};
   return {
     org: run.orgId,
-    project: strId(c.projectId),
+    project: uuidOrNull(c.projectId),
     agent: run.agentId,
-    channel: strId(c.channelId),
-    automation: strId(c.automationId),
+    channel: uuidOrNull(c.channelId),
+    automation: uuidOrNull(c.automationId),
     run: run.id,
   };
 }

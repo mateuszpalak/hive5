@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { deviceResponseSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, type DeviceWorkspaceSettings } from '@hive/contracts';
+import { deviceResponseSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, type DeviceWorkspaceSettings, type ExternalWorkspaceSource } from '@hive/contracts';
 import { api } from '@/shell';
 
 function useSetTools<T>(body: (input: T) => { herdr?: DeviceHerdrSettings; integrations?: DeviceIntegrationSettings }) {
@@ -12,6 +12,4 @@ function useSetTools<T>(body: (input: T) => { herdr?: DeviceHerdrSettings; integ
 
 export const useSetHerdr = () => useSetTools((input: { herdr: DeviceHerdrSettings }) => ({ herdr: input.herdr }));
 
-export const useSetOrcaIntegration = () => useSetTools((input: { export: boolean; import: boolean }) => ({ integrations: { orca: { export: input.export, import: input.import } } }));
-
-export const useSetRex = () => useSetTools((input: { rex: DeviceWorkspaceSettings }) => ({ integrations: { rex: input.rex } }));
+export const useSetTool = (source: Exclude<ExternalWorkspaceSource, 'herdr'>) => useSetTools((input: { settings: DeviceWorkspaceSettings }) => ({ integrations: { [source]: input.settings } }));

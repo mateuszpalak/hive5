@@ -136,10 +136,6 @@ export async function duePauses(db: Queryable, now = new Date()): Promise<{ id: 
     SELECT id, run_id FROM agent_run_pauses WHERE status = 'scheduled' AND resume_at <= ${now.toISOString()} ORDER BY resume_at LIMIT 20`;
 }
 
-export async function reschedule(db: Queryable, id: Id, at: Date): Promise<void> {
-  await db`UPDATE agent_run_pauses SET resume_at = ${at.toISOString()} WHERE id = ${id} AND status = 'scheduled'`;
-}
-
 export function pauseLink(p: Pick<LimitPause, 'chat' | 'runId'>): string {
   if (!p.chat) return `/agents/runs/${p.runId}`;
   return p.chat.conversationId ? `/chat/${p.chat.channelId}?c=${p.chat.conversationId}` : `/chat/${p.chat.channelId}`;
@@ -164,7 +160,7 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id, local
       link: pauseLink(p),
       createdAt: p.createdAt,
       projectId: str(r.context?.['projectId']),
-      ref: { pauseId: p.id, runId: p.runId, ...(p.resetsAt ? { resetsAt: p.resetsAt } : {}) },
+      ref: { pauseId: p.id, runId: p.runId, ...(p.payerId === userId ? {} : { resumedBy: 'payer' }), ...(p.resetsAt ? { resetsAt: p.resetsAt } : {}) },
       from: p.agentName,
     };
   });

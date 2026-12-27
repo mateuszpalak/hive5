@@ -1,17 +1,13 @@
-import { roleAtLeast, type Actor, type Audience, type Channel, type ChatService, type Id, type Mention, type MemberKind, type StoredAttachment } from '@hive/contracts';
+import { roleAtLeast, type Actor, type Audience, type Channel, type ChatService, type Id, type Mention, type MemberKind, type StoredAttachment, isUuid } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { forbidden, notFound, sm } from '../../../sdk.ts';
 import type { ChannelRow, DirectoryAgent, DirectoryUser, MemberRow } from '../types.ts';
-import { CHANNEL_COLS, MESSAGE_COLS, bindDeps, isUuid, toChannel, toMessage, type Access, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
+import { CHANNEL_COLS, MESSAGE_COLS, bindDeps, toChannel, toMessage, type Access, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
 
 interface AccessDeps {
   ctx: ModuleContext;
   self: ChatCore;
   agentDirCache: Map<Id, { at: number; agents: DirectoryAgent[] }>;
-}
-
-function getAttachment(d: AccessDeps, attachmentId: Id): Promise<StoredAttachment | null> {
-  return d.self.attachments.get(attachmentId);
 }
 
 function readAttachment(d: AccessDeps, attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null> {
@@ -55,6 +51,16 @@ async function getChannelUserIds(d: AccessDeps, channelId: Id): Promise<Id[]> {
   if (!isUuid(channelId)) return [];
   const rows = await d.ctx.db<{ memberId: Id }[]>`
       SELECT member_id FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user'`;
+  return rows.map((r) => r.memberId);
+}
+
+async function getCurrentChannelUserIds(d: AccessDeps, channelId: Id): Promise<Id[]> {
+  if (!isUuid(channelId)) return [];
+  const rows = await d.ctx.db<{ memberId: Id }[]>`
+      SELECT cm.member_id FROM chat_channel_members cm
+      JOIN chat_channels c ON c.id = cm.channel_id
+      JOIN org_members om ON om.org_id = c.org_id AND om.user_id = cm.member_id
+      WHERE cm.channel_id = ${channelId} AND cm.member_kind = 'user'`;
   return rows.map((r) => r.memberId);
 }
 
@@ -163,7 +169,6 @@ function importClaudeConversation(d: AccessDeps, input: Parameters<ChatService['
 export function createAccess(ctx: ModuleContext, self: ChatCore) {
   const deps: AccessDeps = { ctx, self, agentDirCache: new Map() };
   return bindDeps(deps, {
-    getAttachment,
     readAttachment,
     audience,
     channelEventAudience,
@@ -172,6 +177,7 @@ export function createAccess(ctx: ModuleContext, self: ChatCore) {
     getMessage,
     getMember,
     getChannelUserIds,
+    getCurrentChannelUserIds,
     access,
     requireRead,
     canRead,

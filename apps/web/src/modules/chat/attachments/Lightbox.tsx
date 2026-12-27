@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } f
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
+import { useAttachmentSrc } from '@/shell';
 import { Button, Spinner, type PresenceState } from '@/ui';
 import { downloadAttachment, openAttachment } from './actions';
 import { formatBytes } from './files';
-import { useAttachmentSrc } from './useAttachmentSrc';
 import { chatAttachmentMessages } from './messages';
 
 const { t: tr } = chatAttachmentMessages;

@@ -15,7 +15,6 @@ vi.mock('@/shell', async () => ({
   api: { put: (...a: unknown[]) => put(...a) },
   platform: { serverUrl: () => 'https://hive.test' },
   useSession: () => ({ org: { id: 'o' }, user: { id: 'u' } }),
-  useServerCapability: () => false,
   useWsEvent: () => undefined,
 }));
 vi.mock('@/ui', async () => ({ ...(await vi.importActual<object>('@/ui')), toast: { success: (...a: unknown[]) => success(...a), error: (...a: unknown[]) => error(...a) } }));

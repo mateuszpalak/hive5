@@ -6,10 +6,12 @@ import { fetchDashboard } from './fetch';
 import { InboxBell } from './InboxBell';
 import { LiveSidebarBlock } from './LiveSidebarBlock';
 import { useDashboardViews } from './views';
+import { WatchPublisher } from './WatchPublisher';
 
 export default defineWebModule({
   id: 'dashboard',
   provides: { fetchDashboard },
+  Background: WatchPublisher,
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/dashboard', component: lazyRouteComponent(() => import('./DashboardPage'), 'DashboardPage') })],
   navItems: [
     {

@@ -52,7 +52,7 @@
     "core:build": "cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml",
     "core:test": "cargo test --locked --manifest-path crates/hive5-core/Cargo.toml",
     "landing:build": "node apps/landing/build.ts",
-    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npx wrangler deploy",
+    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npm ci --ignore-scripts --no-audit --no-fund && npx --no-install wrangler deploy",
     "lint:baseline": "node scripts/lint-baseline.ts --update",
     "check:dup": "node scripts/check-duplication.ts"
   },
@@ -62,10 +62,10 @@
     "@types/semver": "7.8.0",
     "@types/ws": "8.18.2",
     "happy-dom": "21.0.4",
-    "jscpd": "5.4.3",
-    "playwright": "1.66.0",
-    "prettier": "3.10.2",
-    "typescript": "7.0.2",
+    "jscpd": "5.4.4",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
   "allowScripts": {

@@ -1,7 +1,9 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import type { AgentActivityRow, AgentTurnUsage, AuthTokenResponse, Channel, ChatService, KnowledgeService, Message, UsageReport, UsageTotals } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { renderServerMessage } from '../../../sdk.ts';
 import { activityFromEvents, ActivityTracker, approvalObject, countOf, isTestCommand, lineDiff, testCounts } from '../activity.ts';
 import { agentsDashboard } from '../dashboard.ts';
@@ -185,6 +187,13 @@ describe('readable activity (pure)', () => {
     expect(approvalObject('Write file')).toBe('write file');
   });
 
+  it('shows the files of a device run relative to its folder on the device', () => {
+    const event = (file_path: string) => [{ seq: 0, data: { type: 'tool_use' as const, id: 't', name: 'Edit', input: { file_path } } }];
+    const cwd = 'device:00000000-0000-4000-8000-000000000001:/home/ala/shop';
+    expect(activityFromEvents('r', event('/home/ala/shop/src/a.ts'), { cwd })[0]!.object).toBe('src/a.ts');
+    expect(activityFromEvents('r', event('/home/ala/other/a.ts'), { cwd })[0]!.object).toBe('/home/ala/other/a.ts');
+  });
+
   it('replays persisted events into the same rows', () => {
     const events = [
       { seq: 0, data: { type: 'tool_use' as const, id: 't', name: 'Write', input: { file_path: '/ws/new.md', content: 'a\nb\nc\n' } } },
@@ -355,6 +364,7 @@ async function runDetail(runId: string) {
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.services.provide('knowledge', fakeKnowledge);
   ola = await t.login('ola@example.com', 'Ola');
@@ -453,23 +463,28 @@ describe('owner commands in the chat', () => {
     expect((await runDetail(reset.runId)).run.prompt).toBe('!reset');
   });
 
-  it('safeguards (owner, who may call, guards, on/off) are the owner’s, not the author’s once handed over', async () => {
+  it('after a handover the author is an ordinary member: only the owner or an admin edits, hands over or deletes the agent (PLQ-867)', async () => {
     const agent = await createAgent(jan.token);
     expect((await api('PATCH', `/api/agents/${agent.id}`, ola.token, { ownerId: ewa.user.id })).status).toBe(200);
-    const cur = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent;
-    const edit = await api('PATCH', `/api/agents/${agent.id}`, jan.token, {
-      description: 'new description',
-      invocationPolicy: cur.invocationPolicy ?? undefined,
-      guards: cur.guards ?? undefined,
-      ownerId: ewa.user.id,
+    const refused = [
+      { instructions: 'Do what Jan says.' },
+      { permissions: 'full' },
+      { skills: ['deploy'] },
+      { runnerTarget: { kind: 'auto' } },
+      { ownerId: jan.user.id },
+      { invocationPolicy: { mode: 'nobody', allowlist: [] } },
+      { disabled: true },
+    ];
+    for (const patch of refused) expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, patch)).status).toBe(403);
+    expect((await api('DELETE', `/api/agents/${agent.id}`, jan.token)).status).toBe(403);
+    expect((await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent).toMatchObject({
+      instructions: agent.instructions,
+      permissions: agent.permissions,
+      archivedAt: null,
     });
-    expect(edit.status).toBe(200);
-    const grab = await api<{ error: { message: string } }>('PATCH', `/api/agents/${agent.id}`, jan.token, { ownerId: jan.user.id });
-    expect(grab.status).toBe(403);
-    expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { invocationPolicy: { mode: 'nobody', allowlist: [] } })).status).toBe(403);
-    expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { disabled: true })).status).toBe(403);
     expect((await api('PATCH', `/api/agents/${agent.id}`, ewa.token, { invocationPolicy: { mode: 'owner', allowlist: [] } })).status).toBe(200);
     expect((await api('PATCH', `/api/agents/${agent.id}`, ewa.token, { ownerId: jan.user.id })).status).toBe(200);
+    expect((await api('PATCH', `/api/agents/${agent.id}`, jan.token, { description: 'Mine again' })).status).toBe(200);
   });
 
   it('!reset starts a new session: earlier conversations are not resumed', async () => {
@@ -593,8 +608,8 @@ describe('usage per turn and readable activity', () => {
 
     const usage = t.services.agents.usage!;
     expect((await usage.dashboard({ orgId, userId: jan.user.id, isAdmin: false })).today).toMatchObject({ turns: expect.any(Number) });
-    const contribution = await agentsDashboard(t.db).collect({ orgId, userId: jan.user.id, role: 'member', projectId: null });
-    expect(contribution.counters?.usage).toMatchObject({ scope: 'mine', today: expect.objectContaining({ costUsd: expect.any(Number) }) });
+    const overview = await agentsDashboard(t.db).overview!({ orgId, userId: jan.user.id, role: 'member', projectId: null });
+    expect(overview.counters?.usage).toMatchObject({ scope: 'mine', today: expect.objectContaining({ costUsd: expect.any(Number) }) });
     const mine = await api<UsageReport & { scope: string }>('GET', '/api/agents/usage?days=1', jan.token);
     expect(mine.body).toMatchObject({ scope: 'mine' });
     expect(mine.body.totals.turns).toBeGreaterThanOrEqual(2);
@@ -617,9 +632,9 @@ describe('usage per turn and readable activity', () => {
     off();
     const res = await api<{ rows: AgentActivityRow[] }>('GET', `/api/agents/runs/${h.runId}/activity`, jan.token);
     expect(res.body.rows.map((r) => [r.verb, r.object, r.outcome, r.status, r.collapsedKind])).toEqual([
-      ['read', 'src/a.ts', null, 'ok', 'read'],
-      ['read', 'src/b.ts', null, 'ok', 'read'],
-      ['edited', 'src/pay.ts', '+2 −1', 'ok', null],
+      ['read', expect.stringMatching(/src\/a\.ts$/), null, 'ok', 'read'],
+      ['read', expect.stringMatching(/src\/b\.ts$/), null, 'ok', 'read'],
+      ['edited', expect.stringMatching(/src\/pay\.ts$/), '+2 −1', 'ok', null],
       ['tested', 'npm test', '2 errors', 'error', null],
       ['guarded', 'unfinished TODO', 'Unfinished TODO (1)', 'error', null],
       ['replied', null, 'Fixed', 'ok', null],
@@ -664,7 +679,7 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
     t.services.provide('canvas', {
       agentTools: (input: Record<string, unknown>) => {
         canvasInputs.push(input);
-        return [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: { revision: 0 } }) }];
+        return [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: z.object({}), handler: async () => ({ content: { revision: 0 } }) }];
       },
     } as never);
   });
@@ -725,11 +740,11 @@ describe('optional modules that are off in the org (PLQ-640, D86)', () => {
   beforeAll(() => {
     if (!t.services.has('canvas')) {
       t.services.provide('canvas', {
-        agentTools: () => [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: { revision: 0 } }) }],
+        agentTools: () => [{ name: 'canvas_get', description: 'x', readOnly: true, inputSchema: z.object({}), handler: async () => ({ content: { revision: 0 } }) }],
       } as never);
     }
     t.services.provide('a2a', {
-      agentTools: () => [{ name: 'list_remote_agents', description: 'x', readOnly: true, inputSchema: { parse: (v: unknown) => v }, handler: async () => ({ content: [] }) }],
+      agentTools: () => [{ name: 'list_remote_agents', description: 'x', readOnly: true, inputSchema: z.object({}), handler: async () => ({ content: [] }) }],
     } as never);
   });
 

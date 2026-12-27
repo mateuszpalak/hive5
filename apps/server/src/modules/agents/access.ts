@@ -52,11 +52,6 @@ export async function sharesGrant(targets: RunShareTargets | undefined, userId: 
   return false;
 }
 
-export async function runSharedWith(db: Queryable, run: RunAccessTarget, userId: Id, readsChannel: (channelId: Id) => Promise<boolean> = async () => false): Promise<boolean> {
-  if (!run.id) return false;
-  return sharesGrant((await loadRunShareTargets(db, [run.id])).get(run.id), userId, readsChannel);
-}
-
 export type ChannelReadCheck = (userId: Id, channelId: Id) => Promise<{ canRead: boolean; direct: boolean }>;
 
 export interface RunAccessDeps {
@@ -101,6 +96,22 @@ async function channelAccess(chat: ChatService, userId: Id, channelId: Id): Prom
   return { canRead: await chat.canRead(userId, channelId).catch(() => false), direct: false };
 }
 
+export async function runContentAudience(ctx: Pick<ModuleContext, 'services' | 'db'>, run: RunAccessTarget & { id: Id }): Promise<({ users: Id[] } | { channel: Id })[]> {
+  const participants = { users: runParticipants(run) };
+  const channelId = runChannelId(run);
+  const channel = channelId
+    ? await ctx.services
+        .optional('chat')
+        ?.getChannel(channelId)
+        .catch(() => null)
+    : null;
+  if (channelId && !channel) return [participants];
+  if (channel && (channel.kind === 'dm' || channel.kind === 'group_dm')) return [participants, { channel: channel.id }];
+  const shares = (await loadRunShareTargets(ctx.db, [run.id])).get(run.id);
+  if (!shares) return [participants];
+  return [participants, { users: [...shares.userIds] }, ...shares.channelIds.map((id) => ({ channel: id }))];
+}
+
 export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | 'db'>) {
   const deps = (runIds: Id[] = []): RunAccessDeps => {
     const channels = new Map<string, Promise<{ canRead: boolean; direct: boolean }>>();
@@ -139,6 +150,10 @@ export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | '
   const roleOf = async (userId: Id, orgId: Id, role: OrgRole | null | undefined) => (role === undefined ? await ctx.auth.getOrgRole(userId, orgId) : role);
 
   return {
+    async isDirect(run: RunAccessTarget): Promise<boolean> {
+      const channelId = runChannelId(run);
+      return channelId !== null && (await deps().checkChannel(run.actingUserId, channelId)).direct;
+    },
     async canRead(userId: Id, run: RunAccessTarget, role?: OrgRole | null): Promise<boolean> {
       return (await runAccessLevelWith(run, { userId, role: await roleOf(userId, run.orgId, role) }, deps())) === 'content';
     },

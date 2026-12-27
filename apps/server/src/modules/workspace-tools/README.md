@@ -43,14 +43,14 @@ protocol is unchanged.
   `runner_devices.integrations` (jsonb `{herdr: {export, import}}`, a missing tool = off) and sent
   as `Device.integrations` (and `Device.herdr`), `PATCH /devices/:id {integrations}` (the older
   `{herdr}` still works; `integrations` wins), `device.settings {integrations, herdr}`. Each tool has
-  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`). Since PLQ-544 the in-memory
+  its own experimental feature (`EXTERNAL_WORKSPACE_FEATURES`), and the runner features its list and live view
+  need are one table (`EXTERNAL_WORKSPACE_RUNNER_FEATURES`). Since PLQ-544 the in-memory
   snapshot is keyed by device **and tool** (`RunnerHub.localSessions(deviceId, source)`; a
   `local.sessions` replaces only its own tool's snapshot, sessions of another tool in it are
   dropped, a disconnect clears every tool) and the routes take `source` (`?source=herdr|orca|rex`, no
   `source` = herdr for older clients); `runner.local_sessions.changed {deviceId, source}`.
 - **Orca** (PLQ-544, PLQ-545, D54, §17.9, `test/orca.test.ts`): behind the preview
-  feature `orca` (off by default) and the server capabilities `orca-import`, `orca-export`,
-  `orca-live`; `PATCH /devices/:id {integrations: {orca: {export, import}}}` stores both switches
+  feature `orca` (off by default); `PATCH /devices/:id {integrations: {orca: {export, import}}}` stores both switches
   (PLQ-545; before it the export was stored as off). Runners with `local_sessions_orca` report
   Orca's agents (`local.sessions {source: "orca", version}`); `GET /local-sessions?source=orca`
   lists them (with `version`, `live`, and `outdated: true` for an online device whose hive5-core
@@ -76,7 +76,7 @@ protocol is unchanged.
   through `ctx.services.tasks.addComment` (claimed with a conditional update, reopened if the
   comment fails), the task is never moved; open handoffs expire after 14 days.
 - **Rex** (PLQ-547, D54, §17.10, `test/rex.test.ts`): an experiment, both directions.
-  Behind the preview feature `rex` (off by default) and the server capability `rex`; `PATCH
+  Behind the preview feature `rex` (off by default); `PATCH
   /devices/:id {integrations: {rex}}` stores export and import. Runners with `local_sessions_rex`
   report Rex's agents (`?source=rex`, `outdated: true` without the feature); the preview reads the
   block through the device, and `POST /local-sessions/:id/live` with a `rex:` session opens a live

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Project, ProjectRepo, Task } from '@hive/contracts';
+import { ACTIVE_RUN_STATUSES, type Project, type ProjectRepo, type Task } from '@hive/contracts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
 describe('archive and delete a project', () => {
@@ -75,10 +75,10 @@ describe('archive and delete a project', () => {
     expect((await inject('DELETE', '/api/projects/00000000-0000-4000-8000-000000000000', owner.token)).statusCode).toBe(404);
   });
 
-  it('refuses while a run of the project is in progress', async () => {
-    const project = await newProject('Busy');
-    const [agent] = await t.db<{ id: string }[]>`INSERT INTO agents (org_id, slug, name) VALUES (${orgId}, 'busy-agent', 'Busy') RETURNING id`;
-    await t.db`INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, provider, status, project_id) VALUES (${agent!.id}, ${orgId}, ${owner.id}, 'work', 'claude', 'running', ${project.id})`;
+  it.each(ACTIVE_RUN_STATUSES)('refuses while a run of the project is %s', async (status) => {
+    const project = await newProject(`Busy ${status}`);
+    const [agent] = await t.db<{ id: string }[]>`INSERT INTO agents (org_id, slug, name) VALUES (${orgId}, ${`busy-${status}`}, 'Busy') RETURNING id`;
+    await t.db`INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, provider, status, project_id) VALUES (${agent!.id}, ${orgId}, ${owner.id}, 'work', 'claude', ${status}, ${project.id})`;
     await archive(project);
     const res = await inject('DELETE', `/api/projects/${project.id}`, owner.token);
     expect(res.statusCode, res.body).toBe(409);

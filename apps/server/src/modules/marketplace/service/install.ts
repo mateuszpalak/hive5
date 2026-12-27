@@ -1,4 +1,4 @@
-import { canInstallMarketplaceItem, canManageInstallation, isPermanentItem, roleAtLeast, type Id, type Installation, type MarketplaceActor } from '@hive/contracts';
+import { canInstallMarketplaceItem, canManageInstallation, canUpdateInstallation, isPermanentItem, roleAtLeast, type Id, type Installation, type MarketplaceActor } from '@hive/contracts';
 import type { Queryable } from '../../../sdk.ts';
 import { conflict, forbidden, notFound, sm } from '../../../sdk.ts';
 import type { CatalogIndex } from '../catalog.ts';
@@ -20,11 +20,20 @@ function installedMap(rows: InstallationRow[]): Map<string, InstalledRef> {
   return new Map(rows.map((r) => [itemKey(r.kind, r.slug), { version: r.version, explicit: r.explicit }]));
 }
 
-function assertPlanAllowed(steps: PlanStep[], actor: MarketplaceActor | undefined) {
+function assertPlanAllowed(steps: PlanStep[], installed: InstallationRow[], actor: MarketplaceActor | undefined) {
   if (!actor) return;
-  const refused = steps.find((s) => s.action !== 'keep' && !canInstallMarketplaceItem(actor.role, s));
-  if (!refused) return;
-  throw forbidden(refused.kind === 'provider' ? sm('onlyAdminInstallProvider') : sm('onlyAdminInstallItem', { name: refused.entry.manifest.name }));
+  for (const step of steps) {
+    if (step.action === 'keep') continue;
+    const name = step.entry.manifest.name;
+    if (!canInstallMarketplaceItem(actor.role, step)) throw forbidden(step.kind === 'provider' ? sm('onlyAdminInstallProvider') : sm('onlyAdminInstallItem', { name }));
+    const row = installed.find((r) => r.kind === step.kind && r.slug === step.slug);
+    if (row && !canUpdateInstallation(actor, row)) throw forbidden(sm('onlyInstallerOrAdminUpdate', { name }));
+  }
+}
+
+function withRulesKeptFromMembers(rows: InstallationRow[], actor: MarketplaceActor | undefined): InstallationRow[] {
+  if (!actor || roleAtLeast(actor.role, 'admin')) return rows;
+  return rows.map((r) => (r.kind === 'guideline' ? { ...r, explicit: true } : r));
 }
 
 async function applyPlan(tx: Queryable, orgId: Id, steps: PlanStep[], actingUserId: Id): Promise<{ changes: Change[]; root: InstallationRow }> {
@@ -77,7 +86,7 @@ function createChangeEffects(deps: Pick<MarketplaceDeps, 'ctx' | 'bus' | 'log' |
         await bus.emit('marketplace.installed', { installation: asInstallation(installation) }, { audience: { org: orgId } });
         await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.install', target: itemKey(c.row.kind, c.row.slug), data: { version: c.row.version } });
       } else {
-        await bus.emit('marketplace.updated', { installation: asInstallation(installation), fromVersion: c.fromVersion }, { audience: { org: orgId } });
+        await bus.emit('marketplace.updated', { installation: asInstallation(installation), fromVersion: c.fromVersion, updatedBy: actingUserId }, { audience: { org: orgId } });
         await ctx.audit({
           orgId,
           actor: { kind: 'user', id: actingUserId },
@@ -119,7 +128,7 @@ export function createInstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus'
         } catch (err) {
           return mapResolveError(err);
         }
-        assertPlanAllowed(steps, actor);
+        assertPlanAllowed(steps, rows, actor);
         const applied = await applyPlan(tx, orgId, steps, actingUserId);
         return { ...applied, steps, index };
       });
@@ -142,7 +151,7 @@ export function createInstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus'
         } catch (err) {
           return mapResolveError(err);
         }
-        assertPlanAllowed(steps, actor);
+        assertPlanAllowed(steps, rows, actor);
         const applied = await applyPlan(tx, orgId, steps, actingUserId);
         return { ...applied, steps, index };
       });
@@ -178,7 +187,7 @@ export function createUninstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bu
         const target = rows.find((r) => r.kind === kind && r.slug === slug);
         if (!target) throw notFound(sm('catalogItemNotInstalled', { itemKind: kind, slug }));
         if (isPermanentItem(target)) throw conflict(sm('permanentItemStays'));
-        if (actor && !canManageInstallation(actor, target)) throw forbidden(sm('onlyInstallerOrAdminManageInstallation'));
+        if (actor && !canManageInstallation(actor, target)) throw forbidden(sm(target.kind === 'guideline' ? 'onlyAdminManageGuidelines' : 'onlyInstallerOrAdminManageInstallation'));
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && force && actor && !roleAtLeast(actor.role, 'admin')) throw forbidden(sm('onlyAdminForceUninstall'));
         if (dependents.length && !force) {
@@ -187,7 +196,7 @@ export function createUninstaller(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bu
           });
         }
         const remaining = rows.filter((r) => r !== target);
-        const orphaned = orphans(index, remaining) as InstallationRow[];
+        const orphaned = orphans(index, withRulesKeptFromMembers(remaining, actor)) as InstallationRow[];
         const removed = [target, ...orphaned];
         for (const r of removed) await tx`DELETE FROM installations WHERE id = ${r.id}`;
         return removed;

@@ -12,7 +12,8 @@ knowledge"), `routes/` (HTTP, one file per resource), `attachments.ts` + `attach
   (`dm_key`), channel names are unique in the org (excluding archived ones). `is_default` = the channel every
   organization member lands in (`#general`, `DEFAULT_CHANNEL_NAME`, created lazily on `GET /channels`). Lookups go by
   `is_default`, so orgs created before PLQ-487 keep their `#ogólny`; an org without a default channel adopts an existing
-  `#general` (or legacy `#ogólny`) channel instead of creating a second one.
+  `#general` (or legacy `#ogólny`) public channel instead of creating a second one; a private one keeps its kind and the
+  default gets the next free name (`#general-2`).
 - `chat_channel_members`: members, people and agents, `role owner|member`, `last_read_at` (unread).
 - `chat_messages`: threads (`thread_id` = root), `reply_count`, `mentions` jsonb (GIN), soft delete,
   `search tsvector` (`to_tsvector('hive', body)`, GIN).
@@ -47,8 +48,8 @@ knowledge"), `routes/` (HTTP, one file per resource), `attachments.ts` + `attach
   in total); the rest go to `agents.runAgent({ attachments })` with
   `context.inlinedAttachmentIds`: the agents module materializes them through
   `files.prepareRunInput` (images as image input, other files in
-  `<workspace>/.hive/attachments/<runId>/`). `ChatService.getAttachment/readAttachment` read
-  records/bytes for other modules. Transcripts show `📎 file names`.
+  `<workspace>/.hive/attachments/<runId>/`). `ChatService.readAttachment` reads
+  the record and bytes for other modules. Transcripts show `📎 file names`.
 
 ## Mentions
 Markup in the body: `@[Ala Kowalska](user:<uuid>)`, `@[Code Reviewer](agent:<uuid>)`. A plain `@slug`
@@ -57,6 +58,9 @@ of an agent or `@<the part of the e-mail before @>` of a user is turned into mar
 ## Agents
 - An agent mention (the agent is added to the channel) or a message in a 1:1 DM with an agent → `agents.runAgent`
   on behalf of the message author (`actingUserId`), context: `channelId`, `threadId`, `projectId`, transcript.
+- **Other people's text is data** (AGENTS.md §5, PLQ-879). `renderTranscript` and the prompt builders use the shared
+  `core/prompt-data.ts` (from `sdk.ts`): a body or a display name cannot close the `<transcript>` block or look like the
+  header of another message, and the prompt says that only the text after the block is a request.
 - **Guests in private conversations.** The membership of a DM / group DM is its identity (`dm_key`), so an agent
   mentioned in a private conversation it is not a participant of answers that one message as a
   guest (`metadata.guest = true`, `invitedBy`) in the same place (tab, thread) and does not join: a 1:1
@@ -142,6 +146,20 @@ exit codes 0 answer (or asked without `--wait`), 2 timed out, 1 error / withdraw
 `getChannelUserIds`, `ensureDirectChannel`, and `getChannel`, `getMessage`, `addMembers`, `canRead`.
 Registers the `channel` audience resolver and the authorization of `channel:<id>` topics (previewing a public channel
 without membership).
+
+**Audience cache** (`service/audience-cache.ts`, D11). The `channel` audience resolver keeps the member list in memory so a
+streamed reply does not query it for every frame. Every write to people in `chat_channel_members` goes through it: a
+removal runs inside `whileRemoving` (lookups wait until it ends, a lookup already in flight is read again), an addition calls
+`invalidate` after it commits, a new channel needs nothing because an empty list is never kept. Entries live at most 5 s, which bounds a
+write made outside this process. Access checks (`getChannelUserIds`, `canRead`) always read the database.
+
+**Current organization members only** (D11, D14). Rows in `chat_channel_members` stay when a person leaves the organization,
+so a person who is added again is back in their channels and DMs. `getChannelUserIds` returns those rows as they are;
+everything that delivers uses `getCurrentChannelUserIds` (channel member and organization member now): the audience
+resolver and `notify`. Frames for named people use the audience `{ users, org }`, which the bus narrows to current
+organization members. The cache is cleared by `ctx.identity.onMembershipChange`, which runs synchronously when a person is
+added or removed. The removal request then rechecks the person's WebSocket topics and waits for audience lookups in flight before
+it answers. A due reminder of a person outside the organization stays pending until they return, and its message preview is empty.
 
 ## HTTP (`/api/chat`, all require the `member` role in the org)
 | method | path | description |

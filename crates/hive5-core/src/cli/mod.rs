@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use clap::Parser;
 
 use hive5_core::process::{exit, run_daemon, DaemonArgs};
+use hive5_core::runner::pairing::PairServer;
 use hive5_core::types::{PROTOCOL_VERSION, VERSION};
 
 mod args;
@@ -28,8 +29,8 @@ pub fn main() -> ExitCode {
     let code = match cmd {
         Cmd::Daemon(o) => daemon(&root.loc, o),
         Cmd::Server(ServerCmd::Start(o)) => daemon(&root.loc, DaemonOpts { foreground: false, ..o }),
-        Cmd::Runner { server, device_token, token_file, name, projects, repos, no_start, daemon: o } => {
-            runner(&root.loc, server, (device_token, token_file), name, Mappings { projects, repos }, no_start, o)
+        Cmd::Runner { server, insecure, device_token, token_file, name, projects, repos, no_start, daemon: o } => {
+            runner(&root.loc, (server, insecure), (device_token, token_file), name, Mappings { projects, repos }, no_start, o)
         }
         Cmd::Hook { config, state } => hive5_core::hook::run(&config, &state),
         Cmd::McpPermission { socket } => {
@@ -57,7 +58,9 @@ pub fn main() -> ExitCode {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });
             exit::OK
         }
-        Cmd::Pair { server, name, token_file, projects, repos } => pair(&root.loc, &server, name, token_file, Mappings { projects, repos }),
+        Cmd::Pair { server, insecure, name, token_file, projects, repos } => {
+            pair(&root.loc, &PairServer { url: server, insecure }, name, token_file, Mappings { projects, repos })
+        }
         other => {
             let paths = root.loc.paths();
             block_on(client_command(paths, other))

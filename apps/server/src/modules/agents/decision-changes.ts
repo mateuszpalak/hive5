@@ -1,8 +1,11 @@
 import {
   changeAgentDecisionSchema,
   exhaustedLimitWindow,
+  isRunActive,
+  isRunTerminal,
   parseDeviceWorkspace,
   resolveRunPayer,
+  TERMINAL_RUN_STATUSES,
   type AgentDecision,
   type AgentDecisionChangeConflict,
   type AgentDecisionChangeDelivery,
@@ -15,21 +18,21 @@ import {
   type RunAgentOptions,
   type RunStatus,
   clipText,
+  DEFAULT_PROVIDER,
+  providerLabel,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { badRequest, conflict, forbidden, HttpError, isUniqueViolation, notFound, sm, type ModuleContext, parseRequest } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, isUniqueViolation, notFound, sm, type ModuleContext, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { canActOnDecision } from './decision-report.ts';
 import { decisionAudience, getDecision, getRunLongFlow } from './decide-and-report.ts';
 import * as repo from './repo.ts';
 import { followUpContext, type ResultReviews, type ReviewActor } from './reviews.ts';
 import type { FlowBudgets } from './flow-budget.ts';
-import { providerLabel } from './runner.ts';
+import { runStatusLiterals } from './status.ts';
 import type { AgentRunDetails } from './types.ts';
 
-const ACTIVE_RUN: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
-const FINISHED_RUN: readonly RunStatus[] = ['succeeded', 'failed', 'cancelled'];
 const MAX_SUMMARY_CHARS = 1500;
 const MAX_ERROR_CHARS = 500;
 const REPLAY_WAIT_MS = 10_000;
@@ -37,7 +40,7 @@ const REPLAY_WAIT_MS = 10_000;
 export interface DecisionChangeDeps {
   start(agentId: Id, options: RunAgentOptions): Promise<{ runId: Id }>;
   steer(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
-  providers: Pick<ProvidersService, 'status' | 'latestLimits'> & { serverStatus?: ProvidersService['status'] };
+  providers: Pick<ProvidersService, 'status' | 'latestLimits'>;
   reviews: Pick<ResultReviews, 'openFor' | 'revise'>;
   flowBudgets?: Pick<FlowBudgets, 'get'> | null;
 }
@@ -94,7 +97,7 @@ export class DecisionChanges {
   }
 
   async change(id: Id, actor: ReviewActor, orgId: Id, body: ChangeAgentDecisionRequest): Promise<ChangeAgentDecisionResponse> {
-    if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
+    requirePersonInApp(actor, sm('agentDecisionAppOnly'));
     const { db } = this.#ctx;
     const decision = await getDecision(db, id);
     if (!decision || decision.orgId !== orgId) throw notFound(sm('agentDecisionNotFound'));
@@ -198,14 +201,10 @@ export class DecisionChanges {
 
   async #assertPayer(clickerId: Id, run: AgentRunDetails): Promise<void> {
     const payer = resolveRunPayer({ actingUserId: clickerId, executorUserId: null, context: followUpContext(run) }).userId;
-    const provider = run.provider || 'claude';
+    const provider = run.provider || DEFAULT_PROVIDER;
     const { providers } = this.#deps;
-    const onDevice = run.runner.startsWith('device:');
-    if (!onDevice || !this.#ctx.config.legacyServerRuntime) {
-      const check = !onDevice && providers.serverStatus && this.#ctx.config.legacyServerRuntime ? providers.serverStatus : providers.status;
-      const status = await check(payer, provider).catch(() => null);
-      if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
-    }
+    const status = await providers.status(payer, provider).catch(() => null);
+    if (!status?.connected) throw new HttpError(409, 'payer_no_account', sm('decisionChangeNoAccount', { provider: providerLabel(provider) }));
     const limits = (await providers.latestLimits([payer], provider).catch(() => null))?.get(payer) ?? null;
     if (exhaustedLimitWindow(limits)) throw new HttpError(409, 'limit_exhausted', sm('decisionChangeLimit', { provider: providerLabel(provider) }));
   }
@@ -270,7 +269,7 @@ export class DecisionChanges {
 
   async #deliver(d: AgentDecision, source: AgentRunDetails, actor: ReviewActor, requestId: string): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: Id | null }> {
     const run = (await repo.getRun(this.#ctx.db, source.id)) ?? source;
-    if (ACTIVE_RUN.includes(run.status)) {
+    if (isRunActive(run.status)) {
       if (resolveRunPayer(run).userId === actor.id) {
         const steered = await this.#deps.steer(run.id, this.#message(d, actor.name, null), { id: actor.id, name: actor.name }).then(
           () => true,
@@ -286,7 +285,7 @@ export class DecisionChanges {
       }
       await this.#ctx.db`UPDATE agent_run_decisions SET change_delivery = 'queued', updated_at = now() WHERE id = ${d.id} AND status = 'change_requested'`;
       const now = await repo.getRun(this.#ctx.db, run.id);
-      if (now && FINISHED_RUN.includes(now.status)) return this.#startRevision(d, now, actor, requestId);
+      if (now && isRunTerminal(now.status)) return this.#startRevision(d, now, actor, requestId);
       return { delivery: 'queued', revisionRunId: null };
     }
     return this.#startRevision(d, run, actor, requestId);
@@ -297,7 +296,7 @@ export class DecisionChanges {
   }
 
   async #startRevision(d: AgentDecision, run: AgentRunDetails, actor: ReviewActor, requestId: string): Promise<{ delivery: AgentDecisionChangeDelivery; revisionRunId: Id }> {
-    const provider = run.provider || 'claude';
+    const provider = run.provider || DEFAULT_PROVIDER;
     const sameSession = await this.#sessionOf(run, actor.id, provider);
     const delivery: AgentDecisionChangeDelivery = sameSession ? 'turn' : 'new_run';
     const cwd = run.cwd && run.runner.startsWith('device:') === Boolean(parseDeviceWorkspace(run.cwd)) ? run.cwd : null;
@@ -399,7 +398,7 @@ export class DecisionChanges {
       await this.#ctx.bus.emit('agent.decision.changed', { decision: now, previousStatus: 'change_requested' }, { audience: decisionAudience(now) });
     }
     const run = await repo.getRun(db, runId);
-    if (run && FINISHED_RUN.includes(run.status) && delivery !== 'steer') await this.#settle(runId, run.status, run.error ?? null);
+    if (run && isRunTerminal(run.status) && delivery !== 'steer') await this.#settle(runId, run.status, run.error ?? null);
   }
 
   async onRunFinished(runId: Id, status: RunStatus, error: string | null): Promise<void> {
@@ -448,7 +447,7 @@ export class DecisionChanges {
     const { db } = this.#ctx;
     const applying = await db<{ runId: Id; status: RunStatus; error: string | null }[]>`
       SELECT DISTINCT r.id AS run_id, r.status, r.error FROM agent_run_decisions d JOIN agent_runs r ON r.id = d.revision_run_id
-      WHERE d.status = 'applying' AND r.status IN ('succeeded', 'failed', 'cancelled')`;
+      WHERE d.status = 'applying' AND r.status IN (${runStatusLiterals(db, TERMINAL_RUN_STATUSES)})`;
     for (const a of applying) await this.#settle(a.runId, a.status, a.error);
     const workflows = this.#ctx.services.optional('agentWorkflows');
     const wf = await db<{ revisionWorkflowRunId: Id }[]>`
@@ -459,7 +458,7 @@ export class DecisionChanges {
     }
     const queued = await db<{ id: Id }[]>`
       SELECT d.id FROM agent_run_decisions d JOIN agent_runs r ON r.id = d.run_id
-      WHERE d.status = 'change_requested' AND r.status IN ('succeeded', 'failed', 'cancelled') ORDER BY d.change_at`;
+      WHERE d.status = 'change_requested' AND r.status IN (${runStatusLiterals(db, TERMINAL_RUN_STATUSES)}) ORDER BY d.change_at`;
     for (const q of queued) await this.#deliverQueued(q.id);
   }
 
@@ -491,7 +490,7 @@ export function registerDecisionChangeRoutes(ctx: ModuleContext, changes: Decisi
   app.post('/decisions/:id/change', member, async (req) => {
     const { id } = parseRequest(z.object({ id: z.string().uuid() }), req.params);
     const actor = actorOf(req);
-    if (actor.client === 'api') throw forbidden(sm('agentDecisionAppOnly'));
+    requirePersonInApp(actor, sm('agentDecisionAppOnly'));
     const body = parseRequest(changeAgentDecisionSchema, req.body);
     return changes.change(id, actor, auth.org(req).id, body);
   });

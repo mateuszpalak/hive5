@@ -32,6 +32,7 @@ mod load;
 mod start;
 
 pub use events::{read_session_events, transcript};
+pub use start::StartExtras;
 
 pub struct DaemonOptions {
     pub paths: Paths,
@@ -96,6 +97,9 @@ impl Daemon {
         let (shutdown_tx, _) = watch::channel(false);
         let (closed_tx, _) = watch::channel(false);
         let daemon_env: HashMap<String, String> = std::env::vars().collect();
+        let mut folders = cfg.workspace_roots.clone();
+        folders.extend([paths.state.clone(), paths.scratch(), paths.worktrees()]);
+        crate::host_tools::set_session_folders(folders);
         let mut caps = Caps::probe();
         caps.cgroup = crate::cgroup::probe(&cfg.isolation.cgroup, &daemon_env);
         caps.seccomp = caps.bwrap.as_deref().is_some_and(|b| isolation::seccomp_works(&opts.self_exe, b));
@@ -181,6 +185,9 @@ impl Daemon {
 
     pub fn set_extra_roots(&self, roots: Vec<PathBuf>) {
         *self.extra_roots.write().unwrap_or_else(std::sync::PoisonError::into_inner) = roots;
+        let mut folders = self.workspace_roots();
+        folders.push(self.paths.state.clone());
+        crate::host_tools::set_session_folders(folders);
     }
 
     pub fn attachment_allowed(&self, canon: &Path) -> bool {
@@ -499,6 +506,7 @@ impl Daemon {
         }
         s.detach_all(DetachReason::Exited);
         self.forget_agent(id);
+        crate::session_skills::remove(&self.paths.state, id);
         if remove {
             let dirs = self.unregister_removed(&s);
             let id = s.id.clone();

@@ -7,4 +7,4 @@ and a details inspector for the picked file (`FileInspector`: preview, from, sen
 download, "Show in conversation" `/chat/$channelId?message=&thread=`, open original); beside the grid from
 1280 px, a dialog below that (design v2, PLQ-702). It refreshes on `chat.message.created`
 (with files) and `chat.message.deleted`. Desktop: images as `blob:` with the token, downloads through
-signed links.
+signed links (`useAttachmentSrc`, `downloadAttachment`, `openAttachment` from `@/shell`, shared with `chat`).

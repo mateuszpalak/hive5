@@ -227,7 +227,10 @@ describe('installations', () => {
     expect(ok.statusCode).toBe(202);
     expect(triggers).toContainEqual({ orgId, kind: 'webhook', source: 'gh', event: 'pull_request.opened', payload: { number: 7 } });
     const unknown = await t.app.inject({ method: 'POST', url: `/webhooks/nope/${orgId}`, payload: '{}', headers: { 'content-type': 'application/json' } });
-    expect(unknown.statusCode).toBe(404);
+    expect(unknown.statusCode).toBe(401);
+    expect(unknown.json()).toEqual(bad.json());
+    const list = await t.app.inject({ method: 'POST', url: `/webhooks/gh/${orgId}`, headers: { 'content-type': 'application/json', 'x-signature': 'sekret' }, payload: '[1]' });
+    expect(list.statusCode).toBe(400);
   });
 
   it('blocks uninstalling a dependency and removes orphans with the dependent', async () => {
@@ -380,13 +383,15 @@ describe('D74: members install and manage their own installations', () => {
     expect(await lastAudit('marketplace.install', 'skill:meeting-notes')).toEqual([{ actorId: member.user.id }]);
   });
 
-  it('a member updates an installation someone else installed; the installer stays, the update is audited', async () => {
+  it('the installer updates their installation, another member does not (D153); the update is audited', async () => {
     await fx.item('skill', 'meeting-notes', '1.1.0');
     expect((await t.app.inject({ method: 'POST', url: '/api/marketplace/catalog/reload', headers: h(owner.token) })).statusCode).toBe(200);
-    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations/skill/meeting-notes/update', headers: h(eve.token), payload: {} });
+    const other = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations/skill/meeting-notes/update', headers: h(eve.token), payload: {} });
+    expect(other.statusCode).toBe(403);
+    const res = await t.app.inject({ method: 'POST', url: '/api/marketplace/installations/skill/meeting-notes/update', headers: h(member.token), payload: {} });
     expect(res.statusCode).toBe(200);
     expect((res.json() as InstallResult).installation).toMatchObject({ version: '1.1.0', installedBy: member.user.id });
-    expect(await lastAudit('marketplace.update', 'skill:meeting-notes')).toEqual([{ actorId: eve.user.id }]);
+    expect(await lastAudit('marketplace.update', 'skill:meeting-notes')).toEqual([{ actorId: member.user.id }]);
   });
 
   it('a member cannot turn off or uninstall an installation someone else installed; the installer and an admin can', async () => {

@@ -5,6 +5,7 @@ import { BrandGlow } from './brand/BrandBackdrop';
 import { AppIcon } from './brand/AppIcon';
 import { ChoiceStep, type FirstRunPath } from './first-run/ChoiceStep';
 import { ConnectStep } from './first-run/ConnectStep';
+import { savePendingInviteToken } from './first-run/invite-token';
 import { LocalStep } from './first-run/LocalStep';
 import { firstRunMessages } from './first-run/messages';
 import { savePendingSetupToken } from './first-run/setup-token';
@@ -18,8 +19,9 @@ export function FirstRunPage({ onDone, onCancel, initial, pollMs = 3000 }: { onD
   const [url, setUrl] = useState(initial || DEFAULT_SERVER_URL);
   useEffect(
     () =>
-      platform.onJoinLink((joined) => {
-        setUrl(joined);
+      platform.onJoinLink((link) => {
+        if (link.inviteToken) savePendingInviteToken(link.serverUrl, link.inviteToken);
+        setUrl(link.serverUrl);
         setPath('connect');
       }),
     [],

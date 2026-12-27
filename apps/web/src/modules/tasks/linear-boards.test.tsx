@@ -4,12 +4,10 @@ import type { TaskBoard } from './types';
 
 const update = vi.fn();
 const create = vi.fn();
-let capable = true;
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ hasRole: () => true }),
-  useServerCapability: () => capable,
 }));
 vi.mock('./api', () => ({
   useBoardMutations: () => ({
@@ -27,7 +25,6 @@ afterEach(() => {
   cleanup();
   update.mockReset();
   create.mockReset();
-  capable = true;
 });
 
 const board = (over: Partial<TaskBoard> = {}): TaskBoard => ({
@@ -48,13 +45,12 @@ const board = (over: Partial<TaskBoard> = {}): TaskBoard => ({
 });
 
 describe('Linear team on boards (PLQ-456)', () => {
-  it('boardPatch sends only changed fields, and the Linear team only when supported', () => {
+  it('boardPatch sends only changed fields', () => {
     const b = board({ linearTeam: 'ENG' });
-    expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: 'ENG' }, true)).toEqual({});
-    expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: ' ' }, true)).toEqual({ linearTeam: null });
-    expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: 'PAY' }, false)).toEqual({});
+    expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: 'ENG' })).toEqual({});
+    expect(boardPatch(b, { name: 'Główna', team: '', linearTeam: ' ' })).toEqual({ linearTeam: null });
     const { linearTeam: _, ...old } = b;
-    expect(boardPatch(old as TaskBoard, { name: 'Nowa', team: '', linearTeam: '' }, true)).toEqual({ name: 'Nowa' });
+    expect(boardPatch(old as TaskBoard, { name: 'Nowa', team: '', linearTeam: '' })).toEqual({ name: 'Nowa' });
   });
 
   it('edits and creates boards with a Linear team', () => {
@@ -70,12 +66,5 @@ describe('Linear team on boards (PLQ-456)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Zespół Linear' }), { target: { value: 'PAY' } });
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj tablicę' }));
     expect(create).toHaveBeenCalledWith({ name: 'Płatności', linearTeam: 'PAY' }, expect.anything());
-  });
-
-  it('hides the Linear team against a server without the capability', () => {
-    capable = false;
-    render(<BoardsDialog open onClose={() => {}} projectId="p" boards={[board()]} counts={{}} />);
-    expect(screen.queryByRole('textbox', { name: 'Zespół Linear tablicy „Główna”' })).toBeNull();
-    expect(screen.queryByRole('textbox', { name: 'Zespół Linear' })).toBeNull();
   });
 });

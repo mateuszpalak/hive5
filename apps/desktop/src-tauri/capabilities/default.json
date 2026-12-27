@@ -12,6 +12,7 @@
     "core:window:allow-unminimize",
     "notification:default",
     "store:default",
-    "deep-link:default"
+    "deep-link:default",
+    "watch-bridge:default"
   ]
 }

@@ -1,9 +1,4 @@
 {
-  "apps/server/src/app.ts": {
-    "functions": {
-      "buildApp": 135
-    }
-  },
   "apps/server/src/modules/agents/activity.ts": {
     "functions": {
       "ActivityTracker.#toolUse": 201
@@ -16,27 +11,27 @@
   },
   "apps/server/src/modules/agents/chain-brake.ts": {
     "functions": {
-      "createChainBrakes": 267
+      "createChainBrakes": 262
     }
   },
   "apps/server/src/modules/agents/decision-report.ts": {
     "functions": {
-      "createDecisionReport": 181
+      "createDecisionReport": 171
     }
   },
   "apps/server/src/modules/agents/flow-budget.ts": {
     "functions": {
-      "createFlowBudgets": 206
+      "createFlowBudgets": 199
     }
   },
   "apps/server/src/modules/agents/index.ts": {
     "functions": {
-      "register": 161
+      "register": 151
     }
   },
   "apps/server/src/modules/agents/learning.ts": {
     "functions": {
-      "createLearning": 266
+      "createLearning": 258
     }
   },
   "apps/server/src/modules/agents/limit-routes.ts": {
@@ -51,42 +46,42 @@
   },
   "apps/server/src/modules/agents/providers.ts": {
     "functions": {
-      "createProvidersService": 301
+      "createProvidersService": 229
     }
   },
   "apps/server/src/modules/agents/routes.ts": {
     "functions": {
-      "registerRoutes": 449
+      "registerRoutes": 417
     }
   },
   "apps/server/src/modules/agents/runner.ts": {
     "functions": {
-      "RunManager.start": 131
+      "RunManager.start": 130
     }
   },
   "apps/server/src/modules/agents/service.ts": {
     "functions": {
-      "createAgentsService": 180
+      "createAgentsService": 153
     }
   },
   "apps/server/src/modules/agents/worktree-cleanup.ts": {
     "functions": {
-      "createWorktreeCleanups": 254
+      "createWorktreeCleanups": 242
     }
   },
   "apps/server/src/modules/automations/routes.ts": {
     "functions": {
-      "registerRoutes": 170
+      "registerRoutes": 165
     }
   },
   "apps/server/src/modules/automations/service.ts": {
     "functions": {
-      "createAutomationsService": 176
+      "createAutomationsService": 174
     }
   },
   "apps/server/src/modules/canvas/service.ts": {
     "functions": {
-      "createCanvasService": 203
+      "createCanvasService": 201
     }
   },
   "apps/server/src/modules/chat/agent-runner.ts": {
@@ -101,7 +96,7 @@
   },
   "apps/server/src/modules/marketplace/org-items.ts": {
     "functions": {
-      "createOrgItems": 202
+      "createOrgItems": 200
     }
   },
   "apps/server/src/modules/marketplace/routes.ts": {
@@ -116,12 +111,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 870
-  },
-  "apps/server/src/modules/workflows/dashboard.ts": {
-    "functions": {
-      "workflowsDashboard": 121
-    }
+    "lines": 843
   },
   "apps/server/src/modules/workflows/draft.ts": {
     "functions": {
@@ -141,7 +131,7 @@
   },
   "apps/server/src/modules/workflows/service.ts": {
     "functions": {
-      "createWorkflowsModule": 176
+      "createWorkflowsModule": 174
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
@@ -173,7 +163,7 @@
     }
   },
   "apps/web/src/modules/automations/logic.ts": {
-    "lines": 630
+    "lines": 629
   },
   "apps/web/src/modules/automations/messages.ts": {
     "lines": 767
@@ -194,16 +184,16 @@
     }
   },
   "apps/web/src/modules/dashboard/InboxView.tsx": {
-    "lines": 688
+    "lines": 682
   },
   "apps/web/src/modules/dashboard/messages.ts": {
-    "lines": 689
+    "lines": 663
   },
   "apps/web/src/modules/knowledge/messages.ts": {
-    "lines": 740
+    "lines": 736
   },
   "apps/web/src/modules/marketplace/messages.ts": {
-    "lines": 605
+    "lines": 603
   },
   "apps/web/src/modules/runners/AddVpsDialog.tsx": {
     "functions": {
@@ -217,7 +207,7 @@
   },
   "apps/web/src/modules/tasks/boards.tsx": {
     "functions": {
-      "BoardsDialog": 239
+      "BoardsDialog": 234
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
@@ -225,7 +215,7 @@
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {
-      "StartRunDialog": 216
+      "StartRunDialog": 213
     }
   },
   "apps/web/src/modules/workspace-tools/HerdrLiveView.tsx": {
@@ -233,23 +223,14 @@
       "HerdrLiveView": 219
     }
   },
-  "packages/contracts/src/permission-rules.ts": {
-    "lines": 603
-  },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 831
+    "lines": 825
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 858
-  },
-  "packages/contracts/src/shell-analysis.ts": {
-    "lines": 909,
-    "functions": {
-      "unwrap": 249
-    }
+    "lines": 852
   },
   "packages/contracts/src/stop-rules.ts": {
-    "lines": 840
+    "lines": 815
   },
   "scripts/check-comments.ts": {
     "functions": {
@@ -257,12 +238,12 @@
     }
   },
   "scripts/e2e-smoke.ts": {
-    "lines": 1671,
+    "lines": 1659,
     "functions": {
-      "d60Part": 196,
+      "d60Part": 194,
       "deviceDecideAndReport": 188,
-      "devicePart": 156,
-      "main": 218,
+      "devicePart": 152,
+      "main": 213,
       "v3Part": 214
     }
   }

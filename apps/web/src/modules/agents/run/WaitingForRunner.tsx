@@ -1,7 +1,6 @@
-import { Server } from 'lucide-react';
-import { DeviceWaitNotice, HandoffButton, useServerAgents } from '@/shell';
+import { DeviceWaitNotice, HandoffButton } from '@/shell';
 import { Button, cn, toast } from '@/ui';
-import { useRunnerAction, useRunnerDevices } from '../api';
+import { useResumeRun, useRunnerDevices } from '../api';
 import { runMessages } from '../run.messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -28,18 +27,14 @@ export function WaitingForRunner({
   handoffTitle: string;
   agentId: string;
 }) {
-  const action = useRunnerAction();
+  const resume = useResumeRun();
   const devices = useRunnerDevices();
-  const serverAgents = useServerAgents();
   const device = runner.startsWith('device:') ? devices.data?.find((d) => d.id === runner.slice('device:'.length)) : undefined;
-  const run = (a: 'resume' | 'move-to-server') =>
-    action.mutate(
-      { runId, action: a },
-      {
-        onSuccess: () => toast.success(a === 'resume' ? t('runner.resumed') : t('runner.moved')),
-        onError: (err) => toast.error(a === 'resume' ? t('runner.resumeFailed') : t('runner.moveFailed'), { description: errorMessage(err) }),
-      },
-    );
+  const onResume = () =>
+    resume.mutate(runId, {
+      onSuccess: () => toast.success(t('runner.resumed')),
+      onError: (err) => toast.error(t('runner.resumeFailed'), { description: errorMessage(err) }),
+    });
   return (
     <div className={cn(className, 'pt-3')}>
       <DeviceWaitNotice
@@ -50,19 +45,8 @@ export function WaitingForRunner({
         actions={
           canAct || canHandOff ? (
             <>
-              {canAct && serverAgents && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<Server className="size-3.5" />}
-                  loading={action.isPending && action.variables?.action === 'move-to-server'}
-                  onClick={() => run('move-to-server')}
-                >
-                  {t('runner.moveToServer')}
-                </Button>
-              )}
               {canAct && queuePosition === null && (
-                <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
+                <Button size="sm" variant="outline" loading={resume.isPending} onClick={onResume}>
                   {t('runner.resume')}
                 </Button>
               )}

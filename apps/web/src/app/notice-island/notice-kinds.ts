@@ -1,4 +1,5 @@
 import { AtSign, Hand, Handshake, Hourglass, ListChecks, MessageCircle, MessagesSquare, Signpost, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { EXTERNAL_WORKSPACE_SOURCES } from '@hive/contracts';
 import { formatTime, lazyRecord } from '@/lib/i18n';
 import type { NoticeKind } from '../../module-api';
 import { noticeMessages } from './messages';
@@ -19,7 +20,7 @@ export const NOTICE_ICON: Record<NoticeKind, LucideIcon> = {
 };
 
 export const NOTICE_KIND_LABEL: Readonly<Record<NoticeKind, string>> = lazyRecord(
-  ['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', 'herdr', 'orca', 'rex', 'agent_decisions', 'agent_waiting'],
+  ['mention', 'dm', 'thread', 'approval', 'handoff', 'decision', 'choice', ...EXTERNAL_WORKSPACE_SOURCES, 'agent_decisions', 'agent_waiting'],
   (k) => noticeMessages.t(`kind.${k}`),
 );
 

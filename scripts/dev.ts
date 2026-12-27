@@ -1,60 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
-import { connect } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DATA = resolve(REPO, process.env['HIVE_DATA_DIR'] || 'data');
-const CORE_STATE = process.env['HIVE5_CORE_STATE_DIR'] || join(DATA, 'core');
-const CORE_SOCKET = process.env['HIVE5_CORE_SOCKET'] || join(CORE_STATE, 'run', 'hive5-core.sock');
-
-export function coreBinary(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
-  const candidates = [env['HIVE5_CORE_BIN'], join(REPO, 'crates/hive5-core/target/release/hive5-core'), join(REPO, 'crates/hive5-core/target/debug/hive5-core')].filter((p): p is string => Boolean(p));
-  return candidates.find((p) => exists(p)) ?? null;
-}
-
-function socketAnswers(path: string): Promise<boolean> {
-  return new Promise((r) => {
-    const s = connect(path);
-    s.once('connect', () => {
-      s.end();
-      r(true);
-    });
-    s.once('error', () => r(false));
-  });
-}
-
-const procs: { name: string; color: string; cmd: string[]; env?: NodeJS.ProcessEnv }[] = [];
-
-async function main() {
-  const serverEnv: NodeJS.ProcessEnv = {};
-  if (process.env['HIVE_DEV_CORE'] !== '0') {
-    if (await socketAnswers(CORE_SOCKET)) {
-      console.log(`\x1b[35m[core]\x1b[0m using the running daemon at ${CORE_SOCKET}`);
-      serverEnv['HIVE5_CORE_SOCKET'] = CORE_SOCKET;
-    } else {
-      const bin = coreBinary();
-      if (bin) {
-        mkdirSync(join(DATA, 'workspaces'), { recursive: true });
-        procs.push({
-          name: 'core',
-          color: '\x1b[35m',
-          cmd: [bin, 'daemon', '--foreground', '--state-dir', CORE_STATE, '--socket', CORE_SOCKET, '--workspace-root', join(DATA, 'workspaces')],
-          env: { HIVE5_CORE_LOG: process.env['HIVE5_CORE_LOG'] ?? 'info' },
-        });
-        serverEnv['HIVE5_CORE_SOCKET'] = CORE_SOCKET;
-      } else {
-        console.warn('\x1b[35m[core]\x1b[0m hive5-core binary not found; agents use the in-process SDK. Build it: npm run core:build');
-      }
-    }
-  }
-  procs.push(
-    { name: 'server', color: '\x1b[33m', cmd: ['npm', 'run', 'dev', '-w', '@hive/server'], env: serverEnv },
-    { name: 'web', color: '\x1b[36m', cmd: ['npm', 'run', 'dev', '-w', '@hive/web'] },
-  );
-  for (const p of procs) start(p);
-}
+const procs: { name: string; color: string; cmd: string[] }[] = [
+  { name: 'server', color: '\x1b[33m', cmd: ['npm', 'run', 'dev', '-w', '@hive/server'] },
+  { name: 'web', color: '\x1b[36m', cmd: ['npm', 'run', 'dev', '-w', '@hive/web'] },
+];
 
 const children: ChildProcess[] = [];
 let exiting = false;
@@ -64,7 +15,7 @@ function prefix(name: string, color: string, chunk: Buffer) {
 }
 
 function start(p: (typeof procs)[number]) {
-  const child = spawn(p.cmd[0]!, p.cmd.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, FORCE_COLOR: '1', ...p.env } });
+  const child = spawn(p.cmd[0]!, p.cmd.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, FORCE_COLOR: '1' } });
   child.stdout?.on('data', (c: Buffer) => prefix(p.name, p.color, c));
   child.stderr?.on('data', (c: Buffer) => prefix(p.name, p.color, c));
   child.on('exit', (code) => {
@@ -91,5 +42,5 @@ function shutdown(code = 0) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.on('SIGINT', () => shutdown(0));
   process.on('SIGTERM', () => shutdown(0));
-  void main();
+  for (const p of procs) start(p);
 }

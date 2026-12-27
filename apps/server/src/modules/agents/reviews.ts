@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ACTIVE_RUN_STATUSES,
   canMergeResult,
   commentLocation,
   diffCommentsMessage,
+  isRunTerminal,
   type DiffComment,
   type AgentRunContext,
   type Id,
@@ -21,14 +23,13 @@ import {
   parseDeviceWorkspace,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
-import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
 import { trustedParent } from './review-parent.ts';
 import { pushAccepted, type PushOutcome } from './review-push.ts';
 import type { AgentRunDetails } from './types.ts';
-import type { WorkspaceInfo } from './workspace.ts';
 
 export interface ReviseRequest {
   agentId: Id;
@@ -100,7 +101,6 @@ const REVIEW_COLS = `r.id, r.org_id, r.agent_id, a.name AS agent_name, r.task_id
   CASE WHEN r.status = 'merging' THEN 'accepted' ELSE r.status END AS status, r.accepted_version,
   r.accepted_by, r.accepted_at, r.revision_run_id, r.merged_at, r.merged_by, r.merge_sha, r.merge_branch, r.merge_pushed, r.merge_url, r.merge_error, r.created_at, r.updated_at`;
 const VERSION_COLS = `id, review_id, version, run_id, commit_sha, tree_sha, files, additions, deletions, feedback, feedback_by, status, decided_by, decided_at, created_at`;
-const ACTIVE_RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner'] as const;
 
 export function reviewContextOf(context: AgentRunContext | null | undefined): RunReviewContext | null {
   const value: unknown = context?.['review'];
@@ -146,27 +146,6 @@ export class ResultReviews {
     this.#git = opts.git ?? reviewGitFor(ctx);
     this.#access = createRunAccess(ctx);
     ctx.onReady(() => this.#recoverInterruptedMerges().catch((err: unknown) => ctx.log.warn({ err }, 'result review: recovering interrupted merges failed')));
-  }
-
-  async beginRun(runId: Id, workspace: WorkspaceInfo): Promise<void> {
-    if (workspace.startCommit) await this.#recordWorkspaceStart(runId, workspace.cwd, workspace.branch, workspace.startCommit);
-    if (workspace.kind !== 'worktree' || !this.#git.isRepository(workspace.cwd)) return;
-    const [run] = await this.#ctx.db<{ startCommit: string | null }[]>`SELECT start_commit FROM agent_runs WHERE id = ${runId}`;
-    if (run?.startCommit) return;
-    try {
-      const snap = await this.#git.snapshot(workspace.cwd);
-      const sha = await this.#git.commit(workspace.cwd, { tree: snap.tree, parent: snap.head, message: 'Hive5: state before the agent turn', ref: `refs/hive/runs/${runId}` });
-      await this.#ctx.db`UPDATE agent_runs SET start_commit = ${sha} WHERE id = ${runId}`;
-    } catch (err) {
-      this.#ctx.log.warn({ err, runId }, 'result review: snapshot before the turn failed');
-    }
-  }
-
-  async #recordWorkspaceStart(runId: Id, cwd: string, branch: string | null, startCommit: string): Promise<void> {
-    await this.#ctx.db`
-      INSERT INTO agent_workspace_starts (workspace, org_id, branch, start_commit)
-      SELECT ${cwd}, org_id, ${branch}, ${startCommit} FROM agent_runs WHERE id = ${runId}
-      ON CONFLICT (workspace) DO UPDATE SET org_id = EXCLUDED.org_id, branch = EXCLUDED.branch, start_commit = EXCLUDED.start_commit, created_at = now()`;
   }
 
   async beginDeviceRun(runId: Id, snapshot: Omit<RunSnapshot, 't' | 'runId'>): Promise<void> {
@@ -432,7 +411,7 @@ export class ResultReviews {
   }
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden(sm('versionAcceptedApprovedPersonHive5App'));
+    requirePersonInApp(actor, sm('versionAcceptedApprovedPersonHive5App'));
   }
 
   async #decidable(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ row: ReviewRow; latest: VersionRow; runs: AgentRunDetails[] }> {
@@ -516,7 +495,7 @@ export class ResultReviews {
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.revision_requested', target: reviewId, data: { version: input.version, runId } });
     await this.#emit(reviewId);
     const run = await repo.getRun(this.#ctx.db, runId);
-    if (run && ['succeeded', 'failed', 'cancelled'].includes(run.status)) await this.#afterRevisionRun(reviewId, runId);
+    if (run && isRunTerminal(run.status)) await this.#afterRevisionRun(reviewId, runId);
     return { review: (await this.get(reviewId, actor, orgId))!, runId };
   }
 

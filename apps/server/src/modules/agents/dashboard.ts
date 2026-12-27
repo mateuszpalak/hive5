@@ -19,7 +19,7 @@ export function agentsDashboard(
   const usage = createUsageService(db);
   return {
     id: 'agents',
-    async collect(q) {
+    async decisions(q) {
       const approvals = await db<
         { id: Id; runId: Id; kind: 'tool' | 'request'; tool: string | null; input: unknown; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]
       >`
@@ -44,7 +44,10 @@ export function agentsDashboard(
       if (extra.chainBrakes) decisions.push(...(await extra.chainBrakes(q.orgId, q.userId, locale)));
       if (extra.flowBudgets) decisions.push(...(await extra.flowBudgets(q.orgId, q.userId, locale)));
       if (extra.plans) decisions.push(...(await extra.plans(q.orgId, q.userId, locale)));
-
+      return decisions;
+    },
+    async overview(q) {
+      const locale = q.locale ?? 'en';
       const busy = await db<{ id: Id; name: string; status: 'working' | 'blocked'; statusRunId: Id | null }[]>`
         SELECT id, name, status, status_run_id FROM agents
         WHERE org_id = ${q.orgId} AND archived_at IS NULL AND status IN ('working', 'blocked')
@@ -82,7 +85,6 @@ export function agentsDashboard(
       const agentDecisions = extra.agentDecisions ? await extra.agentDecisions(q.orgId, q.userId).catch(() => null) : null;
 
       return {
-        decisions,
         activity,
         counters: {
           usage: usageCounters,

@@ -20,6 +20,7 @@ export interface TestAppOptions {
   google?: GoogleOAuth | null;
   modulesDir?: string;
   previewFeatures?: PreviewFeatureDescriptor[];
+  guardedOutboundFetch?: boolean;
   log?: Logger;
 }
 
@@ -34,7 +35,6 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     HIVE_DATA_DIR: `data/test/${databaseName(databaseUrl)}`,
     HIVE_WEB_DIST: 'does-not-exist',
     LOG_LEVEL: 'silent',
-    HIVE_LEGACY_SERVER_RUNTIME: '1',
     ...opts.env,
   });
   const hive = await buildApp({
@@ -43,6 +43,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     ...(opts.modules || !opts.modulesDir ? { modules: opts.modules ?? [] } : {}),
     ...(opts.google !== undefined ? { google: opts.google } : {}),
     ...(opts.modulesDir ? { modulesDir: opts.modulesDir } : {}),
+    ...(opts.guardedOutboundFetch ? {} : { outboundFetch: (input, init) => globalThis.fetch(input, init) }),
     ...(opts.previewFeatures ? { previewFeatures: opts.previewFeatures } : {}),
   });
   const close = hive.close;

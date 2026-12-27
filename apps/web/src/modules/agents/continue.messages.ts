@@ -12,7 +12,6 @@ export const continueMessages = defineMessages(
     'settings.panelHint': 'What happens after an agent answers a run you started',
     'settings.title': 'When a run ends',
     'settings.description': 'What happens after the agent answers a run you start from an agent page or a task. Workflows and automatic starts always end by themselves; in a DM you simply write on.',
-    'settings.unsupported': 'The server does not support this yet: update the Hive5 server.',
     'settings.modeLabel': 'Default at the start',
     'settings.mode.end': 'End by itself',
     'settings.mode.endHint': '"Add instruction" still works while the session is kept. Nothing waits in your Inbox.',
@@ -57,7 +56,6 @@ export const continueMessages = defineMessages(
     'settings.title': 'Po zakończeniu przebiegu',
     'settings.description':
       'Co się dzieje, gdy agent odpowie w przebiegu uruchomionym ze strony agenta albo z zadania. Workflow i automatyczne starty zawsze kończą się same; w rozmowie prywatnej po prostu piszesz dalej.',
-    'settings.unsupported': 'Serwer jeszcze tego nie obsługuje: zaktualizuj serwer Hive5.',
     'settings.modeLabel': 'Domyślnie przy starcie',
     'settings.mode.end': 'Kończ sam',
     'settings.mode.endHint': '„Dodaj polecenie” nadal działa, dopóki sesja jest trzymana. Nic nie czeka w Skrzynce.',

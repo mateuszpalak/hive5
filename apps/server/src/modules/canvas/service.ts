@@ -1,6 +1,6 @@
 import type { Actor, CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasService, CanvasWriteResult, Channel, Id, KnowledgeScope } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { badRequest, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound, sm, isModuleOn, moduleOff } from '../../sdk.ts';
 import { appendToSection, exceedsLimit, lineStats, normalizeBody } from './text.ts';
 import { buildCanvasTools } from './tools.ts';
 import type { CanvasPublishResult, CanvasRow, RevisionRow } from './types.ts';
@@ -159,9 +159,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       }
     },
 
-    async orgEnabled(orgId) {
-      return (await ctx.services.optional('modules')?.isEnabled(orgId, 'canvas')) ?? true;
-    },
+    orgEnabled: (orgId) => isModuleOn(ctx, orgId, 'canvas'),
 
     async get(channelId) {
       const channel = await channelOf(channelId);
@@ -226,7 +224,7 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       if (!knowledge) throw new HttpError(503, 'knowledge_unavailable', sm('knowledgeBaseNotAvailableServer'));
       const channel = await assertWrite(user.id, channelId);
       if ((await ctx.services.optional('modules')?.offIds(channel.orgId))?.includes('knowledge')) {
-        throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'knowledge' }), { module: 'knowledge' });
+        throw moduleOff('knowledge');
       }
       const canvas = await service.get(channelId);
       if (!canvas.body.trim()) throw badRequest(sm('documentEmptyThereNothingPublish'));

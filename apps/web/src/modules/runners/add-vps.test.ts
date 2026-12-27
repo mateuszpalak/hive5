@@ -27,7 +27,7 @@ const probe = (over: Partial<VpsProbe> = {}): VpsProbe => ({
   ...over,
 });
 const install = (expiresInMs = 15 * 60_000, authKey = false): RunnerInstallCommandResponse => ({
-  command: 'curl -fsSL https://hive5.run/runner.sh | sudo HIVE5_PAIRING_TOKEN=hive_rpt_x sh -s -- --server https://hive.example.com',
+  command: 'curl -fsSL https://hive5.run/runner.sh -o runner.sh && printf "%s\\n" hive_rpt_x | sudo sh runner.sh --server https://hive.example.com --token-stdin',
   args: { serverUrl: 'https://hive.example.com', pairingToken: 'hive_rpt_AbCdEf0123456789xyz', ...(authKey ? { tailscaleAuthKey: 'tskey-auth-abcdefgh123' } : {}) },
   scriptUrl: 'https://hive5.run/runner.sh',
   pairingToken: {

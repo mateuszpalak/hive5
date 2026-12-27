@@ -220,7 +220,7 @@ agent page with its live avatar) follow the same rules:
   emoji and `bee:<n>` hue values are ignored by the UI (no data migration, D122). An uploaded image is
   a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
   checked by the server).
-- **Plush scenes** (`PlushArt`, `HiveScene`) stay for sign-in, first run, onboarding, the desktop pet
+- **Plush scenes** (`PlushArt`) stay for sign-in, first run, onboarding, the desktop pet
   and the splash (D114); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
   banner (`public/marketplace/kind-*.webp`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
@@ -274,6 +274,10 @@ agent page with its live avatar) follow the same rules:
   `aria-checked` drives the look: `line-strong` edge, picked = honey edge on `panel` with
   `shadow-ring-honey`; `layout="row"` is the 40 px one-line version whose picked state takes the
   `waiting` ground; `unavailable` dims it (say why on the row).
+- **CopyField** (`ui/CopyField.tsx`): a command, token or snippet to copy: the text in 11 px mono on
+  `panel` with a `line` edge, wrapped (never cut), and a ghost "Copy" button that reads "Copied" for
+  a moment. Every other copy action goes through `copyWithToast` or `useCopy` (`ui/copy.ts`), so a
+  copy that fails always shows the same "Could not copy" toast.
 - **LimitMeter** (`ui/LimitMeter.tsx`): a 3 px bar on `raised`, honey for the limit, `danger` when it
   is almost used up; the used percentage in mono above it (as on the Claude account page, D128) and
   the reset time under it. The bar fills with what is used.
@@ -281,7 +285,7 @@ agent page with its live avatar) follow the same rules:
   row, and **one per shortcut**: a combo is one key cap ("Ctrl+Shift+K", "⌘⇧K"), never a cap per key
   (`ShortcutKeys` in `app/CommandPalette.tsx` formats it with `formatShortcut`).
 - **Card** (`ui/Card.tsx`): `line-strong` edge, `rounded-lg`, 12 px padding; `flush` for a card with
-  a `CardHeader` strip (`panel`, `line` divider) and rows.
+  a header strip (`panel`, `line` divider) and rows.
 - **EmptyState** (`ui/EmptyState.tsx`, PLQ-706): a 44 px icon tile (`panel` with a `line-strong`
   edge, `muted` icon), a 15 px semibold title, one sentence of what goes here, one main action and
   at most one secondary, and an optional `hint` line in `subtle`. No exclamation marks, no
@@ -633,6 +637,13 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 | `--motion-layout` + `ease-layout` | 200 ms (slow), `ease-sharp` | a size changes: sidebar width, folds |
 | `--motion-drawer` + `ease-drawer` | 500 ms | a phone sheet or a drawer comes in from an edge |
 
+- Spatial motion (D173) uses `motion/react` with a spring from `@/ui` (`spring.follow` for
+  dragging, `spring.settle` for a release, `spring.soft` for panels and layout, `spring.noBounce`
+  for frequent changes): the selected `Tabs` indicator (underline and segmented) slides with
+  `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
+  (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
+  arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. A changing count rolls (`RollingNumber`: up from below when it grows, down from above when it shrinks, tabular figures, no layout shift); `CountBadge` and the kanban lane counts use it. The page content rises in 8 px when the user moves to another section (not on
+  the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit

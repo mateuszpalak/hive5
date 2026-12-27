@@ -54,7 +54,7 @@ describe('get_setup_status tool', () => {
     const tools = buildHiveTools({
       services: { optional: () => undefined } as unknown as ServiceRegistry,
       log: SILENT_LOG,
-      agent: { id: 'agent1', name: 'Guide', orgId: 'org', knowledgeScope: { kind: 'org' } },
+      agent: { id: 'agent1', name: 'Guide', orgId: 'org', ownerId: null, authorId: null, knowledgeScope: { kind: 'org' } },
       orgId: 'org',
       actingUserId: 'u1',
       runId: 'r1',

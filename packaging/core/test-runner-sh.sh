@@ -104,7 +104,8 @@ $docker exec "$c" sh -c 'mkdir -p /srv/demo && cd /srv/demo && git init -q && ch
 
 step "install + pair with a one-time token (stdin), systemd, $arch"
 token=$(mint "e2e-vps")
-out=$(printf '%s\n' "$token" | in_c sh /runner.sh --server "$server_in" --token-stdin --project proj-demo=/srv/demo 2>&1) || { echo "$out"; die "install failed"; }
+in_c bwrap --die-with-parent --unshare-all --share-net --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1 && allow=() || allow=(--allow-unsandboxed)
+out=$(printf '%s\n' "$token" | in_c sh /runner.sh --server "$server_in" --token-stdin "${allow[@]}" --project proj-demo=/srv/demo 2>&1) || { echo "$out"; die "install failed"; }
 echo "$out" | sed 's/^/    | /'
 grep -qF "$token" <<<"$out" && die "the token was printed" || ok "token never printed"
 { in_c test -x /usr/local/bin/hive5-core; } || die "binary installed: $(in_c hive5-core --version)"; ok "binary installed: $(in_c hive5-core --version)"

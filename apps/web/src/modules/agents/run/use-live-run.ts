@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type UIEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AgentActivityRow, AgentRunEvent } from '@hive/contracts';
+import type { AgentActivityRow } from '@hive/contracts';
 import { useWsEvent, useWsTopic } from '@/shell';
 import { mergeActivity } from '../activity';
 import { agentKeys, useRun, useRunActivity } from '../api';
-import { buildTranscript, mergeEvents } from '../transcript';
+import { buildTranscript, mergeEvents, persistedTail } from '../transcript';
+import { createLiveEvents } from './live-events';
 
 export function useLiveRun(runId: string, query: ReturnType<typeof useRun>) {
-  const [live, setLive] = useState<AgentRunEvent[]>([]);
-  const liveRef = useRef(live);
-  liveRef.current = live;
-  const markRef = useRef(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new run gets its own empty buffer
+  const liveEvents = useMemo(() => createLiveEvents(), [runId]);
+  useEffect(() => liveEvents.dispose, [liveEvents]);
+  const live = useSyncExternalStore(liveEvents.subscribe, liveEvents.snapshot);
   const qc = useQueryClient();
   const participant = query.data !== undefined && !query.data.run.privateView;
   const activity = useRunActivity(runId, participant);
@@ -18,8 +19,11 @@ export function useLiveRun(runId: string, query: ReturnType<typeof useRun>) {
   useWsTopic(`agent.run:${runId}`);
   useWsEvent('agent.run.event', (p) => {
     if (p.runId !== runId) return;
-    setLive((l) => [...l, p.event]);
-    if (p.event.type === 'done' || p.event.type === 'approval_request' || p.event.type === 'status') void query.refetch();
+    liveEvents.push(p.event);
+    if (p.event.type === 'done' || p.event.type === 'approval_request' || p.event.type === 'status') {
+      liveEvents.flush();
+      void query.refetch();
+    }
     if (p.event.type === 'done') void qc.invalidateQueries({ queryKey: agentKeys.runUsage(runId) });
   });
   useWsEvent('agent.activity.row', (p) => {
@@ -34,33 +38,27 @@ export function useLiveRun(runId: string, query: ReturnType<typeof useRun>) {
     if (p.approval.runId === runId) void query.refetch();
   });
 
-  useEffect(() => {
-    if (query.isFetching) markRef.current = liveRef.current.length;
-  }, [query.isFetching]);
-  useEffect(() => {
-    setLive((l) => l.slice(markRef.current));
-    markRef.current = 0;
-  }, [query.dataUpdatedAt]);
-  const data = query.data;
-  const events = useMemo(
-    () =>
-      mergeEvents(
-        (data?.events ?? []).map((e) => e.data),
-        live,
-      ),
-    [data?.events, live],
-  );
+  useLayoutEffect(() => {
+    if (query.isFetching) liveEvents.markRefetchStart();
+  }, [query.isFetching, liveEvents]);
+  useLayoutEffect(() => {
+    liveEvents.dropRefetched();
+  }, [query.dataUpdatedAt, liveEvents]);
+  const persistedRows = query.data?.events;
+  const persisted = useMemo(() => (persistedRows ?? []).map((e) => e.data), [persistedRows]);
+  const tail = useMemo(() => persistedTail(persisted), [persisted]);
+  const events = useMemo(() => mergeEvents(persisted, live, tail), [persisted, live, tail]);
   const transcript = useMemo(() => buildTranscript(events), [events]);
-  return { participant, activity, rows, events, transcript };
+  return { participant, activity, rows, transcript };
 }
 
-export function useStickToBottom(itemCount: number, eventCount: number) {
+export function useStickToBottom(content: unknown) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   useEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [itemCount, eventCount]);
+  }, [content]);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;

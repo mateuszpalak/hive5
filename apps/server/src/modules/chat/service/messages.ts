@@ -1,4 +1,16 @@
-import { roleAtLeast, type Id, type JsonObject, type MemberKind, type Mention, type ChatPreviewMessage, type Message, type PostMessageInput, type Reaction, type Transcript } from '@hive/contracts';
+import {
+  roleAtLeast,
+  type Id,
+  type JsonObject,
+  type MemberKind,
+  type Mention,
+  type ChatPreviewMessage,
+  type Message,
+  type PostMessageInput,
+  type Reaction,
+  type Transcript,
+  isUuid,
+} from '@hive/contracts';
 import type { ModuleContext } from '../../../sdk.ts';
 import { badRequest, forbidden, notFound, sm } from '../../../sdk.ts';
 import { isDirectKind } from '../conversations.ts';
@@ -7,7 +19,7 @@ import { autoMentionUserIds, markAutoMentions, realUserMentions, type ChatNotifi
 import { agentQuestionsFor as questionsFor, type ChatQuestion } from '../questions.ts';
 import { renderTranscript } from '../transcript.ts';
 import type { ChatAccess } from './access.ts';
-import { MAX_BODY, MESSAGE_COLS, bindDeps, isUuid, memberUserIds, toMessage, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
+import { MAX_BODY, MESSAGE_COLS, bindDeps, memberUserIds, toMessage, type ChatCore, type ChatMessage, type MessageRow } from './core.ts';
 import type { ChatMembers } from './members.ts';
 import type { ChatNotify } from './notify.ts';
 
@@ -44,13 +56,16 @@ async function listMessages(
   return { messages: rows.slice(0, limit).map(toMessage).reverse(), hasMore: rows.length > limit };
 }
 
+async function threadRootOf(d: MessageDeps, messageId: Id): Promise<ChatMessage | null> {
+  const message = await d.self.getMessage(messageId);
+  return message?.threadId ? d.self.getMessage(message.threadId) : message;
+}
+
 async function getThread(d: MessageDeps, rootId: Id): Promise<{ root: ChatMessage; replies: ChatMessage[] } | null> {
-  const root = await d.self.getMessage(rootId);
+  const root = await threadRootOf(d, rootId);
   if (!root) return null;
-  const realRoot = root.threadId ? await d.self.getMessage(root.threadId) : root;
-  if (!realRoot) return null;
-  const rows = await d.ctx.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`, [realRoot.id]);
-  return { root: realRoot, replies: rows.map(toMessage) };
+  const rows = await d.ctx.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`, [root.id]);
+  return { root, replies: rows.map(toMessage) };
 }
 
 async function resolveHandles(d: MessageDeps, orgId: Id, body: string): Promise<string> {
@@ -203,9 +218,9 @@ async function createMessage(d: MessageDeps, input: PostMessageInput & { alsoSen
   if (tab?.changed) await d.ctx.bus.emit('chat.conversation.updated', { conversation: tab.changed }, { audience: d.self.audience(channel) });
   else if (tab?.reopenedFor.length && conversationId) {
     const conversation = await d.self.conversations.get(conversationId);
-    if (conversation) await d.ctx.bus.emit('chat.conversation.updated', { conversation }, { audience: { users: tab.reopenedFor } });
+    if (conversation) await d.ctx.bus.emit('chat.conversation.updated', { conversation }, { audience: { users: tab.reopenedFor, org: channel.orgId } });
   }
-  if (follows.length) await d.self.prefs.emitSubscriptions(follows);
+  if (follows.length) await d.self.prefs.emitSubscriptions(channel.orgId, follows);
   if (!isPlaceholder) await d.self.notify(channel, message, mentions);
   return message;
 }
@@ -355,8 +370,14 @@ async function getThreadTranscript(d: MessageDeps, input: { messageId: Id; inclu
 
 async function recentContext(d: MessageDeps, channelId: Id, threadId: Id | null, limit = 30, conversationId: Id | null = null): Promise<Message[]> {
   if (threadId) {
-    const t = await getThread(d, threadId);
-    return t ? [t.root, ...t.replies].slice(-limit) : [];
+    const root = await threadRootOf(d, threadId);
+    if (!root) return [];
+    const newest = await d.ctx.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT $2`, [
+      root.id,
+      limit,
+    ]);
+    const replies = newest.map(toMessage).reverse();
+    return replies.length < limit ? [root, ...replies] : replies;
   }
   return (await listMessages(d, channelId, { limit, conversationId })).messages.filter((m) => !m.deletedAt);
 }

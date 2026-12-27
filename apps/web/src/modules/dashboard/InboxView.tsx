@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, CircleAlert, Clock, ExternalLink, FileText, Keyboard, MailOpen, Mail, Send, ShieldAlert, Signpost, Hourglass } from 'lucide-react';
+import { ArrowLeft, CheckCheck, CheckCircle2, CircleAlert, Clock, ExternalLink, Hourglass, Keyboard, Mail, MailOpen, Send, ShieldAlert } from 'lucide-react';
 import { conversationResponseSchema, inboxReadAllResponseSchema, inboxResponseSchema, riskFromRef, type InboxFilter, type InboxItem, type InboxResponse, errorMessage } from '@hive/contracts';
 import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
@@ -23,6 +23,7 @@ import {
   tabLabel,
 } from './inbox-logic';
 import { invalidateInbox } from './inbox-count';
+import { KIND_ICON } from './inbox-kind-icons';
 import { dashboardMessages } from './messages';
 import { DASHBOARD_CONTENT } from './layout';
 
@@ -269,14 +270,6 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
     </>
   );
 }
-
-const KIND_ICON: Record<InboxItem['kind'], React.ReactNode> = {
-  decision: <ShieldAlert />,
-  agent_activity: <Bot />,
-  agent_decision: <Signpost />,
-  reminder: <AlarmClock />,
-  draft: <FileText />,
-};
 
 function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boolean; onSelect: () => void }) {
   const { t } = dashboardMessages.useT();

@@ -1,19 +1,8 @@
 export { useSession, type SessionValue } from './app/session';
-export {
-  SidebarHeading,
-  SidebarItem,
-  SidebarLink,
-  SidebarDetailLink,
-  SidebarNavGroup,
-  SidebarAddButton,
-  SidebarMore,
-  collapseList,
-  useSidebarExpanded,
-  useSidebarExpandedSet,
-} from './app/sidebar-parts';
+export { SidebarHeading, SidebarItem, SidebarDetailLink, SidebarNavGroup, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded, useSidebarExpandedSet } from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
 export { usePinnedAgents, pinAgentLabel, pinAgentMenuItem, type PinnedAgentsApi } from './app/pinned-agents';
-export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup, moveItem, newGroupId, nudgeItem, renameGroup, useSidebarGroups, type SidebarGroupsApi } from './app/sidebar-groups';
+export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, moveGroup, moveItem, newGroupId, nudgeItem, renameGroup, useSidebarGroups, type SidebarGroupsApi } from './app/sidebar-groups';
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type BreadcrumbSegment } from './app/shell/breadcrumb';
@@ -24,9 +13,8 @@ export { CompactChrome, useCompactChrome, openInMainWindow } from './app/shell/c
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ProjectOverrideRow } from './app/ProjectOverrideRow';
 export { PickProjectState } from './app/PickProjectState';
-export { ProjectScopeSelect, useProjectScope, projectScopeState, type ProjectScope, type ProjectScopeState } from './app/project-scope';
+export { useProjectScope, projectScopeState, type ProjectScope, type ProjectScopeState } from './app/project-scope';
 export { useProjectRepos } from './app/use-project-repos';
-export { ComingSoon } from './app/ComingSoon';
 export {
   defineWebModule,
   type WebModule,
@@ -51,7 +39,6 @@ export {
   type HostRunnerSlotProps,
   type DeviceToolsSlotProps,
   type OnboardingStepSlotProps,
-  type ShellBannerSlotProps,
   type ShellTopBarSlotProps,
   type PaletteSource,
   type PaletteSourceInput,
@@ -91,15 +78,20 @@ export { ModuleSlot, slotEntries, moduleMenuItems } from './lib/slots';
 export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openShortcutsHelp, type PaletteMode } from './lib/commands';
 export { fuzzyScore, foldText } from './lib/fuzzy';
 export { matchesMedia, prefersReducedMotion, useMediaQuery, usePrefersReducedMotion } from './lib/use-media-query';
+export { copyText } from './lib/clipboard';
+export { useDebounced } from './lib/use-debounced';
 export { api, ApiError, apiUrl, ContractError } from './lib/api';
+export { downloadAttachment, openAttachment, type AttachmentActionOptions } from './lib/attachment-actions';
+export { fetchAttachment, useAttachmentSrc } from './lib/attachment-src';
 export { errorCodeMessage, type ErrorCode } from './lib/api-errors';
 export { ws } from './lib/ws';
-export { CAPABILITY_LABEL, serverSupports, useServerCapability, useServerContract } from './lib/server-contract';
+export { CAPABILITY_LABEL, useServerCapability, useServerContract } from './lib/server-contract';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
-export { platform } from './platform';
+export { platform, WATCH_LIST_LIMIT, WATCH_TEXT_LIMIT } from './platform';
+export type { WatchSnapshot } from './platform';
 export type { CompanionLook } from './platform';
-export { useFeature, useFeatures, useFeatureState, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
+export { useFeature, useFeatures, useFeatureState, isFeatureOn, featureKeys } from './lib/features';
 export { useModuleEnabled, useModulesOff, isModuleOn } from './lib/org-modules';
 export { noticeIsland } from './app/notice-island/store';
 export { ProfileTrigger, type ProfileTriggerProps } from './app/profile/ProfileTrigger';
@@ -122,7 +114,6 @@ export {
   RunnerField,
   RunnerSelect,
   RunWhereField,
-  ServerSandboxWarning,
   useAgentList,
   useChatChannels,
   useCatalogItem,
@@ -131,7 +122,6 @@ export {
   useProviderConnected,
   useProviderNames,
   useRunnerDeviceList,
-  useServerAgents,
   startDm,
 } from './app/module-provided';
 export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';
@@ -160,7 +150,6 @@ export {
   formatDate,
   formatDateParts,
   formatDateTime,
-  formatList,
   formatNumber,
   formatRelative,
   formatTime,
@@ -184,3 +173,4 @@ export { ModelChip, ReviewFindingsPanel, ReviewModelsLine, SeverityChip, modelLa
 export { reviewFindingsMessages } from './app/review-findings/messages';
 export { checkDecideAndReport, decideAndReportDraft, DecideAndReportFields, planAnswer, type DecideAndReportCheck, type DecideAndReportDraft, type PlanContext } from './app/DecideAndReport';
 export { decideAndReportMessages } from './app/decide-and-report.messages';
+export { waitingItems } from './app/next-waiting';

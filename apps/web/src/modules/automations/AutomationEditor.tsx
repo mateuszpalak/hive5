@@ -79,7 +79,7 @@ function BasicsFields({ draft, update, errors }: { draft: Draft; update: Update;
             </Select>
           )}
         </Field>
-        <Field label={tr('runsOnBehalfOf')} help={tr('agentsUseThisPersonS')}>
+        <Field label={tr('runsOnBehalfOf')} help={draft.ownerId === user.id ? tr('agentsUseThisPersonS') : `${tr('agentsUseThisPersonS')} ${tp('ownerTurnsOn')}`}>
           {(p) => (
             <Select {...p} value={draft.ownerId} onChange={(e) => update({ ownerId: e.target.value })} disabled={!hasRole('admin')}>
               {(options.data?.members ?? [{ id: user.id, name: user.name, email: user.email }]).map((m) => (

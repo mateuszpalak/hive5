@@ -1,4 +1,4 @@
-import type { RunStatus, Task, TaskLink, TaskPriority, TaskSourceKind } from '@hive/contracts';
+import { RUN_STATUSES, type RunStatus, type Task, type TaskLink, type TaskPriority, type TaskSourceKind } from '@hive/contracts';
 import { formatDateParts, formatRelative, lazyRecord } from '@/shell';
 import type { BadgeTone } from '@/ui';
 import { tasksMessages } from './messages';
@@ -17,7 +17,6 @@ export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
   github: 'GitHub',
 };
 
-const RUN_STATUSES = ['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled'] as const satisfies readonly RunStatus[];
 export const RUN_STATUS_LABEL: Readonly<Record<RunStatus, string>> = lazyRecord(RUN_STATUSES, (s) => t(`runStatus.${s}`));
 
 const WORKFLOW_STATUSES = ['pending', 'running', 'blocked', 'succeeded', 'failed', 'cancelled'] as const;

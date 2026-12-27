@@ -31,7 +31,7 @@ Repository structure:
 apps/server        # Fastify, domain modules, workflow/automation engine, plugin runtime (Dockerfile)
 apps/web           # React UI (runs in the browser and inside Tauri)
 apps/desktop       # Tauri 2 (src-tauri/), loads the built apps/web; configuration for future iOS/Android
-docker-compose.yml # postgres (pgvector/pgvector:pg17) + hive-server
+docker-compose.yml # postgres (PostgreSQL 17 with pgvector) + hive-server
 packages/contracts # shared types/zod (API, WS events, plugin manifest)
 packages/plugin-sdk# interfaces for plugins (provider, integration)
 plugins/<slug>/    # built-in plugins: claude, github, linear, sentry (each with manifest.json + semver)
@@ -45,7 +45,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 
 ## 2. Identity, organizations, projects
 - Google login (scopes `openid email profile`). Allow list: `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS`. The first user to log in = the organization owner.
-- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only).
+- `ALLOW_DEV_LOGIN=1`: test login with an e-mail address without Google (dev/tests only; refused in production and off loopback).
 - Many people logged in at the same time, presence (online/away) through WS.
 - Organization → many **projects** (GitHub repo, Linear project, Sentry project, project rules). Roles: owner / admin / member.
 
@@ -57,7 +57,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 ## 4. Agents
 - Agent definition: name, avatar, role/description, traits (persona), system instructions, model, assigned skills, assigned apps (integrations/MCP), permissions (read-only / ask-first / full), knowledge scope (org/project), author, version, source (marketplace or custom).
 - Agent status (herdr pattern): `working` / `blocked` (waiting for a person) / `done` / `idle`, shown in the agent sidebar.
-- Running: Claude Agent SDK with the `CLAUDE_CONFIG_DIR` **of the user on whose behalf the agent acts** (the caller or the automation owner). Hive tools provided as in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus tools from installed apps (github/linear/sentry). Skills materialized into `.claude/skills/<name>/SKILL.md` in the agent's workspace. Org + project rules (guidelines) injected into the instructions.
+- Running: Claude Agent SDK with the `CLAUDE_CONFIG_DIR` **of the user on whose behalf the agent acts** (the caller or the automation owner). Hive tools provided as in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus tools from installed apps (github/linear/sentry). Skills are sent with the run to the device and read from the session's own folder there, outside the workspace (D148). Org + project rules (guidelines) injected into the instructions.
 - Programming tasks: workspace = a git worktree of the project repo in `data/workspaces/<task>`.
 
 ## 4a. Runners: where an agent runs (the server or the user's device)
@@ -88,7 +88,7 @@ The `ctx` context provides: `db`, `bus` (internal events + WS broadcast to autho
 - Option "Automatically accept jobs from…" (selected people, up to a limit threshold, e.g. when I have >50% of the 5h window free). Automatic fallback: when a limit is exhausted the system proposes a handoff itself.
 - **Team collaboration: "shared agent, the caller pays"** (PLQ-414):
   - One agent = one identity, role and settings for the whole team (no copies per person).
-  - **Agent memory**: entries saved since this change are **shared with the team**: everyone who called the agent themselves reads and extends them (chat, task, manual run, their own workflow). Entries from before the change (written in the owner's runs) **stay private to the agent's owner** (the migration marks them as `owner`); the owner can share selected ones with "Share with team" in the "Agent memory" card on the agent page. Other people's runs see only shared entries (+ their own personal memory); the owner's runs see everything. The agent's private knowledge (the `agent` scope in Knowledge) stays only for the owner's runs. Webhooks, events and other people's automations get no agent memory (§15.1 p.3b).
+  - **Agent memory**: entries saved since this change are **shared with the team**: everyone who called the agent themselves reads them (chat, task, manual run, their own workflow). Only the agent's owner adds to them directly; an entry from anyone else is a suggestion the owner accepts or rejects (D152). Entries from before the change (written in the owner's runs) **stay private to the agent's owner** (the migration marks them as `owner`); the owner can share selected ones with "Share with team" in the "Agent memory" card on the agent page. Other people's runs see only shared entries (+ their own personal memory); the owner's runs see everything. The agent's private knowledge (the `agent` scope in Knowledge) stays only for the owner's runs. Webhooks, events and other people's automations get no agent memory (§15.1 p.3b).
   - **DM**: every person has their own private conversation with the agent (a separate DM channel) and pays with their own Claude limit. The content of DM runs (prompt, transcript, tool results) is visible only to the conversation participants, **admins included: they do not see it**; admins see only usage and cost (per run and per person). Admins see channel runs as before.
   - **Channel / thread**: the person who called the agent pays: the author of the @mention or of the thread reply (in an agent → agent chain: the person at the start of the chain). Everyone in the channel pays for their own calls.
   - **No silent fallback**: when the payer has no connected account or an exhausted limit, the agent does not start on someone else's account. The limit is checked before the start from the last limit reading, on the server (Agent SDK, Hive5 Core) and **on the payer's own device** (runner), and after a CLI error. In chat the reply says what happened and the caller gets "Hand off…"; after acceptance the executor's reply goes to the same conversation/thread with the note "on the limit of: <executor>".
@@ -202,7 +202,7 @@ Migration number reservations (files `NNN_<module>_<description>.sql`, every mod
 Foundations already in the repo:
 - Shared v3 types in `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` and optional v3 fields in the domain files (`agents.ts`, `runs.ts`, `chat.ts`) (e.g. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). The `channel-template` kind is in `MARKETPLACE_KINDS_V3`. It goes into `MARKETPLACE_KINDS` together with marketplace migration 301.
 - Skeletons of the `canvas` modules (server `/api/canvas` and web), discovered automatically.
-- Preview features: `preview-features.json` (Inbox `inbox`, Channel document `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), the `features` service on the server, in the web app `useFeature(id)` and `<FeatureGate>`, the Settings → Experimental card. The other 15.1 items are stable, without a flag.
+- Preview features: `preview-features.json` (Inbox `inbox`, Channel document `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), the `features` service on the server, in the web app `useFeature(id)`, the Settings → Experimental card. The other 15.1 items are stable, without a flag.
 - Dependencies: `cmdk` (MIT, the ⌘K palette) and `diff` (BSD-3-Clause, comparing document versions and the +/− stats in agent activity).
 
 ### 15.2 Later

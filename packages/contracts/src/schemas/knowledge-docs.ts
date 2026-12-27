@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Actor } from '../identity.ts';
 import type { Id, IsoDate } from '../primitives.ts';
 import type { ApiTokenInfo } from '../api.ts';
-import type { KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeSearchHit, MemoryItem, SearchMode, SearchRetriever } from '../knowledge.ts';
+import { MEMORY_CHANGE_KINDS, type KnowledgeDoc, type KnowledgeDocType, type KnowledgeScope, type KnowledgeSearchHit, type MemoryItem, type SearchMode, type SearchRetriever } from '../knowledge.ts';
 import type { CodeFileContent, CodeIndexOverview, CodeRepoInfo, CodeSearchHit, CodeSearchResult, SemanticStatus } from '../search.ts';
 import { actorSchema } from '../api-responses.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum } from '../wire-schema.ts';
@@ -188,6 +188,10 @@ export const knowledgeMemorySchema = conforms<MemoryItem>()(
     projectId: nullableId.optional(),
     sourceRunId: nullableId.optional(),
     pendingFor: nullableId.optional(),
+    change: z
+      .looseObject({ kind: z.enum(MEMORY_CHANGE_KINDS), memoryId: idSchema })
+      .nullable()
+      .optional(),
   }),
 );
 

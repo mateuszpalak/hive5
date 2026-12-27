@@ -1,0 +1,5 @@
+"complication.name" = "Czeka na mnie";
+"complication.description" = "Ile pozycji czeka na Twoją decyzję.";
+"complication.title" = "Hive5";
+"complication.short" = "czeka";
+"complication.count %lld" = "%lld czeka";

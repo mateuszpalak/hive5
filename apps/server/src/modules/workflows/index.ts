@@ -1,3 +1,4 @@
+import { isUuid } from '@hive/contracts';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
@@ -22,7 +23,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
 
   ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => {
     const runId = topic.slice('workflow.run:'.length);
-    if (!/^[0-9a-f-]{36}$/i.test(runId)) return false;
+    if (!isUuid(runId)) return false;
     const run = await store.getRunRow(ctx.db, runId);
     if (!run || (await ctx.auth.getOrgRole(userId, run.orgId)) === null) return false;
     return isRunParticipant(ctx, run, userId);

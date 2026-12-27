@@ -1,4 +1,4 @@
-import type { Actor, Audience, Id, KnowledgeDoc, KnowledgeScope, SearchMode } from '@hive/contracts';
+import { isUuid, type Actor, type Audience, type Id, type KnowledgeDoc, type KnowledgeScope, type SearchMode } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { projectArchived } from '../../../sdk.ts';
 import type { Viewer, Visibility } from '../access.ts';
@@ -11,8 +11,6 @@ export const DOC_COLS = `d.id, d.org_id, d.scope_kind, d.project_id, d.user_id, 
   d.author_kind, d.author_id, d.version, d.source, d.source_slug, d.source_version, d.created_at, d.updated_at,
   coalesce(ARRAY(SELECT l.to_doc_id FROM knowledge_links l WHERE l.from_doc_id = d.id ORDER BY l.created_at, l.to_doc_id), '{}') AS links`;
 export const SUMMARY_COLS = DOC_COLS.replace('d.body,', 'left(d.body, 800) AS body,');
-
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface RetrievalPlan {
   mode: SearchMode;
@@ -50,7 +48,7 @@ export function visibleSql(sql: Queryable, vis: Visibility) {
 }
 
 export async function loadDocRow(sql: Queryable, docId: Id, lock = false): Promise<Row | null> {
-  if (!UUID_RE.test(docId)) return null;
+  if (!isUuid(docId)) return null;
   const rows = await sql.unsafe<Row[]>(`SELECT ${DOC_COLS} FROM knowledge_docs d WHERE d.id = $1 ${lock ? 'FOR UPDATE OF d' : ''}`, [docId]);
   return rows[0] ?? null;
 }

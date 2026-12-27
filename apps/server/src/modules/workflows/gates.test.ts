@@ -371,8 +371,8 @@ describe('gate rules card (p.12)', () => {
     const id = await createWorkflow(gate({ approvers: [bob.id], criteria: '- A\n- B' }));
     const run = await waitFor((await start(id)).id, blocked);
     const { workflowsDashboard } = await import('./dashboard.ts');
-    const contribution = await workflowsDashboard(workflowsInternals.get(t.services)!.ctx).collect({ orgId, userId: bob.id, role: 'member', projectId: null } as never);
-    const item = contribution.decisions!.find((x) => x.ref['runId'] === run.id)!;
+    const decisions = await workflowsDashboard(workflowsInternals.get(t.services)!.ctx).decisions!({ orgId, userId: bob.id, role: 'member', projectId: null } as never);
+    const item = decisions.find((x) => x.ref['runId'] === run.id)!;
     expect(item.ref).toMatchObject({ rulesMet: '1', rulesTotal: '4', rulesSatisfied: 'false' });
     expect(item.detail).toContain('Gate rules: 1 of 4 · waiting for: Approval of the designated person, A, B');
   });

@@ -1,5 +1,15 @@
-import { ACTION_PROPOSAL_TTL_DAYS, proposedActionSchema, renderServerMessage, serverLocaleOf, type ActionProposal, type ActionProposalStatus, type Id, type ProposedAction } from '@hive/contracts';
-import { conflict, decodeJsonColumn, forbidden, HttpError, notFound, projectArchived, badRequest, sm, type ModuleContext } from '../../sdk.ts';
+import {
+  ACTION_PROPOSAL_TTL_DAYS,
+  proposedActionSchema,
+  renderServerMessage,
+  serverLocaleOf,
+  type ActionProposal,
+  type ActionProposalStatus,
+  type Id,
+  type ProposedAction,
+  isUuid,
+} from '@hive/contracts';
+import { conflict, decodeJsonColumn, forbidden, HttpError, notFound, projectArchived, badRequest, sm, type ModuleContext, requirePersonInApp } from '../../sdk.ts';
 
 interface ProposalRow {
   id: Id;
@@ -205,10 +215,16 @@ export function registerActionProposalRoutes(ctx: ModuleContext): void {
   const member = { preHandler: auth.requireOrgRole('member') };
   const idOf = (req: { params: unknown }) => {
     const id = (req.params as { id?: string }).id ?? '';
-    if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound(sm('notFound'));
+    if (!isUuid(id)) throw notFound(sm('notFound'));
     return id;
   };
   app.get('/action-proposals/:id', member, async (req) => ({ proposal: await getProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) }));
-  app.post('/action-proposals/:id/accept', member, async (req) => ({ proposal: await acceptProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) }));
-  app.post('/action-proposals/:id/dismiss', member, async (req) => ({ proposal: await dismissProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) }));
+  app.post('/action-proposals/:id/accept', member, async (req) => {
+    requirePersonInApp(auth.user(req));
+    return { proposal: await acceptProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) };
+  });
+  app.post('/action-proposals/:id/dismiss', member, async (req) => {
+    requirePersonInApp(auth.user(req));
+    return { proposal: await dismissProposal(ctx, idOf(req), auth.org(req).id, auth.user(req).id) };
+  });
 }

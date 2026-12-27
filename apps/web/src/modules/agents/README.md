@@ -6,11 +6,11 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 
 - UI kit: `@/ui` (Button, Input, Dialog, Menu, Avatar, Badge, StatusDot, Tabs, Markdown, EmptyState, toast …).
 - Shell API: `@/shell` (`useSession`, `api`, `useWsEvent`, `useWsTopic`, `usePresence`, `useTyping`,
-  `SidebarHeading/SidebarItem`, `platform`, `ComingSoon`).
+  `SidebarHeading/SidebarItem`, `platform`).
 - Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …), never import `@tauri-apps/*`.
 - Query keys start with `['agents', …]`. UI copy follows the language rule in `AGENTS.md` §2. Must work at phone width.
 - Scope & server contract: `apps/server/src/modules/agents/README.md`.
-- PLQ-635 (`provides.ts`, `ServerSandbox.tsx`): moved here from the shell and provided through `@/shell` (`WebModule.provides`): `useServerAgents`, `ServerSandboxWarning`, `useAgentList`, `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; the onboarding facts "Claude connected" and "agents" (`onboardingFacts`); the transitional server mode strip fills the `shell.banner` slot. The catalog agent install uses the marketplace's `InstallDialog` from `@/shell`.
+- PLQ-635 (`provides.ts`): moved here from the shell and provided through `@/shell` (`WebModule.provides`): `useAgentList`, `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; the onboarding facts "Claude connected" and "agents" (`onboardingFacts`). The catalog agent install uses the marketplace's `InstallDialog` from `@/shell`.
 
 v3 (PLAN §15.1): agent form section "Safeguards" (who can call me + allowlist, guard hooks),
 agent page: "Turn off / Turn on" (`!off` / `!on`), card "Usage and cost" (per day, per run; owner and
@@ -18,7 +18,12 @@ admins), run page: "Work log" (readable activity rows, live `agent.activity.row`
 searches, failures highlighted) with the "Raw log" tab (previous transcript), per-turn usage,
 provenance ("Started by") and the owner-only capabilities the run did not get.
 
-"Add an instruction" (PLQ-613, D67, `continue-run.tsx`, gated on capability `run-continue`): after a
+Run page live events (PLQ-824, `run/live-events.ts`): `agent.run.event` messages are buffered and
+applied at most every 80 ms (a timer, so hidden tabs keep up), consecutive `text_delta` events become
+one, and `status`, `approval_request` and `done` apply at once. Events received before a refetch
+starts are dropped when it lands, later ones stay; every run has its own buffer.
+
+"Add an instruction" (PLQ-613, D67, `continue-run.tsx`): after a
 run ends, the run page shows it where the correction field (`SteerBox`) was, with a neutral chip
 "Done, can continue", what the server says it will be (`GET /api/agents/runs/:id/continue`: same
 session / new session with context / "Revise"), "Start fresh" for the payer and "Runs outside the

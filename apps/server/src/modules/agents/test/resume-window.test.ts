@@ -174,18 +174,6 @@ describe('the resume window on a device with `resume_window` (PLQ-617)', () => {
     await dev.close();
   });
 
-  it("an older device keeps today's behaviour: no window recorded, no job fields, the old session rule", async () => {
-    const { device, agent } = await deviceAgent();
-    const dev = new Device();
-    await dev.connect(device.token, FEATURES);
-    const { runId, job } = await deviceRun(dev, agent.id, { waitForMe: true });
-    expect(job.resumeWindowMs).toBeUndefined();
-    expect((await windowRow(runId)).windowMs).toBeNull();
-    expect(await preview(runId)).toMatchObject({ mode: 'same_session', windowEndsAt: null, waiting: false, canEnd: false });
-    expect(notices.some((n) => n.link === `/agents/runs/${runId}#waiting`)).toBe(false);
-    await dev.close();
-  });
-
   it('"Wait for me" is never kept for a workflow step or from the context', async () => {
     const agents = t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<{ runId: string; done: Promise<unknown> }> };
     const { agent } = await deviceAgent();

@@ -1,13 +1,11 @@
 import { canEnableDecideAndReport } from '@hive/contracts';
-import { ApiError, useServerCapability, useSession } from '@/shell';
+import { ApiError, useSession } from '@/shell';
 import { startFlowMessages } from './start-flow.messages';
 
 const { t } = startFlowMessages;
 
 export function useDecideAndReportAvailable(): boolean {
-  const supported = useServerCapability('decide-and-report') === true;
   const { user, org } = useSession();
-  if (!supported) return false;
   return canEnableDecideAndReport({ enabledBy: user.id, via: 'app', payerId: user.id, role: org.role }).ok;
 }
 

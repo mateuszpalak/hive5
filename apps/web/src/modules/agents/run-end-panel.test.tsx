@@ -7,11 +7,9 @@ let settings: UserSettings = {};
 const updateSettings = vi.fn(async (patch: Partial<UserSettings>) => {
   settings = { ...settings, ...patch };
 });
-let capability: boolean | null = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ settings, updateSettings }),
-  useServerCapability: () => capability,
 }));
 
 const { RunEndPanel } = await import('./RunEndPanel');
@@ -20,7 +18,6 @@ afterEach(() => {
   cleanup();
   updateSettings.mockClear();
   settings = {};
-  capability = true;
 });
 
 describe('RunEndPanel', () => {
@@ -35,13 +32,11 @@ describe('RunEndPanel', () => {
     expect(updateSettings).toHaveBeenLastCalledWith({ runEnd: { mode: 'end', window: '7d' } });
   });
 
-  it('Polish wording; disabled on a server without the capability', () => {
+  it('speaks Polish and shows the saved choice', () => {
     setLocalePreference('pl');
-    capability = null;
     settings = { runEnd: { mode: 'wait', window: '1h' } };
     render(<RunEndPanel />);
     expect(screen.getByRole('radio', { name: /Czekaj na mnie/ }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Serwer jeszcze tego nie obsługuje: zaktualizuj serwer Hive5.')).toBeTruthy();
-    expect((screen.getByLabelText('Trzymaj sesję przez') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Trzymaj sesję przez') as HTMLSelectElement).value).toBe('1h');
   });
 });

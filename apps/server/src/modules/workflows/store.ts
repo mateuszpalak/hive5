@@ -266,7 +266,7 @@ export function participantSql(db: Queryable, userId: Id) {
              OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(pa.decisions) = 'array' THEN pa.decisions ELSE '[]'::jsonb END) pd
                         WHERE pd ->> 'userId' = ${userId}::text)))
     OR EXISTS (
-      SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(r.context -> 'stepExecutors') = 'object' THEN r.context -> 'stepExecutors' ELSE '{}'::jsonb END) pe
+      SELECT 1 FROM jsonb_each(r.step_executors) pe
       WHERE pe.value ->> 'executorUserId' = ${userId}::text)
     OR EXISTS (
       SELECT 1 FROM workflow_steps ps

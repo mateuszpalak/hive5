@@ -16,7 +16,7 @@ is the `linear` plugin's `plugin_kv` (watermark and last sync).
 |---|---|
 | `index.ts` | manifest (`optional: true`, `requires: ['tasks']`, settings), bus listeners, scheduler |
 | `settings.ts` | `HIVE_TASKS_LINEAR_SCHEDULER=0` disables the periodic pull (the name predates the module) |
-| `routes.ts` | `GET /api/tasks/linear/status` (member), `POST /api/tasks/linear/sync` (admin), `POST /api/plugins/linear/webhook?org=<orgId>` (no session; Linear signature verified). The paths are unchanged so older clients keep working |
+| `routes.ts` | `GET /api/tasks/linear/status` (member), `POST /api/tasks/linear/sync` (admin), `POST /api/plugins/linear/webhook?org=<orgId>` (no session; Linear signature verified before anything else is said: not installed, not configured, no secret and a bad signature are the same 401; a repeated delivery is ignored). The paths are unchanged so older clients keep working |
 | `bridge.ts` | the sync through the `linear` app plugin's `taskSync` extension |
 | `stored-json.ts` | D96: zod decoding of the stored `tasks.context.linear` with a logged safe fallback |
 | `routing.ts` | PLQ-456 (D36): pure routing of a Linear issue to a project and board, and of label references to a repository |

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { inboxConversationId, type ConversationResponse, type ServerMessage } from '@hive/contracts';
-import { notFound, renderServerMessage, ServiceUnavailableError, sm, parseRequest } from '../../../sdk.ts';
+import { notFound, renderServerMessage, sm, parseRequest } from '../../../sdk.ts';
 import type { InboxDraft } from '../inbox-repo.ts';
 import { messageBody } from '../text.ts';
 import type { InboxRoutes } from './access.ts';
@@ -18,9 +18,7 @@ export function registerConversationRoutes(rt: InboxRoutes): void {
     const who = await requireInbox(req);
     const q = parseRequest(z.object({ channelId: uuid, threadId: uuid.optional() }), req.query);
     const access = await channelAccess(who.orgId, who.userId, q.channelId);
-    const chat = ctx.services.optional('chat');
-    if (!chat) throw new ServiceUnavailableError('chat');
-    const rows = await chat.conversationPreview({ channelId: q.channelId, threadId: q.threadId ?? null, limit: q.threadId ? THREAD_PREVIEW_LIMIT : CHANNEL_PREVIEW_LIMIT });
+    const rows = await ctx.services.chat.conversationPreview({ channelId: q.channelId, threadId: q.threadId ?? null, limit: q.threadId ? THREAD_PREVIEW_LIMIT : CHANNEL_PREVIEW_LIMIT });
     if (q.threadId && !rows.some((r) => r.message.id === q.threadId)) throw notFound(sm('threadNotFound'));
     const draft = await repo.draft(who.orgId, who.userId, q.channelId, q.threadId ?? null);
     const t = (m: ServerMessage) => renderServerMessage(who.locale, m);

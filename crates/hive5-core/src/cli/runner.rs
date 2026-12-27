@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use hive5_core::process::exit;
+use hive5_core::runner::pairing::PairServer;
 
 use super::args::{DaemonOpts, Loc};
 use super::{block_on, daemon, hostname};
@@ -42,10 +43,10 @@ fn pairing_token(token_file: Option<PathBuf>) -> Result<Option<String>, String> 
     Ok(raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
 }
 
-pub(super) fn pair(loc: &Loc, server: &str, name: Option<String>, token_file: Option<PathBuf>, mappings: Mappings) -> i32 {
+pub(super) fn pair(loc: &Loc, server: &PairServer, name: Option<String>, token_file: Option<PathBuf>, mappings: Mappings) -> i32 {
     let paths = loc.paths();
     let name = name.unwrap_or_else(hostname);
-    if let Err(e) = hive5_core::runner::ws_url(server) {
+    if let Err(e) = server.checked_base(&paths) {
         eprintln!("hive5-core pair: {e}");
         return exit::USAGE;
     }
@@ -95,7 +96,7 @@ pub(super) fn pair(loc: &Loc, server: &str, name: Option<String>, token_file: Op
 
 pub(super) fn runner(
     loc: &Loc,
-    server: Option<String>,
+    (server, insecure): (Option<String>, bool),
     (token, token_file): (Option<String>, Option<PathBuf>),
     name: Option<String>,
     mappings: Mappings,
@@ -119,12 +120,12 @@ pub(super) fn runner(
         _ => None,
     };
     let mut cfg = hive5_core::runner::RunnerConfig::load(&paths);
-    if let Some(s) = server {
-        if let Err(e) = hive5_core::runner::ws_url(&s) {
+    if let Some(s) = server.or_else(|| cfg.server.clone()) {
+        let bound = if token.is_some() { cfg.bind_new_token(&s, insecure) } else { cfg.use_paired_server(&s, insecure) };
+        if let Err(e) = bound {
             eprintln!("hive5-core: {e}");
             return exit::USAGE;
         }
-        cfg.server = Some(s.trim_end_matches('/').to_string());
     }
     if let Some(t) = token {
         if let Err(e) = hive5_core::runner::write_token(&paths, &t) {

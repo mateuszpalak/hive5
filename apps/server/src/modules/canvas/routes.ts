@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CANVAS_CONFLICT_CODE, canvasPublishBodySchema, canvasRestoreBodySchema, canvasSetBodySchema, type CanvasWriteResult } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError, sm, parseRequest } from '../../sdk.ts';
+import { HttpError, sm, parseRequest, moduleOff } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
 
 export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): void {
@@ -12,7 +12,7 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
   const context = async (req: Parameters<typeof auth.user>[0]) => {
     const user = auth.user(req);
     const org = auth.org(req);
-    if (!(await canvas.orgEnabled(org.id))) throw new HttpError(404, 'module_off', sm('moduleOff', { module: 'canvas' }), { module: 'canvas' });
+    if (!(await canvas.orgEnabled(org.id))) throw moduleOff('canvas');
     return { user, org };
   };
 

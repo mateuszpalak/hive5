@@ -3,20 +3,8 @@ import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), api: {}, useSession: vi.fn(), useWsEvent: vi.fn() }));
 
-import {
-  blockedNotices,
-  EarlyOutput,
-  endText,
-  fitFontSize,
-  herdrLiveLink,
-  InputQueue,
-  keySequence,
-  liveSizing,
-  MAX_INPUT_CHARS,
-  readResizeOnPhone,
-  statusTone,
-  writeResizeOnPhone,
-} from './herdr-live';
+import { EarlyOutput, endText, fitFontSize, InputQueue, keySequence, liveSizing, MAX_INPUT_CHARS, readResizeOnPhone, statusTone, writeResizeOnPhone } from './herdr-live';
+import { blockedNotices, toolSessionLink } from './tools';
 import { attachCommand } from './HerdrLivePage';
 
 const pane = (extra: Partial<LocalSession> = {}): LocalSession => ({
@@ -39,7 +27,7 @@ const device = (sessions: LocalSession[]): DeviceLocalSessions => ({ deviceId: '
 
 describe('herdr live view helpers (PLQ-470)', () => {
   it('links to the live view with the session id encoded', () => {
-    expect(herdrLiveLink('d1', 'herdr:default:w1:p1')).toBe('/herdr/d1/herdr%3Adefault%3Aw1%3Ap1');
+    expect(toolSessionLink('herdr', 'd1', 'herdr:default:w1:p1')).toBe('/herdr/d1/herdr%3Adefault%3Aw1%3Ap1');
   });
 
   it('keeps the attach command for answering outside Hive5', () => {
@@ -64,7 +52,7 @@ describe('herdr live view helpers (PLQ-470)', () => {
 
   it('a sticky Notice Island entry „herdr: <agent> czeka” per waiting agent, opening its view', () => {
     const now = new Date('2026-11-29T12:00:00.000Z');
-    const notices = blockedNotices([device([pane(), pane({ id: 'herdr:hc:t6', paneId: 't6', status: 'working' }), pane({ id: 'herdr:hc:t7', agent: null, title: null })])], now);
+    const notices = blockedNotices('herdr', [device([pane(), pane({ id: 'herdr:hc:t6', paneId: 't6', status: 'working' }), pane({ id: 'herdr:hc:t7', agent: null, title: null })])], now);
     expect(notices).toEqual([
       {
         key: 'herdr:d1:herdr:hc:t5t',

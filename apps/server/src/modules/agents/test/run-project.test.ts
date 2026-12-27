@@ -30,7 +30,7 @@ const runIds = (runs: AgentRunDetails[]) => runs.map((r) => r.id);
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   ala = await t.login('ala@example.com', 'Ala Kowalska');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
   agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ala.token, { name: 'Builder', permissions: 'full' })).body.agent;

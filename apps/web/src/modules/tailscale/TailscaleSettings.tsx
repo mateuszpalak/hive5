@@ -12,7 +12,7 @@ import {
   type TailscaleConnectBody,
   errorMessage,
 } from '@hive/contracts';
-import { formatDateParts, useServerCapability, useSession } from '@/shell';
+import { formatDateParts, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Field, Input, ListSection, SettingsWell, Spinner, Switch, Tabs, toast } from '@/ui';
 import { useConnectTailscale, useDisconnectTailscale, useTailscaleIntegration } from './api';
 import { tailscaleMessages } from './messages';
@@ -53,7 +53,6 @@ export function tailscaleConnectBody(form: TailscaleForm): TailscaleConnectBody 
 export function TailscalePanel() {
   const { hasRole } = useSession();
   const navigate = useNavigate();
-  const supported = useServerCapability('tailscale');
   const status = useTailscaleIntegration();
   const disconnect = useDisconnectTailscale();
   const [editing, setEditing] = useState(false);
@@ -62,13 +61,7 @@ export function TailscalePanel() {
   const s = status.data;
 
   let content: React.ReactNode;
-  if (supported === false)
-    content = (
-      <SettingsWell>
-        <p className="text-sm text-muted">{t('unsupported')}</p>
-      </SettingsWell>
-    );
-  else if (!admin)
+  if (!admin)
     content = (
       <SettingsWell>
         <p className="text-sm text-muted">{t('adminOnly')}</p>
@@ -144,7 +137,7 @@ export function TailscalePanel() {
     );
 
   const chip =
-    supported === false || !admin || !s ? null : !s.installed ? (
+    !admin || !s ? null : !s.installed ? (
       <Badge tone="warning">{t('notInstalledChip')}</Badge>
     ) : !s.connected ? (
       <Badge>{t('notConnected')}</Badge>

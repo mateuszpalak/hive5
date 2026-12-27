@@ -95,7 +95,7 @@ describe('Settings → Konta AI', () => {
   it('keeps a connected account of an uninstalled provider manageable', async () => {
     providers = [{ ...base, installed: false }];
     statuses = {
-      claude: { provider: 'claude', connected: true, account: { email: 'ala@smoke.test' }, checkedAt: '', source: 'server', devices: [], serverLogin: { stored: true, allowed: true } },
+      claude: { provider: 'claude', connected: true, account: { email: 'ala@smoke.test' }, checkedAt: '', source: 'devices', devices: [], serverLogin: { stored: true, allowed: false } },
     };
     renderPanel();
     expect(await screen.findByRole('heading', { name: 'Claude' })).toBeTruthy();

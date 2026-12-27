@@ -71,6 +71,7 @@ export interface RunRow {
   taskId: Id | null;
   status: WorkflowRun['status'];
   context: JsonObject;
+  stepExecutors: JsonObject;
   state: { edges: EdgeStateMap };
   startedByKind: Actor['kind'];
   startedById: Id | null;

@@ -22,6 +22,7 @@ import {
   type LongFlowRequest,
   type RunLongFlow,
   type ToolApprovalPolicy,
+  uuidOrNull,
 } from '@hive/contracts';
 import { badRequest, forbidden, HttpError, notFound, sm, type Db, type ModuleContext, type Queryable } from '../../sdk.ts';
 import * as repo from './repo.ts';
@@ -202,8 +203,6 @@ export async function listRecentDecisions(db: Queryable, query: { orgId: Id; use
   return rows.map(decisionView);
 }
 
-const str = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
-
 export function decisionAudience(d: AgentDecision): Audience {
   const users = { users: [d.principalId] };
   return d.channelId ? [{ channel: d.channelId }, users] : users;
@@ -262,9 +261,9 @@ async function insertDecision(
     const [row] = await tx<{ id: Id }[]>`
       INSERT INTO agent_run_decisions (id, org_id, run_id, agent_id, flow_id, workflow_run_id, workflow_node_id, channel_id, conversation_id,
                                        principal_id, payer_id, source, question, options, chosen_key, reason, context, impact, checkpoint, supersedes)
-      VALUES (${input.id}, ${run.orgId}, ${run.id}, ${run.agentId}, ${longFlow.flowId}, ${str(context['workflowRunId'])},
+      VALUES (${input.id}, ${run.orgId}, ${run.id}, ${run.agentId}, ${longFlow.flowId}, ${uuidOrNull(context['workflowRunId'])},
               ${d.workflowNodeId ?? (typeof context['workflowNodeId'] === 'string' ? context['workflowNodeId'].slice(0, 200) : null)},
-              ${str(context['channelId'])}, ${str(context['conversationId'])}, ${run.actingUserId}, ${input.payerId},
+              ${uuidOrNull(context['channelId'])}, ${uuidOrNull(context['conversationId'])}, ${run.actingUserId}, ${input.payerId},
               ${d.source}, ${d.question}, ${tx.json(d.options as never)}, ${d.chosenKey}, ${d.reason}, ${d.context ?? null}, ${d.impact},
               ${tx.json(checkpoint as never)}, ${d.supersedes ?? null})
       RETURNING id`;

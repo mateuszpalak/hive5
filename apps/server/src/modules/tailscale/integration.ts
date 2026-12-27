@@ -1,5 +1,5 @@
 import { TAILSCALE_APP_SLUG, type Id, type TailscaleCapability, type TailscaleService, type TailscaleStatus } from '@hive/contracts';
-import { createSecretBox, HttpError, sm, type ModuleContext } from '../../sdk.ts';
+import { createSecretBox, HttpError, sm, type ModuleContext, isModuleOn, moduleOff } from '../../sdk.ts';
 import { TailscaleApiError, TailscaleClient, tailscaleCredentialSchema, type TailscaleCredential } from './client.ts';
 import { TailscaleRepo, type IntegrationRow } from './repo.ts';
 
@@ -7,7 +7,6 @@ export const MODULE_ID = 'tailscale';
 
 export type ApiStep = 'connect' | 'devices' | 'auth_key';
 
-export const moduleOff = () => new HttpError(404, 'module_off', sm('moduleOff', { module: MODULE_ID }), { module: MODULE_ID });
 const notConnected = () => new HttpError(409, 'tailscale_not_connected', sm('tailscaleNotConnected'));
 const notInstalled = () => new HttpError(409, 'tailscale_not_installed', sm('tailscaleNotInstalled'));
 
@@ -51,9 +50,7 @@ export function createTailscaleIntegration(ctx: ModuleContext): TailscaleIntegra
   const box = createSecretBox(ctx.config.sessionSecret, 'hive-runner-tailscale', { kind: 'sha256-bare' });
   const client = new TailscaleClient({ fetch: () => globalThis.fetch });
 
-  async function isOn(orgId: Id): Promise<boolean> {
-    return (await ctx.services.optional('modules')?.isEnabled(orgId, MODULE_ID)) ?? true;
-  }
+  const isOn = (orgId: Id): Promise<boolean> => isModuleOn(ctx, orgId, MODULE_ID);
 
   async function installed(orgId: Id): Promise<boolean> {
     const marketplace = ctx.services.optional('marketplace');
@@ -135,7 +132,7 @@ export function createTailscaleIntegration(ctx: ModuleContext): TailscaleIntegra
     cacheKey,
     upstream,
     async createAuthKey({ orgId, userId, ip, tags, expiryMinutes }) {
-      if (!(await isOn(orgId))) throw moduleOff();
+      if (!(await isOn(orgId))) throw moduleOff(MODULE_ID);
       const { row, cred } = await connection(orgId);
       if (!row.authKeys) throw new HttpError(409, 'tailscale_scope_missing', sm('tailscaleAuthKeysOff'));
       const created = await upstream(orgId, 'auth_key', () => client.createAuthKey(cacheKey(row), cred, row.tailnet, { tags, expirySeconds: expiryMinutes * 60 }));

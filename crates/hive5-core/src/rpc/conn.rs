@@ -77,10 +77,6 @@ impl ConnHandle {
         self.send_line(line)
     }
 
-    pub fn send_json(&self, v: &Value) -> bool {
-        self.send_line(encode_line(v))
-    }
-
     fn send_response(&self, v: &Value) -> bool {
         let line = encode_line(v);
         let queued = self.queued_bytes();

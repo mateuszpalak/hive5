@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { agentDetailResponseSchema, agentsResponseSchema, isGuideAgent, providersResponseSchema, providerStatusResponseSchema, type Id } from '@hive/contracts';
 import { api, useSession, type ModuleProvides, type OnboardingFactContext, type OnboardingFactSources } from '@/shell';
 import { agentKeys, useAgents, useProviderStatus } from './api';
-import { ServerSandboxWarning, useServerAgents } from './ServerSandbox';
 import { openNewAgent, teamTemplate } from './team-templates';
 
 function useAgentList() {
@@ -49,8 +48,6 @@ export const agentsProvides: Partial<ModuleProvides> = {
   useAgentProfile,
   useOrgAgents,
   useProviderNames,
-  useServerAgents,
-  ServerSandboxWarning,
   useAgentList,
   useProviderConnected,
   openNewAgent,

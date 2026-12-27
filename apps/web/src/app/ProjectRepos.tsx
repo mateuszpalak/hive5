@@ -20,7 +20,6 @@ import {
   type RepoDraft,
 } from './project-repos';
 import { useSession } from './session';
-import { useServerCapability } from '@/lib/server-contract';
 import { projectMessages } from './project.messages';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; repo: ProjectRepo } | null;
@@ -146,7 +145,6 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
   const { t } = projectMessages.useT();
   const [draft, setDraft] = useState<RepoDraft>(() => (repo ? repoDraftOf(repo) : EMPTY_REPO_DRAFT));
   const [touched, setTouched] = useState(false);
-  const sentry = useServerCapability('repo-webhooks') === true;
   const errors = repoDraftErrors(draft);
   const valid = Object.keys(errors).length === 0;
   const patch = repo ? updateRepoBody(repo, draft) : null;
@@ -225,11 +223,9 @@ function RepoForm({ project, repo, onDone, onCancel }: { project: Project; repo?
             {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/payments" autoComplete="off" className="font-mono text-sm" />}
           </Field>
         )}
-        {sentry && (
-          <Field label={t('repos.sentry')} help={t('repos.sentryHelp')} error={show('sentryProject')}>
-            {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="payments-api" autoComplete="off" className="font-mono text-sm" />}
-          </Field>
-        )}
+        <Field label={t('repos.sentry')} help={t('repos.sentryHelp')} error={show('sentryProject')}>
+          {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="payments-api" autoComplete="off" className="font-mono text-sm" />}
+        </Field>
       </div>
       <Field label={t('repos.purpose')} help={t('repos.purposeHelp')}>
         {(p) => <Textarea {...p} value={draft.description} onChange={set('description')} rows={2} />}

@@ -7,12 +7,10 @@ import type { RunPlan } from '@hive/contracts';
 const post = vi.fn();
 const get = vi.fn();
 let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
-let capability: boolean | null = true;
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), put: vi.fn() },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
-  useServerCapability: () => capability,
   useWsEvent: () => {},
 }));
 
@@ -44,7 +42,6 @@ const wrap = (ui: React.ReactNode) => {
 
 beforeEach(() => {
   session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
-  capability = true;
   post.mockImplementation(async () => ({ plan }));
 });
 afterEach(() => {
@@ -131,15 +128,11 @@ describe('PlanFirstSwitch', () => {
     expect(screen.getByText(/Codex has no planning mode/)).toBeTruthy();
   });
 
-  it('works for a provider that plans first, and explains an older server', () => {
+  it('works for a provider that plans first', () => {
     const onChange = vi.fn();
-    const { unmount } = wrap(<PlanFirstSwitch checked={false} onChange={onChange} support={providerPlanSupport([{ id: 'claude', name: 'Claude', available: true, planMode: true }], 'claude')} />);
+    wrap(<PlanFirstSwitch checked={false} onChange={onChange} support={providerPlanSupport([{ id: 'claude', name: 'Claude', available: true, planMode: true }], 'claude')} />);
     fireEvent.click(screen.getByRole('switch', { name: 'Najpierw plan' }));
     expect(onChange).toHaveBeenCalledWith(true);
-    unmount();
-    capability = false;
-    wrap(<PlanFirstSwitch checked={false} onChange={onChange} support={{ status: 'supported' }} />);
-    expect(screen.getByText(/nie obsługuje jeszcze trybu „Najpierw plan”/)).toBeTruthy();
   });
 });
 

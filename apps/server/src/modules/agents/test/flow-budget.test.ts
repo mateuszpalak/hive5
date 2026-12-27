@@ -15,6 +15,7 @@ import {
   type LongFlowRequest,
 } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { openPauseOf, pausedRunIds } from '../limit-pause.ts';
 import { recoverRestartedRuns } from '../repo.ts';
@@ -47,7 +48,7 @@ const startRun = (token: string, b: FlowBudget, prompt = 'long', over: Record<st
   api<{ run: { id: Id } }>('POST', `/api/agents/${agentId}/runs`, token, { prompt, longFlow: longFlow(b, over) });
 const runOf = async (runId: Id) => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, ala.token)).body.run;
 const pauseOfRun = async (runId: Id) => (await api<{ pause: LimitPause | null }>('GET', `/api/agents/runs/${runId}/limit-pause`, ala.token)).body.pause;
-const waitPause = (runId: Id) => waitUntil(async () => (await pauseOfRun(runId))?.status === 'pending' && (await pauseOfRun(runId)));
+const waitPause = (runId: Id) => waitUntil(async () => (await agents().getFlowBudget(runId))?.status === 'parked' && (await pauseOfRun(runId))?.status === 'pending' && (await pauseOfRun(runId)));
 
 const limitsAt = (provider: string, usedPercent: number, resetsInMs = 3_600_000) => ({
   provider,
@@ -74,7 +75,8 @@ const decided: HiveEventMap['agent.flow_budget.decided'][] = [];
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   t.bus.on('agent.flow_budget.decided', (p) => void decided.push(p));
   ala = await t.login('ala@flow.test', 'Ala');
@@ -137,7 +139,7 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect((await api('POST', `/api/agents/flow-budgets/${run.id}/decide`, ala.token, { action: 'continue' })).status).toBe(409);
   });
 
-  it('only the payer or an admin decides, in the app (not the person behind the run, not an API token)', async () => {
+  it('only the payer continues and an admin can only end, in the app (not the person behind the run, not an API token)', async () => {
     const run = (await startRun(bartek.token, budget({ maxUnreviewedDecisions: 1 }))).body.run;
     await agents().recordDecision({ runId: run.id, decision: decision(1) });
     const pause = await waitPause(run.id);
@@ -148,6 +150,10 @@ describe('a decide-and-report run parks at its flow budget', () => {
     expect(viaToken.status).toBe(403);
     expect(viaToken.body.error.key).toBe('flowBudgetAppOnly');
     expect((await api('POST', `/api/agents/limit-pauses/${pause.id}/decide`, token.token, { action: 'continue' })).status).toBe(403);
+    for (const url of [`/api/agents/limit-pauses/${pause.id}/decide`, `/api/agents/flow-budgets/${run.id}/decide`]) {
+      const byAdmin = await api<{ error: { key: string } }>('POST', url, ala.token, { action: 'continue' });
+      expect([byAdmin.status, byAdmin.body.error.key]).toEqual([403, 'onlyPayerContinues']);
+    }
     expect((await agents().getFlowBudget(run.id))!.status).toBe('parked');
     const res = await api<{ pause: LimitPause }>('POST', `/api/agents/limit-pauses/${pause.id}/decide`, ala.token, { action: 'cancel' });
     expect(res.status).toBe(200);

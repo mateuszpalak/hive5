@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { SETUP_TOKEN_PREFIX, type SupportContact } from '@hive/contracts';
+import type { RepoSourcePolicy } from './repo-sources.ts';
 import { envCsv as csv, moduleEnvOf, type ModuleEnv } from './settings.ts';
+import { assertDevLoginIsLocal, isReachableByOthers, resolveSessionSecret } from './startup-guards.ts';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const SERVER_SRC = resolve(REPO_ROOT, 'apps/server/src');
@@ -59,10 +61,19 @@ const envSchema = z.object({
     .default('')
     .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'expected an e-mail address'),
 
-  HIVE_LEGACY_SERVER_RUNTIME: z
+  HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS: csv,
+  HIVE_REPO_ROOTS: z
     .string()
-    .optional()
-    .transform((v) => v?.trim() === '1'),
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .refine((roots) => roots.every((r) => isAbsolute(r)), 'expected absolute paths separated by commas'),
+
+  HIVE_LEGACY_SERVER_RUNTIME: z.string().default(''),
 });
 
 export const SECRET_ENV_KEYS = [
@@ -82,6 +93,7 @@ const DEV_DATABASE_URL = 'postgres://hive:hive@127.0.0.1:5442/hive';
 export interface HiveConfig {
   env: 'development' | 'production' | 'test';
   isProd: boolean;
+  reachableByOthers: boolean;
   host: string;
   port: number;
   logLevel: string;
@@ -107,7 +119,8 @@ export interface HiveConfig {
   desktopUpdateManifestUrl: string;
   desktopUpdatePreviewManifestUrl: string;
   support: SupportContact;
-  legacyServerRuntime: boolean;
+  repoSources: RepoSourcePolicy;
+  removedServerRuntimeRequested: boolean;
   moduleEnv: ModuleEnv;
 }
 
@@ -173,6 +186,14 @@ function parseTrustProxy(v: string): boolean | string | number {
   return v.trim();
 }
 
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
+
+function localRepoRoots(e: { NODE_ENV: string; HOST: string; HIVE_REPO_ROOTS: string[] }, baseUrl: string): string[] | null {
+  if (e.HIVE_REPO_ROOTS.length) return e.HIVE_REPO_ROOTS;
+  const onlyThisMachine = e.NODE_ENV !== 'production' && LOOPBACK_HOSTS.includes(e.HOST) && LOOPBACK_HOSTS.includes(new URL(baseUrl).hostname);
+  return onlyThisMachine ? null : [];
+}
+
 export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig {
   const env = withSecretsFile(rawEnv);
   const parsed = envSchema.safeParse(env);
@@ -181,18 +202,15 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     throw new Error(`Invalid configuration (.env): ${issues}`);
   }
   const e = parsed.data;
-  let sessionSecret = e.SESSION_SECRET;
-  if (!sessionSecret) {
-    if (e.NODE_ENV === 'production') throw new Error('SESSION_SECRET is required in production');
-    sessionSecret = 'dev-insecure-session-secret-change-me';
-  }
-  if (e.NODE_ENV === 'production' && sessionSecret.length < 32) {
-    throw new Error('SESSION_SECRET must have at least 32 characters');
-  }
   const baseUrl = (e.HIVE_BASE_URL ?? `http://localhost:${e.PORT}`).replace(/\/+$/, '');
+  const dataDir = absolute(e.HIVE_DATA_DIR);
+  const reachableByOthers = isReachableByOthers({ host: e.HOST, baseUrl });
+  assertDevLoginIsLocal({ allowDevLogin: e.ALLOW_DEV_LOGIN, env: e.NODE_ENV, reachableByOthers });
+  const sessionSecret = resolveSessionSecret({ configured: e.SESSION_SECRET, env: e.NODE_ENV, reachableByOthers, dataDir });
   return {
     env: e.NODE_ENV,
     isProd: e.NODE_ENV === 'production',
+    reachableByOthers,
     host: e.HOST,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
@@ -207,7 +225,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     allowedDomains: e.HIVE_ALLOWED_DOMAINS.map((d) => d.replace(/^@/, '')),
     sessionSecret,
     sessionTtlDays: e.SESSION_TTL_DAYS,
-    dataDir: absolute(e.HIVE_DATA_DIR),
+    dataDir,
     webDist: absolute(e.HIVE_WEB_DIST),
     pluginsDir: absolute(e.HIVE_PLUGINS_DIR),
     catalogDir: absolute(e.HIVE_CATALOG_DIR),
@@ -222,7 +240,8 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
     desktopUpdatePreviewManifestUrl: e.HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL.trim(),
     support: { ...(e.HIVE_SUPPORT_URL ? { url: e.HIVE_SUPPORT_URL } : {}), ...(e.HIVE_SUPPORT_EMAIL ? { email: e.HIVE_SUPPORT_EMAIL } : {}) },
-    legacyServerRuntime: e.HIVE_LEGACY_SERVER_RUNTIME,
+    repoSources: { dataDir: absolute(e.HIVE_DATA_DIR), localRoots: localRepoRoots(e, baseUrl), allowedPrivateHosts: e.HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS },
+    removedServerRuntimeRequested: !['', '0'].includes(e.HIVE_LEGACY_SERVER_RUNTIME.trim()),
     moduleEnv: moduleEnvOf(env, SECRET_ENV_KEYS),
   };
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentPermissionRule, AgentStopRule, AuthTokenResponse, PermissionRuleOptions, StopRulesListing } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails } from '../types.ts';
 import { checkedOutBranch } from '../stop-rules.ts';
@@ -65,6 +66,7 @@ async function newAgent(token: string, name: string, permissions: 'ask_first' | 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   admin = await t.login('owner@example.com', 'Ola Admin');
   ala = await t.login('ala@example.com', 'Ala');
   projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Shop' })).body.project.id;

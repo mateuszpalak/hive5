@@ -19,7 +19,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   in memory), `maxRunsSettable` whether the online runner has the feature. Audited
   `runner.device.max_runs`.
 - **D60 (PLQ-568, PLQ-573): a device runs only its owner's runs (c1).** `resolveDevice`,
-  `onlineDeviceOf`, `devicesOf` and `runCandidates` (the inputs of `resolveRunRunner`: online
+  `devicesOf` and `runCandidates` (the inputs of `resolveRunRunner`: online
   state, sandbox switch and reported sandbox, `egress_proxy`, preferred device) see only the
   person's own devices (`repo.ownIn`). `POST /devices/:id/shares` is refused (`deviceSharingEnded`);
   old `runner_device_shares` rows grant nothing and can still be removed (`DELETE …/shares/:userId`).
@@ -31,6 +31,10 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   and the network restriction (PLQ-574). The judge job (PLQ-571) and result snapshots (PLQ-572)
   add `/ws/runner` messages (HIVE5-CORE §11). A self-hosted server's own host is paired like any
   VPS, as one person's device (`docs/RUNNER-VPS.md` "Runner on the server's own host").
+- **A device follows its owner's access** (PLQ-864, `owner-access.ts`, migration 828): `org.member.removed`
+  revokes the person's devices in that organization, ends their runs at once and closes the socket (4403); a
+  person who is added again pairs again. The socket is refused, and `deviceRunner().start` checks again, when
+  the owner is not a member now or is disabled (`users.disabled_at`); online devices are also rechecked every minute.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner
@@ -70,15 +74,16 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   (`packages/contracts/src/runner-install.ts`, shared with the desktop app, PLQ-533).
 - **Tailscale** lives in the optional module `tailscale` since D98 (`apps/server/src/modules/tailscale`);
   its routes keep the `/api/runners/tailscale` paths and its table keeps the name from migration 807.
-- **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; runners
-  without `protocol` in their hello speak v1. Per-run `seq` with `run.ack` (every 50 messages / 1 s
+- **`/ws/runner` protocol v2** (`hub.ts`): server hello announces protocol 2 + features; a device
+  whose hello says less than 2 (or nothing) gets `error protocol_outdated` and close 4426 "update the
+  Hive5 app", and no runs (D147). Per-run `seq` with `run.ack` (every 50 messages / 1 s
   / at `run.done`), duplicates ignored; `run.rejected` → failed run with a readable hint;
   `run.approval.request` → the agents module asks the run's requester, `run.approval.decision` goes
-  back. Disconnects keep v2 runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
+  back. Disconnects keep runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
   fail. After a server restart unknown runs are offered to the agents module (the `runOrphans` port, D95).
-- Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner`, `onlineDeviceOf` + v2
-  extras `protocolOf`, `supportsFeature` (PLQ-455).
+- Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner` + v2
+  extra `supportsFeature` (PLQ-455).
 - **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces
   feature `repo_paths`; jobs carry the routed repository (`RunnerJob.repo`) and the device maps it
   through `runner.json` `repos` (the project key stays the primary repository's fallback). The
@@ -90,7 +95,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   restricted job to a device without `egress_proxy`; the default restriction is dropped (with a
   transcript line) on a device without `egress_mcp` (HIVE5-CORE §10.1).
 - Tests: `test/runners-v2.test.ts` (pairing, v2 protocol), `test/runners-restart.test.ts` (adoption
-  after a restart); v1 flow in `agents/test/runners.test.ts`.
+  after a restart); offline device and move to the server in `agents/test/runners.test.ts`.
 - **External workspace tools** (herdr, Orca, Rex; D54, D98): the routes, live views, the Orca
   handoff and the device settings push live in the optional module `workspace-tools`
   (`apps/server/src/modules/workspace-tools`). Runners keeps the transport: the hub handles the
@@ -102,7 +107,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   without the module a device gets every tool off after its hello.
 - **judge jobs** (PLQ-571, D60 f2, HIVE5-CORE.md §10.7, `agents/test/quick-judge-device.test.ts`):
   feature `judge`; `RunnersService.judge` sends `judge.start` (one tool-less model turn) to an online
-  device the payer **owns** (never a shared one; "my device" ones first, the next one on `busy` or a
+  device the payer **owns** and marked "my device" (never a shared one or one paired without that mark, PLQ-875; the next one on `busy` or a
   disconnect) and waits for `judge.result` (job timeout + 5 s; a disconnect or an aborted caller ends
   the wait). No online own device → `no_device`; only older ones → `outdated`. Used by
   `agents.quickJudge` (router, workflow draft, review judge).
@@ -119,7 +124,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   15 minutes; the hub stores it in `runner_devices.provider_logins` (jsonb per provider, merged,
   with `checkedAt`). `RunnersService.providerLogins(userId, provider)` lists the person's own
   devices (every org, not revoked) with what each reported (`loggedIn: null` = never reported);
-  `ProvidersService.status` answers "has an account" from it outside the transitional server mode.
+  `ProvidersService.status` answers "has an account" from it.
 - **provider login from Hive5** (PLQ-589, D64 f1 4a, D60, HIVE5-CORE.md §10.10,
   `test/runners-provider-login.test.ts`): feature `provider_login`; `POST /devices/:id/provider-login`
   (owner only, online, feature) → the hub sends `provider.login.start` and waits up to 45 s for

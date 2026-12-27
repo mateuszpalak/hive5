@@ -21,7 +21,6 @@ import type { AgentStatusLine } from './statuses.ts';
 import type { Device } from './devices.ts';
 import type { ExternalWorkspaceSource, LocalLiveEndReason } from './local-sessions.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
-import type { CoreSessionSummary } from './core.ts';
 import type { Handoff, TeamSettings } from './team.ts';
 import type { CodeRepoInfo, EmbeddingIndexStatus } from './search.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskBoard, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
@@ -99,12 +98,11 @@ export interface HiveEventMap {
   'runner.local_live.resized': { attachId: string; cols: number; rows: number };
   'runner.local_live.detached': { attachId: string; reason: LocalLiveEndReason };
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
-  'runner.core.session.changed': { deviceId: Id | null; session: CoreSessionSummary };
 
   'marketplace.installed': { installation: Installation };
-  'marketplace.updated': { installation: Installation; fromVersion: string };
+  'marketplace.updated': { installation: Installation; fromVersion: string; updatedBy: Id };
   'marketplace.uninstalled': { orgId: Id; kind: Installation['kind']; slug: string };
-  'marketplace.settings.updated': { installation: Installation };
+  'marketplace.settings.updated': { installation: Installation; updatedBy: Id };
   'marketplace.item.published': { orgId: Id; kind: Installation['kind']; slug: string; version: string; publishedBy: Id };
   'integration.event': IntegrationEventPayload;
 
@@ -164,7 +162,7 @@ export interface HiveEventMap {
 export type HiveEventType = keyof HiveEventMap & string;
 export type HiveEventPayload<K extends HiveEventType> = HiveEventMap[K];
 
-export type AudienceSpec = { users: Id[] } | { org: Id } | { channel: Id } | { project: Id } | { topic: string };
+export type AudienceSpec = { users: Id[]; org?: Id } | { org: Id } | { channel: Id } | { project: Id } | { topic: string };
 
 export type Audience = AudienceSpec | AudienceSpec[];
 

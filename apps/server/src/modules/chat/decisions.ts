@@ -12,6 +12,7 @@ import {
   type IsoDate,
   type MessageChoices,
   type RequestDecisionInput,
+  isUuid,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../sdk.ts';
@@ -245,9 +246,9 @@ export class ChatDecisions implements ChatDecisionsService {
   async #emitChanged(row: DecisionRow): Promise<void> {
     const channel = await this.#chat.getChannelRow(row.channelId);
     const decision = await this.#toDecision(row);
-    const audience = [...(channel ? [this.#chat.audience(channel)].flat() : []), ...(row.onBehalfOf ? [{ users: [row.onBehalfOf] }] : [])];
+    const audience = [...(channel ? [this.#chat.audience(channel)].flat() : []), ...(row.onBehalfOf ? [{ users: [row.onBehalfOf], org: row.orgId }] : [])];
     await this.#ctx.bus.emit('chat.decision.changed', { decision }, { audience });
-    if (row.addressedTo) await this.#ctx.bus.emit('inbox.changed', { userId: row.addressedTo }, { audience: { users: [row.addressedTo] } });
+    if (row.addressedTo) await this.#ctx.bus.emit('inbox.changed', { userId: row.addressedTo }, { audience: { users: [row.addressedTo], org: row.orgId } });
   }
 
   #wake(decisionId: Id): void {
@@ -275,7 +276,7 @@ export class ChatDecisions implements ChatDecisionsService {
   }
 
   async #row(decisionId: Id): Promise<DecisionRow | null> {
-    if (!/^[0-9a-f-]{36}$/i.test(decisionId)) return null;
+    if (!isUuid(decisionId)) return null;
     const [row] = await this.#chat.db.unsafe<DecisionRow[]>(`${ROW_SQL} WHERE d.id = $1`, [decisionId]);
     return row ?? null;
   }

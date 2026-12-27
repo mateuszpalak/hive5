@@ -91,6 +91,7 @@ describe('provenance of automation runs (integration)', () => {
       getRun: async () => null,
     } as unknown as AgentsService);
     t.services.provide('workflows', {
+      getDefinition: async (id: string) => ({ id, orgId, createdBy: owner.id }),
       async startRun(input: StartWorkflowRunInput) {
         workflowStarts.push(input);
         return {

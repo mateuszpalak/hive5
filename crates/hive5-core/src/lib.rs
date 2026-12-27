@@ -1,6 +1,7 @@
 #![allow(clippy::result_large_err)]
 
 pub mod agent;
+pub mod agent_config;
 pub mod bus;
 #[allow(unsafe_code)]
 pub mod cgroup;
@@ -11,6 +12,7 @@ pub mod daemon;
 pub mod egress;
 pub mod error;
 pub mod host_metrics;
+pub mod host_tools;
 pub mod workspace;
 pub use workspace::{herdr, herdr_live};
 pub mod hook;
@@ -35,6 +37,7 @@ pub mod sandbox;
 pub mod seatbelt;
 pub mod seccomp;
 pub mod session;
+pub mod session_skills;
 pub mod signal;
 pub mod store;
 pub mod terminal;

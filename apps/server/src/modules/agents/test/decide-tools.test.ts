@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_FLOW_BUDGET, type AgentDecision, type AuthTokenResponse, type HiveEventMap, type Id, type RunDecisionsResponse, type Task, type TasksService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { reviewMirrorDir } from '../workspace-git.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { deviceCwd, deviceMirror, devicesWithRepository } from './device-git.ts';
 
 let t: TestApp;
 let pluginsDir: string;
@@ -55,7 +56,8 @@ beforeAll(async () => {
   git(['add', '.'], repo);
   git(['commit', '-q', '-m', 'init'], repo);
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t, devicesWithRepository({ root, repo, branchOf: (taskId) => `hive/task-${tasks.get(taskId)!.number}` }));
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
   t.services.provide('agentTasks', fakeTasks);
@@ -144,14 +146,15 @@ describe('PLQ-561 part 2: the tools decide in "Decide and report"', () => {
     expect(session.tools.find((x) => x.name === 'ask_choices')!.description).toContain('end the turn');
   });
 
-  it('a run in a server worktree snapshots it on refs/hive/decisions/<id> without touching the branch, index or files', async () => {
+  it('a run in a device checkout snapshots it on refs/hive/decisions/<id> without touching the branch, index or files', async () => {
     const task = { id: crypto.randomUUID(), number: 3, title: 'Task 3', description: '', status: 'todo', orgId: (await t.identity.listOrgs(ala.user.id))[0]!.id, projectId } as unknown as Task;
     tasks.set(task.id, task);
     const context = { taskId: task.id, projectId };
     const first = await runAgent({ prompt: `write:src/new.ts ${JSON.stringify('export const n = 1;\n')}`, actingUserId: ala.user.id, context });
     await first.done;
     await t.bus.idle();
-    const cwd = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${first.runId}`)[0]!.cwd;
+    const workspace = (await t.db<{ cwd: string }[]>`SELECT cwd FROM agent_runs WHERE id = ${first.runId}`)[0]!.cwd;
+    const cwd = deviceCwd(workspace);
     const statusBefore = git(['status', '--porcelain'], cwd);
     const headBefore = git(['rev-parse', 'HEAD'], cwd);
     expect(statusBefore).toContain('src/new.ts');
@@ -161,10 +164,10 @@ describe('PLQ-561 part 2: the tools decide in "Decide and report"', () => {
     await t.bus.idle();
     const [d] = (await decisionsOf(h.runId)).decisions as [AgentDecision];
     const ref = `refs/hive/decisions/${d.id}`;
-    const [review] = await t.db<{ id: Id }[]>`SELECT id FROM agent_result_reviews WHERE workspace = ${cwd}`;
+    const [review] = await t.db<{ id: Id }[]>`SELECT id FROM agent_result_reviews WHERE workspace = ${workspace}`;
     expect(d.checkpoint).toEqual({ turn: 1, worktreeRef: ref, reviewId: review!.id, version: 1 });
     expect(recorded[0]!.decision.checkpoint.worktreeRef).toBe(ref);
-    const mirror = reviewMirrorDir(join(t.config.dataDir, 'review-git'), await realpath(cwd));
+    const mirror = deviceMirror(cwd);
     expect(git(['show', `${ref}:src/new.ts`], mirror)).toBe('export const n = 1;');
     expect(git(['rev-parse', `${ref}^`], mirror)).toBe(headBefore);
     expect(() => git(['rev-parse', '--verify', '--quiet', ref], cwd)).toThrow();

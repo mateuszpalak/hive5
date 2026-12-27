@@ -35,7 +35,6 @@ import {
   stopRulesListingSchema,
   worktreeCleanupListingSchema,
   agentOptionsResponseSchema,
-  agentsRuntimeResponseSchema,
   agentUsageResponseSchema,
   authConfigResponseSchema,
   chatAgentRatingsResponseSchema,
@@ -125,6 +124,11 @@ async function send(method: 'POST' | 'PUT' | 'PATCH', url: string, payload: obje
   return res.json();
 }
 
+async function removeDevices(): Promise<void> {
+  const { devices } = devicesResponseSchema.parse(await get('/api/runners/devices'));
+  for (const device of devices) expect((await t.app.inject({ method: 'DELETE', url: `/api/runners/devices/${device.id}`, headers: t.bearer(ala.token) })).statusCode).toBeLessThan(300);
+}
+
 async function upload(channelId: string): Promise<string> {
   const b = 'hive-contract-boundary';
   const payload = `--${b}\r\nContent-Disposition: form-data; name="file"; filename="notes.txt"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--${b}--\r\n`;
@@ -148,7 +152,7 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({
     modules: ['chat', 'agents', 'team', 'runners', 'dashboard', 'tasks', 'files', 'canvas', 'knowledge', 'a2a', 'marketplace', 'tailscale', 'workspace-tools'],
-    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_TEAM_BACKGROUND: '0' },
+    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_TEAM_BACKGROUND: '0' },
   });
   ala = await t.login('ala@contracts.test', 'Ala');
 });
@@ -271,7 +275,6 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(providerStatusResponseSchema, await get('/api/agents/providers/claude/status'));
     expectContract(providerLimitsResponseSchema, await get('/api/agents/providers/claude/limits'));
     expectContract(serverLoginsResponseSchema, await get('/api/agents/providers/server-logins'));
-    expectContract(agentsRuntimeResponseSchema, await get('/api/agents/runtime'));
     expectContract(agentUsageResponseSchema, await get(`/api/agents/${agentId}/usage?days=30`));
     expectContract(runUsageResponseSchema, await get(`/api/agents/runs/${runId}/usage`));
     expectContract(runActivityResponseSchema, await get(`/api/agents/runs/${runId}/activity`));
@@ -349,6 +352,7 @@ describe('server responses match the client contracts (PLQ-422)', () => {
     expectContract(projectReposResponseSchema, await get('/api/repos'));
     const orgId = meResponseSchema.parse(await get('/api/me')).orgs[0]!.id;
     expectContract(orgMembersResponseSchema, await get(`/api/orgs/${orgId}/members`));
+    await removeDevices();
   });
   it('dashboard, inbox and asking an agent from the dashboard', async () => {
     const created = await send('POST', '/api/agents', { name: 'Pulpit', permissions: 'ask_first' });

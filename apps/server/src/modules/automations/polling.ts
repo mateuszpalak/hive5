@@ -1,7 +1,7 @@
 import type { AppsService, AutomationPollState, Id, IsoDate, JsonObject } from '@hive/contracts';
 import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS, errorMessage } from '@hive/contracts';
 import type { AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
-import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { isModuleOn, type ModuleContext, type Queryable } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import { matchesEventName } from './filter.ts';
 import type { AutomationsRepo } from './repo.ts';
@@ -367,7 +367,7 @@ export class PollManager {
     if (this.#running.has(row.id)) return { ok: false, fired: 0, skipped: 0, error: ALREADY_RUNNING, state: null };
     this.#running.add(row.id);
     try {
-      if ((await this.#ctx.services.optional('modules')?.isEnabled(row.orgId, 'automations')) === false) {
+      if (!(await isModuleOn(this.#ctx, row.orgId, 'automations'))) {
         await this.#repo.skipOff(row.id, row.intervalSeconds);
         return { ok: false, fired: 0, skipped: 0, error: null, state: null };
       }

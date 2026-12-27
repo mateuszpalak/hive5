@@ -8,7 +8,7 @@ import {
   type RunnerInstallCommandResponse,
   type TailscaleStatus,
 } from '@hive/contracts';
-import { api, platform, useModuleEnabled, useServerCapability, useSession } from '@/shell';
+import { api, platform, useModuleEnabled, useSession } from '@/shell';
 
 const TAILSCALE_MODULE = 'tailscale';
 
@@ -19,11 +19,6 @@ export const vpsKeys = {
   pairingTokens: (orgId: string) => ['runners', 'pairing-tokens', orgId] as const,
 };
 
-export function useCanAddVps(): { admin: boolean; supported: boolean | null } {
-  const { hasRole } = useSession();
-  return { admin: hasRole('admin'), supported: useServerCapability('runner-install-command') };
-}
-
 export function useTailscaleOn(): boolean {
   return useModuleEnabled(TAILSCALE_MODULE);
 }
@@ -31,8 +26,7 @@ export function useTailscaleOn(): boolean {
 export function useTailscaleStatus(): TailscaleStatus | undefined {
   const { org, hasRole } = useSession();
   const on = useTailscaleOn();
-  const supported = useServerCapability('tailscale') !== false;
-  const enabled = on && supported && hasRole('admin');
+  const enabled = on && hasRole('admin');
   const query = useQuery({ queryKey: vpsKeys.tailscale(org.id), queryFn: () => api.get('/api/runners/tailscale', tailscaleStatusSchema), enabled, staleTime: 30_000, retry: false });
   return enabled ? query.data : undefined;
 }

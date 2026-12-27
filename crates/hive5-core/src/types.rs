@@ -48,7 +48,7 @@ pub enum Lifecycle {
     Exited,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMode {
     ReadOnly,
@@ -284,6 +284,18 @@ pub enum SandboxMode {
     Bwrap,
     Seatbelt,
     Auto,
+}
+
+impl SandboxMode {
+    pub fn platform() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Auto
+        } else if cfg!(target_os = "macos") {
+            Self::Seatbelt
+        } else {
+            Self::None
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

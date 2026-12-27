@@ -50,11 +50,11 @@ export function ComposerFrame({ layout, field, above, start, tools, send, disabl
             {field}
           </div>
           <div className="contents" data-testid="composer-bar">
-            {start && <div className="flex items-center [grid-area:start]">{start}</div>}
+            {start && <div className="flex items-center [grid-area:start] max-md:min-h-control-field">{start}</div>}
             <div className={cn('-m-0.5 flex min-w-0 items-center gap-1 overflow-x-auto p-0.5 [grid-area:tools] [scrollbar-width:none]', !tools && 'max-md:hidden')} data-testid="composer-tools">
               {tools}
             </div>
-            <div className="flex items-center justify-end gap-1.5 [grid-area:send]">{send}</div>
+            <div className="flex items-center justify-end gap-1.5 [grid-area:send] max-md:min-h-control-field">{send}</div>
           </div>
         </div>
       ) : (

@@ -1,46 +1,32 @@
 import {
   INBOX_KIND_TAGS,
   inboxConversationId,
+  TERMINAL_RUN_STATUSES,
   type DashboardContributor,
   type DashboardDecision,
   type Id,
   type InboxContributor,
   type InboxItem,
-  type InboxQuery,
-  type Reminder,
   type ServerMessage,
+  uuidOrNull,
 } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
-import { aggregate } from './aggregate.ts';
-import { decisionToItem, messageLink, reminderToItem } from './inbox.ts';
+import { aggregateDecisions } from './aggregate.ts';
+import { decisionToItem, messageLink } from './inbox.ts';
 import type { InboxRepo } from './inbox-repo.ts';
-import type { RemindersServiceShim } from './shims.ts';
 import { plainText } from './text.ts';
-
-export const BUILTIN_SOURCE_IDS = ['decisions', 'agent-activity', 'drafts', 'reminders'] as const;
 
 export { plainText } from './text.ts';
 
 const CHAT_MESSAGE_DECISIONS = new Set<DashboardDecision['kind']>(['mention', 'dm']);
 
-export function decisionsSource(db: Queryable, contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
+export function decisionsSource(contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
     id: 'decisions',
     async collect(q) {
-      const merged = await aggregate(
-        contributors(),
-        {
-          orgId: q.orgId,
-          userId: q.userId,
-          role: q.role,
-          projectId: q.projectId,
-          ...(q.locale ? { locale: q.locale } : {}),
-        },
-        onError,
-      );
-      const all = contributors().length;
-      if (all > 0 && merged.unavailable.length === all) throw new Error(`dashboard contributors unavailable: ${merged.unavailable.join(', ')}`);
-      return merged.decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
+      const { orgId, userId, role, projectId, locale } = q;
+      const decisions = await aggregateDecisions(contributors(), { orgId, userId, role, projectId, ...(locale ? { locale } : {}) }, onError);
+      return decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
     },
   };
 }
@@ -92,20 +78,20 @@ export function agentActivitySource(db: Queryable): InboxContributor {
                r.context ->> 'channelId' AS channel_id, r.context ->> 'threadId' AS thread_id,
                -- PLQ-617 (D67 b1 c1): "Wait for me" and its resume window still open
                (r.context ->> 'waitForMe' = 'true' AND r.resume_window_ms IS NOT NULL AND r.resume_released_at IS NULL
-                 AND r.status IN ('succeeded', 'failed', 'cancelled')
+                 AND r.status IN ${db(TERMINAL_RUN_STATUSES)}
                  AND r.finished_at + r.resume_window_ms * interval '1 millisecond' > now()) AS waiting
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId})
           AND NOT (r.context ? 'ownerCommand')
+          AND (NOT (r.context ? 'chatMessageId') OR r.status = 'blocked' OR r.context ->> 'waitForMe' = 'true')
           AND (r.status = 'blocked' OR r.finished_at > now() - interval '7 days')
           ${q.projectId ? db`AND (r.project_id IS NULL OR r.project_id = ${q.projectId})` : db``}
         ORDER BY coalesce(r.finished_at, r.started_at) DESC
         LIMIT 60`;
-      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       return rows.map((r): InboxItem => {
         const conversationId = inboxConversationId.agentRun(r.id);
-        const channelId = r.channelId && uuid.test(r.channelId) ? r.channelId : null;
-        const threadId = r.threadId && uuid.test(r.threadId) ? r.threadId : null;
+        const channelId = uuidOrNull(r.channelId);
+        const threadId = uuidOrNull(r.threadId);
         const detail = r.status === 'succeeded' ? r.result : r.status === 'failed' || r.status === 'cancelled' ? r.error : null;
         return {
           id: conversationId,
@@ -118,12 +104,57 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           at: r.at,
           unread: true,
           needsAction: r.status === 'blocked',
-          projectId: r.projectId && uuid.test(r.projectId) ? r.projectId : null,
+          projectId: uuidOrNull(r.projectId),
           channelId,
           threadId,
           from: { kind: 'agent', id: r.agentId, name: r.agentName },
           reply: channelId ? { kind: 'message', channelId, threadId } : { kind: 'none' },
           ref: { runId: r.id, agentId: r.agentId, status: r.status, ...(r.waiting ? { waiting: '1' } : {}) },
+        };
+      });
+    },
+  };
+}
+
+export function assignedTasksSource(db: Queryable): InboxContributor {
+  return {
+    id: 'tasks-assigned',
+    async collect(q) {
+      const rows = await db<{ taskId: Id; title: string; projectId: Id; at: string; actorKind: 'user' | 'agent' | 'system'; actorId: Id | null; actorName: string | null }[]>`
+        SELECT DISTINCT ON (t.id) t.id AS task_id, t.title, t.project_id, a.created_at AS at, a.actor_kind, a.actor_id,
+               coalesce(u.name, ag.name) AS actor_name
+        FROM tasks t
+        JOIN task_activity a ON a.task_id = t.id
+        LEFT JOIN users u ON a.actor_kind = 'user' AND u.id = a.actor_id
+        LEFT JOIN agents ag ON a.actor_kind = 'agent' AND ag.id = a.actor_id
+        WHERE t.org_id = ${q.orgId} AND t.assignee_kind = 'user' AND t.assignee_id = ${q.userId}
+          AND a.created_at > now() - interval '7 days'
+          AND NOT (a.actor_kind = 'user' AND a.actor_id = ${q.userId})
+          AND (
+            (a.kind = 'assigned' AND a.data -> 'to' ->> 'kind' = 'user' AND a.data -> 'to' ->> 'id' = ${q.userId}::text)
+            OR (a.kind = 'created' AND NOT EXISTS (SELECT 1 FROM task_activity x WHERE x.task_id = t.id AND x.kind = 'assigned'))
+          )
+          ${q.projectId ? db`AND t.project_id = ${q.projectId}` : db``}
+        ORDER BY t.id, a.seq DESC
+        LIMIT 60`;
+      return rows.map((r): InboxItem => {
+        const conversationId = inboxConversationId.taskAssigned(r.taskId);
+        const name = r.actorName ?? 'Hive5';
+        return {
+          id: conversationId,
+          conversationId,
+          kind: 'task_assigned',
+          tags: [...INBOX_KIND_TAGS.task_assigned],
+          title: renderServerMessage(q.locale ?? 'en', sm('notify.taskAssigned')),
+          preview: plainText(r.title),
+          link: `/tasks/${r.taskId}`,
+          at: r.at,
+          unread: true,
+          needsAction: false,
+          projectId: r.projectId,
+          from: r.actorKind === 'system' || !r.actorId ? { kind: 'system', name } : { kind: r.actorKind, id: r.actorId, name },
+          reply: { kind: 'none' },
+          ref: { taskId: r.taskId },
         };
       });
     },
@@ -174,40 +205,6 @@ export function draftsSource(db: Queryable, repo: InboxRepo): InboxContributor {
           },
         ];
       });
-    },
-  };
-}
-
-export async function listReminders(reminders: RemindersServiceShim | null, repo: InboxRepo, orgId: Id, userId: Id): Promise<{ reminders: Reminder[]; source: 'service' | 'mirror' }> {
-  if (reminders) {
-    const list = await reminders.listForUser({
-      orgId,
-      userId,
-      statuses: ['pending', 'fired'],
-    });
-    return {
-      reminders: list.filter((r) => r.userId === userId && r.orgId === orgId),
-      source: 'service',
-    };
-  }
-  return {
-    reminders: await repo.mirroredReminders(orgId, userId),
-    source: 'mirror',
-  };
-}
-
-export function remindersSource(db: Queryable, reminders: () => RemindersServiceShim | null, repo: InboxRepo): InboxContributor {
-  return {
-    id: 'reminders',
-    async collect(q: InboxQuery) {
-      const { reminders: list } = await listReminders(reminders(), repo, q.orgId, q.userId);
-      const now = Date.now();
-      const due = list.filter((r) => r.status === 'fired' || (r.status === 'pending' && Date.parse(r.remindAt) <= now));
-      const channelIds = [...new Set(due.flatMap((r) => (r.target.kind === 'message' ? [r.target.channelId] : [])))];
-      const projects = channelIds.length
-        ? new Map((await db<{ id: Id; projectId: Id | null }[]>`SELECT id, project_id FROM chat_channels WHERE id = ANY(${channelIds}::uuid[])`).map((c) => [c.id, c.projectId]))
-        : new Map<Id, Id | null>();
-      return due.map((r) => reminderToItem(r, r.target.kind === 'message' ? (projects.get(r.target.channelId) ?? null) : null, q.locale ?? 'en'));
     },
   };
 }

@@ -1,3 +1,7 @@
+import { scanOptions } from './shell-options.ts';
+import { ASSIGNMENT, baseName } from './shell-words.ts';
+import { isWrapper, readsScriptFromStdin, unwrapOnce, type WrapperStep } from './shell-wrappers.ts';
+
 export interface ShellCommand {
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string>>;
@@ -16,6 +20,8 @@ export const MAX_ANALYZED_COMMAND = 100_000;
 const MAX_DEPTH = 8;
 const MAX_COMMANDS = 400;
 const MAX_UNWRAP = 16;
+const MAX_WORK = 1_000_000;
+const WORK_PER_ANALYSIS = 100;
 
 type Piece = { k: 'lit'; text: string; quoted: boolean } | { k: 'var'; name: string; fallback: string | null; quoted: boolean } | { k: 'sub'; src: string; quoted: boolean };
 
@@ -338,12 +344,16 @@ function lex(src: string): Tok[] {
   return toks;
 }
 
+function literalWords(src: string): string[] {
+  return lex(src).flatMap((t) => (t.t === 'word' ? [literalText(t.word)] : []));
+}
+
 interface Scope {
   vars: Map<string, string>;
   gitAliases: Map<string, string>;
   depth: number;
   out: ShellCommand[];
-  state: { opaque: boolean };
+  state: { opaque: boolean; work: number };
 }
 
 interface Field {
@@ -355,8 +365,6 @@ interface RawCommand {
   words: Word[];
   redirs: Extract<Tok, { t: 'redir' }>[];
 }
-
-const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 
 function child(scope: Scope): Scope {
   return { vars: new Map(scope.vars), gitAliases: new Map(scope.gitAliases), depth: scope.depth + 1, out: scope.out, state: scope.state };
@@ -417,407 +425,38 @@ function expandWord(word: Word, scope: Scope, subs: ShellCommand[], split: boole
   return fields;
 }
 
-function baseName(program: string): string {
-  return (program.split('/').at(-1) ?? program).toLowerCase().replace(/\.exe$/, '');
-}
-
-function skipOptions(argv: readonly string[], start: number, withValue: ReadonlySet<string> = new Set()): number {
-  let i = start;
-  while (i < argv.length) {
-    const a = argv[i]!;
-    if (a === '--') return i + 1;
-    if (!a.startsWith('-') || a === '-') return i;
-    i += withValue.has(a) ? 2 : 1;
-  }
-  return i;
-}
-
-function quoteArg(a: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`;
-}
-
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'fish', 'csh', 'tcsh', 'busybox']);
-const SUDO_VALUE = new Set([
-  '-u',
-  '-g',
-  '-h',
-  '-p',
-  '-C',
-  '-D',
-  '-r',
-  '-t',
-  '-T',
-  '-U',
-  '--user',
-  '--group',
-  '--host',
-  '--prompt',
-  '--chdir',
-  '--role',
-  '--type',
-  '--close-from',
-  '--other-user',
-  '--command-timeout',
-]);
-const ENV_VALUE = new Set(['-u', '--unset', '-C', '--chdir', '-P']);
-const NICE_VALUE = new Set(['-n', '--adjustment']);
-const IONICE_VALUE = new Set(['-c', '-n', '-p', '-P', '-u', '--class', '--classdata', '--pid']);
-const STDBUF_VALUE = new Set(['-i', '-o', '-e', '--input', '--output', '--error']);
-const TIMEOUT_VALUE = new Set(['-s', '-k', '--signal', '--kill-after']);
-const CAFFEINATE_VALUE = new Set(['-t', '-w']);
-const XARGS_VALUE = new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--delimiter', '--arg-file', '--max-lines', '--max-chars', '--eof', '--replace']);
-const FLOCK_VALUE = new Set(['-w', '-E', '--timeout', '--wait', '--conflict-exit-code']);
-const EXEC_VALUE = new Set(['-a']);
-const SSH_VALUE = new Set(['-p', '-i', '-l', '-o', '-F', '-J', '-L', '-R', '-D', '-W', '-b', '-c', '-E', '-e', '-m', '-O', '-Q', '-S', '-w', '-B', '-I']);
-const DOCKER_EXEC_VALUE = new Set(['-e', '--env', '-u', '--user', '-w', '--workdir', '--env-file', '--detach-keys']);
-const NPX_VALUE = new Set(['-p', '--package', '--registry', '--cache', '--userconfig']);
-const DOTENV_VALUE = new Set(['-e', '-c', '-v', '-p']);
-const RUNUSER_VALUE = new Set(['-u', '-g', '-G', '--user', '--group', '--supp-group', '-s', '--shell']);
-const RUNNER_SUBCOMMANDS: Record<string, readonly string[]> = {
-  bundle: ['exec'],
-  poetry: ['run'],
-  pipenv: ['run'],
-  pdm: ['run'],
-  rye: ['run'],
-  uv: ['run'],
-  hatch: ['run'],
-  npm: ['exec', 'x'],
-  pnpm: ['exec', 'dlx'],
-  yarn: ['exec', 'dlx'],
-  bun: ['x'],
-  mise: ['exec', 'x'],
-  asdf: ['exec'],
-  devbox: ['run'],
-  nix: ['run', 'shell'],
-};
 const DECLARE_WORDS = new Set(['export', 'declare', 'typeset', 'local', 'readonly']);
 const KEYWORDS_SKIP = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', 'time', 'coproc']);
 const KEYWORDS_END = new Set(['fi', 'done', 'esac', '}', 'in']);
 
-function shellScriptOf(argv: readonly string[]): { inline: string | null; readsStdin: boolean } {
-  let i = 1;
-  let inline = false;
-  if (baseName(argv[0]!) === 'busybox') i = 2;
-  while (i < argv.length) {
-    const a = argv[i]!;
-    if (a === '--' || a === '-') {
-      i += 1;
-      break;
-    }
-    if (!/^[-+]/.test(a)) break;
-    if (a === '-o' || a === '+o' || a === '-O' || a === '+O' || a === '--rcfile' || a === '--init-file') {
-      i += 2;
-      continue;
-    }
-    if (/^-[A-Za-z]+$/.test(a) && a.includes('c')) inline = true;
-    if (a === '--command') inline = true;
-    i += 1;
-  }
-  if (inline) return { inline: argv[i] ?? '', readsStdin: false };
-  return { inline: null, readsStdin: i >= argv.length };
-}
-
 function printedText(cmd: ShellCommand | undefined): string | null {
   if (!cmd) return null;
   const p = baseName(cmd.argv[0] ?? '');
-  if (p === 'echo') return cmd.argv.slice(skipOptions(cmd.argv, 1)).join(' ');
+  if (p === 'echo') return cmd.argv.slice(scanOptions(cmd.argv, 1).end).join(' ');
   if (p === 'printf') return cmd.argv.slice(1).join(' ').replace(/\\n/g, '\n');
   if (p === 'cat' && cmd.stdin !== null) return cmd.stdin;
   return null;
 }
 
-function unwrap(argvIn: string[], dynIn: boolean, envIn: Record<string, string>, scope: Scope, extra: ShellCommand[]): { argv: string[]; dynamic: boolean; env: Record<string, string> } {
-  let argv = argvIn;
-  let dynamic = dynIn;
-  const env = { ...envIn };
-  const takeAssignments = (i: number): number => {
-    let j = i;
-    while (j < argv.length && ASSIGNMENT.test(argv[j]!)) {
-      const a = argv[j]!;
-      const eq = a.indexOf('=');
-      env[a.slice(0, eq).replace(/\+$/, '')] = a.slice(eq + 1);
-      j += 1;
-    }
-    return j;
-  };
-  const runNested = (src: string) => extra.push(...nested(src, scope));
-  for (let round = 0; round < MAX_UNWRAP && argv.length; round += 1) {
-    const prog = baseName(argv[0]!);
-    const rest = (i: number) => {
-      argv = argv.slice(i);
-      dynamic = false;
-    };
-    switch (prog) {
-      case 'sudo':
-      case 'doas':
-      case 'run0':
-      case 'pkexec':
-        rest(takeAssignments(skipOptions(argv, 1, SUDO_VALUE)));
-        continue;
-      case 'env': {
-        let i = 1;
-        let split: string | null = null;
-        while (i < argv.length) {
-          const a = argv[i]!;
-          if (a === '--') {
-            i += 1;
-            break;
-          }
-          if (a === '-S' || a === '--split-string') {
-            split = argv[i + 1] ?? '';
-            i += 2;
-            break;
-          }
-          if (a.startsWith('-S') || a.startsWith('--split-string=')) {
-            split = a.startsWith('-S') ? a.slice(2) : a.slice('--split-string='.length);
-            i += 1;
-            break;
-          }
-          if (ASSIGNMENT.test(a)) {
-            i = takeAssignments(i);
-            continue;
-          }
-          if (!a.startsWith('-')) break;
-          i += ENV_VALUE.has(a) ? 2 : 1;
-        }
-        i = takeAssignments(i);
-        if (split !== null) {
-          const words = lex(split).flatMap((t) => (t.t === 'word' ? [literalText(t.word)] : []));
-          argv = [...words, ...argv.slice(i)];
-          dynamic = false;
-          continue;
-        }
-        rest(i);
-        continue;
-      }
-      case 'nohup':
-      case 'setsid':
-      case 'chronic':
-      case 'unbuffer':
-      case 'builtin':
-      case 'time':
-      case 'nocorrect':
-      case 'noglob':
-        rest(skipOptions(argv, 1));
-        continue;
-      case 'nice':
-        rest(skipOptions(argv, 1, NICE_VALUE));
-        continue;
-      case 'ionice':
-        rest(skipOptions(argv, 1, IONICE_VALUE));
-        continue;
-      case 'stdbuf':
-        rest(skipOptions(argv, 1, STDBUF_VALUE));
-        continue;
-      case 'caffeinate':
-        rest(skipOptions(argv, 1, CAFFEINATE_VALUE));
-        continue;
-      case 'timeout':
-      case 'gtimeout':
-        rest(skipOptions(argv, 1, TIMEOUT_VALUE) + 1);
-        continue;
-      case 'exec':
-        rest(skipOptions(argv, 1, EXEC_VALUE));
-        continue;
-      case 'command':
-        if (argv.slice(1).some((a) => a === '-v' || a === '-V')) return { argv: [], dynamic: false, env };
-        rest(skipOptions(argv, 1));
-        continue;
-      case 'xargs': {
-        const i = skipOptions(argv, 1, XARGS_VALUE);
-        if (i >= argv.length) return { argv: ['echo'], dynamic: false, env };
-        rest(i);
-        continue;
-      }
-      case 'parallel': {
-        const i = skipOptions(argv, 1, new Set(['-j', '--jobs', '-S', '--sshlogin', '--delay', '--timeout']));
-        const stop = argv.indexOf(':::', i);
-        argv = argv.slice(i, stop < 0 ? undefined : stop);
-        dynamic = false;
-        continue;
-      }
-      case 'flock': {
-        const i = skipOptions(argv, 1, FLOCK_VALUE) + 1;
-        if (argv[i] === '-c' || argv[i] === '--command') {
-          runNested(argv[i + 1] ?? '');
-          return { argv: [], dynamic: false, env };
-        }
-        rest(i);
-        continue;
-      }
-      case 'watch': {
-        const i = skipOptions(argv, 1, new Set(['-n', '--interval', '-q', '--equexit']));
-        runNested(argv.slice(i).join(' '));
-        return { argv: [], dynamic: false, env };
-      }
-      case 'script': {
-        const c = argv.findIndex((a) => a === '-c' || a === '--command');
-        if (c > 0) runNested(argv[c + 1] ?? '');
-        return { argv, dynamic, env };
-      }
-      case 'su': {
-        const c = argv.findIndex((a) => a === '-c' || a === '--command');
-        if (c > 0) runNested(argv[c + 1] ?? '');
-        return { argv, dynamic, env };
-      }
-      case 'runuser':
-        rest(skipOptions(argv, 1, RUNUSER_VALUE));
-        continue;
-      case 'chroot':
-        rest(skipOptions(argv, 1, new Set(['--userspec', '--groups'])) + 1);
-        continue;
-      case 'npx':
-      case 'pnpx':
-      case 'bunx': {
-        const c = argv.findIndex((a) => a === '-c' || a === '--call');
-        if (c > 0) {
-          runNested(argv[c + 1] ?? '');
-          return { argv: [], dynamic: false, env };
-        }
-        rest(skipOptions(argv, 1, NPX_VALUE));
-        continue;
-      }
-      case 'dotenv':
-      case 'dotenv-cli': {
-        const files: string[] = [];
-        let i = 1;
-        while (i < argv.length && argv[i] !== '--' && argv[i]!.startsWith('-')) {
-          if (argv[i] === '-e' || argv[i] === '-c') files.push(argv[i + 1] ?? '');
-          i += DOTENV_VALUE.has(argv[i]!) ? 2 : 1;
-        }
-        if (argv[i] === '--') i += 1;
-        if (files.length) env['DOTENV_FILES'] = files.join(',');
-        rest(i);
-        continue;
-      }
-      case 'eval':
-        runNested(argv.slice(1).join(' '));
-        return { argv, dynamic, env };
-      case 'ssh': {
-        const host = skipOptions(argv, 1, SSH_VALUE);
-        if (host + 1 < argv.length) runNested(argv.slice(host + 1).join(' '));
-        return { argv, dynamic, env };
-      }
-      case 'kubectl':
-      case 'oc': {
-        const dd = argv.indexOf('--');
-        if (argv.includes('exec') && dd > 0)
-          extra.push(
-            ...nested(
-              argv
-                .slice(dd + 1)
-                .map(quoteArg)
-                .join(' '),
-              scope,
-            ),
-          );
-        return { argv, dynamic, env };
-      }
-      case 'docker':
-      case 'podman': {
-        if (argv[1] === 'exec') {
-          const ctr = skipOptions(argv, 2, DOCKER_EXEC_VALUE);
-          if (ctr + 1 < argv.length)
-            extra.push(
-              ...nested(
-                argv
-                  .slice(ctr + 1)
-                  .map(quoteArg)
-                  .join(' '),
-                scope,
-              ),
-            );
-        }
-        return { argv, dynamic, env };
-      }
-      case 'find': {
-        for (let i = 1; i < argv.length; i += 1) {
-          if (!['-exec', '-execdir', '-ok', '-okdir'].includes(argv[i]!)) continue;
-          let j = i + 1;
-          while (j < argv.length && argv[j] !== ';' && argv[j] !== '+') j += 1;
-          extra.push(
-            ...nested(
-              argv
-                .slice(i + 1, j)
-                .map(quoteArg)
-                .join(' '),
-              scope,
-            ),
-          );
-          i = j;
-        }
-        if (argv.includes('-delete')) {
-          let j = 1;
-          const roots: string[] = [];
-          while (j < argv.length && !/^[-(!]/.test(argv[j]!)) roots.push(argv[j++]!);
-          extra.push(...nested(['rm', '-r', ...(roots.length ? roots : ['.'])].map(quoteArg).join(' '), scope));
-        }
-        return { argv, dynamic, env };
-      }
-      case 'git': {
-        const expanded = expandGitAlias(argv, scope, runNested);
-        if (expanded === argv) return { argv, dynamic, env };
-        argv = expanded;
-        continue;
-      }
-      default:
-        break;
-    }
-    if (prog in RUNNER_SUBCOMMANDS && RUNNER_SUBCOMMANDS[prog]!.includes(argv[1] ?? '')) {
-      rest(skipOptions(argv, 2, NPX_VALUE));
-      continue;
-    }
-    if (SHELLS.has(prog)) {
-      const script = shellScriptOf(argv);
-      if (script.inline !== null) runNested(script.inline);
-    }
-    return { argv, dynamic, env };
-  }
-  return { argv, dynamic, env };
+interface Unwrapped {
+  argv: readonly string[];
+  dynamic: boolean;
+  env: Record<string, string>;
+  kept: readonly (readonly string[])[];
 }
 
-const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path']);
+const UNRESOLVED_PROGRAM = /\$./;
 
-function expandGitAlias(argv: string[], scope: Scope, runNested: (src: string) => void): string[] {
-  const local = new Map(scope.gitAliases);
-  let i = 1;
-  while (i < argv.length) {
-    const a = argv[i]!;
-    if (GIT_VALUE_OPTS.has(a)) {
-      const v = argv[i + 1] ?? '';
-      const m = a === '-c' ? /^alias\.([^=]+)=(.*)$/is.exec(v) : null;
-      if (m) local.set(m[1]!.toLowerCase(), m[2]!);
-      i += 2;
-      continue;
-    }
-    if (a.startsWith('-')) {
-      i += 1;
-      continue;
-    }
-    break;
+function unwrap(argvIn: readonly string[], dynIn: boolean, envIn: Record<string, string>, scope: Scope, extra: ShellCommand[]): Unwrapped {
+  const env = { ...envIn };
+  const kept: (readonly string[])[] = [];
+  const runNested = (src: string) => extra.push(...nested(src, scope));
+  let step: WrapperStep = { argv: argvIn, dynamic: dynIn, done: false };
+  for (let round = 0; round < MAX_UNWRAP && step.argv.length && !step.done; round += 1) {
+    step = unwrapOnce({ argv: step.argv, dynamic: step.dynamic, env, gitAliases: scope.gitAliases, literalWords, runNested, keepWrapper: (argv) => kept.push(argv) });
   }
-  const sub = argv[i];
-  if (sub === 'config') {
-    const args = argv.slice(i + 1).filter((x) => !x.startsWith('--'));
-    const m = /^alias\.(.+)$/i.exec(args[0] ?? '');
-    if (m && args[1] !== undefined) scope.gitAliases.set(m[1]!.toLowerCase(), args.slice(1).join(' '));
-    return argv;
-  }
-  const alias = sub ? local.get(sub.toLowerCase()) : undefined;
-  if (alias === undefined) return argv;
-  if (alias.startsWith('!')) {
-    runNested(
-      `${alias.slice(1)} ${argv
-        .slice(i + 1)
-        .map(quoteArg)
-        .join(' ')}`,
-    );
-    return argv;
-  }
-  const words = lex(alias).flatMap((t) => (t.t === 'word' ? [literalText(t.word)] : []));
-  if (words.length && words[0]!.toLowerCase() === sub!.toLowerCase()) return argv;
-  const head = argv.slice(0, i).filter((x, k, all) => !(x === '-c' && /^alias\./i.test(all[k + 1] ?? '')) && !(k > 0 && all[k - 1] === '-c' && /^alias\./i.test(x)));
-  return [...head, ...words, ...argv.slice(i + 1)];
+  if (!step.done && isWrapper(step.argv[0] ?? '')) scope.state.opaque = true;
+  return { argv: step.argv, dynamic: step.dynamic || UNRESOLVED_PROGRAM.test(step.argv[0] ?? ''), env, kept };
 }
 
 function evalSimple(raw: RawCommand, scope: Scope, pipeFrom: readonly ShellCommand[]): ShellCommand | null {
@@ -848,7 +487,8 @@ function evalSimple(raw: RawCommand, scope: Scope, pipeFrom: readonly ShellComma
     else if (r.target) expandWord(r.target, scope, subs, false);
   }
   for (const [name, value] of assigned) env[name] = value;
-  while (fields.length && KEYWORDS_SKIP.has(fields[0]!.value)) fields.shift();
+  const hasTimeOptions = () => fields[0]!.value === 'time' && (fields[1]?.value.startsWith('-') ?? false);
+  while (fields.length && KEYWORDS_SKIP.has(fields[0]!.value) && !hasTimeOptions()) fields.shift();
   if (fields.length && KEYWORDS_END.has(fields[0]!.value)) fields.shift();
   if (fields.length && (fields[0]!.value === 'for' || fields[0]!.value === 'case' || fields[0]!.value === 'select')) return null;
   if (!fields.length) {
@@ -871,18 +511,17 @@ function evalSimple(raw: RawCommand, scope: Scope, pipeFrom: readonly ShellComma
     scope,
     extra,
   );
-  if (!un.argv.length) return null;
-  const cmd: ShellCommand = { argv: un.argv, env: un.env, dynamic: un.dynamic, pipeFrom, stdin, subs: [...subs, ...extra] };
-  const prog = baseName(cmd.argv[0]!);
-  if (SHELLS.has(prog)) {
-    const script = shellScriptOf(cmd.argv);
-    if (script.readsStdin) {
-      const fromPipe = printedText(pipeFrom.at(-1));
-      if (stdin !== null) (cmd.subs as ShellCommand[]).push(...nested(stdin, scope));
-      else if (fromPipe !== null) (cmd.subs as ShellCommand[]).push(...nested(fromPipe, scope));
+  const report = (argv: readonly string[], dynamic: boolean): ShellCommand => {
+    const cmd = { argv, env: un.env, dynamic, pipeFrom, stdin, subs: [...subs, ...extra] };
+    if (readsScriptFromStdin(argv)) {
+      const script = stdin ?? printedText(pipeFrom.at(-1));
+      if (script !== null) cmd.subs.push(...nested(script, scope));
     }
-  }
-  scope.out.push(cmd);
+    scope.out.push(cmd);
+    return cmd;
+  };
+  const cmd = un.argv.length ? report(un.argv, un.dynamic) : null;
+  for (const argv of un.kept) report(argv, false);
   if (scope.out.length > MAX_COMMANDS) scope.state.opaque = true;
   return cmd;
 }
@@ -924,7 +563,8 @@ function parseList(toks: readonly Tok[], start: number, scope: Scope, inParen: b
 }
 
 function analyzeInto(src: string, scope: Scope, pipeIn: readonly ShellCommand[]): void {
-  if (scope.depth > MAX_DEPTH || src.length > MAX_ANALYZED_COMMAND) {
+  scope.state.work += src.length + WORK_PER_ANALYSIS;
+  if (scope.state.work > MAX_WORK || scope.depth > MAX_DEPTH || src.length > MAX_ANALYZED_COMMAND) {
     scope.state.opaque = true;
     return;
   }
@@ -932,7 +572,7 @@ function analyzeInto(src: string, scope: Scope, pipeIn: readonly ShellCommand[])
 }
 
 export function analyzeShellCommand(command: string): ShellAnalysis {
-  const scope: Scope = { vars: new Map(), gitAliases: new Map(), depth: 0, out: [], state: { opaque: false } };
+  const scope: Scope = { vars: new Map(), gitAliases: new Map(), depth: 0, out: [], state: { opaque: false, work: 0 } };
   analyzeInto(command, scope, []);
   return { commands: scope.out, opaque: scope.state.opaque };
 }

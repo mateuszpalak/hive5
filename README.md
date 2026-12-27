@@ -46,8 +46,8 @@
   agents working right now, devices online.
 - **Shared limits ("high five")**: with your team's consent you see each other's Claude limits and
   hand off work to whoever has room. Nothing runs without their acceptance.
-- **Hive5 Core**: a Rust daemon that runs agent sessions with per-user isolation on the server
-  and on paired devices (your laptop, a CI box), and keeps them alive across server restarts.
+- **Hive5 Core**: a Rust daemon that runs sandboxed agent sessions on paired devices (your laptop,
+  a VPS), never on the server, and keeps them alive across server restarts.
 
 <p align="center">
   <img src="docs/assets/agents/product-discovery.webp" alt="Product Discovery bee" width="88">

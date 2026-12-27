@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { pinPlugin } from '../../../test/pin-plugin.ts';
 import { KIND_DIRS, type CatalogKind } from './kinds.ts';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
@@ -87,6 +88,7 @@ export async function createFixture(): Promise<Fixture> {
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, 'index.ts'), code);
       await writeFile(join(dir, 'manifest.json'), JSON.stringify({ slug, version, name: slug, ...manifest }));
+      await pinPlugin(dir);
       return dir;
     },
     cleanup: () => rm(root, { recursive: true, force: true }),

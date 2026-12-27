@@ -1,3 +1,4 @@
+import { pinPlugin } from './pin-plugin.ts';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -208,6 +209,7 @@ export async function writeFakePlugins(opts: { withoutPlanMode?: string[] } = {}
     await mkdir(other, { recursive: true });
     await writeFile(join(other, 'manifest.json'), JSON.stringify({ kind: 'provider', slug, name: slug, version: '1.0.0', provider: { models: [{ id: 'sonnet', label: 'Sonnet' }] } }));
     await writeFile(join(other, 'index.ts'), SOURCE);
+    await pinPlugin(other);
   }
   const dir = join(root, 'claude', '1.0.0');
   await mkdir(dir, { recursive: true });
@@ -230,6 +232,7 @@ export async function writeFakePlugins(opts: { withoutPlanMode?: string[] } = {}
     }),
   );
   await writeFile(join(dir, 'index.ts'), SOURCE);
+  await pinPlugin(dir);
   return root;
 }
 
@@ -238,4 +241,5 @@ export async function addFakeVersion(root: string, version: string): Promise<voi
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'manifest.json'), JSON.stringify({ kind: 'provider', slug: 'claude', name: 'Claude', version, provider: { models: [{ id: 'sonnet', label: 'Sonnet' }] } }));
   await writeFile(join(dir, 'index.ts'), SOURCE);
+  await pinPlugin(dir);
 }

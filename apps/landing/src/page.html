@@ -138,6 +138,8 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+.reveal-on main > section:not(.hero) .wrap > *, .reveal-on .loop > li { opacity: 0; translate: 0 10px; transition: opacity 400ms cubic-bezier(.22, 1, .36, 1), translate 500ms cubic-bezier(.22, 1, .36, 1); transition-delay: calc(var(--reveal-i, 0) * 50ms); }
+.reveal-on main > section:not(.hero) .wrap > .in, .reveal-on .loop > li.in { opacity: 1; translate: 0 0; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* the app reads at 13 / 19; the landing reads at a distance, so body text is 15 and leads one step up */
 body { background: var(--bg); color: var(--fg); font: 400 .9375rem/1.55 var(--font-sans); letter-spacing: -.011em; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
@@ -1130,6 +1132,21 @@ footer { padding-block: 3rem 2.5rem; border-top: 1px solid var(--border-faint); 
     uad.getHighEntropyValues(['architecture']).then(function (v) { if (v.architecture === 'x86') pick('mac-intel'); }, function () {});
   }
 
+})();
+</script>
+<script>
+(function () {
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var items = document.querySelectorAll('main > section:not(.hero) .wrap > *, .loop > li');
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  items.forEach(function (el) {
+    var i = Array.prototype.indexOf.call(el.parentNode.children, el);
+    el.style.setProperty('--reveal-i', String(Math.min(i, 5)));
+    if (el.getBoundingClientRect().top < innerHeight) el.classList.add('in'); else io.observe(el);
+  });
+  document.documentElement.classList.add('reveal-on');
 })();
 </script>
 <script>

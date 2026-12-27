@@ -1,6 +1,6 @@
 import type { Id } from '@hive/contracts';
 import type { ModuleContext, ServerMessage } from '../../../sdk.ts';
-import { renderServerMessage, sm } from '../../../sdk.ts';
+import { notifyUsers, renderServerMessage, sm } from '../../../sdk.ts';
 import { toStr } from '../expression.ts';
 import { parseCriteriaChecklist } from '../gate-rules.ts';
 import { extraDeciders, loadRuleLevels, memberMaps, resolveCiTarget, resolveCiTargetRepo } from '../gates.ts';
@@ -92,23 +92,12 @@ export const approvalExecutor: Executor = async (ec) => {
     { runId: ec.run.id, nodeId: ec.node.id, approverIds: notifyIds, title, criteria },
     { audience: [{ users: notifyIds }, { topic: `workflow.run:${ec.run.id}` }] },
   );
-  for (const userId of notifyIds) {
-    const locale = await ec.ctx.identity.localeOf(userId);
-    await ec.ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'approval',
-          title: renderServerMessage(locale, sm('notify.workflowApprove', { title })),
-          body: `${ec.workflowName}${criteria ? `: ${criteria.slice(0, 140)}` : ''}`,
-          link,
-          createdAt: new Date().toISOString(),
-        },
-      },
-      { audience: { users: [userId] } },
-    );
-  }
+  await notifyUsers(ec.ctx, notifyIds, {
+    kind: 'approval',
+    title: sm('notify.workflowApprove', { title }),
+    body: `${ec.workflowName}${criteria ? `: ${criteria.slice(0, 140)}` : ''}`,
+    link,
+  });
 
   const chat = ec.ctx.services.optional('chat');
   if (chat) {

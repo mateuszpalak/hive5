@@ -1,53 +1,42 @@
-import { existsSync, lstatSync } from 'node:fs';
-import { cp, readdir, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 import { z } from 'zod';
-import { isItemRelativePath, type Id, type MarketplaceService } from '@hive/contracts';
-import { lstatIn, readFileIn, realDirIn, removeIn, resolveItemFile, writeFileIn } from '../../sdk.ts';
-
-export const SKILLS_DIR = '.claude/skills';
-const MARKER = '.hive-skill';
+import { RUN_SKILL_LIMITS, type Id, type MarketplaceService, type RunnerJobSkill } from '@hive/contracts';
+import { lstatIn, readFileIn, resolveItemFile } from '../../sdk.ts';
 
 export interface SkillSource {
   slug: string;
-  dir: string | null;
+  dir: string;
   entry: string;
   description: string;
   version: string | null;
 }
 
-export interface MaterializedSkill {
-  name: string;
-  description: string;
+export interface UnavailableSkill {
+  slug: string;
+  reason: string;
 }
 
-export function parseFrontmatter(markdown: string): { data: Record<string, string>; body: string } {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(markdown);
-  if (!m) return { data: {}, body: markdown };
-  const data: Record<string, string> = {};
-  for (const line of m[1]!.split(/\r?\n/)) {
-    const kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
-    if (kv) data[kv[1]!] = kv[2]!.replace(/^["']|["']$/g, '').trim();
-  }
-  return { data, body: markdown.slice(m[0].length) };
-}
+const NOT_FOUND = 'not installed';
+const TURNED_OFF = 'turned off in the Marketplace';
+const NO_INSTRUCTIONS = 'it has no readable instruction file';
+const UNREADABLE = 'its files could not be read';
+const TOO_MANY_FILES = `it has more than ${RUN_SKILL_LIMITS.filesPerSkill} files`;
+const FILE_TOO_LARGE = `a file in it is larger than ${RUN_SKILL_LIMITS.fileBytes / 1024} KiB`;
+const TOO_LARGE_TOGETHER = `the skills of this run are larger than ${RUN_SKILL_LIMITS.totalBytes / 1024 / 1024} MiB together`;
 
-function yamlString(v: string): string {
-  return JSON.stringify(v.replace(/\s+/g, ' ').trim());
-}
+const YAML_BLOCK_SCALAR_RE = /^[|>][+-]?\d?$/;
 
-export function ensureSkillFrontmatter(markdown: string, slug: string, fallbackDescription: string): { text: string; name: string; description: string } {
-  const { data, body } = parseFrontmatter(markdown);
-  const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
-  const name = data['name'] || slug;
-  const description = data['description'] || fallbackDescription || heading || slug;
-  if (data['name'] && data['description']) return { text: markdown, name, description };
-  const extra = Object.entries(data)
-    .filter(([k]) => k !== 'name' && k !== 'description')
-    .map(([k, v]) => `${k}: ${yamlString(v)}`);
-  const text = ['---', `name: ${yamlString(name)}`, `description: ${yamlString(description)}`, ...extra, '---', '', body.replace(/^\n+/, '')].join('\n');
-  return { text, name, description };
+export function skillDescription(markdown: string, fallback: string): string {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown);
+  const own = /^description:[ \t]*(.*)$/m
+    .exec(frontmatter?.[1] ?? '')?.[1]
+    ?.trim()
+    .replace(/^["']|["']$/g, '');
+  if (own && !YAML_BLOCK_SCALAR_RE.test(own)) return own;
+  return fallback || /^#\s+(.+)$/m.exec(markdown.slice(frontmatter?.[0].length ?? 0))?.[1]?.trim() || '';
 }
 
 const skillManifestSchema = z.object({
@@ -96,98 +85,100 @@ async function catalogSkillDir(catalogDir: string, slug: string): Promise<string
   return best ? join(base, best) : null;
 }
 
-export async function resolveSkills(
-  slugs: string[],
-  opts: { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string; log?: SkillLog | undefined },
-): Promise<{ found: SkillSource[]; missing: string[] }> {
+type SkillOptions = { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string; log?: SkillLog | undefined };
+
+async function locateSkill(slug: string, opts: SkillOptions): Promise<{ dir: string; manifest: unknown } | { reason: string }> {
+  const item = await opts.marketplace?.getInstalledItem({ orgId: opts.orgId, kind: 'skill', slug });
+  if (item && !item.installation.enabled) return { reason: TURNED_OFF };
+  if (item && existsSync(item.dir)) return { dir: item.dir, manifest: item.manifest };
+  const dir = await catalogSkillDir(opts.catalogDir, slug);
+  return dir ? { dir, manifest: await readManifest(join(dir, 'manifest.json'), opts.log) } : { reason: NOT_FOUND };
+}
+
+export async function resolveSkills(slugs: string[], opts: SkillOptions): Promise<{ found: SkillSource[]; unavailable: UnavailableSkill[] }> {
   const found: SkillSource[] = [];
-  const missing: string[] = [];
-  for (const slug of [...new Set(slugs)]) {
-    let dir: string | null = null;
-    let manifest: unknown = null;
-    try {
-      const item = await opts.marketplace?.getInstalledItem({ orgId: opts.orgId, kind: 'skill', slug });
-      if (item && item.installation.enabled !== false && existsSync(item.dir)) {
-        dir = item.dir;
-        manifest = item.manifest;
-      }
-    } catch {}
-    if (!dir) {
-      dir = await catalogSkillDir(opts.catalogDir, slug);
-      if (dir) manifest = await readManifest(join(dir, 'manifest.json'), opts.log);
-    }
-    const info = manifestInfo(manifest, opts.log);
-    const file = dir ? await resolveItemFile(dir, info.entry) : null;
-    if (!file?.ok) {
-      if (file && file.reason !== 'missing') opts.log?.warn({ slug, entry: info.entry, reason: file.reason }, 'skill entry is not a file inside the skill directory; skipping it');
-      missing.push(slug);
+  const unavailable: UnavailableSkill[] = [];
+  for (const slug of new Set(slugs)) {
+    const located = await locateSkill(slug, opts).catch((err: unknown) => {
+      opts.log?.warn({ err, slug }, 'reading an installed skill failed');
+      return { reason: UNREADABLE };
+    });
+    if ('reason' in located) {
+      unavailable.push({ slug, reason: located.reason });
       continue;
     }
-    found.push({ slug, dir, ...info });
-  }
-  return { found, missing };
-}
-
-const MAX_OWN_SKILL_BYTES = 256 * 1024;
-
-const notLink = (from: string): boolean => !lstatSync(from).isSymbolicLink();
-
-export const SKILLS_BLOCKED_NOTE = 'Skills were not installed: .claude or .claude/skills is a link committed in the repository, which Hive5 leaves as it is';
-
-export async function skillsDirBlocked(isTrackedLink: (rel: string) => Promise<boolean>): Promise<boolean> {
-  return (await isTrackedLink('.claude')) || (await isTrackedLink(SKILLS_DIR));
-}
-
-export async function materializeSkills(cwd: string, sources: SkillSource[]): Promise<MaterializedSkill[]> {
-  const root = await realDirIn(cwd, SKILLS_DIR.split('/'), { replaceLinks: true });
-  const wanted = new Set(sources.map((s) => s.slug));
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    if (entry.isDirectory() && !wanted.has(entry.name) && (await lstatIn(root, [entry.name, MARKER]))?.isFile()) {
-      await removeIn(root, [entry.name]);
-    }
-  }
-  const out: MaterializedSkill[] = [];
-  for (const src of sources) {
-    if (!isItemRelativePath(src.entry)) continue;
-    const existing = await lstatIn(root, [src.slug]);
-    if (existing?.isDirectory() && !(await lstatIn(root, [src.slug, MARKER]))?.isFile()) {
-      const own = (await readFileIn(root, [src.slug, 'SKILL.md'], MAX_OWN_SKILL_BYTES)) ?? '';
-      const { data } = parseFrontmatter(own);
-      out.push({ name: data['name'] || src.slug, description: data['description'] || src.description });
+    const info = manifestInfo(located.manifest, opts.log);
+    const file = await resolveItemFile(located.dir, info.entry);
+    if (!file.ok) {
+      if (file.reason !== 'missing') opts.log?.warn({ slug, entry: info.entry, reason: file.reason }, 'skill entry is not a file inside the skill directory; skipping it');
+      unavailable.push({ slug, reason: NO_INSTRUCTIONS });
       continue;
     }
-    await removeIn(root, [src.slug]);
-    const target = await realDirIn(root, [src.slug]);
-    if (src.dir) {
-      await cp(src.dir, target, { recursive: true, filter: (from) => !from.endsWith('/manifest.json') && !/\/\.[^/]+$/.test(from) });
+    found.push({ slug, dir: located.dir, ...info });
+  }
+  return { found, unavailable };
+}
+
+async function skillFiles(dir: string): Promise<string[]> {
+  const files: string[] = [];
+  const walk = async (folder: string[]): Promise<void> => {
+    for (const entry of await readdir(join(dir, ...folder), { withFileTypes: true })) {
+      const path = [...folder, entry.name];
+      if (entry.name.startsWith('.') || path.join('/') === 'manifest.json') continue;
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.isFile()) files.push(path.join('/'));
+      if (files.length > RUN_SKILL_LIMITS.filesPerSkill) return;
     }
-    const entryPath = join(target, src.entry);
-    const raw = await readFile(entryPath, 'utf8').catch(() => `# ${src.slug}\n`);
-    const fixed = ensureSkillFrontmatter(raw, src.slug, src.description);
-    if (src.entry !== 'SKILL.md') await rm(entryPath, { force: true });
-    await writeFileIn(target, ['SKILL.md'], fixed.text);
-    await writeFileIn(target, [MARKER], JSON.stringify({ slug: src.slug, version: src.version }));
-    out.push({ name: fixed.name, description: fixed.description });
-  }
-  return out;
+  };
+  await walk([]);
+  return files.sort();
 }
 
-export const SKILLS_PLUGIN_DIR = '.hive/claude-plugin';
-
-export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
-  const hive = await realDirIn(cwd, [SKILLS_PLUGIN_DIR.split('/')[0]!], { replaceLinks: true });
-  const pluginName = SKILLS_PLUGIN_DIR.split('/')[1]!;
-  await removeIn(hive, [pluginName]);
-  if (!(await lstatIn(cwd, SKILLS_DIR.split('/')))?.isDirectory()) return null;
-  const src = await realDirIn(cwd, SKILLS_DIR.split('/'));
-  const skills: string[] = [];
-  for (const e of await readdir(src, { withFileTypes: true })) {
-    if (e.isDirectory() && (await lstatIn(src, [e.name, MARKER]))?.isFile() && (await lstatIn(src, [e.name, 'SKILL.md']))?.isFile()) skills.push(e.name);
+async function packSkill(source: SkillSource, bytesLeft: number): Promise<{ skill: RunnerJobSkill; bytes: number } | { reason: string }> {
+  const entry = source.entry
+    .split('/')
+    .filter((part) => part !== '' && part !== '.')
+    .join('/');
+  const paths = await skillFiles(source.dir);
+  if (paths.length > RUN_SKILL_LIMITS.filesPerSkill) return { reason: TOO_MANY_FILES };
+  if (!paths.includes(entry)) return { reason: NO_INSTRUCTIONS };
+  const files: RunnerJobSkill['files'] = [];
+  let bytes = 0;
+  let description = source.description;
+  for (const path of paths) {
+    const parts = path.split('/');
+    const info = await lstatIn(source.dir, parts);
+    if (info && info.size > RUN_SKILL_LIMITS.fileBytes) return { reason: FILE_TOO_LARGE };
+    const data = await readFileIn(source.dir, parts, RUN_SKILL_LIMITS.fileBytes);
+    if (!data) return { reason: UNREADABLE };
+    bytes += data.length;
+    if (bytes > bytesLeft) return { reason: TOO_LARGE_TOGETHER };
+    if (path === entry) description = skillDescription(data.toString('utf8'), source.description);
+    files.push({ path, dataBase64: data.toString('base64') });
   }
-  if (!skills.length) return null;
-  const dir = await realDirIn(hive, [pluginName]);
-  await writeFileIn(dir, ['.claude-plugin', 'plugin.json'], JSON.stringify({ name: 'hive', version: '1.0.0', description: 'Skills assigned to the agent in Hive5' }, null, 2));
-  const skillsDir = await realDirIn(dir, ['skills']);
-  for (const name of skills) await cp(join(src, name), join(skillsDir, name), { recursive: true, filter: (from) => !from.endsWith(`/${MARKER}`) && notLink(from) });
-  return dir;
+  return { skill: { slug: source.slug, description, entry, files }, bytes };
 }
+
+export async function packSkills(slugs: string[], opts: SkillOptions): Promise<{ skills: RunnerJobSkill[]; unavailable: UnavailableSkill[] }> {
+  const { found, unavailable } = await resolveSkills(slugs, opts);
+  const skills: RunnerJobSkill[] = [];
+  let bytesLeft: number = RUN_SKILL_LIMITS.totalBytes;
+  for (const source of found) {
+    const packed = await packSkill(source, bytesLeft).catch((err: unknown) => {
+      opts.log?.warn({ err, slug: source.slug }, 'reading the files of a skill failed');
+      return { reason: UNREADABLE };
+    });
+    if ('reason' in packed) {
+      unavailable.push({ slug: source.slug, reason: packed.reason });
+      continue;
+    }
+    bytesLeft -= packed.bytes;
+    skills.push(packed.skill);
+  }
+  return { skills, unavailable };
+}
+
+export const unavailableSkillsNote = (unavailable: UnavailableSkill[]): string => `Skills not available in this run: ${unavailable.map((s) => `${s.slug} (${s.reason})`).join(', ')}.`;
+
+export const skillsDeviceTooOldNote = (slugs: string[]): string =>
+  `The device has an older Hive5 version that cannot receive skills, so this run works without: ${slugs.join(', ')}. Update the Hive5 app on the device to use them.`;

@@ -23,5 +23,6 @@ export const coreKeys = {
   members: (orgId: string) => ['core', 'members', orgId] as const,
   member: (orgId: string, userId: string) => ['core', 'member', orgId, userId] as const,
   tokens: ['core', 'tokens'] as const,
+  password: ['core', 'password'] as const,
   invites: (orgId: string) => ['core', 'invites', orgId] as const,
 };

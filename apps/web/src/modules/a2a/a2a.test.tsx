@@ -80,11 +80,14 @@ vi.mock('@/shell', async () => ({
       calls.push({ method: 'GET', url });
       if (url === '/api/a2a/exposures') return { agents: exposed };
       if (url === '/api/a2a/remote-agents') return { remoteAgents: [remote] };
+      if (url.endsWith('/tokens'))
+        return { tokens: [{ id: 't1', agentId: 'a1', userId: 'u1', userName: 'Ala', name: 'CRM partnera', createdAt: '2026-12-01T10:00:00Z', lastUsedAt: null, expiresAt: '2027-03-01T10:00:00Z' }] };
       if (url.endsWith('/card')) return { card: { name: 'Code Reviewer' } };
       return {};
     },
     post: async (url: string, body: unknown) => {
       calls.push({ method: 'POST', url, body });
+      if (url.endsWith('/tokens')) return { token: 'hivea2a_new', info: {} };
       return { remoteAgent: { ...remote, id: 'r2', slug: 'nowy', name: 'Nowy' } };
     },
     put: async (url: string, body: unknown) => {
@@ -157,6 +160,19 @@ describe('A2APanel', () => {
     expect(screen.getByText('@pogoda')).toBeTruthy();
     expect(screen.getByText('Błąd uwierzytelnienia')).toBeTruthy();
     expect(screen.getByText('Prognoza')).toBeTruthy();
+  });
+
+  it('creates a token for one agent, shows it once and revokes a token', async () => {
+    isAdmin = false;
+    render(wrap(<A2APanel />));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tokeny' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tokeny A2A: Code Reviewer' });
+    fireEvent.change(within(dialog).getByLabelText('Który system go używa'), { target: { value: ' CI ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Utwórz token' }));
+    expect(await within(dialog).findByDisplayValue('hivea2a_new')).toBeTruthy();
+    expect(calls).toContainEqual({ method: 'POST', url: '/api/a2a/exposures/a1/tokens', body: { name: 'CI', expiresInDays: 90 } });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Unieważnij CRM partnera' }));
+    await waitFor(() => expect(calls).toContainEqual({ method: 'DELETE', url: '/api/a2a/exposures/a1/tokens/t1' }));
   });
 
   it('publishes an agent with the switch', async () => {

@@ -9,9 +9,11 @@ import { listOpenQuestions } from '../open-questions.ts';
 import { capabilitiesFor, type RunCapabilities } from '../policy.ts';
 import { setupStatus } from '../setup-status.ts';
 import { proposeAction } from '../action-proposals.ts';
+import { refuseWritesWhenReadOnly } from '../plan-tools.ts';
 import * as repo from '../repo.ts';
 import type { RunToolSet } from '../run-mcp.ts';
 import type { LiveRun, RunIO } from '../runner.ts';
+import { DISPATCHED_RUN_STATUSES } from '../status.ts';
 import { loadAppTools } from '../apps.ts';
 import { runProjectLoader } from '../tool-project.ts';
 import { buildHiveTools, type HiveToolsContext } from '../tools.ts';
@@ -21,16 +23,16 @@ type RunOptions = { actingUserId: Id; context: AgentRunContext };
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
 type RequestApproval = (input: { kind: 'tool' | 'request'; title: string; detail: string }) => Promise<ApprovalOutcome>;
 
-export async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
+async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
   return (await ctx.services.optional('modules')?.offIds(orgId)) ?? [];
 }
 
-export async function decisionTools(ctx: ModuleContext, runId: Id): Promise<Pick<HiveToolsContext, 'decisionMode' | 'recordDecision'>> {
+async function decisionTools(ctx: ModuleContext, runId: Id): Promise<Pick<HiveToolsContext, 'decisionMode' | 'recordDecision'>> {
   const longFlow = await getRunLongFlow(ctx.db, runId);
   return { decisionMode: longFlow ? 'decide_and_report' : 'ask', recordDecision: (decision) => recordDecision(ctx, { runId, decision }) };
 }
 
-export function statusAndQuestionTools(
+function statusAndQuestionTools(
   ctx: ModuleContext,
   agent: AgentDetails,
   options: RunOptions,
@@ -78,7 +80,7 @@ export function statusAndQuestionTools(
   };
 }
 
-export function canvasTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, caps: RunCapabilities, modulesOff: readonly string[]): ToolDefinition[] {
+function canvasTools(ctx: ModuleContext, agent: AgentDetails, options: RunOptions, caps: RunCapabilities, modulesOff: readonly string[]): ToolDefinition[] {
   if (modulesOff.includes('canvas')) return [];
   try {
     return (
@@ -96,7 +98,7 @@ export function canvasTools(ctx: ModuleContext, agent: AgentDetails, options: Ru
   }
 }
 
-export function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: readonly string[]): ToolDefinition[] {
+function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: readonly string[]): ToolDefinition[] {
   if (modulesOff.includes('a2a')) return [];
   try {
     return ctx.services.optional('a2a')?.agentTools(orgId) ?? [];
@@ -106,7 +108,7 @@ export function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: read
   }
 }
 
-export interface RunToolsDeps {
+interface RunToolsDeps {
   ctx: ModuleContext;
   approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id): RequestApproval;
   planTools(live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[];
@@ -146,7 +148,8 @@ export function createRunTools(d: RunToolsDeps) {
       runId: live.runId,
       ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
     };
-    const tools = d.planTools(live, agent, io, [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools]);
+    const available = [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools];
+    const tools = d.planTools(live, agent, io, agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : available);
     return { tools, context, unavailable: apps.unavailable };
   };
 
@@ -155,7 +158,7 @@ export function createRunTools(d: RunToolsDeps) {
     if (cached) return cached;
     const p = (async (): Promise<RunToolSet | null> => {
       const h = await d.rehydrate(runId);
-      if (!h || !['running', 'blocked', 'queued'].includes(h.run.status) || h.live.finished) return null;
+      if (!h || !DISPATCHED_RUN_STATUSES.includes(h.run.status) || h.live.finished) return null;
       const set = await build(h.live, h.agent, h.io, { actingUserId: h.run.actingUserId, context: h.run.context });
       return { tools: set.tools, context: set.context };
     })();
@@ -171,9 +174,6 @@ export function createRunTools(d: RunToolsDeps) {
   return {
     build,
     forRun,
-    remember: (runId: Id, set: RunToolSet): void => {
-      cache.set(runId, Promise.resolve({ tools: set.tools, context: set.context }));
-    },
     forget: (runId: Id): void => {
       cache.delete(runId);
     },

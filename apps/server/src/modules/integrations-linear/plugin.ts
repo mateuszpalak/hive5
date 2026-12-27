@@ -1,12 +1,8 @@
 import type { Id, TaskColumn } from '@hive/contracts';
 import type { AppPlugin } from '@hive/plugin-sdk';
-import { appFetch, createPluginKv, HttpError, sm, type ModuleContext } from '../../sdk.ts';
-import { isSyncPlugin, MODULE_ID, type Ctx, type LinearTaskFieldsLike, type Resolved } from './types.ts';
+import { createPluginKv, type ModuleContext } from '../../sdk.ts';
+import { isSyncPlugin, type Ctx, type LinearTaskFieldsLike, type Resolved } from './types.ts';
 import { errorMessage } from '@hive/contracts';
-
-export function moduleOff(): HttpError {
-  return new HttpError(404, 'module_off', sm('moduleOff', { module: MODULE_ID }), { module: MODULE_ID });
-}
 
 export function webhookUrl(baseUrl: string, orgId: Id): string {
   return `${baseUrl.replace(/\/+$/, '')}/api/plugins/linear/webhook?org=${orgId}`;
@@ -22,10 +18,6 @@ export function resolveStatus(columns: TaskColumn[], fields: Pick<LinearTaskFiel
   }
   if (fields.status === 'done') return columns.find((c) => c.isDone)?.key ?? columns.at(-1)?.key ?? first;
   return first;
-}
-
-export async function isModuleOn(ctx: ModuleContext, orgId: Id): Promise<boolean> {
-  return (await ctx.services.optional('modules')?.isEnabled(orgId, MODULE_ID)) ?? true;
 }
 
 export async function resolveLinear(ctx: ModuleContext, orgId: Id): Promise<Resolved | null> {
@@ -55,7 +47,7 @@ export async function resolveLinear(ctx: ModuleContext, orgId: Id): Promise<Reso
     settings,
     log: log.child({ plugin: 'linear', orgId }),
     kv: createPluginKv(db, 'linear', orgId),
-    fetch: appFetch((input, init) => globalThis.fetch(input, init)),
+    fetch: ctx.appFetch,
     emit: async (event, payload) => {
       await ctx.services.optional('automations')?.emitTrigger({ orgId, kind: 'webhook', source: 'linear', event, payload });
     },

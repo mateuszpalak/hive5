@@ -1,6 +1,5 @@
-import type { AgentRunContext, Id } from '@hive/contracts';
+import { isUuid, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { isUuid } from './repo-routing.ts';
 
 export async function resolveRunProject(ctx: ModuleContext, orgId: Id, context: AgentRunContext): Promise<Id | null> {
   const inOrg = async (projectId: Id | null | undefined): Promise<Id | null> => {

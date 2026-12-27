@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SidebarGroup, SidebarGroupScope, SidebarLayout, UpdateSidebarLayoutBody } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { useWsEvent } from '@/lib/hooks';
-import { useServerCapability } from '@/lib/server-contract';
 import { toast } from '@/ui';
 import { useSession } from './session';
 import { shellMessages } from './messages';
@@ -30,10 +29,6 @@ export function arrangeGroups<T>(items: readonly T[], groups: readonly SidebarGr
     return { group, members };
   });
   return { groups: out, rest: items.filter((it) => !placed.has(idOf(it))) };
-}
-
-export function groupOf(groups: readonly SidebarGroup[], itemId: string): string | null {
-  return groups.find((g) => g.items.includes(itemId))?.id ?? null;
 }
 
 export function newGroupId(): string {
@@ -109,11 +104,9 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
   const key = sidebarLayoutKey(org.id, scope);
-  const supported = useServerCapability('sidebar-groups') !== false;
   const query = useQuery({
     queryKey: key,
     queryFn: async () => (await api.get(`/api/sidebar-layouts/${scope}`, sidebarLayoutResponseSchema)).layout,
-    enabled: supported,
     staleTime: 60_000,
   });
   useWsEvent('sidebar.layout.changed', (p) => {

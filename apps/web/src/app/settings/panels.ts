@@ -4,7 +4,6 @@ import type { OrgRole } from '@hive/contracts';
 import type { SettingsGroup, SettingsScope } from '@/module-api';
 import { lazyRecord } from '@/lib/i18n';
 import { useModulesOff } from '@/lib/org-modules';
-import { useServerCapability } from '@/lib/server-contract';
 import { moduleOf, settingsPanels } from '../modules';
 import { useSession } from '../session';
 import { settingsMessages } from '../settings.messages';
@@ -57,10 +56,10 @@ const CORE_PANELS: readonly SettingsPanelInfo[] = [
   core('experimental', FlaskConical, 'app', 'mixed', 10, ['podgląd', 'preview', 'beta', 'herdr']),
 ];
 
-export function settingsPanelInfos(isAllowed: (role: OrgRole) => boolean, opts: { modules?: boolean; off?: ReadonlySet<string> } = {}): SettingsPanelInfo[] {
-  const corePanels = CORE_PANELS.filter((p) => p.id !== 'modules' || (opts.modules && isAllowed('admin')));
+export function settingsPanelInfos(isAllowed: (role: OrgRole) => boolean, off: ReadonlySet<string> = new Set()): SettingsPanelInfo[] {
+  const corePanels = CORE_PANELS.filter((p) => p.id !== 'modules' || isAllowed('admin'));
   const modulePanels: SettingsPanelInfo[] = settingsPanels
-    .filter((p) => (!p.minRole || isAllowed(p.minRole)) && !opts.off?.has(moduleOf(p) ?? ''))
+    .filter((p) => (!p.minRole || isAllowed(p.minRole)) && !off.has(moduleOf(p) ?? ''))
     .map((p) => ({
       id: p.id,
       get label() {
@@ -83,6 +82,5 @@ export function settingsPanelInfos(isAllowed: (role: OrgRole) => boolean, opts: 
 export function useSettingsPanelInfos(): SettingsPanelInfo[] {
   const { hasRole } = useSession();
   const off = useModulesOff();
-  const modules = useServerCapability('org-modules') === true;
-  return useMemo(() => settingsPanelInfos(hasRole, { modules, off }), [hasRole, modules, off]);
+  return useMemo(() => settingsPanelInfos(hasRole, off), [hasRole, off]);
 }

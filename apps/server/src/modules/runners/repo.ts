@@ -9,6 +9,7 @@ import {
   type DeviceWorkspaceSettings,
   type ExternalWorkspaceSource,
   type Id,
+  isUuid,
 } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
@@ -43,11 +44,12 @@ export function toSandbox(raw: unknown): DeviceSandboxSettings {
   return parsed.success ? parsed.data : DEFAULT_DEVICE_SANDBOX;
 }
 
+const TOOL_OFF: DeviceWorkspaceSettings = { export: false, import: false };
+export const ALL_TOOLS_OFF: Required<DeviceIntegrationSettings> = { herdr: TOOL_OFF, orca: TOOL_OFF, rex: TOOL_OFF };
+
 export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings> {
   const parsed = deviceIntegrationSettingsSchema.safeParse(raw ?? {});
-  const stored = parsed.success ? parsed.data : {};
-  const off = { export: false, import: false };
-  return { herdr: stored.herdr ?? off, orca: stored.orca ?? off, rex: stored.rex ?? off };
+  return parsed.success ? { ...ALL_TOOLS_OFF, ...parsed.data } : ALL_TOOLS_OFF;
 }
 
 const SELECT = `
@@ -93,7 +95,7 @@ export class DevicesRepo {
   }
 
   async get(id: Id): Promise<DeviceRecord | null> {
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    if (!isUuid(id)) return null;
     const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.id = $1`, [id]);
     return rows[0] ? toDevice(rows[0], false) : null;
   }
@@ -194,6 +196,22 @@ export class DevicesRepo {
 
   async revoke(id: Id): Promise<void> {
     await this.#db`UPDATE runner_devices SET revoked_at = now() WHERE id = ${id} AND revoked_at IS NULL`;
+  }
+
+  async revokeOwnedIn(orgId: Id, ownerId: Id): Promise<Id[]> {
+    const rows = await this.#db<{ id: Id }[]>`
+      UPDATE runner_devices SET revoked_at = now() WHERE org_id = ${orgId} AND owner_id = ${ownerId} AND revoked_at IS NULL RETURNING id`;
+    return rows.map((r) => r.id);
+  }
+
+  async withActiveOwner(ids: Id[]): Promise<Set<Id>> {
+    if (!ids.length) return new Set();
+    const rows = await this.#db<{ id: Id }[]>`
+      SELECT d.id FROM runner_devices d
+      JOIN org_members m ON m.org_id = d.org_id AND m.user_id = d.owner_id
+      JOIN users u ON u.id = d.owner_id
+      WHERE d.id = ANY(${ids}::uuid[]) AND d.revoked_at IS NULL AND u.disabled_at IS NULL`;
+    return new Set(rows.map((r) => r.id));
   }
 
   async share(id: Id, userId: Id, by: Id): Promise<void> {

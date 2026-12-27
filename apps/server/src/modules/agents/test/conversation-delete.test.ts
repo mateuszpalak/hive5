@@ -63,7 +63,7 @@ async function insertRun(input: { channelId: Id; conversationId: Id | null; stat
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['chat', 'agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   ala = await t.login('ala@conversation-delete.test', 'Ala');
   bob = await t.login('bob@conversation-delete.test', 'Bob');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;

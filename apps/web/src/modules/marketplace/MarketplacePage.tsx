@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { useDebounced } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemIcon, SectionTitle } from './components';
 import { ItemCard } from './ItemCard';
 import { InstallDialog } from './InstallDialog';
-import { canInstallMarketplaceItem, canManageInstallation, useMarketplaceActor } from './permissions';
+import { canManageInstallation, canUpdateInstallation, useMarketplaceActor } from './permissions';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
 import { useMarketplaceTabs, type MarketplaceTab } from './tabs';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
@@ -29,15 +30,6 @@ export function validateMarketplaceSearch(search: Record<string, unknown>): Mark
   const tab = typeof search['tab'] === 'string' && (TABS as string[]).includes(search['tab']) ? (search['tab'] as MarketplaceTab) : undefined;
   const q = typeof search['q'] === 'string' && search['q'].trim() ? search['q'] : undefined;
   return { ...(tab ? { tab } : {}), ...(q ? { q } : {}) };
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 
 export function MarketplacePage() {
@@ -272,7 +264,7 @@ function InstalledTab({ query, installations, loading, onlyUpdates }: { query: s
               meta={
                 <>
                   {i.updateAvailable &&
-                    (canInstallMarketplaceItem(actor.role, i) ? (
+                    (canUpdateInstallation(actor, i) ? (
                       <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
                         {i.latestVersion}
                       </Button>

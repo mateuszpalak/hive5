@@ -9,10 +9,12 @@ import {
   type RunPlanPhase,
   type RunPlanSource,
   type StopRuleRef,
+  uuidOrNull,
 } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 import type { Localizable } from '../../../sdk.ts';
 import { HttpError, sm } from '../../../sdk.ts';
+import { runContentAudience } from '../access.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from '../plan-tools.ts';
 import { channelPlanFirst, createPlan, planNoticeLink } from '../plans.ts';
@@ -21,8 +23,6 @@ import * as repo from '../repo.ts';
 import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
 import type { RunParking } from './parking.ts';
 import type { AgentDetails } from '../types.ts';
-
-const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
 type ApprovalInput = { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null };
@@ -67,8 +67,8 @@ async function submitPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, i
 }
 
 async function emitPlan(d: RunGatesDeps, plan: RunPlan): Promise<void> {
-  const users = { users: [plan.actingUserId] };
-  await d.ctx.bus.emit('agent.plan.changed', { plan }, { audience: plan.chat ? [{ channel: plan.chat.channelId }, users] : users });
+  const run = await repo.getRun(d.ctx.db, plan.runId);
+  await d.ctx.bus.emit('agent.plan.changed', { plan }, { audience: run ? await runContentAudience(d.ctx, run) : { users: [plan.actingUserId] } });
 }
 
 async function parkForPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {
@@ -89,7 +89,7 @@ async function parkForPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
 
 async function continuePlan(d: RunGatesDeps, runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
   const h = await d.rehydrate(runId);
-  if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
+  if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.execution) throw new HttpError(409, 'plan_not_waiting', sm('runNotWaitingDecisionAboutPlan'));
   const exhausted = await d.parking.payerExhausted(h.live, h.agent);
   if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
   h.live.planPhase = input.phase;
@@ -146,7 +146,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
   };
 }
 
-async function refusal(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number }) {
+async function refusal(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean }) {
   const { ctx } = d;
   return refusalFor(ctx.db, { runId: live.runId, ...input }, async (approval, waitedMs) => {
     await recordRefusal(ctx.db, approval, waitedMs);
@@ -255,12 +255,10 @@ export function createRunGates(d: RunGatesDeps) {
     planFirstFor: (agent: AgentDetails, context: AgentRunContext) => planFirstFor(d, agent, context),
     permissionMode,
     planTools: (live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]) => planTools(d, live, agent, io, tools),
-    submitPlan: (live: LiveRun, agent: AgentDetails, io: RunIO, raw: unknown, source: RunPlanSource) => submitPlan(d, live, agent, io, raw, source),
     emitPlan: (plan: RunPlan) => emitPlan(d, plan),
     parkForPlan: (live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }) => parkForPlan(d, live, agent, io, out),
     continuePlan: (runId: Id, input: { phase: RunPlanPhase; prompt: string }) => continuePlan(d, runId, input),
     approvalRequester: (live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id) => approvalRequester(d, live, agent, io, actingUserId),
-    refusal: (live: LiveRun, agent: AgentDetails, io: RunIO, input: { kind: 'tool' | 'request'; stopRule: boolean; askedAt?: number }) => refusal(d, live, agent, io, input),
   };
 }
 

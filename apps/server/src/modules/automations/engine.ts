@@ -1,18 +1,19 @@
-import { agentServerMode, renderServerMessage, sm } from '../../sdk.ts';
+import { isModuleOn, notifyUsers, sm } from '../../sdk.ts';
 import { automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EmitTriggerInput, HiveEventType, Id, Json, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
-import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf, errorMessage } from '@hive/contracts';
+import { describeRunnerHold, expiredRunnerHold, isUnattendedProvenance, unattendedRunnerOf, errorMessage, isUuid } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
 import { catchUpPolicy, missedTicks, ticksToRun } from './catchup.ts';
 import type { SeenEvents } from './polling.ts';
 import type { AutomationsRepo, RunsRepo } from './repo.ts';
+import { filterMatcher } from './safe-regex.ts';
 import { slotOf } from './schedule.ts';
 import { getPath, renderTemplate } from './template.ts';
 import { createActionRunner, type ActionRunner } from './engine/actions.ts';
-import { isUuid, StepNoChanges, truncate } from './engine/shared.ts';
+import { StepNoChanges, truncate } from './engine/shared.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, RunStep, RunTriggerKind } from './types.ts';
 
 export function needsUnattendedRunner(automation: Pick<AutomationDef, 'actions'>, provenance: RunProvenance | null): boolean {
@@ -91,8 +92,8 @@ export class AutomationEngine {
     this.#runAction = createActionRunner(ctx, this.#abort.signal);
   }
 
-  async #moduleOn(orgId: Id): Promise<boolean> {
-    return (await this.#ctx.services.optional('modules')?.isEnabled(orgId, 'automations')) ?? true;
+  #moduleOn(orgId: Id): Promise<boolean> {
+    return isModuleOn(this.#ctx, orgId, 'automations');
   }
 
   async emitTrigger(input: EmitTriggerInput, opts: { via?: 'webhook' | 'poll' } = {}): Promise<{ runIds: Id[] }> {
@@ -117,7 +118,7 @@ export class AutomationEngine {
       if (trigger.kind === 'schedule') continue;
       if (!matchesEventName(trigger.event, input.event)) continue;
       if (!this.#projectMatches(automation, input.payload)) continue;
-      if (!matchesFilter(trigger.filter, input.payload)) continue;
+      if (!(await matchesFilter(trigger.filter, input.payload, filterMatcher(input.orgId)))) continue;
       if (this.#inChain(automation.id)) continue;
       const runId = await this.start(automation, {
         triggerKind: input.kind,
@@ -152,7 +153,7 @@ export class AutomationEngine {
       if (type === 'chat.message.created' && !this.#filterMentions(trigger.filter, 'message.author') && getPath(json, 'message.author.kind') !== 'user') continue;
       if (!this.#projectMatches(automation, enriched)) continue;
       if (!(await this.#ownerMayRead(automation, type, json))) continue;
-      if (!matchesFilter(trigger.filter, enriched)) continue;
+      if (!(await matchesFilter(trigger.filter, enriched, filterMatcher(orgId)))) continue;
       if (this.#inChain(automation.id)) continue;
       await this.start(automation, { triggerKind: 'event', triggerEvent: type, payload: enriched });
     }
@@ -236,7 +237,7 @@ export class AutomationEngine {
     if (this.#closed || automation.trigger.kind !== 'poll') return null;
     if (!(await this.#moduleOn(automation.orgId))) return null;
     if (!this.#projectMatches(automation, payload)) return null;
-    if (!matchesFilter(automation.trigger.filter, payload)) return null;
+    if (!(await matchesFilter(automation.trigger.filter, payload, filterMatcher(automation.orgId)))) return null;
     return this.start(automation, { triggerKind: 'poll', triggerEvent: event, source, payload, ...(key ? { dedupeKey: key } : {}) });
   }
 
@@ -259,6 +260,7 @@ export class AutomationEngine {
     const base = {
       automationId: automation.id,
       orgId: automation.orgId,
+      ownerId: automation.ownerId,
       triggerKind: opts.triggerKind,
       triggerEvent: opts.triggerEvent,
       payload: opts.payload,
@@ -319,7 +321,7 @@ export class AutomationEngine {
     const runners = this.#ctx.services.optional('runners');
     const devices = runners ? await runners.runRunnerDevices(automation.ownerId, automation.orgId) : null;
     const preferredDeviceId = runners ? await runners.preferredDeviceOf(automation.ownerId, automation.orgId) : null;
-    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId, serverMode: agentServerMode(this.#ctx.config) });
+    return unattendedRunnerOf({ payerUserId: automation.ownerId, runWhere: automation.runWhere, devices, preferredDeviceId });
   }
 
   async #holdRun(automation: AutomationDef, run: AutomationRunRecord, hold: RunnerHold): Promise<void> {
@@ -331,21 +333,12 @@ export class AutomationEngine {
 
   async #notifyNoRunner(automation: AutomationDef, hold: RunnerHold): Promise<void> {
     if (hold.state !== 'blocked') return;
-    const locale = await this.#ctx.identity.localeOf(automation.ownerId);
-    await this.#ctx.bus.emit(
-      'notification',
-      {
-        notification: {
-          id: crypto.randomUUID(),
-          kind: 'approval',
-          title: renderServerMessage(locale, sm('notify.automationNoRunner', { name: automation.name })),
-          body: renderServerMessage(locale, sm(`runnerHold.${hold.reason}`)),
-          link: `/automations/${automation.id}`,
-          createdAt: new Date().toISOString(),
-        },
-      },
-      { audience: { users: [automation.ownerId] } },
-    );
+    await notifyUsers(this.#ctx, [automation.ownerId], {
+      kind: 'approval',
+      title: sm('notify.automationNoRunner', { name: automation.name }),
+      body: sm(`runnerHold.${hold.reason}`),
+      link: `/automations/${automation.id}`,
+    });
   }
 
   async resumeWaiting(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
@@ -355,13 +348,13 @@ export class AutomationEngine {
       const hold = waiting.runnerHold;
       if (!hold || hold.state !== 'waiting' || (!hold.anyDevice && hold.deviceId !== device.id)) continue;
       const automation = await this.#repo.get(waiting.automationId);
-      if (!automation) continue;
+      if (!automation?.enabled) continue;
       const placed = await this.#placeUnattended(automation);
       if (placed.kind === 'hold') {
         if (placed.hold.state === 'blocked') await this.#holdRun(automation, waiting, placed.hold);
         continue;
       }
-      const run = await this.#runs.unhold(waiting.id);
+      const run = await this.#runs.unhold(waiting.id, automation.ownerId);
       if (!run) continue;
       const opts: StartOptions = {
         triggerKind: run.triggerKind,
@@ -455,21 +448,13 @@ export class AutomationEngine {
     await this.#ctx.bus.emit('automation.run.finished', { run: redactRun(run) }, { audience: { org: automation.orgId } });
     if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: automation.orgId } });
     if (run.status === 'failed') {
-      const locale = await this.#ctx.identity.localeOf(automation.ownerId);
-      await this.#ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: run.id,
-            kind: 'system',
-            title: renderServerMessage(locale, sm('notify.automationFailed', { name: automation.name })),
-            body: truncate(run.error ?? renderServerMessage(locale, sm('notify.unknownError')), 300),
-            link: `/automations/${automation.id}`,
-            createdAt: new Date().toISOString(),
-          },
-        },
-        { audience: { users: [automation.ownerId] } },
-      );
+      await notifyUsers(this.#ctx, [automation.ownerId], {
+        id: run.id,
+        kind: 'system',
+        title: sm('notify.automationFailed', { name: automation.name }),
+        body: run.error === null ? sm('notify.unknownError') : truncate(run.error, 300),
+        link: `/automations/${automation.id}`,
+      });
     }
     void this.#runs.prune(automation.id).catch(() => {});
   }

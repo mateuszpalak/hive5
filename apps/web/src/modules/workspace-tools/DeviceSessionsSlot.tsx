@@ -2,15 +2,8 @@ import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 import { useRouterState } from '@tanstack/react-router';
 import { SquareTerminal } from 'lucide-react';
 import { SidebarDetailLink } from '@/shell';
-import { herdrLiveLink, sessionName, STATUS_WORD, useLocalSessions } from './herdr-live';
-import { orcaPreviewLink, useOrcaSessions } from './orca';
-import { rexLink, useRexSessions } from './rex';
-
-const TOOL: Record<LocalSession['source'], { name: string; link: (deviceId: string, sessionId: string) => string }> = {
-  herdr: { name: 'herdr', link: herdrLiveLink },
-  orca: { name: 'Orca', link: orcaPreviewLink },
-  rex: { name: 'Rex', link: rexLink },
-};
+import { sessionName, STATUS_WORD } from './herdr-live';
+import { TOOLS, toolSessionLink, useToolSessions } from './tools';
 
 export function folderOf(path: string | null): string | null {
   const parts = (path ?? '').split(/[\\/]+/).filter(Boolean);
@@ -28,17 +21,17 @@ export function deviceSessions(deviceId: string, lists: readonly (readonly Devic
 }
 
 export function DeviceSessionsSlot({ deviceId }: { deviceId: string }) {
-  const herdr = useLocalSessions().data;
-  const orca = useOrcaSessions().data;
-  const rex = useRexSessions().data;
+  const herdr = useToolSessions('herdr').data;
+  const orca = useToolSessions('orca').data;
+  const rex = useToolSessions('rex').data;
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const sessions = deviceSessions(deviceId, [herdr, orca, rex]);
   if (!sessions.length) return null;
   return (
     <>
       {sessions.map((s) => {
-        const tool = TOOL[s.source];
-        const to = tool.link(deviceId, s.id);
+        const tool = TOOLS[s.source];
+        const to = toolSessionLink(s.source, deviceId, s.id);
         const folder = folderOf(s.cwd);
         const state = s.status === 'working' ? null : STATUS_WORD[s.status];
         return (

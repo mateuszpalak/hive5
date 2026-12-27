@@ -1,15 +1,20 @@
-import { rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentActivityRow, AgentPermissionRule, AuthTokenResponse, PermissionRuleOptions } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
+import { devicesWithRepository, testGit } from './device-git.ts';
 
 let t: TestApp;
 let admin: AuthTokenResponse;
 let ala: AuthTokenResponse;
 let jan: AuthTokenResponse;
 let pluginsDir: string;
+let root: string;
 let projectId: string;
 let otherProjectId: string;
 
@@ -43,16 +48,17 @@ async function asked(runId: string): Promise<AgentApproval> {
 }
 
 async function finished(runId: string): Promise<boolean[]> {
+  let overdue: ReturnType<typeof setTimeout> | undefined;
   const done = await Promise.race([
     handleOf(runId).done,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => {
+    new Promise<never>((_, reject) => {
+      overdue = setTimeout(() => {
         void t.db<{ status: string }[]>`SELECT status FROM agent_approvals WHERE run_id = ${runId}`.then((rows) =>
           reject(new Error(`run ${runId} did not finish; approvals: ${rows.map((r) => r.status).join(', ') || 'none'}`)),
         );
-      }, 15_000).unref(),
-    ),
-  ]);
+      }, 15_000).unref();
+    }),
+  ]).finally(() => clearTimeout(overdue));
   await t.bus.idle();
   return JSON.parse(done.result ?? '[]') as boolean[];
 }
@@ -85,9 +91,21 @@ async function newAgent(token: string, name: string): Promise<AgentDetails> {
   return res.body.agent;
 }
 
+async function shopRepository(): Promise<string> {
+  const repo = join(root, 'shop');
+  await mkdir(repo, { recursive: true });
+  testGit(['init', '-q', '-b', 'main'], repo);
+  await writeFile(join(repo, 'README.md'), 'shop\n');
+  testGit(['add', '.'], repo);
+  testGit(['commit', '-q', '--no-gpg-sign', '-m', 'init'], repo);
+  return repo;
+}
+
 beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'hive-rules-'));
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t, devicesWithRepository({ root, repo: await shopRepository(), branchOf: (taskId) => `hive/${taskId}` }));
   admin = await t.login('owner@example.com', 'Ola Admin');
   ala = await t.login('ala@example.com', 'Ala');
   jan = await t.login('jan@example.com', 'Jan');
@@ -98,6 +116,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await t?.close();
   await rm(pluginsDir, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true });
 });
 
 beforeEach(() => {
@@ -121,7 +140,7 @@ describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
       ['bash_prefix', 'npm test'],
     ]);
     expect((await options(jan.token, approval.id)).status).toBe(403);
-    expect((await options(admin.token, approval.id)).body.options).toMatchObject({ eligible: true, canApplyToEveryone: true });
+    expect((await options(admin.token, approval.id)).body.options).toMatchObject({ eligible: false });
     expect((await decide(ala.token, approval.id, { decision: 'approve', rule: { key: 'bash_prefix:npm', scope: 'agent' } })).status).toBe(400);
     expect((await decide(ala.token, approval.id, { decision: 'approve', rule: { key: 'bash_exact:*', scope: 'agent' } })).status).toBe(400);
     expect((await decide(ala.token, approval.id, { decision: 'reject', rule: { key: opts.proposals[0]!.key, scope: 'agent' } })).status).toBe(400);
@@ -230,6 +249,7 @@ describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
     const run = await start(admin.token, admins.id, [{ tool: 'mcp__linear__get_issue', input: { id: 'PLQ-1' } }]);
     const ap = await asked(run);
     const opts = (await options(admin.token, ap.id)).body.options as Extract<PermissionRuleOptions, { eligible: true }>;
+    expect(opts.canApplyToEveryone).toBe(true);
     expect(opts.proposals.map((p) => p.label)).toEqual(['linear/get_issue']);
     const created = await decide(admin.token, ap.id, { decision: 'approve', rule: { key: opts.proposals[0]!.key, scope: 'project', forEveryone: true } });
     expect(created.body.rule).toMatchObject({ scope: 'project', agentId: null, appliesToUserId: null, kind: 'mcp_tool' });

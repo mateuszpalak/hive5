@@ -58,6 +58,9 @@ export const SERVER_CAPABILITIES = [
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
 export type ServerCapability = z.infer<typeof serverCapabilitySchema>;
 
+export const GATED_SERVER_CAPABILITIES = {} as const satisfies Partial<Record<ServerCapability, string>>;
+export type GatedServerCapability = keyof typeof GATED_SERVER_CAPABILITIES;
+
 const CAPABILITY_SET: ReadonlySet<string> = new Set(SERVER_CAPABILITIES);
 export function isServerCapability(id: string): id is ServerCapability {
   return CAPABILITY_SET.has(id);

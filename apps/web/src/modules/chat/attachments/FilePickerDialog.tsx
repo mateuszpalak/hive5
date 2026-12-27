@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Paperclip, Search } from 'lucide-react';
-import { useSession } from '@/shell';
+import { useAttachmentSrc, useSession } from '@/shell';
 import { Button, Dialog, EmptyState, Input, Spinner, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import type { SharedFile } from '../types';
@@ -9,7 +9,6 @@ import { fetchAttachmentFile } from './actions';
 import { FileIcon } from './FileIcon';
 import { formatBytes, isPreviewableImage } from './files';
 import { chatAttachmentMessages } from './messages';
-import { useAttachmentSrc } from './useAttachmentSrc';
 import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = chatAttachmentMessages;

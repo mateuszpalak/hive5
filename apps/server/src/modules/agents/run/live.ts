@@ -1,5 +1,4 @@
 import type { AgentRunEvent, AgentRunHandle, AgentRunResult, FlowBudgetStop, Id, LimitPauseWindow, ReviewerChoice, RunnerExecution, RunPlan, RunPlanPhase, RunStatus } from '@hive/contracts';
-import type { ProviderSession } from '@hive/plugin-sdk';
 import type { AgentDetails } from '../types.ts';
 
 export function withRunModel(agent: AgentDetails, run: { provider: string; model: string | null }): AgentDetails {
@@ -26,7 +25,6 @@ export class LiveRun implements AgentRunHandle {
   status: RunStatus = 'queued';
   startedAt = Date.now();
   blocked = 0;
-  session: ProviderSession | null = null;
   execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
   limitHit: LimitPauseWindow | null = null;
@@ -102,7 +100,6 @@ export class LiveRun implements AgentRunHandle {
     if (this.#finished) return;
     this.cancelReason = reason ?? 'Cancelled';
     this.abort.abort();
-    await this.session?.interrupt().catch(() => {});
     await this.execution?.interrupt(this.cancelReason).catch(() => {});
   }
 }

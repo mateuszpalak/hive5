@@ -13,6 +13,7 @@ import {
   type RunPlan,
 } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 let t: TestApp;
@@ -95,7 +96,8 @@ const notices: { kind: string; link?: string; title: string }[] = [];
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins({ withoutPlanMode: ['nope'] });
-  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@plan.test', 'Ala');
@@ -135,7 +137,7 @@ describe('plan-first runs', () => {
     expect(parked).toMatchObject({ status: 'blocked', planPhase: 'planning' });
     expect(agentRunDetailsSchema.safeParse(parked).success).toBe(true);
 
-    expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only', planMode: true });
+    expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only' });
     expect(fakeState().prompts[0]).toContain('"Plan first" mode');
     expect(fakeState().tried).toEqual(['bash:false,post:refused']);
     expect(posted).toEqual([]);
@@ -153,7 +155,7 @@ describe('plan-first runs', () => {
     expect(revise.body.plan).toMatchObject({ status: 'revision_requested', feedback: 'Add tests', decidedBy: { id: ala.user.id, name: 'Ala' } });
     const v2 = await pendingPlan(run.runId);
     expect(v2).toMatchObject({ version: 2, status: 'pending' });
-    expect(fakeState().sessions[1]).toMatchObject({ permissionMode: 'read_only', planMode: true });
+    expect(fakeState().sessions[1]).toMatchObject({ permissionMode: 'read_only' });
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
     expect(fakeState().prompts[1]).toContain('Add tests');
     expect(fakeState().tried).toEqual(['bash:false,post:refused', 'bash:false,post:refused']);
@@ -182,6 +184,25 @@ describe('plan-first runs', () => {
     ]);
     const audited = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${run.runId} AND action LIKE 'agent.plan.%' ORDER BY created_at`;
     expect(audited.map((a) => a.action)).toEqual(['agent.plan.revise', 'agent.plan.approve']);
+  });
+
+  it('shows the plan of a channel run only to people who may read the run (D66)', async () => {
+    const agent = await newAgent({ permissions: 'full' });
+    const ch = channel([ala.user.id, bartek.user.id]);
+    const audiences: unknown[] = [];
+    const off = t.bus.on('agent.plan.changed', (_payload, meta) => void audiences.push(meta.audience));
+    const run = await chatTurn(ch, agent.id, ala.user.id, 'plan the change', { planFirst: true });
+    const plan = await pendingPlan(run.runId);
+    await t.bus.idle();
+    off();
+    const idsFor = async (token: string) => (await api<{ plans: RunPlan[] }>('GET', `/api/agents/plans/channel/${ch.id}`, token)).body.plans.map((p) => p.id);
+    expect(await idsFor(ala.token)).toEqual([plan.id]);
+    expect(await idsFor(bartek.token)).toEqual([]);
+    expect(audiences).toEqual([[{ users: [ala.user.id] }]]);
+    await t.db`INSERT INTO agent_run_shares (run_id, org_id, shared_by, shared_with_user_id) VALUES (${run.runId}, ${orgId}, ${ala.user.id}, ${bartek.user.id})`;
+    expect(await idsFor(bartek.token)).toEqual([plan.id]);
+    await api('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1 });
+    await run.done;
   });
 
   it('holds on every runtime path: the Hive5 tool submit_plan and an ExitPlanMode tool approval hand the plan over', async () => {

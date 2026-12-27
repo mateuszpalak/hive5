@@ -196,6 +196,29 @@ describe('API tokens (D63, D69)', () => {
   });
 });
 
+describe('changing the password (D161)', () => {
+  it('is hidden without a password and otherwise sends both passwords, with the length checked first', async () => {
+    renderPage();
+    expect(screen.queryByRole('button', { name: /^Zmień hasło/ })).toBeNull();
+    cleanup();
+    vi.mocked(api.get).mockImplementation((async (url: string) => (url === '/api/me/password' ? { changeable: true } : { features: [], tokens: [], members: [], projects: [] })) as never);
+    vi.mocked(api.post).mockReset().mockResolvedValueOnce({ revokedSessions: 1 });
+    nav.search = {};
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /^Zmień hasło/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Zmień hasło' });
+    const submit = within(dialog).getByRole('button', { name: 'Zmień hasło' });
+    fireEvent.change(within(dialog).getByLabelText('Obecne hasło'), { target: { value: 'stare hasło 123' } });
+    fireEvent.change(within(dialog).getByLabelText('Nowe hasło'), { target: { value: 'krótkie' } });
+    fireEvent.click(submit);
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText('Nowe hasło'), { target: { value: 'nowe długie hasło' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/me/password', { currentPassword: 'stare hasło 123', newPassword: 'nowe długie hasło' }, expect.anything()));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
 describe('collectSettingsCards', () => {
   it('sorts by order, then module id', () => {
     const C = () => null;
@@ -279,18 +302,16 @@ describe('settings groups and scope (PLQ-682)', () => {
   });
 
   it('sorts the panels by group, then by order', () => {
-    const ids = settingsPanelInfos(() => true, { modules: true }).map((p) => p.id);
+    const ids = settingsPanelInfos(() => true).map((p) => p.id);
     expect(ids).toEqual(['profile', 'appearance', 'notifications', 'tokens', 'agents-autonomy', 'org', 'projects', 'modules', 'integrations', 'app', 'experimental']);
   });
 });
 
 describe('Settings → Modules tab (PLQ-639, D86)', () => {
-  const ids = (role: 'admin' | 'member', opts: Parameters<typeof settingsPanelInfos>[1]) => settingsPanelInfos((r) => r === 'member' || role === 'admin', opts).map((p) => p.id);
+  const ids = (role: 'admin' | 'member') => settingsPanelInfos((r) => r === 'member' || role === 'admin').map((p) => p.id);
 
-  it('is shown only to admins and owners on a server with the capability org-modules', () => {
-    expect(ids('admin', { modules: true })).toContain('modules');
-    expect(ids('member', { modules: true })).not.toContain('modules');
-    expect(ids('admin', { modules: false })).not.toContain('modules');
-    expect(ids('admin', {})).not.toContain('modules');
+  it('is shown only to admins and owners', () => {
+    expect(ids('admin')).toContain('modules');
+    expect(ids('member')).not.toContain('modules');
   });
 });

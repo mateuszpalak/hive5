@@ -6,7 +6,6 @@ import type { Project } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/i18n';
 import { coreKeys } from '@/lib/query';
-import { useServerCapability } from '@/lib/server-contract';
 import { Badge, Button, ConfirmDialog, Dialog, Field, Input, ListGroup, ListRow, ListSection, toast } from '@/ui';
 import { useSession } from './session';
 import { projectMessages } from './project.messages';
@@ -106,7 +105,6 @@ export function DeleteProjectDialog({ project, onClose }: { project: Project | n
 
 export function ArchivedProjects({ orgId }: { orgId: string }) {
   const { t } = settingsMessages.useT();
-  const canDelete = useServerCapability('project-delete') !== false;
   const [deleting, setDeleting] = useState<Project | null>(null);
   const all = useQuery({
     queryKey: [...coreKeys.projects(orgId), 'with-archived'],
@@ -137,11 +135,9 @@ export function ArchivedProjects({ orgId }: { orgId: string }) {
                 >
                   {t('projects.restore')}
                 </Button>
-                {canDelete && (
-                  <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(p)}>
-                    {t('projects.delete')}
-                  </Button>
-                )}
+                <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDeleting(p)}>
+                  {t('projects.delete')}
+                </Button>
               </>
             }
           />

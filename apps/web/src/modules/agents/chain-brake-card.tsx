@@ -1,26 +1,19 @@
 import { useState } from 'react';
 import { ArrowRight, CircleSlash, Play, Waypoints } from 'lucide-react';
-import type { ChainBrake, Id } from '@hive/contracts';
+import { errorMessage, providerLabel, type ChainBrake, type Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { AgentStateCard, Badge, Button, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 import { guardMessages } from './guard.messages';
 import { useDecideBrake } from './limit-guard';
-import { errorMessage } from '@hive/contracts';
 
 const { t } = guardMessages;
 
 const CHAIN_VISIBLE = 6;
 
-function chainProviderLabel(provider: string): string {
-  if (!provider || provider === 'claude') return 'Claude';
-  if (provider === 'codex') return 'Codex';
-  return provider;
-}
-
 export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent' | 'provider'>): string {
   const parts = [t('chain.cost', { cost: formatCost(brake.costUsd) })];
-  const label = chainProviderLabel(brake.provider);
+  const label = providerLabel(brake.provider);
   if (brake.percentUsed !== null) parts.push(t('chain.percent', { percent: brake.percentUsed, provider: label, allowed: brake.allowedPercent }));
   else if (brake.payerFiveHourPercent != null) parts.push(t('chain.payerPercent', { provider: label, percent: brake.payerFiveHourPercent }));
   else parts.push(t('chain.unknown', { provider: label }));
@@ -43,7 +36,8 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
   const { user, hasRole } = useSession();
   const decide = useDecideBrake();
   const [all, setAll] = useState(false);
-  const canDecide = brake.payerId === user.id || hasRole('admin');
+  const paysHere = brake.payerId === user.id;
+  const canDecide = paysHere || hasRole('admin');
 
   if (brake.status === 'pending' && superseded) {
     return (
@@ -85,7 +79,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
       compact={inChat}
       label={t('chain.label', { count: brake.runCount })}
       context={t('chain.meta', { when: relativeTime(brake.createdAt) })}
-      chip={<Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>}
+      chip={<Badge tone="waiting">{paysHere ? t('waitingForYou') : t('waiting')}</Badge>}
       title={t('chain.title', { count: brake.runCount })}
       meter={{
         label: t('chain.runs', { count: brake.runCount, allowed: brake.allowedRuns }),
@@ -96,16 +90,18 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
       actions={
         canDecide && (
           <>
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<Play className="size-4" />}
-              loading={decide.isPending && decide.variables?.action === 'continue'}
-              disabled={decide.isPending}
-              onClick={() => run('continue')}
-            >
-              {t('chain.continue', { grant: brake.grant })}
-            </Button>
+            {paysHere && (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Play className="size-4" />}
+                loading={decide.isPending && decide.variables?.action === 'continue'}
+                disabled={decide.isPending}
+                onClick={() => run('continue')}
+              >
+                {t('chain.continue', { grant: brake.grant })}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="secondary"
@@ -119,7 +115,7 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
           </>
         )
       }
-      footer={!canDecide && <p className="text-xs text-muted">{t('chain.decides', { payer: brake.payerName ?? t('chain.payerFallback') })}</p>}
+      footer={!paysHere && <p className="text-xs text-muted">{t('chain.decides', { payer: brake.payerName ?? t('chain.payerFallback') })}</p>}
     >
       <p className="tabular-nums">{chainCostLine(brake)}</p>
       <ChainSteps brake={brake} all={all} onShowAll={() => setAll(true)} />

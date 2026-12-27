@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeWriteInput } from '@hive/contracts';
+import { isUuid, type Id, type KnowledgeDoc, type KnowledgeScope, type KnowledgeSearchInput, type KnowledgeWriteInput } from '@hive/contracts';
 import { defineTool, type ToolDefinition } from '@hive/plugin-sdk';
 import { NO_AGENT_MEMORY, NO_PERSONAL_MEMORY, fail, failWith, ok, unavailable, type ToolDomain, type ToolScope } from './shared.ts';
 
@@ -7,7 +7,6 @@ type ScopeKind = 'org' | 'project' | 'user' | 'agent';
 
 const KNOWLEDGE_OFF = 'The knowledge base is turned off in this organization.';
 const KNOWLEDGE_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact'] as const;
-const UUID_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function docSummary(doc: KnowledgeDoc) {
   return { id: doc.id, title: doc.title, type: doc.type, scope: doc.scope.kind, tags: doc.tags, version: doc.version, updatedAt: doc.updatedAt };
@@ -132,7 +131,7 @@ function searchCode(s: ToolScope): ToolDefinition {
       const knowledge = c.services.optional('knowledge');
       if (!knowledge) return unavailable('knowledge');
       if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
-      const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
+      const projectId = input.projectId ?? (isUuid(input.repo) ? undefined : defaultProjectId);
       let res;
       try {
         res = await knowledge.searchCode({
@@ -186,7 +185,7 @@ function readCode(s: ToolScope): ToolDefinition {
       const knowledge = c.services.optional('knowledge');
       if (!knowledge) return unavailable('knowledge');
       if (await moduleOff('knowledge')) return fail(KNOWLEDGE_OFF);
-      const projectId = input.projectId ?? (input.repo && UUID_REF.test(input.repo) ? undefined : defaultProjectId);
+      const projectId = input.projectId ?? (isUuid(input.repo) ? undefined : defaultProjectId);
       if (!projectId && !input.repo) return fail('Give projectId or the file repo (from search_code).');
       let file;
       try {

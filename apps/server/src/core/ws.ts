@@ -14,6 +14,7 @@ interface Connection {
   socket: WebSocket;
   orgIds: Set<Id>;
   topics: Set<string>;
+  topicChecks: number;
   alive: boolean;
   status: 'online' | 'away';
   lastTyping: Map<string, number>;
@@ -117,6 +118,7 @@ export class WsHub implements PresenceApi {
 
   async revalidateTopics(userId: Id, topicPrefix?: string): Promise<void> {
     for (const conn of this.#byUser.get(userId) ?? []) {
+      conn.topicChecks++;
       const dropped: string[] = [];
       for (const topic of [...conn.topics]) {
         if (topicPrefix && !topic.startsWith(topicPrefix)) continue;
@@ -139,6 +141,7 @@ export class WsHub implements PresenceApi {
       socket,
       orgIds: new Set(orgs.map((o) => o.id)),
       topics: new Set(),
+      topicChecks: 0,
       alive: true,
       status: 'online',
       lastTyping: new Map(),
@@ -207,10 +210,8 @@ export class WsHub implements PresenceApi {
             denied.push(topic);
             continue;
           }
-          if (await this.#bus.authorizeTopic(conn.user.id, topic)) {
-            conn.topics.add(topic);
-            granted.push(topic);
-          } else denied.push(topic);
+          if (await this.#subscribe(conn, topic)) granted.push(topic);
+          else denied.push(topic);
         }
         this.#send(conn, { t: 'subscribed', topics: granted, denied });
         return;
@@ -236,6 +237,16 @@ export class WsHub implements PresenceApi {
         this.sendToUsers(userIds, { t: 'typing', userId: conn.user.id, channelId: msg.channelId, threadId: msg.threadId ?? null });
         return;
       }
+    }
+  }
+
+  async #subscribe(conn: Connection, topic: string): Promise<boolean> {
+    for (;;) {
+      const checks = conn.topicChecks;
+      const allowed = await this.#bus.authorizeTopic(conn.user.id, topic);
+      if (checks !== conn.topicChecks) continue;
+      if (allowed) conn.topics.add(topic);
+      return allowed;
     }
   }
 

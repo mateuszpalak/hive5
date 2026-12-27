@@ -11,7 +11,6 @@ import {
   approvalDecisionResponseSchema,
   devicesResponseSchema,
   providerLimitsResponseSchema,
-  providerLoginStartResponseSchema,
   providerResponseSchema,
   providersResponseSchema,
   providerStatusResponseSchema,
@@ -23,7 +22,7 @@ import {
   serverLoginsResponseSchema,
 } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ApprovalLessonScope, AutonomyLevel, Device, Id, LongFlowSettings, ProviderLimits } from '@hive/contracts';
+import type { ApprovalLessonScope, AutonomyLevel, Device, Id, LongFlowSettings } from '@hive/contracts';
 import { api, catalogKeys, useSession } from '@/shell';
 import type { AgentDetails, AgentFormValues, AgentRunWorkSummary } from './types';
 
@@ -265,11 +264,11 @@ export function useCancelRun() {
   return useMutation({ mutationFn: (runId: Id) => api.post(`/api/agents/runs/${runId}/cancel`) });
 }
 
-export function useRunnerAction() {
+export function useResumeRun() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { runId: Id; action: 'resume' | 'move-to-server' }) => api.post(`/api/agents/runs/${input.runId}/${input.action}`),
-    onSuccess: (_r, input) => void qc.invalidateQueries({ queryKey: agentKeys.run(input.runId) }),
+    mutationFn: (runId: Id) => api.post(`/api/agents/runs/${runId}/resume`),
+    onSuccess: (_r, runId) => void qc.invalidateQueries({ queryKey: agentKeys.run(runId) }),
   });
 }
 
@@ -333,23 +332,15 @@ export function useMarkSeen() {
   });
 }
 
-export function useProviderLogin(provider: string) {
+export function useRemoveServerLogin(provider: string) {
   const qc = useQueryClient();
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: agentKeys.providerStatus(provider) });
-    void qc.invalidateQueries({ queryKey: agentKeys.providerLimits(provider) });
-  };
-  return {
-    start: useMutation({ mutationFn: async () => (await api.post(`/api/agents/providers/${provider}/login`, {}, providerLoginStartResponseSchema)).login, onSettled: refresh }),
-    complete: useMutation({
-      mutationFn: async (input: { loginId: string; code: string }) => (await api.post(`/api/agents/providers/${provider}/login/complete`, input, providerStatusResponseSchema)).status,
-      onSettled: refresh,
-    }),
-    removeServerLogin: useMutation({
-      mutationFn: async () => await api.delete(`/api/agents/providers/${provider}/server-login`, removeServerLoginResponseSchema),
-      onSettled: refresh,
-    }),
-  };
+  return useMutation({
+    mutationFn: async () => await api.delete(`/api/agents/providers/${provider}/server-login`, removeServerLoginResponseSchema),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: agentKeys.providerStatus(provider) });
+      void qc.invalidateQueries({ queryKey: agentKeys.providerLimits(provider) });
+    },
+  });
 }
 
 export function useServerLogins(enabled: boolean) {
@@ -378,8 +369,4 @@ export function useUpdateProvider() {
     mutationFn: async (provider: string) => (await api.post(`/api/agents/providers/${provider}/update`, {}, providerResponseSchema)).provider,
     onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.providers }),
   });
-}
-
-export async function refreshLimits(provider: string): Promise<ProviderLimits> {
-  return (await api.get(`/api/agents/providers/${provider}/limits`, providerLimitsResponseSchema, { query: { force: 1 } })).limits;
 }

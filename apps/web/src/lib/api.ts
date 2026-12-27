@@ -5,7 +5,7 @@ import { platform } from '@/platform';
 import { contractErrorMessage as contractErrorText, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
 import { getLocale } from './i18n';
 import { libMessages } from './messages';
-import { reportContractMismatch, serverContract, serverSupports } from './server-contract';
+import { reportContractMismatch, serverContract } from './server-contract';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -122,13 +122,21 @@ async function request(method: string, path: string, body: unknown, opts: Reques
   const text = res.status === 204 ? '' : await res.text();
   const data: unknown = text ? safeJson(text) : undefined;
   if (!res.ok) {
-    if (res.status === 401) unauthorizedListeners.forEach((fn) => fn());
-    throw ApiError.fromResponse(res.status, data);
+    const failure = ApiError.fromResponse(res.status, data);
+    if (res.status === 401) {
+      if (token && isSessionRejected(data)) await platform.forgetToken(token).catch(() => {});
+      unauthorizedListeners.forEach((fn) => fn());
+    }
+    throw failure;
   }
   if (!schema) return data;
   const parsed = schema.safeParse(data);
   if (!parsed.success) throw contractError(res.status, method, path, contractIssues(parsed.error));
   return parsed.data;
+}
+
+function isSessionRejected(data: unknown): boolean {
+  return parseApiError(401, data).rawCode === 'unauthorized';
 }
 
 const HEALTH_PATH = '/api/health';
@@ -142,7 +150,6 @@ async function networkError(method: string, path: string): Promise<ApiError> {
   } catch {
     return offline;
   }
-  if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST') return new ApiError(0, 'blocked', libMessages.t('api.blockedMethod', { method }));
   return new ApiError(0, 'blocked', libMessages.t('api.blockedPath', { method, path: path.split('?')[0] ?? path }));
 }
 

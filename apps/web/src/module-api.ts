@@ -1,7 +1,20 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
-import type { AgentDetails, CatalogItemDetail, CatalogItemView, CatalogKind, ChatChannelView, DashboardData, Device, HandoffSourceKind, Handoff, Id, OrgRole } from '@hive/contracts';
+import type {
+  AgentDetails,
+  CatalogItemDetail,
+  CatalogItemView,
+  CatalogKind,
+  ChatChannelView,
+  DashboardData,
+  Device,
+  ExternalWorkspaceSource,
+  HandoffSourceKind,
+  Handoff,
+  Id,
+  OrgRole,
+} from '@hive/contracts';
 import type { ButtonProps } from './ui';
 import type { PaletteItem } from './lib/palette';
 import type { ChatSearchQuery, ChipDirectory } from './lib/search-chips';
@@ -180,7 +193,7 @@ export interface DecisionSlotProps {
   onDecided: () => void;
 }
 
-export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | 'herdr' | 'orca' | 'rex' | 'agent_decisions' | 'agent_waiting';
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | ExternalWorkspaceSource | 'agent_decisions' | 'agent_waiting';
 
 export interface IslandNotice {
   key: string;
@@ -217,14 +230,11 @@ export interface DeviceToolsSlotProps {
   here: boolean;
 }
 
-export type ShellBannerSlotProps = Record<string, never>;
-
 export interface ShellTopBarSlotProps {
   variant: 'bar' | 'mobile';
 }
 
 export interface ModuleSlotProps {
-  'shell.banner': ShellBannerSlotProps;
   'shell.topbar.end': ShellTopBarSlotProps;
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
@@ -397,8 +407,6 @@ export interface ModuleProvides {
   RunWhereField: ComponentType<RunWhereFieldProps>;
   NoDeviceHint: ComponentType<{ className?: string }>;
   AddDeviceCard: ComponentType<{ className?: string }>;
-  useServerAgents: () => boolean;
-  ServerSandboxWarning: ComponentType<{ target: string | null | undefined; className?: string }>;
   useAgentList: () => { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean };
   useProviderConnected: (provider: string) => { connected: boolean | undefined; isLoading: boolean };
   openNewAgent: (req?: NewAgentRequest) => void;

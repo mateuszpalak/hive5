@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentActivityRow, AuthTokenResponse, AutoDecisionsResponse, AutonomyView, DashboardData } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 
@@ -84,6 +85,7 @@ async function newAgent(token: string, name: string): Promise<AgentDetails> {
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   admin = await t.login('owner@example.com', 'Ola Admin');
   ala = await t.login('ala@example.com', 'Ala');
   jan = await t.login('jan@example.com', 'Jan');
@@ -241,6 +243,7 @@ describe('the dashboard counter (PLQ-430)', { timeout: 30_000 }, () => {
   afterAll(async () => d?.close());
   it('shows "Hive5 decided for you N times today" in the dashboard counters', async () => {
     d = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+    installFakeDevices(d);
     const user = await d.login('ala@example.com', 'Ala');
     const res = await d.app.inject({ method: 'GET', url: '/api/dashboard', headers: d.bearer(user.token) });
     expect(res.statusCode).toBe(200);

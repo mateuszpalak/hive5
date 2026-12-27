@@ -1,13 +1,16 @@
 import type { Id, WorkflowNode, WorkflowStepReview } from '@hive/contracts';
-import { renderServerMessage, sm, type Queryable } from '../../../sdk.ts';
+import { notifyUsers, sm, type Queryable } from '../../../sdk.ts';
 import { indexGraph, type GraphIndex } from '../graph.ts';
+import { runMatcher, withMatches } from '../matches.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, type NodeRuntime } from '../planner.ts';
+import { callerContext } from '../run-context.ts';
 import * as store from '../store.ts';
 import type { EdgeStateMap, RunRow, StepOutcome, StepRow } from '../types.ts';
 import { advanceLocked } from './advance.ts';
 import { clock, now, OPEN_STEP, TERMINAL, type EngineCore } from './core.ts';
 
 export const DEFAULT_MAX_ITERATIONS = 20;
+export const MAX_ITERATIONS_CEILING = 100;
 
 export async function completeStep(core: EngineCore, stepId: Id, outcome: StepOutcome): Promise<void> {
   const step = await store.getStep(core.ctx.db, stepId);
@@ -106,7 +109,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   });
   changed.push(upd);
   let context = run.context;
-  if (outcome.contextPatch) context = { ...context, ...outcome.contextPatch };
+  if (outcome.contextPatch) context = { ...context, ...callerContext(outcome.contextPatch) };
 
   if (node?.kind === 'end') {
     changed.push(...(await core.interruptActive(tx, run.id, latest, stepId, 'The run ended in another node', toAbort, 'skipped')));
@@ -125,7 +128,8 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   const workflowName = await core.workflowName(run.workflowId);
   const scope = await core.buildScope(tx, { ...run, context }, latestNow, idx, workflowName);
   const out = outcome.output as Record<string, unknown>;
-  const ev = evaluateEdges(idx, step.nodeId, { ...scope, output: out, decision: out['decision'], result: out['result'], comment: out['comment'] });
+  const edgeScope = { ...scope, output: out, decision: out['decision'], result: out['result'], comment: out['comment'] };
+  const ev = await withMatches(runMatcher(run.orgId), (match) => evaluateEdges(idx, step.nodeId, edgeScope, match));
   let edges: EdgeStateMap = { ...run.state.edges, ...ev.states };
   if (ev.errors.length) {
     const s2 = await store.updateStep(tx, stepId, { appendLog: ev.errors.map((e) => `[${clock()}] ${e}\n`).join('') });
@@ -135,7 +139,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   if (ev.loops.length) {
     const body = new Set<string>();
     for (const id of ev.loops) for (const n of loopBody(idx, id)) body.add(n);
-    const maxIterations = Number(idx.nodes.get(step.nodeId)?.config['maxIterations'] ?? DEFAULT_MAX_ITERATIONS) || DEFAULT_MAX_ITERATIONS;
+    const maxIterations = Math.min(Number(idx.nodes.get(step.nodeId)?.config['maxIterations'] ?? DEFAULT_MAX_ITERATIONS) || DEFAULT_MAX_ITERATIONS, MAX_ITERATIONS_CEILING);
     const tooMany = latestNow.filter((s) => body.has(s.nodeId) && s.attempt >= maxIterations);
     if (tooMany.length) {
       const updatedRun = await store.updateRun(tx, run.id, {
@@ -224,23 +228,12 @@ async function requestReview(core: EngineCore, run: RunRow, review: { nodeId: st
       { runId: run.id, nodeId: review.nodeId, reviewerIds, title: review.title, reason: review.reason },
       { audience: [{ users: reviewerIds }, { topic: `workflow.run:${run.id}` }] },
     );
-    for (const userId of reviewerIds) {
-      const locale = await core.ctx.identity.localeOf(userId);
-      await core.ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: crypto.randomUUID(),
-            kind: 'approval',
-            title: renderServerMessage(locale, sm('notify.workflowReview', { title: review.title })),
-            body: `${workflowName}: ${review.reason.slice(0, 200)}`,
-            link: `/workflows/runs/${run.id}`,
-            createdAt: now(),
-          },
-        },
-        { audience: { users: [userId] } },
-      );
-    }
+    await notifyUsers(core.ctx, reviewerIds, {
+      kind: 'approval',
+      title: sm('notify.workflowReview', { title: review.title }),
+      body: `${workflowName}: ${review.reason.slice(0, 200)}`,
+      link: `/workflows/runs/${run.id}`,
+    });
   } catch (err) {
     core.ctx.log.warn({ err, runId: run.id }, 'review request notification failed');
   }
@@ -250,23 +243,12 @@ async function requestChoice(core: EngineCore, run: RunRow, choice: { nodeId: st
   try {
     const userIds = await reviewersOf(core, run);
     const workflowName = await core.workflowName(run.workflowId);
-    for (const userId of userIds) {
-      const locale = await core.ctx.identity.localeOf(userId);
-      await core.ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: crypto.randomUUID(),
-            kind: 'approval',
-            title: renderServerMessage(locale, sm('notify.workflowChoice', { title: choice.title })),
-            body: `${workflowName}: ${choice.question.slice(0, 200)}`,
-            link: `/workflows/runs/${run.id}`,
-            createdAt: now(),
-          },
-        },
-        { audience: { users: [userId] } },
-      );
-    }
+    await notifyUsers(core.ctx, userIds, {
+      kind: 'approval',
+      title: sm('notify.workflowChoice', { title: choice.title }),
+      body: `${workflowName}: ${choice.question.slice(0, 200)}`,
+      link: `/workflows/runs/${run.id}`,
+    });
   } catch (err) {
     core.ctx.log.warn({ err, runId: run.id }, 'decision point notification failed');
   }

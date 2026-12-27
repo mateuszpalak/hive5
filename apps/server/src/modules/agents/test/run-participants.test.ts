@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AgentRunWorkSummary, AuthTokenResponse, Channel, ChatService, Id } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { redactRun, runAccessLevelWith, type RunAccessDeps, type RunAccessTarget } from '../access.ts';
 
@@ -121,7 +122,8 @@ async function run(context: Record<string, unknown>, extra: Record<string, unkno
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@participants.test', 'Ala');
   bartek = await t.login('bartek@participants.test', 'Bartek');

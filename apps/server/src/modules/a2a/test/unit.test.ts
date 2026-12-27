@@ -1,28 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { TaskState } from '@a2a-js/sdk';
-import { A2A_TASK_STATES, type RemoteAgentTask } from '@hive/contracts';
+import type { RemoteAgentTask } from '@hive/contracts';
 import { buildAgentCard, cardToJson, cardToLegacyJson, CardFetchError, fetchRemoteCard, normalizeCardUrl, parseRemoteCard, skillId, summarizeCard } from '../card.ts';
 import { findHandles, promptFromMessage, replyBody } from '../chat-bridge.ts';
 import { authHeaders, withHeaders } from '../client.ts';
-import { fromSdkState, isSettled, isTerminal, mergeArtifact, outputText, partsToText, runStatusToA2A, storeArtifact, textPart, toSdkState } from '../mapping.ts';
+import { fromSdkState, isSettled, isTerminal, mergeArtifact, outputText, partsToText, storeArtifact, textPart } from '../mapping.ts';
 import { classifyError } from '../remote.ts';
 import { parseStoredCardRaw } from '../repo.ts';
 import { a2aSecretBox } from '../secrets.ts';
 
 describe('state mapping', () => {
-  it('round-trips every A2A state through the SDK enum', () => {
-    for (const s of A2A_TASK_STATES) expect(fromSdkState(toSdkState(s))).toBe(s);
+  it('maps every SDK state', () => {
+    expect(fromSdkState(TaskState.TASK_STATE_SUBMITTED)).toBe('submitted');
+    expect(fromSdkState(TaskState.TASK_STATE_WORKING)).toBe('working');
+    expect(fromSdkState(TaskState.TASK_STATE_INPUT_REQUIRED)).toBe('input-required');
+    expect(fromSdkState(TaskState.TASK_STATE_AUTH_REQUIRED)).toBe('auth-required');
+    expect(fromSdkState(TaskState.TASK_STATE_COMPLETED)).toBe('completed');
+    expect(fromSdkState(TaskState.TASK_STATE_CANCELED)).toBe('canceled');
+    expect(fromSdkState(TaskState.TASK_STATE_FAILED)).toBe('failed');
+    expect(fromSdkState(TaskState.TASK_STATE_REJECTED)).toBe('rejected');
+    expect(fromSdkState(TaskState.TASK_STATE_UNSPECIFIED)).toBe('unknown');
     expect(fromSdkState(undefined)).toBe('unknown');
     expect(fromSdkState(TaskState.UNRECOGNIZED)).toBe('unknown');
-  });
-
-  it('maps Hive5 run statuses', () => {
-    expect(runStatusToA2A('queued')).toBe('submitted');
-    expect(runStatusToA2A('blocked')).toBe('working');
-    expect(runStatusToA2A('waiting_for_runner')).toBe('working');
-    expect(runStatusToA2A('succeeded')).toBe('completed');
-    expect(runStatusToA2A('cancelled')).toBe('canceled');
-    expect(runStatusToA2A('failed')).toBe('failed');
   });
 
   it('knows terminal and settled states', () => {

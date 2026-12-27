@@ -61,9 +61,13 @@ reviewer failure fails the step. Edge `condition`: empty = always
 expression (`output`, `decision`, `result`, `comment`, `steps.<id>.*`, `context.*`, `task.*` in scope).
 Joins: a node waits for all its non-loop incoming edges to settle (`config.join: 'any'` starts on the
 first). A taken back edge (e.g. rejection → back to implementation) resets the loop body to new
-attempts (`maxIterations`, default 20). Template scope: `context.*` (also top level), `task.*`,
+attempts (`maxIterations`, default 20, at most 100). Template scope: `context.*` (also top level), `task.*`,
 `project.*`, `run.*`, `workflow.*`, `steps.<nodeId>.{result,status,output,…}`, `prev` (output of the
 step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,docId}`, `approvals.<nodeId>.{decision,comment}`, `inputs.*` (start-node inputs = context), `lastRejection.{comment,…}`, `now`.
+
+`matches` runs the author's pattern (max 200 characters) in the shared regex worker (`regexSandbox`, `core/regex-sandbox.ts`),
+never on the event loop: `withMatches` (`matches.ts`) evaluates, asks the worker for the matches it met and evaluates again.
+Limits: 500 ms per match, 1 s per evaluation; over them the expression fails with "took too long" (an edge counts as not taken).
 
 ## Engine semantics
 
@@ -83,6 +87,13 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   moves it to `done` (`doneStatuses` configurable) or manually (`POST …/steps/:nodeId/complete`).
 - Artifacts: `artifact` config on agent/action nodes, `hive.save_artifact`, or `POST …/artifacts` →
   `knowledge.write({ type: 'artifact' })` (inline fallback when knowledge is down) + link on the task.
+- **Keys only the engine sets** (`run-context.ts`, D9, D5): `task`, `project`, `ciTarget` and the old
+  `stepExecutors` are removed from every caller-supplied context (start body, automation action, `hive.set`,
+  copied `hive.set` values of a revision). Who runs a handed off step is not in the context at all: it is
+  `workflow_runs.step_executors` (migration 520), written only by `handoffStep`.
+- Built-in actions stay in the run's organization: `hive.update_task` refuses a task of another one,
+  `hive.notify` reaches only org members, and `hive.post_message` of a run without a person to act for
+  posts only to a public channel (with one, chat checks that the person can write there).
 - Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process:
   agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.
@@ -124,6 +135,9 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
+
+Gate decisions and criteria, step completion / review / choice, gate rules and removing or changing a
+saved gate need an app session: a personal API token gets 403 (D151, `requirePersonInApp`).
 
 ## Draft from a description (PLQ-528)
 
@@ -292,10 +306,8 @@ on held steps.
   device; a stored `config.runner` is ignored); a handed-off step uses the executor's choice.
 - **Where.** `stepRunner` (`executors/runner-hold.ts`) passes the workflow's "Where to run" as `choice` to
   `resolveRunRunner` (through `unattendedRunnerOf`, contracts `run-where.ts`) with start
-  `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`) and
-  `agentServerMode` (sdk, the one place for the transitional server mode, `HIVE_LEGACY_SERVER_RUNTIME`). b1: only a device with a
-  working sandbox and the network restriction; the server runtime has neither, so it never takes such
-  a run. Still no owner authority (D5); only the place changed (it used to be forced to `server`).
+  `unattended`, queue `workflow`, the author's devices (`RunnersService.runRunnerDevices`). b1: only a
+  device with a working sandbox and the network restriction. Still no owner authority (D5); only the place changed (it used to be forced to `server`).
   Agent steps, multi-model reviews (the same runner for every reviewer) and decision points (no
   runner: a person chooses) use it.
 - **No runner (a1).** The step is `blocked` with `meta.runnerHold` / `output.runnerHold`
@@ -381,7 +393,7 @@ comment?, stopRunning? })`, called by the agents module when a person changes a 
 decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: 'app'` (403
 `revisionApiToken`). The original run stays as the record; the revision is a new run:
 - **Who pays:** the person who clicked starts it (`startedBy` / `acting_user_id`), so `resolveRunPayer`
-  names them as for any manual start (D9). Accepted handoffs of the original (`context.stepExecutors`)
+  names them as for any manual start (D9). Accepted handoffs of the original (`workflow_runs.step_executors`)
   are dropped. Its provenance never has more authority than the original's (a webhook-started flow
   stays without the owner's authority, D5).
 - **What is copied** (`revisionPlan`): every node the decision point does not lead to (forward edges)

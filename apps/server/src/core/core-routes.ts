@@ -13,7 +13,7 @@ import { registerProjectRoutes } from './routes/projects.ts';
 export type { CoreRoutesDeps } from './routes/deps.ts';
 
 export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesDeps): Promise<void> {
-  const projectRepos = new ProjectRepos(deps.db);
+  const projectRepos = new ProjectRepos(deps.db, deps.repoSources);
   registerArchivedProjectGuard(app, deps.identity);
   registerHealthRoute(app, deps);
   registerMeRoutes(app, deps);

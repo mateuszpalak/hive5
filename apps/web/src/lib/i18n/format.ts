@@ -53,10 +53,6 @@ export function formatRelative(value: number, unit: Intl.RelativeTimeFormatUnit,
   return new Intl.RelativeTimeFormat(intlLocale(), options).format(value, unit);
 }
 
-export function formatList(items: readonly string[], options: Intl.ListFormatOptions = { type: 'conjunction' }): string {
-  return new Intl.ListFormat(intlLocale(), options).format(items);
-}
-
 export function compareText(a: string, b: string): number {
   return a.localeCompare(b, getLocale());
 }

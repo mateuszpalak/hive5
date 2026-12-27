@@ -11,11 +11,12 @@ import {
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, forbidden, HttpError, notFound, sm, parseRequest, RequestValidationError } from '../../sdk.ts';
+import { badRequest, conflict, HttpError, notFound, sm, parseRequest, RequestValidationError, requirePersonInApp } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ChainBrakes } from './chain-brake.ts';
 import type { FlowBudgets } from './flow-budget.ts';
 import { AFTER_RESET_MS, getPause, latestPauseOf, listChannelPauses, settlePause, UNKNOWN_RESET_MS } from './limit-pause.ts';
+import { assertMayDecidePause } from './payer-decision.ts';
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
 
@@ -61,14 +62,13 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   app.post('/limit-pauses/:id/decide', member, async (req) => {
     const { id } = parseRequest(z.object({ id: uuid }), req.params);
     const body = parseRequest(limitPauseDecisionSchema, req.body);
-    const user = auth.user(req);
+    const user = requirePersonInApp(auth.user(req));
     const org = auth.org(req);
     const pause = await getPause(db, id);
     if (!pause || pause.orgId !== org.id) throw notFound(sm('pausedWorkNotFound'));
     if (pause.reason === 'flow_budget') {
       if (body.action !== 'continue' && body.action !== 'cancel') throw badRequest(sm('flowBudgetContinueOrEnd'));
-      if (pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('flowBudgetPayerOrAdmin'));
-      if (user.client === 'api') throw forbidden(sm('flowBudgetAppOnly'));
+      assertMayDecidePause({ userId: user.id, role: org.role }, pause, body.action);
       if (pause.status !== 'pending') throw conflict(sm('decisionAlreadyMade'));
       const action = body.action === 'continue' ? 'continue' : 'end';
       const flow = pause.flowBudget ? await flows.get(pause.flowBudget.flowId) : null;
@@ -76,7 +76,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
       else if (!(await settleFlowPause(pause, flow?.status === 'ended' ? 'end' : action, user.id))) throw conflict(sm('decisionAlreadyMade'));
       return { pause: (await getPause(db, id))! };
     }
-    if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden(sm('decisionBelongsPersonWhoStartedAgent'));
+    assertMayDecidePause({ userId: user.id, role: org.role }, pause, body.action);
     if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict(sm('decisionAlreadyMade'));
     if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest(sm('workInterruptedRestartOnlyContinuedCancelled'));
     let settled: LimitPause | null = null;
@@ -142,7 +142,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   }
 
   async function decideFlow(flowId: Id, user: { id: Id; client?: string }, role: OrgRole | null, action: FlowBudgetAction): Promise<FlowBudgetState> {
-    if (user.client === 'api') throw forbidden(sm('flowBudgetAppOnly'));
+    requirePersonInApp(user, sm('flowBudgetAppOnly'));
     const decided = await flows.decide(flowId, { userId: user.id, role }, action);
     const waiting = await db<{ id: Id }[]>`
       SELECT id FROM agent_run_pauses WHERE flow_id = ${flowId} AND reason = 'flow_budget' AND status = 'pending' ORDER BY created_at`;
@@ -201,10 +201,11 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   app.post('/chain-brakes/:id/decide', member, async (req) => {
     const { id } = parseRequest(z.object({ id: uuid }), req.params);
     const body = parseRequest(chainBrakeDecisionSchema, req.body);
+    const user = requirePersonInApp(auth.user(req));
     const org = auth.org(req);
     const brake = await chains.get(id);
     if (!brake || brake.orgId !== org.id) throw notFound(sm('notFound'));
-    return { brake: await chains.decide(id, auth.user(req).id, org.role, body.action) };
+    return { brake: await chains.decide(id, user.id, org.role, body.action) };
   });
 
   app.get('/chain-settings', member, async (req) => {
@@ -217,7 +218,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
   app.put('/chain-settings', admin, async (req) => {
     const org = auth.org(req);
     try {
-      await chains.saveSettings(org.id, auth.user(req).id, req.body);
+      await chains.saveSettings(org.id, requirePersonInApp(auth.user(req), sm('autonomyPersonInAppOnly')).id, req.body);
     } catch (err) {
       if (err instanceof RequestValidationError) throw new HttpError(400, 'invalid_settings', sm('invalidAutonomySettings'));
       throw err;

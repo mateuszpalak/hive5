@@ -5,7 +5,6 @@ import { modulesResponseSchema, type ModuleDependencyDetails, type ModulesRespon
 import { api, ApiError } from '@/lib/api';
 import { useWsEvent } from '@/lib/hooks';
 import { orgModules } from '@/lib/org-modules';
-import { useServerCapability } from '@/lib/server-contract';
 import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
 import { useSession } from './session';
 import { moduleDescription, moduleName, modulesMessages } from './modules.messages';
@@ -17,7 +16,6 @@ export const orgModuleKeys = {
 export function useOrgModules(): { modules: ModuleState[]; isLoading: boolean; error: unknown } {
   const { org } = useSession();
   const qc = useQueryClient();
-  const supported = useServerCapability('org-modules') === true;
   const query = useQuery({
     queryKey: orgModuleKeys.all(org.id),
     queryFn: async () => {
@@ -25,14 +23,13 @@ export function useOrgModules(): { modules: ModuleState[]; isLoading: boolean; e
       orgModules.setStates(org.id, res.modules);
       return res;
     },
-    enabled: supported,
     staleTime: 60_000,
   });
   useWsEvent('modules.changed', (p) => {
     if (p.orgId === org.id) qc.setQueryData<ModulesResponse>(orgModuleKeys.all(org.id), { modules: p.modules });
   });
   const modules = useMemo(() => query.data?.modules ?? [], [query.data]);
-  return { modules, isLoading: supported && query.isLoading, error: query.error };
+  return { modules, isLoading: query.isLoading, error: query.error };
 }
 
 const EXPERIMENTAL_MODULES: ReadonlySet<string> = new Set(['workspace-tools']);

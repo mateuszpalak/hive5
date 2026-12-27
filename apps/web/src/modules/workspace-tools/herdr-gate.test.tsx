@@ -15,7 +15,6 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
   useBreadcrumbTail: () => undefined,
-  useServerCapability: () => true,
   useFeatures: () => ({ features: h.features(), isLoading: false }),
   useFeature: (id: string) => h.isFeatureOn(h.features(), id),
   isFeatureOn: h.isFeatureOn,
@@ -29,7 +28,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 import { HerdrLivePage } from './HerdrLivePage';
-import { HerdrNoticeWatcher } from './HerdrNotices';
+import { ToolNoticeWatcher } from './HerdrNotices';
 import { localSessionsResponseSchema } from '@hive/contracts';
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -82,7 +81,7 @@ describe('herdr off (default)', () => {
 
   it('no Notice Island entry and no request for herdr sessions', async () => {
     get.mockResolvedValue(waiting);
-    wrap(<HerdrNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="herdr" />);
     await new Promise((r) => setTimeout(r, 30));
     expect(get).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
@@ -93,7 +92,7 @@ describe('herdr on', () => {
   it('a waiting herdr agent reaches the Notice Island as before', async () => {
     h.state.herdr = true;
     get.mockResolvedValue(waiting);
-    wrap(<HerdrNoticeWatcher />);
+    wrap(<ToolNoticeWatcher source="herdr" />);
     await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     expect(get).toHaveBeenCalledWith('/api/runners/local-sessions', localSessionsResponseSchema);
   });

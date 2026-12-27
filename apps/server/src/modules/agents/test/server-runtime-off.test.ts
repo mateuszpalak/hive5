@@ -1,9 +1,6 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server, type Socket } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { makeProvenance, payerBlockReason, RUN_TRIGGER_KINDS, type AgentsRuntimeResponse, type AuthTokenResponse, type LimitPause } from '@hive/contracts';
+import { makeProvenance, payerBlockReason, RUN_TRIGGER_KINDS, type AuthTokenResponse, type LimitPause } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import * as repo from '../repo.ts';
@@ -12,9 +9,6 @@ import type { AgentDetails, AgentRunDetails } from '../types.ts';
 let t: TestApp;
 let ola: AuthTokenResponse;
 let pluginsDir: string;
-let socketDir: string;
-let core: Server;
-const coreConnections: Socket[] = [];
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
   const res = await t.app.inject({ method: method as 'GET', url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
@@ -36,17 +30,7 @@ const finished = (runId: string) => waitFor(async () => ((await runOf(runId)).fi
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  socketDir = await mkdtemp(join(tmpdir(), 'hive-runtime-off-'));
-  const socketPath = join(socketDir, 'hive5-core.sock');
-  core = createServer((socket) => {
-    coreConnections.push(socket);
-    socket.destroy();
-  });
-  await new Promise<void>((resolve) => core.listen(socketPath, resolve));
-  t = await createTestApp({
-    modules: ['agents', 'runners'],
-    env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'core', HIVE5_CORE_SOCKET: socketPath, HIVE_LEGACY_SERVER_RUNTIME: '0' },
-  });
+  t = await createTestApp({ modules: ['agents', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_LEGACY_SERVER_RUNTIME: '1' } });
   ola = await t.login('ola@example.com', 'Ola');
   fakeState().connected = true;
   fakeState().sessions.length = 0;
@@ -54,23 +38,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await t?.close();
-  await new Promise<void>((resolve) => core.close(() => resolve()));
   await rm(pluginsDir, { recursive: true, force: true });
-  await rm(socketDir, { recursive: true, force: true });
 });
 
 const noServerSession = () => {
   expect(fakeState().sessions).toHaveLength(0);
-  expect(coreConnections).toHaveLength(0);
 };
 
-describe('server runtime off (PLQ-575, D60 h2)', () => {
-  it('reports the server runtime as off without asking the daemon', async () => {
-    const res = await api<AgentsRuntimeResponse>('GET', '/api/agents/runtime', ola.token);
-    expect(res.body).toEqual({ server: 'off', sandbox: 'none', serverAgents: false });
-    noServerSession();
-  });
-
+describe('no agent runs on the server, also with the old variable set (D60, D146)', () => {
   it('starts no server session for any start source and any runner choice', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Nowhere', runnerTarget: 'server' })).body.agent;
     const agents = t.services.agents;
@@ -86,7 +61,6 @@ describe('server runtime off (PLQ-575, D60 h2)', () => {
         ids.push(handle.runId);
       }
     }
-    ids.push((await agents.runAgent(agent.id, { prompt: 'in a cwd', actingUserId: ola.user.id, cwd: socketDir })).runId);
     ids.push((await agents.runAgent(agent.id, { prompt: 'a step', actingUserId: ola.user.id, context: { workflowRunId: crypto.randomUUID() } })).runId);
     for (const id of ids) {
       const run = await finished(id);
@@ -96,7 +70,7 @@ describe('server runtime off (PLQ-575, D60 h2)', () => {
     noServerSession();
   });
 
-  it('"Continue" of a server run recorded before the mode was turned off fails with "Hand off…"', async () => {
+  it('"Continue" of a server run recorded before the runtime was removed fails with "Hand off…"', async () => {
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Legacy' })).body.agent;
     const row = await repo.insertRun(t.db, {
       agentId: agent.id,
@@ -122,30 +96,28 @@ describe('server runtime off (PLQ-575, D60 h2)', () => {
     noServerSession();
   });
 
-  it('refuses "Move to the server"', async () => {
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'Waiting' })).body.agent;
-    const row = await repo.insertRun(t.db, {
-      agentId: agent.id,
-      orgId: agent.orgId,
-      actingUserId: ola.user.id,
-      prompt: 'waits',
-      context: {},
-      provider: 'claude',
-      model: null,
-      runner: 'my-device',
-      runtime: 'device',
-    });
-    await t.db`UPDATE agent_runs SET status = 'waiting_for_runner' WHERE id = ${row.id}`;
-    const res = await api<{ code?: string }>('POST', `/api/agents/runs/${row.id}/move-to-server`, ola.token);
-    expect(res.status).toBe(409);
-    noServerSession();
-  });
-
   it('the quick judge makes no call on the server for a payer without a device', async () => {
     const judge = t.services.agents.quickJudge!;
     const orgId = (await t.db<{ id: string }[]>`SELECT org_id AS id FROM agents LIMIT 1`)[0]!.id;
     const out = await judge({ orgId, payerUserId: ola.user.id, system: 'Answer yes or no.', prompt: 'Is this a test?' });
     expect(out).toMatchObject({ ok: false, reason: 'no_device' });
     noServerSession();
+  });
+
+  it('an old server run stays readable', async () => {
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', ola.token, { name: 'History' })).body.agent;
+    const row = await repo.insertRun(t.db, {
+      agentId: agent.id,
+      orgId: agent.orgId,
+      actingUserId: ola.user.id,
+      prompt: 'old work',
+      context: {},
+      provider: 'claude',
+      model: null,
+      runner: 'server',
+      runtime: 'sdk',
+    });
+    await t.db`UPDATE agent_runs SET status = 'succeeded', result = 'done', sandbox = 'none', finished_at = now() WHERE id = ${row.id}`;
+    expect(await runOf(row.id)).toMatchObject({ runner: 'server', runtime: 'sdk', sandbox: 'none', status: 'succeeded', result: 'done' });
   });
 });
