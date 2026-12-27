@@ -640,7 +640,9 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 - Spatial motion (D173) uses `motion/react` with a spring from `@/ui` (`spring.follow` for
   dragging, `spring.settle` for a release, `spring.soft` for panels and layout, `spring.noBounce`
   for frequent changes): the selected `Tabs` indicator (underline and segmented) slides with
-  `layoutId`, and the page content rises in 8 px when the user moves to another section (not on
+  `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
+  (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
+  arrives while the channel is open rises in (`useArrivals`); loaded history does not. The page content rises in 8 px when the user moves to another section (not on
   the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 

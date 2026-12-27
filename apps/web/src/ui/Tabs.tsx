@@ -1,15 +1,14 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { motion } from 'motion/react';
-import { spring } from './springs';
+import { SelectionMark } from './SelectionMark';
 import { cn } from './cn';
-import { pillClass } from './NavTabs';
+import { PILL_MARK, pillClass } from './NavTabs';
 
 type TabsVariant = 'underline' | 'pill' | 'segmented';
 
-const INDICATOR: Record<TabsVariant, string | null> = {
-  underline: 'absolute inset-x-0 bottom-0 h-0.5 bg-ink',
-  pill: null,
-  segmented: 'absolute inset-0 -z-10 rounded-[5px] bg-selected',
+const INDICATOR: Record<TabsVariant, string> = {
+  underline: 'top-auto z-0 h-0.5 rounded-none bg-ink',
+  pill: PILL_MARK,
+  segmented: '',
 };
 
 const LIST: Record<TabsVariant, string> = {
@@ -19,7 +18,7 @@ const LIST: Record<TabsVariant, string> = {
 };
 
 function tabClass(variant: TabsVariant, selected: boolean): string {
-  if (variant === 'pill') return pillClass(selected);
+  if (variant === 'pill') return pillClass(selected, true);
   if (variant === 'segmented')
     return cn(
       'relative isolate flex h-control-sm shrink-0 items-center gap-1.5 rounded-[5px] px-2.5 text-small whitespace-nowrap transition-colors [&>svg]:size-3.5',
@@ -81,7 +80,7 @@ export function Tabs<T extends string>({
             {it.icon}
             {it.label}
             {it.badge}
-            {selected && indicator && <motion.span aria-hidden layoutId={indicatorId} transition={spring.noBounce} className={indicator} />}
+            {selected && <SelectionMark group={indicatorId} className={indicator} />}
           </button>
         );
       })}

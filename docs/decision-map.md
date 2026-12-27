@@ -1207,7 +1207,8 @@ a decision, add or move the path here.
 
 ## D173: Motion for things that move in space, CSS tokens for the rest
 
-- `apps/web/src/ui/`: `springs.ts`, `Tabs.tsx`
-- `apps/web/src/app/`: `shell/section-entrance.ts`, `Shell.tsx`
+- `apps/web/src/ui/`: `springs.ts`, `SelectionMark.tsx`, `arrivals.ts`, `Tabs.tsx`, `NavTabs.tsx`
+- `apps/web/src/app/`: `shell/section-entrance.ts`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `Shell.tsx`
+- `apps/web/src/modules/chat/components/`: `MessageList.tsx`
 - `apps/web/src/`: `main.tsx`, `companion.tsx`
 - `apps/landing/src/`: `page.html`
