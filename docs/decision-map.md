@@ -1218,3 +1218,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/tasks/`: `card-motion.ts`, `Board.tsx`
 - `apps/web/src/`: `main.tsx`, `companion.tsx`
 - `apps/landing/src/`: `page.html`
+
+## D175: RUSTSEC-2026-0724 is accepted for zbus 5 until the Tauri plugins move to zbus 6
+
+- `deny.toml`
+- `apps/desktop/src-tauri/Cargo.lock`

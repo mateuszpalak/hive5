@@ -13,7 +13,7 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 unmaintained = "workspace"
 yanked = "deny"
 ignore = [
-  { id = "RUSTSEC-2026-0724", reason = "zbus 5 via tauri-plugin-notification, -opener and -single-instance (they require zbus ^5; the fix is only in zbus 6.9). The desktop app is a session-bus client, so the risk is losing notifications or single-instance until restart. Remove once the plugins move to zbus 6 (PLQ-901)." },
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 via tauri-plugin-notification, -opener and -single-instance (they require zbus ^5; the fix is only in zbus 6.9). The desktop app is a session-bus client, so the risk is losing notifications or single-instance until restart. Remove once the plugins move to zbus 6 (D175)." },
 ]
 
 [licenses]
