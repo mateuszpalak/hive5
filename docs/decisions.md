@@ -4470,3 +4470,14 @@ Decision: a screen shows what a person needs for the next step; the rest is fold
 Consequences: `docs/DESIGN.md` (Shell, Page header, search and filter row, Kanban boards, agent page, run pages, composer). Web only: no API, database or permission change.
 
 PRs: `feat/plq-856-ui-simplify` (PLQ-856).
+
+<a id="d175"></a>
+## D175 (2026-12-27) RUSTSEC-2026-0724 is accepted for zbus 5 until the Tauri plugins move to zbus 6
+
+Context: RUSTSEC-2026-0724 (zbus stops reading from D-Bus after a header field it does not know) is fixed only in zbus 6.9. `tauri-plugin-notification`, `tauri-plugin-opener` and `tauri-plugin-single-instance` require zbus `^5`, and there is no fixed 5.x release. The desktop app is a session-bus client on Linux: a local peer could cut it off from the bus until it restarts (notifications and single-instance stop working).
+
+Decision: the owner accepted the advisory for zbus 5 on 2026-12-27. `deny.toml` ignores it with the reason; zbus 6 is updated to 6.9.
+
+Consequences: the exception is removed as soon as the three plugins depend on zbus 6. It is the only advisory exception; any other one needs its own decision.
+
+PRs: PLQ-901.
