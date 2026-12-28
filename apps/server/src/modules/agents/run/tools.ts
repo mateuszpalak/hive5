@@ -111,7 +111,7 @@ function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: readonly st
 interface RunToolsDeps {
   ctx: ModuleContext;
   approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id): RequestApproval;
-  planTools(live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[];
+  planTools(live: LiveRun, tools: ToolDefinition[]): ToolDefinition[];
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
 }
 
@@ -150,7 +150,7 @@ export function createRunTools(d: RunToolsDeps) {
       ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
     };
     const available = [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools];
-    const tools = d.planTools(live, agent, io, agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : available);
+    const tools = d.planTools(live, agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : available);
     return { tools, context, unavailable: apps.unavailable };
   };
 
