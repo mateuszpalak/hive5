@@ -28,7 +28,7 @@ import { KeyedSerial, queuedDevices, queuedRunIds, SLOT_WAIT_EXPIRED } from './q
 import type { FinalizeOut, RunOptions, StoredRun } from './backends/backend.ts';
 
 export interface RunRoutingDeps extends Pick<RunManagerDeps, 'ctx' | 'providers'> {
-  device: Pick<DeviceBackend, 'dispatch' | 'runAttachments'>;
+  device: Pick<DeviceBackend, 'dispatchWaiting' | 'runAttachments'>;
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
   finalize(live: LiveRun, agent: AgentDetails, io: RunIO, out: FinalizeOut, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): Promise<void>;
   payerExhausted(live: LiveRun, agent: AgentDetails): Promise<string | null>;
@@ -186,23 +186,26 @@ async function resume(d: RunRoutingDeps, runId: Id): Promise<boolean> {
     await repo.updateRun(ctx.db, runId, { runner: target });
   }
   const fresh: RunnerJob = job.attachments?.length ? { ...job, attachments: d.device.runAttachments(job.attachments.map((a) => ({ ...a, url: a.url.split('?')[0]! }))) } : job;
-  return d.device.dispatch(h.live, h.agent, h.io, fresh, target, options);
+  return d.device.dispatchWaiting(h.live, h.agent, h.io, fresh, target, options);
 }
 
-async function expireRunnerWaits(d: RunRoutingDeps, now: Date = new Date()): Promise<number> {
-  const { ctx } = d;
+async function expireWait(d: RunRoutingDeps, runId: Id, now: Date): Promise<boolean> {
+  const h = await d.rehydrate(runId);
+  if (!h || h.run.status !== 'waiting_for_runner' || h.live.finished) return false;
+  if (!h.run.runnerWaitUntil || new Date(h.run.runnerWaitUntil) > now) return false;
+  const error = h.run.runnerWaitReason === 'busy' ? SLOT_WAIT_EXPIRED : runnerBlockedError('wait_expired', runQueue(h.run.context), { continuation: h.run.context.continuation?.session === 'same' });
+  h.io.emit({ type: 'error', message: error });
+  await d.finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+  return true;
+}
+
+async function expireRunnerWaits(d: RunRoutingDeps, runSerial: KeyedSerial, now: Date = new Date()): Promise<number> {
   let blocked = 0;
-  for (const runId of await repo.expiredRunnerWaits(ctx.db, now)) {
+  for (const runId of await repo.expiredRunnerWaits(d.ctx.db, now)) {
     try {
-      const h = await d.rehydrate(runId);
-      if (!h || h.run.status !== 'waiting_for_runner' || h.live.finished) continue;
-      const error =
-        h.run.runnerWaitReason === 'busy' ? SLOT_WAIT_EXPIRED : runnerBlockedError('wait_expired', runQueue(h.run.context), { continuation: h.run.context.continuation?.session === 'same' });
-      h.io.emit({ type: 'error', message: error });
-      await d.finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
-      blocked++;
+      if (await runSerial.run(runId, () => expireWait(d, runId, now))) blocked++;
     } catch (err) {
-      ctx.log.warn({ err, runId }, 'blocking a run that waited for a device failed');
+      d.ctx.log.warn({ err, runId }, 'blocking a run that waited for a device failed');
     }
   }
   return blocked;
@@ -292,7 +295,7 @@ export function createRunRouting(d: RunRoutingDeps) {
     deviceRoute: (agent: AgentDetails, options: RunOptions, live: LiveRun, io: RunIO) => deviceRoute(d, agent, options, live, io),
     resume: resumeOnce,
     startIfDeviceOnline: (runId: Id) => startIfDeviceOnline(resuming, serial, runId),
-    expireRunnerWaits: (now?: Date) => expireRunnerWaits(d, now),
+    expireRunnerWaits: (now?: Date) => expireRunnerWaits(d, runSerial, now),
     onDeviceOnline: (device: { id: Id; ownerId: Id; orgId: Id }) => onDeviceOnline(resuming, serial, device),
     drainQueues: (deviceId?: Id) => drainQueues(resuming, serial, deviceId),
   };
