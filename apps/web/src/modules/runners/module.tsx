@@ -6,6 +6,8 @@ import { ProjectEnvironments } from './ProjectEnvironments';
 import { RunEnvironmentCard } from './RunEnvironmentCard';
 import { HostRunnerSteps } from './HostRunner';
 import { OnboardingDeviceStep } from './OnboardingDeviceStep';
+import { OpenPreviewsIndicator } from './OpenPreviews';
+import { TaskPreviews } from './RunPreview';
 import { runnersMessages } from './messages';
 import { runnersOnboardingFacts, runnersProvides } from './provides';
 
@@ -17,6 +19,8 @@ export default defineWebModule({
   onboardingFacts: runnersOnboardingFacts,
   slots: {
     'project.settings': [{ id: 'runners.environments', order: 50, component: ProjectEnvironments }],
+    'shell.topbar.end': [{ id: 'runners.open-previews', order: 5, component: OpenPreviewsIndicator }],
+    'task.top': [{ id: 'runners.previews', order: 20, component: TaskPreviews }],
     'agents.run.environment': [{ id: 'runners.run-environment', order: 10, component: RunEnvironmentCard }],
     'devices.hostRunner': [{ id: 'runners.host-runner', order: 10, component: HostRunnerSteps }],
     'onboarding.device': [{ id: 'runners.onboarding-device', order: 10, component: OnboardingDeviceStep }],
