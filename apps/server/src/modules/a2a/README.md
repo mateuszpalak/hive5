@@ -22,7 +22,11 @@ Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`, `853_a2a_scoped_
   Streaming = SSE. Push notifications: not supported (`capabilities.pushNotifications: false`).
 - Auth: `Authorization: Bearer <A2A token>` (`tokens.ts`, `a2a_tokens`, D157) of a member of the agent's
   org. A token opens one agent on `/a2a/*` and nothing on `/api`, lives at most 90 days, and is revoked when
-  its owner leaves the org. `GET|POST /exposures/:agentId/tokens`, `DELETE …/tokens/:tokenId`: members
+  its owner leaves the org. A token made before the owner's last password change is not valid (D161, D150):
+  `tokens.ts` compares it with `users.password_changed_at`, so a change in Settings, the first Google sign-in
+  that clears a password and the operator's `password:reset`, which runs outside the server, all end it in
+  the same commit, with no event to lose. A run it already started goes on for its owner, who can stop it in
+  Hive5; the old token can no longer read or cancel it, but a stream opened before stays open until the run ends. `GET|POST /exposures/:agentId/tokens`, `DELETE …/tokens/:tokenId`: members
   see and revoke their own, admins all of the agent. A general API token is refused, except the ones that
   were valid when migration 853 ran (`a2a_legacy_api_tokens`); each use of one is logged as a warning. 401 → JSON-RPC code `-32040`, 403 → `-32043`. The card is public
   unless `cardPublic = false` (then it needs the same token).

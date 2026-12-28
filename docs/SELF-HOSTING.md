@@ -161,7 +161,7 @@ docker compose exec hive-server node apps/server/src/password-cli.ts ada@example
 ```
 
 Without input it generates a password and prints it once; pipe one in to choose it
-(`echo 'a long new password' | docker compose exec -T hive-server node apps/server/src/password-cli.ts ada@example.com`; in a checkout: `npm run password:reset -- ada@example.com`). The account is signed out everywhere. `HIVE_PASSWORD_AUTH=0`
+(`echo 'a long new password' | docker compose exec -T hive-server node apps/server/src/password-cli.ts ada@example.com`; in a checkout: `npm run password:reset -- ada@example.com`). The account is signed out everywhere, and its API and A2A tokens stop working. `HIVE_PASSWORD_AUTH=0`
 turns password sign-in and sign-up off.
 
 ### Setup without copying secrets (D64)
