@@ -96,14 +96,14 @@ export class EnvironmentsRepo {
   }
 
   async report(runId: Id, report: EnvironmentReport, seq: number): Promise<void> {
-    const stored = await this.#db`
+    await this.#db`
       UPDATE runner_run_environments SET report = ${this.#db.json(report as never)}, seq = ${seq}, updated_at = now()
-      WHERE run_id = ${runId} AND seq < ${seq} RETURNING run_id`;
+      WHERE run_id = ${runId} AND seq < ${seq}`;
     const outcome = outcomeOf(report);
-    if (!outcome || !stored.length) return;
+    if (!outcome) return;
     await this.#db`
       UPDATE runner_run_environments SET outcome = ${outcome}, outcome_step = ${report.step}, outcome_at = now()
-      WHERE run_id = ${runId} AND outcome IS DISTINCT FROM 'ready'`;
+      WHERE run_id = ${runId} AND (outcome IS NULL OR (outcome = 'failed' AND (${outcome} = 'ready' OR seq = ${seq})))`;
   }
 
   async trial(orgId: Id, repoId: Id): Promise<RepoEnvironmentTrial> {
