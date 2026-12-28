@@ -3,6 +3,7 @@ import { badRequest, conflict, forbidden, HttpError, notFound, sm } from '../../
 import { runProvenance } from '../gates.ts';
 import { decisionOptions, indexGraph } from '../graph.ts';
 import { flowIdOf, revisionContext, revisionIdempotencyKey, revisionPlan } from '../revision.ts';
+import { recordRework } from '../results/recording.ts';
 import { copyStepEvidence } from '../evidence/store.ts';
 import * as store from '../store.ts';
 import type { RunRow } from '../types.ts';
@@ -129,6 +130,7 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
       },
     ]);
     await store.updateStep(tx, point!.id, { input: decided.input, started: true, meta: { revisionChoice: choice } });
+    await recordRework(tx, { runId: row.id, stepId: point!.id, cause: 'decision_changed' });
     await store.copyArtifacts(tx, original.id, row.id, stepMap, planned.rerun);
     return { row, pointId: point!.id };
   });

@@ -6,6 +6,7 @@ import { startEvidenceFileSweep } from './evidence/files.ts';
 import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
 import { createWorkflowsModule } from './service.ts';
+import { PullRequestTracker } from './results/tracker.ts';
 import * as store from './store.ts';
 import type { WorkflowEngine } from './engine.ts';
 import { workflowsSettings, type WorkflowsContext } from './settings.ts';
@@ -40,6 +41,9 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
   ctx.bus.on('agent.flow_budget.decided', async ({ workflowRunId, action, decidedBy }) => {
     if (workflowRunId) await mod.engine.onFlowBudgetDecided({ workflowRunId, action, decidedBy });
   });
+
+  const pullRequests = new PullRequestTracker(ctx);
+  ctx.bus.on('integration.event', (event) => pullRequests.onIntegrationEvent(event).catch((err: unknown) => ctx.log.warn({ err, event: event.event }, 'recording a pull request event failed')));
 
   ctx.bus.on('runner.device.changed', async ({ device }) => {
     if (!device.online || device.revokedAt) return;
@@ -76,6 +80,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
     const resumed = await mod.engine.recover();
     const pollMs = ctx.settings.gatePollMs;
     if (pollMs > 0) mod.engine.startGatePolling(pollMs);
+    pullRequests.start(ctx.settings.pullRequestCheckMs);
     mod.engine.startRunnerHoldSweep(60_000);
     void mod.engine.expireRunnerHolds().catch((err: unknown) => ctx.log.warn({ err }, 'runner hold sweep failed'));
     if (resumed) ctx.log.info({ runs: resumed }, 'workflow runs resumed');
@@ -89,8 +94,9 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
     }
   });
   const stopFileSweep = startEvidenceFileSweep(ctx);
-  ctx.onClose(() => {
+  ctx.onClose(async () => {
     stopFileSweep();
-    return mod.engine.close();
+    await pullRequests.close();
+    await mod.engine.close();
   });
 }

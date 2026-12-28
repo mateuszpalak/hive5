@@ -28,6 +28,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
 | `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
+| `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
 
@@ -135,7 +136,7 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
 `GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
-`GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
+`GET /results?from&to&projectId(=none)&workflowId&agentId` · `GET /results/runs?measure&…` (D186) · `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
 
 Gate decisions and criteria, step completion / review / choice, gate rules and removing or changing a
@@ -461,6 +462,23 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
   #…" on the run page); the run page's "Agent decisions" section is the `workflow.run.decisions` slot
   (filled by the agents module). `stepPayers` (node id to person) names who pays for a step after an
   accepted handoff (D9, D179); it is empty for people who only see the status (D66).
+
+## Factory results (PLQ-918, D186)
+
+The definitions are in D186; the calculation is only in `results/figures.ts`.
+
+- **Recorded** from migration 540 on, nothing for the past: `github.create_pr` steps (`recordCreatedPullRequest`, in
+  the transaction that completes the step), rework (`recordRework`: `gate_rejected` in `closeGate`, `decision_changed`
+  in `startRevision`, `review_loop` when a loop puts an agent step back; `result_revised` is read from the agents'
+  result versions) and `meta.waitingSince` on a decision that waits for a person. A new cause goes into
+  `REWORK_CAUSES` (contracts) and calls `recordRework`.
+- **Pull requests and runs**: `created` and `branch` (an agent run of the workflow run had the branch) start the clock, `flow`
+  is a revision of such a run, `trigger` (the run's trusted `ciTarget` is this pull request) only adds cost and rework.
+  Pull requests from forks and the branches `main` / `master` are never matched by branch.
+- **Ends**: `github.pullRequest` after a `pull_request.*` event, else the time in the signed event; open ones are checked every
+  `HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (default 10 min, 0 = off), 20 at a time, older ones up to once a day.
+- **Known gap**: polling (automations) does not put GitHub events on the bus, so without a webhook a pull request an agent
+  opened itself is not found.
 
 ## Turned off in an org (PLQ-641, D86)
 

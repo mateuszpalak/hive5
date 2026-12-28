@@ -1275,3 +1275,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/evidence/`: `EvidencePack.tsx`, `ProofItem.tsx`, `AddProofDialog.tsx`
 - `packages/contracts/src/`: `evidence.ts`
 - `catalog/`: `workflows/feature-delivery/0.1.1`, `agents/qa-tester/0.1.1`, `skills/test-strategy/0.1.1`
+
+## D186: Factory results: what counts, from when, and who sees it
+
+- `packages/contracts/src/`: `factory-results.ts`
+- `apps/server/src/modules/workflows/results/`: `figures.ts`, `load.ts`, `recording.ts`, `tracker.ts`
+- `apps/server/src/modules/workflows/`: `routes/results.ts`, `engine/complete.ts`, `engine/gates.ts`, `engine/revision.ts`
+- `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
+- `apps/server/src/modules/integrations-github/`: `pull-request.ts`
+- `apps/web/src/modules/workflows/`: `ResultsTab.tsx`, `results-logic.ts`, `results.messages.ts`

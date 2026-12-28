@@ -1,12 +1,14 @@
 # Web module: `workflows`
 
-Routes: `/workflows` (tabs Definitions / Runs / To approve, `?tab=runs|approvals`),
+Routes: `/workflows` (tabs Definitions / Runs / To approve / Results, `?tab=runs|approvals|results`),
 `/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher; use it to
 start a workflow from a task), `/workflows/runs/$runId` (run page: overview and diagram). Editor and run view are
 lazy chunks (React Flow). Nav badge = pending approvals for me.
 
 - `api.ts`: TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
   WS topic `workflow.run:<id>`; `useWorkflowsRealtime` (Background) refreshes lists.
+- `ResultsTab.tsx` (lazy), `results-logic.ts`, `results.messages.ts`: factory results (PLQ-918, D186), each number with its
+  definition and the pull requests and runs behind it.
 - `graph-utils.ts`: graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
 - `WorkflowEditor.tsx` + `ConfigPanel.tsx`: palette, connect handles, per-kind side panel (bottom
   sheet on phones), live server validation, versions restore, Ctrl+S. "Unsaved" compares the editor
