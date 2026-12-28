@@ -20,7 +20,8 @@ export type DashboardDecisionKind =
   | 'choice'
   | 'plan'
   | 'flow_budget'
-  | 'pr_fix';
+  | 'pr_fix'
+  | 'work_stream';
 
 export interface DashboardDecision {
   key: string;
@@ -32,6 +33,7 @@ export interface DashboardDecision {
   projectId?: Id | null;
   ref: Record<string, string>;
   from?: string;
+  blocks?: number;
 }
 
 export const MESSAGE_DECISION_KINDS: readonly DashboardDecisionKind[] = ['mention', 'dm'];
@@ -42,6 +44,51 @@ export function isWaitingDecision(d: Pick<DashboardDecision, 'kind'>): boolean {
 
 export function waitingDecisions<T extends Pick<DashboardDecision, 'kind'>>(decisions: readonly T[]): T[] {
   return decisions.filter(isWaitingDecision);
+}
+
+export const WAITING_GROUPS = ['decide', 'unblock', 'review', 'answer'] as const;
+export type WaitingGroup = (typeof WAITING_GROUPS)[number];
+
+const GROUP_OF_KIND: Readonly<Record<DashboardDecisionKind, WaitingGroup>> = {
+  workflow_gate: 'decide',
+  tool_approval: 'decide',
+  plan: 'decide',
+  handoff: 'decide',
+  instructions_proposal: 'decide',
+  work_stream: 'decide',
+  workflow_blocked: 'unblock',
+  human_task: 'unblock',
+  limit_pause: 'unblock',
+  chain_brake: 'unblock',
+  flow_budget: 'unblock',
+  workflow_review: 'review',
+  pr_fix: 'review',
+  choice: 'answer',
+  mention: 'answer',
+  dm: 'answer',
+};
+
+type OrderedDecision = Pick<DashboardDecision, 'key' | 'kind' | 'createdAt' | 'blocks'>;
+
+const NOTHING_WAITS_FOR: ReadonlySet<DashboardDecisionKind> = new Set(['instructions_proposal']);
+
+export function blockedWork(d: Pick<DashboardDecision, 'kind' | 'blocks'>): number {
+  return d.blocks ?? (NOTHING_WAITS_FOR.has(d.kind) ? 0 : 1);
+}
+
+function mostBlockingThenOldest(a: OrderedDecision, b: OrderedDecision): number {
+  return blockedWork(b) - blockedWork(a) || a.createdAt.localeCompare(b.createdAt) || a.key.localeCompare(b.key);
+}
+
+export function waitingByGroup<T extends OrderedDecision>(decisions: readonly T[]): { group: WaitingGroup; items: T[] }[] {
+  const waiting = waitingDecisions(decisions).sort(mostBlockingThenOldest);
+  return WAITING_GROUPS.map((group) => ({ group, items: waiting.filter((d) => GROUP_OF_KIND[d.kind] === group) }))
+    .filter((g) => g.items.length > 0)
+    .sort((a, b) => blockedWork(b.items[0]!) - blockedWork(a.items[0]!));
+}
+
+export function waitingInOrder<T extends OrderedDecision>(decisions: readonly T[]): T[] {
+  return waitingByGroup(decisions).flatMap((g) => g.items);
 }
 
 export interface DashboardAgentItem {

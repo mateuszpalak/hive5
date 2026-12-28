@@ -45,7 +45,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `canReadRun`. Other modules use `RunnersService.runEnvironment(runId)`: `state === 'ready'` and
   `url` (the loopback of `deviceId`); a finished run is never ready. Each run also keeps
   the fingerprint it ran and how the commands ended (migration 840: `ready` once it was ready, `failed` when a
-  command exited or timed out); `environmentTrial(orgId, repoId)` gives the newest result of the current
+  command exited or timed out, whatever order the reports are stored in); `environmentTrial(orgId, repoId)` gives the newest result of the current
   commands (D187).
 - **Browser checks (PLQ-912, D189, HIVE5-CORE §21)**, migration 845. `browser` on the environment is part of the
   fingerprint only when it is on, so consents for environments without it stay valid.

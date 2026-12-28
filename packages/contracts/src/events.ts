@@ -32,6 +32,7 @@ import type { CanvasDocument } from './canvas.ts';
 import type { ChannelPinView } from './channel-templates.ts';
 import type { GateRulesCard } from './gates.ts';
 import { modulesOffSchema, type ModuleState } from './org-modules.ts';
+import type { WorkStreamChanged } from './work-streams.ts';
 import { isRecord } from './json.ts';
 
 export interface HiveEventMap {
@@ -126,6 +127,8 @@ export interface HiveEventMap {
   'workflow.review.requested': { runId: Id; nodeId: string; reviewerIds: Id[]; title: string; reason: string };
   'workflow.review.decided': { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; userId: Id; comment?: string };
 
+  'workflow.stream.changed': WorkStreamChanged;
+
   'automation.updated': { automation: Automation };
   'automation.deleted': { automationId: Id; orgId: Id };
   'automation.run.started': { run: AutomationRun };
@@ -155,6 +158,7 @@ export interface HiveEventMap {
   'canvas.updated': { canvas: CanvasDocument };
   'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
   'workflow.evidence.changed': { runId: Id };
+  'workflow.pull_request.changed': { runId: Id };
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
   'inbox.changed': { userId: Id; conversationId?: string };
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };

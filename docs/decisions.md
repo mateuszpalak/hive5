@@ -4495,6 +4495,8 @@ Decision:
 
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
+Superseded in part by D190: a `runnerHold` step that needs a person is listed too.
+
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
 
 <a id="d177"></a>
@@ -4687,6 +4689,93 @@ Decision:
 Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fingerprint and outcome; earlier runs do not count) and 900 (`readiness_reports`). `RunnersService.environmentTrial`, `GithubService.defaultBranchHead`, `listFiles` and `readBlob`.
 
 PRs: `feat/plq-919-repo-readiness` (PLQ-919).
+
+<a id="d188"></a>
+## D188 (2026-12-28) A person merges a run's pull request from Hive5; nothing else can
+
+Context: PLQ-909. After the release gate a person had to go to GitHub to merge and then come back to finish the "Deploy" step. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Only a click in the app (D5, D7, D58, D151).** One route merges, and it needs a signed-in browser or desktop session. A personal API token gets 403. The merge is not on `ctx.services.workflows`, and no tool, app action, workflow step, automation, MCP or A2A path calls it. No auto-merge and no merge queue.
+- **Who.** An organization admin or owner who may read the run (D11, D66). They already control the GitHub token, so nobody gets a new right. Projects have no roles of their own. Members who may read the run see the state and why they cannot merge.
+- **Which pull request.** One that Hive5 itself recorded for the run: opened by its `github.create_pr` step, or on the branch of one of its agent runs. The browser names Hive5's own record, never a repository or a number. Links in agent output and results a person typed in do not count. The repository must belong to the run's project; forks are refused.
+- **Exactly what the person saw.** The full head commit is in the confirmation and goes to GitHub with the merge. If the head moved, nothing is merged. A commit newer than the last approved gate gives a warning.
+- **Not a way around a gate.** Refused while a gate of the run waits, is still ahead or was not passed; while another active run on the same pull request has an open gate (without naming that run); and from an older run when the work has a newer one. A gate placed after the "Deploy" step blocks too: the safe reading.
+- **Not a way around GitHub's rules.** Hive5 merges only when GitHub reports the pull request as mergeable. A pull request that is blocked by branch protection, behind, in conflict, a draft or still being checked is refused before GitHub is asked, because a token of a GitHub admin could otherwise bypass the rules. Checks that failed but are not required are shown and the person decides.
+- **Whose name.** GitHub shows the account of the connected token. The confirmation says so and names it. Hive5 records the person in `workflow_merges`, on the run and in the audit log (`workflow.pull_request.merged`, `workflow.pull_request.merge_refused`). The person's name is not sent to GitHub.
+- **Wider token, opt-in.** Merging needs *Contents: write* and *Pull requests: write*. Without them everything else works and the card says what is missing.
+- **Once.** The request is recorded before GitHub is asked. A second click finds the merge. A lost answer is never shown as merged; the next look at GitHub settles it, and credits the person only when the same commit was merged by the token's account.
+- **The "Deploy" step** is completed only when the person ticks it in the confirmation (off by default: the step may ask for more than the merge).
+
+Consequences: migration 550 (`workflow_merges`), `GithubService.merges`, `AgentsUsageService.workflowRunBranches`, event `workflow.pull_request.changed`. A pull request that an agent opened itself is now also found without a webhook when somebody opens the run or its task (extends D186).
+
+PRs: `feat/plq-909-merge-by-person` (PLQ-909).
+
+## D192 (2026-12-28) The stage of a task is read from its workflow and pull request, never typed
+
+Context: PLQ-914. A task with a workflow said "In progress" and little else. To learn whether it was being planned, reviewed or merged, a person had to open the run. A workflow is a graph with free-form nodes, so the stages need a fixed reading. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Six stages:** Plan, Build, Review, QA, PR, Deploy. One pure function (`workflows/stages/stages.ts`) decides them for the task and for the board. Nobody can set a stage, and agent text, node names and results are never read for it.
+- **Which node is which stage.** From the node's settings only:
+  - an agent step with evidence criteria (D185), or the catalog agent `qa-tester`: QA;
+  - an agent step with reviewers or an author step, or `code-reviewer`: Review;
+  - `product-discovery`, `tech-planner`, `bug-triager`: Plan; `implementer`: Build;
+  - the action `github.create_pr`: PR; an action or a human task with the id `deploy`: Deploy (the id D188 uses);
+  - a gate or a decision belongs to the stage of the work before it, only when all that work has one and the same stage.
+- **No guessing.** Any other node has no stage. When such a step is the one that waits, failed or works, the card says so without a stage name. A stage the workflow does not have is not shown. A workflow with no known stage and no pull request shows no strip.
+- **State of a stage.** The most important state of its steps: waiting for a person, failed, stopped, blocked, in progress, done, not started, skipped. The PR stage takes the state of the pull requests recorded for the run (D186, D188): open, else merged, else closed. A pull request that only started the run does not count.
+- **Which run counts.** A revision replaces the runs before it in its flow, unless it was cancelled. Among flows: an active run, then a finished one, then a cancelled one; the newest first.
+- **What waits is at the top of the task,** from every active run of the task, with a link to the place where it is decided. Nothing is decided on the task (D7).
+- **Who sees what (D9, D11, D66).** Every member of the organization sees the stages and that something waits. The kind and name of the waiting step, the result and the evidence are for people who may read the run; anyone else, admins included, gets a generic row. The server leaves the text out. The cost counts only agent runs whose usage the viewer may see and says how many it left out.
+- **Context rows** show the title of a message only to people who may read its channel, and of a document only to people who may read it. Otherwise the row keeps its generic name.
+
+Consequences: no migration. The board asks once per project (`GET /api/workflows/projects/:projectId/task-stages`), with a fixed number of queries. A team with its own agents under other names sees only the stages that the rules above can prove; a stage setting on the node would be the next step.
+
+PRs: `feat/plq-914-task-page` (PLQ-914).
+
+<a id="d190"></a>
+## D190 (2026-12-28) "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
+
+Context: PLQ-915. "Needs you" was a flat list, newest first, and a person had to open every item to learn what it was about. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Groups by what the person does.** Decide (gates, tool approvals, plans, handoffs, instruction proposals), Unblock (blocked steps, human tasks, limit pauses, chain brakes, flow budgets), Review (steps to check by hand, pull request fixes that gave up), Answer (choices).
+- **Order.** Inside a group: what blocks the most work, then what waits the longest. The group with the most blocking item comes first; equal groups keep the order above. Home, this screen and ⌘J use the same order; the count stays `waitingDecisions` (D177).
+- **"Blocks" is a count of steps.** A workflow item blocks its own step and every unfinished step after it in the same run, following the way forward (not a loop back after a rejection, not the end node). On a branch it counts every step that could still run. Any other item counts 1, an instruction proposal 0. The row says "N more steps wait for this". A tool approval inside a workflow step counts 1, because the agents module does not know the workflow.
+- **The details only show (D7).** What is asked, who pays, the evidence, the newest result as a diff, the risks, the documents. Nothing is decided there: "Open and decide" leads to the run page. The quick answers the list already had stay in the list, no kind got a new one.
+- **Privacy (D11, D66).** The details read the same endpoints as the run pages, so the server decides what the viewer may see. An admin who is not in the run no longer gets the reason of a step to check by hand from the dashboard.
+- **Steps without a device** (`runnerHold`) are listed for their payer when they need a person, with "Open" only. A step that merely waits for an offline device resumes by itself and is not listed.
+- **Coming back.** Opening an item from this screen leaves a note in that browser history entry. When the person answers there and the item no longer waits, they go to the next item. Without the note (a link, ⌘J, Home, a notification), after somebody else's decision, or while the item still waits (a second vote), nobody is moved. Choices are answered in the conversation and the person stays there.
+- **Keys.** J / K or arrows, O or Enter. Not while typing, with a modifier, in a dialog or menu; Enter and arrows stay with a focused button. Below 1024 px the list and the details are two screens.
+
+Consequences: optional `DashboardDecision.blocks`; slots `dashboard.decision.details` and `workflow.run.diff`. The Inbox shows the added `runnerHold` steps like every other decision; its counter and order did not change (D62).
+
+PRs: `feat/plq-915-needs-you-screen` (PLQ-915).
+
+<a id="d191"></a>
+## D191 (2026-12-28) Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+Context: PLQ-917 asks for a goal split into dependent tasks that agents carry out in parallel after a person approves the split. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **No new engine.** A stream only decides what may start. Planning and every task are ordinary workflow runs of two workflows Hive5 keeps for this (hidden, not startable or editable by hand), and every task is a task on the board. Device queue (D99), account limits (D170) and the chain brake (D19) apply as to any run.
+- **Approval (D5, D7).** An agent only proposes. A person approves one exact version of the plan (number and hash of its content) on the stream page; the dashboard and notifications only link there. Any change, by a person or by an agent, is a new version that needs a new approval, and nothing new starts meanwhile. API tokens cannot approve.
+- **Who pays (D9).** The person who created the stream starts every run, so `resolveRunPayer` names them; nobody else can approve, resume, raise a limit or retry, administrators included. An administrator may pause or cancel.
+- **The plan is untrusted.** At most 20 tasks with bounded texts; circles, unknown dependencies, repositories outside the project and agents the person may not use are refused, when the plan arrives and again at the approval. Started tasks cannot be changed or removed by a new plan.
+- **Branches.** Every task gets its own branch, a new one for every attempt. A dependent task starts only when the pull requests before it are merged into the default branch, and starts from that branch. Starting on top of an unmerged branch was rejected: a review that changes the first pull request would rework or silently break everything above it. The price is waiting for a review. Hive5 never merges (D58).
+- **What counts as done.** GitHub says that the pull request is merged; the agent's word is not enough. It must come from the assigned branch of the repository into its default branch. Where Hive5 cannot see merges, the payer marks the task as done. In a project without repositories a task is done when its run succeeds.
+- **Budget.** The estimated cost in USD of all runs of the stream, planning, retries and revisions included, plus a limit on the number of starts for runs without a price. When either is used up nothing new starts; running tasks finish, so the total can be higher than the budget.
+- **Failure.** A failed task holds only the tasks that depend on it. The payer retries it, changes it or marks it as done. Pause stops new starts only; cancel also stops the running agents and leaves branches and pull requests.
+- **Who sees it (D11, D66).** The payer sees everything. Other members of the organization, administrators included, see the title, status, payer and counts, not the plan or the pull requests. A task that has started is an ordinary task on the project board, so the people who see the board see it there.
+
+Consequences: migration 560 (`workflow_streams`, `workflow_stream_plans`, `workflow_stream_tasks`, `workflows.builtin`), routes under `/api/workflows/streams`, event `workflow.stream.changed`, dashboard decision `work_stream`. A merge is noticed through the GitHub webhook or the periodic check of D186, so without a webhook a dependent task may start some minutes later.
+
+PRs: `feat/plq-917-work-stream` (PLQ-917).
 
 <a id="d189"></a>
 ## D189 (2026-12-28) An agent may look at the running application in an empty browser; its screenshots are a claim

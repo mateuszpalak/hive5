@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Queryable } from '../../../sdk.ts';
 import type { RunRow, StepRow } from '../types.ts';
 
-const CREATE_PULL_REQUEST_ACTION = 'github.create_pr';
+export const CREATE_PULL_REQUEST_ACTION = 'github.create_pr';
 
 const createdPullRequestSchema = z.object({ repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/), number: z.int32().positive(), url: z.string().nullish() });
 

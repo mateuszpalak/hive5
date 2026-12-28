@@ -2,6 +2,7 @@ import {
   DASHBOARD_WIDGETS,
   dashboardSettingsSchema,
   isWaitingDecision,
+  waitingInOrder,
   type DashboardActivityItem,
   type DashboardCounters,
   type DashboardDecision,
@@ -124,9 +125,9 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
 
 export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['choice', 'plan']);
 
-export const ACTIONS_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['workflow_blocked']);
+export const hasActionsInSlot = (d: Pick<DashboardDecision, 'kind' | 'ref'>): boolean => d.kind === 'workflow_blocked' && Boolean(d.ref['fix']);
 
-export const decidedAtSource = (d: Pick<DashboardDecision, 'kind' | 'ref'>): boolean => decisionActions(d).length === 0 && !DECIDED_IN_SLOT.has(d.kind) && !ACTIONS_IN_SLOT.has(d.kind);
+export const decidedAtSource = (d: Pick<DashboardDecision, 'kind' | 'ref'>): boolean => decisionActions(d).length === 0 && !DECIDED_IN_SLOT.has(d.kind) && !hasActionsInSlot(d);
 
 export function inlineDecisionLabel(kind: DashboardDecision['kind']): string | null {
   if (!DECIDED_IN_SLOT.has(kind)) return null;
@@ -184,6 +185,7 @@ const DECISION_KINDS = [
   'choice',
   'plan',
   'pr_fix',
+  'work_stream',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
 export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => decisionKindMessages.t(k));
@@ -199,6 +201,7 @@ export const DASHBOARD_EVENTS = [
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',
+  'workflow.stream.changed',
   'workflow.approval.requested',
   'workflow.approval.decided',
   'workflow.review.requested',
@@ -236,10 +239,7 @@ export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { 
 export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'workflow_blocked', 'human_task'];
 
 export function splitDecisions(decisions: DashboardDecision[]): { decide: DashboardDecision[]; read: DashboardDecision[] } {
-  const decide: DashboardDecision[] = [];
-  const read: DashboardDecision[] = [];
-  for (const d of decisions) (isWaitingDecision(d) ? decide : read).push(d);
-  return { decide, read };
+  return { decide: waitingInOrder(decisions), read: decisions.filter((d) => !isWaitingDecision(d)) };
 }
 
 export type FailedRun = { key: string; runId: string; workflow: string; error: string | null; link: string; at: string; next: 'connect-claude' | 'retry' };

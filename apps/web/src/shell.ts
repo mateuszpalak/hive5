@@ -36,6 +36,8 @@ export {
   type TaskSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
+  type DecisionDetailsSlotProps,
+  type RunDiffSlotProps,
   type WorkflowRunChangesSlotProps,
   type RunPanelSlotProps,
   type WorkflowRunDecisionsSlotProps,
@@ -137,6 +139,7 @@ export { detectMac, editableHasText, formatShortcut, isEditableTarget, isModalOp
 export { isLinkOnScreen } from './lib/links';
 export { adjacentUnread, channelIdFromPath, GROUP, hasUnread, isDirectKind, sidebarOrder, type PaletteItem } from './lib/palette';
 export { recordRecent } from './lib/recents';
+export { needsPath, nextInQueue, openFromNeeds, queueAfter, type NeedsReturn } from './lib/needs-return';
 export { clientId, startActivityHeartbeat } from './lib/activity';
 export { useLeaveGuard, type LeaveGuard } from './app/leave-guard';
 export { markdownToPlain } from './lib/plain-text';

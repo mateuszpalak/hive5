@@ -1,11 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { DecideAndReportSettings, EvidencePack, Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
+import {
+  runDeviceHold,
+  type DecideAndReportSettings,
+  type EvidencePack,
+  type Id,
+  type JsonObject,
+  type WorkflowDefinition,
+  type WorkflowGraph,
+  type WorkflowRun,
+  type WorkflowsService,
+} from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, resolveItemFile, sm } from '../../sdk.ts';
-import { WorkflowEngine } from './engine.ts';
-import type { GateCardEntry } from './engine/gates.ts';
+import { WorkflowEngine, type GateCardEntry } from './engine.ts';
 import { recordBrowserCheck } from './evidence/browser.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import { isRunParticipant } from './participants.ts';
@@ -51,9 +60,25 @@ async function evidencePackForViewer(ctx: ModuleContext, engine: WorkflowEngine,
   return engine.evidencePack(run);
 }
 
-async function gateCardsForTask(ctx: ModuleContext, engine: WorkflowEngine, taskId: Id): Promise<GateCardEntry[]> {
+async function gateCardsOfTask(ctx: ModuleContext, engine: WorkflowEngine, taskId: Id): Promise<GateCardEntry[]> {
   const [run] = await ctx.db<{ orgId: Id }[]>`SELECT org_id FROM workflow_runs WHERE task_id = ${taskId} LIMIT 1`;
   return run ? engine.gateCardsForTask(run.orgId, taskId) : [];
+}
+
+async function runLabels({ db }: ModuleContext, { orgId, runIds }: { orgId: Id; runIds: Id[] }): Promise<{ id: Id; workflowName: string; status: WorkflowRun['status']; onHold: boolean }[]> {
+  if (!runIds.length) return [];
+  const [runs, open] = await Promise.all([
+    db<{ id: Id; workflowName: string; status: WorkflowRun['status'] }[]>`
+      SELECT r.id, r.status, w.name AS workflow_name FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id
+      WHERE r.org_id = ${orgId} AND r.id = ANY(${runIds}::uuid[])`,
+    store.openStepsOfRuns(db, runIds),
+  ]);
+  return runs.map((r) => ({ ...r, onHold: runDeviceHold(r.status, open.get(r.id) ?? []) === 'waiting' }));
+}
+
+async function definitionSummaries({ db }: ModuleContext, orgId: Id, projectId: Id | null): ReturnType<WorkflowsService['listDefinitions']> {
+  const defs = await store.listDefinitions(db, orgId, { projectId });
+  return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId, needsTask: d.needsTask }));
 }
 
 export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
@@ -67,18 +92,16 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     startRevision: (input) => engine.startRevision(input),
     approveGate: (input) => engine.approveGate(input),
     decideGateAsAgent: (input) => engine.decideGateAsAgent(input),
-    gateCardsForTask: (taskId) => gateCardsForTask(ctx, engine, taskId),
+    gateCardsForTask: (taskId) => gateCardsOfTask(ctx, engine, taskId),
     recordBrowserCheck: (input) => recordBrowserCheck(ctx, engine, input),
     evidencePack: (input) => evidencePackForViewer(ctx, engine, input),
+    runLabels: (input) => runLabels(ctx, input),
     reviewStep: (input) => engine.reviewStep(input),
     getRun: async (runId) => engine.view(runId),
     cancelRun: (input) => engine.cancelRun(input),
     getDefinition: (id) => store.getDefinition(ctx.db, id),
     getDefinitionBySlug: (orgId, slug) => store.getDefinitionBySlug(ctx.db, orgId, slug),
-    async listDefinitions(orgId, projectId) {
-      const defs = await store.listDefinitions(ctx.db, orgId, { projectId: projectId ?? null });
-      return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId, needsTask: d.needsTask }));
-    },
+    listDefinitions: (orgId, projectId) => definitionSummaries(ctx, orgId, projectId ?? null),
     async listRuns(input): Promise<WorkflowRun[]> {
       const rows = await store.listRunRows(ctx.db, {
         orgId: input.orgId,

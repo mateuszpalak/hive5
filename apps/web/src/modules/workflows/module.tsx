@@ -10,12 +10,22 @@ import { resultsMessages } from './results.messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { workflowsPanelMessages } from './panel.messages';
+import { WorkflowDecisionDetailsSlot } from './needs/DecisionDetails';
+import { TaskPullRequests } from './pull-request/PullRequests';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
+import { useStreamsRealtime } from './streams/api';
+import { streamsMessages } from './streams/messages';
+import { useTaskStagesRealtime } from './task/api';
+import { TaskProgressTop } from './task/TaskProgressTop';
+import { TaskResult } from './task/TaskResult';
+import { TaskStageChip } from './task/StageChip';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
 function WorkflowsRealtime() {
   useWorkflowsRealtime();
+  useStreamsRealtime();
+  useTaskStagesRealtime();
   return null;
 }
 
@@ -31,6 +41,7 @@ function useWorkflowsViews(): NavView[] {
   return [
     { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
     { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'], ...(active ? { note: t('activeCount', { count: active }) } : {}) },
+    { id: 'streams', label: streamsMessages.t('tab'), to: '/workflows', search: { tab: 'streams' }, match: ['/workflows/streams'] },
     { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, countLabel: workflowsPanelMessages.t('gatesWaiting', { count: pending }), waiting: true },
     { id: 'results', label: resultsMessages.t('tab'), to: '/workflows', search: { tab: 'results' } },
   ];
@@ -40,9 +51,16 @@ export default defineWebModule({
   id: 'workflows',
   paletteSources: workflowsPaletteSources,
   slots: {
-    'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
+    'task.top': [{ id: 'workflows.progress', order: 10, component: TaskProgressTop }],
+    'task.card': [{ id: 'workflows.stage', order: 10, component: TaskStageChip }],
+    'task.panel': [
+      { id: 'workflows.result', order: 4, component: TaskResult },
+      { id: 'workflows.pull-requests', order: 5, component: TaskPullRequests },
+      { id: 'workflows.gate-rules', order: 10, component: TaskGateRules },
+    ],
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
     'dashboard.decision': [{ id: 'workflows.payer-blocked', order: 20, component: PayerBlockedDecisionSlot }],
+    'dashboard.decision.details': [{ id: 'workflows.decision-details', order: 10, component: WorkflowDecisionDetailsSlot }],
     'project.settings': [{ id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary }],
   },
   routes: (parent) => [
@@ -56,6 +74,7 @@ export default defineWebModule({
         ...(search['view'] === 'diagram' ? { view: 'diagram' as const } : {}),
       }),
     }),
+    createRoute({ getParentRoute: () => parent, path: '/workflows/streams/$streamId', component: lazyRouteComponent(() => import('./streams/StreamPage'), 'StreamPage') }),
     createRoute({ getParentRoute: () => parent, path: '/workflows/draft', component: lazyRouteComponent(() => import('./WorkflowEditor'), 'WorkflowDraftPage') }),
     createRoute({
       getParentRoute: () => parent,

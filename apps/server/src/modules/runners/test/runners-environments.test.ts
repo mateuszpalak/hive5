@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import {
   RUNNER_FEATURES,
   type AuthTokenResponse,
+  type EnvironmentReport,
   type RegisterDeviceResponse,
   type RepoEnvironmentResponse,
   type RepoEnvironmentsResponse,
@@ -15,6 +16,7 @@ import {
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
+import { EnvironmentsRepo } from '../environments-repo.ts';
 
 const COMMANDS = { setup: 'npm ci', start: 'npm run dev', port: 5173, healthPath: '/', variables: ['API_KEY'] };
 
@@ -232,6 +234,48 @@ describe('project environments (PLQ-911, D182)', () => {
     await api('PUT', environmentUrl(), admin, { ...commands, port: 5174 });
     expect(await trial()).toEqual({ configured: true, outcome: null });
     expect(await t.services.runners.environmentTrial(crypto.randomUUID(), repoId)).toEqual({ configured: false, outcome: null });
+  });
+
+  it('keeps the outcome and the newest state in whatever order the reports are stored (PLQ-926)', async () => {
+    const environments = new EnvironmentsRepo(t.db);
+    const reportOf = (state: EnvironmentReport['state'], step: EnvironmentReport['step'] = null): EnvironmentReport => ({
+      state,
+      step,
+      reason: state === 'failed' ? 'exited' : null,
+      url: null,
+      missing: [],
+      exitCode: null,
+      output: null,
+    });
+    const setupFailed = reportOf('failed', 'setup');
+    const startFailed = reportOf('failed', 'start');
+    const ready = reportOf('ready');
+    const stopped = reportOf('stopped');
+    const cases: { sent: EnvironmentReport[]; storedOrder: number[]; outcome: string; step: string | null }[] = [
+      { sent: [setupFailed, stopped], storedOrder: [2, 1], outcome: 'failed', step: 'setup' },
+      { sent: [ready, stopped], storedOrder: [2, 1], outcome: 'ready', step: null },
+      { sent: [setupFailed, startFailed], storedOrder: [1, 2], outcome: 'failed', step: 'start' },
+      { sent: [setupFailed, startFailed], storedOrder: [2, 1], outcome: 'failed', step: 'start' },
+      ...[
+        [1, 2, 3],
+        [1, 3, 2],
+        [2, 1, 3],
+        [2, 3, 1],
+        [3, 1, 2],
+        [3, 2, 1],
+      ].map((storedOrder) => ({ sent: [ready, startFailed, stopped], storedOrder, outcome: 'ready', step: null })),
+    ];
+    for (const { sent, storedOrder, outcome, step } of cases) {
+      const { runId } = await insertRun(null);
+      await environments.begin({ runId, orgId, deviceId, repoId, projectId, fingerprint: 'x' }, stopped);
+      for (const seq of storedOrder) await environments.report(runId, sent[seq - 1]!, seq);
+      const [row] = await t.db`SELECT report->>'state' AS state, seq::int, outcome, outcome_step AS step FROM runner_run_environments WHERE run_id = ${runId}`;
+      expect(row, `${sent.map((r) => r.state).join(', ')} stored as ${storedOrder.join(', ')}`).toEqual({ state: sent.at(-1)!.state, seq: sent.length, outcome, step });
+    }
+
+    const { runId: withoutEnvironment } = await insertRun(null);
+    await environments.report(withoutEnvironment, ready, 1);
+    expect(await environments.ofRun(withoutEnvironment)).toBeNull();
   });
 });
 

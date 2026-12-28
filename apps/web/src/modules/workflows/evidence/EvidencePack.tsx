@@ -75,7 +75,7 @@ function CriterionRow({ criterion, onAdd }: { criterion: EvidenceCriterion; onAd
   );
 }
 
-function summaryParts({ summary }: EvidencePack): string[] {
+export function summaryParts({ summary }: Pick<EvidencePack, 'summary'>): string[] {
   return [
     t('summary.total', { count: summary.total }),
     ...(summary.failed ? [t('summary.failed', { count: summary.failed })] : []),
@@ -138,10 +138,18 @@ function Leftovers({ pack }: { pack: EvidencePack }) {
   );
 }
 
-function Changes({ agentRunId }: { agentRunId: Id | null }) {
+function Changes({ agentRunId, withDiff }: { agentRunId: Id | null; withDiff: boolean }) {
+  const slot = withDiff ? 'workflow.run.diff' : 'workflow.run.changes';
+  const shown = agentRunId && slotEntries(slot).length > 0;
   return (
     <Part title={t('changes')}>
-      {agentRunId && slotEntries('workflow.run.changes').length > 0 ? <ModuleSlot name="workflow.run.changes" props={{ agentRunId }} /> : <p className="text-sm text-muted">{t('noChanges')}</p>}
+      {!shown ? (
+        <p className="text-sm text-muted">{t('noChanges')}</p>
+      ) : withDiff ? (
+        <ModuleSlot name="workflow.run.diff" props={{ agentRunIds: [agentRunId] }} />
+      ) : (
+        <ModuleSlot name="workflow.run.changes" props={{ agentRunId }} />
+      )}
     </Part>
   );
 }
@@ -164,13 +172,13 @@ function Risks({ risks }: Pick<EvidencePack, 'risks'>) {
   );
 }
 
-export function EvidencePackView({ runId, decided }: { runId: Id; decided: boolean }) {
+export function EvidencePackView({ runId, decided, readOnly = false, fallback = null }: { runId: Id; decided: boolean; readOnly?: boolean; fallback?: ReactNode }) {
   const query = useEvidencePack(runId);
   const [adding, setAdding] = useState<EvidenceCriterion | null>(null);
   if (query.isPending) return <Skeleton className="h-24" />;
   if (query.isError) return <ErrorState title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />;
   const pack = query.data;
-  if (!pack) return null;
+  if (!pack) return fallback;
   return (
     <div className="space-y-4" data-testid="evidence-pack">
       <Part title={t('title')}>
@@ -185,12 +193,12 @@ export function EvidencePackView({ runId, decided }: { runId: Id; decided: boole
         ))}
         <ul>
           {pack.criteria.map((c) => (
-            <CriterionRow key={c.key} criterion={c} onAdd={pack.canAdd ? () => setAdding(c) : null} />
+            <CriterionRow key={c.key} criterion={c} onAdd={pack.canAdd && !readOnly ? () => setAdding(c) : null} />
           ))}
         </ul>
       </Part>
       <Leftovers pack={pack} />
-      <Changes agentRunId={pack.version?.agentRunId ?? null} />
+      <Changes agentRunId={pack.version?.agentRunId ?? null} withDiff={readOnly} />
       <Risks risks={pack.risks} />
       {adding && <AddProofDialog pack={pack} criterion={adding} onClose={() => setAdding(null)} />}
     </div>

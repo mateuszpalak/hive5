@@ -5,6 +5,7 @@ import { fetchCiChecks } from './ci-checks.ts';
 import { createRepoReader } from './repo-reader.ts';
 import { fetchPullRequest } from './pull-request.ts';
 import { createPullReads } from './pull-reads.ts';
+import { createMerges } from './merges.ts';
 
 export const MODULE_ID = 'integrations-github';
 
@@ -56,6 +57,7 @@ export function createGithubService(ctx: ModuleContext): GithubService {
     access,
     ciChecks,
     pulls: createPullReads({ settingsOf, fetch: ctx.appFetch }),
+    merges: createMerges({ settingsOf, fetch: ctx.appFetch }),
     ...createRepoReader(ctx, settingsOf),
     async pullRequest(orgId, input) {
       const settings = await settingsOf(orgId);

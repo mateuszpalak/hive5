@@ -1306,6 +1306,14 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
 - `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`
 
+## D188: A person merges a run's pull request from Hive5; nothing else can
+
+- `apps/server/src/modules/workflows/`: `merge/`, `routes/pull-requests.ts`, `migrations/550_workflows_merges.sql`
+- `apps/server/src/modules/integrations-github/`: `merges.ts`, `client.ts`
+- `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
+- `apps/web/src/modules/workflows/pull-request/`
+- `packages/contracts/src/`: `pull-request-merge.ts`, `services/github.ts`, `server-messages.merge.en.ts`, `server-messages.merge.pl.ts`
+
 ## D189: An agent may look at the running application in an empty browser; its screenshots are a claim
 
 - `crates/hive5-core/src/`: `browser/`, `runner/client/browser.rs`
@@ -1315,3 +1323,28 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `evidence/browser.ts`, `evidence/browser-store.ts`, `evidence/status.ts`, `migrations/555_workflows_browser_checks.sql`
 - `apps/web/src/modules/`: `workflows/evidence/BrowserChecks.tsx`, `runners/ProjectEnvironments.tsx`, `runners/EnvironmentCommands.tsx`
 - `catalog/`: `agents/qa-tester/0.1.2`
+
+## D190: "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
+
+- `packages/contracts/src/`: `dashboard.ts` (`waitingByGroup`, `waitingInOrder`, `blockedWork`), `dashboard.test.ts`
+- `apps/server/src/modules/workflows/`: `blocked-work.ts`, `payer-block.ts`, `dashboard.ts`, `needs-you.test.ts`
+- `apps/web/src/modules/dashboard/`: `NeedsView.tsx`, `needs/`, `DecisionsWidget.tsx`
+- `apps/web/src/modules/workflows/`: `needs/`, `evidence/EvidencePack.tsx`
+- `apps/web/src/modules/agents/`: `DecisionDetails.tsx`, `review/RunDiff.tsx`
+- `apps/web/src/`: `lib/needs-return.ts`, `app/NeedsReturnWatcher.tsx`, `app/next-waiting.ts`
+
+## D191: Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+- `packages/contracts/src/`: `work-streams.ts`, `server-messages.streams.en.ts`, `server-messages.streams.pl.ts`
+- `apps/server/src/modules/workflows/streams/`: `core.ts`, `advance.ts`, `actions.ts`, `plan.ts`, `prompts.ts`, `definitions.ts`, `store.ts`, `view.ts`, `dashboard.ts`
+- `apps/server/src/modules/workflows/`: `routes/streams.ts`, `results/tracker.ts`, `migrations/560_workflows_streams.sql`
+- `apps/web/src/modules/workflows/streams/`
+
+## D192: The stage of a task is read from its workflow and pull request, never typed
+
+- `apps/server/src/modules/workflows/`: `stages/`, `routes/task-stages.ts`, `merge/store.ts`, `service.ts`
+- `apps/server/src/modules/agents/`: `task-facts.ts`
+- `apps/server/src/modules/tasks/`: `link-info.ts`, `routes/tasks.ts`
+- `apps/web/src/modules/workflows/task/`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `TaskCard.tsx`, `drawer-sections.tsx`, `format.ts`
+- `packages/contracts/src/`: `task-stages.ts`, `agents-v3.ts`, `schemas/tasks.ts`, `services/workflows.ts`

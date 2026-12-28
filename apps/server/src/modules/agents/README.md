@@ -123,6 +123,10 @@ person runs in or next to the server; the old server runtime (`core` / `sdk`) is
   sweeper). A run started by a workflow, an automation or for a task waits in the same state with
   `runner_wait_reason = 'busy'` when its device has no free slot (`maxConcurrentRuns`), first in,
   first out per device, and starts when a run there ends (`run/queue.ts`, migration 294, D99).
+  A device can connect, or a slot can free, between the check and the stored waiting state: after a run
+  starts to wait, `startIfDeviceOnline` (or `drainQueues` for a slot) checks again. Every start of a waiting
+  run goes through one queue per device and one per run (`KeyedSerial`), so it starts once; the check is
+  never awaited by `dispatch`, which may already hold both (`test/device-wait-race.test.ts`).
 - **`server` as a choice** (a stored team `defaultRunner`, an old run that is continued, revised or
   commented) is blocked with `runnerBlockedError('server_disabled')`, never moved to another runner or
   payer (D9). An agent's own stored `runnerTarget: 'server'` is not a choice of the payer and is
@@ -303,6 +307,9 @@ the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive
 
 **Facts for the factory results (PLQ-918, D186)**: `usage.workflowRunFacts` (usage, revisions a person asked for and approval
 waits per workflow run) and `usage.workflowRunsOnBranch` (`workflow-run-facts.ts`, indexes in migration 292); numbers and times only, no content.
+
+**Facts for the task page (PLQ-914, D192)**: `usage.stepsWaitingForPerson` (which steps of a run wait on an agent's question or approval, ids only) and
+`usage.taskAgentFacts` (`task-facts.ts`: what waits and the cost, for one viewer; a title only with content access, a cost only with usage access).
 
 **Usage (p.8)**: every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
 CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see

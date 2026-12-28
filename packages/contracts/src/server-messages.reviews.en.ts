@@ -1,8 +1,12 @@
 import type { ServerMessageCatalog } from './server-messages.ts';
 import { SERVER_MESSAGES_EVIDENCE_EN } from './server-messages.evidence.en.ts';
+import { SERVER_MESSAGES_MERGE_EN } from './server-messages.merge.en.ts';
+import { SERVER_MESSAGES_STREAMS_EN } from './server-messages.streams.en.ts';
 
 export const SERVER_MESSAGES_REVIEWS_EN = {
   ...SERVER_MESSAGES_EVIDENCE_EN,
+  ...SERVER_MESSAGES_MERGE_EN,
+  ...SERVER_MESSAGES_STREAMS_EN,
   reviewVersionOutdated: 'The decision is about version v{version}, but the latest is v{latest}; refresh the review',
   versionAlreadyOnBranch: 'This version is already saved on the branch',
   couldNotReadChanges: 'Could not read the changes',

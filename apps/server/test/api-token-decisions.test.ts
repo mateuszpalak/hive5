@@ -92,6 +92,12 @@ describe('a personal API token cannot decide for a person (D151)', () => {
     }
   });
 
+  it('merging a pull request, before anything else is checked', async () => {
+    const call: Call = { method: 'POST', url: `/api/workflows/runs/${id}/pull-requests/${id}/merge`, payload: { headSha: 'a'.repeat(40), method: 'squash' } };
+    expect(keyOf((await send(apiToken, call)).body)).toBe('mergePersonInAppOnly');
+    expect((await send(owner.token, call)).statusCode).toBe(404);
+  });
+
   it('chain brakes', async () => {
     const [channel] = await t.db<{ id: Id }[]>`SELECT id FROM chat_channels WHERE org_id = ${orgId} LIMIT 1`;
     expect(channel).toBeDefined();
