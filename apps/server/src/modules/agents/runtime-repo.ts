@@ -11,6 +11,20 @@ export async function pendingExternalApprovals(db: Queryable, runId: Id): Promis
     SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' AND external_id IS NOT NULL ORDER BY created_at`;
 }
 
+export async function unusedApprovals(db: Queryable, filter: { runId: Id; tool: string; withinSeconds: number }): Promise<{ id: Id; input: unknown }[]> {
+  const rows = await db<{ id: Id; inputJson: string | null }[]>`
+    SELECT id, input::text AS input_json FROM agent_approvals
+    WHERE run_id = ${filter.runId} AND kind = 'tool' AND tool = ${filter.tool} AND status = 'approved' AND used_at IS NULL
+      AND decided_at > now() - make_interval(secs => ${filter.withinSeconds})
+    ORDER BY decided_at`;
+  return rows.map((r) => ({ id: r.id, input: r.inputJson === null ? null : (JSON.parse(r.inputJson) as unknown) }));
+}
+
+export async function useApproval(db: Queryable, id: Id): Promise<boolean> {
+  const rows = await db`UPDATE agent_approvals SET used_at = now() WHERE id = ${id} AND kind = 'tool' AND status = 'approved' AND used_at IS NULL RETURNING id`;
+  return rows.length > 0;
+}
+
 export async function insertRunToken(db: Queryable, input: { tokenHash: string; runId: Id; expiresAt: Date }): Promise<void> {
   await db`INSERT INTO agent_run_tokens (token_hash, run_id, expires_at) VALUES (${input.tokenHash}, ${input.runId}, ${input.expiresAt})`;
 }

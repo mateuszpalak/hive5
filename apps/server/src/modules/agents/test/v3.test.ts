@@ -352,6 +352,14 @@ async function createAgent(token: string, extra: Record<string, unknown> = {}): 
 type Handle = { runId: string; done: Promise<{ status: string; result: string | null; error: string | null }> };
 const agents = () => t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<Handle>; getHandle(id: string): Handle | null };
 
+async function approveNext(runId: string): Promise<void> {
+  const [asked] = await waitUntil(async () => {
+    const rows = await t.db<{ id: string }[]>`SELECT id FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending'`;
+    return rows.length ? rows : null;
+  });
+  expect((await api('POST', `/api/agents/approvals/${asked!.id}`, jan.token, { decision: 'approve' })).status).toBe(200);
+}
+
 async function chatRun(agentId: string, ch: Channel, authorId: string, body: string): Promise<Handle> {
   const m = message(ch, authorId, body);
   return agents().runAgent(agentId, { prompt: body, actingUserId: authorId, context: { channelId: ch.id, chatMessageId: m.id, transcript: body } });
@@ -610,8 +618,10 @@ describe('provenance and owner-only capabilities', () => {
     const open = channel('public', [jan.user.id]);
     const ctx = { automationId: crypto.randomUUID(), provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
     const denied = await agents().runAgent(agent.id, { prompt: `tool:post_message ${JSON.stringify({ body: 'secret', channelId: secret.id })}`, actingUserId: jan.user.id, context: ctx });
+    await approveNext(denied.runId);
     expect(await denied.done).toMatchObject({ status: 'failed', result: expect.stringContaining('only in the conversation') });
     const ok = await agents().runAgent(agent.id, { prompt: `tool:post_message ${JSON.stringify({ body: 'public', channelId: open.id })}`, actingUserId: jan.user.id, context: ctx });
+    await approveNext(ok.runId);
     expect((await ok.done).status).toBe('succeeded');
     expect(posted).toEqual([{ channelId: open.id, body: 'public' }]);
     const recall = await agents().runAgent(agent.id, { prompt: 'tool:recall {"about":"agent"}', actingUserId: jan.user.id, context: ctx });
@@ -761,12 +771,14 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
       actingUserId: jan.user.id,
       context: hookCtx,
     });
+    await approveNext(foreign.runId);
     expect((await foreign.done).result).toContain('only on a gate of the workflow run you work in');
     const ownGate = await agents().runAgent(agent.id, {
       prompt: `tool:workflow_gate_decide ${JSON.stringify({ nodeId: 'gate', decision: 'approve' })}`,
       actingUserId: jan.user.id,
       context: { ...hookCtx, workflowRunId: runId },
     });
+    await approveNext(ownGate.runId);
     await ownGate.done;
     expect(decisions.at(-1)).toMatchObject({ runId, onBehalfOfOwner: false });
     const other = await agents().runAgent(agent.id, {

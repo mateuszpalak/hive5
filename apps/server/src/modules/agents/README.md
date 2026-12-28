@@ -89,7 +89,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   conversation (no conversation: the DM with the acting user) and **blocks the tool call** until a person answers, the time
   runs out (default 30 min, max 24 h → `{status: 'timed_out'}`) or the run stops (the card is withdrawn). Returns
   `{status, choice, key, text, answered_by, answered_at}`; the answer posts no reply, so no new turn starts. Over `/mcp/run`
-  calls of `request_decision` / `request_approval` are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
+  calls of `request_decision` / `request_approval` and of every tool with side effects are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
   drops a silent response after 300 s). Rows and HTTP live in the chat module (`chat/decisions.ts`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
@@ -461,6 +461,29 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
 
+## Calls on `/mcp/run` need an approval (PLQ-897, D195)
+
+The CLI asks before it calls a Hive5 tool, but the run token also works for a direct request, so the server decides
+(`run/tool-gate.ts`, around every tool of `RunTools.build` without `readOnly`):
+
+1. an approved, unused `agent_approvals` row of this run (decided at most 10 minutes ago) with the same tool and input is
+   used up (`used_at`, one atomic update) and the call runs. In the normal path this is the row of the CLI's own question;
+2. otherwise the call goes through the same `approvalRequester` as a question of the CLI and waits. Full access leaves no row;
+3. a refusal comes back as the tool's error, with the same text the CLI gets.
+
+| the run works as | who asks | a call on `/mcp/run` without a question before it |
+|---|---|---|
+| ask first, level Ask (Claude, Codex) | the CLI, for every tool that is not read-only | a person is asked |
+| ask first, level Auto or Full, or a rule | the CLI; the server answers by itself | decided by the same rule or level, recorded |
+| full access, Claude | the CLI; the server allows all but stop rules | allowed; a stop rule asks |
+| full access, Codex | nobody for Hive5 tools | allowed; a stop rule asks |
+| planning, read-only agent | nobody: refused | refused without a question |
+
+Tools with side effects: `create_task`, `update_task`, `post_message`, `write_knowledge`, `workflow_gate_decide`,
+`browser_check`, `delegate_to_remote_agent`, the canvas tools that write and app tools not marked read-only. A new tool
+that writes must not say `readOnly`. The plan and read-only guards wrap the gate, so they refuse first. "Approve and
+finish" ignores a changed `description` only for the CLI's own tools, not for `mcp__…` tools.
+
 ## Approval rules: "Always allow…" (PLQ-428, D25)
 
 - **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
@@ -757,9 +780,12 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   autonomy levels and full access (`#refuseWhilePlanning`; `PermissionRules.autoAllow` passes
   `planning` too); `#planTools` wraps every non-read-only tool
   (Hive5, apps, canvas, A2A) so its handler refuses, and adds `submit_plan`.
-- **Plan → park → decision:** `#submitPlan` stores the next version (`agent_run_plans`), the run
-  parks when the turn ends (`#parkForPlan`: no session, `blocked`, `agent.plan.changed`, an
-  `approval` notification linking `…?plan=<id>`). `POST /plans/:id/decide {action, version}`:
+- **Plan → park → decision:** `submitPlan` keeps the plan in memory (the last one of a turn counts); when the turn
+  ends, `parkForPlan` stores it as the next version (`agent_run_plans`) in the same transaction that sets the run to
+  `blocked`, so a plan that can be read can be decided. A run that ended first stores no plan. Then
+  `agent.plan.changed` and an `approval` notification linking `…?plan=<id>`, unless the plan was settled meanwhile;
+  a decision that fails because the run ended cancels the plan instead of reopening it. Test:
+  `test/approval-plan-order.test.ts`. A server restart between the hand-over and the end of the turn loses the plan. `POST /plans/:id/decide {action, version}`:
   `approve` → `continuePlan(phase 'approved')` resumes the provider session with the agent's own
   permissions; `revise {feedback}` → `continuePlan(phase 'planning')`; `reject {reason?}` → ends
   the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
@@ -939,7 +965,7 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   any other click; the same `requestId` returns the same turn). The follow-up run gets
   `RunAgentOptions.approveOnce`, bound only when its acting user claimed the refusal; there the same
   tool with the same input (the free-text `description` aside) is allowed once, recorded as an
-  approval decided by the clicker. Any other call asks as usual; stop rules still stop. When
+  approval decided by the clicker (inserted and approved in one transaction, so nobody reads it as pending). Any other call asks as usual; stop rules still stop. When
   starting the turn fails (e.g. the clicker's limit), the claim is released.
   The follow-up turn runs without the long-flow settings: it is one explicit human approval, so it
   works in `ask` mode and outside the flow budget (D57).

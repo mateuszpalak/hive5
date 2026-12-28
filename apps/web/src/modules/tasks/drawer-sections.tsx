@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { CONTINUABLE_RUN_STATUSES, type TaskLink } from '@hive/contracts';
+import { CONTINUABLE_RUN_STATUSES, type TaskConversationContext, type TaskLink } from '@hive/contracts';
 import { ExternalLink, FileText, MessageSquare, MessageSquarePlus, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/shell';
 import { Badge, Button, Markdown, Textarea } from '@/ui';
@@ -165,34 +165,47 @@ function LinkRow({ link, linkInfo }: { link: TaskLink; linkInfo: TaskDetailRespo
   );
 }
 
+function ConversationContext({ conversation, content }: { conversation: TaskConversationContext; content: TaskDetailResponse['conversation'] }) {
+  if (!content?.readable) {
+    return (
+      <p className="flex items-start gap-2 rounded-md border border-line px-2.5 py-2 text-sm text-muted" data-testid="task-conversation-private">
+        <MessageSquare className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>{t('conversationNotReadable')}</span>
+      </p>
+    );
+  }
+  return (
+    <details className="group rounded-md border border-line">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 text-sm [&::-webkit-details-marker]:hidden">
+        <MessageSquare className="size-3.5 shrink-0 text-muted" aria-hidden />
+        <span className="flex-1 text-ink">{t('contextConversation')}</span>
+        <Link
+          to={`/chat/${conversation.channelId}`}
+          search={{ message: conversation.messageId } as never}
+          className="text-xs font-medium text-link hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {t('openInChat')}
+        </Link>
+      </summary>
+      <div className="max-h-72 overflow-y-auto border-t border-line px-2.5 py-2 text-sm scrollbar-thin">
+        <Markdown>{content.transcript || t('emptyConversation')}</Markdown>
+      </div>
+    </details>
+  );
+}
+
 export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; slot: ReactNode }) {
   const { task } = detail;
   const conversation = task.context.conversation;
+  const links = conversation && !detail.conversation?.readable ? task.links.filter((l) => l.kind !== 'message' || l.channelId !== conversation.channelId) : task.links;
   if (!conversation && task.links.length === 0) return <>{slot}</>;
   return (
     <>
       <DrawerSection title={t('context')}>
         <div className="space-y-1">
-          {conversation && (
-            <details className="group rounded-md border border-line">
-              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 text-sm [&::-webkit-details-marker]:hidden">
-                <MessageSquare className="size-3.5 shrink-0 text-muted" aria-hidden />
-                <span className="flex-1 text-ink">{t('contextConversation')}</span>
-                <Link
-                  to={`/chat/${conversation.channelId}`}
-                  search={{ message: conversation.messageId } as never}
-                  className="text-xs font-medium text-link hover:underline"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('openInChat')}
-                </Link>
-              </summary>
-              <div className="max-h-72 overflow-y-auto border-t border-line px-2.5 py-2 text-sm scrollbar-thin">
-                <Markdown>{conversation.transcript || t('emptyConversation')}</Markdown>
-              </div>
-            </details>
-          )}
-          {task.links.map((l, i) => (
+          {conversation && <ConversationContext conversation={conversation} content={detail.conversation} />}
+          {links.map((l, i) => (
             <LinkRow key={i} link={l} linkInfo={detail.linkInfo} />
           ))}
         </div>

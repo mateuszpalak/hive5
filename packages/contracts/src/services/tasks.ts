@@ -1,5 +1,5 @@
 import type { Actor } from '../identity.ts';
-import type { CreateTaskInput, Task, UpdateTaskInput } from '../tasks.ts';
+import type { CreateTaskInput, Task, TaskConversation, TaskConversationReader, UpdateTaskInput } from '../tasks.ts';
 import type { Id, JsonObject } from '../primitives.ts';
 import type { RunProvenance } from '../runs.ts';
 import type { AssignAgentInput, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskBoard, TaskColumn, TaskComment, TaskFilter } from '../modules.ts';
@@ -8,6 +8,7 @@ export interface TasksService {
   createTask(input: CreateTaskInput, actor: Actor): Promise<Task>;
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor): Promise<Task>;
   getTask(taskId: Id): Promise<Task | null>;
+  readConversation(taskId: Id, reader: TaskConversationReader): Promise<TaskConversation | null>;
   listTasks(filter: TaskFilter): Promise<Task[]>;
   deleteTask(taskId: Id, actor: Actor): Promise<void>;
   moveTask(taskId: Id, input: MoveTaskInput, actor: Actor): Promise<Task>;

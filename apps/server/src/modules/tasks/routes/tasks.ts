@@ -51,14 +51,16 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
 
   app.get('/:taskId', member, async (req) => {
     const task = await taskFor(req, routeParams(req, taskParams).taskId);
-    const [comments, activity, columns, boards, linkInfo] = await Promise.all([
+    const viewerId = auth.user(req).id;
+    const [comments, activity, columns, boards, linkInfo, conversation] = await Promise.all([
       service.listComments(task.id),
       service.listActivity(task.id),
       service.listColumns(task.projectId, task.boardId),
       service.listBoards(task.projectId),
-      taskLinkInfo(ctx, task, auth.user(req).id),
+      taskLinkInfo(ctx, task, viewerId),
+      service.readConversation(task.id, { kind: 'person', userId: viewerId }),
     ]);
-    return { task, comments, activity, columns, boards, key: await service.taskKey(task), linkInfo };
+    return { task, comments, activity, columns, boards, key: await service.taskKey(task), conversation, linkInfo };
   });
 
   app.patch('/:taskId', member, async (req) => {

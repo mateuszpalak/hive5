@@ -1731,3 +1731,33 @@ async fn codex_gets_the_skills_in_its_instructions_or_in_the_message_that_resume
     assert!(!resumed[0].contains("**review**"), "{resumed:?}");
     assert!(turns[1].contains("**review**: About review (instructions: `"), "a resumed conversation keeps its first instructions: {turns:?}");
 }
+
+#[tokio::test]
+async fn an_unattended_run_without_a_sandbox_reads_its_skills_and_asks_for_the_rest() {
+    let d = TestDaemon::start_with(json!({"isolation": {"sandbox": "none"}})).await;
+    let server = Server::new().await;
+    let (mut ws, _, mut c, _repo) = skills_setup(&d, &server).await;
+    let run = uuid();
+    let mut j = job(&run, "slow:3", Some("p1"), "ask_first", server.port);
+    j["skills"] = json!([skill("review", &[("SKILL.md", "# Review")])]);
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.accepted").await;
+    let sessions = c.call("session.list", json!({})).await.unwrap();
+    let sid = sessions["sessions"][0]["id"].as_str().unwrap().to_string();
+    let skill_file = std::fs::canonicalize(&d.state).unwrap().join("srun").join(&sid).join("skills/review/SKILL.md");
+    assert!(skill_file.is_file());
+    let daemon_socket = d.state.join("srun").join(&sid).join("permission.sock");
+    let ask = |path: std::path::PathBuf| {
+        let socket = daemon_socket.clone();
+        async move { hive5_core::permission::ask_daemon(&socket, "Read", &json!({"file_path": path}), None).await }
+    };
+    assert_eq!(ask(skill_file).await["behavior"], "allow");
+    let outside = tempfile::NamedTempFile::new().unwrap();
+    let path = std::fs::canonicalize(outside.path()).unwrap();
+    let pending = tokio::spawn(ask(path.clone()));
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.approval.request").await;
+    let request = msgs.last().unwrap();
+    assert_eq!((&request["tool"], &request["title"]), (&json!("Read"), &json!(format!("Read file {}", path.display()))));
+    send(&mut ws, json!({"t": "run.approval.decision", "runId": run, "requestId": request["requestId"], "decision": "deny", "message": "No"})).await;
+    assert_eq!(pending.await.unwrap()["behavior"], "deny");
+}

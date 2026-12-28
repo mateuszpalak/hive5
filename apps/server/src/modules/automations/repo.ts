@@ -1,5 +1,5 @@
 import type { Id, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
-import { parseRunnerHold } from '@hive/contracts';
+import { parseRunnerHold, withoutConversationTranscripts } from '@hive/contracts';
 import type { JsonColumnLog, Queryable } from '../../sdk.ts';
 import { STORED_DEFINITION_INVALID, storedDefinition, storedSteps } from './stored-json.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, AutomationTriggerDef, OwnedRunRecord, RunStep, RunTriggerKind } from './types.ts';
@@ -214,7 +214,13 @@ interface RunRow {
 const RUN_COLS = `id, automation_id, org_id, owner_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, error,
   repeat_count, last_repeat_at, started_at, finished_at, provenance, runner_hold`;
 
-const toRun = (r: RunRow, log: JsonColumnLog): OwnedRunRecord => ({ ...r, steps: storedSteps(r.steps, log, r.id), provenance: r.provenance ?? null, runnerHold: parseRunnerHold(r.runnerHold) });
+const toRun = (r: RunRow, log: JsonColumnLog): OwnedRunRecord => ({
+  ...r,
+  triggerPayload: withoutConversationTranscripts(r.triggerPayload),
+  steps: storedSteps(r.steps, log, r.id),
+  provenance: r.provenance ?? null,
+  runnerHold: parseRunnerHold(r.runnerHold),
+});
 
 export class RunsRepo {
   readonly #db: Queryable;

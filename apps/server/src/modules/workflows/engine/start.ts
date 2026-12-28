@@ -1,4 +1,4 @@
-import type { Actor, Id, JsonObject, LongFlowRefusal, RunProvenance, StartWorkflowRunInput, Task, WorkflowGraph } from '@hive/contracts';
+import type { Actor, Id, JsonObject, LongFlowRefusal, RunProvenance, StartWorkflowRunInput, Task, TaskConversationReader, WorkflowGraph } from '@hive/contracts';
 import { toJsonObject, workflowNeedsTask, isJsonObject } from '@hive/contracts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../../sdk.ts';
 import type { BuiltinWorkflow } from '../definition-row.ts';
@@ -37,7 +37,13 @@ export interface StartRunInput {
   builtin?: BuiltinWorkflow;
 }
 
-function taskSummary(task: Task): JsonObject {
+interface StartPayer {
+  actingUserId: Id | null;
+  unattended: boolean;
+}
+
+function taskSummary(task: Task, transcript: string | null): JsonObject {
+  const context = JSON.parse(JSON.stringify(task.context)) as JsonObject;
   return {
     id: task.id,
     number: task.number,
@@ -49,10 +55,17 @@ function taskSummary(task: Task): JsonObject {
     projectId: task.projectId,
     assignee: (task.assignee ?? null) as JsonObject[string],
     source: toJsonObject(task.source),
-    context: JSON.parse(JSON.stringify(task.context ?? {})) as JsonObject,
+    context: transcript ? { ...context, conversation: { ...(isJsonObject(context['conversation']) ? context['conversation'] : {}), transcript } } : context,
     ...(task.source.url ? { url: task.source.url } : {}),
-    ...(task.context.conversation?.transcript ? { transcript: task.context.conversation.transcript } : {}),
+    ...(transcript ? { transcript } : {}),
   };
+}
+
+async function taskTranscript(core: EngineCore, task: Task, payer: StartPayer): Promise<string | null> {
+  if (!task.context.conversation) return null;
+  const reader: TaskConversationReader = payer.actingUserId && !payer.unattended ? { kind: 'person', userId: payer.actingUserId } : { kind: 'unattended' };
+  const conversation = await core.ctx.services.tasks.readConversation(task.id, reader);
+  return conversation?.readable && conversation.transcript.trim() ? conversation.transcript : null;
 }
 
 export function startInputs(graph: WorkflowGraph): { key: string; label: string; required: boolean }[] {
@@ -67,7 +80,13 @@ export function startInputs(graph: WorkflowGraph): { key: string; label: string;
   return out;
 }
 
-async function runContext(core: EngineCore, input: StartRunInput, def: { projectId: Id | null }, graph: WorkflowGraph): Promise<{ context: JsonObject; projectId: Id | null; taskId: Id | null }> {
+async function runContext(
+  core: EngineCore,
+  input: StartRunInput,
+  def: { projectId: Id | null },
+  graph: WorkflowGraph,
+  payer: StartPayer,
+): Promise<{ context: JsonObject; projectId: Id | null; taskId: Id | null }> {
   const context = callerContext(input.context ?? {});
   if (input.projectId && def.projectId && input.projectId !== def.projectId) throw badRequest(sm('workflowAssignedAnotherProject'));
   let projectId = input.projectId ?? def.projectId ?? null;
@@ -82,7 +101,9 @@ async function runContext(core: EngineCore, input: StartRunInput, def: { project
       if (task.projectId && projectId && projectId !== task.projectId) {
         throw badRequest(def.projectId && !input.projectId ? sm('workflowProjectDiffersFromTask') : sm('runProjectMustBeTaskProject'));
       }
-      context['task'] = taskSummary(task);
+      const transcript = await taskTranscript(core, task, payer);
+      context['task'] = taskSummary(task, transcript);
+      if (transcript) context['transcript'] ??= transcript;
       projectId = projectId ?? task.projectId;
       linkedTask = task;
     }
@@ -124,9 +145,9 @@ export async function startRun(core: EngineCore, input: StartRunInput): Promise<
       }),
     );
   }
-  const { context, projectId, taskId } = await runContext(core, input, def, graph);
-  const actingUserId = await resolveActingUser(core, input, def.createdBy, context);
+  const actingUserId = await resolveActingUser(core, input, def.createdBy, callerContext(input.context ?? {}));
   const derived = runProvenance(input, actingUserId);
+  const { context, projectId, taskId } = await runContext(core, input, def, graph, { actingUserId, unattended: isUnattendedStart(input) || !derived.onBehalfOfOwner });
   const provenance = isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
   const startKind: WorkflowStartKind = input.startedBy.kind === 'agent' || input.provenance?.kind === 'agent' ? 'agent' : isUnattendedStart(input) ? 'unattended' : 'manual';
   const starterId = input.startedBy.kind === 'user' ? input.startedBy.id : null;

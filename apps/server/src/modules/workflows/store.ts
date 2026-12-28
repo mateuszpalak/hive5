@@ -15,6 +15,7 @@ import type {
   WorkflowStepStatus,
 } from '@hive/contracts';
 import { canonicalJson, resolveRunPayer, runDeviceHold } from '@hive/contracts';
+import { conversationTexts, hideConversation, hideInStep } from './conversation-text.ts';
 import { toDefinition, type DefinitionRow, type DefinitionView } from './definition-row.ts';
 import { parseRunLongFlow } from './long-flow.ts';
 import { revisionOfRow } from './stored-json.ts';
@@ -332,10 +333,11 @@ export async function insertSteps(
   return db<StepRow[]>`INSERT INTO workflow_steps ${db(rows, 'runId', 'nodeId', 'nodeKind', 'attempt', 'status', 'log', 'idempotencyKey')} RETURNING *`;
 }
 
-export async function copyStep(db: Queryable, runId: Id, source: StepRow, note: string): Promise<StepRow> {
+export async function copyStep(db: Queryable, runId: Id, source: StepRow, note: string, hiddenTexts: readonly string[] = []): Promise<StepRow> {
   const [row] = await db<StepRow[]>`
     INSERT INTO workflow_steps (run_id, node_id, node_kind, attempt, status, input, output, log, error, meta, started_at, finished_at)
-    SELECT ${runId}, node_id, node_kind, attempt, status, input, output, log || ${note}, error,
+    SELECT ${runId}, node_id, node_kind, attempt, status, ${j(db, hideConversation(source.input, hiddenTexts))}, ${source.output ? j(db, hideConversation(source.output, hiddenTexts)) : null}::jsonb,
+           ${hideConversation(source.log, hiddenTexts)}::text || ${note}, error,
            meta || ${j(db, { copiedFrom: { runId: source.runId, stepId: source.id } })}, started_at, finished_at
     FROM workflow_steps WHERE id = ${source.id}
     RETURNING *`;
@@ -434,7 +436,7 @@ export async function updateStep(
   return row!;
 }
 
-export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: JsonObject } {
+export function toStep(row: StepRow, hiddenTexts: readonly string[] = []): WorkflowStep & { nodeKind: string; meta: JsonObject } {
   return {
     id: row.id,
     runId: row.runId,
@@ -442,10 +444,7 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
     nodeKind: row.nodeKind,
     status: row.status,
     attempt: row.attempt,
-    input: row.input,
-    output: row.output,
-    log: row.log,
-    error: row.error,
+    ...hideInStep(row, hiddenTexts),
     meta: row.meta,
     startedAt: row.startedAt,
     finishedAt: row.finishedAt,
@@ -455,6 +454,7 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
 }
 
 export function toRunView(row: RunRow, log: JsonColumnLog, steps: StepRow[], workflowName: string, revisions: WorkflowRunRevisionRef[] = [], holdSteps: StepRow[] = steps): WorkflowRunView {
+  const hiddenTexts = conversationTexts(row.context);
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -463,11 +463,11 @@ export function toRunView(row: RunRow, log: JsonColumnLog, steps: StepRow[], wor
     projectId: row.projectId,
     taskId: row.taskId,
     status: row.status,
-    context: row.context,
+    context: hideConversation(row.context, hiddenTexts),
     startedBy: actorOf(row.startedByKind, row.startedById),
     startedAt: row.startedAt,
     finishedAt: row.finishedAt,
-    steps: steps.map(toStep),
+    steps: steps.map((s) => toStep(s, hiddenTexts)),
     error: row.error,
     workflowName,
     edgeStates: row.state?.edges ?? {},

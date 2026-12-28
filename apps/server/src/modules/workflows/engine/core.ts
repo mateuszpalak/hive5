@@ -3,6 +3,7 @@ import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { createKeyedLock, notFound, sm, isModuleOn, moduleOff } from '../../../sdk.ts';
 import type { GraphIndex } from '../graph.ts';
 import { CiStatusCache } from '../gates.ts';
+import { conversationTexts } from '../conversation-text.ts';
 import { restrictRunView } from '../participants.ts';
 import { stepPayers } from '../step-executors.ts';
 import * as store from '../store.ts';
@@ -91,8 +92,9 @@ export class EngineCore {
 
   async emit(run: RunRow, events: PendingEvents, workflowName?: string): Promise<void> {
     const topic = `workflow.run:${run.id}`;
+    const hiddenTexts = conversationTexts(run.context);
     for (const step of events.steps) {
-      await this.ctx.bus.emit('workflow.step.updated', { runId: run.id, step: store.toStep(step) }, { audience: { topic } });
+      await this.ctx.bus.emit('workflow.step.updated', { runId: run.id, step: store.toStep(step, hiddenTexts) }, { audience: { topic } });
     }
     if (events.run) {
       const view = await this.view(run.id, workflowName);
@@ -189,7 +191,9 @@ export class EngineCore {
     const text = this.takeLog(stepId);
     if (!text) return;
     const step = await store.updateStep(this.ctx.db, stepId, { appendLog: text });
-    await this.ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step) }, { audience: { topic: `workflow.run:${buf.runId}` } });
+    const run = await store.getRunRow(this.ctx.db, buf.runId);
+    if (!run) return;
+    await this.ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step, conversationTexts(run.context)) }, { audience: { topic: `workflow.run:${buf.runId}` } });
   }
 
   async interruptActive(tx: Queryable, runId: Id, steps: StepRow[], exceptId: Id | null, reason: string, toAbort: Id[], status: 'failed' | 'skipped' = 'failed'): Promise<StepRow[]> {
