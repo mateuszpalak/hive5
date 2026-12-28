@@ -9,8 +9,9 @@ import { UserMenu } from '../UserMenu';
 import { shellMessages } from '../messages';
 import { footerNavItems, mainNavItems, useNavItems } from './nav';
 
-export function railLabel(item: Pick<NavItem, 'label'>, count: number): string {
-  return count > 0 ? `${item.label} (${count})` : item.label;
+export function railLabel(item: Pick<NavItem, 'label' | 'badgeLabel'>, count: number): string {
+  if (count <= 0) return item.label;
+  return item.badgeLabel ? `${item.label}: ${item.badgeLabel(count)}` : `${item.label} (${count})`;
 }
 
 function RailLink({ item, active, count }: { item: NavItem; active: boolean; count: number }) {

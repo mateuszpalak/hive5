@@ -8,6 +8,7 @@ import { ACTION_LABEL, CATCH_UP_OPTIONS, TRIGGER_LABEL, describeAction, describe
 import type { AutomationDef } from '../types';
 import { automationsMessages } from '../messages';
 import { automationPageMessages } from '../page.messages';
+import { TriggerProblems } from '../TriggerProblems';
 import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = automationsMessages;
@@ -81,6 +82,11 @@ function TriggerItem({ automation: a, canPoll }: { automation: AutomationDef; ca
         </span>
       )}
       {a.trigger.kind === 'schedule' && <span className="mt-1 block text-small text-muted">{tr('afterServerDowntime', { catchUpLabel: catchUpLabel(a) })}</span>}
+      {(a.trigger.kind === 'webhook' || a.trigger.kind === 'poll') && (
+        <div className="mt-1.5 empty:hidden">
+          <TriggerProblems source={a.trigger.source} event={a.trigger.event} polling={a.trigger.kind === 'poll'} />
+        </div>
+      )}
       {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canPoll} />}
     </Item>
   );

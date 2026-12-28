@@ -14,7 +14,7 @@ tini ── hive-entrypoint (root)
 ```
 
 - The container runs no agents (D60, D146): they run on the payer's devices, and the image has no
-  `hive5-core`, bubblewrap or provider CLI. `HIVE_LEGACY_SERVER_RUNTIME`, `HIVE_AGENT_RUNTIME` and the
+  `hive5-core`, bubblewrap, provider CLI or Claude Agent SDK (D178, `scripts/check-server-image.ts`). `HIVE_LEGACY_SERVER_RUNTIME`, `HIVE_AGENT_RUNTIME` and the
   `HIVE5_CORE_*` variables have no effect; for the first one the server logs a warning at startup.
 - The container has only the capabilities the entrypoint uses (prepare `/data`, read a root-owned
   `.env`, switch to `node`, stop hive-server), `no-new-privileges` and a process limit; hive-server

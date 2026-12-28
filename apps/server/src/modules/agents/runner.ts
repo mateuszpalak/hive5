@@ -354,27 +354,25 @@ export class RunManager {
     if (!live || live.finished) return false;
     await live.cancel(reason);
     await this.#d.approvals.cancelRun(runId);
-    if (live.execution) {
-      const execLive = live;
-      setTimeout(() => {
-        if (execLive.finished) return;
-        const io = this.#ios.get(runId);
-        void repo.getRun(this.#d.ctx.db, runId).then(async (run) => {
-          const stored = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
-          const agent = run && stored ? withRunModel(stored, run) : null;
-          if (run && agent && io && !execLive.finished) {
-            execLive.execution = null;
-            await this.#finish.finalize(
-              execLive,
-              agent,
-              io,
-              { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Cancelled', usage: null },
-              { actingUserId: run.actingUserId, context: run.context },
-            );
-          }
-        });
-      }, 15_000).unref?.();
-    }
+    const execLive = live;
+    setTimeout(() => {
+      if (execLive.finished) return;
+      const io = this.#ios.get(runId);
+      void repo.getRun(this.#d.ctx.db, runId).then(async (run) => {
+        const stored = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
+        const agent = run && stored ? withRunModel(stored, run) : null;
+        if (run && agent && io && !execLive.finished) {
+          execLive.execution = null;
+          await this.#finish.finalize(
+            execLive,
+            agent,
+            io,
+            { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Cancelled', usage: null },
+            { actingUserId: run.actingUserId, context: run.context },
+          );
+        }
+      });
+    }, 15_000).unref?.();
     return true;
   }
 

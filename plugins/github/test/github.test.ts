@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, AppPlugin, PluginHost } from '@hive/plugin-sdk';
-import plugin, { createGitHubPlugin, resolveRepo, settingsSchema, verifySignature, type GitHubSettings } from '../0.1.1/index.ts';
+import plugin, { createGitHubPlugin, resolveRepo, settingsSchema, verifySignature, type GitHubSettings } from '../0.2.0/index.ts';
+import { hiddenMarker } from '../0.2.0/extensions.ts';
 
 const settings: GitHubSettings = settingsSchema.parse({
   token: 'ghp_test',
@@ -131,14 +132,18 @@ describe('github plugin', () => {
 
     const comment = await tools['github_comment_pr']!.handler({ number: 7, body: 'LGTM' }, call);
     expect(comment.content).toEqual({ id: 99, url: 'https://github.com/c/99' });
-    expect(JSON.parse(String(calls.at(-1)!.init.body))).toEqual({ body: 'LGTM' });
+    expect(JSON.parse(String(calls.at(-1)!.init.body))).toEqual({ body: `LGTM\n\n${hiddenMarker('agent-tool')}` });
 
     const review = await tools['github_create_review']!.handler(
       tools['github_create_review']!.inputSchema.parse({ number: 7, event: 'REQUEST_CHANGES', body: 'Popraw', comments: [{ path: 'src/a.ts', line: 1, body: 'nit' }] }),
       call,
     );
     expect(review.content).toMatchObject({ id: 5, state: 'COMMENTED' });
-    expect(JSON.parse(String(calls.at(-1)!.init.body))).toEqual({ event: 'REQUEST_CHANGES', body: 'Popraw', comments: [{ path: 'src/a.ts', line: 1, body: 'nit' }] });
+    expect(JSON.parse(String(calls.at(-1)!.init.body))).toEqual({
+      event: 'REQUEST_CHANGES',
+      body: `Popraw\n\n${hiddenMarker('agent-tool')}`,
+      comments: [{ path: 'src/a.ts', line: 1, body: `nit\n\n${hiddenMarker('agent-tool')}` }],
+    });
 
     await expect(tools['github_get_pr']!.handler({ repo: 'acme/missing', number: 1 }, call)).rejects.toThrow(/GitHub API 404/);
   });

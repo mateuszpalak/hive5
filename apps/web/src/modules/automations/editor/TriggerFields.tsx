@@ -7,6 +7,8 @@ import { OptionTiles, TriggerIcon } from '../components';
 import { CATCH_UP_OPTIONS, TRIGGER_LABEL, describeIntervalSeconds, draftTrigger, type Draft } from '../logic';
 import type { AutomationOptions, SchedulePreset, TriggerKind } from '../types';
 import { automationsMessages } from '../messages';
+import { eventHelp } from '../trigger-events';
+import { TriggerProblems } from '../TriggerProblems';
 import { SectionHeading } from './parts';
 
 const { t: tr } = automationsMessages;
@@ -146,6 +148,7 @@ function WebhookEditor({
 }) {
   const apps = options?.apps ?? [];
   const app = apps.find((a) => a.slug === draft.webhook.source);
+  const about = eventHelp(draft.webhook.source, draft.webhook.event);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label={tr('integration')} error={error} help={apps.length === 0 ? tr('noIntegrationsAvailableOnThe') : undefined}>
@@ -188,6 +191,10 @@ function WebhookEditor({
           </Select>
         )}
       </Field>
+      <div className="space-y-2 empty:hidden sm:col-span-2">
+        {about && <p className="text-small text-pretty text-muted">{about}</p>}
+        <TriggerProblems source={draft.webhook.source} event={draft.webhook.event} polling={polling ?? false} />
+      </div>
     </div>
   );
 }

@@ -45,9 +45,11 @@
 - **Dashboard**: "what matters now" in one place: decisions waiting for you, tasks in progress,
   agents working right now, devices online.
 - **Shared limits ("high five")**: with your team's consent you see each other's Claude limits and
-  hand off work to whoever has room. Nothing runs without their acceptance.
-- **Hive5 Core**: a Rust daemon that runs sandboxed agent sessions on paired devices (your laptop,
-  a VPS), never on the server, and keeps them alive across server restarts.
+  hand off work to whoever has room. Nothing runs without their acceptance, given each time or in
+  advance for people they choose.
+- **Hive5 Core**: a Rust daemon that runs agent sessions on paired devices (your laptop, a VPS),
+  never on the server, and keeps them alive across server restarts. Sessions are sandboxed on Linux
+  (bubblewrap) and macOS (Seatbelt); Windows has no sandbox yet, so WSL2 is recommended there.
 
 <p align="center">
   <img src="docs/assets/agents/product-discovery.webp" alt="Product Discovery bee" width="88">
@@ -69,25 +71,29 @@ flowchart LR
     browser["Browser"]
   end
   subgraph host["Your server (docker compose)"]
-    server["hive-server<br/>Node + Fastify, REST + WebSocket"]
-    core["hive5-core<br/>Rust agent daemon"]
+    server["hive-server<br/>Node + Fastify, REST + WebSocket<br/>coordinates, runs no agents"]
     pg[("PostgreSQL 17<br/>+ pgvector")]
-    sessions["Claude Code sessions<br/>one uid per user"]
   end
-  device["Paired device<br/>hive5-core runner"]
+  subgraph device["Device of the person who pays for the run (laptop or VPS)"]
+    core["hive5-core<br/>Rust agent daemon and runner"]
+    sessions["Agent sessions<br/>that person's own provider login"]
+  end
   ext["GitHub, Sentry, Linear,<br/>MCP and A2A clients"]
 
   desktop -- "HTTPS / WS" --> server
   browser -- "HTTPS / WS" --> server
   server --> pg
-  server -- "unix socket" --> core
+  core -- "outbound WSS" --> server
   core --> sessions
-  device -- "outbound WSS" --> server
   ext <--> server
 ```
 
-One server per team holds the data, the web UI and the agent runtime. The desktop app and the
-browser load the same React UI. Agents run on the Claude account of the person they work for.
+One server per team holds the data and the web UI and coordinates the work; it never runs an agent
+and needs no provider login. The desktop app and the browser load the same React UI. Agents run
+through `hive5-core` on a device of the person who pays for the run, signed in to that person's own
+Claude account. The desktop app brings `hive5-core` with it; a VPS or any other machine runs it
+without the app. When none of that person's devices is online, the run waits or can be handed off
+to a teammate; it never moves to the server.
 More in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/HIVE5-CORE.md`](docs/HIVE5-CORE.md).
 
 ## Self-host with Docker
@@ -95,8 +101,9 @@ More in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/HIVE5-CORE.md`
 Without a checkout, from the published image (`ghcr.io/mateuszpalak/hive5-server`, one
 `compose.yml` and a `.env`): [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md). Building from source:
 
-You need Docker with `docker compose` and a Google OAuth client
-([how to create one](docs/GUIDE.md#google-login-creating-the-oauth-client)).
+You need Docker with `docker compose`. For Google sign-in you also need a Google OAuth client
+([how to create one](docs/GUIDE.md#google-login-creating-the-oauth-client)); without it, leave the
+Google lines out and sign in with an e-mail and a password.
 
 ```bash
 git clone https://github.com/mateuszpalak/hive5.git && cd hive5
@@ -125,17 +132,22 @@ curl -s http://127.0.0.1:3560/api/health          # {"ok":true,...}
 The server listens on `127.0.0.1:3560`. Put an HTTPS proxy in front of it (Caddy, nginx or
 `tailscale serve`) at the address from `HIVE_PUBLIC_URL`, and add
 `<HIVE_PUBLIC_URL>/auth/google/callback` as the redirect URI of the OAuth client. Open the address
-and sign in with Google: the first person becomes the organization owner. Then connect your Claude
-account in Settings, AI accounts.
+and sign in with Google: the first person becomes the organization owner. Without Google, create the
+first admin with the one-time setup token from `docker logs hive-server`.
+
+The server runs no agents, so next pair a device: the desktop app, or a VPS
+([`docs/RUNNER-VPS.md`](docs/RUNNER-VPS.md)), which can be the server's own host. Log in to Claude on
+that device; the login stays there.
 
 Details (secrets, updates, backups, integrations, devices): [`docs/GUIDE.md`](docs/GUIDE.md).
 
 ## Desktop apps
 
-**Coming soon.** Signed installers for macOS, Windows and Linux will be published on the
-[releases page](https://github.com/mateuszpalak/hive5/releases). Until then you can use Hive5 in the
-browser, or build the app yourself:
-[Linux](docs/GUIDE.md#linux), [macOS](docs/GUIDE.md#building-on-macos),
+Download the app for macOS, Windows or Linux from [hive5.run](https://hive5.run) or the
+[releases page](https://github.com/mateuszpalak/hive5/releases). The macOS app is signed and
+notarized; the Windows installer is not code-signed yet, so Windows may show a warning. On the first
+launch enter the address of your server. You can also use Hive5 in the browser, or build the app
+yourself: [Linux](docs/GUIDE.md#linux), [macOS](docs/GUIDE.md#building-on-macos),
 [Windows](docs/GUIDE.md#windows).
 
 ## Development
@@ -144,7 +156,7 @@ browser, or build the app yourself:
 npm ci
 cp .env.example .env # set SESSION_SECRET, POSTGRES_PASSWORD and the password in DATABASE_URL
 npm run db:up        # Postgres with pgvector on 127.0.0.1:5442
-npm run dev          # API :3560 + UI :5173 (+ Hive5 Core when built)
+npm run dev          # API :3560 + UI :5173
 npm run check        # typecheck, lint, format check and DB-free tests
 ```
 
@@ -180,5 +192,5 @@ The herdr-core wire-format client in `crates/hive5-core` follows the code of
 
 The Claude Agent SDK and the Claude Code CLI are proprietary Anthropic software under
 [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). They are not part of
-this repository: npm downloads them when you build the Docker image. The project publishes no
-prebuilt image. See [`NOTICE`](NOTICE).
+this repository, and the Docker image contains neither: npm downloads the SDK only for development
+(`npm ci` in a checkout), and you install the CLI on your own devices. See [`NOTICE`](NOTICE).

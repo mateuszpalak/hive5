@@ -17,6 +17,7 @@ export const decisionKindMessages = defineMessages(
     flow_budget: 'Flow budget',
     choice: 'A question for you',
     plan: 'Plan to approve',
+    pr_fix: 'Pull request fixes',
   },
   {
     workflow_gate: 'Bramka akceptacji',
@@ -33,5 +34,6 @@ export const decisionKindMessages = defineMessages(
     flow_budget: 'Budżet flow',
     choice: 'Pytanie do Ciebie',
     plan: 'Plan do akceptacji',
+    pr_fix: 'Poprawki pull requesta',
   },
 );

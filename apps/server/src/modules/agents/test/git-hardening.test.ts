@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -58,6 +58,31 @@ afterEach(async () => {
 });
 
 describe('server-side git on agent workspaces', () => {
+  it('never shows a running git a half-written alternates or exclude file of the mirror (PLQ-923)', async () => {
+    const cwd = await cloneWorkspace();
+    const git = reviewGit();
+    await git.snapshot(cwd);
+    const [name] = await readdir(join(root, 'mirrors'));
+    const mirror = join(root, 'mirrors', name!);
+    const alternates = join(mirror, 'objects', 'info', 'alternates');
+    const exclude = join(mirror, 'info', 'exclude');
+    const before = await readFile(exclude, 'utf8');
+    const written = (await stat(alternates, { bigint: true })).mtimeNs;
+    const reader = await open(exclude);
+    try {
+      await writeFile(join(cwd, '.git', 'info', 'exclude'), 'secret.txt\n');
+      await writeFile(join(cwd, 'secret.txt'), 'token\n');
+      const snap = await git.snapshot(cwd);
+      expect(await reader.readFile('utf8')).toBe(before);
+      expect(await readFile(exclude, 'utf8')).toContain('secret.txt');
+      expect((await stat(alternates, { bigint: true })).mtimeNs).toBe(written);
+      expect(await git.files(cwd, sh(cwd, 'rev-parse', 'HEAD'), snap.tree)).toEqual([]);
+      expect(await readdir(join(mirror, 'info'))).toEqual(['exclude']);
+    } finally {
+      await reader.close();
+    }
+  });
+
   it('reviews, merges and pushes without running anything the agent planted', async () => {
     const cwd = await cloneWorkspace();
     const agentRemote = join(root, 'agent-remote.git');

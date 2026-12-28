@@ -8,6 +8,7 @@ import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings'
 import { workflowsMessages } from './messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
+import { workflowsPanelMessages } from './panel.messages';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
@@ -29,7 +30,7 @@ function useWorkflowsViews(): NavView[] {
   return [
     { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
     { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'], ...(active ? { note: t('activeCount', { count: active }) } : {}) },
-    { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, waiting: true },
+    { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, countLabel: workflowsPanelMessages.t('gatesWaiting', { count: pending }), waiting: true },
   ];
 }
 
@@ -77,6 +78,7 @@ export default defineWebModule({
       order: 30,
       useBadge: usePendingApprovalsBadge,
       badgeTone: 'waiting',
+      badgeLabel: (count) => workflowsPanelMessages.t('gatesWaiting', { count }),
       useViews: useWorkflowsViews,
       panelAction: NewWorkflowAction,
       pageHasPanelAction: true,

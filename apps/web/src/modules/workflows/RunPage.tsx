@@ -2,7 +2,7 @@ import '@xyflow/react/dist/style.css';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Ban, MoreHorizontal, Pencil, RotateCcw } from 'lucide-react';
-import { useSession } from '@/shell';
+import { ModuleSlot, useSession } from '@/shell';
 import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, Menu, Tabs, toast, type MenuItem } from '@/ui';
 import { useCancelRun, useCatalog, useRetryRun, useRunDetail } from './api';
 import { RunStatusBadge } from './RunsList';
@@ -122,6 +122,7 @@ function RunView({ detail, catalog, linkedNode, view }: { detail: RunDetail; cat
           </>
         }
       />
+      <ModuleSlot name="run.panel" props={{ workflowRunId: run.id, className: 'px-4 sm:px-6' }} />
       <div className="shrink-0 border-b border-line">
         <div className={cn('mx-auto w-full px-4 pt-2.5 sm:px-6', view === 'overview' && 'max-w-4xl')}>
           <RunFacts detail={detail} catalog={catalog} />
