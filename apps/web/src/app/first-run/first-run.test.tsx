@@ -7,7 +7,7 @@ import { FirstRunPage } from '../FirstRunPage';
 import { LoginPage } from '../LoginPage';
 import { VPS_INSTALL_COMMAND } from './VpsStep';
 import { consumeInviteLinkFromLocation } from './invite-token';
-import { consumeSetupLinkFromLocation, readSetupFragment } from './setup-token';
+import { clearPendingSetupToken, consumeSetupLinkFromLocation, knownSetupToken, readSetupFragment, savePendingSetupToken } from './setup-token';
 
 const LOCAL_URL = 'http://127.0.0.1:5480';
 const TOKEN = 'hive_setup_abcdefghijklmnopqrstuvwxyz';
@@ -172,7 +172,7 @@ describe('first-run wizard (PLQ-527)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(probe).toHaveBeenCalledTimes(3);
     expect(save).toHaveBeenCalledWith('https://hive.example.com');
-    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: 'https://hive.example.com', token: TOKEN });
+    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken:https://hive.example.com') ?? '{}')).toEqual({ token: TOKEN });
   });
 
   it('VPS: a token without the hive_setup_ prefix is refused before checking', () => {
@@ -243,7 +243,7 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
         return apiError(409, 'already_set_up', 'Already set up');
       },
     });
-    sessionStorage.setItem('hive5.pendingSetupToken', JSON.stringify({ serverUrl: '', token: TOKEN }));
+    sessionStorage.setItem('hive5.pendingSetupToken:', JSON.stringify({ token: TOKEN }));
     wrap(<LoginPage />);
     expect(await screen.findByText('Token konfiguracji został odczytany z tego komputera.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
@@ -251,7 +251,7 @@ describe('sign-in page: first admin and password sign-in (PLQ-527)', () => {
     fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
     expect(await screen.findByRole('button', { name: 'Zaloguj' })).toBeTruthy();
-    expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull();
+    expect(sessionStorage.getItem('hive5.pendingSetupToken:')).toBeNull();
   });
 
   it('password sign-in: shown when the server supports it; wrong credentials and success', async () => {
@@ -310,7 +310,7 @@ describe('setup link from the server installer (PLQ-583)', () => {
     expect(window.location.search).toBe('?x=1');
     expect(window.location.href).not.toContain(TOKEN);
     expect(window.history.state).toEqual({ keep: 1 });
-    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: '', token: TOKEN, from: 'link' });
+    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken:') ?? '{}')).toEqual({ token: TOKEN, from: 'link' });
 
     const calls = fakeServer({
       'GET /auth/config': () => json({ google: false, devLogin: false, password: true, version: '1.0.0' }),
@@ -325,14 +325,14 @@ describe('setup link from the server installer (PLQ-583)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/setup/admin')).toBe(true));
     expect(calls.find((c) => c.key === 'POST /api/setup/admin')?.body).toMatchObject({ token: TOKEN, email: 'ada@example.com' });
-    await waitFor(() => expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull());
+    await waitFor(() => expect(sessionStorage.getItem('hive5.pendingSetupToken:')).toBeNull());
   });
 
   it('browser: a malformed setup fragment is cleared too, other fragments are left alone', () => {
     window.history.replaceState(null, '', '/#setup=not-a-token');
     expect(consumeSetupLinkFromLocation()).toBe(false);
     expect(window.location.hash).toBe('');
-    expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull();
+    expect(sessionStorage.getItem('hive5.pendingSetupToken:')).toBeNull();
     window.history.replaceState(null, '', '/#section');
     expect(consumeSetupLinkFromLocation()).toBe(false);
     expect(window.location.hash).toBe('#section');
@@ -347,7 +347,50 @@ describe('setup link from the server installer (PLQ-583)', () => {
     wrap(<FirstRunPage onDone={vi.fn()} />);
     const address = (await screen.findByLabelText('Adres serwera')) as HTMLInputElement;
     expect(address.value).toBe(url);
-    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? '{}')).toEqual({ serverUrl: url, token: TOKEN, from: 'link' });
+    expect(JSON.parse(sessionStorage.getItem(`hive5.pendingSetupToken:${url}`) ?? '{}')).toEqual({ token: TOKEN, from: 'link' });
+  });
+
+  it('keeps one pending token per server: another server neither overwrites nor clears it', async () => {
+    const current = 'https://hive.example.com';
+    const other = 'https://other.example.com';
+    vi.spyOn(platform, 'serverUrl').mockReturnValue(current);
+    savePendingSetupToken(current, TOKEN, 'link');
+    savePendingSetupToken(other, `${TOKEN}2`, 'link');
+    expect(await knownSetupToken()).toEqual({ token: TOKEN, from: 'link' });
+    clearPendingSetupToken(other);
+    expect(await knownSetupToken()).toEqual({ token: TOKEN, from: 'link' });
+    clearPendingSetupToken(current);
+    expect(await knownSetupToken()).toBeNull();
+  });
+
+  it('desktop: a setup link for the current server fills in the token and keeps what was typed; a later link replaces the token', async () => {
+    const calls = fakeServer({
+      'GET /auth/config': () => json({ google: false, devLogin: false, password: true, version: '1.0.0' }),
+      'GET /api/setup': () => json({ needsSetup: true }),
+      'POST /api/setup/admin': authOk,
+    });
+    let openLink: (link: { serverUrl: string; token: string }) => void = () => {};
+    vi.spyOn(platform, 'onSetupLink').mockImplementation((listener) => {
+      openLink = listener;
+      return () => undefined;
+    });
+    wrap(<LoginPage />);
+    fireEvent.change(await screen.findByLabelText('Imię i nazwisko'), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Token konfiguracji'), { target: { value: 'typed' } });
+    act(() => openLink({ serverUrl: platform.serverUrl(), token: TOKEN }));
+    expect(await screen.findByText('Token konfiguracji przyszedł z linkiem konfiguracji.')).toBeTruthy();
+    expect((screen.getByLabelText('Imię i nazwisko') as HTMLInputElement).value).toBe('Ada');
+    expect((screen.getByLabelText('E-mail') as HTMLInputElement).value).toBe('ada@example.com');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pokaż lub zmień' }));
+    act(() => openLink({ serverUrl: platform.serverUrl(), token: `${TOKEN}2` }));
+    expect(await screen.findByTestId('setup-token-filled')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Hasło'), { target: { value: 'correct horse battery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz konto i zaloguj' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === 'POST /api/setup/admin')?.body).toMatchObject({ token: `${TOKEN}2`, name: 'Ada', email: 'ada@example.com', password: 'correct horse battery' }),
+    );
   });
 });
 

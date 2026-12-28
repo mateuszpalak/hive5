@@ -135,7 +135,7 @@ else
   in_c bwrap --die-with-parent --unshare-all --share-net --ro-bind / / --dev /dev --proc /proc true 2>&1 | sed 's/^/    | /' || true
   echo "  note - bwrap does not work in this container even without the unit (no user namespaces for nested containers); not counted"
 fi
-in_c journalctl -u hive5-runner --no-pager | grep -q 'bwrap sandbox does not work' && echo "  note - the daemon reports bwrap unavailable in this container" || true
+grep -q 'bwrap sandbox does not work' <<<"$(in_c journalctl -u hive5-runner --no-pager)" && echo "  note - the daemon reports bwrap unavailable in this container" || true
 
 step "re-run with the same (now used) token: idempotent"
 pid1=$(in_c systemctl show -p MainPID --value hive5-runner)
@@ -222,6 +222,7 @@ echo "$log" | sed 's/^/    | /'
 [[ -n "$code" ]] || die "no pairing code printed"
 { grep -q 'approve this machine in Hive5' <<<"$log"; } || die "runner.sh asks to approve in Hive5"; ok "runner.sh asks to approve in Hive5 (code $code)"
 { grep -qE "(Approve in Hive5: |open:).*/settings\?tab=devices&pair=$code" <<<"$log" || grep -qF "pair=$code" <<<"$log"; } || die "the approve link carries the code"; ok "the approve link carries the code"
+grep -qE 'https?://(localhost|127\.0\.0\.1|\[::1\])[:/]' <<<"$log" && die "the approve link points at the server's own loopback address" || ok "the approve link does not point at a loopback address"
 grep -qE 'hive_(rpt|dev|pair)_' <<<"$log" && die "a token was printed" || ok "no token in the output"
 info=$(curl -fsS "$server/api/runners/pairings/$code" -H "authorization: Bearer $admin")
 python3 -c '
