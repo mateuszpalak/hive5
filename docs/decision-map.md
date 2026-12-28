@@ -1355,3 +1355,11 @@ a decision, add or move the path here.
 - `apps/server/src/modules/integrations-sentry/`: `client.ts`, `releases.ts`, `service.ts`
 - `apps/web/src/modules/workflows/deploy-check/`
 - `packages/contracts/src/`: `deploy-check.ts`, `services/sentry.ts`, `server-messages.deploy.en.ts`, `server-messages.deploy.pl.ts`
+
+## D194: A live preview has its own origin, and the device's owner opens each one
+
+- `apps/server/src/modules/runners/`: `preview/`, `routes/previews.ts`, `routes/socket.ts`, `settings.ts`
+- `apps/server/src/`: `core/host-gate.ts`, `core/auth/guards.ts` (`isSessionActive`), `app.ts`
+- `crates/hive5-core/src/runner/client/`: `preview.rs`, `server.rs`, `session.rs`
+- `packages/contracts/src/`: `preview.ts`, `runner-protocol.ts`, `core-contract.ts`
+- `apps/web/src/modules/runners/`: `RunPreview.tsx`, `OpenPreviews.tsx`, `previews.ts`
