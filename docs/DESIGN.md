@@ -615,6 +615,13 @@ project step alone when their org has no project left.
 - Gate, decision point, "review manually", human task and manual result boxes are `card-quiet` with a
   `card-quiet-icon`, decided like the chat cards: a chip (a pending gate is `waiting`), no fill.
 - Logs, step input / output and the run context are a plain mono block on `bg-fill`.
+- A workflow run has two views (`Tabs`): "Overview" and "Diagram" (D179). Overview is one column
+  (`max-w-4xl`): a headline that says what happens now, the one open decision or fix, the result so
+  far, the steps. Other waiting items are rows under the open one. A pending gate's buttons stick to
+  the bottom of the view, so they are on a phone's first screen.
+- A step's readable result comes first; logs and raw input / output are closed folds with a name
+  (a running step's log is open). Ids show only inside them.
+- On the diagram a loop runs in its own lane beside the steps, with its label on the lane.
 
 ## Cursors: the hand means "clickable"
 

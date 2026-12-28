@@ -48,7 +48,10 @@ export default defineWebModule({
       getParentRoute: () => parent,
       path: '/workflows/runs/$runId',
       component: lazyRouteComponent(() => import('./RunPage'), 'RunPage'),
-      validateSearch: (search: Record<string, unknown>): { gate?: string } => (typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
+      validateSearch: (search: Record<string, unknown>): { gate?: string; view?: 'diagram' } => ({
+        ...(typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
+        ...(search['view'] === 'diagram' ? { view: 'diagram' as const } : {}),
+      }),
     }),
     createRoute({ getParentRoute: () => parent, path: '/workflows/draft', component: lazyRouteComponent(() => import('./WorkflowEditor'), 'WorkflowDraftPage') }),
     createRoute({

@@ -98,6 +98,7 @@ export interface WorkflowRun {
   idempotencyKey?: string | null;
   provenance?: RunProvenance | null;
   payer?: Omit<RunPayer, 'name'> | null;
+  stepPayers?: Record<string, Id>;
   longFlow?: WorkflowRunLongFlow | null;
   flowId?: Id;
   revisionOf?: WorkflowRunRevision | null;

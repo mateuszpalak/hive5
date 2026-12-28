@@ -1230,3 +1230,10 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
 - `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
 - `packages/contracts/src/`: `payer.ts`
+
+## D179: The workflow run page opens on the result and the next action; the diagram is its second view
+
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`, `module.tsx`
+- `apps/web/src/modules/workflows/run/`: `RunOverview.tsx`, `RunNow.tsx`, `StepList.tsx`, `StepOutput.tsx`, `RunDiagram.tsx`, `run-attention.ts`, `run-edge-routes.ts`, `run-payer.ts`
+- `apps/server/src/modules/workflows/`: `step-executors.ts`, `participants.ts`, `engine/core.ts`
+- `packages/contracts/src/`: `workflows.ts`, `schemas/workflows.ts`

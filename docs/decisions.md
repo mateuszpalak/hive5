@@ -4496,3 +4496,21 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d179"></a>
+## D179 (2026-12-28) The workflow run page opens on the result and the next action; the diagram is its second view
+
+Context: PLQ-906. The diagram filled the run page on a desktop and came first on a phone, a blocked step showed raw JSON with ids, and loop lines and their labels overlapped. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- The page has two views, "Overview" (default) and "Diagram" (`?view=diagram`). Overview is one column: what happens now with the decision or the fix, the result so far with the documents, the steps.
+- One item that needs attention is open at a time, the viewer's own first; the others are rows with their reason and "Show". The page does not switch while the open item still waits, so an approval always goes to the gate the person is looking at (D7, D17).
+- `?gate=<step>` opens Overview on that decision, or that step in the list when nothing waits there.
+- Each agent step names who pays. After an accepted handoff that is the executor, so the run view carries `stepPayers`; people who only see the status of the run do not get it (D66).
+- Raw input, output and logs are named folds; ids appear only inside them. Who pays, waiting requests, errors and blocked states are never folded (D174).
+- On the run diagram each loop has its own lane beside the steps and its label sits on that lane. The editor keeps its own drawing. The step panel stays only next to the diagram (D61).
+
+Consequences: `docs/DESIGN.md` (Run pages). One optional field in the run view, no migration, no new route, no permission change.
+
+PRs: `feat/plq-906-run-page` (PLQ-906).
