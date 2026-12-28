@@ -1,12 +1,12 @@
 #![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)]
 
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::http::HeaderMap;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::*;
@@ -30,18 +30,21 @@ impl Server {
     }
 
     pub async fn accept(&self) -> (Ws, String) {
+        let (ws, headers) = self.accept_at("/ws/runner").await;
+        (ws, headers.get("authorization").map(|h| h.to_str().unwrap().to_string()).unwrap_or_default())
+    }
+
+    pub async fn accept_at(&self, path: &str) -> (Ws, HeaderMap) {
         let (tcp, _) = tokio::time::timeout(Duration::from_secs(20), self.listener.accept()).await.expect("runner connects").unwrap();
-        let auth = Arc::new(Mutex::new(String::new()));
-        let a2 = auth.clone();
-        let ws = tokio_tungstenite::accept_hdr_async(tcp, move |req: &Request, resp: Response| {
-            assert_eq!(req.uri().path(), "/ws/runner");
-            *a2.lock().unwrap() = req.headers().get("authorization").map(|h| h.to_str().unwrap().to_string()).unwrap_or_default();
+        let mut headers = HeaderMap::new();
+        let ws = tokio_tungstenite::accept_hdr_async(tcp, |req: &Request, resp: Response| {
+            assert_eq!(req.uri().path(), path);
+            headers = req.headers().clone();
             Ok(resp)
         })
         .await
         .unwrap();
-        let auth = auth.lock().unwrap().clone();
-        (ws, auth)
+        (ws, headers)
     }
 }
 
