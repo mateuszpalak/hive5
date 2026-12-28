@@ -4880,6 +4880,8 @@ Consequences: no migration, no change for the server. Runs without a sandbox ask
 
 Known limits: Codex reads the whole disk by its own policy and does not ask (superseded by D204). An `@path` in the text of a message is read by the Claude CLI itself before the model answers, without a question. A skill that is a link out of the CLI's `skills` folder asks.
 
+The sentence about `@path` is superseded by D205.
+
 PRs: `fix/plq-898-read-outside-workdir` (PLQ-898).
 
 <a id="d197"></a>
@@ -4976,3 +4978,21 @@ Known limits:
 Rejected: checking the text of commands for paths (a script or a variable hides them); switching Codex's sandbox off and asking for every command (more questions and no protection for writes).
 
 PRs: `fix/plq-934-codex-read-outside` (PLQ-934).
+
+<a id="d205"></a>
+## D205 (2026-12-28) The Claude CLI does not open files named with `@` in a message by itself
+
+Context: PLQ-933. The Claude CLI put the content of every file or folder named as `@path` in a message into the request before the model answered. No tool was called, so nobody was asked. Task descriptions, comments, chat messages and webhook payloads reach the prompt with their `@` unchanged, so a stranger's text could choose a file. These are engineering choices for the owner to review in the pull request, not owner decisions. Supersedes the sentence about `@path` in the known limits of D196.
+
+Decision:
+
+- **The CLI's own switch, not a rewrite of the text.** Every Claude agent session and every judge job runs with `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`. E-mail addresses, mentions, package names and code stay as written.
+- **For every message, not only for text from outside.** One prompt mixes the words of a person with quoted text of others, and the CLI cannot tell them apart.
+- **In every permission mode, with and without a sandbox.** The bubblewrap sandbox hides known secrets, but still shows other files outside the working directory.
+- **A person's own `@path` keeps working in another way.** The model gets the path and a note, and opens the file with `Read`: without a question inside the working directory, by the rules of D196 outside it.
+
+Consequences: no migration; sessions saved before the update get the setting too. Opening a file a person named takes one tool call more, and the model decides whether to make it. Attachments do not change.
+
+Known limits: the switch exists since Claude Code 2.1.299 (October 2026). Older versions ignore it and still read the file; the daemon does not check the version. The device user can turn the expansion back on in `env` of their own `~/.claude/settings.json`; a repository cannot. The note of the CLI also names paths that came from quoted text.
+
+PRs: `fix/plq-933-at-path-reads` (PLQ-933).

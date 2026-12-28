@@ -24,6 +24,8 @@ Behaviour is chosen by the user text:
   hive:<tool>:<json>  → calls a Hive5 tool through the run-scoped MCP server `hive` of
                         `--mcp-config` (streamable HTTP), one call per line; an optional last
                         line `wait:<sec>` then works like slow:<sec> (interruptible)
+  ... @<path> ...     → like the real CLI, puts the content of an existing file into the prompt before the
+                        turn starts, unless CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 (PLQ-933)
   ...reply:<text>...  → a line `reply:<text>` anywhere in the text: answers <text> (`\\n` = newline)
 
 `auth status --json` answers a signed-in account (PLQ-576). `auth login --claudeai` prints the
@@ -206,6 +208,17 @@ def text_of(msg):
     return "".join(b.get("text", "") for b in content if b.get("type") == "text")
 
 
+def expand_file_mentions(text):
+    if os.environ.get("CLAUDE_CODE_DISABLE_FILE_MENTIONS") == "1":
+        return text
+    for quoted, plain in re.findall(r'(?:^|\s)@(?:"([^"]+)"|(\S+))', text):
+        path = os.path.expanduser(quoted or plain)
+        if os.path.isfile(path):
+            with open(path) as f:
+                text += "\n[file {}: {}]".format(path, f.read())
+    return text
+
+
 def ack(msg):
     if REPLAY:
         emit({"type": "user", "message": msg.get("message"), "session_id": SESSION, "parent_tool_use_id": None,
@@ -351,7 +364,7 @@ pending = []
 
 
 def run_turn(msg):
-    text = text_of(msg)
+    text = expand_file_mentions(text_of(msg))
     ack(msg)
     init()
     run_hooks("UserPromptSubmit", {"prompt": text})

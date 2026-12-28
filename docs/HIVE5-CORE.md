@@ -483,6 +483,16 @@ claude -p --verbose
   of the repository to a person or to Auto (D158); `read_only` denies. A `Glob` / `Grep` path that is
   not absolute depends on the CLI's current folder, which the daemon does not know: the call is denied
   with a request for an absolute path. Sessions with a sandbox and `full` keep the bare names.
+- **An `@path` in a message (D205).** By default the CLI puts the content of a file or folder named
+  as `@path` into the request before the model answers: no tool call, no question. Every agent session
+  (all permission modes, with and without a sandbox) and the judge (§10.7) therefore run with
+  `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`; neither the request's `env`, `config.env.set` nor the
+  settings of a repository can change it, and a session saved by an older daemon gets it when it is
+  loaded. The text of the message is not rewritten. The CLI adds a short note with the paths it
+  recognized, and the model opens them with `Read`, under the rules above. Needs Claude Code 2.1.299
+  or later: older versions ignore the variable and still read the file. `env` in the device user's
+  own `~/.claude/settings.json` wins over the variable. Checked with claude 2.1.200, 2.1.296 (both
+  still read), 2.1.299, 2.1.331 and 2.1.358 against a scripted local API, no model.
 
 ### 6.2 Input (stdin, one JSON per line)
 
@@ -838,7 +848,7 @@ The daemon starts children with an **empty environment** plus:
 - `config.env.set`;
 - the request's `env` (names `^[A-Za-z_][A-Za-z0-9_]*$`, values ≤ 32 KiB, ≤ 100 entries);
 - `CLAUDE_CONFIG_DIR` (spec), `HIVE5_CORE_SESSION_ID=<id>`, `CLAUDE_CODE_ENTRYPOINT=hive5-core`,
-  `DISABLE_AUTOUPDATER=1`.
+  `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` (agent sessions, D205).
 
 Always rejected/removed (request env → `-32602 invalid_env`): `DATABASE_URL, SESSION_SECRET,
 GOOGLE_CLIENT_SECRET, GOOGLE_CLIENT_ID, HIVE_SECRETS_FILE, HIVE5_CORE_*` (except the one set

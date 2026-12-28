@@ -90,6 +90,10 @@ impl Daemon {
         #[cfg(unix)]
         let lifecycle = info.lifecycle;
         private.env.retain(|k, _| !isolation::is_denied_env(k));
+        if kind == SessionKind::Agent {
+            let (name, value) = agent::policy::NO_FILE_MENTIONS;
+            private.env.insert(name.into(), value.into());
+        }
         let codex = private.agent_spec.as_ref().and_then(|a| a.provider.as_deref()) == Some(agent::PROVIDER_CODEX);
         let planned = isolation::plan(&self.caps, &self.cfg, private.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))
             .and_then(|mut plan| {

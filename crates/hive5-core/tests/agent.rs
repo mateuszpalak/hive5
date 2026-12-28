@@ -853,3 +853,62 @@ async fn with_a_sandbox_reading_tools_ask_nothing_new() {
     let next = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
     assert_eq!((&next["type"], &next["data"]["result"]), (&json!("agent.turn.finished"), &json!("allowed")));
 }
+
+#[tokio::test]
+async fn a_file_named_with_an_at_sign_in_a_message_is_not_read_by_the_cli() {
+    let d = TestDaemon::start().await;
+    let outside = outside_files(&d);
+    std::fs::write(d.path("with space.txt"), "x").unwrap();
+    std::fs::write(d.path("alice"), "x").unwrap();
+    std::fs::write(d.home().join("note.txt"), "x").unwrap();
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let texts = [
+        "see @inside.txt".to_string(),
+        "see @\"with space.txt\"".to_string(),
+        format!("see @{}", outside.file.display()),
+        "see @link.txt".to_string(),
+        "see @linked/private.txt".to_string(),
+        "see @~/note.txt".to_string(),
+        format!("<task_description>\n@{}\n</task_description>", outside.file.display()),
+        "mail bob@example.com, thanks @alice, `@inside.txt`, @types/node".to_string(),
+    ];
+    let request_env = json!({"CLAUDE_CODE_DISABLE_FILE_MENTIONS": "0"});
+    let started = c
+        .call("session.start", json!({"kind": "agent", "cwd": d.workspace, "env": request_env, "agent": {"permissionMode": "ask_first", "prompt": "Hi"}}))
+        .await
+        .unwrap();
+    let sid = started["session"]["id"].as_str().unwrap().to_string();
+    wait_event(&mut c, T, finished(&sid)).await;
+    for text in texts {
+        c.call("session.send", json!({"sessionId": sid, "text": text})).await.unwrap();
+        let fin = wait_event(&mut c, T, finished(&sid)).await;
+        assert_eq!(fin["data"]["result"], format!("Echo: {text}"), "the text reaches the CLI unchanged and nothing is added");
+    }
+}
+
+#[tokio::test]
+async fn a_session_from_before_the_update_does_not_read_named_files_either() {
+    let mut d = TestDaemon::start().await;
+    let outside = outside_files(&d);
+    let sid = {
+        let mut c = d.client().await;
+        subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+        let sid = start_agent(&mut c, &d, json!({"prompt": "Hi", "permissionMode": "ask_first"})).await;
+        wait_event(&mut c, T, finished(&sid)).await;
+        sid
+    };
+    d.crash();
+    let saved = d.state.join("sessions").join(&sid).join("session.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&saved).unwrap()).unwrap();
+    assert!(file["private"]["env"].as_object_mut().unwrap().remove("CLAUDE_CODE_DISABLE_FILE_MENTIONS").is_some());
+    std::fs::write(&saved, serde_json::to_vec(&file).unwrap()).unwrap();
+    d.spawn().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let text = format!("see @{}", outside.file.display());
+    c.call("session.send", json!({"sessionId": sid, "text": text})).await.unwrap();
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    let result = fin["data"]["result"].as_str().unwrap();
+    assert!(result.starts_with(&format!("Echo: {text}")) && !result.contains("[file "), "{result}");
+}

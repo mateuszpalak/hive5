@@ -1410,3 +1410,7 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/`: `sandbox.rs`
 - `crates/hive5-core/src/daemon/mod.rs`
 - `crates/hive5-core/tests/`: `codex.rs`, `codex_real.rs`, `fake_responses_api.py`
+
+## D205: The Claude CLI does not open files named with `@` in a message by itself
+
+- `crates/hive5-core/src/`: `agent/policy.rs` (`NO_FILE_MENTIONS`), `daemon/start.rs`, `daemon/load.rs`, `judge.rs`

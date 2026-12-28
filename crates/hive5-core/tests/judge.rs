@@ -55,6 +55,17 @@ async fn one_tool_less_turn_without_a_workspace() {
 }
 
 #[tokio::test]
+async fn a_file_named_in_the_judged_text_is_not_read() {
+    let d = TestDaemon::start().await;
+    let named = d.path("notes.txt");
+    std::fs::write(&named, "FILE CONTENT").unwrap();
+    let mut c = d.client().await;
+    let prompt = format!("Score this comment: @{}", named.display());
+    let r = c.call("judge.run", json!({"system": "You score.", "prompt": prompt})).await.unwrap();
+    assert_eq!(r["text"], format!("Echo: {prompt}"));
+}
+
+#[tokio::test]
 async fn bounds_errors_and_timeout() {
     let d = TestDaemon::start().await;
     let mut c = d.client().await;
