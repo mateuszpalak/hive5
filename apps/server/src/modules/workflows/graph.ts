@@ -13,6 +13,7 @@ import {
   type WorkflowNode,
   type WorkflowNodeKind,
 } from '@hive/contracts';
+import { evidenceConfigIssue, evidenceCriteriaName } from './evidence/config.ts';
 import { checkExpression } from './expression.ts';
 import { parseRequest } from '../../sdk.ts';
 
@@ -267,6 +268,8 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
     if (n.kind !== 'end' && outgoing.length === 0 && graph.nodes.length > 1) {
       issues.push({ level: 'warning', nodeId: n.id, message: `Node "${name}" has no way out` });
     }
+    const evidenceIssue = evidenceConfigIssue(n, graph);
+    if (evidenceIssue) issues.push({ level: 'error', nodeId: n.id, message: `Node "${name}": ${evidenceIssue}` });
     switch (n.kind) {
       case 'start':
         if (incoming.length) issues.push({ level: 'error', nodeId: n.id, message: 'No edges can lead to the Start node' });
@@ -364,7 +367,7 @@ export interface ApprovalChange {
   fields: string[];
 }
 
-const PROTECTED_APPROVAL_FIELDS = ['approvers', 'mode', 'minApprovals', 'criteria', 'requiredArtifacts', 'rules'] as const;
+const PROTECTED_APPROVAL_FIELDS = ['approvers', 'mode', 'minApprovals', 'criteria', 'requiredArtifacts', 'rules', 'evidence'] as const;
 
 function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_APPROVAL_FIELDS)[number]): string {
   const v = config[key];
@@ -382,6 +385,8 @@ function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_A
       return typeof v === 'string' ? v.trim() : '';
     case 'requiredArtifacts':
       return JSON.stringify(Array.isArray(v) ? [...v.map(String)].sort() : []);
+    case 'evidence':
+      return evidenceCriteriaName({ config: config as JsonObject }) ?? '';
     case 'rules': {
       const rules = workflowRulesFromConfig(config);
       return JSON.stringify({

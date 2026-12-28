@@ -619,6 +619,8 @@ project step alone when their org has no project left.
   (`max-w-4xl`): a headline that says what happens now, the one open decision or fix, the result so
   far, the steps. Other waiting items are rows under the open one. A pending gate's buttons stick to
   the bottom of the view, so they are on a phone's first screen.
+- A gate with evidence shows, in this order: the criteria, the changes, the risks, the decision (D185). Each
+  criterion has one chip with a word. An agent's claim is a neutral chip that says so, never `success`.
 - A step's readable result comes first; logs and raw input / output are closed folds with a name
   (a running step's log is open). Ids show only inside them.
 - On the diagram a loop runs in its own lane beside the steps, with its label on the lane.

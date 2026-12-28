@@ -4,6 +4,7 @@ import { indexGraph, type GraphIndex } from '../graph.ts';
 import { runMatcher, withMatches } from '../matches.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, type NodeRuntime } from '../planner.ts';
 import { callerContext } from '../run-context.ts';
+import { recordAgentEvidence } from '../evidence/record.ts';
 import * as store from '../store.ts';
 import type { EdgeStateMap, RunRow, StepOutcome, StepRow } from '../types.ts';
 import { advanceLocked } from './advance.ts';
@@ -108,6 +109,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
     finished: true,
   });
   changed.push(upd);
+  if (node) await recordAgentEvidence(core.ctx, tx, run, upd, node);
   let context = run.context;
   if (outcome.contextPatch) context = { ...context, ...callerContext(outcome.contextPatch) };
 

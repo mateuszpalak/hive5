@@ -12,7 +12,7 @@ import { LimitGuardRealtime } from './limit-guard';
 import { ChatLimitCards, LimitNoticeActions } from './limit-cards';
 import { AgentAutonomyPanel } from './chain-brake-settings';
 import { AgentWorkBlock } from './WorkBlock';
-import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
+import { ChatReviewCard, ReviewRealtime, WorkflowRunChanges } from './review/ReviewCards';
 import { ChatCodeReviewCard } from './review/CodeReview';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
@@ -288,6 +288,7 @@ export default defineWebModule({
       { id: 'agents.plan', order: 20, component: PlanDecisionSlot },
       { id: 'agents.agent-decisions', order: 30, component: AgentDecisionsSlot },
     ],
+    'workflow.run.changes': [{ id: 'agents.workflow-run-changes', order: 10, component: WorkflowRunChanges }],
     'workflow.run.decisions': [{ id: 'agents.workflow-run-decisions', order: 10, component: WorkflowRunDecisionsSlot }],
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
     'notice.actions': [

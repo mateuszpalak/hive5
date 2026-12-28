@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { evidenceSummary, type EvidenceCriterion, type EvidenceEntry, type EvidencePack, type WorkflowNode } from '@hive/contracts';
+import type { Approval, RunDetail, RunStep } from '../types';
+
+const get = vi.fn();
+const post = vi.fn();
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/shell')),
+  api: { get: (...args: unknown[]) => get(...args), post: (...args: unknown[]) => post(...args) },
+  useWsEvent: () => {},
+  useSession: () => ({ user: { id: 'me' }, org: { id: 'org' }, hasRole: () => false }),
+  slotEntries: () => [{}],
+  ModuleSlot: ({ name, props }: { name: string; props: object }) => <div data-testid={name}>{JSON.stringify(props)}</div>,
+}));
+
+const { StepActions } = await import('../run/StepActions');
+
+afterEach(() => {
+  cleanup();
+  get.mockReset();
+  post.mockReset();
+});
+
+const entry = (over: Partial<EvidenceEntry>): EvidenceEntry => ({
+  id: crypto.randomUUID(),
+  source: 'agent',
+  status: 'proven',
+  note: null,
+  proofs: [],
+  authorName: 'Tester',
+  agentRunId: null,
+  version: 2,
+  outdated: false,
+  createdAt: '2026-12-28T10:00:00.000Z',
+  ...over,
+});
+const criterion = (id: string, over: Partial<EvidenceCriterion>): EvidenceCriterion => ({
+  key: `${id}:x`,
+  id,
+  text: `text of ${id}`,
+  status: 'not_checked',
+  source: null,
+  outdated: false,
+  ciCheck: null,
+  entries: [],
+  ...over,
+});
+
+const criteria = [
+  criterion('AC-1', {
+    status: 'claimed',
+    source: 'agent',
+    entries: [
+      entry({
+        note: '<img src=x onerror=alert(1)>',
+        proofs: [
+          { kind: 'command', command: 'npm test', exitCode: 0, output: 'ok' },
+          { kind: 'link', url: 'https://ci.example/1', label: 'Log' },
+          { kind: 'file', fileId: 'f1', name: 'shot.png', mimeType: 'image/png', size: 10, url: '/api/workflows/runs/r1/evidence/files/f1' },
+        ],
+      }),
+    ],
+  }),
+  criterion('AC-2', { outdated: true, entries: [entry({ version: 1, outdated: true })] }),
+  criterion('AC-3', { status: 'proven', source: 'person' }),
+];
+
+const pack = (over: Partial<EvidencePack> = {}): EvidencePack => ({
+  runId: 'r1',
+  document: { name: 'prd', state: 'approved', approvedAt: '2026-12-28T09:00:00.000Z', changedAfterApproval: false },
+  version: { id: '00000000-0000-4000-8000-000000000002', number: 2, agentRunId: 'run-2', commitSha: 'c2', createdAt: '2026-12-28T09:30:00.000Z' },
+  criteria,
+  duplicateIds: [],
+  removed: [],
+  unmatched: [],
+  risks: [{ text: 'slow networks', from: 'QA' }],
+  summary: evidenceSummary(criteria),
+  ci: { state: 'not_used', error: null },
+  canAdd: true,
+  ...over,
+});
+
+const openEntries = () => screen.getAllByRole('button', { name: /wpis/ }).forEach((b) => fireEvent.click(b));
+
+function show(value: EvidencePack | null, config: WorkflowNode['config'] = { evidence: { criteria: 'prd' } }) {
+  get.mockResolvedValue({ pack: value });
+  const node: WorkflowNode = { id: 'gate', kind: 'approval', label: 'Release', position: { x: 0, y: 0 }, config };
+  const step = { id: 's1', nodeId: 'gate', nodeKind: 'approval', status: 'blocked', attempt: 1, output: null, input: {}, meta: {} } as unknown as RunStep;
+  const approval = { id: 'a1', stepId: 's1', nodeId: 'gate', title: 'Release', criteria: 'ok', approverIds: ['me'], requiredArtifacts: [], status: 'pending', decisions: [] } as unknown as Approval;
+  const detail = {
+    run: { id: 'r1', status: 'blocked', steps: [step], context: {} },
+    graph: { nodes: [node], edges: [] },
+    approvals: [approval],
+    artifacts: [],
+    gateAccess: {},
+  } as unknown as RunDetail;
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
+  return render(<StepActions detail={detail} node={node} step={step} current catalog={undefined} />, { wrapper });
+}
+
+describe('the evidence pack on a gate', () => {
+  it('comes first, then the changes, the risks and the decision', async () => {
+    show(pack());
+    const view = await screen.findByTestId('evidence-pack');
+    const text = view.textContent;
+    expect(text.indexOf('Dowody dla kryteriów')).toBeLessThan(text.indexOf('Zmiany w tym wyniku'));
+    expect(text.indexOf('Zmiany w tym wyniku')).toBeLessThan(text.indexOf('Ryzyka'));
+    expect(screen.getByTestId('workflow.run.changes').textContent).toBe('{"agentRunId":"run-2"}');
+    const gate = screen.getByTestId('gate-decision');
+    expect(gate.firstElementChild).toBe(view);
+  });
+
+  it('shows every criterion, and the word of an agent never as proven', async () => {
+    show(pack());
+    const rows = await screen.findAllByTestId('evidence-criterion');
+    openEntries();
+    expect(rows.map((r) => r.dataset['status'])).toEqual(['claimed', 'not_checked', 'proven']);
+    expect(rows[0]!.textContent).toContain('Twierdzenie agenta, niezweryfikowane');
+    expect(rows[0]!.textContent).not.toContain('Udowodnione');
+    expect(rows[1]!.textContent).toContain('Niesprawdzone');
+    expect(rows[1]!.textContent).toContain('Nieaktualne: z wersji v1');
+    expect(screen.getByTestId('evidence-summary').textContent).toBe('3 kryteria · 1 niesprawdzone · 1 tylko na słowo agenta · 1 z dowodem');
+  });
+
+  it('renders the text of an agent as text and images from Hive5 only', async () => {
+    const { container } = show(pack());
+    await screen.findByTestId('evidence-pack');
+    openEntries();
+    expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeTruthy();
+    expect([...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['/api/workflows/runs/r1/evidence/files/f1']);
+    expect(screen.getByText('Log (ci.example)').getAttribute('href')).toBe('https://ci.example/1');
+  });
+
+  it('says what is missing instead of hiding it', async () => {
+    show(
+      pack({
+        criteria: [],
+        version: null,
+        risks: [],
+        document: { name: 'prd', state: 'approved', approvedAt: '2026-12-28T09:00:00.000Z', changedAfterApproval: true },
+        removed: [{ id: 'AC-9', text: 'gone' }],
+        unmatched: [{ ...entry({}), criterionId: 'AC-7', criterionText: null }],
+        ci: { state: 'not_connected', error: null },
+      }),
+    );
+    const text = (await screen.findByTestId('evidence-pack')).textContent;
+    for (const part of ['nie znaleziono kryteriów', 'zmienił się po zatwierdzeniu', 'nie ma zapisanej wersji', 'AC-9', 'AC-7', 'Nie zgłoszono żadnych ryzyk', 'GitHub nie jest połączony'])
+      expect(text).toContain(part);
+  });
+
+  it('adds the proof of a person to the version they looked at', async () => {
+    show(pack());
+    post.mockResolvedValue({ pack: pack() });
+    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj dowód dla AC-2' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const save = dialog.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Co zostało sprawdzone i co było widać'), { target: { value: 'Sprawdzone' } });
+    fireEvent.change(dialog.getByLabelText('Link (http lub https)'), { target: { value: 'javascript:1' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Link (http lub https)'), { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    const form = post.mock.calls[0]![1] as FormData;
+    expect(Object.fromEntries(form)).toEqual({ criterionKey: 'AC-2:x', versionId: pack().version!.id, status: 'proven', note: 'Sprawdzone' });
+  });
+
+  it('is not loaded for a gate without the setting', () => {
+    show(pack(), {});
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.getByTestId('gate-decision')).toBeTruthy();
+  });
+});

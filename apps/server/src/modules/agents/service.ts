@@ -1,6 +1,7 @@
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, HttpError, notFound, sm, parseRequest } from '../../sdk.ts';
+import { latestResultVersion } from './result-version.ts';
 import { recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
@@ -30,7 +31,7 @@ interface AgentsServiceDeps {
   proposeInstructionsChange: AgentsService['proposeInstructionsChange'];
 }
 
-type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'announceMemorySuggestion' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'recordDecision';
+type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'announceMemorySuggestion' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'latestResultVersion' | 'recordDecision';
 
 function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
   return {
@@ -44,6 +45,7 @@ function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsSe
     checkChain: (input) => deps.chains.check(input).then((r) => ({ allowed: r.allowed })),
     checkFlowBudget: (input) => deps.flowBudgets.checkStart(input),
     getFlowBudget: (flowId) => deps.flowBudgets.get(flowId),
+    latestResultVersion: (input) => latestResultVersion(ctx.db, input),
     recordDecision: (input) => recordDecision(ctx, input),
   };
 }

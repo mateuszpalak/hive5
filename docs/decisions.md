@@ -4514,3 +4514,22 @@ Decision:
 Consequences: `docs/DESIGN.md` (Run pages). One optional field in the run view, no migration, no new route, no permission change.
 
 PRs: `feat/plq-906-run-page` (PLQ-906).
+
+<a id="d185"></a>
+## D185 (2026-12-28) The release gate opens with an evidence pack; an agent's word is a claim, never proof
+
+Context: PLQ-910. QA returned a Markdown report and one `passed`, so a person at the release gate could not see which acceptance criterion was checked, by whom and on which code. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- A workflow turns it on with `evidence: { "criteria": "prd" }` on the agent step that checks the result and on the gate. Without the setting nothing changes. A change of the setting on a gate is protected like its other rules.
+- The criteria come from the document version the latest approved gate required. A later unapproved edit is announced and not used. Criteria that a newer approved version removed or reworded, and entries that match nothing, stay visible.
+- A criterion is **proven** only by a person, or by a CI check that the approved document names (`(CI: check name)`) and that ran on exactly the files of the current result version. An agent's "proven" with a proof is **the agent's claim**, without one it is **not checked**. A failed CI check always wins; an agent's failure wins until a person decides after it. No answer is "not checked".
+- An entry belongs to one result version (D28) and one attempt of its step. After a newer version or attempt it is outdated and does not count.
+- "Command run by the device" exists as a source but nothing produces it yet: the exit code an agent reports can be made up. It needs a command that the server asks the device to run outside the agent's session, with the exit code and the commit recorded by the daemon.
+- The pack informs the decision. It neither approves nor blocks a gate, and says so (D5, D7). Order on the gate: evidence, changes, risks, decision.
+- Only participants of the run read the pack and its files or add proof (D11, D66); adding needs a person in the app (D151). Files: images, MP4, WebM, PDF, text, 25 MB each, 100 for a run. Agents cannot attach files yet.
+
+Consequences: migration 535, three routes under `/api/workflows/runs/:runId/evidence`, `WorkflowsService.evidencePack`. Catalog: `feature-delivery`, `qa-tester` and `test-strategy` 0.1.1 (0.1.x, so `^0.1.0` of other workflows still matches).
+
+PRs: `feat/plq-910-evidence-pack` (PLQ-910).

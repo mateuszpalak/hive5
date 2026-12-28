@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadCatalog } from './catalog.ts';
-import { automationFileSchema, automationRefs, workflowAgentSlugs, workflowAppSlugs, workflowFileSchema } from './formats.ts';
+import { automationFileSchema, automationRefs, toWorkflowGraph, workflowAgentSlugs, workflowAppSlugs, workflowFileSchema } from './formats.ts';
 import { dependenciesOf } from './catalog.ts';
 import { isInstallable, planInstall } from './resolver.ts';
 import { PERMANENT_ITEMS } from '@hive/contracts';
@@ -108,6 +108,19 @@ describe('starter catalog', async () => {
       'human_task',
       'end',
     ]);
+  });
+
+  it('feature delivery follows the criteria of the PRD from QA to the release gate, the released 0.1.0 does not (D185)', async () => {
+    const nodesOf = async (version: string) => {
+      const file = join(catalogDir, 'workflows', 'feature-delivery', version, 'workflow.json');
+      const graph = toWorkflowGraph(workflowFileSchema.parse(JSON.parse(await readFile(file, 'utf8'))));
+      return graph.nodes.filter((n) => n.config['evidence']).map((n) => [n.id, n.config['evidence']]);
+    };
+    expect(await nodesOf('0.1.1')).toEqual([
+      ['tests', { criteria: 'prd' }],
+      ['gate_release', { criteria: 'prd' }],
+    ]);
+    expect(await nodesOf('0.1.0')).toEqual([]);
   });
 
   it('every installable item resolves its dependencies (plugins present)', () => {

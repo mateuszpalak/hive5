@@ -1237,3 +1237,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `RunOverview.tsx`, `RunNow.tsx`, `StepList.tsx`, `StepOutput.tsx`, `RunDiagram.tsx`, `run-attention.ts`, `run-edge-routes.ts`, `run-payer.ts`
 - `apps/server/src/modules/workflows/`: `step-executors.ts`, `participants.ts`, `engine/core.ts`
 - `packages/contracts/src/`: `workflows.ts`, `schemas/workflows.ts`
+
+## D185: The release gate opens with an evidence pack; an agent's word is a claim, never proof
+
+- `apps/server/src/modules/workflows/evidence/`: `status.ts`, `criteria.ts`, `report.ts`, `record.ts`, `ci.ts`, `pack.ts`, `add.ts`, `files.ts`, `config.ts`
+- `apps/server/src/modules/workflows/routes/`: `evidence.ts`
+- `apps/server/src/modules/agents/`: `result-version.ts`
+- `apps/web/src/modules/workflows/evidence/`: `EvidencePack.tsx`, `ProofItem.tsx`, `AddProofDialog.tsx`
+- `packages/contracts/src/`: `evidence.ts`
+- `catalog/`: `workflows/feature-delivery/0.1.1`, `agents/qa-tester/0.1.1`, `skills/test-strategy/0.1.1`

@@ -12,6 +12,7 @@ const commitStatusSchema = z.object({ context: z.string(), state: z.string(), ta
 type CommitStatus = z.output<typeof commitStatusSchema>;
 
 const pullSchema = z.object({ head: z.object({ sha: z.string() }).partial().optional() });
+const commitSchema = z.object({ sha: z.string(), commit: z.object({ tree: z.object({ sha: z.string() }) }) });
 const checkRunsSchema = z.object({ check_runs: z.array(z.unknown()).optional() });
 const statusesSchema = z.object({ statuses: z.array(z.unknown()).optional() });
 
@@ -75,9 +76,17 @@ export async function fetchCiChecks(settings: JsonObject | null, query: Omit<CiC
       ref = pr.head?.sha ?? null;
     }
     if (!ref) return { configured: true, repo, ref: null, checks: [] };
+    const commit = query.withTree ? await get(`/repos/${repo}/commits/${encodeURIComponent(ref)}`, commitSchema) : null;
+    if (commit) ref = commit.sha;
     const enc = encodeURIComponent(ref);
     const [runs, status] = await Promise.all([get(`/repos/${repo}/commits/${enc}/check-runs?per_page=100`, checkRunsSchema), get(`/repos/${repo}/commits/${enc}/status?per_page=100`, statusesSchema)]);
-    return { configured: true, repo, ref, checks: mergeChecks(validItems(checkRunSchema, runs.check_runs), validItems(commitStatusSchema, status.statuses)) };
+    return {
+      configured: true,
+      repo,
+      ref,
+      checks: mergeChecks(validItems(checkRunSchema, runs.check_runs), validItems(commitStatusSchema, status.statuses)),
+      ...(commit ? { treeSha: commit.commit.tree.sha } : {}),
+    };
   } catch (err) {
     const message = err instanceof Error ? (err.name === 'TimeoutError' ? 'Waiting for GitHub timed out' : err.message) : String(err);
     return { configured: true, repo, ref, checks: [], error: message };

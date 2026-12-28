@@ -153,6 +153,7 @@ export interface HiveEventMap {
   'agent.usage.recorded': { usage: AgentTurnUsage };
   'canvas.updated': { canvas: CanvasDocument };
   'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
+  'workflow.evidence.changed': { runId: Id };
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
   'inbox.changed': { userId: Id; conversationId?: string };
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };

@@ -18,8 +18,9 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
   **Diagram** (`?view=diagram`, `run/RunDiagram.tsx`): `RunGraph` with the step panel;
   `run-edge-routes.ts` gives loops and long forward edges their lanes. Without `view`, `?gate=<nodeId>`
   lands on Overview. Mount `GateActions` only once per page: its shortcuts listen on the window.
-- Where later parts of the run page belong: evidence for a gate before the decision card in
-  `StepActions.tsx`, an action on the result in `RunNow`, a task stage strip above its headline.
+- `evidence/` (D185): `EvidencePackView`, the first part of `GateDecisionCard` on a gate with the
+  `evidence` setting (inside its section, so the sticky decision buttons stay in view): criteria, changes (slot `workflow.run.changes`, filled by the agents module), risks.
+- Where later parts of the run page belong: an action on the result in `RunNow`, a task stage strip above its headline.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each
 requirement with state and source, criteria checkboxes, CI refresh, agent opinions that never count),
