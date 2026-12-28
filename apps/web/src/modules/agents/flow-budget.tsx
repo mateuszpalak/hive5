@@ -129,6 +129,7 @@ function FlowStop({
 export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
   const invalidate = useInvalidateFlowCards();
   const decide = useMutation({
+    meta: { answersADecision: true },
     mutationFn: (action: FlowBudgetAction) => api.post(`/api/agents/limit-pauses/${pause.id}/decide`, { action: action === 'continue' ? 'continue' : 'cancel' }, limitPauseResponseSchema),
     onSuccess: invalidate,
   });
@@ -173,6 +174,7 @@ export function FlowBudgetPauseCard({ pause, inChat = false, onDecided }: { paus
 export function FlowBudgetCard({ flow, inChat = false, onDecided }: { flow: FlowBudgetState; inChat?: boolean; onDecided?: () => void }) {
   const invalidate = useInvalidateFlowCards();
   const decide = useMutation({
+    meta: { answersADecision: true },
     mutationFn: (action: FlowBudgetAction) => api.post(`/api/agents/flow-budgets/${flow.flowId}/decide`, { action }, flowBudgetResponseSchema),
     onSuccess: invalidate,
   });

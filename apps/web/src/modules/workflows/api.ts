@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type MutationMeta, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './types';
 import {
   workflowCatalogSchema,
@@ -197,13 +197,14 @@ export function useSetWorkflowRunWhere(id: Id) {
 export function useRetryRunnerHold(runId: Id) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (nodeId: string) => api.post(`${BASE}/runs/${runId}/steps/${encodeURIComponent(nodeId)}/retry-runner`, {}, workflowRunDetailSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['workflows', 'run', runId] }),
   });
 }
 
 export function useRetryPayerBlocked(runId: Id) {
-  return useRunAction<{ nodeId: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/retry-payer`);
+  return useRunAction<{ nodeId: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/retry-payer`, { answersADecision: true });
 }
 
 export function useDuplicateWorkflow() {
@@ -253,9 +254,10 @@ export function useStartRun() {
   });
 }
 
-function useRunAction<TBody>(runId: Id, path: (body: TBody) => string) {
+function useRunAction<TBody>(runId: Id, path: (body: TBody) => string, meta: MutationMeta = {}) {
   const qc = useQueryClient();
   return useMutation({
+    meta,
     mutationFn: (body: TBody) => api.post(`${BASE}/runs/${runId}${path(body)}`, body, workflowRunDetailSchema),
     onSuccess: (detail) => {
       qc.setQueryData(wfKeys.run(runId), detail);
@@ -266,7 +268,9 @@ function useRunAction<TBody>(runId: Id, path: (body: TBody) => string) {
 }
 
 export function useDecideGate(runId: Id) {
-  return useRunAction<{ nodeId: string; decision: 'approve' | 'reject'; comment?: string; checkedCriteria?: string[] }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}`);
+  return useRunAction<{ nodeId: string; decision: 'approve' | 'reject'; comment?: string; checkedCriteria?: string[] }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}`, {
+    answersADecision: true,
+  });
 }
 
 export function useSetGateCriterion(runId: Id) {
@@ -302,11 +306,11 @@ export function useDeleteProjectGateRules() {
 }
 
 export function useCompleteHumanTask(runId: Id) {
-  return useRunAction<{ nodeId: string; comment?: string; failed?: boolean; output?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`);
+  return useRunAction<{ nodeId: string; comment?: string; failed?: boolean; output?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`, { answersADecision: true });
 }
 
 export function useReviewStep(runId: Id) {
-  return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`);
+  return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`, { answersADecision: true });
 }
 
 export function useChooseOption(runId: Id) {

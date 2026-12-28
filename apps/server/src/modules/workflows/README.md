@@ -32,6 +32,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
 | `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
+| `dashboard.ts`, `payer-block.ts`, `blocked-work.ts` | what the module puts in "Needs you": gates, reviews, human tasks, steps blocked on the payer (D176) or without a device, and how many steps wait for each (D190) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 

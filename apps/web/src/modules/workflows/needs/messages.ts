@@ -1,0 +1,35 @@
+import { defineMessages } from '@/shell';
+
+export const decisionDetailsMessages = defineMessages(
+  'workflows.decisionDetails',
+  {
+    workflow: 'Workflow',
+    step: 'Step',
+    asked: 'What is asked',
+    'asked.gate': 'Decide whether the work may go past this gate.',
+    'asked.review': 'Check what this step did and decide what happens next.',
+    'asked.blocked': 'This step cannot start until you unblock it.',
+    'asked.human_task': 'Do the task and mark it as done.',
+    'asked.budget': 'Decide whether the run may go past its budget.',
+    documents: 'Documents',
+    changes: 'Changes',
+    risks: 'Risks',
+    noRisks: 'This workflow does not collect risks. Turn on evidence in a gate to see them here.',
+    loadFailed: 'Could not load the run.',
+  },
+  {
+    workflow: 'Workflow',
+    step: 'Krok',
+    asked: 'O co chodzi',
+    'asked.gate': 'Zdecyduj, czy praca może przejść przez tę bramkę.',
+    'asked.review': 'Sprawdź, co zrobił ten krok, i zdecyduj, co dalej.',
+    'asked.blocked': 'Ten krok nie ruszy, dopóki go nie odblokujesz.',
+    'asked.human_task': 'Wykonaj zadanie i oznacz je jako zrobione.',
+    'asked.budget': 'Zdecyduj, czy przebieg może przekroczyć swój budżet.',
+    documents: 'Dokumenty',
+    changes: 'Zmiany',
+    risks: 'Ryzyka',
+    noRisks: 'Ten workflow nie zbiera ryzyk. Włącz dowody w bramce, żeby zobaczyć je tutaj.',
+    loadFailed: 'Nie udało się wczytać przebiegu.',
+  },
+);

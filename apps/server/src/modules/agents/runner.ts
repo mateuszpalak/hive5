@@ -135,6 +135,7 @@ export class RunManager {
       resumeSession: (agent, options, runner) => this.#routing.resumeSession(agent, options, runner),
       guards: (agent, options) => this.#guards(agent, options),
       drainQueue: (deviceId) => void this.#routing.drainQueues(deviceId),
+      startIfDeviceOnline: (runId) => void this.#routing.startIfDeviceOnline(runId),
     };
     this.#device = createDeviceBackend(backendDeps);
     this.#invocation = createRunInvocation({ ctx: deps.ctx, cancel: (runId, reason) => this.cancel(runId, reason) });
@@ -338,7 +339,8 @@ export class RunManager {
     let live = this.#live.get(runId);
     if (!live || live.status === 'waiting_for_runner') {
       const h = await this.#rehydrate(runId);
-      if (h && h.run.status === 'waiting_for_runner' && !h.live.finished) {
+      if (h && h.run.status === 'waiting_for_runner' && h.live.status === 'waiting_for_runner' && !h.live.finished) {
+        h.live.cancelledWhileWaiting = true;
         h.live.cancelReason = reason ?? 'Cancelled';
         await this.#finish.finalize(
           h.live,

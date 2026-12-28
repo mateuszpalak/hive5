@@ -32,6 +32,7 @@ import { StatusBar } from './status-bar/StatusBar';
 import { ServerContractBanner } from './ServerContractBanner';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
+import { NeedsReturnWatcher } from './NeedsReturnWatcher';
 import { SoundBridge } from './SoundBridge';
 import { NoticeIsland } from './notice-island/NoticeIsland';
 import { noticeFromNotification, pushNotice } from './notice-island/store';
@@ -179,6 +180,7 @@ function FullShell() {
       <NoticeIsland />
       <SoundBridge />
       <GlobalShortcuts />
+      <NeedsReturnWatcher />
       <CommandPaletteHost />
       <WhatsNewHost />
       <ProfileCardHost />

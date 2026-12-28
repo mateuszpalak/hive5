@@ -307,6 +307,7 @@ export function useDecideApproval() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: async (input: { id: Id; decision: 'approve' | 'reject'; comment?: string; lesson?: boolean }) =>
       api.post(
         `/api/agents/approvals/${input.id}`,
