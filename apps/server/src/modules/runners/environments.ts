@@ -27,7 +27,7 @@ export async function jobEnvironment(rt: RunnersRuntime, device: DeviceRecord, j
   return { repoId, setup, start, port, healthPath, variables, browser };
 }
 
-export async function runEnvironment({ ctx, environments }: RunnersRuntime, runId: Id): Promise<RunEnvironment | null> {
+export async function runEnvironment({ ctx, environments }: Pick<RunnersRuntime, 'ctx' | 'environments'>, runId: Id): Promise<RunEnvironment | null> {
   const environment = await environments.ofRun(runId);
   if (!environment || !LIVE_ENVIRONMENT_STATES.includes(environment.state)) return environment;
   const run = await ctx.services.agents.getRun(runId);

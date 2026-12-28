@@ -11,6 +11,13 @@ function outcomeOf(report: EnvironmentReport): RepoEnvironmentOutcome['state'] |
   return report.state === 'failed' && FAILURES_OF_THE_COMMANDS.includes(report.reason) ? 'failed' : null;
 }
 
+export interface RunConsent {
+  ownerId: Id;
+  browser: boolean;
+  changed: boolean;
+  consented: boolean;
+}
+
 interface RepoEnvironmentRow extends RepoEnvironmentCommands {
   repoId: Id;
   fingerprint: string;
@@ -117,15 +124,23 @@ export class EnvironmentsRepo {
     return { configured: true, outcome: row.state && row.at ? { state: row.state, step: row.step, at: new Date(row.at).toISOString() } : null };
   }
 
-  async browserOfRun(runId: Id): Promise<{ enabled: boolean; changed: boolean; consented: boolean } | null> {
-    const [row] = await this.#db<{ enabled: boolean; changed: boolean; consented: boolean }[]>`
-      SELECT e.browser AS enabled, e.fingerprint IS DISTINCT FROM r.fingerprint AS changed, c.fingerprint IS NOT DISTINCT FROM e.fingerprint AS consented
+  async consentOfRun(runId: Id): Promise<RunConsent | null> {
+    const [row] = await this.#db<RunConsent[]>`
+      SELECT d.owner_id, e.browser, e.fingerprint IS DISTINCT FROM r.fingerprint AS changed, c.fingerprint IS NOT DISTINCT FROM e.fingerprint AS consented
       FROM runner_run_environments r
       JOIN runner_repo_environments e ON e.repo_id = r.repo_id AND e.org_id = r.org_id
-      JOIN runner_devices d ON d.id = r.device_id
+      JOIN runner_devices d ON d.id = r.device_id AND d.revoked_at IS NULL
       LEFT JOIN runner_environment_consents c ON c.repo_id = e.repo_id AND c.user_id = d.owner_id
       WHERE r.run_id = ${runId}`;
     return row ?? null;
+  }
+
+  async runsWithApplication(orgId: Id): Promise<Id[]> {
+    const rows = await this.#db<{ runId: Id }[]>`
+      SELECT run_id FROM runner_run_environments
+      WHERE org_id = ${orgId} AND report->>'state' = 'ready' AND updated_at > now() - interval '7 days'
+      ORDER BY updated_at DESC LIMIT 100`;
+    return rows.map((r) => r.runId);
   }
 
   async ofRun(runId: Id): Promise<RunEnvironment | null> {

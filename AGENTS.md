@@ -148,7 +148,8 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 
 - Every route has an auth guard (`requireUser` / `requireOrgRole`); entities with `org_id` are
   checked with `ctx.auth.assertOrgRole`. Validate every input with zod. Public on purpose: sign-in and
-  setup, `/api/health`, signed webhooks, device pairing, routes that check their own token (devices, MCP, A2A), published A2A cards and
+  setup, `/api/health`, signed webhooks, device pairing, routes that check their own token (devices, MCP, A2A), published A2A cards, live previews
+  (only on their own origin, never on Hive5's; the gateway checks its own cookie, D194) and
   `GET /api/desktop/updates/…` (the updater has no session; it returns only the operator's manifest). A new
   public route needs a rate limit and a line here.
 - Agent tool calls stay inside the run's workspace (`SandboxGuard`, `agentSandbox()`); never pass

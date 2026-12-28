@@ -27,7 +27,8 @@
     "repo-clone",
     "runner-max-runs",
     "environments",
-    "browser"
+    "browser",
+    "preview"
   ],
   "x-results": {
     "server.hello": {

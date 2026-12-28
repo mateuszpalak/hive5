@@ -52,6 +52,18 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `RunnersService.checkInBrowser(runId, request)` (`browser.ts`) verifies the switch, the owner's current consent,
   the fingerprint the run started with, the state and the device before it asks; `browser-asks.ts` collects the
   screenshots of one request from that device only. Every refusal has a reason.
+- **Live preview (PLQ-913, D194, HIVE5-CORE §22)**, `preview/`, kept in memory (a restart closes every preview).
+  - `address.ts`: `HIVE_PREVIEW_URL`, refused when it shares a site with `HIVE_BASE_URL` or a CORS origin; every
+    opened preview gets a random host name that is never used again.
+  - `access.ts`: only the device's owner opens one, for a run they can read, with a current consent. Every 5 seconds
+    the consent, the environment, the device and each visitor's session and `canReadRun` are checked again; a check
+    that fails for 30 seconds counts as lost access. Usage-only access of admins is not enough (D11).
+  - `gateway.ts`: takes the requests of preview hosts before Fastify (`hostGate` of `ModuleContext`). One-time ticket
+    in the URL fragment, exchanged for a host-only cookie; own origin only, no service workers, limits on rate, size
+    and connections. `headers.ts` holds the allowlist to the application and what is removed from its answers.
+  - `tunnels.ts`, `tunnel-agent.ts`: one `/ws/runner/preview` socket per connection, accepted only from the device that
+    was asked and only once.
+  - Audited as `runner.preview.opened`, `.visited`, `.closed`.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner

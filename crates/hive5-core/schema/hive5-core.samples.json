@@ -45,7 +45,8 @@
             "repo-clone",
             "runner-max-runs",
             "environments",
-            "browser"
+            "browser",
+            "preview"
           ]
         }
       }

@@ -7,6 +7,7 @@ import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Me
 import { detectOs, useDevices, useRegisterDevice, useRevokeDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
+import { OpenPreviews } from './OpenPreviews';
 import { EnvironmentConsents } from './EnvironmentConsents';
 import { DeviceColumns, DeviceRow } from './DeviceRow';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
@@ -45,6 +46,7 @@ export function DevicesPanel() {
     <div className="space-y-5">
       <ThisDeviceCard devices={devices.data ?? []} />
       <HostClaimCard />
+      <OpenPreviews />
       <ListSection
         title={t('devices.yours')}
         description={t('devices.description')}

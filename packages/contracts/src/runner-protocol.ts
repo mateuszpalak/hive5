@@ -9,6 +9,7 @@ import { CLAUDE_CLI_LIST_MAX, claudeCliSessionSchema, claudeCliTranscriptSchema 
 import { providerLimitsSchema } from './run-events.ts';
 import { environmentReportSchema } from './environments.ts';
 import { deviceBrowserErrorSchema, deviceBrowserResultSchema, deviceScreenshotSchema, type BrowserCheckRequest } from './browser-check.ts';
+import { DEVICE_PREVIEW_END_REASONS } from './preview.ts';
 import { deviceMetricsSchema } from './device-metrics.ts';
 import { deviceProviderReportSchema, type DeviceProviderLoginProvider } from './device-provider-login.ts';
 
@@ -48,10 +49,11 @@ export const RUNNER_FEATURES = [
   'run_skills',
   'environments',
   'browser',
+  'preview',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
-export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1', run_skills: '0.1.3', environments: '0.1.3', browser: '0.1.3' } as const satisfies Partial<
+export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1', run_skills: '0.1.3', environments: '0.1.3', browser: '0.1.3', preview: '0.1.3' } as const satisfies Partial<
   Record<RunnerFeature, string>
 >;
 
@@ -125,6 +127,9 @@ export type RunnerServerMessage =
   | { t: 'provider.login.cancel'; loginId: string }
   | ({ t: 'review.git'; requestId: string } & DeviceReviewRequest)
   | ({ t: 'browser.check'; requestId: string; runId: Id } & BrowserCheckRequest)
+  | { t: 'preview.open'; previewId: Id; runId: Id; expiresInMs: number }
+  | { t: 'preview.connect'; previewId: Id; connectionId: Id }
+  | { t: 'preview.close'; previewId: Id }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -246,6 +251,9 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     result: deviceBrowserResultSchema.optional(),
     error: deviceBrowserErrorSchema.optional(),
   }),
+  z.object({ t: z.literal('preview.opened'), previewId: z.string().uuid(), appPort: z.number().int().min(1).max(65_535) }),
+  z.object({ t: z.literal('preview.closed'), previewId: z.string().uuid(), reason: z.enum(DEVICE_PREVIEW_END_REASONS) }),
+  z.object({ t: z.literal('preview.refused'), previewId: z.string().uuid(), connectionId: z.string().uuid() }),
   z.object({
     t: z.literal('claude.read.result'),
     requestId: z.string().min(1).max(100),

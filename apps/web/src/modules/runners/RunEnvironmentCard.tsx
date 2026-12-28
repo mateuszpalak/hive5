@@ -3,6 +3,7 @@ import type { EnvironmentState } from '@hive/contracts';
 import type { RunEnvironmentSlotProps } from '@/shell';
 import { Badge, cn, Disclosure, type BadgeTone } from '@/ui';
 import { useRunEnvironment } from './environments';
+import { RunPreviewSection } from './RunPreview';
 import { environmentMessages } from './environments.messages';
 
 const TONES: Record<EnvironmentState, BadgeTone> = {
@@ -42,6 +43,7 @@ export function RunEnvironmentCard({ runId, active, className }: RunEnvironmentS
             {t('run.address')}: <code className="font-mono text-ink">{e.url}</code>
           </p>
         )}
+        {e.state === 'ready' && <RunPreviewSection runId={runId} />}
         {e.output && (
           <Disclosure title={t('run.output')}>
             <pre className="max-h-64 overflow-auto font-mono text-xs whitespace-pre-wrap break-all text-ink">{e.output}</pre>
