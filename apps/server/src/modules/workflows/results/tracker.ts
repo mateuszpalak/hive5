@@ -1,4 +1,4 @@
-import type { GithubPullRequest, IntegrationEventPayload, IsoDate } from '@hive/contracts';
+import type { GithubPullRequest, Id, IntegrationEventPayload, IsoDate } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../../sdk.ts';
 import {
@@ -38,8 +38,11 @@ export class PullRequestTracker {
   #timer: ReturnType<typeof setInterval> | null = null;
   #sweeping: Promise<void> | null = null;
 
-  constructor(ctx: ModuleContext) {
+  readonly #onChanged: (pullRequestId: Id) => void;
+
+  constructor(ctx: ModuleContext, onChanged: (pullRequestId: Id) => void = () => {}) {
     this.#ctx = ctx;
+    this.#onChanged = onChanged;
   }
 
   start(intervalMs: number): void {
@@ -64,7 +67,7 @@ export class PullRequestTracker {
   }
 
   async #checkDue(): Promise<void> {
-    for (const pr of await claimDueChecks(this.#ctx.db, CHECK_BATCH)) await this.#check(pr);
+    for (const pr of await claimDueChecks(this.#ctx.db, CHECK_BATCH)) await this.check(pr);
   }
 
   async onIntegrationEvent(event: IntegrationEventPayload): Promise<void> {
@@ -79,7 +82,10 @@ export class PullRequestTracker {
     const current = await this.#read(key);
     if (!known && current?.fromFork) return;
     const pr = known ?? (await upsertPullRequest(this.#ctx.db, { ...key, url: pull.html_url ?? null }));
-    if (event.event === 'pull_request.reopened') await reopenPullRequest(this.#ctx.db, pr.id);
+    if (event.event === 'pull_request.reopened') {
+      await reopenPullRequest(this.#ctx.db, pr.id);
+      this.#onChanged(pr.id);
+    }
     await linkTriggeredRuns(this.#ctx.db, pr.id);
     if (!current?.fromFork) await linkRuns(this.#ctx.db, pr.id, branchRuns, 'branch');
     if (current) return this.#apply(pr, current);
@@ -103,7 +109,7 @@ export class PullRequestTracker {
     }
   }
 
-  async #check(pr: PullRequestRow): Promise<void> {
+  async check(pr: PullRequestRow): Promise<void> {
     const current = await this.#read(pr);
     if (current) await this.#apply(pr, current);
     else await markChecked(this.#ctx.db, pr.id, true);
@@ -121,5 +127,6 @@ export class PullRequestTracker {
       await settlePullRequest(tx, pr.id, end);
       await linkRelatedRuns(tx, pr.id);
     });
+    this.#onChanged(pr.id);
   }
 }

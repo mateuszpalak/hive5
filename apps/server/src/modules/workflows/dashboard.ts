@@ -5,6 +5,7 @@ import { cardSummary, waitingFor } from './gate-rules.ts';
 import { withBlockedWork } from './blocked-work.ts';
 import { blockedStepDecisions } from './payer-block.ts';
 import * as store from './store.ts';
+import { streamDecisions } from './streams/dashboard.ts';
 
 export function workflowsDashboard({ db, services }: Pick<ModuleContext, 'db' | 'services'>): DashboardContributor {
   return {
@@ -85,7 +86,7 @@ async function workflowDecisions(db: Queryable, services: ModuleContext['service
     });
   }
 
-  return withBlockedWork(db, [...decisions, ...(await blockedStepDecisions(db, q, t))]);
+  return withBlockedWork(db, [...decisions, ...(await blockedStepDecisions(db, q, t)), ...(await streamDecisions(db, q, t))]);
 }
 
 async function workflowOverview(db: Queryable, q: DashboardQuery): Promise<DashboardOverview> {

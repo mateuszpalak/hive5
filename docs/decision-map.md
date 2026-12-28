@@ -1323,6 +1323,13 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `DecisionDetails.tsx`, `review/RunDiff.tsx`
 - `apps/web/src/`: `lib/needs-return.ts`, `app/NeedsReturnWatcher.tsx`, `app/next-waiting.ts`
 
+## D191: Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+- `packages/contracts/src/`: `work-streams.ts`, `server-messages.streams.en.ts`, `server-messages.streams.pl.ts`
+- `apps/server/src/modules/workflows/streams/`: `core.ts`, `advance.ts`, `actions.ts`, `plan.ts`, `prompts.ts`, `definitions.ts`, `store.ts`, `view.ts`, `dashboard.ts`
+- `apps/server/src/modules/workflows/`: `routes/streams.ts`, `results/tracker.ts`, `migrations/560_workflows_streams.sql`
+- `apps/web/src/modules/workflows/streams/`
+
 ## D192: The stage of a task is read from its workflow and pull request, never typed
 
 - `apps/server/src/modules/workflows/`: `stages/`, `routes/task-stages.ts`, `merge/store.ts`, `service.ts`

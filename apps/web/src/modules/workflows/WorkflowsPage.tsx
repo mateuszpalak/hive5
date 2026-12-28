@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { ArrowRight, ChartNoAxesColumn, CircleDashed, History, ListChecks, Plus, ShieldCheck, Workflow } from 'lucide-react';
+import { ArrowRight, ChartNoAxesColumn, CircleDashed, History, ListChecks, Plus, ShieldCheck, Split, Workflow } from 'lucide-react';
 import { useProjectScope, useSession } from '@/shell';
 import { Button, cn, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Select, Spinner } from '@/ui';
 import { useCatalog, usePendingApprovals, useWorkflows } from './api';
@@ -15,12 +15,15 @@ import { WorkflowRow } from './WorkflowRow';
 import type { PendingApproval, WorkflowListItem } from './types';
 import { workflowsMessages } from './messages';
 import { resultsMessages } from './results.messages';
+import { streamsMessages } from './streams/messages';
 
 const { t: tr } = workflowsMessages;
 
 const ResultsTab = lazy(() => import('./ResultsTab').then((m) => ({ default: m.ResultsTab })));
 
-const TABS = ['workflows', 'runs', 'approvals', 'results'] as const;
+const StreamsTab = lazy(() => import('./streams/StreamsTab').then((m) => ({ default: m.StreamsTab })));
+
+const TABS = ['workflows', 'runs', 'streams', 'approvals', 'results'] as const;
 type Tab = (typeof TABS)[number];
 
 const tabOf = (value: unknown): Tab | undefined => TABS.find((tab) => tab === value);
@@ -194,16 +197,15 @@ export function WorkflowsPage() {
         items={[
           { id: 'workflows', label: tr('definitions'), icon: <Workflow />, to: '/workflows' },
           { id: 'runs', label: tr('runs'), icon: <History />, to: '/workflows', search: { tab: 'runs' } },
+          { id: 'streams', label: streamsMessages.t('tab'), icon: <Split />, to: '/workflows', search: { tab: 'streams' } },
           { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
           { id: 'results', label: resultsMessages.t('tab'), icon: <ChartNoAxesColumn />, to: '/workflows', search: { tab: 'results' } },
         ]}
       />
       {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
       {tab === 'runs' && <SectionToolbar filters={<RunsFilters status={status} onStatus={setStatus} />} />}
-      {tab === 'results' ? (
-        <Suspense fallback={<Loading />}>
-          <ResultsTab projectId={scope.query} />
-        </Suspense>
+      {tab === 'results' || tab === 'streams' ? (
+        <Suspense fallback={<Loading />}>{tab === 'results' ? <ResultsTab projectId={scope.query} /> : <StreamsTab />}</Suspense>
       ) : (
         <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-1 pb-6 sm:px-6">
           {tab === 'workflows' && <DefinitionsTab query={query} scope={scope} onNew={() => setCreating(true)} onRun={setRunning} />}

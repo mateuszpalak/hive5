@@ -1,6 +1,7 @@
 import type { Actor, Id, JsonObject, LongFlowRefusal, RunProvenance, StartWorkflowRunInput, Task, WorkflowGraph } from '@hive/contracts';
 import { toJsonObject, workflowNeedsTask, isJsonObject } from '@hive/contracts';
 import { badRequest, conflict, forbidden, notFound, sm } from '../../../sdk.ts';
+import type { BuiltinWorkflow } from '../definition-row.ts';
 import { ciTargetOfTask, resolveCiTarget, runProvenance } from '../gates.ts';
 import { hasErrors, validateGraph } from '../graph.ts';
 import { describeLongFlowNote, resolveRunLongFlow, type WorkflowStartKind } from '../long-flow.ts';
@@ -33,6 +34,7 @@ export interface StartRunInput {
   idempotencyKey?: string;
   provenance?: RunProvenance;
   longFlow?: StartWorkflowRunInput['longFlow'];
+  builtin?: BuiltinWorkflow;
 }
 
 function taskSummary(task: Task): JsonObject {
@@ -108,7 +110,7 @@ export async function startRun(core: EngineCore, input: StartRunInput): Promise<
     if (existing) return (await core.view(existing.id))!;
   }
   const def = await store.getDefinition(core.ctx.db, input.workflowId);
-  if (!def || def.orgId !== input.orgId) throw notFound(sm('workflowNotFound'));
+  if (!def || def.orgId !== input.orgId || def.builtin !== input.builtin) throw notFound(sm('workflowNotFound'));
   if (def.archivedAt) throw conflict(sm('workflowArchived'));
   const graph = await core.graphFor(def.id, def.version);
   const issues = validateGraph(graph);

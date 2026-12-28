@@ -25,7 +25,7 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
   async function loadDefinition(req: FastifyRequest, id: Id) {
     const org = auth.org(req);
     const def = await store.getDefinition(ctx.db, id);
-    if (!def || def.orgId !== org.id) throw notFound(sm('workflowNotFound'));
+    if (!def || def.orgId !== org.id || def.builtin) throw notFound(sm('workflowNotFound'));
     return def;
   }
 
@@ -51,7 +51,7 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
         approvals: [],
         artifacts: [],
         gateAccess: {},
-        workflow: def ? { id: def.id, name: def.name, version: def.version, slug: def.slug } : null,
+        workflow: def && !def.builtin ? { id: def.id, name: def.name, version: def.version, slug: def.slug } : null,
         restricted: true as const,
       };
     }
@@ -66,7 +66,14 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
     if (row) {
       for (const a of approvals) if (a.status === 'pending') gateAccess[a.id] = await mod.engine.gateAccess(a, row, viewerId);
     }
-    return { run: view, graph, approvals, artifacts, gateAccess, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
+    return {
+      run: view,
+      graph,
+      approvals,
+      artifacts,
+      gateAccess,
+      workflow: versions && !versions.builtin ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null,
+    };
   }
 
   return { ctx, mod, member, loadDefinition, loadRun, runDetail };

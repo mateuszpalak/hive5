@@ -20,7 +20,8 @@ export type DashboardDecisionKind =
   | 'choice'
   | 'plan'
   | 'flow_budget'
-  | 'pr_fix';
+  | 'pr_fix'
+  | 'work_stream';
 
 export interface DashboardDecision {
   key: string;
@@ -54,6 +55,7 @@ const GROUP_OF_KIND: Readonly<Record<DashboardDecisionKind, WaitingGroup>> = {
   plan: 'decide',
   handoff: 'decide',
   instructions_proposal: 'decide',
+  work_stream: 'decide',
   workflow_blocked: 'unblock',
   human_task: 'unblock',
   limit_pause: 'unblock',

@@ -185,6 +185,7 @@ const DECISION_KINDS = [
   'choice',
   'plan',
   'pr_fix',
+  'work_stream',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
 export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => decisionKindMessages.t(k));
@@ -200,6 +201,7 @@ export const DASHBOARD_EVENTS = [
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',
+  'workflow.stream.changed',
   'workflow.approval.requested',
   'workflow.approval.decided',
   'workflow.review.requested',

@@ -29,6 +29,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
 | `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
+| `streams/` | PLQ-917 (D191): work streams. `core.ts` (queue and sweep per stream, spend, notifications), `advance.ts` (settle runs and pull requests, start what is ready), `actions.ts` (what a person does), `plan.ts` (validation, hash), `prompts.ts`, `definitions.ts` (the two hidden workflows), `store.ts` (SQL), `view.ts` (what each viewer sees), `dashboard.ts` |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
 | `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
 | `stages/` | PLQ-914 (D192): the stage of a task. `stages.ts` (pure rules), `load.ts` (one load for a board, one task with what waits and its cost) |
@@ -496,6 +497,15 @@ The definitions are in D186; the calculation is only in `results/figures.ts`.
   `HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (default 10 min, 0 = off), 20 at a time, older ones up to once a day.
 - **Known gap**: polling (automations) does not put GitHub events on the bus, so without a webhook a pull request an agent
   opened itself is found only when somebody opens the run or its task while it is open (D188).
+
+## Work streams (PLQ-917, D191)
+
+A stream has no engine of its own: `advanceStream` compares the stored state with the runs and pull requests and starts what is ready. It runs after `workflow.run.updated`, a change of a tracked pull request, every action of a person, at startup and every minute, one at a time per stream.
+
+- **No double start.** A task is claimed in one transaction (`claimTasks`: state, attempt, number of starts). The run is then created with the key `stream:<id>:task:<key>:<attempt>`, so a restart between the two finds the claim and repeats the same start; the engine returns the existing run.
+- **Builtin workflows.** `workflows.builtin` marks the two definitions per organization. Lists and routes hide them, and `startRun` refuses them unless the caller names the same builtin.
+- **REST**: `GET /streams?projectId` · `GET /streams/options?projectId` · `POST /streams` · `GET /streams/:id` · `POST /streams/:id/(approve|plan|replan|keep-plan|limits|pause|resume|cancel)` · `POST /streams/:id/tasks/:key/(retry|done)`. All but `pause` and `cancel` need a person in the app, not an API token.
+- **Known gaps**: only GitHub merges are seen; other repositories need "Mark as done". The run page does not link back to its stream.
 
 ## Turned off in an org (PLQ-641, D86)
 
