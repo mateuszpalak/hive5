@@ -11,6 +11,7 @@ import type { SeenEvents } from './polling.ts';
 import type { AutomationsRepo, RunsRepo } from './repo.ts';
 import { filterMatcher } from './safe-regex.ts';
 import { slotOf } from './schedule.ts';
+import { GUARD_MESSAGES, guardAgainstLoop, type GuardReason } from './loop-guard.ts';
 import { getPath, renderTemplate } from './template.ts';
 import { createActionRunner, type ActionRunner } from './engine/actions.ts';
 import { StepNoChanges, truncate } from './engine/shared.ts';
@@ -109,6 +110,10 @@ export class AutomationEngine {
           this.#ctx.log.info({ source, event: input.event, key }, 'webhook event already delivered by polling');
           return { runIds: [] };
         }
+        if (first && input.payload['deliverOnce'] === true) {
+          this.#ctx.log.info({ source, event: input.event, key }, 'event already handled');
+          return { runIds: [] };
+        }
       }
     }
     const candidates = await this.#repo.listCandidates(input.orgId, input.kind, source);
@@ -120,12 +125,13 @@ export class AutomationEngine {
       if (!this.#projectMatches(automation, input.payload)) continue;
       if (!(await matchesFilter(trigger.filter, input.payload, filterMatcher(input.orgId)))) continue;
       if (this.#inChain(automation.id)) continue;
-      const runId = await this.start(automation, {
-        triggerKind: input.kind,
-        triggerEvent: input.event,
-        source,
-        payload: input.payload,
-      });
+      const opts: StartOptions = { triggerKind: input.kind, triggerEvent: input.event, source, payload: input.payload };
+      const guarded = await guardAgainstLoop(this.#ctx, automation, input.payload);
+      if (guarded) {
+        await this.#recordGuarded(automation, opts, guarded);
+        continue;
+      }
+      const runId = await this.start(automation, opts);
       if (runId) runIds.push(runId);
     }
     return { runIds };
@@ -299,6 +305,20 @@ export class AutomationEngine {
     }
     this.#launch(automation, run, vars, opts, runnerTarget);
     return run.id;
+  }
+
+  async #recordGuarded(automation: AutomationDef, opts: StartOptions, reason: GuardReason): Promise<void> {
+    const run = await this.#runs.start({
+      automationId: automation.id,
+      orgId: automation.orgId,
+      ownerId: automation.ownerId,
+      triggerKind: opts.triggerKind,
+      triggerEvent: opts.triggerEvent,
+      payload: opts.payload,
+      provenance: automationRunProvenance(automation, opts),
+      dedupeKey: null,
+    });
+    await this.#afterRun(automation, await this.#runs.finish(run.id, { status: 'no_changes', steps: [], output: { reason, message: GUARD_MESSAGES[reason] }, error: null }));
   }
 
   #launch(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions, runnerTarget: string | null): void {

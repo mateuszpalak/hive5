@@ -129,6 +129,18 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   mapped by `integrations-github` and `integrations-sentry`; CI checks and GitHub access moved there
   too. `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.
 
+## GitHub feedback triggers and the loop guard (PLQ-907, D180)
+
+- An app event can carry `deliverOnce: true` (its `dedupeKey` starts runs once per org, also after a run that failed or
+  found nothing to do) and `feedback: { subject, kind: 'commit' | 'comment', at, byAgentAccount }`. The app sets both, never the sender.
+- `loop-guard.ts` runs before an automatic start: an automation that can change code does not start on a commit (or on a
+  comment by an account an agent may use) from the time in which work started by feedback on the same `subject` was going on,
+  and starts at most 5 times per subject in 24 hours. The skipped start is a `no_changes` run with `output.reason`
+  `own_effect` or `feedback_limit`. A start by hand is not guarded.
+- `delivery.problems` in the integration summary: webhook events, permissions (`webhook.problems` of the app) and a newer app
+  version that the triggers need.
+- Events an app emits later (`ctx.emit`) get the project mapping and reach `integration.event` like webhook deliveries.
+
 ## Turned off in an org (PLQ-641, D86)
 
 The module is optional. While an org admin has it off: `/api/automations/*` (Settings → Integrations
