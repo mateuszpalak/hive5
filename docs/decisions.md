@@ -4496,3 +4496,22 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d182"></a>
+## D182 (2026-12-28) A project environment runs on a device only after its owner allowed exactly these commands
+
+Context: PLQ-911. Agents working on a task need the application installed and running next to them, on the payer's device (D60). The commands are project settings, but they run on other people's computers. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- Project admins set, per repository, a setup command, a start command, a port, a health check path and the names of variables. Every member can read them. Nothing in the repository sets or replaces a command.
+- Each person allows the exact commands for their own devices (Settings, Devices). The consent is bound to a fingerprint of all fields: after any edit nothing runs on that person's devices until they allow the new version, not even for the admin who made the edit. Editing and allowing need a person in the app, not an API token (extends D151).
+- The consent does not replace the autonomy level: in "ask first" each command still asks in each run, "read only" runs nothing.
+- The environment runs in the run's workspace, sandbox and network rules (D53, D156), as sessions of the daemon that the device owner sees. It ends with the run.
+- Values stay on the device (`hive5-core env set`). Hive5 knows names only and removes the values from the output it shows.
+- It starts only for runs that work on a task in a repository, and never in a direct message (D11): a chat answer does not install dependencies.
+- A run never fails because of its environment. The run page says why there is none, also when the device's Hive5 is too old.
+
+Consequences: migration 830 (`runner_repo_environments`, `runner_environment_consents`, `runner_run_environments`); runner feature and daemon capability `environments`; `docs/HIVE5-CORE.md` §20. `RunnersService.runEnvironment(runId)` is the way for other modules to ask whether the application is ready and where.
+
+PRs: `feat/plq-911-project-environments` (PLQ-911).

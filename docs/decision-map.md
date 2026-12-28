@@ -1230,3 +1230,10 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
 - `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
 - `packages/contracts/src/`: `payer.ts`
+
+## D182: A project environment runs on a device only after its owner allowed exactly these commands
+
+- `apps/server/src/modules/runners/`: `environments.ts`, `environments-repo.ts`, `routes/environments.ts`, `migrations/830_runners_environments.sql`, `test/runners-environments.test.ts`
+- `apps/web/src/modules/runners/`: `environments.ts`, `ProjectEnvironments.tsx`, `EnvironmentConsents.tsx`, `EnvironmentCommands.tsx`, `RunEnvironmentCard.tsx`
+- `crates/hive5-core/src/`: `environment/`, `runner/client/environment.rs`, `cli/env.rs`
+- `packages/contracts/src/`: `environments.ts`
