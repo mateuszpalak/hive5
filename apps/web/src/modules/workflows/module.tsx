@@ -11,6 +11,7 @@ import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { workflowsPanelMessages } from './panel.messages';
 import { WorkflowDecisionDetailsSlot } from './needs/DecisionDetails';
+import { TaskPullRequests } from './pull-request/PullRequests';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
@@ -41,7 +42,10 @@ export default defineWebModule({
   id: 'workflows',
   paletteSources: workflowsPaletteSources,
   slots: {
-    'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
+    'task.panel': [
+      { id: 'workflows.pull-requests', order: 5, component: TaskPullRequests },
+      { id: 'workflows.gate-rules', order: 10, component: TaskGateRules },
+    ],
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
     'dashboard.decision': [{ id: 'workflows.payer-blocked', order: 20, component: PayerBlockedDecisionSlot }],
     'dashboard.decision.details': [{ id: 'workflows.decision-details', order: 10, component: WorkflowDecisionDetailsSlot }],

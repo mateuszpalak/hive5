@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { GithubFailedCheck, GithubPullReads, Id, JsonObject } from '@hive/contracts';
+import type { GithubFailedCheck, GithubPullReads, Id } from '@hive/contracts';
 import { checkRunState } from './ci-checks.ts';
-import { githubClient, GithubNotFound, tokenOf, validRepo, type GithubClient } from './client.ts';
+import { connectedClient, GithubNotFound, type GithubClient, type GithubConnection } from './client.ts';
 import { failedPart, withoutSecrets } from './failed-log.ts';
 
 const MAX_LOGS = 3;
@@ -57,20 +57,15 @@ async function textUpTo(res: Response, maxBytes: number): Promise<string | null>
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createPullReads(deps: { settingsOf: (orgId: Id) => Promise<JsonObject | null>; fetch: typeof fetch }): GithubPullReads {
-  async function clientFor(orgId: Id, repo: string): Promise<GithubClient> {
-    const settings = await deps.settingsOf(orgId);
-    if (!settings || !tokenOf(settings)) throw new Error('GitHub is not connected');
-    if (!validRepo(repo)) throw new Error(`Invalid repository: ${repo}`);
-    return githubClient(settings, deps.fetch);
-  }
+export function createPullReads(connection: GithubConnection): GithubPullReads {
+  const clientFor = (orgId: Id, repo: string) => connectedClient(connection, orgId, repo);
 
   async function jobLog(gh: GithubClient, repo: string, jobId: string): Promise<string | null> {
     const redirect = await gh.request(`/repos/${repo}/actions/jobs/${jobId}/logs`, { redirect: 'manual' });
     const location = redirect.headers.get('location');
     await redirect.body?.cancel();
     if (!location?.startsWith('https://')) return null;
-    const res = await deps.fetch(location, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    const res = await connection.fetch(location, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     const text = res.ok ? await textUpTo(res, MAX_LOG_BYTES) : null;
     return text ? failedPart(text) : null;
   }

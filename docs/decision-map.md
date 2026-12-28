@@ -1306,6 +1306,14 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
 - `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`
 
+## D188: A person merges a run's pull request from Hive5; nothing else can
+
+- `apps/server/src/modules/workflows/`: `merge/`, `routes/pull-requests.ts`, `migrations/550_workflows_merges.sql`
+- `apps/server/src/modules/integrations-github/`: `merges.ts`, `client.ts`
+- `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
+- `apps/web/src/modules/workflows/pull-request/`
+- `packages/contracts/src/`: `pull-request-merge.ts`, `services/github.ts`, `server-messages.merge.en.ts`, `server-messages.merge.pl.ts`
+
 ## D190: "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
 
 - `packages/contracts/src/`: `dashboard.ts` (`waitingByGroup`, `waitingInOrder`, `blockedWork`), `dashboard.test.ts`

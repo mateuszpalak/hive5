@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ModuleSlot, prefersReducedMotion, slotEntries } from '@/shell';
 import { workflowsMessages } from '../messages';
+import { PullRequests } from '../pull-request/PullRequests';
 import type { Catalog, RunDetail } from '../types';
 import type { AttentionItem } from './run-attention';
 import { runPageMessages } from './run-page.messages';
@@ -77,6 +78,7 @@ export function RunOverview({ detail, catalog, items, waitingForYou, linkedNode 
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
       <div className="mx-auto w-full max-w-4xl space-y-7 px-4 pt-4 pb-6 sm:px-6">
         <RunNow detail={detail} catalog={catalog} items={items} focus={focus} onFocus={showAtTop} />
+        <PullRequests source={{ runId: detail.run.id }} className="space-y-2.5" heading={HEADING} />
         {budgetWaits && <AgentDecisions run={detail.run} />}
         <RunResult detail={detail} />
         <section className="space-y-2.5">

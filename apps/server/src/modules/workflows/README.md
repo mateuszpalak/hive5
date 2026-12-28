@@ -30,6 +30,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
+| `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
 | `dashboard.ts`, `payer-block.ts`, `blocked-work.ts` | what the module puts in "Needs you": gates, reviews, human tasks, steps blocked on the payer (D176) or without a device, and how many steps wait for each (D190) |
 
@@ -136,6 +137,7 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `GET /runs?workflowId&taskId&status(=active)&limit&before` · `GET /runs/:runId` (run + graph + approvals + artifacts) ·
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
 `GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
+`GET /runs/:runId/pull-requests` · `GET /tasks/:taskId/pull-requests` · `POST /runs/:runId/pull-requests/:pullRequestId/merge` (D188) ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /results?from&to&projectId(=none)&workflowId&agentId` · `GET /results/runs?measure&…` (D186) · `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
@@ -464,6 +466,19 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
   (filled by the agents module). `stepPayers` (node id to person) names who pays for a step after an
   accepted handoff (D9, D179); it is empty for people who only see the status (D66).
 
+## Merging a pull request (PLQ-909, D188)
+
+- `WorkflowEngine.mergePullRequest` has one caller, `routes/pull-requests.ts` (`requirePersonInApp`). It is not on
+  `WorkflowsService`: keep it that way, `merge/merge.test.ts` checks both.
+- `store.ts`: which pull requests belong to a run (`branch`, or `created` backed by a finished `github.create_pr` step that nobody
+  filled in by hand) and the table `workflow_merges`. `gates-passed.ts`: is a gate in the way. `checks.ts`: every reason not
+  to merge. `view.ts`: what the card shows, and settling a merge whose answer was lost. `merge.ts`: the merge, under the run's lock
+  and one per pull request, then the optional completion of the human task.
+- A block is a server message key, so the card and the refused request say the same.
+- `workflow.pull_request.changed` (topic of the run) says when to reload.
+
+Known gap: the task page is not subscribed to the topic of a run, so its card refreshes when it is opened or focused again.
+
 ## Factory results (PLQ-918, D186)
 
 The definitions are in D186; the calculation is only in `results/figures.ts`.
@@ -479,7 +494,7 @@ The definitions are in D186; the calculation is only in `results/figures.ts`.
 - **Ends**: `github.pullRequest` after a `pull_request.*` event, else the time in the signed event; open ones are checked every
   `HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (default 10 min, 0 = off), 20 at a time, older ones up to once a day.
 - **Known gap**: polling (automations) does not put GitHub events on the bus, so without a webhook a pull request an agent
-  opened itself is not found.
+  opened itself is found only when somebody opens the run or its task while it is open (D188).
 
 ## Turned off in an org (PLQ-641, D86)
 

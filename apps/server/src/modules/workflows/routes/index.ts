@@ -7,6 +7,7 @@ import { registerDefinitionSettingsRoutes } from './definition-settings.ts';
 import { registerDefinitionRoutes } from './definitions.ts';
 import { registerEvidenceRoutes } from './evidence.ts';
 import { registerGateRuleRoutes } from './gate-rules.ts';
+import { registerPullRequestRoutes } from './pull-requests.ts';
 import { registerResultRoutes } from './results.ts';
 import { registerRunRoutes } from './runs.ts';
 import { registerStepRoutes } from './steps.ts';
@@ -20,6 +21,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   registerResultRoutes(rt);
   registerRunRoutes(rt);
   registerEvidenceRoutes(rt);
+  registerPullRequestRoutes(rt);
   registerStepRoutes(rt);
   registerTaskRoutes(rt);
   registerDefinitionRoutes(rt);

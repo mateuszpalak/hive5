@@ -4690,6 +4690,28 @@ Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fin
 
 PRs: `feat/plq-919-repo-readiness` (PLQ-919).
 
+<a id="d188"></a>
+## D188 (2026-12-28) A person merges a run's pull request from Hive5; nothing else can
+
+Context: PLQ-909. After the release gate a person had to go to GitHub to merge and then come back to finish the "Deploy" step. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Only a click in the app (D5, D7, D58, D151).** One route merges, and it needs a signed-in browser or desktop session. A personal API token gets 403. The merge is not on `ctx.services.workflows`, and no tool, app action, workflow step, automation, MCP or A2A path calls it. No auto-merge and no merge queue.
+- **Who.** An organization admin or owner who may read the run (D11, D66). They already control the GitHub token, so nobody gets a new right. Projects have no roles of their own. Members who may read the run see the state and why they cannot merge.
+- **Which pull request.** One that Hive5 itself recorded for the run: opened by its `github.create_pr` step, or on the branch of one of its agent runs. The browser names Hive5's own record, never a repository or a number. Links in agent output and results a person typed in do not count. The repository must belong to the run's project; forks are refused.
+- **Exactly what the person saw.** The full head commit is in the confirmation and goes to GitHub with the merge. If the head moved, nothing is merged. A commit newer than the last approved gate gives a warning.
+- **Not a way around a gate.** Refused while a gate of the run waits, is still ahead or was not passed; while another active run on the same pull request has an open gate (without naming that run); and from an older run when the work has a newer one. A gate placed after the "Deploy" step blocks too: the safe reading.
+- **Not a way around GitHub's rules.** Hive5 merges only when GitHub reports the pull request as mergeable. A pull request that is blocked by branch protection, behind, in conflict, a draft or still being checked is refused before GitHub is asked, because a token of a GitHub admin could otherwise bypass the rules. Checks that failed but are not required are shown and the person decides.
+- **Whose name.** GitHub shows the account of the connected token. The confirmation says so and names it. Hive5 records the person in `workflow_merges`, on the run and in the audit log (`workflow.pull_request.merged`, `workflow.pull_request.merge_refused`). The person's name is not sent to GitHub.
+- **Wider token, opt-in.** Merging needs *Contents: write* and *Pull requests: write*. Without them everything else works and the card says what is missing.
+- **Once.** The request is recorded before GitHub is asked. A second click finds the merge. A lost answer is never shown as merged; the next look at GitHub settles it, and credits the person only when the same commit was merged by the token's account.
+- **The "Deploy" step** is completed only when the person ticks it in the confirmation (off by default: the step may ask for more than the merge).
+
+Consequences: migration 550 (`workflow_merges`), `GithubService.merges`, `AgentsUsageService.workflowRunBranches`, event `workflow.pull_request.changed`. A pull request that an agent opened itself is now also found without a webhook when somebody opens the run or its task (extends D186).
+
+PRs: `feat/plq-909-merge-by-person` (PLQ-909).
+
 <a id="d190"></a>
 ## D190 (2026-12-28) "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
 
