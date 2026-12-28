@@ -975,7 +975,7 @@ a decision, add or move the path here.
 ## D126: Release downloads are hosted on GitHub Releases
 
 - `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
-- `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
+- `packaging/`: `github-release.sh`, `core/release.sh`, `core/host-data.sh`, `arch/release.sh`
 - `docs/RUNNER-VPS.md`
 
 ## D128: Limit meters show the used share, like the Claude account page
