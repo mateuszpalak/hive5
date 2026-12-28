@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -26,6 +27,9 @@ const MAC_APPLICATIONS: &[&str] = &[
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 ];
+const SOCKET_PATH_LIMIT: usize = 103;
+const LONGEST_BROWSER_SOCKET: &str = "/org.chromium.Chromium.XXXXXX/SingletonSocket";
+const MAX_TEMPORARY_PATH: usize = SOCKET_PATH_LIMIT - LONGEST_BROWSER_SOCKET.len();
 const SYSTEM_PATH: &str = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 const PROCESS_MARKER: &str = "HIVE5_CORE_SESSION_ID";
 const EXIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -61,37 +65,62 @@ pub fn installed(d: &Daemon) -> Result<Vec<PathBuf>, String> {
     })
 }
 
-struct Profile(PathBuf);
+struct Profile {
+    folder: PathBuf,
+    temporary: PathBuf,
+}
+
+fn short_temporary(id: &str) -> PathBuf {
+    Path::new("/tmp").join(format!("hive5-browser-{id}"))
+}
+
+fn create_private(folder: &Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new().mode(0o700).create(folder)
+}
+
+fn remove_folder(folder: &Path) {
+    for _ in 0..10 {
+        match std::fs::remove_dir_all(folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(50)),
+            _ => return,
+        }
+    }
+    tracing::warn!("a temporary browser folder could not be removed; it goes at the next start");
+}
 
 impl Profile {
-    fn create(folder: &Path, id: &str) -> std::io::Result<Self> {
-        crate::store::ensure_owned_private_dir(folder)?;
-        let profile = Self(folder.join(id));
-        std::fs::create_dir(&profile.0)?;
-        crate::store::ensure_private_dir(&profile.0)?;
-        for part in [profile.data(), profile.temporary()] {
-            crate::store::ensure_private_dir(&part)?;
+    fn create(profiles: &Path, id: &str) -> std::io::Result<Self> {
+        crate::store::ensure_owned_private_dir(profiles)?;
+        let folder = profiles.join(id);
+        let own = folder.join("t");
+        let temporary = if own.as_os_str().len() > MAX_TEMPORARY_PATH { short_temporary(id) } else { own };
+        create_private(&folder)?;
+        let profile = Self { folder, temporary };
+        for part in [&profile.data(), &profile.temporary] {
+            if let Err(e) = create_private(part) {
+                remove_folder(&profile.folder);
+                return Err(e);
+            }
         }
         Ok(profile)
     }
 
     fn data(&self) -> PathBuf {
-        self.0.join("data")
-    }
-
-    fn temporary(&self) -> PathBuf {
-        self.0.join("t")
+        self.folder.join("data")
     }
 
     fn remove(&self) {
-        for _ in 0..10 {
-            match std::fs::remove_dir_all(&self.0) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(50)),
-                _ => return,
-            }
-        }
-        tracing::warn!("a temporary browser profile could not be removed; it goes at the next start");
+        remove_folder(&self.temporary);
+        remove_folder(&self.folder);
     }
+}
+
+pub fn remove_leftovers(profiles: &Path) {
+    let Ok(entries) = std::fs::read_dir(profiles) else { return };
+    for id in entries.flatten().filter_map(|e| e.file_name().into_string().ok()) {
+        remove_folder(&short_temporary(&id));
+    }
+    remove_folder(profiles);
 }
 
 fn arguments(profile: &Path, proxy: SocketAddr) -> Vec<String> {
@@ -178,11 +207,11 @@ impl Browser {
             .args(arguments(&profile.data(), proxy))
             .env_clear()
             .env("PATH", SYSTEM_PATH)
-            .env("HOME", &profile.0)
-            .env("TMPDIR", profile.temporary())
+            .env("HOME", &profile.folder)
+            .env("TMPDIR", &profile.temporary)
             .env("LANG", "en_US.UTF-8")
             .env(PROCESS_MARKER, &marker)
-            .current_dir(&profile.0)
+            .current_dir(&profile.folder)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -223,5 +252,35 @@ impl Drop for Browser {
             let marker = self.marker.clone();
             std::thread::spawn(move || clean_up(&marker, Some(&profile)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deep_state_folder_still_leaves_room_for_the_socket_of_the_browser() {
+        let root = tempfile::tempdir().unwrap();
+        let profiles = root.path().join("a-long-name".repeat(9)).join("browser");
+        let id = crate::util::uuid().chars().take(8).collect::<String>();
+        let profile = Profile::create(&profiles, &id).unwrap();
+        assert!(profile.temporary.as_os_str().len() <= MAX_TEMPORARY_PATH);
+        assert!(profile.temporary.is_dir() && profile.data().is_dir());
+        assert!(Profile::create(&profiles, &id).is_err());
+
+        remove_leftovers(&profiles);
+        assert!(!profile.temporary.exists() && !profiles.exists());
+
+        let profile = Profile::create(&profiles, &id).unwrap();
+        profile.remove();
+        assert!(!profile.temporary.exists() && !profile.folder.exists() && profiles.exists());
+    }
+
+    #[test]
+    fn a_short_state_folder_holds_everything() {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let profile = Profile::create(&root.path().join("browser"), "12345678").unwrap();
+        assert!(profile.temporary.starts_with(root.path()));
     }
 }

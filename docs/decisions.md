@@ -4696,7 +4696,7 @@ Context: PLQ-912. An agent had no way to look at a user interface, and nobody sa
 Decision:
 
 - **Off by default, per project environment.** Project admins switch "Browser checks" on (D182). The switch is part of the fingerprint: turning it on asks every device owner again, and consents given earlier stay valid for environments without it. Every check verifies the consent again.
-- **Whose browser.** An installed Chrome, Chromium or Edge, headless, with a new empty profile per check that is removed afterwards. Hive5 does not bundle or download one and never uses a person's profile or running browser.
+- **Whose browser.** An installed Chrome, Chromium, Edge or Brave, headless, with a new empty profile per check that is removed afterwards. Hive5 does not bundle or download one and never uses a person's profile or running browser.
 - **What it reaches.** The address of that run's application and what the run's network rules allow (D156). A proxy of the daemon enforces this below the page. The agent sends steps and gets results; it never gets a DevTools address.
 - **What the agent gets.** One tool, `browser_check`, with open, click, type, press, wait and screenshot, for desktop and phone width. It follows the autonomy level like any tool that acts. Page content is marked as data.
 - **Evidence.** Screenshots, console errors and failed requests appear next to the criterion the agent names, before and after a change, marked as attached by the agent and visible to run participants only (D66, D11). They support a claim and never prove a criterion (D185). A step keeps its last check per criterion, phase and screen size; agents may attach 60 files per run.

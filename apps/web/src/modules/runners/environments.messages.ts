@@ -29,7 +29,7 @@ export const environmentMessages = defineMessages(
     variablesHelp: 'Separated by spaces. Names only: each device owner stores the values on their own device.',
     browser: 'Browser checks',
     browserHelp:
-      'For applications with a user interface. The agent opens the application in an empty browser on the device, clicks, types and takes screenshots. It uses the Chrome, Chromium or Edge installed on the device, never the profile of a person. Changing this asks everyone to allow the environment again.',
+      'For applications with a user interface. The agent opens the application in an empty browser on the device, clicks, types and takes screenshots. It uses the Chrome, Chromium, Edge or Brave installed on the device, never the profile of a person. Changing this asks everyone to allow the environment again.',
     browserOn: 'The agent may open the application in an empty browser and take screenshots',
     browserOff: 'off',
     'error.start': 'Enter one line with the command',
@@ -105,7 +105,7 @@ export const environmentMessages = defineMessages(
     variablesHelp: 'Oddzielone spacjami. Tylko nazwy: wartości każdy właściciel zapisuje na swoim urządzeniu.',
     browser: 'Sprawdzanie w przeglądarce',
     browserHelp:
-      'Dla aplikacji z interfejsem. Agent otwiera aplikację w pustej przeglądarce na urządzeniu, klika, wpisuje tekst i robi zrzuty ekranu. Używa Chrome, Chromium lub Edge zainstalowanych na urządzeniu, nigdy profilu żadnej osoby. Po zmianie tego ustawienia każda osoba dopuszcza środowisko ponownie.',
+      'Dla aplikacji z interfejsem. Agent otwiera aplikację w pustej przeglądarce na urządzeniu, klika, wpisuje tekst i robi zrzuty ekranu. Używa Chrome, Chromium, Edge lub Brave zainstalowanych na urządzeniu, nigdy profilu żadnej osoby. Po zmianie tego ustawienia każda osoba dopuszcza środowisko ponownie.',
     browserOn: 'Agent może otworzyć aplikację w pustej przeglądarce i robić zrzuty ekranu',
     browserOff: 'wyłączone',
     'error.start': 'Wpisz polecenie w jednym wierszu',

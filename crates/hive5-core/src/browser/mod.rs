@@ -171,11 +171,10 @@ async fn drive(_d: &Arc<Daemon>, _app: &RunningApp, _request: &CheckRequest, _on
 }
 
 pub fn remove_leftover_profiles(paths: &crate::paths::Paths) {
-    let folder = paths.browser_profiles();
-    match std::fs::remove_dir_all(&folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => tracing::warn!(error = %e, "old browser profiles could not be removed"),
-        _ => {}
-    }
+    #[cfg(unix)]
+    launch::remove_leftovers(&paths.browser_profiles());
+    #[cfg(not(unix))]
+    let _ = paths;
 }
 
 #[cfg(test)]

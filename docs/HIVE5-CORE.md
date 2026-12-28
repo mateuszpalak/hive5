@@ -2751,11 +2751,12 @@ With `job.environment.browser` true, the server may ask the device to open the r
 a headless browser (`src/browser/`). The agent asks through the server's tool `browser_check`; it never gets
 a DevTools address.
 
-**Browser.** An installed Chrome, Chromium or Edge: `config.browserPath`, `HIVE5_CORE_BROWSER_PATH` or the usual
+**Browser.** An installed Chrome, Chromium, Edge or Brave: `config.browserPath`, `HIVE5_CORE_BROWSER_PATH` or the usual
 places. Nothing is bundled or downloaded. Without one the answer is `no_browser`. Every check and screen size
 starts a new process with a new empty profile in `<state>/browser/<id>`, the clean environment of §9.2 and
 DevTools only on inherited pipes (`--remote-debugging-pipe`), so no port is open. The process group is killed and
-the profile removed at the end; leftovers go when the daemon starts. A running browser or a person's profile
+the profile removed at the end; leftovers go when the daemon starts. When `<state>` is so deep that the
+browser's socket path would be too long, its temporary folder is `/tmp/hive5-browser-<id>` (0700). A running browser or a person's profile
 is never used.
 
 **Network.** All traffic of the browser goes through its own egress proxy (§9.8), loopback included. The proxy
