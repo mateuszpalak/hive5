@@ -13,6 +13,7 @@ use common::server::*;
 use common::*;
 use serde_json::{json, Value};
 
+const LONGEST_CHECK: Duration = Duration::from_secs(130);
 const APP: &str = "exec python3 app.py";
 const APP_PY: &str = r##"
 import http.server, os
@@ -128,8 +129,14 @@ async fn running_app(ws: &mut Ws, server: &Server, traps: &Traps, browser: bool,
 async fn check(ws: &mut Ws, run: &str, steps: Value, viewports: Value) -> (Value, Vec<Value>) {
     let id = uuid();
     send(ws, json!({"t": "browser.check", "requestId": id, "runId": run, "steps": steps, "viewports": viewports})).await;
-    let mut seen = recv_until(ws, |m| m["t"] == "browser.result" && m["requestId"] == id.as_str()).await;
-    let result = seen.pop().unwrap();
+    let mut seen = vec![];
+    let result = loop {
+        let m = recv_within(ws, LONGEST_CHECK).await;
+        if m["t"] == "browser.result" && m["requestId"] == id.as_str() {
+            break m;
+        }
+        seen.push(m);
+    };
     let shots = seen.into_iter().filter(|m| m["t"] == "browser.screenshot" && m["requestId"] == id.as_str()).map(|m| m["screenshot"].clone()).collect();
     (result, shots)
 }

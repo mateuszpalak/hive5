@@ -50,8 +50,12 @@ pub async fn send(ws: &mut Ws, v: Value) {
 }
 
 pub async fn recv(ws: &mut Ws) -> Value {
+    recv_within(ws, T).await
+}
+
+pub async fn recv_within(ws: &mut Ws, limit: std::time::Duration) -> Value {
     loop {
-        let m = tokio::time::timeout(T, ws.next()).await.expect("message from runner").expect("open").unwrap();
+        let m = tokio::time::timeout(limit, ws.next()).await.expect("message from runner").expect("open").unwrap();
         if let Message::Text(t) = m {
             let v: Value = serde_json::from_str(&t).unwrap();
             if v["t"] == "ping" {

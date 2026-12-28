@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -26,6 +26,7 @@ struct Running {
 }
 
 async fn start(d: &Daemon, app: &RunningApp, program: &Path) -> Result<Running, String> {
+    let since = Instant::now();
     let failed = |e: std::io::Error| format!("the browser could not start: {e}");
     let gate = Gate::open(app, &d.cfg.isolation.egress_ports(), "browser").map_err(failed)?;
     let (browser, pipes) = Browser::start(program, &d.paths.browser_profiles(), gate.proxy_address().map_err(failed)?).map_err(failed)?;
@@ -43,6 +44,7 @@ async fn start(d: &Daemon, app: &RunningApp, program: &Path) -> Result<Running, 
             return Err("the browser did not start in time".into());
         }
     };
+    tracing::debug!(browser = %name, elapsed = ?since.elapsed(), "a browser for a check started");
     Ok(Running { cdp, browser, gate, observer, name: crate::util::truncate_chars(&name, 80) })
 }
 
@@ -61,12 +63,15 @@ async fn start_any(d: &Daemon, app: &RunningApp, programs: &[PathBuf]) -> Result
 }
 
 async fn view(running: Running, viewport: Viewport, request: &CheckRequest, on_screenshot: &OnScreenshot) -> Result<ViewResult, CheckError> {
+    let since = Instant::now();
     let opened = Page::open(&running.cdp, viewport, running.observer.clone(), running.gate.reach.clone(), on_screenshot.clone()).await;
     let result = match opened {
         Ok(page) => Ok(page.run(&request.steps).await),
         Err(e) => Err(CheckError::new(CheckErrorCode::CouldNotStart, e)),
     };
+    let steps = since.elapsed();
     running.browser.close().await;
+    tracing::debug!(?viewport, ?steps, total = ?since.elapsed(), "a view of a browser check ended");
     result
 }
 
