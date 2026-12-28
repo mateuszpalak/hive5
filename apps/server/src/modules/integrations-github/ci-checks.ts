@@ -1,9 +1,6 @@
 import { z } from 'zod';
+import { githubGet, githubToken, validRepo } from './github-api.ts';
 import type { CiCheck, CiCheckState, CiChecksQuery, CiChecksResult, JsonObject } from '@hive/contracts';
-
-const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const validRepo = (repo: string) => REPO_RE.test(repo) && !repo.split('/').some((part) => part === '.' || part === '..');
-const TIMEOUT_MS = 10_000;
 
 const checkRunSchema = z.object({ name: z.string(), status: z.string(), conclusion: z.string().nullable(), html_url: z.string().nullish() });
 type CheckRun = z.output<typeof checkRunSchema>;
@@ -47,27 +44,11 @@ export function mergeChecks(runs: readonly CheckRun[], statuses: readonly Commit
 }
 
 export async function fetchCiChecks(settings: JsonObject | null, query: Omit<CiChecksQuery, 'repo'> & { repo: string | null }, fetchImpl: typeof fetch): Promise<CiChecksResult> {
-  const token = typeof settings?.['token'] === 'string' ? settings['token'] : '';
+  const token = githubToken(settings);
   const repo = query.repo ?? null;
   if (!token) return { configured: false, repo, ref: query.ref ?? null, checks: [] };
   if (!repo || !validRepo(repo)) return { configured: true, repo, ref: query.ref ?? null, checks: [], ...(repo ? { error: `Invalid repository: ${repo}` } : {}) };
-  const apiUrl = (typeof settings?.['apiUrl'] === 'string' && settings['apiUrl'] ? settings['apiUrl'] : 'https://api.github.com').replace(/\/+$/, '');
-  const get = async <S extends z.ZodType>(path: string, schema: S): Promise<z.output<S>> => {
-    const res = await fetchImpl(`${apiUrl}${path}`, {
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'user-agent': 'hive5',
-      },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (res.status === 404) throw new Error(`Not found on GitHub (${repo})`);
-    if (!res.ok) throw new Error(`GitHub responded ${res.status}`);
-    const parsed = schema.safeParse(await res.json());
-    if (!parsed.success) throw new Error('GitHub answered with an unexpected format');
-    return parsed.data;
-  };
+  const get = githubGet({ settings, token, repo, fetchImpl });
   let ref = query.ref ?? null;
   try {
     if (!ref && query.pullNumber) {

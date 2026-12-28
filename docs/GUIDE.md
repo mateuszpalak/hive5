@@ -34,9 +34,10 @@ Hive5 server (here: served in a Tailscale tailnet). Replace it with your own.
 17. [External agents through MCP](#external-agents-through-mcp)
 18. [E2E test (smoke)](#e2e-test-smoke)
 19. [Dashboard](#dashboard)
-20. [Team limits and handing off work](#team-limits-and-handing-off-work)
-21. [What's new in v3](#whats-new-in-v3)
-22. [CI](#ci)
+20. [Factory results](#factory-results)
+21. [Team limits and handing off work](#team-limits-and-handing-off-work)
+22. [What's new in v3](#whats-new-in-v3)
+23. [CI](#ci)
 
 ## Requirements
 
@@ -717,6 +718,15 @@ progress/blocked/failed, agents working now, automations with errors, online dev
 live (WebSocket); widgets can be turned on/off and reordered ("Customize the dashboard" in the page's "…" menu), the
 project filter is remembered.
 
+## Factory results
+
+**Workflows → Results** shows, for the last 7 to 365 days, a project, a workflow and an agent: merged pull
+requests, the time from start to merge, the cost per merged pull request, how many were accepted the first time, rounds of rework
+and the time spent waiting for a person. Every number has its definition next to it and opens the pull requests and
+runs behind it. It needs the GitHub integration (its token reads the merge time); a webhook also finds
+pull requests that agents open themselves. Numbers start with the version that brought this page: nothing is
+filled in for earlier work.
+
 ## What's new in v3
 
 PLAN §15.1. Inbox and Channel document are preview features
@@ -761,7 +771,8 @@ PLAN §15.1. Inbox and Channel document are preview features
 
 New environment variables (all optional, with safe defaults):
 `HIVE_CHAT_REMINDER_TICK_MS` (20000), `HIVE_CHAT_TTL_SWEEP_MS` (600000),
-`HIVE_WORKFLOW_GATE_POLL_MS` (60000, 0 turns off refreshing CI checks).
+`HIVE_WORKFLOW_GATE_POLL_MS` (60000, 0 turns off refreshing CI checks),
+`HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (600000, 0 turns off asking GitHub whether open pull requests were merged).
 
 Known v3 limitations:
 - Hook interventions in Hive5 Core and device runs work (CLI hooks through

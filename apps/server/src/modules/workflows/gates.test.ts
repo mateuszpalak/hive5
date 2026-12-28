@@ -92,6 +92,9 @@ beforeAll(async () => {
     async access() {
       return { repo: null, token: null };
     },
+    async pullRequest() {
+      return null;
+    },
     async ciChecks(_orgId: Id, q: { repo?: string; repoId?: string; ref?: string; pullNumber?: number }) {
       ci.calls++;
       ci.queries.push(q);

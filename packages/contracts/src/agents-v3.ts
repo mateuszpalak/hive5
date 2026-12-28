@@ -4,6 +4,7 @@ import { AGENT_INVOCATION_MODES, DEFAULT_AGENT_INVOCATION_POLICY, type AgentInvo
 import { RUN_TRIGGER_KINDS, type RunProvenance, type RunStatus, type RunTriggerKind } from './runs.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import type { ServerMessage } from './server-messages.ts';
+import type { WorkflowRunFacts } from './factory-results.ts';
 
 export const runProvenanceSchema = z.object({
   kind: z.enum(RUN_TRIGGER_KINDS),
@@ -338,4 +339,6 @@ export interface AgentsUsageService {
   totals(filter: UsageFilter): Promise<UsageTotals>;
   runUsage(runId: Id): Promise<{ totals: UsageTotals; turns: AgentTurnUsage[] }>;
   dashboard(input: { orgId: Id; userId: Id; isAdmin: boolean; now?: Date }): Promise<{ today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' }>;
+  workflowRunFacts(orgId: Id, workflowRunIds: Id[]): Promise<Map<Id, WorkflowRunFacts>>;
+  workflowRunsOnBranch(input: { orgId: Id; githubRepo: string; branch: string }): Promise<Id[]>;
 }

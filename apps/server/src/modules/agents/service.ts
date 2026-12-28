@@ -15,7 +15,7 @@ import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
 import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
-import { createUsageService } from './usage.ts';
+import { createAgentsUsage } from './workflow-run-facts.ts';
 import { agentInputSchema, agentPatchSchema, type AgentCreateSource, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -114,7 +114,7 @@ export function createAgentsService(
     },
     getHandle: (runId: Id) => runs.get(runId),
     ...flowMethods(ctx, deps),
-    usage: createUsageService(ctx.db),
+    usage: createAgentsUsage(ctx),
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);
     },

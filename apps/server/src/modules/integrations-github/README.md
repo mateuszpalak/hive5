@@ -18,12 +18,15 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 | `index.ts` | manifest (`optional: true`), provides the `github` service, registers the project mapping with apps in `onReady` |
 | `service.ts` | `github.access(orgId, projectId)` (repository and token for clones, pushes and the code index) and `github.ciChecks(orgId, query)` |
 | `ci-checks.ts` | GitHub check runs and commit statuses of a commit or a PR head, merged by name (PLQ-457) |
+| `pull-request.ts` | state, merge and close time of a pull request, and whether it comes from a fork (PLQ-918) |
+| `github-api.ts` | the authenticated GitHub GET both use |
 | `mapping.ts` | the `github` project mapping: derived `repos` (project repositories with a GitHub name, primary first) and the project and repository of a payload's `repo` |
 
 ## Service (`ctx.services.github`)
 
 - `access(orgId, projectId)` → `{ repo, token }`: the old explicit `repos` row, else the primary
   repository's GitHub name, else `projects.settings.githubRepo`; the token of the enabled GitHub app.
+- `pullRequest(orgId, { repo, number })`: `null` without an enabled GitHub app; an API error throws.
 - `ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`: `configured: false` without an
   enabled GitHub app. Without `repo`, a project repository `repoId` (it must be in the org and, with
   `projectId`, in that project) names the GitHub repository, then the project's, then `defaultRepo`.

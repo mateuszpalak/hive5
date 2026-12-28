@@ -6,6 +6,7 @@ import { usePendingApprovals, useWorkflows, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
 import { workflowsMessages } from './messages';
+import { resultsMessages } from './results.messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
@@ -30,6 +31,7 @@ function useWorkflowsViews(): NavView[] {
     { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
     { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'], ...(active ? { note: t('activeCount', { count: active }) } : {}) },
     { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, waiting: true },
+    { id: 'results', label: resultsMessages.t('tab'), to: '/workflows', search: { tab: 'results' } },
   ];
 }
 

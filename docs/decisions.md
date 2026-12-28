@@ -4496,3 +4496,26 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d186"></a>
+## D186 (2026-12-28) Factory results: what counts, from when, and who sees it
+
+Context: PLQ-918 asks for time and cost per merged pull request, first-time acceptance, rework and the time spent waiting for a person. Merges, rework rounds and the link between a run and its pull request were not recorded. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Unit.** A pull request with at least one workflow run that opened it, worked on its branch or belongs to the same flow. A run started for a finished pull request (a review) adds its cost and rework, but does not make the pull request count or start its clock. Agent runs outside workflows are not counted.
+- **Period.** A pull request belongs to the period in which it ended (merged or closed on GitHub). Periods are 7, 30, 90 and 365 days, at most 366; days start at midnight in the viewer's time zone.
+- **Start to merge.** From the start of the first such run to the merge time GitHub gives. Median.
+- **Cost.** The whole agent usage of all linked runs, split evenly when a run is linked to several pull requests. Median, "≥" when a part has no price. On a subscription it is an estimate, not money spent.
+- **Rework round.** A person rejects at a gate, changes a decision or asks to revise a result, or a check in the workflow sends an agent back. Technical retries and waiting for a limit or a device are not rework.
+- **Accepted the first time.** Merged without a round of rework, out of the pull requests that ended. Closed without merging counts as not accepted; open is not counted yet, only shown.
+- **Waiting for a person.** Gates, human tasks, decisions, manual reviews and tool approvals between start and merge, overlaps once. Review on GitHub, limits and devices are not in it. Median.
+- **Honest numbers.** Medians with the count beside them; a percentage only from 10 pull requests on, before that "3 of 4". Nothing is filled in for the past: recording starts with the migration, and rework and waiting are left out for a pull request whose work began earlier.
+- **Merge time** comes from the GitHub API with the integration's token: after a webhook at once, otherwise by a check every 10 minutes that slows down for older pull requests. A pull request opened by an agent itself (not by a workflow's `github.create_pr`) is found only through the webhook.
+- **Who sees what (D11, D66).** A member's numbers cover pull requests whose linked runs they may all read. An admin's cover the organization, except pull requests with a run from a DM or a private channel the admin cannot read: they are left out under every filter, and one constant sentence says so without a number. The list behind a number shows only readable runs and says how many it hides. No figures per person.
+- **Place.** A "Results" view in Workflows: six rows with their definitions, no new dashboard or chart (D174).
+
+Consequences: tables `workflow_pull_requests`, `workflow_pull_request_runs`, `workflow_rework_rounds`, `workflow_results_start` (migration 540) and three indexes (292); `HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS`. A new cause of rework (the automatic fix loop, PLQ-908) is one more value in `REWORK_CAUSES` and one `recordRework` call.
+
+PRs: `feat/plq-918-factory-results` (PLQ-918).
