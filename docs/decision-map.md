@@ -500,7 +500,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `approvals.ts`, `dashboard.ts`, `index.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`, `tool-project.ts`, `tools.ts`
 - `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `continue-run.test.ts`, `payer.test.ts`, `run-participants.test.ts`, `run-shares.test.ts`, `tool-project.test.ts`
 - `apps/server/src/modules/knowledge/`: `routes.ts`, `service.ts`
-- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
+- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `manual-completion.test.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
 - `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`, `RunPage.tsx`, `run-share.messages.ts`, `run-share.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `api.ts`, `run-private.test.ts`, `types.ts`
 - `packages/contracts/src/`: `agents-v3.ts`, `knowledge.ts`, `result-review.ts`, `run-shares.ts`, `runs.ts`, `workflows.ts`

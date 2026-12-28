@@ -271,7 +271,7 @@ export function participantSql(db: Queryable, userId: Id) {
     OR EXISTS (
       SELECT 1 FROM workflow_steps ps
       WHERE ps.run_id = r.id
-        AND (ps.meta ->> 'assigneeId' = ${userId}::text OR ps.meta ->> 'payerId' = ${userId}::text OR ps.output ->> 'completedBy' = ${userId}::text))
+        AND (ps.meta ->> 'assigneeId' = ${userId}::text OR ps.meta ->> 'payerId' = ${userId}::text OR ps.meta ->> 'completedBy' = ${userId}::text))
   )`;
 }
 
