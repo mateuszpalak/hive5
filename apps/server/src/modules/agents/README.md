@@ -105,7 +105,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. PLQ-683: an agent made from a template also records the catalog item as installed in the Marketplace
   (`template-agent.ts`, with the creator as the actor, so D74's role rules hold and a member never pulls in an AI
   provider); its dependencies are installed with it and the customized agent stays `source: custom`. D106: the Guide (`isGuideAgent`, catalog `hive5-guide`) cannot be deleted or turned off (409 `guideAgentStays`). D107: `get_setup_status` (tool, read only) and `GET /api/agents/setup-status` (`setup-status.ts`) give the caller's own setup and the missing steps. D110: `propose_action` (tool, read only, `action-proposals.ts`) posts a card for one step (install a Marketplace item, create a task, create a public channel); only the person the run acted for runs it with `POST /api/agents/action-proposals/:id/accept` (or `/dismiss`), as themselves, once, within 7 days. App tools via `apps.tools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
-- Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/active` (D80: the viewer's active runs as payer, with `cwd`, `branch`, `repoName`; the Agents sidebar), `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
+- Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/active` (D80: the viewer's active runs as payer, with `cwd`, `branch`, `repoName`; the Agents sidebar), `/work` (D183), `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
 
 ## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)
 
@@ -220,6 +220,10 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
 - `agent.run.finished` (with the result) and the status line a run sets go to `runParticipants`
   only (`agent.status.changed` carries no content and still goes to the org). A status line set by
   a run is shown in the agent list, agent page and chat directory only to who may read that run.
+- `GET /api/agents/work` (D183, `work.ts`): active runs and unseen failures of the last 24 hours as
+  waiting / working / stuck. `levelsWithoutPrivilege` reads every viewer as a plain member: a run
+  that only the `usage` level would open (someone's DM, for an admin or the agent's owner) is absent.
+  At `status` level the title, the pause or payer reason and the resume time are withheld.
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
 - Tool approvals (PLQ-616): `agent.approval.requested` / `.decided` with the tool input go to
   `runParticipants` only; org admins (who may decide, D5 / D17 unchanged) and the members of the

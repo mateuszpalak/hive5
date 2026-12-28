@@ -4,7 +4,7 @@ import type { AgentDetails } from './types';
 
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useAgentMood: () => 'idle' }));
 
-const { AgentCard, agentStateLine } = await import('./AgentCard');
+const { AgentCard } = await import('./AgentCard');
 
 const agent = (patch: Partial<AgentDetails> = {}): AgentDetails =>
   ({
@@ -26,13 +26,18 @@ const agent = (patch: Partial<AgentDetails> = {}): AgentDetails =>
 afterEach(cleanup);
 
 describe('AgentCard (design v2)', () => {
-  it('says the state in words only when it tells something', () => {
-    expect(agentStateLine(agent())).toBeNull();
-    expect(agentStateLine(agent({ status: 'done' }))).toBeNull();
-    expect(agentStateLine(agent({ status: 'working' }))).toBe('Pracuje');
-    expect(agentStateLine(agent({ status: 'blocked' }))).toBe('Czeka na Ciebie');
-    expect(agentStateLine(agent(), 1)).toBe('Czeka na Ciebie');
-    expect(agentStateLine(agent({ disabledAt: '2026-12-01T00:00:00Z' }))).toBe('Wyłączony');
+  it('says "Off" in a chip and shows a set status instead of the role', () => {
+    render(<AgentCard agent={agent({ disabledAt: '2026-12-01T00:00:00Z' })} />);
+    expect(screen.getByText('Wyłączony').getAttribute('data-tone')).toBe('neutral');
+    cleanup();
+    const { container } = render(<AgentCard agent={agent({ statusLine: { emoji: null, text: 'On holiday', expiresAt: null, setAt: '2026-12-01T00:00:00Z', runId: null } })} />);
+    expect(container.textContent).toBe('TesterOn holiday');
+  });
+
+  it.each(['working', 'blocked', 'done'] as const)('never hints at work the viewer may not see: status %s leaves no word and no dot (D11)', (status) => {
+    const { container } = render(<AgentCard agent={agent({ status })} />);
+    expect(container.textContent).toBe('TesterWrites tests');
+    expect(container.querySelector('[title]')).toBeNull();
   });
 
   it('an idle card is the name and the role, without the model, the access or the traits', () => {
@@ -40,10 +45,9 @@ describe('AgentCard (design v2)', () => {
     expect(container.textContent).toBe('TesterWrites tests');
   });
 
-  it('draws the plush bee (D120) instead of a stored emoji and a waiting chip for pending decisions', () => {
-    const { container } = render(<AgentCard agent={agent()} pending={2} />);
+  it('draws the plush bee (D120) instead of a stored emoji', () => {
+    const { container } = render(<AgentCard agent={agent()} />);
     expect(screen.queryByText('🧪')).toBeNull();
     expect(container.querySelector('[data-plush-bee] img')).toBeTruthy();
-    expect(screen.getByLabelText('2 decyzje czekają na Ciebie').getAttribute('data-tone')).toBe('waiting');
   });
 });

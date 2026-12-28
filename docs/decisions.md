@@ -4568,6 +4568,24 @@ Consequences: the guard compares commit and work times, because an agent pushes 
 
 PRs: `feat/plq-907-github-triggers` (PLQ-907).
 
+<a id="d183"></a>
+## D183 (2026-12-28) The Agents page starts with the work: waiting for a person, working, stuck, then the catalog
+
+Context: PLQ-916. The Agents page was a catalog with status dots; it did not say what an agent was doing, for how long, who paid or why it had stopped. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- One row per run, so an agent with two tasks has two rows. A row shows the agent, the state as a word in a chip, the task, how long it has run and who pays (D9, D174).
+- **Waiting for a person**: the agent asked something and cannot go on without the answer (an approval, a plan, a question). It is the only amber state (D113); it reads "Waiting for you" when the answer is mine, and those rows come first.
+- **Working**: running, or queued on a device that is busy.
+- **Stuck**: the run cannot go on and nobody was asked a question: no device is available, it is paused (limit, server restart, the autonomy brake), or it failed in the last 24 hours. A failure disappears once I have opened it or the same person has started that agent again.
+- Everybody sees this page as a plain member. Work in a DM, a group DM or a private channel, and runs somebody started directly, are left out completely for people who cannot read them, admins and the agent's owner included (D11, D66). Task, workflow, automation and public channel work of others shows its kind, state and payer, without the title or the detailed reason.
+- An agent that is busy only with work I cannot see stays in the catalog without any hint. For that reason catalog cards have no status dot.
+
+Consequences: `GET /api/agents/work`, refreshed by the existing WebSocket events, without polling. No migration. The organization-wide agent status elsewhere (agent page, chat sidebar, status bar, Dashboard) is unchanged.
+
+PRs: `feat/plq-916-agents-at-work` (PLQ-916).
+
 <a id="d184"></a>
 ## D184 (2026-12-28) An agent may bring its own pull request to green: per person and project, off by default, three attempts
 

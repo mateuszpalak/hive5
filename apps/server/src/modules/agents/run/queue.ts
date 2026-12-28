@@ -31,8 +31,10 @@ async function markQueued(db: Queryable, runId: Id): Promise<boolean> {
 
 export async function enterSlotQueue(db: Queryable, live: LiveRun, io: RunIO): Promise<void> {
   let fresh = false;
-  if (live.status === 'waiting_for_runner') fresh = await markQueued(db, live.runId);
-  else
+  if (live.status === 'waiting_for_runner') {
+    fresh = await markQueued(db, live.runId);
+    if (fresh) await io.setStatus('waiting_for_runner');
+  } else
     await io.setStatus('waiting_for_runner', async (tx) => {
       fresh = await markQueued(tx, live.runId);
     });

@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { Gauge, LayoutGrid } from 'lucide-react';
 import type { NavView } from '@/shell';
 import { NavTabs, type PageWidth } from '@/ui';
-import { useAgents, useApprovals } from './api';
+import { useAgentWork, useApprovals } from './api';
+import { waitingAgentCount } from './at-work';
 import { agentCountMessages } from './counts.messages';
 import { agentsMessages } from './messages';
 
@@ -35,11 +36,6 @@ export function useAgentsViews(): NavView[] {
 }
 
 export function useAgentsWaiting(): number {
-  const { data: agents } = useAgents();
-  const { data: approvals } = useApprovals();
-  return useMemo(() => {
-    const waiting = new Set((approvals ?? []).map((a) => a.agentId));
-    for (const a of agents ?? []) if (a.status === 'blocked') waiting.add(a.id);
-    return waiting.size;
-  }, [agents, approvals]);
+  const { data: work } = useAgentWork();
+  return useMemo(() => waitingAgentCount(work ?? []), [work]);
 }

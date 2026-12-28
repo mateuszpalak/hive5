@@ -452,9 +452,13 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   `href` or `onClick`. The title becomes the real link or button and its hit area stretches over the
   row; meta and actions sit above it, so nothing interactive is nested inside a link.
 - State chips stay as they are ("State lives in a chip"); a row is never tinted by its state.
-- **Card grids stay where the picture is the point:** the Agents overview (mascot cards), the
+- **Card grids stay where the picture is the point:** the
   Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
+- **The Agents overview** (D183): work first, as `ListGroup` rows under the plain headings "Waiting
+  for a person", "Working" and "Stuck" (agent and state chip, the task, then time and payer); my
+  approval sits under its row. The other agents follow as quiet cards without border or status dot.
+  With no work there are no work headings.
 
 - **Kanban boards** (Tasks): a column is a flat lane on the content plane, no box: a
   32 px header row (status dot, name, a small count chip, a quiet "+"), then the cards. A card is a
