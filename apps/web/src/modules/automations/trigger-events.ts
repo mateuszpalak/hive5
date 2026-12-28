@@ -75,5 +75,6 @@ export function triggerProblems(integration: IntegrationSummary | undefined, eve
 export function guardedRunText(run: Pick<AutomationRunRecord, 'output'>): string | null {
   const reason = run.output && 'reason' in run.output ? run.output['reason'] : null;
   if (reason === 'own_effect') return t('ownEffect');
+  if (reason === 'pr_fix') return t('prFix');
   return reason === 'feedback_limit' ? t('feedbackLimit') : null;
 }

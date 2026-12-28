@@ -9,6 +9,7 @@ import {
   Eye,
   FileDiff,
   Gauge,
+  GitPullRequest,
   Handshake,
   KeyRound,
   ListChecks,
@@ -44,6 +45,7 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   flow_budget: <Gauge />,
   choice: <ListChecks />,
   plan: <ClipboardList />,
+  pr_fix: <GitPullRequest />,
 };
 
 const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'workflow_blocked', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];

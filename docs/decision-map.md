@@ -1236,3 +1236,11 @@ a decision, add or move the path here.
 - `plugins/github/0.2.0/`: `feedback.ts`, `followups.ts`, `requirements.ts`, `extensions.ts`
 - `apps/server/src/modules/automations/`: `loop-guard.ts`, `engine.ts`, `integrations.ts`, `catalog.ts`, `migrations/630_automations_feedback_subject.sql`
 - `apps/web/src/modules/automations/`: `trigger-events.ts`, `trigger-events.messages.ts`, `TriggerProblems.tsx`
+
+## D184: An agent may bring its own pull request to green: per person and project, off by default, three attempts
+
+- `apps/server/src/modules/automations/`: `pr-fix/adopt.ts`, `pr-fix/feedback.ts`, `pr-fix/limit-share.ts`, `pr-fix/loop.ts`, `pr-fix/prompt.ts`, `pr-fix/routes.ts`, `pr-fix/store.ts`, `pr-fix/view.ts`, `loop-guard.ts`, `engine.ts`, `migrations/635_automations_pr_fix.sql`, `pr-fix.test.ts`
+- `apps/server/src/modules/agents/`: `run-commits.ts`, `reviews.ts`, `runner-choice.ts`, `migrations/293_agents_run_heads.sql`
+- `apps/server/src/modules/integrations-github/`: `pull-reads.ts`, `failed-log.ts`, `client.ts`
+- `apps/web/src/modules/automations/pr-fix/`: `PrFixCard.tsx`, `PrFixSwitch.tsx`
+- `packages/contracts/src/`: `pr-fix.ts`

@@ -37,6 +37,7 @@ const DECISION_KINDS = [
   'choice',
   'plan',
   'flow_budget',
+  'pr_fix',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
 const ACTIVITY_KINDS = ['deploy', 'workflow_finished', 'agent_finished', 'artifact', 'knowledge', 'task_done', 'handoff'] as const satisfies readonly DashboardActivityItem['kind'][];

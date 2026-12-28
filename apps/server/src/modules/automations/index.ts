@@ -3,6 +3,9 @@ import { automationsDashboard } from './dashboard.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
 import { createIntegrationCatalog, type IntegrationCatalog } from './integrations.ts';
+import { createPrFixLoop, type PrFixLoop } from './pr-fix/loop.ts';
+import { registerPrFixRoutes } from './pr-fix/routes.ts';
+import { createPrFixViews } from './pr-fix/view.ts';
 import { PollersRepo, PollManager, SeenEvents } from './polling.ts';
 import { AutomationsRepo, RunsRepo } from './repo.ts';
 import { registerRoutes } from './routes.ts';
@@ -13,6 +16,8 @@ import { automationsSettings, type AutomationsContext } from './settings.ts';
 
 export const manifest = { id: 'automations', optional: true, requires: [], settings: automationsSettings } satisfies ModuleManifestInput;
 
+const PR_FIX_SWEEP_MS = 15_000;
+
 export type { AutomationsCore } from './service.ts';
 
 export interface AutomationsInternals {
@@ -21,6 +26,7 @@ export interface AutomationsInternals {
   integrations: IntegrationCatalog;
   service: AutomationsCore;
   polls: PollManager;
+  prFixes: PrFixLoop;
 }
 
 const internals = new WeakMap<object, AutomationsInternals>();
@@ -34,7 +40,9 @@ export async function register(ctx: AutomationsContext): Promise<void> {
   const runs = new RunsRepo(ctx.db, ctx.log);
   const seen = new SeenEvents(ctx.db);
   const pollers = new PollersRepo(ctx.db);
-  const engine = new AutomationEngine(ctx, repo, runs, seen);
+  const prFixes = createPrFixLoop(ctx);
+  const prFixViews = createPrFixViews(ctx, prFixes);
+  const engine = new AutomationEngine(ctx, repo, runs, seen, prFixes);
   const apps = () => ctx.services.get('apps');
   const integrations = createIntegrationCatalog(ctx, apps, pollers, seen);
   const polls = new PollManager({ ctx, repo: pollers, seen, apps, engine, automations: repo });
@@ -50,8 +58,9 @@ export async function register(ctx: AutomationsContext): Promise<void> {
     emitTrigger: (input) => engine.emitTrigger(input),
     isOn: (orgId) => isModuleOn(ctx, orgId, 'automations'),
   });
-  internals.set(service, { engine, scheduler, integrations, service, polls });
+  internals.set(service, { engine, scheduler, integrations, service, polls, prFixes });
 
+  registerPrFixRoutes(ctx, prFixes, prFixViews);
   registerRoutes(ctx, { service, runs, apps, integrations, polls, pollers });
 
   const bridge = new CatalogBridge(ctx, repo, service);
@@ -64,12 +73,15 @@ export async function register(ctx: AutomationsContext): Promise<void> {
     await engine.resumeWaiting(device).catch((err: unknown) => ctx.log.warn({ err, deviceId: device.id }, 'resuming automation runs waiting for a device failed'));
   });
 
+  const offPulls = ctx.bus.on('integration.event', (event) => prFixes.onIntegrationEvent(event).catch((err: unknown) => ctx.log.warn({ err }, 'pull request fix event failed')));
+  const offFixRuns = ctx.bus.on('agent.run.finished', ({ runId }) => prFixes.onRunFinished(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'pull request fix run not settled')));
+
   ctx.onProjectDelete(async (tx, project) => {
     await tx`UPDATE automations SET project_id = NULL WHERE project_id = ${project.id}`;
   });
 
   ctx.onReady(async () => {
-    ctx.services.optional('dashboard')?.register(automationsDashboard(ctx.db));
+    ctx.services.optional('dashboard')?.register(automationsDashboard(ctx.db, prFixViews));
     const stale = await runs.failStale();
     if (stale) ctx.log.warn({ stale }, 'marked interrupted automation runs as failed');
     for (const automation of await repo.listEnabledSchedules()) {
@@ -84,14 +96,20 @@ export async function register(ctx: AutomationsContext): Promise<void> {
         void engine.expireWaiting().catch((err) => ctx.log.warn({ err }, 'automation runner hold sweep failed'));
       }, 60_000);
       watchdog.unref?.();
+      fixSweep = setInterval(() => void prFixes.sweep().catch((err: unknown) => ctx.log.warn({ err }, 'pull request fix sweep failed')), PR_FIX_SWEEP_MS);
+      fixSweep.unref?.();
       polls.start();
     }
   });
 
   let watchdog: ReturnType<typeof setInterval> | null = null;
+  let fixSweep: ReturnType<typeof setInterval> | null = null;
   ctx.onClose(async () => {
     offBus();
     offDevice();
+    offPulls();
+    offFixRuns();
+    if (fixSweep) clearInterval(fixSweep);
     if (watchdog) clearInterval(watchdog);
     scheduler.stop();
     await polls.stop();

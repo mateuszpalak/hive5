@@ -18,6 +18,9 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 | `index.ts` | manifest (`optional: true`), provides the `github` service, registers the project mapping with apps in `onReady` |
 | `service.ts` | `github.access(orgId, projectId)` (repository and token for clones, pushes and the code index) and `github.ciChecks(orgId, query)` |
 | `ci-checks.ts` | GitHub check runs and commit statuses of a commit or a PR head, merged by name (PLQ-457) |
+| `client.ts` | GitHub API client with the org's token |
+| `pull-reads.ts` | `github.pulls`: a pull request, a reviewer's write access, a review with its comments, failed checks with the end of their logs (PLQ-908, D184) |
+| `failed-log.ts` | the last part of a job log, without what looks like a secret |
 | `mapping.ts` | the `github` project mapping: derived `repos` (project repositories with a GitHub name, primary first) and the project and repository of a payload's `repo` |
 
 ## Service (`ctx.services.github`)
@@ -27,6 +30,10 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 - `ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`: `configured: false` without an
   enabled GitHub app. Without `repo`, a project repository `repoId` (it must be in the org and, with
   `projectId`, in that project) names the GitHub repository, then the project's, then `defaultRepo`.
+
+- `pulls`: reads for the automatic pull request fixes. They throw when GitHub does not answer, so a caller never takes an
+  error for "no". The token needs read access to Actions, Checks, Commit statuses, Contents, Metadata and Pull requests. A job
+  log is downloaded from the redirect target without the token.
 
 ## Payload mapping
 

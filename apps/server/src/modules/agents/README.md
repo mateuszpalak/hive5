@@ -613,6 +613,12 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   worktree per task on a device); a parallel run in a temporary worktree and an imported Claude Code
   conversation's folder get no review.
 
+### The commits of a run (`run-commits.ts`, migration 293, PLQ-908, D184)
+
+`agent_runs.start_head` and `end_head` are the git HEAD of the working copy before and after the run. `agents.workAtCommit(orgId, sha)`
+names the run that ended on a commit it made (or whose accepted result Hive5 pushed as that commit), `agents.runCommits(runId)` gives both.
+Runs from before the migration have neither.
+
 ## Line comments → "Send to agent", live worktree changes (PLQ-431, D34)
 
 Migration `232_agents_diff_comments.sql`; contracts in `packages/contracts/src/diff-comments.ts`;
