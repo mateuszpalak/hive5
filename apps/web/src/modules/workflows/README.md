@@ -22,6 +22,8 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
   lands on Overview. Mount `GateActions` only once per page: its shortcuts listen on the window.
 - `evidence/` (D185): `EvidencePackView`, the first part of `GateDecisionCard` on a gate with the
   `evidence` setting (inside its section, so the sticky decision buttons stay in view): criteria, changes (slot `workflow.run.changes`, filled by the agents module), risks.
+- `pull-request/` (D188): `PullRequests` (`source`: a run or a task) is on the run page and, as `TaskPullRequests`, in the
+  `task.panel` slot. It brings its own data and dialog, so it can move as one piece.
 - Where later parts of the run page belong: an action on the result in `RunNow`, a task stage strip above its headline.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each

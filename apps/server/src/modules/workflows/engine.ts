@@ -1,4 +1,4 @@
-import type { EvidencePack, Id, StartWorkflowRevisionInput, StartWorkflowRevisionResult, Task, WorkflowGraph } from '@hive/contracts';
+import type { EvidencePack, Id, MergePullRequestResponse, OrgRole, RunPullRequest, StartWorkflowRevisionInput, StartWorkflowRevisionResult, Task, WorkflowGraph } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { advance } from './engine/advance.ts';
 import { completeStep, reviewersOf } from './engine/complete.ts';
@@ -22,6 +22,8 @@ import { startRevision } from './engine/revision.ts';
 import { expireRunnerHolds, resumePayerBlockedStep, resumeRunnerHolds, retryPayerBlockedStep, retryRunnerHold, startRunnerHoldSweep } from './engine/runner-holds.ts';
 import { startRun, type StartRunInput } from './engine/start.ts';
 import { buildEvidencePack } from './evidence/pack.ts';
+import { mergePullRequest, type MergeRequest } from './merge/merge.ts';
+import { viewPullRequestsOfRun } from './merge/view.ts';
 import type { GraphIndex } from './graph.ts';
 import type { RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
@@ -96,6 +98,14 @@ export class WorkflowEngine {
 
   async evidencePack(run: RunRow): Promise<EvidencePack | null> {
     return buildEvidencePack(this.#core.ctx, this.#core.ci, run, await this.graphFor(run.workflowId, run.workflowVersion));
+  }
+
+  pullRequests(run: RunRow, role: OrgRole, skip?: ReadonlySet<Id>): Promise<RunPullRequest[]> {
+    return viewPullRequestsOfRun(this.#core, run, role, skip);
+  }
+
+  mergePullRequest(input: MergeRequest): Promise<MergePullRequestResponse> {
+    return mergePullRequest(this.#core, input);
   }
 
   refreshGate(input: InputOf<typeof refreshGate>): Promise<WorkflowRunView> {

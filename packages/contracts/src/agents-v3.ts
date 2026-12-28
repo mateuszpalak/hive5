@@ -341,4 +341,5 @@ export interface AgentsUsageService {
   dashboard(input: { orgId: Id; userId: Id; isAdmin: boolean; now?: Date }): Promise<{ today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' }>;
   workflowRunFacts(orgId: Id, workflowRunIds: Id[]): Promise<Map<Id, WorkflowRunFacts>>;
   workflowRunsOnBranch(input: { orgId: Id; githubRepo: string; branch: string }): Promise<Id[]>;
+  workflowRunBranches(input: { orgId: Id; workflowRunId: Id }): Promise<{ githubRepo: string; branch: string }[]>;
 }

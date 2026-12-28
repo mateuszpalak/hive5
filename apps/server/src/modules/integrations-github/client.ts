@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { JsonObject } from '@hive/contracts';
+import type { Id, JsonObject } from '@hive/contracts';
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const validRepo = (repo: string) => REPO_RE.test(repo) && !repo.split('/').some((part) => part === '.' || part === '..');
@@ -22,6 +22,13 @@ export class GithubResponseError extends Error {
   }
 }
 
+export class GithubNotConnected extends Error {
+  override name = 'GithubNotConnected';
+  constructor() {
+    super('GitHub is not connected');
+  }
+}
+
 export class GithubNotFound extends GithubResponseError {}
 
 export function tokenOf(settings: JsonObject | null): string {
@@ -38,6 +45,7 @@ export function githubClient(settings: JsonObject, fetchImpl: typeof fetch): Git
         accept: 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
         'user-agent': 'hive5',
+        ...(init?.body ? { 'content-type': 'application/json' } : {}),
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -52,4 +60,16 @@ export function githubClient(settings: JsonObject, fetchImpl: typeof fetch): Git
       return parsed.data;
     },
   };
+}
+
+export interface GithubConnection {
+  settingsOf: (orgId: Id) => Promise<JsonObject | null>;
+  fetch: typeof fetch;
+}
+
+export async function connectedClient(connection: GithubConnection, orgId: Id, repo: string): Promise<GithubClient> {
+  const settings = await connection.settingsOf(orgId);
+  if (!settings || !tokenOf(settings)) throw new GithubNotConnected();
+  if (!validRepo(repo)) throw new Error(`Invalid repository: ${repo}`);
+  return githubClient(settings, connection.fetch);
 }

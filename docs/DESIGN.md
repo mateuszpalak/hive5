@@ -628,6 +628,8 @@ project step alone when their org has no project left.
   the bottom of the view, so they are on a phone's first screen.
 - A gate with evidence shows, in this order: the criteria, the changes, the risks, the decision (D185). Each
   criterion has one chip with a word. An agent's claim is a neutral chip that says so, never `success`.
+- The pull request of a run is a `card-quiet` right under what happens now: state chip, checks, reviews, commit, then either the
+  reason why it cannot be merged or a secondary "Merge…" (D188). The full commit is in the confirmation.
 - A step's readable result comes first; logs and raw input / output are closed folds with a name
   (a running step's log is open). Ids show only inside them.
 - On the diagram a loop runs in its own lane beside the steps, with its label on the lane.

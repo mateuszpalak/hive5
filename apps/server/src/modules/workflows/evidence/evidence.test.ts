@@ -4,6 +4,7 @@ import {
   type AgentsService,
   type ChatService,
   type EvidencePack,
+  type GithubMerges,
   type GithubPullReads,
   type Id,
   type ResultVersionRef,
@@ -153,6 +154,7 @@ beforeAll(async () => {
     readBlob: async () => ({ ok: false, reason: 'not_connected' }),
     pullRequest: async () => null,
     pulls: {} as GithubPullReads,
+    merges: {} as GithubMerges,
   });
   const person = async (name: string): Promise<Person> => {
     const s = await t.login(`${name}@evidence.test`, name);

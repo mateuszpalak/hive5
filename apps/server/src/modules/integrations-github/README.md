@@ -22,6 +22,7 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 | `pull-request.ts` | state, merge and close time of a pull request, and whether it comes from a fork (PLQ-918) |
 | `client.ts` | GitHub API client with the org's token, shared by everything below that reads GitHub; a refused answer is a `GithubResponseError` |
 | `pull-reads.ts` | `github.pulls`: a pull request, a reviewer's write access, a review with its comments, failed checks with the end of their logs (PLQ-908, D184) |
+| `merges.ts` | `github.merges`: what a person sees before a merge, open pull requests of a branch, and the merge itself (PLQ-909, D188) |
 | `failed-log.ts` | the last part of a job log, without what looks like a secret |
 | `mapping.ts` | the `github` project mapping: derived `repos` (project repositories with a GitHub name, primary first) and the project and repository of a payload's `repo` |
 
@@ -37,6 +38,10 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 - `pulls`: reads for the automatic pull request fixes. They throw when GitHub does not answer, so a caller never takes an
   error for "no". The token needs read access to Actions, Checks, Commit statuses, Contents, Metadata and Pull requests. A job
   log is downloaded from the redirect target without the token.
+- `merges`: only the workflows module calls it (D188, checked by `workflows/merge/merge.test.ts`). `merge` sends the exact
+  head commit and answers `merged`, `refused` or `unknown` (no clear answer: read the pull request again). It needs *Contents* and *Pull
+  requests* write; GitHub shows the merge settings of a repository only to a token that can write contents, so their absence
+  reads as `tokenCanWrite: false`. GitHub's refusal is passed on without anything that looks like a secret.
 - `defaultBranchHead(orgId, repoId)`, `listFiles(orgId, repoId, commit)`, `readBlob(orgId, repoId, sha)`:
   only for a repository of the org with a GitHub name. They answer `{ ok: false, reason }`
   (`not_connected`, `no_access`, `no_branch`, `failed`) instead of throwing. `protected` is `null` when

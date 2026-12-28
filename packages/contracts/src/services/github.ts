@@ -1,5 +1,6 @@
 import type { Id, IsoDate } from '../primitives.ts';
 import type { PullRequestState } from '../factory-results.ts';
+import type { MergeMethod, PullRequestReviews } from '../pull-request-merge.ts';
 import type { CiChecksQuery, CiChecksResult } from '../gates.ts';
 
 export interface GithubAccess {
@@ -70,6 +71,35 @@ export interface GithubPullReads {
   failedChecks(orgId: Id, input: { repo: string; sha: string }): Promise<GithubFailedCheck[]>;
 }
 
+export type GithubMergeState = 'ready' | 'checking' | 'draft' | 'conflicts' | 'behind' | 'blocked';
+
+export interface GithubMergeCandidate {
+  number: number;
+  url: string;
+  title: string;
+  state: PullRequestState;
+  headSha: string;
+  headRef: string;
+  headRepo: string | null;
+  baseRef: string;
+  mergeState: GithubMergeState;
+  methods: MergeMethod[];
+  tokenCanWrite: boolean;
+  tokenAccount: string | null;
+  reviews: PullRequestReviews;
+  mergedAt: IsoDate | null;
+  mergedBy: string | null;
+  mergeCommit: string | null;
+}
+
+export type GithubMergeResult = { status: 'merged'; commit: string } | { status: 'refused'; reason: 'head_moved' | 'no_permission' | 'not_allowed'; message: string | null } | { status: 'unknown' };
+
+export interface GithubMerges {
+  candidate(orgId: Id, input: { repo: string; number: number }): Promise<GithubMergeCandidate>;
+  openOnBranch(orgId: Id, input: { repo: string; branch: string }): Promise<{ number: number; url: string }[]>;
+  merge(orgId: Id, input: { repo: string; number: number; headSha: string; method: MergeMethod }): Promise<GithubMergeResult>;
+}
+
 export interface GithubService {
   access(orgId: Id, projectId: Id): Promise<GithubAccess>;
   pullRequest(orgId: Id, input: { repo: string; number: number }): Promise<GithubPullRequest | null>;
@@ -78,4 +108,5 @@ export interface GithubService {
   listFiles(orgId: Id, repoId: Id, commit: string): Promise<GithubRead<RepoFileList>>;
   readBlob(orgId: Id, repoId: Id, sha: string): Promise<GithubRead<string>>;
   pulls: GithubPullReads;
+  merges: GithubMerges;
 }
