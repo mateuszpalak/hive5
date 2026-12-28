@@ -1246,6 +1246,13 @@ a decision, add or move the path here.
 - `scripts/`: `check-server-image.ts`, `check-server-image.test.ts`
 - `.github/workflows/`: `release.yml`, `ci.yml`
 
+## D179: The workflow run page opens on the result and the next action; the diagram is its second view
+
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`, `module.tsx`
+- `apps/web/src/modules/workflows/run/`: `RunOverview.tsx`, `RunNow.tsx`, `StepList.tsx`, `StepOutput.tsx`, `RunDiagram.tsx`, `run-attention.ts`, `run-edge-routes.ts`, `run-payer.ts`
+- `apps/server/src/modules/workflows/`: `step-executors.ts`, `participants.ts`, `engine/core.ts`
+- `packages/contracts/src/`: `workflows.ts`, `schemas/workflows.ts`
+
 ## D180: GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
 
 - `plugins/github/0.2.0/`: `feedback.ts`, `followups.ts`, `requirements.ts`, `extensions.ts`

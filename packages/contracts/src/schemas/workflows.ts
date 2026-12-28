@@ -273,6 +273,7 @@ const runViewSchema = conforms<WorkflowRunViewWire>()(
       .looseObject({ userId: idSchema, rule: tolerantEnum(['caller', 'handoff', 'workflow', 'automation_owner'], 'workflow') })
       .nullable()
       .optional(),
+    stepPayers: z.record(z.string(), idSchema).optional(),
     longFlow: unvalidatedObject<WorkflowRunLongFlow>().nullable().optional(),
     flowId: idSchema.optional(),
     revisionOf: unvalidatedObject<WorkflowRunRevision>().nullable().optional(),

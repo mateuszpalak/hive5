@@ -432,8 +432,9 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
   budget. The mode carries on switched on by the clicker (`enabledBy`, `via: 'app'`), without a second
   "plan first".
 - **Views:** `WorkflowRun.flowId`, `revisionOf`, `revisions` ("Revision of run #…" / "Revised in run
-  #…" on the run page); the run page's "Agent decisions" tab is the `workflow.run.decisions` slot
-  (filled by the agents module).
+  #…" on the run page); the run page's "Agent decisions" section is the `workflow.run.decisions` slot
+  (filled by the agents module). `stepPayers` (node id to person) names who pays for a step after an
+  accepted handoff (D9, D179); it is empty for people who only see the status (D66).
 
 ## Turned off in an org (PLQ-641, D86)
 

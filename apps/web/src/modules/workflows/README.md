@@ -2,7 +2,7 @@
 
 Routes: `/workflows` (tabs Definitions / Runs / To approve, `?tab=runs|approvals`),
 `/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher; use it to
-start a workflow from a task), `/workflows/runs/$runId` (live run diagram). Editor and run view are
+start a workflow from a task), `/workflows/runs/$runId` (run page: overview and diagram). Editor and run view are
 lazy chunks (React Flow). Nav badge = pending approvals for me.
 
 - `api.ts`: TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
@@ -12,9 +12,14 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
   sheet on phones), live server validation, versions restore, Ctrl+S. "Unsaved" compares the editor
   graph with the stored one passed through the same round trip (`savedGraphSignature`), so opening
   and leaving without edits is clean (PLQ-675).
-- `RunPage.tsx`: coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
-  edges into running steps, step log/output/input, attempts, Approve/Reject with comment, human task
-  completion, artifacts, cancel/retry.
+- `RunPage.tsx` (D179): the run bar, the facts line and two views. **Overview** (`run/RunOverview.tsx`):
+  `RunNow` (headline, progress, the one open item from `run-attention.ts` rendered by `StepDetails`,
+  the other items as rows), the result with `RunArtifacts`, `StepList`, agent decisions, run data.
+  **Diagram** (`?view=diagram`, `run/RunDiagram.tsx`): `RunGraph` with the step panel;
+  `run-edge-routes.ts` gives loops and long forward edges their lanes. Without `view`, `?gate=<nodeId>`
+  lands on Overview. Mount `GateActions` only once per page: its shortcuts listen on the window.
+- Where later parts of the run page belong: evidence for a gate before the decision card in
+  `StepActions.tsx`, an action on the result in `RunNow`, a task stage strip above its headline.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each
 requirement with state and source, criteria checkboxes, CI refresh, agent opinions that never count),
