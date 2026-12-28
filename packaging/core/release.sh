@@ -24,7 +24,9 @@ Steps:
   2. Checks: `file` says statically linked and the right architecture; `--version` says the
      crate version and runs in a plain debian:stable-slim container (an architecture this docker
      cannot run, e.g. aarch64 on an x86_64 host without QEMU, gets a note instead); `strings`
-     shows no /home/, user name, host name or ts.net.
+     shows no home folder or checkout of the build computer, no other /home/ or /Users/ path, no
+     user name, host name or ts.net (host-data.sh; the macOS folders hive5-core itself names may
+     follow a bare /Users, because the linker puts string constants next to each other).
   3. Writes $HIVE5_DIST/core/<release>/hive5-core-<triple> and SHA256SUMS, where <release> is
      `<crate version>-g<commit>` (a clean checkout is required for --upload).
   4. With --upload: only a commit that is on origin/main (reviewed and merged) is published.
@@ -55,6 +57,8 @@ docker=${DOCKER:-docker}
 archs=${HIVE5_CORE_ARCHS:-x86_64 aarch64}
 # shellcheck disable=SC1091
 source "$repo/packaging/github-release.sh"
+# shellcheck disable=SC1091
+source "$here/host-data.sh"
 
 upload=0
 build=1
@@ -68,13 +72,6 @@ for arg in "$@"; do
 done
 
 release_re='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z][0-9A-Za-z.]{0,39})?$'
-
-host_data() {
-  local user host
-  user=$(id -un)
-  host=$(hostname -s 2>/dev/null || hostname)
-  strings -a "$@" | grep -E -i -e '/home/' -e '/Users/' -e "(^|[^a-z])$user([^a-z]|$)" -e 'ts\.net' -e "(^|[^a-z])$host([^a-z]|$)" || true
-}
 
 build_all() {
   local out=$1
@@ -133,7 +130,7 @@ check_one() {
   else
     echo "[core] note: this docker cannot run $platform (no emulation): $(basename "$f") was not started here"
   fi
-  hits=$(host_data "$f")
+  hits=$(host_data "$f" "$repo" "$main_checkout")
   if [[ -n "$hits" ]]; then
     echo "error: host data in $f:" >&2
     echo "$hits" | head -n 20 >&2
@@ -180,7 +177,7 @@ release=$(head -n1 "$dist/LATEST")
 out="$dist/$release"
 (cd "$out" && sha256sum -c SHA256SUMS)
 for f in "$out"/hive5-core-*; do
-  [[ -n "$(host_data "$f")" ]] && { echo "error: host data in $f" >&2; exit 1; }
+  [[ -n "$(host_data "$f" "$repo" "$main_checkout")" ]] && { echo "error: host data in $f" >&2; exit 1; }
 done
 
 public=https://hive5.run/download/core/$release
