@@ -1230,3 +1230,9 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
 - `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
 - `packages/contracts/src/`: `payer.ts`
+
+## D180: GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
+
+- `plugins/github/0.2.0/`: `feedback.ts`, `followups.ts`, `requirements.ts`, `extensions.ts`
+- `apps/server/src/modules/automations/`: `loop-guard.ts`, `engine.ts`, `integrations.ts`, `catalog.ts`, `migrations/630_automations_feedback_subject.sql`
+- `apps/web/src/modules/automations/`: `trigger-events.ts`, `trigger-events.messages.ts`, `TriggerProblems.tsx`

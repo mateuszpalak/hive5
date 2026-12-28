@@ -4496,3 +4496,21 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d180"></a>
+## D180 (2026-12-28) GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
+
+Context: automations reacted only to `pull_request.*`, so a red CI, a review or a merge conflict could not start anything (PLQ-907). These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision: the GitHub app gets four triggers: `checks.finished`, `review.submitted`, `review_comment.created` and `merge_conflict.found`.
+
+- The names are outside `pull_request.*`, so an existing automation for any pull request event does not start on more events than before.
+- `checks.finished` starts once per head commit and conclusion (`success` or `failure`), after every check run and commit status of the commit has ended. A delivery about an older commit starts nothing. Repeating the checks on the same commit with the same conclusion does not start again.
+- The comments of one review start `review_comment.created` once, with the review id.
+- GitHub sends no event for a conflict and works out `mergeable` late. Hive5 asks only after a pull request was opened, reopened, edited or got commits, and after a push to a branch: then for at most 30 open pull requests into that branch, the most recently updated first, at most four times over about 90 seconds. Nothing is polled in between.
+- Loop guard. Comments and reviews written through the Hive5 GitHub tools carry a hidden marker and start nothing. An automation that can change code (an agent, a workflow, a task that starts a workflow) does not start on a commit made while work that this kind of trigger started on the same pull request was going on, by any automation, nor on a review by the pull request's author or the connected account in that time. One automation starts at most 5 times for one pull request in 24 hours. A skipped start is in the run history with the reason.
+- A missing webhook event, permission or app version is shown in Settings, Integrations and at the trigger.
+
+Consequences: the guard compares commit and work times, because an agent pushes with a person's git account and GitHub cannot tell them apart. Whoever makes a commit sets its date, so the limit of 5 starts is what always stops a loop. A person's push during that work is therefore skipped too. A fix loop (PLQ-908) needs its own attempt counter, because these triggers deliberately do not repeat on an agent's push. The payload grants no authority (D5) and the automation's author pays (D9, D154).
+
+PRs: `feat/plq-907-github-triggers` (PLQ-907).
