@@ -21,14 +21,18 @@ afterEach(() => {
   setLocalePreference('pl');
 });
 
+let changeStatus: (now: RunStatus) => void;
 function show(over: Partial<AgentRunDetails> = {}, status: RunStatus = 'running') {
   setLocalePreference('en');
   const run = { id: 'r1', actingUserId: 'u1', runner: 'device:d1', runtime: 'device', context: {}, prompt: 'x', error: null, ...over } as AgentRunDetails;
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RunMessage run={run} status={status} review={null} onShowComment={vi.fn()} />
-    </QueryClientProvider>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = (now: RunStatus) => (
+    <QueryClientProvider client={client}>
+      <RunMessage run={run} status={now} review={null} onShowComment={vi.fn()} />
+    </QueryClientProvider>
   );
+  const { rerender } = render(page(status));
+  changeStatus = (now) => rerender(page(now));
   return screen.getByRole('textbox', { name: 'Message for the agent' }) as HTMLTextAreaElement;
 }
 
@@ -56,6 +60,12 @@ describe('the message field while the agent works', () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     await waitFor(() => expect((screen.getByTestId('run-message-send') as HTMLButtonElement).disabled).toBe(false));
     expect(field.value).toBe('keep me');
+  });
+
+  it('keeps a half-written message when the run ends', () => {
+    fireEvent.change(show(), { target: { value: 'also the docs' } });
+    changeStatus('succeeded');
+    expect((screen.getByRole('textbox', { name: 'Message for the agent' }) as HTMLTextAreaElement).value).toBe('also the docs');
   });
 
   it.each([

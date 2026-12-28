@@ -56,7 +56,16 @@ export interface RunMessageProps {
   className?: string;
 }
 
-export function RunMessage({ className, ...props }: RunMessageProps) {
+interface Draftable {
+  text: string;
+  onText: (text: string) => void;
+}
+
+type MessageProps = Omit<RunMessageProps, 'className'> & Draftable;
+
+export function RunMessage({ className, ...rest }: RunMessageProps) {
+  const [text, setText] = useState('');
+  const props: MessageProps = { ...rest, text, onText: setText };
   return (
     <section aria-label={t('field.label')} data-testid="run-message" className="w-full shrink-0 border-t border-line bg-bg pt-2.5 pb-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className={cn('space-y-2', className)}>{isRunActive(props.status) ? <SteerMessage {...props} /> : <NextMessage {...props} />}</div>
@@ -80,7 +89,7 @@ function useReviewDrafts(reviewId: Id | null): MessageDraft[] {
 
 const idsOf = (drafts: readonly MessageDraft[]) => drafts.map((d) => d.comment.id);
 
-interface FieldProps {
+interface FieldProps extends Draftable {
   drafts: readonly MessageDraft[];
   onShowComment: (commentId: Id) => void;
   placeholder: string;
@@ -91,13 +100,12 @@ interface FieldProps {
   children?: ReactNode;
 }
 
-function Field({ drafts, onShowComment, placeholder, blocked = null, sending, onSend, fieldRef, children }: FieldProps) {
-  const [text, setText] = useState('');
+function Field({ text, onText, drafts, onShowComment, placeholder, blocked = null, sending, onSend, fieldRef, children }: FieldProps) {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const send = () =>
     void onSend(text.trim(), requestId).then(
       () => {
-        setText('');
+        onText('');
         setRequestId(crypto.randomUUID());
       },
       () => undefined,
@@ -108,7 +116,7 @@ function Field({ drafts, onShowComment, placeholder, blocked = null, sending, on
       <ComposerField
         ref={fieldRef}
         value={text}
-        onChange={setText}
+        onChange={onText}
         onSubmit={send}
         allowEmpty={drafts.length > 0}
         disabled={blocked !== null}
@@ -156,7 +164,7 @@ function steerBlock(run: AgentRunDetails, status: RunStatus, userId: Id): string
   return status === 'running' || status === 'blocked' ? null : t('field.notStarted');
 }
 
-function SteerMessage({ run, status, onShowComment, fieldRef }: RunMessageProps) {
+function SteerMessage({ run, status, onShowComment, fieldRef, text, onText }: MessageProps) {
   const { user } = useSession();
   const [steering, setSteering] = useState(false);
   const drafts = useRunDrafts(run.id);
@@ -180,6 +188,8 @@ function SteerMessage({ run, status, onShowComment, fieldRef }: RunMessageProps)
       <ChatDrafts run={run} drafts={drafts} />
       <Field
         fieldRef={fieldRef}
+        text={text}
+        onText={onText}
         drafts={attached}
         onShowComment={onShowComment}
         placeholder={tr('steer.placeholder')}
@@ -191,7 +201,7 @@ function SteerMessage({ run, status, onShowComment, fieldRef }: RunMessageProps)
   );
 }
 
-function NextMessage(props: RunMessageProps) {
+function NextMessage(props: MessageProps) {
   const { review } = props;
   const toRevise = review !== null && review.canDecide && review.merge === null;
   return toRevise ? <ReviseMessage {...props} review={review} /> : <ContinueMessage {...props} />;
@@ -208,7 +218,7 @@ function useFocusFromAddress(fieldRef: Ref<HTMLTextAreaElement> | undefined, rea
   }, [asked, ready, fieldRef]);
 }
 
-function ReviseMessage({ run, status, review, onShowComment, fieldRef }: RunMessageProps & { review: ResultReview }) {
+function ReviseMessage({ run, status, review, onShowComment, fieldRef, text, onText }: MessageProps & { review: ResultReview }) {
   const navigate = useNavigate();
   const revise = useSendReviewComments(review.id);
   const drafts = [...useReviewDrafts(review.id), ...useRunDrafts(run.id)];
@@ -229,6 +239,8 @@ function ReviseMessage({ run, status, review, onShowComment, fieldRef }: RunMess
   return (
     <Field
       fieldRef={fieldRef}
+      text={text}
+      onText={onText}
       drafts={drafts}
       onShowComment={onShowComment}
       placeholder={tv('panel.whatToFix', { version: review.latestVersion })}
@@ -241,7 +253,7 @@ function ReviseMessage({ run, status, review, onShowComment, fieldRef }: RunMess
   );
 }
 
-function ContinueMessage({ run, status, onShowComment, fieldRef }: RunMessageProps) {
+function ContinueMessage({ run, status, onShowComment, fieldRef, text, onText }: MessageProps) {
   const query = useContinuePreview(run.id, isContinuable(status));
   const preview = query.data;
   const [fresh, setFresh] = useState(false);
@@ -259,6 +271,8 @@ function ContinueMessage({ run, status, onShowComment, fieldRef }: RunMessagePro
       <ChatDrafts run={run} drafts={drafts} />
       <Field
         fieldRef={fieldRef}
+        text={text}
+        onText={onText}
         drafts={attached}
         onShowComment={onShowComment}
         placeholder={tc('placeholder')}
