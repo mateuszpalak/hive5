@@ -985,6 +985,7 @@ follows in code and product), **links**.
   and then withdrawn the same day. The repository stays private until the owner decides again; the
   squashed-history plan and the settings checklist above apply only if that happens.
 - **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, PLQ-471, D39.
+- Superseded in part by D178 (a prebuilt image is published, without the SDK and the CLI).
 
 <a id="d44"></a>
 ## D44 (2026-11-30) One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
@@ -3565,7 +3566,6 @@ follows in code and product), **links**.
   workflow", "Describe workflow") are handled separately (PLQ-731).
 - **Links:** PLQ-729, PLQ-627, D83.
 
-
 <a id="d117"></a>
 ## D117 (2026-12-15) New workflows use the current project; the Automations side panel lists your automations
 
@@ -4496,6 +4496,118 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d177"></a>
+## D177 (2026-12-28) One count for "waiting for you", one setup card on Home
+
+Context: PLQ-905. Home showed two setup cards above "Needs you", and the status bar said "N waiting for you" and "2 times for you" with numbers that did not match Home. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- "Waiting for you" is one number: `waitingDecisions` in `@hive/contracts`, every dashboard decision except mentions and direct messages (a `workflow_blocked` step, D176, counts). Home, the "Needs you" page, the status bar and ⌘J use it. They all follow the project picked in the panel, so the numbers are equal.
+- Agents that wait for a person are counted separately and worded so, because the person may be somebody else.
+- The other counters keep their numbers and say what they count (`NavItem.badgeLabel`, `NavView.countLabel`). The Inbox and its bell still count unread items and open decisions together (D62) and say both.
+- "To read" on Home is called "Unanswered messages" and links to Chat, because the Inbox has no chat messages (D133).
+- "First steps" and "Add a device to run agents" are one card: the device is the first step, and hiding the card hides both while there is no device. Somebody whose first steps are hidden or over, but who has no device, gets the same card with only the device. The card stays on Home (D174): under "Needs you" when something waits there, otherwise above it.
+- The "Needs you" page has its heading once, as the page title.
+
+Consequences: `AddDeviceCard` is replaced by the `useDeviceSetup` contribution of the runners module. `docs/DESIGN.md` (Shell, Dashboard widgets). No API, database or permission change.
+
+PRs: `feat/plq-905-home-counters` (PLQ-905).
+
+<a id="d178"></a>
+## D178 (2026-12-28) A prebuilt server image is published, without Anthropic's proprietary packages
+
+Context: D43 said the project publishes no prebuilt Docker image, because it would redistribute the Claude Agent SDK and the Claude Code CLI. The release workflow has published `ghcr.io/mateuszpalak/hive5-server` since 0.1.0, and on 2026-12-28 its `latest` image contained both packages with their `claude` binaries (PLQ-922).
+
+Decision: on 2026-12-28 the owner chose to take the current image out of public view and to publish a new one without the Claude Code CLI and the Claude Agent SDK. This supersedes the "publishes no prebuilt Docker image" point of D43; the rest of D43 stays. GitHub cannot make a public package private again, so the owner deletes the old image.
+
+Engineering choices, for the owner to review:
+
+- The server only reads the Claude plugin's model list and checks that the plugin loads; logins, limits and runs come from devices (D60, D146). The Claude plugin 0.1.1 therefore loads the SDK on demand, and the SDK is a dev dependency of `apps/server`. The plugin's session code stays, because the provider plugin interface requires it.
+- The image build does not download the SDK in any stage.
+- `scripts/check-server-image.ts` reads every layer of the built image, fails on either package or on a `claude` binary, and loads the newest version of every plugin inside the image. It runs in `ci.yml` and, before the sign-in to the registry and the push, in `release.yml` on both platforms.
+
+Consequences: an organization that still has the Claude plugin 0.1.0 installed uses 0.1.1 on the new image, because 0.1.0 (immutable) cannot load there; the server logs one warning at startup until an admin updates it. `NOTICE`, `README.md` and `docs/SELF-HOSTING.md` say what the image contains.
+
+PRs: PLQ-922.
+
+<a id="d179"></a>
+## D179 (2026-12-28) The workflow run page opens on the result and the next action; the diagram is its second view
+
+Context: PLQ-906. The diagram filled the run page on a desktop and came first on a phone, a blocked step showed raw JSON with ids, and loop lines and their labels overlapped. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- The page has two views, "Overview" (default) and "Diagram" (`?view=diagram`). Overview is one column: what happens now with the decision or the fix, the result so far with the documents, the steps.
+- One item that needs attention is open at a time, the viewer's own first; the others are rows with their reason and "Show". The page does not switch while the open item still waits, so an approval always goes to the gate the person is looking at (D7, D17).
+- `?gate=<step>` opens Overview on that decision, or that step in the list when nothing waits there.
+- Each agent step names who pays. After an accepted handoff that is the executor, so the run view carries `stepPayers`; people who only see the status of the run do not get it (D66).
+- Raw input, output and logs are named folds; ids appear only inside them. Who pays, waiting requests, errors and blocked states are never folded (D174).
+- On the run diagram each loop has its own lane beside the steps and its label sits on that lane. The editor keeps its own drawing. The step panel stays only next to the diagram (D61).
+
+Consequences: `docs/DESIGN.md` (Run pages). One optional field in the run view, no migration, no new route, no permission change.
+
+PRs: `feat/plq-906-run-page` (PLQ-906).
+
+<a id="d180"></a>
+## D180 (2026-12-28) GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
+
+Context: automations reacted only to `pull_request.*`, so a red CI, a review or a merge conflict could not start anything (PLQ-907). These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision: the GitHub app gets four triggers: `checks.finished`, `review.submitted`, `review_comment.created` and `merge_conflict.found`.
+
+- The names are outside `pull_request.*`, so an existing automation for any pull request event does not start on more events than before.
+- `checks.finished` starts once per head commit and conclusion (`success` or `failure`), after every check run and commit status of the commit has ended. A delivery about an older commit starts nothing. Repeating the checks on the same commit with the same conclusion does not start again.
+- The comments of one review start `review_comment.created` once, with the review id.
+- GitHub sends no event for a conflict and works out `mergeable` late. Hive5 asks only after a pull request was opened, reopened, edited or got commits, and after a push to a branch: then for at most 30 open pull requests into that branch, the most recently updated first, at most four times over about 90 seconds. Nothing is polled in between.
+- Loop guard. Comments and reviews written through the Hive5 GitHub tools carry a hidden marker and start nothing. An automation that can change code (an agent, a workflow, a task that starts a workflow) does not start on a commit made while work that this kind of trigger started on the same pull request was going on, by any automation, nor on a review by the pull request's author or the connected account in that time. One automation starts at most 5 times for one pull request in 24 hours. A skipped start is in the run history with the reason.
+- A missing webhook event, permission or app version is shown in Settings, Integrations and at the trigger.
+
+Consequences: the guard compares commit and work times, because an agent pushes with a person's git account and GitHub cannot tell them apart. Whoever makes a commit sets its date, so the limit of 5 starts is what always stops a loop. A person's push during that work is therefore skipped too. A fix loop (PLQ-908) needs its own attempt counter, because these triggers deliberately do not repeat on an agent's push. The payload grants no authority (D5) and the automation's author pays (D9, D154).
+
+PRs: `feat/plq-907-github-triggers` (PLQ-907).
+
+<a id="d184"></a>
+## D184 (2026-12-28) An agent may bring its own pull request to green: per person and project, off by default, three attempts
+
+Context: PLQ-908. After a pull request by an agent, failed checks, requested changes and conflicts went back to a person. D180 does not repeat its triggers on an agent's own push, on purpose. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Consent.** The switch belongs to a person in a project (Settings, "Pull request fixes", for every member; admins see it in the project settings too) and is off (D18). It covers only pull requests whose original run that person paid for, so nobody switches on spending for somebody else, admins included. The project shows who switched it on. Only the person in the app changes it, not an API token (D151).
+- **Which pull requests.** The head commit must be one Hive5 recorded: the commit a run ended on after making commits, or an accepted result Hive5 pushed (D28). The commit date must lie within the run, the branch must be in the same repository, not a fork, the base or the default branch. Nothing written in the pull request counts. Pull requests from before the upgrade are not recognised.
+- **Whose feedback.** Finished failed checks, conflicts, and "Request changes" reviews by someone with write access, asked from GitHub before each run. Plain comments start nothing.
+- **Untrusted input (D5).** Logs and comments are quoted as data. A log is cut to its end (6000 characters, three logs), text that looks like a secret is hidden, and it goes only into the prompt of the run. The run has webhook provenance: no owner authority, so its tools ask as the agent's autonomy level says.
+- **Paying (D9).** The payer of the original run pays. A run that cannot start asks a person; no other account is tried. The brake of D19 applies to all attempts of one pull request (6 runs or 15 % of the 5-hour window), and the run waits for the device like a workflow step (D99).
+- **Attempts.** 3 by default, 1 to 5 to choose. They are counted in the database when an attempt is claimed, so a restart or two events at once cannot start a second one.
+- **A person's push stops it.** A head commit is the agent's only if the attempt's own run ended on it, it follows the previous one and nothing else was pushed meanwhile. Otherwise the fixes stop or ask a person.
+- **Never** a push to the default branch, a force-push, a merge (D58) or a weakened test. The prompt says so; Hive5 detects a rewritten branch and an unknown commit, and links the changes of each attempt for a person to check.
+- **The end.** Each item ends as fixed, dismissed with a reason, or needs a person. When attempts run out, or an item is dismissed or needs a person, the payer gets one "Needs you" item and closes it. The agent's own words are shown to the payer only, and the fixes of a private run only to people who may read that run (D11).
+- **One worker for each pull request.** While the fixes handle a pull request, an automation that can change code is skipped for that feedback, with the reason in its history. The fixes wait while automation work on the pull request is going on.
+
+Consequences: migrations 293 (`agent_runs.start_head`, `end_head`) and 635. The GitHub token needs read access to Actions (logs) and Metadata (permission of a reviewer); without Actions the agent gets the names of the checks only. Hive5 cannot prevent a push that the agent's git account may make: branch protection on GitHub does. Weakened tests are not detected, only shown. A person's commit that the agent pulls during an attempt and ends on cannot be told from its own; the attempt limit still holds.
+
+PRs: `feat/plq-908-fix-to-green` (PLQ-908).
+
+<a id="d185"></a>
+## D185 (2026-12-28) The release gate opens with an evidence pack; an agent's word is a claim, never proof
+
+Context: PLQ-910. QA returned a Markdown report and one `passed`, so a person at the release gate could not see which acceptance criterion was checked, by whom and on which code. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- A workflow turns it on with `evidence: { "criteria": "prd" }` on the agent step that checks the result and on the gate. Without the setting nothing changes. A change of the setting on a gate is protected like its other rules.
+- The criteria come from the document version the latest approved gate required. A later unapproved edit is announced and not used. Criteria that a newer approved version removed or reworded, and entries that match nothing, stay visible.
+- A criterion is **proven** only by a person, or by a CI check that the approved document names (`(CI: check name)`) and that ran on exactly the files of the current result version. An agent's "proven" with a proof is **the agent's claim**, without one it is **not checked**. A failed CI check always wins; an agent's failure wins until a person decides after it. No answer is "not checked".
+- An entry belongs to one result version (D28) and one attempt of its step. After a newer version or attempt it is outdated and does not count.
+- "Command run by the device" exists as a source but nothing produces it yet: the exit code an agent reports can be made up. It needs a command that the server asks the device to run outside the agent's session, with the exit code and the commit recorded by the daemon.
+- The pack informs the decision. It neither approves nor blocks a gate, and says so (D5, D7). Order on the gate: evidence, changes, risks, decision.
+- Only participants of the run read the pack and its files or add proof (D11, D66); adding needs a person in the app (D151). Files: images, MP4, WebM, PDF, text, 25 MB each, 100 for a run. Agents cannot attach files yet.
+
+Consequences: migration 535, three routes under `/api/workflows/runs/:runId/evidence`, `WorkflowsService.evidencePack`. Catalog: `feature-delivery`, `qa-tester` and `test-strategy` 0.1.1 (0.1.x, so `^0.1.0` of other workflows still matches).
+
+PRs: `feat/plq-910-evidence-pack` (PLQ-910).
 
 <a id="d186"></a>
 ## D186 (2026-12-28) Factory results: what counts, from when, and who sees it

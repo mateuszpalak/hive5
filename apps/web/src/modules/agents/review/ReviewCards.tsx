@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, GitCompare } from 'lucide-react';
 import type { ResultReview } from '@hive/contracts';
-import type { AgentReplySlotProps } from '@/shell';
+import type { AgentReplySlotProps, WorkflowRunChangesSlotProps } from '@/shell';
 import { Badge } from '@/ui';
 import { useReviewRealtime, useRunReview, useRunReviewBatched } from './api';
 import { filesLabel } from './diff-rows';
@@ -25,7 +25,7 @@ function Summary({ review }: { review: ResultReview }) {
   );
 }
 
-export function ChatReviewCard({ runId }: AgentReplySlotProps) {
+export function ChatReviewCard({ runId }: Pick<AgentReplySlotProps, 'runId'> & Partial<AgentReplySlotProps>) {
   const review = useRunReviewBatched(runId ?? null).data ?? null;
   if (!runId || !review) return null;
   const target = reviewRunId(review);
@@ -47,6 +47,12 @@ export function ChatReviewCard({ runId }: AgentReplySlotProps) {
       )}
     </div>
   );
+}
+
+export function WorkflowRunChanges({ agentRunId }: WorkflowRunChangesSlotProps) {
+  const review = useRunReviewBatched(agentRunId);
+  if (review.isPending) return null;
+  return review.data ? <ChatReviewCard runId={agentRunId} /> : <p className="text-sm text-muted">{t('card.unreadable')}</p>;
 }
 
 export function useRunPageReview(runId: string, enabled = true): ResultReview | null {

@@ -2,6 +2,7 @@ import { isUuid } from '@hive/contracts';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
+import { startEvidenceFileSweep } from './evidence/files.ts';
 import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
 import { createWorkflowsModule } from './service.ts';
@@ -92,7 +93,9 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
       }
     }
   });
+  const stopFileSweep = startEvidenceFileSweep(ctx);
   ctx.onClose(async () => {
+    stopFileSweep();
     await pullRequests.close();
     await mod.engine.close();
   });

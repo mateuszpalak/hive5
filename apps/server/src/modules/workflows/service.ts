@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { DecideAndReportSettings, Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
+import type { DecideAndReportSettings, EvidencePack, Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { WorkflowEngine } from './engine.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
+import { isRunParticipant } from './participants.ts';
 import { setStepExecutor } from './step-executors.ts';
 import * as store from './store.ts';
 import type { DefinitionView } from './store.ts';
@@ -42,12 +43,17 @@ export async function readCatalogWorkflowFile(path: string, log: { warn(obj: obj
   return parsed.data;
 }
 
+async function evidencePackForViewer(ctx: ModuleContext, engine: WorkflowEngine, { runId, viewerId }: { runId: Id; viewerId: Id }): Promise<EvidencePack | null> {
+  const run = await store.getRunRow(ctx.db, runId);
+  if (!run || !(await ctx.auth.getOrgRole(viewerId, run.orgId)) || !(await isRunParticipant(ctx, run, viewerId))) return null;
+  return engine.evidencePack(run);
+}
+
 export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
   const engine = new WorkflowEngine(ctx);
 
-  async function emitDefinition(workflow: WorkflowDefinition, change: 'created' | 'updated' | 'deleted') {
-    await ctx.bus.emit('workflow.definition.changed', { workflow, change }, { audience: { org: workflow.orgId } });
-  }
+  const emitDefinition = (workflow: WorkflowDefinition, change: 'created' | 'updated' | 'deleted') =>
+    ctx.bus.emit('workflow.definition.changed', { workflow, change }, { audience: { org: workflow.orgId } });
 
   const service: WorkflowsService = {
     startRun: (input) => engine.startRun(input),
@@ -58,6 +64,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       const run = (await ctx.db<{ orgId: Id }[]>`SELECT org_id FROM workflow_runs WHERE task_id = ${taskId} LIMIT 1`)[0];
       return run ? engine.gateCardsForTask(run.orgId, taskId) : [];
     },
+    evidencePack: (input) => evidencePackForViewer(ctx, engine, input),
     reviewStep: (input) => engine.reviewStep(input),
     getRun: async (runId) => engine.view(runId),
     cancelRun: (input) => engine.cancelRun(input),

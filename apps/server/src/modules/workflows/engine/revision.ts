@@ -4,6 +4,7 @@ import { runProvenance } from '../gates.ts';
 import { decisionOptions, indexGraph } from '../graph.ts';
 import { flowIdOf, revisionContext, revisionIdempotencyKey, revisionPlan } from '../revision.ts';
 import { recordRework } from '../results/recording.ts';
+import { copyStepEvidence } from '../evidence/store.ts';
 import * as store from '../store.ts';
 import type { RunRow } from '../types.ts';
 import { runLongFlowOf } from '../store.ts';
@@ -111,6 +112,7 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
     for (const st of planned.copy) {
       const copy = await store.copyStep(tx, row.id, st, `[${clockNow}] Copied from run ${short} (revision from "${nodeLabel}")\n`);
       stepMap.set(st.id, copy.id);
+      await copyStepEvidence(tx, st.id, row.id, copy.id);
       if (st.nodeKind === 'approval') await store.copyDecidedApproval(tx, st.id, row.id, copy.id);
     }
     await store.insertSteps(

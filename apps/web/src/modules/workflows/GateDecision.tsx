@@ -1,4 +1,5 @@
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, cn, toast } from '@/ui';
@@ -32,7 +33,15 @@ export function GateHelp({ className }: { className?: string }) {
 
 const SECTION = 'text-sm font-medium text-ink';
 
-export function GateDecisionCard({ detail, approval, catalog, current }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; current: boolean }) {
+interface GateDecisionCardProps {
+  detail: RunDetail;
+  approval: Approval;
+  catalog: Catalog | undefined;
+  current: boolean;
+  evidence?: ReactNode;
+}
+
+export function GateDecisionCard({ detail, approval, catalog, current, evidence }: GateDecisionCardProps) {
   const { user, hasRole } = useSession();
   const decide = useDecideGate(detail.run.id);
   const tick = useSetGateCriterion(detail.run.id);
@@ -75,6 +84,7 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
 
   return (
     <section className="space-y-4" data-testid="gate-decision">
+      {evidence}
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'waiting' : 'neutral'}>
           {approval.status === 'approved' ? tr('gatePassed') : approval.status === 'rejected' ? tr('gateRejected') : approval.status === 'pending' ? tr('waitingForADecision') : tr('closed')}

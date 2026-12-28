@@ -13,7 +13,6 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a) },
   ModuleSlot: () => null,
-  AddDeviceCard: () => null,
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },
@@ -38,7 +37,7 @@ vi.mock('@tanstack/react-router', () => ({
     </a>
   ),
 }));
-vi.mock('./OnboardingBar', () => ({ OnboardingBar: () => null }));
+vi.mock('./SetupCard', () => ({ SetupCard: () => null }));
 vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));
 
 import { ACTIVITY_STEP, ActivityWidget, DashboardPage } from './DashboardPage';

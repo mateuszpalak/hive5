@@ -1,4 +1,4 @@
-import type { DashboardData, DashboardDecisionKind, DeviceLoad, ProviderLimits, ProviderLimitWindow } from '@hive/contracts';
+import { waitingDecisions, type DashboardData, type DeviceLoad, type ProviderLimits, type ProviderLimitWindow } from '@hive/contracts';
 import { currentUsedPercent, formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
 import type { HostMetrics } from '@/platform';
 import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/server-contract';
@@ -46,8 +46,6 @@ export function worstLevel(levels: LimitLevel[]): LimitLevel {
   return 'unknown';
 }
 
-const MESSAGE_KINDS: DashboardDecisionKind[] = ['mention', 'dm'];
-
 export interface AgentsSummary {
   working: number;
   blocked: number;
@@ -61,7 +59,7 @@ export function agentsSummary(data: Pick<DashboardData, 'counters' | 'decisions'
   return {
     working: agents?.working ?? 0,
     blocked: agents?.blocked ?? 0,
-    decisions: data.decisions.filter((d) => !MESSAGE_KINDS.includes(d.kind)).length,
+    decisions: waitingDecisions(data.decisions).length,
     autoDecided: data.counters.autoDecided?.today ?? 0,
   };
 }

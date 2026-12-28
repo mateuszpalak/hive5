@@ -30,10 +30,17 @@ function SectionBlocks({ blocks }: { blocks: SidebarSection[] }) {
 
 function ViewCount({ view }: { view: NavView }) {
   if (!view.count) return null;
-  return view.waiting ? (
-    <span className="rounded-xs bg-waiting px-1.5 py-px text-xs font-medium text-on-waiting tabular-nums">{view.count}</span>
-  ) : (
-    <span className="text-xs text-subtle tabular-nums">{view.count}</span>
+  return (
+    <span title={view.countLabel} className={cn('text-xs tabular-nums', view.waiting ? 'rounded-xs bg-waiting px-1.5 py-px font-medium text-on-waiting' : 'text-subtle')}>
+      {view.countLabel ? (
+        <>
+          <span aria-hidden>{view.count}</span>
+          <span className="sr-only">{view.countLabel}</span>
+        </>
+      ) : (
+        view.count
+      )}
+    </span>
   );
 }
 

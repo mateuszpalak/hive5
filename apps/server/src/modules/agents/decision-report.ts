@@ -56,6 +56,10 @@ export async function canActOnDecision(
   return roleAtLeast(viewer.role, 'admin') || isAddressee(input.decision, viewer.userId, deps.members);
 }
 
+async function loggedReport(ctx: Pick<ModuleContext, 'log'>, what: string, report: Promise<unknown>): Promise<void> {
+  await report.catch((err: unknown) => ctx.log.warn({ err }, `agent decisions: ${what} failed`));
+}
+
 export function createDecisionReport(ctx: ModuleContext) {
   const { db } = ctx;
   const access = createRunAccess(ctx);
@@ -193,12 +197,12 @@ export function createDecisionReport(ctx: ModuleContext) {
     return rows.length;
   }
 
-  const safely = (what: string, p: Promise<unknown>) => void p.catch((err: unknown) => ctx.log.warn({ err }, `agent decisions: ${what} failed`));
+  const safely = (what: string, report: Promise<unknown>) => loggedReport(ctx, what, report);
 
   function listen(): void {
-    ctx.bus.on('agent.run.finished', ({ runId, status }) => {
+    ctx.bus.on('agent.run.finished', async ({ runId, status }) => {
       if (status === 'blocked') return;
-      safely(
+      return safely(
         'run end report',
         (async () => {
           const flow = await getRunLongFlow(db, runId);
@@ -207,9 +211,9 @@ export function createDecisionReport(ctx: ModuleContext) {
         })(),
       );
     });
-    ctx.bus.on('workflow.run.updated', ({ run }) => {
+    ctx.bus.on('workflow.run.updated', async ({ run }) => {
       if (run.status !== 'succeeded' && run.status !== 'failed' && run.status !== 'cancelled') return;
-      safely(
+      return safely(
         'workflow end report',
         (async () => {
           const [has] = await db<{ one: number }[]>`SELECT 1 AS one FROM agent_run_long_flow WHERE org_id = ${run.orgId} AND flow_id = ${run.id} LIMIT 1`;
@@ -218,13 +222,13 @@ export function createDecisionReport(ctx: ModuleContext) {
         })(),
       );
     });
-    ctx.bus.on('agent.flow_budget.changed', ({ flow }) => {
+    ctx.bus.on('agent.flow_budget.changed', async ({ flow }) => {
       if (flow.status !== 'parked') return;
-      safely('budget park report', reportOnce(`budget:${flow.flowId}:${flow.stop?.at ?? ''}`, { orgId: flow.orgId, flowId: flow.flowId, reason: 'parked' }));
+      return safely('budget park report', reportOnce(`budget:${flow.flowId}:${flow.stop?.at ?? ''}`, { orgId: flow.orgId, flowId: flow.flowId, reason: 'parked' }));
     });
-    ctx.bus.on('agent.limit_pause.changed', ({ pause }) => {
+    ctx.bus.on('agent.limit_pause.changed', async ({ pause }) => {
       if (pause.status !== 'pending') return;
-      safely(
+      return safely(
         'park report',
         (async () => {
           const flow = await getRunLongFlow(db, pause.runId);

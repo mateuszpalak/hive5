@@ -155,7 +155,7 @@ export function guardedFetch(opts: NetGuardOptions = {}, base: typeof fetch = pi
     if (input instanceof Request && !init) req = { method: input.method, headers: input.headers, body: input.body, redirect: 'manual', ...(input.body ? { duplex: 'half' } : {}) } as RequestInit;
     for (let hop = 0; ; hop++) {
       const res = await base(url.toString(), req);
-      if (!REDIRECTS.has(res.status)) return limitResponse(res, maxBytes, peer);
+      if (!REDIRECTS.has(res.status) || init?.redirect === 'manual') return limitResponse(res, maxBytes, peer);
       const location = res.headers.get('location');
       if (!location) return limitResponse(res, maxBytes, peer);
       if (hop >= maxRedirects) throw new BlockedRequestError('Too many redirects');

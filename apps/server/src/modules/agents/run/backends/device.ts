@@ -80,10 +80,7 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
   const caps = capabilitiesFor(options.context.provenance, options.actingUserId);
   const set = await d.tools.build(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
   const route = await d.deviceRoute(agent, options, live, io);
-  if (live.abort.signal.aborted || live.finished) {
-    await d.finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
-    return null;
-  }
+  if (live.finished || (await endedByCancel(d, live, agent, io, options))) return null;
   for (const u of set.unavailable) io.emit({ type: 'thinking', text: `App ${u.slug} unavailable: ${u.reason}` });
   if (route.note) io.emit({ type: 'thinking', text: route.note });
   const systemPrompt = buildSystemPrompt(await d.promptInput(agent, options, deviceWorkspace(route), set.tools, live.runId));
@@ -168,6 +165,7 @@ async function waitForDevice(d: RunBackendDeps, live: LiveRun, agent: AgentDetai
       link: `/agents/runs/${live.runId}`,
     });
   }
+  await endedByCancel(d, live, agent, io, options);
   return false;
 }
 
@@ -210,13 +208,21 @@ async function runMcpAccess(d: RunBackendDeps, runId: Id): Promise<RunnerJob['mc
   return { url: runMcpUrl(d.ctx), token, expiresAt };
 }
 
+async function endedByCancel(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): Promise<boolean> {
+  if (!live.abort.signal.aborted) return false;
+  await d.finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
+  return true;
+}
+
 async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
+  if (await endedByCancel(d, live, agent, io, options)) return false;
   const { ctx } = d;
   const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
   const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
   if (!runner || !runner.isAvailable()) return waitForDevice(d, live, agent, io, options);
   if (await mustQueue(ctx, live.runId, deviceId!, options.context)) {
     await enterSlotQueue(ctx.db, live, io);
+    await endedByCancel(d, live, agent, io, options);
     return false;
   }
   if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
@@ -235,8 +241,11 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
   const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
-  live.execution = await runner.start({ ...sent, ...skills, mcp: await runMcpAccess(d, live.runId) }, sink);
+  const mcp = await runMcpAccess(d, live.runId);
+  if (await endedByCancel(d, live, agent, io, options)) return false;
+  live.execution = await runner.start({ ...sent, ...skills, mcp }, sink);
   d.deviceRuns.add(live.runId);
+  if (live.abort.signal.aborted) await live.execution.interrupt(live.cancelReason ?? 'Cancelled').catch(() => {});
   return true;
 }
 
@@ -312,7 +321,9 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       if (live.abort.signal.aborted || !queuesAtLimit(options.context)) return sink.done({ status: 'failed', result: null, error });
       live.execution = null;
       d.deviceRuns.delete(live.runId);
-      void enterSlotQueue(ctx.db, live, io).catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'queueing a device run failed'));
+      void enterSlotQueue(ctx.db, live, io)
+        .then(() => endedByCancel(d, live, agent, io, options))
+        .catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'queueing a device run failed'));
     },
   };
   return sink;

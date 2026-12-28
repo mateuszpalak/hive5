@@ -45,7 +45,7 @@ export function GateActions({
   live.current = { submit, rejecting, comment, blockReason };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || isModalOpen()) return;
+      if (e.defaultPrevented || e.repeat || e.isComposing || isModalOpen()) return;
       const s = live.current;
       const inOwnComment = e.target === commentRef.current;
       const typing = isEditableTarget(e.target);
@@ -74,7 +74,7 @@ export function GateActions({
   const footer = useContext(GateFooterContext);
   const modKeys = IS_MAC ? 'Meta+Enter' : 'Control+Enter';
   const actions = (
-    <div className={footer ? 'space-y-2 px-4 py-3' : 'space-y-2 border-t border-line pt-3'} data-testid="gate-actions">
+    <div className={footer ? 'space-y-2 px-4 py-3' : 'sticky bottom-0 z-1 space-y-2 border-t border-line bg-bg py-3'} data-testid="gate-actions">
       <Textarea
         ref={commentRef}
         aria-label={rejecting ? tr('whatNeedsFixing') : tr('comment')}

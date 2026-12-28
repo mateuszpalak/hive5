@@ -114,12 +114,12 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   the rail, `Menu align="beside"`, and sign out is an ink row with an icon, not danger). The current
   section is on `selected` with `aria-current="page"`; the name is the accessible label and a
   tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
-  label. ↑/↓, Home and End move between the buttons.
+  label, with what it counts (`NavItem.badgeLabel`, D177: "Workflows: 2 gates to approve"). ↑/↓, Home and End move between the buttons.
 - **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
   with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
   `NavItem.panelAction`: new message, agent, workflow, automation,
   document; Home: the organization and project switcher instead), the section's **views**
-  (`NavItem.useViews`, rows with a quiet count or a waiting chip; they link to the same routes the
+  (`NavItem.useViews`, rows with a quiet count or a waiting chip, whose tooltip says what is counted, `NavView.countLabel`; they link to the same routes the
   page's tabs use, so nothing moves; a detail route marks the view it belongs to through
   `NavView.match`, e.g. a workflow run marks Runs; a view with `onSelect` is an action row, such as
   Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
@@ -141,7 +141,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
 - **Status bar** 26 px, desktop only, mono 11 px, `subtle` on `bg` with a hairline above: limits,
-  working and waiting-for-you counts (`on-waiting`), device load, connection and sync. Right-click
+  agents working and waiting for a person, the decisions waiting for you (`on-waiting`; the same
+  number as "Needs you" on Home, D177), automatic decisions today, device load, connection and sync.
+  Every number names what it counts. Right-click
   chooses the items (Settings → App).
 - Planes are separated by `line` hairlines only.
 - **Phone** (below `md`): a 52 px top bar (menu, section name, search, Inbox bell, new message), the
@@ -511,7 +513,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   `ListSection` heading (the widget's actions on its right) over a `ListGroup` of `ListRow`s, a
   `ListEmpty`, or a faint `bg-fill` well (limit meters, the cost table). Numbers are quiet stat rows
   (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
-  icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
+  icon. Only a box that holds actions is a `card-quiet` (the decision card, the one setup card "First steps" with the
+  device as its first step, under "Needs you" when something waits, D177), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
 - **A person's profile, a Marketplace item, Support** follow the agent page: a flat header (avatar or
   item icon, name, a muted line, chips, the main action on the right), then `ListSection`s: facts
@@ -615,6 +618,15 @@ project step alone when their org has no project left.
 - Gate, decision point, "review manually", human task and manual result boxes are `card-quiet` with a
   `card-quiet-icon`, decided like the chat cards: a chip (a pending gate is `waiting`), no fill.
 - Logs, step input / output and the run context are a plain mono block on `bg-fill`.
+- A workflow run has two views (`Tabs`): "Overview" and "Diagram" (D179). Overview is one column
+  (`max-w-4xl`): a headline that says what happens now, the one open decision or fix, the result so
+  far, the steps. Other waiting items are rows under the open one. A pending gate's buttons stick to
+  the bottom of the view, so they are on a phone's first screen.
+- A gate with evidence shows, in this order: the criteria, the changes, the risks, the decision (D185). Each
+  criterion has one chip with a word. An agent's claim is a neutral chip that says so, never `success`.
+- A step's readable result comes first; logs and raw input / output are closed folds with a name
+  (a running step's log is open). Ids show only inside them.
+- On the diagram a loop runs in its own lane beside the steps, with its label on the lane.
 
 ## Cursors: the hand means "clickable"
 

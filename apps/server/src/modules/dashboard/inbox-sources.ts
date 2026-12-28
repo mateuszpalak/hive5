@@ -3,12 +3,12 @@ import {
   inboxConversationId,
   TERMINAL_RUN_STATUSES,
   type DashboardContributor,
-  type DashboardDecision,
   type Id,
   type InboxContributor,
   type InboxItem,
   type ServerMessage,
   uuidOrNull,
+  waitingDecisions,
 } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { aggregateDecisions } from './aggregate.ts';
@@ -18,15 +18,13 @@ import { plainText } from './text.ts';
 
 export { plainText } from './text.ts';
 
-const CHAT_MESSAGE_DECISIONS = new Set<DashboardDecision['kind']>(['mention', 'dm']);
-
 export function decisionsSource(contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
     id: 'decisions',
     async collect(q) {
       const { orgId, userId, role, projectId, locale } = q;
       const decisions = await aggregateDecisions(contributors(), { orgId, userId, role, projectId, ...(locale ? { locale } : {}) }, onError);
-      return decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
+      return waitingDecisions(decisions).map(decisionToItem);
     },
   };
 }

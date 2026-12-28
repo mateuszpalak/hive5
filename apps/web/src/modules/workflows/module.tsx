@@ -9,6 +9,7 @@ import { workflowsMessages } from './messages';
 import { resultsMessages } from './results.messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
+import { workflowsPanelMessages } from './panel.messages';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
@@ -30,7 +31,7 @@ function useWorkflowsViews(): NavView[] {
   return [
     { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
     { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'], ...(active ? { note: t('activeCount', { count: active }) } : {}) },
-    { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, waiting: true },
+    { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, countLabel: workflowsPanelMessages.t('gatesWaiting', { count: pending }), waiting: true },
     { id: 'results', label: resultsMessages.t('tab'), to: '/workflows', search: { tab: 'results' } },
   ];
 }
@@ -50,7 +51,10 @@ export default defineWebModule({
       getParentRoute: () => parent,
       path: '/workflows/runs/$runId',
       component: lazyRouteComponent(() => import('./RunPage'), 'RunPage'),
-      validateSearch: (search: Record<string, unknown>): { gate?: string } => (typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
+      validateSearch: (search: Record<string, unknown>): { gate?: string; view?: 'diagram' } => ({
+        ...(typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
+        ...(search['view'] === 'diagram' ? { view: 'diagram' as const } : {}),
+      }),
     }),
     createRoute({ getParentRoute: () => parent, path: '/workflows/draft', component: lazyRouteComponent(() => import('./WorkflowEditor'), 'WorkflowDraftPage') }),
     createRoute({
@@ -76,6 +80,7 @@ export default defineWebModule({
       order: 30,
       useBadge: usePendingApprovalsBadge,
       badgeTone: 'waiting',
+      badgeLabel: (count) => workflowsPanelMessages.t('gatesWaiting', { count }),
       useViews: useWorkflowsViews,
       panelAction: NewWorkflowAction,
       pageHasPanelAction: true,

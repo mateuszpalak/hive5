@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { decodeJsonArray, type ModuleContext, isModuleOn } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
 import { fetchPullRequest } from './pull-request.ts';
+import { createPullReads } from './pull-reads.ts';
 
 export const MODULE_ID = 'integrations-github';
 
@@ -53,6 +54,7 @@ export function createGithubService(ctx: ModuleContext): GithubService {
   return {
     access,
     ciChecks,
+    pulls: createPullReads({ settingsOf, fetch: ctx.appFetch }),
     async pullRequest(orgId, input) {
       const settings = await settingsOf(orgId);
       return settings ? fetchPullRequest(settings, input, ctx.appFetch) : null;

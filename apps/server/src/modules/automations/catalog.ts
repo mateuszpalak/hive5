@@ -27,6 +27,8 @@ export const INTERNAL_EVENTS: EventOption[] = [
   { event: 'org.member.added', label: 'New person in the organization', variables: ['member.userId', 'member.role'] },
 ];
 
+const PULL_FEEDBACK_VARIABLES = ['pr.number', 'pr.title', 'pr.url', 'pr.author', 'pr.headSha', 'pr.fork', 'projectId'];
+
 export const WEBHOOK_EVENT_LABELS: Record<string, Record<string, { label: string; variables: string[] }>> = {
   github: {
     'pull_request.opened': { label: 'Pull request opened', variables: ['repo', 'pr.number', 'pr.title', 'pr.body', 'pr.url', 'pr.author', 'pr.head', 'pr.base', 'pr.draft', 'projectId'] },
@@ -34,6 +36,16 @@ export const WEBHOOK_EVENT_LABELS: Record<string, Record<string, { label: string
     'pull_request.synchronize': { label: 'New commits in a pull request', variables: ['repo', 'pr.number', 'pr.title', 'pr.headSha', 'projectId'] },
     'pull_request.ready_for_review': { label: 'Pull request ready for review', variables: ['repo', 'pr.number', 'pr.title', 'pr.url', 'projectId'] },
     'pull_request.closed': { label: 'Pull request closed / merged', variables: ['repo', 'pr.number', 'pr.title', 'pr.merged', 'projectId'] },
+    'checks.finished': {
+      label: 'Checks finished on a pull request',
+      variables: ['repo', 'pr.head', 'pr.base', 'checks.conclusion', 'checks.failed', 'checks.failed.0.name', 'checks.failed.0.url', 'checks.url', ...PULL_FEEDBACK_VARIABLES],
+    },
+    'review.submitted': { label: 'Review submitted', variables: ['repo', 'pr.head', 'pr.base', 'review.state', 'review.author', 'review.body', 'review.url', 'review.id', ...PULL_FEEDBACK_VARIABLES] },
+    'review_comment.created': {
+      label: 'Review comment on the code',
+      variables: ['repo', 'pr.head', 'pr.base', 'comment.author', 'comment.body', 'comment.path', 'comment.line', 'comment.url', 'comment.reviewId', ...PULL_FEEDBACK_VARIABLES],
+    },
+    'merge_conflict.found': { label: 'Pull request got a merge conflict', variables: ['repo', 'pr.head', 'pr.base', 'conflict.base', ...PULL_FEEDBACK_VARIABLES] },
     'pull_request.*': { label: 'Any pull request event', variables: ['action', 'repo', 'pr.number', 'pr.title', 'projectId'] },
   },
   sentry: {

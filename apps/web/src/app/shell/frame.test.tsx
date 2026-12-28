@@ -65,10 +65,10 @@ const HOME: NavItem = {
   useViews: (): NavView[] => [
     { id: 'overview', label: 'Overview', to: '/dashboard' },
     { id: 'inbox', label: 'Inbox', to: '/dashboard', search: { tab: 'inbox' }, count: 12 },
-    { id: 'needs', label: 'Needs you', to: '/dashboard', search: { tab: 'needs' }, count: 4, waiting: true },
+    { id: 'needs', label: 'Needs you', to: '/dashboard', search: { tab: 'needs' }, count: 4, countLabel: '4 items waiting for you', waiting: true },
   ],
 };
-const CHAT: NavItem = { to: '/chat', label: 'Chat', icon: MessageSquare, order: 10, useBadge: () => 3 };
+const CHAT: NavItem = { to: '/chat', label: 'Chat', icon: MessageSquare, order: 10, useBadge: () => 3, badgeLabel: (n) => `${n} unread` };
 const WORKFLOWS: NavItem = {
   to: '/workflows',
   label: 'Workflows',
@@ -104,7 +104,7 @@ describe('icon rail (D113)', () => {
     wrap(<Rail active={HOME} />);
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
-    const chat = within(nav).getByRole('link', { name: 'Chat (3)' });
+    const chat = within(nav).getByRole('link', { name: 'Chat: 3 unread' });
     expect(chat.querySelector('[data-rail-dot]')).not.toBeNull();
     fireEvent.pointerEnter(within(nav).getByRole('link', { name: 'Home' }).parentElement!);
     expect(screen.getByRole('presentation').textContent).toBe('Home');
@@ -127,7 +127,7 @@ describe('icon rail (D113)', () => {
     const home = screen.getByRole('link', { name: 'Home' });
     home.focus();
     fireEvent.keyDown(home, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Chat (3)' }));
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Chat: 3 unread' }));
   });
 
   it('the account menu opens with my profile, which leads to /people/:id', () => {
@@ -159,7 +159,7 @@ describe('section panel (D113)', () => {
     const nav = screen.getByRole('navigation', { name: 'Home' });
     expect(within(nav).getByRole('link', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
-    expect(within(nav).getByRole('link', { name: /Needs you/ }).textContent).toContain('4');
+    expect(within(nav).getByRole('link', { name: 'Needs you 4 items waiting for you' }).textContent).toContain('4');
     expect(within(nav).getByRole('link', { name: 'Code Reviewer' })).toBeTruthy();
     expect(screen.getByRole('meter', { name: /5-hour window/ }).getAttribute('aria-valuenow')).toBe('62');
   });

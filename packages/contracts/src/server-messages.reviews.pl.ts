@@ -1,7 +1,9 @@
 import type { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
 import type { ServerTranslation } from './server-messages.ts';
+import { SERVER_MESSAGES_EVIDENCE_PL } from './server-messages.evidence.pl.ts';
 
 export const SERVER_MESSAGES_REVIEWS_PL: ServerTranslation<typeof SERVER_MESSAGES_REVIEWS_EN> = {
+  ...SERVER_MESSAGES_EVIDENCE_PL,
   reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',
   versionAlreadyOnBranch: 'Ta wersja jest już zapisana na gałęzi',
   couldNotReadChanges: 'Nie udało się odczytać zmian',

@@ -192,4 +192,5 @@ The herdr-core wire-format client in `crates/hive5-core` follows the code of
 
 The Claude Agent SDK and the Claude Code CLI are proprietary Anthropic software under
 [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). They are not part of
-this repository: npm downloads them when the Docker image is built. See [`NOTICE`](NOTICE).
+this repository, and the Docker image contains neither: npm downloads the SDK only for development
+(`npm ci` in a checkout), and you install the CLI on your own devices. See [`NOTICE`](NOTICE).

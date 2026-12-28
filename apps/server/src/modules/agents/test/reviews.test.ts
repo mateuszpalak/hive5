@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  makeProvenance,
+  resolveRunPayer,
   reviewDiffResponseSchema,
   reviewResponseSchema,
   reviewsByRunsResponseSchema,
@@ -84,8 +86,12 @@ function fakeChannel(kind: string, members: string[]): string {
 }
 const groupDmOfOwnerAndReviewer = () => fakeChannel('group_dm', [owner.user.id, member.user.id]);
 
-async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string): Promise<string> {
-  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: by.user.id, context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}) } });
+async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string, workflowRunId?: string): Promise<string> {
+  const handle = await t.services.agents.runAgent(agent.id, {
+    prompt,
+    actingUserId: by.user.id,
+    context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}), ...(workflowRunId ? { workflowRunId } : {}) },
+  });
   await finish(handle.runId);
   return handle.runId;
 }
@@ -132,6 +138,26 @@ async function createAgent(): Promise<AgentDetails> {
   expect(res.status).toBe(201);
   return res.body.agent;
 }
+
+describe('the latest result version of a workflow run', () => {
+  it('follows the workspace, so a later run outside the workflow makes a newer version', async () => {
+    const agent = await createAgent();
+    const task = newTask(31);
+    const workflowRunId = crypto.randomUUID();
+    const latest = (ids: string[], org = orgId) => t.services.agents.latestResultVersion({ orgId: org, workflowRunIds: ids });
+    expect(await latest([workflowRunId])).toBeNull();
+
+    const first = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 2;\n'), owner, undefined, workflowRunId);
+    expect(await latest([workflowRunId])).toMatchObject({ version: 1, runId: first, treeSha: expect.stringMatching(/^[0-9a-f]{40}$/) });
+
+    const second = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 3;\n'));
+    expect(await latest([workflowRunId])).toMatchObject({ version: 2, runId: second });
+
+    expect(await latest([crypto.randomUUID()])).toBeNull();
+    expect(await latest([workflowRunId], crypto.randomUUID())).toBeNull();
+    expect(await latest([])).toBeNull();
+  });
+});
 
 describe('result review: versions, accept gate, revise, commit', () => {
   it('records v1, gates the commit on acceptance, revises into v2 and commits the accepted version', async () => {
@@ -336,6 +362,44 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect((await api('GET', `/api/agents/runs/${handle.runId}/review`, member.token)).status).toBe(404);
     expect((await api('POST', `/api/agents/reviews/${review.id}/accept`, member.token, { version: 1 })).status).toBe(404);
     expect((await api('GET', `/api/agents/reviews/${review.id}/diff?version=1`, member.token)).status).toBe(404);
+  });
+});
+
+describe('which commit a run ended on (PLQ-908)', () => {
+  it('knows the commit an agent made, but not the commit a run only started from', async () => {
+    const agent = await createAgent();
+    const reader = await runOnTask(agent, newTask(908), write('notes.md', 'no commit'));
+    const untouched = await t.services.agents.runCommits(reader);
+    expect(untouched.start).toMatch(/^[0-9a-f]{40}$/);
+    expect(untouched.end).toBe(untouched.start);
+    expect(await t.services.agents.workAtCommit(orgId, untouched.end!)).toBeNull();
+
+    const author = await runOnTask(agent, newTask(909), `${write('src/pay.ts', 'export const a = 3;')}\ngit-commit`);
+    const commits = await t.services.agents.runCommits(author);
+    expect(commits.end).toBe(git(['rev-parse', 'HEAD'], await checkoutOf(author)));
+    expect(commits.end).not.toBe(commits.start);
+    expect(await t.services.agents.workAtCommit(orgId, commits.end!)).toEqual({ runId: author, committedBy: 'agent' });
+    expect(await t.services.agents.workAtCommit(crypto.randomUUID(), commits.end!)).toBeNull();
+  });
+});
+
+describe('a run that fixes a pull request (PLQ-908)', () => {
+  it('is paid by the given person, without owner authority, on a device and with the working copy of the task', async () => {
+    const agent = await createAgent();
+    const task = newTask(910);
+    const first = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 4;'));
+    const fixId = crypto.randomUUID();
+    const handle = await t.services.agents.runAgent(agent.id, {
+      prompt: write('src/pay.ts', 'export const a = 5;'),
+      actingUserId: owner.user.id,
+      idempotencyKey: `pr-fix:${fixId}`,
+      context: { prFixId: fixId, projectId, taskId: task.id, provenance: makeProvenance('webhook', { sourceId: `pr-fix:${fixId}` }) },
+    });
+    await finish(handle.runId);
+    const run = (await t.services.agents.getRun(handle.runId))!;
+    expect(run).toMatchObject({ status: 'succeeded', actingUserId: owner.user.id, provenance: { kind: 'webhook', onBehalfOfOwner: false } });
+    expect(resolveRunPayer(run).userId).toBe(owner.user.id);
+    expect(await checkoutOf(handle.runId)).toBe(await checkoutOf(first));
   });
 });
 

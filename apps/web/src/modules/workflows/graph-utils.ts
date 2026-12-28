@@ -20,7 +20,7 @@ export type FlowNodeData = {
 };
 
 export type HiveFlowNode = Node<FlowNodeData, 'hive'>;
-export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string; labelPlacement?: LabelPlacement }>;
+export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string; labelPlacement?: LabelPlacement; route?: EdgeRoute }>;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -140,6 +140,8 @@ export interface FlowOptions {
   edgeStates?: EdgeStateMap;
   issues?: GraphIssue[];
   agentNames?: Map<string, string>;
+  routes?: Readonly<Record<string, EdgeRoute>>;
+  routeLabels?: readonly Rect[];
 }
 
 export function deviceHoldOf(step: Pick<RunStep, 'status' | 'output'> | undefined): { deviceHold?: 'waiting' | 'blocked' } {
@@ -167,20 +169,21 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
       },
     };
   });
-  const placements = layoutEdgeLabels(graph, { withStatus: !!opts.steps });
+  const placements = layoutEdgeLabels(graph, { withStatus: !!opts.steps, routed: opts.routes, taken: opts.routeLabels });
   const edges: HiveFlowEdge[] = graph.edges.map((e) => {
     const sourceKind = kinds.get(e.source);
     const kind = edgeKind(e, sourceKind);
     const label = edgeLabel(e, sourceKind);
     const visual = opts.steps ? runEdgeVisual(e, kind, opts.edgeStates?.[e.id], opts.steps[e.target]?.status, opts.steps[e.source]?.status) : editorEdgeVisual(kind);
     const placement = placements[e.id];
+    const route = opts.routes?.[e.id];
     return {
       id: e.id,
       type: HIVE_EDGE,
       source: e.source,
       target: e.target,
       ...(label ? { label } : {}),
-      data: { ...(e.condition ? { condition: e.condition } : {}), ...(e.label ? { customLabel: e.label } : {}), ...(placement ? { labelPlacement: placement } : {}) },
+      data: { ...(e.condition ? { condition: e.condition } : {}), ...(e.label ? { customLabel: e.label } : {}), ...(placement ? { labelPlacement: placement } : {}), ...(route ? { route } : {}) },
       ...visual,
     };
   });
@@ -351,6 +354,11 @@ export interface Rect {
   h: number;
 }
 
+export interface EdgeRoute {
+  path: string;
+  label: Point;
+}
+
 export interface LabelPlacement {
   t: number;
   shift: number;
@@ -413,14 +421,22 @@ export function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
 const T_CANDIDATES = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
 const SHIFT_CANDIDATES = [0, 16, -16, 30, -30];
 
-export function layoutEdgeLabels(graph: WorkflowGraph, opts: { withStatus?: boolean; label?: (edge: WorkflowEdge) => string | undefined } = {}): Record<string, LabelPlacement> {
+interface LabelLayoutOptions {
+  withStatus?: boolean;
+  label?: (edge: WorkflowEdge) => string | undefined;
+  routed?: Readonly<Record<string, EdgeRoute>> | undefined;
+  taken?: readonly Rect[] | undefined;
+}
+
+export function layoutEdgeLabels(graph: WorkflowGraph, opts: LabelLayoutOptions = {}): Record<string, LabelPlacement> {
   const withStatus = opts.withStatus ?? false;
   const kinds = new Map(graph.nodes.map((n) => [n.id, n.kind]));
   const boxes = new Map(graph.nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y, ...nodeSize(n.kind, withStatus) }]));
   const nodeRects: Rect[] = [...boxes.values()].map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
-  const placed: Rect[] = [];
+  const placed: Rect[] = [...(opts.taken ?? [])];
   const out: Record<string, LabelPlacement> = {};
   for (const edge of graph.edges) {
+    if (opts.routed?.[edge.id]) continue;
     const text = opts.label ? opts.label(edge) : edgeLabel(edge, kinds.get(edge.source));
     const s = boxes.get(edge.source);
     const tg = boxes.get(edge.target);

@@ -1,6 +1,7 @@
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, HttpError, notFound, sm, parseRequest } from '../../sdk.ts';
+import { latestResultVersion } from './result-version.ts';
 import { recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
@@ -13,6 +14,7 @@ import { lessonNotifier } from './learning.ts';
 import { liveAgent } from './live-agent.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
+import { runCommits, workAtCommit } from './run-commits.ts';
 import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
 import { createAgentsUsage } from './workflow-run-facts.ts';
@@ -24,16 +26,30 @@ interface AgentsServiceDeps {
   runs: RunManager;
   providers: ProvidersServiceImpl;
   egress?: Egress | null;
-  chains: Pick<ChainBrakes, 'check'>;
+  chains: Pick<ChainBrakes, 'check' | 'limitsFor'>;
   flowBudgets: Pick<FlowBudgets, 'checkStart' | 'get'>;
   quickJudge: AgentsService['quickJudge'];
   proposeInstructionsChange: AgentsService['proposeInstructionsChange'];
 }
 
-type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'announceMemorySuggestion' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'recordDecision';
+type FlowMethods =
+  | 'quickJudge'
+  | 'proposeInstructionsChange'
+  | 'announceMemorySuggestion'
+  | 'checkChain'
+  | 'checkFlowBudget'
+  | 'getFlowBudget'
+  | 'latestResultVersion'
+  | 'recordDecision'
+  | 'workAtCommit'
+  | 'runCommits'
+  | 'chainLimits';
 
 function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
   return {
+    workAtCommit: (orgId: Id, sha: string) => workAtCommit(ctx.db, orgId, sha),
+    runCommits: (runId: Id) => runCommits(ctx.db, runId),
+    chainLimits: (orgId: Id) => deps.chains.limitsFor(orgId, null),
     quickJudge: deps.quickJudge,
     proposeInstructionsChange: deps.proposeInstructionsChange,
     async announceMemorySuggestion({ agentId, giverId, content }) {
@@ -44,6 +60,7 @@ function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsSe
     checkChain: (input) => deps.chains.check(input).then((r) => ({ allowed: r.allowed })),
     checkFlowBudget: (input) => deps.flowBudgets.checkStart(input),
     getFlowBudget: (flowId) => deps.flowBudgets.get(flowId),
+    latestResultVersion: (input) => latestResultVersion(ctx.db, input),
     recordDecision: (input) => recordDecision(ctx, input),
   };
 }

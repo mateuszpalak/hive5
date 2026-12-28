@@ -10,6 +10,8 @@ const label = z.string().trim().min(1).max(120);
 const approvers = z.union([z.enum(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter']), z.array(z.string().min(1)).min(1)]);
 const assignee = z.union([z.enum(['task_assignee', 'workflow_starter', 'project_admins']), z.string().min(1)]);
 
+const evidence = z.object({ criteria: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/) }).optional();
+
 const nodeData = {
   start: z.object({
     label,
@@ -28,6 +30,7 @@ const nodeData = {
       .positive()
       .max(24 * 60)
       .optional(),
+    evidence,
   }),
   approval: z.object({
     label,
@@ -35,6 +38,7 @@ const nodeData = {
     minApprovals: z.number().int().positive().default(1),
     criteria: z.string().min(1),
     requiredArtifacts: z.array(z.string()).default([]),
+    evidence,
   }),
   condition: z.object({ label, expression: z.string().min(1) }),
   action: z.object({

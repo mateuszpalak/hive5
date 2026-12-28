@@ -710,7 +710,7 @@ The device runner uses the binary `crates/hive5-core/target/{release,debug}/hive
 ## Dashboard
 
 The start page (first navigation item, also on the phone): **"Needs your decision"**
-(workflow gates, tool approvals for agents, execution requests, workflow tasks, workflow steps waiting for your account, limit or device, mentions and DMs
+(workflow gates, tool approvals for agents, execution requests, workflow tasks, workflow steps waiting for your account, limit or device, and, listed apart, mentions and DMs
 without a reply, with "Approve/Reject/Accept/Open" right from the dashboard), **counters** (Sentry errors
 with a 7-day trend, my/team tasks per status, PRs and tasks waiting for review, workflows in
 progress/blocked/failed, agents working now, automations with errors, online devices),

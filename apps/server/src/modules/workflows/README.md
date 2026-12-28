@@ -29,6 +29,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
 | `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
+| `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
 
 ## Graph format (`WorkflowGraph` from contracts)
@@ -133,6 +134,7 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `POST /validate` · `POST /draft` (PLQ-528, never saves) · `GET /catalog` (agents, members, actions for the editor) · `GET /approvals/pending` ·
 `GET /runs?workflowId&taskId&status(=active)&limit&before` · `GET /runs/:runId` (run + graph + approvals + artifacts) ·
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
+`GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /results?from&to&projectId(=none)&workflowId&agentId` · `GET /results/runs?measure&…` (D186) · `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
@@ -181,7 +183,8 @@ participants (`participants.ts`, one SQL predicate `store.participantSql` plus l
 - people with a gate role on the run (D17): approvers, deciders the gate rules name (people and
   roles, stored when the gate opened or matching now) and anyone who decided a gate;
 - step executors: the executor of a handed-off step, a step's payer, the assignee of a human task
-  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand.
+  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand
+  (`meta.completedBy`, written only by `completeLocked` for a person's request; migration 545 backfills it).
 
 Everyone else (admins included, d1) gets `restricted: true` with the run's status, timing and step
 statuses only; admins also see the error and may still cancel. The admin override (an admin may
@@ -189,6 +192,33 @@ decide any gate) is not a gate role: an admin the gate does not name sees the st
 for any other run (D66 "no admin override"). A step's transcript follows the agents rule (payer and
 executor, PLQ-607). The Dashboard shows a finished run's error only to participants and admins and
 new artifacts only to participants. The service `listRuns` (server-side callers) is unchanged.
+
+A step's `output` holds what agents, remote agents and apps answered, so it never decides who reads a
+run: `output.completedBy` is for display only (PLQ-924). A fact that grants access goes into `meta`.
+
+## Evidence pack (PLQ-910, D185)
+
+`evidence: { criteria: '<artifact>' }` on an agent step makes its prompt list the acceptance criteria and
+records the answer; on a gate it shows the pack. One document per workflow (`evidence/config.ts`).
+
+- `criteria.ts` reads `- **AC-1**: text` lines (headings too, a table when there is no list) from the
+  document version the latest approved gate required. A criterion's key is its id plus a hash of its text, so a
+  reworded criterion does not keep old proof. `(CI: check name)` at the end names its CI check.
+- `report.ts` parses the agent's `criteria` and `risks`. It keeps known fields only: links are http(s), a file
+  or a `source` in the answer is ignored. `record.ts` stores it as `source = 'agent'` in the transaction
+  that finishes the step.
+- `status.ts` decides the status. Only a person or a CI check named in the approved document, on the tree of
+  the current result version (`agents.latestResultVersion`), gives `proven`; an agent gives `claimed`.
+- `ci.ts` reads the gate's `ciTarget`, then the trusted run context, then the `prUrl` of an agent, and that one
+  only in a repository of the project.
+- `add.ts` + `files.ts`: proof of a person, with files in Hive5's storage (type sniffed, size and count limits,
+  unused files swept). The file route serves participants only, sandboxed, and shows only images and video inline.
+- Other modules read `ctx.services.workflows.evidencePack({ runId, viewerId })`: `null` without the setting or
+  for a viewer who is not a participant. `summary` has the counts. `workflow.evidence.changed` says when to reload.
+
+Known gaps: nothing produces the `device` source (it needs a command that the daemon runs for the server outside
+the agent's session and whose exit code and commit it records); agents cannot attach files; a change made
+outside Hive5 creates no result version; the editor has no field for the setting.
 
 ## Dependencies on other modules (all optional, resolved at call time)
 
@@ -429,8 +459,9 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
   budget. The mode carries on switched on by the clicker (`enabledBy`, `via: 'app'`), without a second
   "plan first".
 - **Views:** `WorkflowRun.flowId`, `revisionOf`, `revisions` ("Revision of run #…" / "Revised in run
-  #…" on the run page); the run page's "Agent decisions" tab is the `workflow.run.decisions` slot
-  (filled by the agents module).
+  #…" on the run page); the run page's "Agent decisions" section is the `workflow.run.decisions` slot
+  (filled by the agents module). `stepPayers` (node id to person) names who pays for a step after an
+  accepted handoff (D9, D179); it is empty for people who only see the status (D66).
 
 ## Factory results (PLQ-918, D186)
 

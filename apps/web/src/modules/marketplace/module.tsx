@@ -1,6 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { LayoutTemplate, Store } from 'lucide-react';
 import { defineWebModule, type CatalogIconSlotProps, type ChannelSlotProps } from '@/shell';
+import { browseMessages } from './browse.messages';
 import { marketplaceMessages } from './messages';
 import { ChannelPins } from './templates/ChannelPins';
 import { useItem, useItems, useUpdatesCount } from './api';
@@ -46,7 +47,19 @@ export default defineWebModule({
       component: lazyRouteComponent(() => import('./OrgItemEditor'), 'EditOrgItemPage'),
     }),
   ],
-  navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, badgeTone: 'quiet', placement: 'footer', useViews: useMarketplaceViews }],
+  navItems: [
+    {
+      to: '/marketplace',
+      label: 'Marketplace',
+      icon: Store,
+      order: 60,
+      useBadge: useUpdatesCount,
+      badgeTone: 'quiet',
+      badgeLabel: (count) => browseMessages.t('updatesWaiting', { count }),
+      placement: 'footer',
+      useViews: useMarketplaceViews,
+    },
+  ],
   provides: { InstallDialog, PublishButton, useCatalogItems: useItems, useCatalogItem: useItem },
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],

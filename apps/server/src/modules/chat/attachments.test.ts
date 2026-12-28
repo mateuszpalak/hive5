@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Agent, AgentRunHandle, AgentsService, Attachment, Message, RunAgentOptions } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { contentDisposition, parseRange } from './attachment-routes.ts';
+import { contentDisposition, parseRange } from '../../sdk.ts';
 import { attachmentKind, likePattern } from './attachments.ts';
 import { renderTranscript } from './transcript.ts';
 import type { AttachmentListItem, ChannelSummary, SearchHit } from './types.ts';

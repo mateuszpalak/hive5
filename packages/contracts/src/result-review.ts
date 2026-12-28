@@ -42,6 +42,15 @@ export interface ResultVersion {
   reviewers?: ResultVersionReviewer[];
 }
 
+export interface ResultVersionRef {
+  id: Id;
+  version: number;
+  runId: Id;
+  commitSha: string;
+  treeSha: string;
+  createdAt: IsoDate;
+}
+
 export interface ResultModel {
   provider: string;
   model: string | null;

@@ -147,8 +147,9 @@ async function deviceRun(dev: Device, agent: AgentDetails, edit: () => Promise<v
     expect((await t.db<{ branch: string | null }[]>`SELECT branch FROM agent_runs WHERE id = ${runId}`)[0]?.branch).toBe(opts.branch ?? 'main');
   }
   await edit();
+  const recorded = t.bus.waitFor('agent.run.finished', (e) => e.runId === runId, 8000);
   dev.send({ t: 'run.done', runId, seq: 1, status: 'succeeded', result: 'Done', error: null });
-  await waitFor(async () => (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, owner.token)).body.run.status === 'succeeded');
+  expect((await recorded).status).toBe('succeeded');
   await t.bus.idle();
   return runId;
 }

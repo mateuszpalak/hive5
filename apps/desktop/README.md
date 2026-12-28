@@ -169,7 +169,8 @@ Notes:
   `APPLE_TEAM_ID` (signing and notarization). Optional variable `HIVE_UPDATER_ENDPOINT` (see below).
 - The `server-image` jobs build `apps/server/Dockerfile` natively on amd64 and arm64 and push one
   multi-arch `ghcr.io/mateuszpalak/hive5-server:<version>` (and `:latest` for a stable tag); only
-  they get `packages: write`. The per-platform images are pushed by digest, without a tag; the tags
+  they get `packages: write`. Each platform's build is checked for Anthropic's proprietary packages
+  before the push (D178, `scripts/check-server-image.ts`). The per-platform images are pushed by digest, without a tag; the tags
   are written by the `server-image-manifest` job. The static runner binaries behind https://hive5.run/runner.sh come
   from `packaging/core/release.sh`, not from this workflow.
 
