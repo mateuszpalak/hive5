@@ -31,6 +31,7 @@ const ENVIRONMENT: RepoEnvironment = {
   port: 5173,
   healthPath: '/',
   variables: ['API_KEY'],
+  browser: false,
   fingerprint: 'f1',
   updatedBy: { id: 'a', name: 'Ada' },
   updatedAt: '2026-12-28T08:00:00.000Z',
@@ -74,7 +75,7 @@ afterEach(() => {
 describe('project environments (PLQ-911, D182)', () => {
   it('reads the form the way the server does', () => {
     expect(readEnvironmentDraft({ ...environmentDraft(ENVIRONMENT), variables: 'A, B  C' })).toMatchObject({ commands: { setup: 'npm ci', port: 5173, variables: ['A', 'B', 'C'] } });
-    expect(readEnvironmentDraft({ setup: '', start: ' ', port: '80', healthPath: 'x', variables: 'PORT' })).toEqual({ invalid: new Set(['start', 'port', 'healthPath', 'variables']) });
+    expect(readEnvironmentDraft({ setup: '', start: ' ', port: '80', healthPath: 'x', variables: 'PORT', browser: false })).toEqual({ invalid: new Set(['start', 'port', 'healthPath', 'variables']) });
   });
 
   it('an admin sets the commands of a repository of this project', async () => {
@@ -86,8 +87,11 @@ describe('project environments (PLQ-911, D182)', () => {
     expect(screen.getByText('Enter one line with the command')).toBeTruthy();
     expect(put).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Start command'), { target: { value: 'npm start' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Browser checks' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/runners/repos/r1/environment', { setup: null, start: 'npm start', port: 3000, healthPath: '/', variables: [] }, expect.anything()));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/api/runners/repos/r1/environment', { setup: null, start: 'npm start', port: 3000, healthPath: '/', variables: [], browser: true }, expect.anything()),
+    );
   });
 
   it('the device owner sees the exact commands and allows the version they see', async () => {
@@ -95,8 +99,15 @@ describe('project environments (PLQ-911, D182)', () => {
     expect(await screen.findByText('npm ci')).toBeTruthy();
     expect(screen.getByText('npm run dev')).toBeTruthy();
     expect(screen.getByText('hive5-core env set r1 API_KEY')).toBeTruthy();
+    expect(screen.getByText('off')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Allow on my devices/ }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/runners/repos/r1/environment/consent', { fingerprint: 'f1' }, expect.anything()));
+  });
+
+  it('the device owner sees that the environment opens a browser', async () => {
+    environments = [{ ...ENVIRONMENT, browser: true }];
+    show(<EnvironmentConsents />);
+    expect(await screen.findByText(/open the application in an empty browser and take screenshots/)).toBeTruthy();
   });
 
   it('the run shows the address when ready, and the failed step with its output', async () => {

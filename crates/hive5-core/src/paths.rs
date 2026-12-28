@@ -72,6 +72,10 @@ impl Paths {
         self.state.join("review-push")
     }
 
+    pub fn browser_profiles(&self) -> PathBuf {
+        self.state.join("browser")
+    }
+
     pub fn sessions(&self) -> PathBuf {
         self.state.join("sessions")
     }

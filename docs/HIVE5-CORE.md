@@ -226,7 +226,7 @@ up is disconnected.
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`);
+  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`, `browser`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -647,6 +647,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   srun/<id>/skills/<slug>/…           # the run's Hive5 skills (files 0440, read-only in the sandbox), removed when the session ends (§10.3)
   environments/<repoId>.json (0600)   # values of a project environment's variables (§20)
+  browser/<id>/                       # empty profile of one browser check, removed when it ends and at startup (§21)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.<n>.ndjson    # unacked runner messages, 4 MiB segments (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
@@ -1585,7 +1586,8 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start` with `job.resumeWindowMs` / `job.continuesRunId` (feature `resume_window`, PLQ-617) | `resumeWindowMs` (capped at 8 days): a parallel run's temporary worktree stays that long after the run ends instead of being removed (§10.3 "Resume window"). `continuesRunId`: a same-session continuation; when that run kept a worktree of the same mapped repository, the job works in it (no new worktree, no start snapshot) and the worktree becomes this run's |
 | `run.start` with `job.allowedTools` (feature `allowed_tools`, PLQ-667) | the read-only Hive tools of the run (`mcp__hive__<name>` of every tool the server marks `readOnly`, e.g. `search_code`, `read_code`, `search_knowledge`), as on the server's own core backend. The runner passes the names that start with `mcp__hive__` as `agent.allowedTools` of the session and drops any other name, so a job can never allow a builtin or another MCP server's tool this way. In `read_only` they run instead of being denied ("Read-only mode"), in `ask_first` they run without asking; every other tool keeps its mode (§6). The server sends the field only to a runner that announces the feature (daemon capability `runner-allowed-tools`); an older runner gets the job without it and keeps denying Hive tools in `read_only` |
 | `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
-| `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
+| `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables, browser}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
+| `browser.check {requestId, runId, steps, viewports}` (feature `browser`, D189) | one browser check of the run's application (§21). The device answers with `browser.screenshot {requestId, screenshot}` per picture, then one `browser.result {requestId, result}` or `{requestId, error: {code, message}}` |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
@@ -2686,7 +2688,7 @@ folder in Device → Projects.
 
 ## 20. Project environments (PLQ-911, D182)
 
-A runner job may carry `environment {repoId, setup, start, port, healthPath, variables}`: what a
+A runner job may carry `environment {repoId, setup, start, port, healthPath, variables, browser}`: what a
 project admin configured for the repository. The daemon runs it next to the agent session, in the
 run's workspace (`src/environment/`). The agent does not wait for it.
 
@@ -2742,3 +2744,42 @@ same way and the run reports `stopped / restarted`; the environment does not sta
 Any process of the device user can open `P`. On a shared loopback another program can take the port
 between the choice and the start; the step then fails openly. The start and setup commands see only the
 tools the agent sees (§9.4).
+
+## 21. Browser checks (PLQ-912, D189)
+
+With `job.environment.browser` true, the server may ask the device to open the run's ready application in
+a headless browser (`src/browser/`). The agent asks through the server's tool `browser_check`; it never gets
+a DevTools address.
+
+**Browser.** An installed Chrome, Chromium, Edge or Brave: `config.browserPath`, `HIVE5_CORE_BROWSER_PATH` or the usual
+places. Nothing is bundled or downloaded. Without one the answer is `no_browser`. One in a folder that other users can
+write to is not used. The browser keeps its own sandbox on, so one that cannot create it (for example an unpackaged
+Chromium on Ubuntu 24.04, where AppArmor blocks user namespaces) gives `could_not_start`. Every check and screen size
+starts a new process with a new empty profile in `<state>/browser/<id>`, the clean environment of §9.2 and
+DevTools only on inherited pipes (`--remote-debugging-pipe`), so no port is open. The process group is killed and
+the profile removed at the end; leftovers go when the daemon starts. When `<state>` is so deep that the
+browser's socket path would be too long, its temporary folder is `/tmp/hive5-browser-<id>` (0700). A running browser or a person's profile
+is never used.
+
+**Network.** All traffic of the browser goes through its own egress proxy (§9.8), loopback included. The proxy
+lets it reach `127.0.0.1` and `localhost` on the port of the application, always connected to this run's
+address, plus the hosts the run's egress rules allow. Everything else is refused below the page: redirects,
+frames, workers, WebSockets, names that resolve to a local address, other local ports. `file:`, `chrome:` and
+`view-source:` pages do not open, and WebRTC cannot send outside the proxy. The daemon checks that the
+environment is `ready` and has `browser` on before each check.
+
+**Request.** 1 to 40 `steps`, the first is `open`: `open {path}`, `click {target}`, `type {target, text}`,
+`press {key}`, `wait {ms?, text?}`, `screenshot {name?, fullPage?}`. `target` is a visible text, label or
+placeholder, or `css=<selector>`. `viewports`: `desktop` (1280 x 800) and/or `phone` (390 x 844, touch). At
+most 4 screenshots per screen size, WebP, at most 675 000 bytes each. A failed step ends that screen size with
+a last screenshot. One check at a time per run, two per device, 120 seconds at most.
+
+**Result.** `{browser, commit, uncommitted, views}`; a view has `viewport`, `address`, `title`, `text`, `controls`,
+`consoleErrors`, `failedRequests` (with `blocked` for the network rules) and `stepError`. Query values are left out
+of addresses. All of it is untrusted page content. Error codes: `invalid`, `not_ready`, `not_enabled`,
+`no_browser`, `could_not_start`, `unsupported`, `busy`, `ended`, `timed_out`.
+
+**Limits.** Windows answers `unsupported`. New windows are not followed. The phone size changes width, scale and
+touch, not the user agent. The browser runs as the daemon's user with Chrome's own sandbox, not inside
+bubblewrap. A Chromium from snap may not be able to use the profile folder and then answers
+`could_not_start`.

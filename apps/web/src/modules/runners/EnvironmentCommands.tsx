@@ -18,6 +18,8 @@ export function EnvironmentCommands({ environment }: { environment: RepoEnvironm
           <dd className="mb-1 font-mono break-all whitespace-pre-wrap text-ink sm:mb-0">{value}</dd>
         </div>
       ))}
+      <dt className="text-muted">{t('browser')}</dt>
+      <dd className="text-ink">{environment.browser ? t('browserOn') : t('browserOff')}</dd>
     </dl>
   );
 }

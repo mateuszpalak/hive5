@@ -15,6 +15,7 @@ import {
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { WorkflowEngine, type GateCardEntry } from './engine.ts';
+import { recordBrowserCheck } from './evidence/browser.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import { isRunParticipant } from './participants.ts';
 import { setStepExecutor } from './step-executors.ts';
@@ -75,6 +76,11 @@ async function runLabels({ db }: ModuleContext, { orgId, runIds }: { orgId: Id; 
   return runs.map((r) => ({ ...r, onHold: runDeviceHold(r.status, open.get(r.id) ?? []) === 'waiting' }));
 }
 
+async function definitionSummaries({ db }: ModuleContext, orgId: Id, projectId: Id | null): ReturnType<WorkflowsService['listDefinitions']> {
+  const defs = await store.listDefinitions(db, orgId, { projectId });
+  return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId, needsTask: d.needsTask }));
+}
+
 export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
   const engine = new WorkflowEngine(ctx);
 
@@ -87,6 +93,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     approveGate: (input) => engine.approveGate(input),
     decideGateAsAgent: (input) => engine.decideGateAsAgent(input),
     gateCardsForTask: (taskId) => gateCardsOfTask(ctx, engine, taskId),
+    recordBrowserCheck: (input) => recordBrowserCheck(ctx, engine, input),
     evidencePack: (input) => evidencePackForViewer(ctx, engine, input),
     runLabels: (input) => runLabels(ctx, input),
     reviewStep: (input) => engine.reviewStep(input),
@@ -94,10 +101,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     cancelRun: (input) => engine.cancelRun(input),
     getDefinition: (id) => store.getDefinition(ctx.db, id),
     getDefinitionBySlug: (orgId, slug) => store.getDefinitionBySlug(ctx.db, orgId, slug),
-    async listDefinitions(orgId, projectId) {
-      const defs = await store.listDefinitions(ctx.db, orgId, { projectId: projectId ?? null });
-      return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId, needsTask: d.needsTask }));
-    },
+    listDefinitions: (orgId, projectId) => definitionSummaries(ctx, orgId, projectId ?? null),
     async listRuns(input): Promise<WorkflowRun[]> {
       const rows = await store.listRunRows(ctx.db, {
         orgId: input.orgId,

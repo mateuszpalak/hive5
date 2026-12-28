@@ -1,4 +1,5 @@
 mod attachments;
+mod browser;
 mod cleanup;
 mod control;
 mod environment;

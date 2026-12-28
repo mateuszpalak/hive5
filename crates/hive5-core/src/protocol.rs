@@ -40,6 +40,7 @@ pub const CAPABILITIES: &[&str] = &[
     "repo-clone",
     "runner-max-runs",
     "environments",
+    "browser",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;

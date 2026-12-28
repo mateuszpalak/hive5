@@ -4,6 +4,7 @@ import { ModuleSlot, slotEntries } from '@/shell';
 import { Badge, Button, Disclosure, ErrorState, Skeleton, type BadgeTone } from '@/ui';
 import { formatDateTime } from '../meta';
 import { AddProofDialog } from './AddProofDialog';
+import { BrowserChecks } from './BrowserChecks';
 import { useEvidencePack } from './api';
 import { evidenceMessages } from './messages';
 import { CiResult, ProofItem } from './ProofItem';
@@ -64,6 +65,7 @@ function CriterionRow({ criterion, onAdd }: { criterion: EvidenceCriterion; onAd
         )}
       </div>
       {ciCheck && <CiResult proof={ciCheck} />}
+      {criterion.browserChecks.length > 0 && <BrowserChecks checks={criterion.browserChecks} />}
       {entries.length > 0 && (
         <Disclosure title={t('details', { count: entries.length })}>
           <Entries entries={entries} />

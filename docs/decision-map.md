@@ -1314,6 +1314,16 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/pull-request/`
 - `packages/contracts/src/`: `pull-request-merge.ts`, `services/github.ts`, `server-messages.merge.en.ts`, `server-messages.merge.pl.ts`
 
+## D189: An agent may look at the running application in an empty browser; its screenshots are a claim
+
+- `crates/hive5-core/src/`: `browser/`, `runner/client/browser.rs`
+- `packages/contracts/src/`: `browser-check.ts`
+- `apps/server/src/modules/runners/`: `browser.ts`, `browser-asks.ts`, `environments-repo.ts`, `migrations/845_runners_environment_browser.sql`
+- `apps/server/src/modules/agents/`: `tools/browser.ts`, `run-mcp.ts`
+- `apps/server/src/modules/workflows/`: `evidence/browser.ts`, `evidence/browser-store.ts`, `evidence/status.ts`, `migrations/555_workflows_browser_checks.sql`
+- `apps/web/src/modules/`: `workflows/evidence/BrowserChecks.tsx`, `runners/ProjectEnvironments.tsx`, `runners/EnvironmentCommands.tsx`
+- `catalog/`: `agents/qa-tester/0.1.2`
+
 ## D190: "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
 
 - `packages/contracts/src/`: `dashboard.ts` (`waitingByGroup`, `waitingInOrder`, `blockedWork`), `dashboard.test.ts`

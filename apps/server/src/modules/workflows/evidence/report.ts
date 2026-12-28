@@ -93,6 +93,6 @@ export function evidenceInstructions(name: string, criteria: readonly ParsedCrit
     list || '(the document has no criteria written as "- **AC-1**: ...")',
     'In the JSON block at the end of your answer add, next to the other fields, "criteria" with one entry for every criterion above and "risks" with what stays untested. Example:',
     `\`\`\`json\n${REPORT_EXAMPLE}\n\`\`\``,
-    'status is "proven", "failed" or "not_checked". A proof is a command you ran, an http(s) link or a CI check ({"kind":"ci","check":"name"}). "proven" without a proof does not count. Hive5 shows your entries to people as your claim, not as a verified result, so write "not_checked" when you did not check something.',
+    'status is "proven", "failed" or "not_checked". A proof is a command you ran, an http(s) link or a CI check ({"kind":"ci","check":"name"}). When you have the tool browser_check and the criterion shows in the user interface, call it with the criterion id: its screenshots count as proof and appear next to the criterion. "proven" without a proof does not count. Hive5 shows your entries to people as your claim, not as a verified result, so write "not_checked" when you did not check something.',
   ].join('\n\n');
 }

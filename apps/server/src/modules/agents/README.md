@@ -356,6 +356,14 @@ back camelCased; the mapper reads both spellings).
   text through `updateAgent` with an audit entry (`agent.instructions.proposal.accepted|rejected`); a rejection
   reason becomes a lesson (shared when the owner rejects, a suggestion for the owner when an admin does).
 
+## Looking at the application: `browser_check` (PLQ-912, D189)
+
+`tools/browser.ts`, offered only to a run whose project environment has browser checks on
+(`RunnersService.offersBrowser`). Not read-only, so "ask first" asks. Page text and pictures go to the agent as
+quoted data; pictures travel as `ToolResult.images`, which `run-mcp.ts` turns into MCP image content. With
+`criterionId` the result goes to the evidence of the agent's own workflow run. Wrong steps, a busy device and an
+application that is still starting are not recorded, because the agent can try again.
+
 ## Approvals in the conversation (idea F2)
 
 The approval card is one shared web component (`web/modules/agents/ApprovalCard.tsx`) used in the chat, on the run

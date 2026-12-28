@@ -23,8 +23,8 @@ export async function jobEnvironment(rt: RunnersRuntime, device: DeviceRecord, j
     return null;
   }
   await rt.environments.begin(run, serverReport('starting', null));
-  const { setup, start, port, healthPath, variables } = settings;
-  return { repoId, setup, start, port, healthPath, variables };
+  const { setup, start, port, healthPath, variables, browser } = settings;
+  return { repoId, setup, start, port, healthPath, variables, browser };
 }
 
 export async function runEnvironment({ ctx, environments }: RunnersRuntime, runId: Id): Promise<RunEnvironment | null> {

@@ -1,12 +1,17 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   evidencePackResponseSchema,
   type AgentsService,
+  type BrowserCheckOutcome,
+  type BrowserViewport,
   type ChatService,
+  type DeviceScreenshot,
   type EvidencePack,
   type GithubMerges,
   type GithubPullReads,
   type Id,
+  type RecordBrowserCheckInput,
+  type RecordBrowserCheckResult,
   type ResultVersionRef,
   type TasksService,
   type WorkflowGraph,
@@ -95,6 +100,27 @@ async function toRelease(): Promise<Id> {
   await decide(runId, 'gate_prd', 'approve');
   await waitAt(runId, 'gate_release');
   return runId;
+}
+
+async function revisionAfterQa(): Promise<{ from: Id; to: Id }> {
+  const g = graph();
+  g.nodes.push(node('pick', 'decision', { question: 'Which way?' }));
+  g.edges = [
+    ...g.edges.filter((e) => e.id !== 'e6'),
+    { id: 'e6', source: 'qa', target: 'pick' },
+    { id: 'a', source: 'pick', target: 'gate_release', condition: 'Release' },
+    { id: 'b', source: 'pick', target: 'end', condition: 'Drop' },
+  ];
+  const runId = await startRun(g);
+  await waitAt(runId, 'gate_prd');
+  await decide(runId, 'gate_prd', 'approve');
+  await waitAt(runId, 'pick');
+  const chosen = await call('POST', `/api/workflows/runs/${runId}/steps/pick/choose`, owner, { key: 'B' });
+  expect(chosen.statusCode, chosen.body).toBe(200);
+  await engine().idle();
+  const { run } = await t.services.workflows.startRevision({ runId, nodeId: 'pick', key: 'A', actingUserId: owner.id, via: 'app', requestId: crypto.randomUUID(), decisionId: null, comment: 'x' });
+  await waitAt(run.id, 'gate_release');
+  return { from: runId, to: run.id };
 }
 
 async function packOf(runId: Id): Promise<EvidencePack> {
@@ -264,24 +290,8 @@ describe('the evidence pack of a run', () => {
   });
 
   it('keeps the criteria and the evidence of copied steps in a revision run', async () => {
-    const g = graph();
-    g.nodes.push(node('pick', 'decision', { question: 'Which way?' }));
-    g.edges = [
-      ...g.edges.filter((e) => e.id !== 'e6'),
-      { id: 'e6', source: 'qa', target: 'pick' },
-      { id: 'a', source: 'pick', target: 'gate_release', condition: 'Release' },
-      { id: 'b', source: 'pick', target: 'end', condition: 'Drop' },
-    ];
-    const runId = await startRun(g);
-    await waitAt(runId, 'gate_prd');
-    await decide(runId, 'gate_prd', 'approve');
-    await waitAt(runId, 'pick');
-    const chosen = await call('POST', `/api/workflows/runs/${runId}/steps/pick/choose`, owner, { key: 'B' });
-    expect(chosen.statusCode, chosen.body).toBe(200);
-    await engine().idle();
-    const { run } = await t.services.workflows.startRevision({ runId, nodeId: 'pick', key: 'A', actingUserId: owner.id, via: 'app', requestId: crypto.randomUUID(), decisionId: null, comment: 'x' });
-    await waitAt(run.id, 'gate_release');
-    const pack = await packOf(run.id);
+    const { to } = await revisionAfterQa();
+    const pack = await packOf(to);
     expect(pack.document.state).toBe('approved');
     expect(statuses(pack)).toEqual({ 'AC-1': 'claimed', 'AC-2': 'failed', 'AC-3': 'not_checked' });
     expect(pack.version?.number).toBe(1);
@@ -294,6 +304,178 @@ describe('the evidence pack of a run', () => {
     await waitAt(runId, 'gate_release');
     expect((await call('GET', `/api/workflows/runs/${runId}/evidence`, owner)).json()).toEqual({ pack: null });
     expect(agents.callsFor('qa').at(-1)!.options.prompt).not.toContain('Evidence for every');
+  });
+});
+
+describe('browser checks in the pack (PLQ-912, D189)', () => {
+  const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(8)]);
+  const shot = (viewport: BrowserViewport, bytes = WEBP): DeviceScreenshot => ({
+    viewport,
+    name: 'Cart',
+    address: '/cart',
+    width: 390,
+    height: 844,
+    mimeType: 'image/webp',
+    dataBase64: bytes.toString('base64'),
+  });
+  const seen = (viewports: BrowserViewport[], over: Partial<Extract<BrowserCheckOutcome, { ok: true }>> = {}): BrowserCheckOutcome => ({
+    ok: true,
+    result: {
+      browser: 'Test 1.0',
+      commit: 'a'.repeat(40),
+      uncommitted: true,
+      views: viewports.map((viewport) => ({ viewport, address: '/cart', title: 'Cart', text: 'x', controls: [], consoleErrors: ['boom\u0000'], failedRequests: [], stepError: null })),
+    },
+    screenshots: viewports.map((v) => shot(v)),
+    ...over,
+  });
+  const NO_BROWSER: BrowserCheckOutcome = { ok: false, reason: 'no_browser', detail: 'none installed' };
+  type Attach = (over: Partial<RecordBrowserCheckInput>) => Promise<RecordBrowserCheckResult>;
+  let during: Record<string, (attach: Attach) => Promise<void>>;
+
+  async function agentWorks(slug: string): Promise<void> {
+    const { runId: agentRunId, options } = agents.callsFor(slug).at(-1)!;
+    const runId = String(options.context?.['workflowRunId']);
+    const deadline = Date.now() + 5000;
+    while (!(await t.db`SELECT 1 FROM workflow_steps WHERE run_id = ${runId} AND meta->>'agentRunId' = ${agentRunId}`).length) {
+      if (Date.now() > deadline) throw new Error('the step does not know its agent run');
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await during[slug]?.((over) =>
+      t.services.agentWorkflows.recordBrowserCheck({
+        orgId,
+        runId,
+        agentRunId,
+        agentName: slug,
+        criterionId: 'ac-1',
+        phase: 'after',
+        viewports: ['desktop', 'phone'],
+        outcome: seen(['desktop', 'phone']),
+        ...over,
+      }),
+    );
+  }
+
+  const behaviour = (slug: string) => agents.agents.find((a) => a.slug === slug)!.id;
+  let original: typeof agents.behaviour;
+  beforeEach(() => {
+    during = {};
+    original = { ...agents.behaviour };
+    for (const slug of ['dev', 'qa']) {
+      agents.behaviour[behaviour(slug)] = async (options, call) => {
+        await agentWorks(slug);
+        return original[behaviour(slug)]!(options, call);
+      };
+    }
+    qa = report([{ id: 'AC-1', status: 'proven' }]);
+  });
+  afterEach(() => {
+    agents.behaviour = original;
+  });
+
+  it('puts before and after of two agents next to the criterion, as a claim that only participants can open', async () => {
+    during = { dev: async (attach) => void (await attach({ phase: 'before' })), qa: async (attach) => void (await attach({})) };
+    const runId = await toRelease();
+    const criterion = (await packOf(runId)).criteria[0]!;
+    expect(criterion).toMatchObject({ status: 'claimed', source: 'agent' });
+    expect(criterion.browserChecks.map((c) => [c.phase, c.viewport, c.authorName, c.outdated])).toEqual([
+      ['before', 'desktop', 'dev', false],
+      ['before', 'phone', 'dev', false],
+      ['after', 'desktop', 'qa', false],
+      ['after', 'phone', 'qa', false],
+    ]);
+    expect(criterion.browserChecks[0]).toMatchObject({
+      commitSha: 'a'.repeat(40),
+      uncommitted: true,
+      page: { address: '/cart', consoleErrors: ['boom'] },
+      screenshots: [{ name: 'Cart', width: 390 }],
+    });
+    const { url } = criterion.browserChecks[0]!.screenshots[0]!;
+    const opened = await call('GET', url, owner);
+    expect([opened.statusCode, opened.headers['content-type'], opened.rawPayload.equals(WEBP)]).toEqual([200, 'image/webp', true]);
+    expect((await call('GET', url, colleague)).statusCode).toBe(403);
+    expect(await t.db`SELECT 1 FROM workflow_evidence_files WHERE run_id = ${runId} AND (agent_run_id IS NULL OR uploaded_by IS NOT NULL)`).toHaveLength(0);
+
+    agents.resultVersion = { ...version(2), createdAt: new Date(Date.now() + 60_000).toISOString() };
+    const next = (await packOf(runId)).criteria[0]!;
+    expect(next.status).toBe('not_checked');
+    expect(next.browserChecks.map((c) => c.outdated)).toEqual([false, false, true, true]);
+  });
+
+  it('shows the reason and not a pass when the device has no browser', async () => {
+    qa = report([claim('AC-1')]);
+    during = { qa: async (attach) => void (await attach({ outcome: NO_BROWSER, viewports: ['phone'] })) };
+    const criterion = (await packOf(await toRelease())).criteria[0]!;
+    expect(criterion).toMatchObject({ status: 'not_checked', browserChecks: [{ viewport: 'phone', reason: 'no_browser', detail: 'none installed', page: null, screenshots: [] }] });
+  });
+
+  it('keeps the last check of a step for a screen size, and an impossible one never hides a done one', async () => {
+    during = {
+      qa: async (attach) => {
+        await attach({ outcome: NO_BROWSER });
+        await attach({});
+        await attach({ outcome: seen(['desktop']) });
+        await attach({ outcome: NO_BROWSER });
+      },
+    };
+    const runId = await toRelease();
+    expect((await packOf(runId)).criteria[0]!.browserChecks.map((c) => [c.viewport, c.reason, c.screenshots.length])).toEqual([
+      ['phone', null, 1],
+      ['desktop', null, 1],
+    ]);
+    expect(await t.db`SELECT 1 FROM workflow_evidence_files WHERE run_id = ${runId}`).toHaveLength(2);
+  });
+
+  it('refuses unknown criteria, other runs, other content and more files than agents may attach', async () => {
+    const results: RecordBrowserCheckResult[] = [];
+    during = {
+      qa: async (attach) => {
+        results.push(await attach({ criterionId: 'AC-9' }));
+        results.push(await attach({ agentRunId: crypto.randomUUID() }));
+        results.push(await attach({ orgId: crypto.randomUUID() }));
+        results.push(await attach({ criterionId: 'AC-2', outcome: seen(['desktop'], { screenshots: [shot('desktop', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))] }) }));
+        const { options } = agents.callsFor('qa').at(-1)!;
+        await t.db`
+          INSERT INTO workflow_evidence_files (org_id, run_id, sha256, name, mime_type, size, agent_run_id)
+          SELECT ${orgId}, ${String(options.context?.['workflowRunId'])}, 'x', 'x', 'image/webp', 1, gen_random_uuid() FROM generate_series(1, 59)`;
+        results.push(await attach({}));
+        results.push(await attach({ outcome: seen(['desktop']) }));
+      },
+    };
+    const runId = await toRelease();
+    const pack = await packOf(runId);
+    expect(results).toMatchObject([
+      { recorded: false, reason: 'unknown_criterion', criteria: ['AC-1', 'AC-2', 'AC-3'] },
+      { recorded: false, reason: 'not_used' },
+      { recorded: false, reason: 'not_used' },
+      { recorded: true },
+      { recorded: false, reason: 'too_many' },
+      { recorded: true },
+    ]);
+    expect(pack.criteria[1]!.browserChecks).toMatchObject([{ screenshots: [] }]);
+    const late = await t.services.agentWorkflows.recordBrowserCheck({
+      orgId,
+      runId,
+      agentRunId: agents.callsFor('qa').at(-1)!.runId,
+      agentName: 'qa',
+      criterionId: 'AC-1',
+      phase: 'after',
+      viewports: ['desktop'],
+      outcome: NO_BROWSER,
+    });
+    expect(late, 'the step has ended').toMatchObject({ recorded: false, reason: 'not_used' });
+  });
+
+  it('copies the checks and files of copied steps to a revision run', async () => {
+    during = { qa: async (attach) => void (await attach({})) };
+    const { from, to } = await revisionAfterQa();
+    const [before, after] = [(await packOf(from)).criteria[0]!, (await packOf(to)).criteria[0]!];
+    expect(after.status).toBe('claimed');
+    expect(after.browserChecks).toHaveLength(2);
+    expect(after.browserChecks[0]!.createdAt).toBe(before.browserChecks[0]!.createdAt);
+    const copied = after.browserChecks[0]!.screenshots[0]!;
+    expect(copied.fileId).not.toBe(before.browserChecks[0]!.screenshots[0]!.fileId);
+    expect((await call('GET', copied.url, owner)).statusCode).toBe(200);
   });
 });
 

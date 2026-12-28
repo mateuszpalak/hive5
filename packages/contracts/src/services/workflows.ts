@@ -4,6 +4,7 @@ import type { ApprovalDecision, WorkflowRun, WorkflowDefinition } from '../workf
 import type { Id, JsonObject } from '../primitives.ts';
 import type { RunProvenance } from '../runs.ts';
 import type { GateRulesCard } from '../gates.ts';
+import type { RecordBrowserCheckInput, RecordBrowserCheckResult } from '../browser-check.ts';
 import type { EvidencePack } from '../evidence.ts';
 import type { WorkflowSummary } from '../modules.ts';
 
@@ -58,6 +59,7 @@ export interface WorkflowsService {
   handoffStep(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
   decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRun>;
   gateCardsForTask(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
+  recordBrowserCheck(input: RecordBrowserCheckInput): Promise<RecordBrowserCheckResult>;
   evidencePack(input: { runId: Id; viewerId: Id }): Promise<EvidencePack | null>;
   runLabels(input: { orgId: Id; runIds: Id[] }): Promise<{ id: Id; workflowName: string; status: WorkflowRun['status']; onHold: boolean }[]>;
 }

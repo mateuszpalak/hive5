@@ -56,6 +56,7 @@ export const repoEnvironmentCommandsSchema = z.object({
     .array(environmentVariableSchema)
     .max(ENVIRONMENT_LIMITS.variables)
     .refine((names) => new Set(names).size === names.length),
+  browser: z.boolean().default(false),
 });
 export type RepoEnvironmentCommands = z.infer<typeof repoEnvironmentCommandsSchema>;
 

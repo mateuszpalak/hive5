@@ -77,7 +77,7 @@ describe('details of a workflow item (PLQ-915)', () => {
   });
 
   it('shows the evidence without the button that adds a proof, with the diff of its result', async () => {
-    const criterion = { key: 'k', id: 'AC-1', text: 'Ten rows', status: 'claimed', source: 'agent', outdated: false, ciCheck: null, entries: [] };
+    const criterion = { key: 'k', id: 'AC-1', text: 'Ten rows', status: 'claimed', source: 'agent', outdated: false, ciCheck: null, entries: [], browserChecks: [] };
     server.pack = {
       runId: 'r1',
       document: { name: 'prd', state: 'approved', approvedAt: null, changedAfterApproval: false },

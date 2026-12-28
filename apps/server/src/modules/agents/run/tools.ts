@@ -137,6 +137,7 @@ export function createRunTools(d: RunToolsDeps) {
       ...statusAndQuestionTools(ctx, agent, options, live.runId),
       ...(await decisionTools(ctx, live.runId)),
       modulesOff,
+      offersBrowser: (await ctx.services.optional('runners')?.offersBrowser(live.runId)) ?? false,
       runProject: runProjectLoader(ctx, live.runId, agent.orgId),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });

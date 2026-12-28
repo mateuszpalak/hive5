@@ -64,6 +64,7 @@ pub struct Config {
     pub workspace_roots: Vec<PathBuf>,
     pub claude_path: Option<String>,
     pub codex_path: Option<String>,
+    pub browser_path: Option<String>,
     pub max_sessions: usize,
     pub agent_idle_timeout_sec: u64,
     pub session_retention_days: u64,
@@ -85,6 +86,7 @@ impl Default for Config {
             workspace_roots: Vec::new(),
             claude_path: None,
             codex_path: None,
+            browser_path: None,
             max_sessions: 32,
             agent_idle_timeout_sec: 600,
             session_retention_days: 14,
@@ -113,6 +115,10 @@ impl Config {
 
     pub fn claude_program(&self) -> String {
         std::env::var("HIVE5_CORE_CLAUDE_PATH").ok().filter(|s| !s.is_empty()).or_else(|| self.claude_path.clone()).unwrap_or_else(|| "claude".to_string())
+    }
+
+    pub fn browser_program(&self) -> Option<String> {
+        std::env::var("HIVE5_CORE_BROWSER_PATH").ok().filter(|s| !s.is_empty()).or_else(|| self.browser_path.clone())
     }
 
     pub fn codex_program(&self) -> String {

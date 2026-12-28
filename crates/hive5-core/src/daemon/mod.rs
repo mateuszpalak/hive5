@@ -68,6 +68,7 @@ pub struct Daemon {
     pub rex: crate::workspace::ImportHub,
     pub clones: crate::repo_clone::CloneHub,
     pub environments: Arc<crate::environment::EnvironmentHub>,
+    pub browsers: crate::browser::BrowserHub,
     ingress: Mutex<HashMap<String, crate::environment::ingress::IngressSocket>>,
 }
 
@@ -129,6 +130,7 @@ impl Daemon {
             rex: crate::workspace::ImportHub::new(crate::workspace::rex::ID),
             clones: crate::repo_clone::CloneHub::default(),
             environments: Arc::default(),
+            browsers: crate::browser::BrowserHub::default(),
             ingress: Mutex::new(HashMap::new()),
             self_exe: opts.self_exe,
             paths,

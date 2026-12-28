@@ -16,6 +16,8 @@ import { extractJsonBlock } from '../executors/output.ts';
 import type { CiStatusCache } from '../gates.ts';
 import * as store from '../store.ts';
 import type { RunRow, StepRow } from '../types.ts';
+import { wireBrowserCheck } from './browser.ts';
+import { listBrowserChecks } from './browser-store.ts';
 import { readEvidenceCi, type EvidenceCi } from './ci.ts';
 import { evidenceCriteriaName, graphCriteriaName } from './config.ts';
 import { duplicateIds, parseCriteria, type ParsedCriterion } from './criteria.ts';
@@ -86,13 +88,14 @@ export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache
   const name = graphCriteriaName(graph);
   if (!name) return null;
   const { db } = ctx;
-  const [approved, latest, rows, files, steps, version] = await Promise.all([
+  const [approved, latest, rows, files, steps, version, checks] = await Promise.all([
     approvedDocuments(db, run.id, name),
     latestDocument(db, run.id, name),
     listEvidence(db, run.id),
     listEvidenceFiles(db, run.id),
     store.latestSteps(db, run.id),
     currentVersion(ctx, db, run),
+    listBrowserChecks(db, run.id),
   ]);
   const doc = approved[0] ?? null;
   const parsed = parseCriteria((doc ?? latest)?.body ?? '');
@@ -101,10 +104,12 @@ export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache
   const names = new Map(people.size ? (await ctx.identity.listMembers(run.orgId)).filter((m) => people.has(m.userId)).map((m) => [m.userId, m.user.name]) : []);
   const context: EntryContext = { runId: run.id, version, latestStepIds: new Set(steps.map((s) => s.id)), files: new Map(files.map((f) => [f.id, f])), names, ci };
   const keys = new Set(parsed.map((c) => c.key));
+  const checkContext = { version, latestStepIds: context.latestStepIds, fileIds: new Set(context.files.keys()), fileUrl: (fileId: Id) => evidenceFileUrl(run.id, fileId) };
   const criteria = parsed.map((c): EvidenceCriterion => {
     const entries = rows.filter((r) => r.criterionKey === c.key).map((r) => wireEntry(r, context));
+    const browserChecks = checks.filter((b) => b.criterionKey === c.key).map((b) => wireBrowserCheck(b, checkContext));
     const ciCheck = c.ciCheck ? ci.proof(c.ciCheck) : null;
-    return { key: c.key, id: c.id, text: c.text, ...criterionVerdict(entries, ciCheck), ciCheck, entries };
+    return { key: c.key, id: c.id, text: c.text, ...criterionVerdict(entries, ciCheck, browserChecks), ciCheck, entries, browserChecks };
   });
   return {
     runId: run.id,

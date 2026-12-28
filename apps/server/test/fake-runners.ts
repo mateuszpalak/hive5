@@ -57,6 +57,8 @@ export class FakeRunners {
       releaseRun: () => false,
       freeSlots: () => null,
       runEnvironment: async () => null,
+      offersBrowser: async () => false,
+      checkInBrowser: async () => ({ ok: false, reason: 'not_enabled', detail: 'No environment in this test' }),
       environmentTrial: async () => ({ configured: false, outcome: null }),
     };
   }
