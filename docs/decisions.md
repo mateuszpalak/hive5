@@ -4495,6 +4495,8 @@ Decision:
 
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
+Superseded in part by D190: a `runnerHold` step that needs a person is listed too.
+
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
 
 <a id="d177"></a>
@@ -4687,3 +4689,23 @@ Decision:
 Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fingerprint and outcome; earlier runs do not count) and 900 (`readiness_reports`). `RunnersService.environmentTrial`, `GithubService.defaultBranchHead`, `listFiles` and `readBlob`.
 
 PRs: `feat/plq-919-repo-readiness` (PLQ-919).
+
+<a id="d190"></a>
+## D190 (2026-12-28) "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
+
+Context: PLQ-915. "Needs you" was a flat list, newest first, and a person had to open every item to learn what it was about. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Groups by what the person does.** Decide (gates, tool approvals, plans, handoffs, instruction proposals), Unblock (blocked steps, human tasks, limit pauses, chain brakes, flow budgets), Review (steps to check by hand, pull request fixes that gave up), Answer (choices).
+- **Order.** Inside a group: what blocks the most work, then what waits the longest. The group with the most blocking item comes first; equal groups keep the order above. Home, this screen and ⌘J use the same order; the count stays `waitingDecisions` (D177).
+- **"Blocks" is a count of steps.** A workflow item blocks its own step and every unfinished step after it in the same run, following the way forward (not a loop back after a rejection, not the end node). On a branch it counts every step that could still run. Any other item counts 1, an instruction proposal 0. The row says "N more steps wait for this". A tool approval inside a workflow step counts 1, because the agents module does not know the workflow.
+- **The details only show (D7).** What is asked, who pays, the evidence, the newest result as a diff, the risks, the documents. Nothing is decided there: "Open and decide" leads to the run page. The quick answers the list already had stay in the list, no kind got a new one.
+- **Privacy (D11, D66).** The details read the same endpoints as the run pages, so the server decides what the viewer may see. An admin who is not in the run no longer gets the reason of a step to check by hand from the dashboard.
+- **Steps without a device** (`runnerHold`) are listed for their payer when they need a person, with "Open" only. A step that merely waits for an offline device resumes by itself and is not listed.
+- **Coming back.** Opening an item from this screen leaves a note in that browser history entry. When the person answers there and the item no longer waits, they go to the next item. Without the note (a link, ⌘J, Home, a notification), after somebody else's decision, or while the item still waits (a second vote), nobody is moved. Choices are answered in the conversation and the person stays there.
+- **Keys.** J / K or arrows, O or Enter. Not while typing, with a modifier, in a dialog or menu; Enter and arrows stay with a focused button. Below 1024 px the list and the details are two screens.
+
+Consequences: optional `DashboardDecision.blocks`; slots `dashboard.decision.details` and `workflow.run.diff`. The Inbox shows the added `runnerHold` steps like every other decision; its counter and order did not change (D62).
+
+PRs: `feat/plq-915-needs-you-screen` (PLQ-915).

@@ -24,6 +24,7 @@ export function useClosePrFix() {
   const { org } = useSession();
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: ({ id, reason }: { id: Id; reason: string }) => api.post(`/api/automations/pr-fixes/${id}/close`, reason ? { reason } : {}, prFixesResponseSchema),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.all(org.id) });

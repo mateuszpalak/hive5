@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
 import type {
+  DashboardDecision,
   AgentDetails,
   CatalogItemDetail,
   CatalogItemView,
@@ -204,6 +205,14 @@ export interface DecisionSlotProps {
   onDecided: () => void;
 }
 
+export interface DecisionDetailsSlotProps {
+  decision: Pick<DashboardDecision, 'kind' | 'ref'>;
+}
+
+export interface RunDiffSlotProps {
+  agentRunIds: readonly Id[];
+}
+
 export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | ExternalWorkspaceSource | 'agent_decisions' | 'agent_waiting';
 
 export interface IslandNotice {
@@ -267,9 +276,11 @@ export interface ModuleSlotProps {
   'chat.dm.top': AgentDmSlotProps;
   'profile.agent': AgentProfileSlotProps;
   'dashboard.decision': DecisionSlotProps;
+  'dashboard.decision.details': DecisionDetailsSlotProps;
   'dashboard.limits': DashboardLimitsSlotProps;
   'dashboard.ask.tools': DashboardAskToolsSlotProps;
   'workflow.run.changes': WorkflowRunChangesSlotProps;
+  'workflow.run.diff': RunDiffSlotProps;
   'run.panel': RunPanelSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
   'devices.hostRunner': HostRunnerSlotProps;
