@@ -23,11 +23,16 @@ export function resolveRunPayer(run: { actingUserId: Id; executorUserId?: Id | n
   return { userId: run.actingUserId, rule: 'caller' };
 }
 
-export type PayerBlockReason = 'no_account' | 'limit' | 'no_runner';
+export const PAYER_BLOCK_REASONS = ['no_account', 'limit', 'no_runner'] as const;
+export type PayerBlockReason = (typeof PAYER_BLOCK_REASONS)[number];
+
+export const PAYER_BLOCK_FIXES = ['connect_account', 'free_limit', 'add_device', 'check_devices'] as const;
+export type PayerBlockFix = (typeof PAYER_BLOCK_FIXES)[number];
 
 const LIMIT_RE = /limit użycia|rate.?limit|usage limit|used up|wyczerpan|hit your limit|limit reached/i;
 const NO_ACCOUNT_RE = /has no connected .*account|nie ma połączonego konta|not logged in|niezalogowan/i;
 export const NO_RUNNER_MARK = 'Agents run only on the devices of the person who pays for the run';
+export const NO_DEVICE_MARK = 'You have no device to run it on';
 
 export function payerBlockReason(error: string | null | undefined): PayerBlockReason | null {
   if (!error) return null;
@@ -35,6 +40,31 @@ export function payerBlockReason(error: string | null | undefined): PayerBlockRe
   if (LIMIT_RE.test(error)) return 'limit';
   if (error.includes(NO_RUNNER_MARK)) return 'no_runner';
   return null;
+}
+
+export interface PayerBlock {
+  reason: PayerBlockReason;
+  fix: PayerBlockFix;
+  payerId: Id | null;
+  provider: string | null;
+}
+
+export function payerBlockFix(reason: PayerBlockReason, error: string | null | undefined): PayerBlockFix {
+  switch (reason) {
+    case 'no_account':
+      return 'connect_account';
+    case 'limit':
+      return 'free_limit';
+    case 'no_runner':
+      return error?.includes(NO_DEVICE_MARK) ? 'add_device' : 'check_devices';
+  }
+}
+
+export function parsePayerBlock(info: Readonly<Record<string, unknown>> | null | undefined): PayerBlock | null {
+  const reason = PAYER_BLOCK_REASONS.find((r) => r === info?.['payerBlocked']);
+  if (!info || !reason) return null;
+  const text = (key: string) => (typeof info[key] === 'string' ? info[key] : null);
+  return { reason, fix: payerBlockFix(reason, text('error')), payerId: text('payerId'), provider: text('payerProvider') };
 }
 
 export function exhaustedLimitWindow(

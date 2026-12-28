@@ -1,7 +1,6 @@
 import {
   describeProvenance,
   payerBlockReason,
-  providerLabel,
   reviewerNotice,
   toJsonObject,
   type Agent,
@@ -12,6 +11,7 @@ import {
   type ReviewerSpec,
 } from '@hive/contracts';
 import { multiReviewStep } from '../multi-review.ts';
+import { payerBlockedOutcome, payerBlockLogLine } from '../payer-block.ts';
 import { stepExecutor } from '../step-executors.ts';
 import type { StepOutcome } from '../types.ts';
 import type { ExecContext, Executor } from './context.ts';
@@ -191,12 +191,9 @@ export const agentExecutor: Executor = async (ec) => {
     const blocked = res.status === 'failed' ? payerBlockReason(res.error) : null;
     if (blocked) {
       const payerId = handedOff?.executorUserId ?? actingUserId;
-      const payingProvider = providerLabel(handle.provider ?? agent.provider);
-      ec.log(
-        `The step waits: ${blocked === 'limit' ? `the ${payingProvider} limit is used up` : `no connected ${payingProvider} account`} for the person whose limit the workflow uses; hand it off to someone with free limit`,
-      );
-      const info: JsonObject = { payerBlocked: blocked, payerId, agentRunId: res.runId, agentId: agent.id, error: lastError };
-      return { status: 'blocked', output: info, meta: info };
+      const provider = handle.provider ?? agent.provider;
+      ec.log(payerBlockLogLine(blocked, provider, lastError));
+      return payerBlockedOutcome({ reason: blocked, payerId, provider, agentRunId: res.runId, agentId: agent.id, error: lastError });
     }
   }
   return { status: 'failed', error: lastError };

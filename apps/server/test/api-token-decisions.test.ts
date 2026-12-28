@@ -28,6 +28,7 @@ const humanDecisions: Call[] = [
   { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/review`, payload: { decision: 'accept' } },
   { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/choose`, payload: { key: 'A' } },
   { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/skip-reviewer`, payload: { index: 0 } },
+  { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/retry-payer`, payload: {} },
   { method: 'POST', url: `/api/chat/messages/${id}/choice`, payload: { keys: ['A'] } },
   { method: 'POST', url: `/api/team/handoffs/${id}/decide`, payload: { decision: 'accept' } },
   { method: 'POST', url: `/api/knowledge/memories/${id}/resolve`, payload: { choice: 'team' } },

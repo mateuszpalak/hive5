@@ -187,7 +187,7 @@
     "lines": 682
   },
   "apps/web/src/modules/dashboard/messages.ts": {
-    "lines": 661
+    "lines": 635
   },
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 732
@@ -211,7 +211,7 @@
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
-    "lines": 1280
+    "lines": 1270
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {

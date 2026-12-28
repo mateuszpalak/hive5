@@ -73,6 +73,15 @@ describe('DecisionsWidget', () => {
     expect(onOpenInbox).toHaveBeenCalled();
   });
 
+  it('shows a step blocked on the payer with its actions in the row, without a fold (PLQ-903)', () => {
+    wrap(<DecisionsWidget decisions={[decision('workflow_blocked', 'Nie masz urządzenia, na którym ruszy krok „Plan”', { runId: 'r', nodeId: 'plan', fix: 'add_device' })]} activity={[]} />);
+    const hero = screen.getByRole('region', { name: /Czeka na Ciebie/ });
+    expect(within(hero).getByText('Nie masz urządzenia, na którym ruszy krok „Plan”')).toBeTruthy();
+    expect(within(hero).getByText('Zablokowany krok')).toBeTruthy();
+    expect(within(hero).getByText('karta workflow_blocked')).toBeTruthy();
+    expect(within(hero).queryByRole('button', { expanded: false, name: 'Odpowiedz' })).toBeNull();
+  });
+
   it('is calm when only messages wait', () => {
     wrap(<DecisionsWidget decisions={[decision('dm', 'Masz chwilę?')]} activity={[]} />);
     expect(screen.getByText('Nic na Ciebie nie czeka.')).toBeTruthy();

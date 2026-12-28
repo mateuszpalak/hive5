@@ -6,7 +6,20 @@ import type { ServerLocale } from './server-messages.ts';
 import type { Reminder } from './reminders.ts';
 
 export type DashboardDecisionKind =
-  'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal' | 'limit_pause' | 'chain_brake' | 'choice' | 'plan' | 'flow_budget';
+  | 'workflow_gate'
+  | 'workflow_review'
+  | 'workflow_blocked'
+  | 'human_task'
+  | 'tool_approval'
+  | 'handoff'
+  | 'mention'
+  | 'dm'
+  | 'instructions_proposal'
+  | 'limit_pause'
+  | 'chain_brake'
+  | 'choice'
+  | 'plan'
+  | 'flow_budget';
 
 export interface DashboardDecision {
   key: string;

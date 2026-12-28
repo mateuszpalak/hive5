@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCheck, CheckCircle2, CircleAlert, Clock, ExternalLink, 
 import { conversationResponseSchema, inboxReadAllResponseSchema, inboxResponseSchema, riskFromRef, type InboxFilter, type InboxItem, type InboxResponse, errorMessage } from '@hive/contracts';
 import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
-import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
+import { actionRequest, DECIDED_IN_SLOT, decidedAtSource, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import {
   INBOX_SHORTCUTS,
   INBOX_TABS,
@@ -516,7 +516,7 @@ export function InboxDetail({
                     {t('openAndDecide')}
                   </Button>
                 ) : (
-                  decisionActions(decision).length === 0 && !DECIDED_IN_SLOT.has(decision.kind) && <p className="text-muted">{t('inbox.decideAtSource')}</p>
+                  decidedAtSource(decision) && <p className="text-muted">{t('inbox.decideAtSource')}</p>
                 )}
               </div>
             )}
