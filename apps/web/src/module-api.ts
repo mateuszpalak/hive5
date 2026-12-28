@@ -26,6 +26,7 @@ export interface NavView {
   search?: Readonly<Record<string, string>>;
   match?: readonly string[];
   count?: number;
+  countLabel?: string;
   waiting?: boolean;
   group?: string;
   groupId?: string;
@@ -47,6 +48,7 @@ export interface NavItem {
   icon: LucideIcon;
   order: number;
   useBadge?: () => number;
+  badgeLabel?: (count: number) => string;
   badgeTone?: 'waiting' | 'quiet';
   match?: readonly string[];
   placement?: 'footer';
@@ -406,13 +408,23 @@ export interface PublishButtonProps {
   disabledReason?: string;
 }
 
+export interface DeviceSetup {
+  loading: boolean;
+  hasDevice: boolean | null;
+  needed: boolean;
+  serverJustInstalled: boolean;
+  actions: ReactNode;
+  hostSteps: ReactNode;
+  hide: () => void;
+}
+
 export interface ModuleProvides {
   useRunnerDevices: () => { data: Device[] | undefined };
   RunnerSelect: ComponentType<RunnerSelectProps>;
   RunnerField: ComponentType<RunnerFieldProps>;
   RunWhereField: ComponentType<RunWhereFieldProps>;
   NoDeviceHint: ComponentType<{ className?: string }>;
-  AddDeviceCard: ComponentType<{ className?: string }>;
+  useDeviceSetup: () => DeviceSetup;
   useAgentList: () => { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean };
   useProviderConnected: (provider: string) => { connected: boolean | undefined; isLoading: boolean };
   openNewAgent: (req?: NewAgentRequest) => void;
@@ -426,7 +438,7 @@ export interface ModuleProvides {
   useOrgAgents: () => ProvidedQuery<AgentDetails[]>;
   useProviderNames: () => Record<string, string>;
   startDm: (members: DmMember[]) => Promise<{ id: Id }>;
-  fetchDashboard: () => Promise<DashboardData>;
+  fetchDashboard: (projectId: Id | null) => Promise<DashboardData>;
   useCatalogItems: (kind?: CatalogKind, q?: string) => ProvidedQuery<CatalogItemView[]>;
   useCatalogItem: (kind: string, slug: string, version?: string) => ProvidedQuery<CatalogItemDetail>;
   PublishButton: ComponentType<PublishButtonProps>;

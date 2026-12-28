@@ -57,6 +57,7 @@ async function longRun(who: AuthTokenResponse, channelId: Id | null): Promise<Id
     longFlow: { settings, enabledBy: who.user.id, via: 'app' },
   });
   await h.done;
+  await t.bus.idle();
   return h.runId;
 }
 
@@ -202,14 +203,14 @@ describe('dashboard counter and Notice Island', () => {
     await agents().recordDecision({ runId, decision: decision('Which date format?') });
     notifications.length = 0;
     await t.bus.emit('agent.run.finished', { runId, agentId, status: 'succeeded', result: null, error: null });
-    await new Promise((r) => setTimeout(r, 100));
+    await t.bus.idle();
     const mine = notifications.filter((n) => n.notification.link === `/agents/runs/${runId}#agent-decisions`);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.users).toEqual([bartek.user.id]);
     expect(mine[0]!.notification).toMatchObject({ kind: 'agent', link: `/agents/runs/${runId}#agent-decisions` });
     expect(mine[0]!.notification.title).toContain('2');
     await t.bus.emit('agent.run.finished', { runId, agentId, status: 'succeeded', result: null, error: null });
-    await new Promise((r) => setTimeout(r, 100));
+    await t.bus.idle();
     expect(notifications.filter((n) => n.notification.link === `/agents/runs/${runId}#agent-decisions`)).toHaveLength(1);
 
     const parked = await longRun(cezary, null);
@@ -217,7 +218,7 @@ describe('dashboard counter and Notice Island', () => {
     const flow = { flowId: parked, orgId, status: 'parked', stop: { at: new Date().toISOString() } } as unknown as HiveEventMap['agent.flow_budget.changed']['flow'];
     await t.bus.emit('agent.flow_budget.changed', { flow });
     await t.bus.emit('agent.flow_budget.changed', { flow });
-    await new Promise((r) => setTimeout(r, 100));
+    await t.bus.idle();
     const paused = notifications.filter((n) => n.notification.link === `/agents/runs/${parked}#agent-decisions`);
     expect(paused).toHaveLength(1);
     expect(paused[0]!.users).toEqual([cezary.user.id]);
@@ -226,7 +227,7 @@ describe('dashboard counter and Notice Island', () => {
     const d = await agents().recordDecision({ runId: quiet, decision: decision() });
     expect((await api('POST', `/api/agents/decisions/${d.id}/confirm`, bartek.token)).status).toBe(200);
     await t.bus.emit('agent.run.finished', { runId: quiet, agentId, status: 'succeeded', result: null, error: null });
-    await new Promise((r) => setTimeout(r, 100));
+    await t.bus.idle();
     expect(notifications.filter((n) => n.notification.link?.startsWith(`/agents/runs/${quiet}#`))).toHaveLength(0);
   });
 });

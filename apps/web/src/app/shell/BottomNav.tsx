@@ -16,11 +16,21 @@ function useActive(to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-function EntryBadge({ useBadge, tone, className }: { useBadge: () => number; tone: NavItem['badgeTone']; className?: string }) {
+function EntryBadge({ useBadge, tone, label, className }: { useBadge: () => number; tone: NavItem['badgeTone']; label: NavItem['badgeLabel']; className?: string }) {
   const count = useBadge();
-  if (tone !== 'waiting') return <CountBadge count={count} tone={tone === 'quiet' ? 'quiet' : 'solid'} className={className} />;
   if (count <= 0) return null;
-  return <span className={cn('rounded-xs bg-waiting px-1.5 py-px font-mono text-xs leading-4 font-medium text-on-waiting tabular-nums', className)}>{count > 99 ? '99+' : count}</span>;
+  return (
+    <>
+      <span aria-hidden={label ? true : undefined} className={cn('inline-flex', className)}>
+        {tone === 'waiting' ? (
+          <span className="rounded-xs bg-waiting px-1.5 py-px font-mono text-xs leading-4 font-medium text-on-waiting tabular-nums">{count > 99 ? '99+' : count}</span>
+        ) : (
+          <CountBadge count={count} tone={tone === 'quiet' ? 'quiet' : 'solid'} />
+        )}
+      </span>
+      {label && <span className="sr-only">{label(count)}</span>}
+    </>
+  );
 }
 
 function BottomNavLink({ item }: { item: NavItem }) {
@@ -34,7 +44,7 @@ function BottomNavLink({ item }: { item: NavItem }) {
     >
       <Icon className="size-[21px]" strokeWidth={1.8} aria-hidden />
       <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
-      {item.useBadge && <EntryBadge useBadge={item.useBadge} tone={item.badgeTone} className="absolute top-1 left-1/2 ml-1.5" />}
+      {item.useBadge && <EntryBadge useBadge={item.useBadge} tone={item.badgeTone} label={item.badgeLabel} className="absolute top-1 left-1/2 ml-1.5" />}
     </Link>
   );
 }
@@ -104,7 +114,7 @@ function MoreLink({ entry, onNavigate }: { entry: MoreEntry; onNavigate: () => v
     >
       <Icon className="size-[21px]" strokeWidth={1.7} aria-hidden />
       <span className="max-w-full truncate">{entry.label}</span>
-      {entry.useBadge && <EntryBadge useBadge={entry.useBadge} tone={entry.badgeTone} className="absolute top-2 right-2" />}
+      {entry.useBadge && <EntryBadge useBadge={entry.useBadge} tone={entry.badgeTone} label={entry.badgeLabel} className="absolute top-2 right-2" />}
     </Link>
   );
 }

@@ -1,10 +1,14 @@
 import type { Id, OnboardingState, Project, UserSettings } from '@hive/contracts';
-import { dashboardMessages } from './messages';
+import { lazyRecord } from '@/shell';
+import { setupMessages } from './setup.messages';
 
-export const ONBOARDING_STEPS = ['claude', 'agent', 'dm', 'team', 'repo'] as const;
+export const ONBOARDING_STEPS = ['device', 'claude', 'agent', 'dm', 'team', 'repo'] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number];
 
+const STEP_LABEL: Readonly<Record<OnboardingStepId, string>> = lazyRecord(ONBOARDING_STEPS, (id) => setupMessages.t(`step.${id}`));
+
 export interface OnboardingFacts {
+  hasDevice: boolean | null;
   claudeConnected: boolean;
   agents: number;
   wroteToAgent: boolean;
@@ -20,13 +24,14 @@ export interface OnboardingStep {
 
 export function onboardingSteps(f: OnboardingFacts): OnboardingStep[] {
   const done: Record<OnboardingStepId, boolean> = {
+    device: f.hasDevice === true,
     claude: f.claudeConnected,
     agent: f.agents > 0,
     dm: f.wroteToAgent,
     team: f.members > 1,
     repo: f.repoProjects > 0,
   };
-  return ONBOARDING_STEPS.map((id) => ({ id, label: dashboardMessages.t(`onboarding.step.${id}`), done: done[id] }));
+  return ONBOARDING_STEPS.filter((id) => id !== 'device' || f.hasDevice !== null).map((id) => ({ id, label: STEP_LABEL[id], done: done[id] }));
 }
 
 export function currentStep(steps: OnboardingStep[]): OnboardingStep | null {

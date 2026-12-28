@@ -54,22 +54,42 @@ const ROW = 'flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 border-b borde
 const ICON = 'grid size-4 shrink-0 place-items-center text-muted [&>svg]:size-4';
 const ACTIONS = 'ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5';
 
-export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; onOpenInbox?: () => void }) {
+export function DecisionsWidget({ decisions, activity, titledByPage = false }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; titledByPage?: boolean }) {
   const { decide, read } = splitDecisions(decisions);
   const failed = failedRuns(activity);
   return (
     <div className="flex flex-col gap-7">
-      <NeedsYou decide={decide} failed={failed} />
-      {read.length > 0 && <ToRead items={read} onOpenInbox={onOpenInbox} />}
+      <NeedsYou decide={decide} failed={failed} titledByPage={titledByPage} />
+      {read.length > 0 && <ToRead items={read} />}
     </div>
   );
 }
 
-function NeedsYou({ decide, failed }: { decide: DashboardDecision[]; failed: FailedRun[] }) {
+function NeedsYou({ decide, failed, titledByPage }: { decide: DashboardDecision[]; failed: FailedRun[]; titledByPage: boolean }) {
   const { t } = homeMessages.useT();
   const n = decide.length;
   const f = failed.length;
   const summary = [n > 0 ? t('needs.count', { count: n }) : null, f > 0 ? t('needs.failed', { count: f }) : null].filter(Boolean).join(', ');
+  const list =
+    n === 0 && f === 0 ? (
+      <HomeEmpty>{t('needs.nothing')}</HomeEmpty>
+    ) : (
+      <ul>
+        {decide.map((d) => (
+          <DecisionRow key={d.key} d={d} />
+        ))}
+        {failed.map((r) => (
+          <FailedRunRow key={r.key} r={r} />
+        ))}
+      </ul>
+    );
+  if (titledByPage)
+    return (
+      <div>
+        {summary && <p className="border-b border-line pb-2 text-sm text-muted">{summary}</p>}
+        {list}
+      </div>
+    );
   return (
     <HomeSection
       title={t('needs.title')}
@@ -89,18 +109,7 @@ function NeedsYou({ decide, failed }: { decide: DashboardDecision[]; failed: Fai
         </>
       }
     >
-      {n === 0 && f === 0 ? (
-        <HomeEmpty>{t('needs.nothing')}</HomeEmpty>
-      ) : (
-        <ul>
-          {decide.map((d) => (
-            <DecisionRow key={d.key} d={d} />
-          ))}
-          {failed.map((r) => (
-            <FailedRunRow key={r.key} r={r} />
-          ))}
-        </ul>
-      )}
+      {list}
     </HomeSection>
   );
 }
@@ -280,7 +289,7 @@ function FailedRunRow({ r }: { r: FailedRun }) {
   );
 }
 
-function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbox: (() => void) | undefined }) {
+function ToRead({ items }: { items: DashboardDecision[] }) {
   const { t } = dashboardMessages.useT();
   const router = useRouter();
   const shown = items.slice(0, 4);
@@ -290,12 +299,8 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
       title={t('decisions.toRead')}
       extra={<span className="font-mono text-xs text-muted">{items.length}</span>}
       actions={
-        <button
-          type="button"
-          onClick={() => (onOpenInbox ? onOpenInbox() : router.history.push('/chat'))}
-          className="rounded-xs text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
-        >
-          {rest > 0 ? t(onOpenInbox ? 'decisions.moreInInbox' : 'decisions.moreInChat', { count: rest }) : onOpenInbox ? t('decisions.openInbox') : t('decisions.openChat')}
+        <button type="button" onClick={() => router.history.push('/chat')} className="rounded-xs text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
+          {rest > 0 ? t('decisions.moreInChat', { count: rest }) : t('decisions.openChat')}
         </button>
       }
     >

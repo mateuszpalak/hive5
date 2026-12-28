@@ -199,6 +199,7 @@ export interface MoreEntry {
   shortLabel?: string;
   useBadge?: () => number;
   badgeTone?: NavItem['badgeTone'];
+  badgeLabel?: NavItem['badgeLabel'];
 }
 
 export function moreEntries(items: readonly NavItem[]): MoreEntry[] {

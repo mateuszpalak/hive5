@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "slug": "claude",
+  "name": "Claude",
+  "version": "0.1.1",
+  "description": "Claude provider (Anthropic): models, plan limits and plan mode for agents that run on your devices with the Claude Code CLI.",
+  "author": "Hive5",
+  "icon": "sparkles",
+  "category": "ai",
+  "tags": [
+    "claude",
+    "anthropic",
+    "provider"
+  ],
+  "changelog": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-28",
+      "notes": "Loads without the Claude Agent SDK: the server runs no agents and its image does not contain Anthropic's packages."
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "provider": {
+    "entry": "index.ts",
+    "models": [
+      {
+        "id": "sonnet",
+        "label": "Claude Sonnet (recommended)"
+      },
+      {
+        "id": "opus",
+        "label": "Claude Opus"
+      },
+      {
+        "id": "haiku",
+        "label": "Claude Haiku (fast)"
+      }
+    ],
+    "login": "cli_code",
+    "status": "stable",
+    "planMode": true
+  },
+  "sha256": "beb76299f0e79a92143358a7fc267df44044e16117dc6c0ea52bcf2158a3bf36"
+}

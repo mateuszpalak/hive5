@@ -2,6 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { ChatActionProposal } from './ActionProposalCard';
 import { Bot, Compass, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { agentCountMessages } from './counts.messages';
 import { useAgentsViews, useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
@@ -64,6 +65,7 @@ export default defineWebModule({
       order: 15,
       useBadge: useAgentsWaiting,
       badgeTone: 'waiting',
+      badgeLabel: (count) => agentCountMessages.t('agentsWaiting', { count }),
       useViews: useAgentsViews,
       panelAction: NewAgentAction,
       pageHasPanelAction: true,

@@ -151,7 +151,7 @@ export default defineProviderPlugin((host) => ({
           return;
         }
         if (prompt === 'wait') {
-          await new Promise((resolve) => runOpts.signal?.addEventListener('abort', resolve));
+          if (!runOpts.signal?.aborted) await new Promise((resolve) => runOpts.signal?.addEventListener('abort', resolve));
           yield { type: 'done', result: null, status: 'cancelled' };
           return;
         }

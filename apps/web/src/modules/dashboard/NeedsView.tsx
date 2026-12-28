@@ -4,7 +4,7 @@ import { DecisionsWidget } from './DecisionsWidget';
 import { HOME_CONTENT } from './layout';
 import { dashboardViewMessages } from './views.messages';
 
-export function NeedsView({ data, loading, onOpenInbox }: { data: DashboardData | undefined; loading: boolean; onOpenInbox?: () => void }) {
+export function NeedsView({ data, loading }: { data: DashboardData | undefined; loading: boolean }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <PageHeader title={dashboardViewMessages.t('needs')} />
@@ -14,7 +14,7 @@ export function NeedsView({ data, loading, onOpenInbox }: { data: DashboardData 
             <Spinner />
           </div>
         ) : (
-          <DecisionsWidget decisions={data.decisions} activity={data.activity} {...(onOpenInbox ? { onOpenInbox } : {})} />
+          <DecisionsWidget decisions={data.decisions} activity={data.activity} titledByPage />
         )}
       </div>
     </div>
