@@ -4917,3 +4917,23 @@ Rejected: a build flag (the Arch package holds the binary of the `.deb`, so a fl
 Consequences: command `app_update_method`, `platform.updateMethod`. A package for another package manager adds its word to the file and a value to `AppUpdateMethod`.
 
 PRs: `fix/plq-500-linux-desktop` (PLQ-500).
+
+<a id="d201"></a>
+## D201 (2026-12-28) A server stop before the device got the job: the run waits and starts by itself, once
+
+Context: PLQ-937. A server that stopped between "running" and the end of the hand-over cancelled the run. D31 says that a run interrupted by a restart waits for "Continue". This is an engineering choice for the owner to review in the pull request, not an owner decision.
+
+Decision:
+
+- **Not sent: it waits for its device.** The run goes back to "waiting for a device" with a new deadline (30 minutes; 24 hours for automations) and starts once when the device is connected again. Nothing ran and nobody's limit was used, so there is nothing to ask a person about; D31 stays for work that had started.
+- **Sent: it stays on the device**, which reports it after the restart. When the device does not know the run, it fails after 2 minutes and is not started again, because the server cannot tell a lost message from work that was lost halfway.
+- **A run that already waited for an offline device survives the stop** too, as its deadline promises. Before, a clean stop cancelled it.
+- **A person's cancel wins.** A cancelled run is stored as cancelled before the server stops, also when the device could not confirm; the device stops it when it reconnects.
+
+Not changed: on a clean stop the workflow engine ends the agent run of its own steps, and each such step starts again with a new run after the restart.
+
+Known limit: a killed server (no clean stop) cannot put the run back. It stays "running" and fails 2 minutes after the next start.
+
+Consequences: no migration. A closing server refuses new device connections.
+
+PRs: `fix/plq-937-restart-fresh-run` (PLQ-937).

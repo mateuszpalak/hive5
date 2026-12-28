@@ -418,6 +418,10 @@ export async function setRunnerWaitUntil(db: Queryable, runId: Id, until: Date):
   await db`UPDATE agent_runs SET runner_wait_until = coalesce(runner_wait_until, ${until}) WHERE id = ${runId}`;
 }
 
+export async function restartRunnerWait(db: Queryable, runId: Id, until: Date): Promise<void> {
+  await db`UPDATE agent_runs SET runner_wait_until = ${until}, runner_wait_reason = NULL WHERE id = ${runId}`;
+}
+
 export async function setResumeWindow(db: Queryable, runId: Id, windowMs: number): Promise<void> {
   await db`UPDATE agent_runs SET resume_window_ms = ${Math.max(0, Math.round(windowMs))} WHERE id = ${runId}`;
 }

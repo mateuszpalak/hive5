@@ -1393,3 +1393,8 @@ a decision, add or move the path here.
 - `apps/desktop/src-tauri/src/`: `install_source.rs`, `updates.rs`, `commands/shell.rs`
 - `apps/web/src/platform/`: `index.ts`
 - `apps/web/src/app/`: `settings/AppPanel.tsx`, `ServerContractBanner.tsx`
+
+## D201: A server stop before the device got the job: the run waits and starts by itself, once
+
+- `apps/server/src/modules/agents/`: `runner.ts`, `run/backends/device.ts`, `run-mcp.ts`, `repo.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-restart.test.ts`
