@@ -4838,3 +4838,19 @@ Known limits: the application runs in the visitor's browser like any unknown web
 Consequences: no migration, previews live in memory and a server restart closes them; runner feature and daemon capability `preview`; `docs/HIVE5-CORE.md` §22; a wildcard DNS name and certificate (`docs/SELF-HOSTING.md`).
 
 PRs: `feat/plq-913-live-preview` (PLQ-913).
+
+<a id="d198"></a>
+## D198 (2026-12-28) The Arch package says it is a pacman install, and such an install has no in-app update
+
+Context: PLQ-500. The Arch package repackages the `.deb`, so the updater took it for a Debian install and offered an update it could not apply. This is an engineering choice for the owner to review in the pull request, not an owner decision.
+
+Decision:
+
+- **A marker in the package.** The Arch package holds `/usr/lib/hive5/package-manager` with the word `pacman`. The app looks for that file next to its own binary. Every other install (deb, rpm, AppImage, macOS, Windows) has no such file and keeps the in-app update.
+- **Said, not only hidden.** On a pacman install, Settings, App and the "newer server" strip say how to update; the check, the channel and the update button are not shown. The native commands refuse too.
+
+Rejected: a build flag (the Arch package holds the binary of the `.deb`, so a flag would need a second build); asking pacman or reading `/etc/os-release` at run time (an AppImage on Arch must keep its updates); rewriting the bundle type inside the binary (depends on how the compiler lays out Tauri's strings).
+
+Consequences: command `app_update_method`, `platform.updateMethod`. A package for another package manager adds its word to the file and a value to `AppUpdateMethod`.
+
+PRs: `fix/plq-500-linux-desktop` (PLQ-500).

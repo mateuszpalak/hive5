@@ -77,6 +77,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             vps::vps_install_cancel,
             vps::vps_read_setup_token,
             vps::vps_install_server,
+            shell::app_update_method,
             shell::app_update_check,
             shell::app_update_install,
             companion::companion_status,

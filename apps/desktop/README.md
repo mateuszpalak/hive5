@@ -16,7 +16,8 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Installer art (PLQ-790) | the macOS DMG background (arrow from the app to Applications, 1x and 2x in one TIFF), the Windows NSIS header / sidebar and WiX banner / dialog BMPs and the multi-size `icon.ico` (16 to 256 px) are rendered from `assets/installer/*.svg` and `src-tauri/icons/icon.png` by `scripts/installer-art.sh` (needs `rsvg-convert`, ImageMagick `magick` and macOS `tiffutil`) |
 | Language (PLQ-485, D42) | the tray menu, the native confirmations, the unread tooltip, the macOS app menu and the folder picker's default title follow the app language: the web app sends its effective language (`UserSettings.locale`, 'system' resolved) with `set_locale` on load and on every change; `src-tauri/src/i18n.rs` holds the en / pl strings; English until the web app reports. Notification text comes from the web app / server; the buttons of the other native dialogs follow the OS language |
 | Native confirmations (D166) | `src-tauri/src/confirm.rs`: a dialog opened from Rust, which the web app can neither skip nor answer, before a terminal is used (once per folder and app run), before a new device token pairs this computer, before an SSH host key is trusted, and before commands run on an SSH host (once per host and app run). Typing works only into a terminal opened or taken over that way |
-| Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch; needs a signing key, see below |
+| WebKitGTK's DMA-BUF renderer (PLQ-500) | on Linux the app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` for itself as the first thing it does, before GTK and any thread start, unless the variable already has a value, also an empty one (`src-tauri/src/webkit_env.rs`); the renderer can show a blank or flickering window on Wayland. `WEBKIT_DISABLE_DMABUF_RENDERER=0 hive-desktop` turns the renderer on; WebKit reads every other value, also an empty one, as off |
+| Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`; `app_update_method` says whether this install can update itself, D198) against the configured server (D23) + `tauri-plugin-process` for relaunch; needs a signing key, see below |
 | Hive5 Core (local agents, device runner) | bundled sidecar `hive5-core` (`src-tauri/src/core.rs`), see below |
 | Guide on the desktop (PLQ-692, D111) | `src-tauri/src/companion.rs`: an optional second window `companion` (transparent, no frame, always on top, not in the taskbar) that loads `companion.html` from the web build. Off by default; Settings → App turns it on, picks the size and resets the position. Settings and the last position live in `<app data>/companion.json` (this computer only); a position off every screen falls back to the bottom-right corner of the main screen. The main window sends the Guide's name, avatar and an unread dot (`companion_set_look`); a click calls `companion_open_guide`, which opens or closes the small `guide-chat` window (D112): the web app at `/guide-chat` in a reduced shell, beside the companion, with the main window's capability and the same webview guard. There is no hide button; only Settings switches the companion off. macOS needs `macOSPrivateApi` for the transparent window. On Linux Wayland the compositor decides position and stacking |
 | Local server through Docker (PLQ-526) | `src-tauri/src/local_server.rs`, commands `local_server_status` / `local_server_start` / `local_server_stop` / `local_server_setup_token`, web side `platform.localServer` (`apps/web/src/platform/local-server.ts`, zod-checked replies). `deploy/compose.yml` is compiled in and written to `<app data>/local-server/compose.yml` on every start; `.env` there is created once (mode 0600: random `POSTGRES_PASSWORD` / `SESSION_SECRET` / `HIVE_SETUP_TOKEN`, `HIVE_BIND=127.0.0.1`, port 3000 or the next free one) and never rewritten. Compose project `hive5-local`; `docker` (or `podman`) is looked up on PATH and in the Docker Desktop / OrbStack / Homebrew / Rancher / Podman locations (`HIVE_DOCKER_BIN` overrides) and run with a direct argv, timeouts and bounded output. Stop keeps the data; the containers restart with the engine (`restart: unless-stopped`). Real Docker check: `HIVE_LOCAL_SERVER_IT_TAG=<tag> cargo test real_docker -- --ignored --nocapture` with a server image tagged `ghcr.io/mateuszpalak/hive5-server:<tag>` |
@@ -109,8 +110,8 @@ npm run desktop:arch                      # = packaging/arch/build.sh [path/to/.
 `build.sh` runs `makepkg` as a non-root user in an `archlinux` container, then `namcap`, writes the
 package and its `.sha256` to `apps/desktop/src-tauri/target/release/bundle/arch/` (`HIVE5_ARCH_OUT`
 changes it) and runs `test.sh` in a fresh container: `pacman -U`, file list, `ldd` (no missing
-libraries), `desktop-file-validate`, the `hive5://` handler, the launcher's environment, a short
-launch under Xvfb and `pacman -R`. Release builds attach the package too (`release.yml`, linux-x64).
+libraries), `desktop-file-validate`, the `hive5://` handler, the DMA-BUF variable as the web process
+gets it (launcher and deep-link start), a short launch under Xvfb and `pacman -R`. Release builds attach the package too (`release.yml`, linux-x64).
 
 Install on Arch / Omarchy (the runtime dependencies come from the official repositories):
 
@@ -124,11 +125,9 @@ rm -f ~/.local/share/applications/hive-desktop-handler.desktop   # per-user hive
 
 What the package contains:
 
-- `/usr/bin/hive-desktop`: a launcher that sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when it is not
-  set (WebKitGTK's DMA-BUF renderer can show a blank or flickering window on Hyprland / Wayland)
-  and runs `/usr/lib/hive5/hive-desktop`. To use the DMA-BUF renderer anyway, start it with
-  `WEBKIT_DISABLE_DMABUF_RENDERER=0 hive-desktop` (`0` or empty: the launcher unsets the variable;
-  any other value is passed through).
+- `/usr/bin/hive-desktop`: a launcher that runs `/usr/lib/hive5/hive-desktop` and changes nothing in
+  the environment; the app itself handles `WEBKIT_DISABLE_DMABUF_RENDERER` (table above).
+- `/usr/lib/hive5/package-manager`: the word `pacman`. The app reads it and offers no in-app update.
 - `/usr/lib/hive5/hive5-core` (the sidecar, next to the app) and the symlink `/usr/bin/hive5-core`.
 - `Hive5.desktop` with `MimeType=x-scheme-handler/hive5` and the icons in the hicolor theme.
 - `/usr/share/licenses/hive5/NOTICE` (Apache-2.0 itself is in the `licenses` package).
@@ -140,14 +139,13 @@ Notes:
   again to bring the window back (single instance).
 - **Deep links that start the app**: on its first start the app registers a per-user `hive5://`
   handler (`~/.local/share/applications/hive-desktop-handler.desktop`) that runs
-  `/usr/lib/hive5/hive-desktop` directly, so a link that starts the app skips the launcher. On
-  Hyprland, also set the variable for the whole session with an
-  `env = WEBKIT_DISABLE_DMABUF_RENDERER,1` line in your Hyprland config. Links that arrive while the
-  app runs go to the running instance.
+  `/usr/lib/hive5/hive-desktop` directly, without the launcher; both starts behave the same. Links
+  that arrive while the app runs go to the running instance.
 - **Keychain**: the session token goes to the Secret Service (`gnome-keyring`, KWallet or
   KeePassXC); without one the app falls back to its plugin store.
-- **Updates**: the in-app updater installs `.deb` files, so it cannot update a pacman install.
-  Update by installing a newer package with `sudo pacman -U`.
+- **Updates**: the in-app updater cannot update a pacman install, so Settings → App shows how to
+  update instead of the check and the channel, and the app refuses the update commands (D198). Run
+  the install command from hive5.run again or install a newer package with `sudo pacman -U`.
 
 ## Release workflow (`.github/workflows/release.yml`)
 

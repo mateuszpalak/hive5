@@ -1365,3 +1365,10 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/client/`: `preview.rs`, `server.rs`, `session.rs`
 - `packages/contracts/src/`: `preview.ts`, `runner-protocol.ts`, `core-contract.ts`
 - `apps/web/src/modules/runners/`: `RunPreview.tsx`, `OpenPreviews.tsx`, `previews.ts`
+
+## D198: The Arch package says it is a pacman install, and such an install has no in-app update
+
+- `packaging/arch/`: `PKGBUILD`, `test.sh`
+- `apps/desktop/src-tauri/src/`: `install_source.rs`, `updates.rs`, `commands/shell.rs`
+- `apps/web/src/platform/`: `index.ts`
+- `apps/web/src/app/`: `settings/AppPanel.tsx`, `ServerContractBanner.tsx`
