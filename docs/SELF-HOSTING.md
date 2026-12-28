@@ -225,6 +225,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
 | `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` | no | empty | host names of self-hosted GitHub, Sentry or git servers that are on a private network or use http; everything else must be public (D155) |
 | `HIVE_REPO_ROOTS` | no | empty | folders (inside the container) that repositories given as a server path or `file://` may be in (D155) |
+| `HIVE_PREVIEW_URL` | no | empty | address pattern of live previews, for example `https://*.hive-previews.net`; empty = previews are off ([below](#live-previews-d194)) |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
@@ -262,6 +263,37 @@ on another machine, or on the host but using a non-loopback `HIVE_BIND` address,
 private network). Without it all visitors behind that proxy count as one address for the login limits
 and in the audit log. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).
+
+### Live previews (D194)
+
+A live preview lets the people who may see a run open the application that runs on the payer's device. That
+application is untrusted code, so it never gets an address on Hive5's own domain. Previews stay off until you
+give them another one:
+
+1. Use a domain with a **different registrable name** than Hive5: with Hive5 on `hive.example.com`, take
+   `hive-previews.net`, not `previews.example.com` (a sibling could set cookies for Hive5). Hive5 compares the last
+   two labels, so it also refuses two names under a shared suffix such as `co.uk`. Use the domain for nothing else.
+2. Point the wildcard `*.hive-previews.net` at the server and get a wildcard certificate (it needs the DNS
+   challenge of your proxy).
+3. Send it to the same port with the `Host` header unchanged:
+
+   ```
+   *.hive-previews.net {
+     tls {
+       dns <your DNS provider>
+     }
+     reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+4. Set `HIVE_PREVIEW_URL=https://*.hive-previews.net` in `.env` and restart.
+
+An address that is not safe is not used: previews stay off, the log says why and the run page says that they are
+not set up. For Hive5 on your own computer `http://*.localhost:<port>` works without DNS or a certificate. After
+that the owner of a device opens each preview by hand; it closes with the run and after 60 minutes.
+
+A proxy that asks for its own sign-in in front of Hive5 does not cover this domain; Hive5 checks every request
+to it.
 
 ## Agents on this host
 

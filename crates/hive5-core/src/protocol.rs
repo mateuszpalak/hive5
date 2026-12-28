@@ -41,6 +41,7 @@ pub const CAPABILITIES: &[&str] = &[
     "runner-max-runs",
     "environments",
     "browser",
+    "preview",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;

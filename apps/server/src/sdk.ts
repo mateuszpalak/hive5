@@ -10,6 +10,7 @@ export type { HiveConfig } from './core/config.ts';
 export { envCsv, envMsAtLeast, envOffWhenZero, envPositiveMs, envString } from './core/settings.ts';
 export type { Logger } from './core/logger.ts';
 export type { AuditInput } from './core/audit.ts';
+export { hostName, type HostClaim } from './core/host-gate.ts';
 export type { Identity } from './core/identity.ts';
 export {
   HttpError,

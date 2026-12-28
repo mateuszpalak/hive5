@@ -4817,3 +4817,24 @@ Consequences: migration 570 (`workflow_deploy_settings`, `workflow_deploy_checks
 Known limits: a release may contain other changes (the card gives the number of commits); the period before is not the same time of day; only the first 100 commits of a release and 10 releases per look are read; when only a later release, not the one with the commit, is deployed, the answer is "Not checked".
 
 PRs: `feat/plq-920-after-deploy` (PLQ-920).
+
+<a id="d194"></a>
+## D194 (2026-12-28) A live preview has its own origin, and the device's owner opens each one
+
+Context: PLQ-913. People could see a result only as a diff or a screenshot. The application runs on the computer of the person who pays, was written by an agent and has to be treated as hostile. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Its own origin, set up by the operator.** `HIVE_PREVIEW_URL` names a wildcard on another registrable domain than Hive5. Every opened preview gets a random host name there that is never used again, so it shares no cookies, storage or API access with Hive5. Without the setting, or with an address that shares a site with Hive5, previews are off and the page says so; there is no fallback.
+- **Off by default, one at a time.** The consent for project commands or browser checks (D182, D189) does not open a preview. The device's owner opens each preview, sees it in the top bar and in Settings, Devices, and closes it at once. It also closes with the run, with the application, when the device goes offline and after 60 minutes.
+- **Who may open it.** People who may read the content of the run (D11, D66), signed in to the application; API tokens may not. A one-time ticket travels in the URL fragment and becomes a cookie for that one host. Sessions and access are checked again every 5 seconds, and losing either cuts open connections, WebSockets included.
+- **Only the declared port.** The server names a run, the daemon knows its port and connects to `127.0.0.1` on it. No path, header or redirect chooses a host or a port.
+- **Runs go first.** Preview bytes use their own sockets with limits on speed, size and number, next to the connection that carries the runs.
+
+Rejected: a path or a port on Hive5's origin (cookies ignore ports, a path shares everything); a sibling subdomain (it can set cookies for Hive5 and counts as same-site); one host for all previews (they would share storage); a frame inside Hive5; the preview over the run connection (it could hold up runs); the ticket in the query (it reaches logs and the Referer header); opening a port of the device; a third-party tunnel.
+
+Known limits: the application runs in the visitor's browser like any unknown website and can show a false sign-in page, so the page warns about passwords. Two previews open at the same time are on one site and can set each other's ordinary cookies. Service workers do not work. A return from a sign-in on another website arrives without the preview's cookie, so the person opens the preview again. The desktop app opens only `https` previews.
+
+Consequences: no migration, previews live in memory and a server restart closes them; runner feature and daemon capability `preview`; `docs/HIVE5-CORE.md` §22; a wildcard DNS name and certificate (`docs/SELF-HOSTING.md`).
+
+PRs: `feat/plq-913-live-preview` (PLQ-913).

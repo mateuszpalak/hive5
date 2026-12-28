@@ -226,7 +226,7 @@ up is disconnected.
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`, `browser`);
+  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`, `browser`, `preview`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -1588,6 +1588,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
 | `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables, browser}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
 | `browser.check {requestId, runId, steps, viewports}` (feature `browser`, D189) | one browser check of the run's application (§21). The device answers with `browser.screenshot {requestId, screenshot}` per picture, then one `browser.result {requestId, result}` or `{requestId, error: {code, message}}` |
+| `preview.open {previewId, runId, expiresInMs}`, `preview.connect {previewId, connectionId}`, `preview.close {previewId}` (feature `preview`, D194) | a live preview of the run's application (§22). The device answers with `preview.opened {previewId, appPort}`, `preview.closed {previewId, reason}` and `preview.refused {previewId, connectionId}`; the bytes go over separate sockets |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
@@ -2783,3 +2784,24 @@ of addresses. All of it is untrusted page content. Error codes: `invalid`, `not_
 touch, not the user agent. The browser runs as the daemon's user with Chrome's own sandbox, not inside
 bubblewrap. A Chromium from snap may not be able to use the profile folder and then answers
 `could_not_start`.
+
+## 22. Live preview (PLQ-913, D194)
+
+The owner of the device may let the people who see a run open its ready application in their own browser. The
+daemon only carries bytes (`src/runner/client/preview.rs`); the origin, the people and the headers are the
+server's part (`apps/server/src/modules/runners/README.md`).
+
+**Control.** `preview.open` on `/ws/runner` starts a preview of one run. The daemon answers `preview.opened` with
+the port the application was declared on, or `preview.closed` with a reason: `not_ready`, `app_ended`, `expired`,
+`busy`, `closed`. The server names a run, never a host or a port.
+
+**Data.** For every `preview.connect` the daemon dials one extra WebSocket to `/ws/runner/preview` with its device
+token and the header `x-hive5-preview-connection`, and joins it to one TCP connection to `127.0.0.1` on the port
+of that run's application. So a slow preview never waits in front of the messages of runs. A connection that
+cannot be made is answered with `preview.refused`.
+
+**Limits.** 3 previews per device, 40 connections each, one hour at most whatever the server asks, 4 MiB per second
+for all previews of the device together. Reading stops while the other side does not take the bytes.
+
+**End.** `preview.close`, the end of the application or of the run, the time limit and a lost connection to the
+server each cut every open connection of the preview at once. Nothing is reopened after a reconnect.

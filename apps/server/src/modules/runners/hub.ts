@@ -10,7 +10,6 @@ import {
   EXTERNAL_WORKSPACE_RUNNER_FEATURES,
   LOCAL_LIVE_RUNNER_FEATURES,
   RUNNER_FEATURES,
-  RUNNER_JUDGE_ERROR_CODES,
   RUNNER_PROTOCOL_MIN_VERSION,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_RESUME_GRACE_MS,
@@ -37,7 +36,6 @@ import {
   type RunnerExecution,
   type RunnerJob,
   type RunnerJudgeAnswer,
-  type RunnerJudgeErrorCode,
   type RunnerOrphanHandler,
   type RunnerServerMessage,
   type RunnerSink,
@@ -46,6 +44,8 @@ import {
 import { DeviceRequestError, type Logger } from '../../sdk.ts';
 import { BrowserAsks } from './browser-asks.ts';
 import type { DeviceRun, DeviceRunSink } from './device-run.ts';
+import { PreviewTunnels } from './preview/tunnels.ts';
+import { judgeCode, type DeviceLogin, type DeviceLoginStep, type LiveLink, type PendingAnswer, type PendingHandoff, type PendingJudge, type PendingRead, type PendingRequest } from './pending.ts';
 import { DEVICE_OUTDATED, rejectionMessage } from './rejections.ts';
 import { SERVER_RUNNER_FEATURES } from './server-features.ts';
 
@@ -63,44 +63,6 @@ const MAX_RUNS_TIMEOUT_MS = 10_000;
 
 type LiveEvent = DeviceLiveEvent;
 type LiveOpened = DeviceLiveOpened;
-
-interface LiveLink {
-  deviceId: Id;
-  onEvent: (e: LiveEvent) => void;
-  pending: { resolve: (o: LiveOpened) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null;
-}
-
-interface PendingAnswer<T> {
-  deviceId: Id;
-  resolve: (value: T) => void;
-  reject: (err: Error) => void;
-  timer: NodeJS.Timeout;
-}
-
-type PendingRead = PendingAnswer<string>;
-
-type PendingRequest = Pick<PendingAnswer<unknown>, 'deviceId' | 'reject' | 'timer'>;
-
-type PendingHandoff = PendingAnswer<unknown>;
-
-interface PendingJudge {
-  deviceId: Id;
-  resolve: (answer: RunnerJudgeAnswer) => void;
-  timer: NodeJS.Timeout;
-  cleanup: () => void;
-}
-
-interface DeviceLogin {
-  deviceId: Id;
-  loginId: string;
-  userId: Id;
-  provider: DeviceProviderLoginProvider;
-  state: 'starting' | 'waiting' | 'completing';
-  waiter: ((step: DeviceLoginStep) => void) | null;
-  expiry: NodeJS.Timeout;
-}
-
-export type DeviceLoginStep = { ok: true; url?: string; expiresAt?: string } | { ok: false; code: DeviceProviderLoginErrorCode; error: string };
 
 const LOGIN_GRACE_MS = 15_000;
 
@@ -131,6 +93,7 @@ export class RunnerHub {
   readonly #claudeLists = new Map<string, PendingAnswer<ClaudeCliSession[]>>();
   readonly #claudeReads = new Map<string, PendingAnswer<ClaudeCliTranscript>>();
   readonly #browser = new BrowserAsks();
+  readonly tunnels = new PreviewTunnels((deviceId, message) => this.#sendTo(deviceId, message));
   readonly #handoffs = new Map<string, PendingHandoff>();
   readonly #judges = new Map<string, PendingJudge>();
   readonly #logins = new Map<Id, DeviceLogin>();
@@ -496,10 +459,7 @@ export class RunnerHub {
 
   checkInBrowser(deviceId: Id, runId: Id, request: BrowserCheckRequest): Promise<BrowserCheckOutcome> {
     const requestId = `bc_${++this.#readSeq}`;
-    return this.#browser.ask(deviceId, requestId, () => {
-      const conn = this.#connections.get(deviceId);
-      return conn !== undefined && this.#send(conn, { t: 'browser.check', requestId, runId, ...request });
-    });
+    return this.#browser.ask(deviceId, requestId, () => this.#sendTo(deviceId, { t: 'browser.check', requestId, runId, ...request }));
   }
 
   freeSlots(deviceId: Id): number | null {
@@ -516,6 +476,7 @@ export class RunnerHub {
     if (previous) {
       previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
       this.#dropLive(deviceId);
+      this.tunnels.dropDevice(deviceId);
       const login = this.#logins.get(deviceId);
       if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device reconnected; start the login again' });
     }
@@ -605,6 +566,9 @@ export class RunnerHub {
     'claude.read.result': (conn, msg) => this.#settlePending(this.#claudeReads, conn, msg.requestId, msg.error, msg.transcript, 'The device returned no conversations'),
     'browser.screenshot': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
     'browser.result': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
+    'preview.opened': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
+    'preview.closed': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
+    'preview.refused': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
     'judge.result': (conn, msg) => {
       const pending = this.#judges.get(msg.requestId);
       if (!pending || pending.deviceId !== conn.deviceId) return;
@@ -813,6 +777,7 @@ export class RunnerHub {
     const login = this.#logins.get(conn.deviceId);
     if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device disconnected' });
     this.#dropLive(conn.deviceId);
+    this.tunnels.dropDevice(conn.deviceId);
     const tools = this.#local.get(conn.deviceId);
     this.#local.delete(conn.deviceId);
     for (const source of tools?.keys() ?? []) this.#onLocalSessions(conn.deviceId, source);
@@ -844,6 +809,11 @@ export class RunnerHub {
     if (conn.socket.readyState !== conn.socket.OPEN) return false;
     conn.socket.send(JSON.stringify(message));
     return true;
+  }
+
+  #sendTo(deviceId: Id, message: RunnerServerMessage): boolean {
+    const conn = this.#connections.get(deviceId);
+    return conn !== undefined && this.#send(conn, message);
   }
 
   #execution(run: DeviceRun): RunnerExecution {
@@ -894,8 +864,4 @@ export class RunnerHub {
     for (const conn of this.#connections.values()) conn.socket.close(RUNNER_CLOSE.shutdown, 'server shutdown');
     this.#connections.clear();
   }
-}
-
-function judgeCode(code: string | undefined): Extract<RunnerJudgeAnswer, { ok: false }>['code'] {
-  return (RUNNER_JUDGE_ERROR_CODES as readonly string[]).includes(code ?? '') ? (code as RunnerJudgeErrorCode) : 'failed';
 }
