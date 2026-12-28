@@ -1,4 +1,4 @@
-import type { Id, IsoDate, MergeMethod } from '@hive/contracts';
+import type { Id, IsoDate, MergeMethod, PullRequestState } from '@hive/contracts';
 import type { Queryable } from '../../../sdk.ts';
 import { CREATE_PULL_REQUEST_ACTION, type PullRequestRow } from '../results/recording.ts';
 import type { RunRow } from '../types.ts';
@@ -18,11 +18,9 @@ export interface MergeRow {
   finishedAt: IsoDate | null;
 }
 
-export async function pullRequestsMadeByRun(db: Queryable, runId: Id): Promise<PullRequestRow[]> {
-  return db<PullRequestRow[]>`
-    SELECT p.id, p.org_id, p.repo, p.number, p.url, p.state, p.ended_at
+const madeByFlowOfThisRun = (db: Queryable) => db`
     FROM workflow_pull_requests p
-    JOIN workflow_pull_request_runs own ON own.pull_request_id = p.id AND own.run_id = ${runId} AND own.link <> 'trigger'
+    JOIN workflow_pull_request_runs own ON own.pull_request_id = p.id AND own.link <> 'trigger'
     JOIN workflow_runs this_run ON this_run.id = own.run_id
     WHERE EXISTS (
       SELECT 1 FROM workflow_pull_request_runs l
@@ -31,8 +29,17 @@ export async function pullRequestsMadeByRun(db: Queryable, runId: Id): Promise<P
         SELECT 1 FROM workflow_steps s
         WHERE s.run_id = r.id AND s.node_kind = 'action' AND s.status = 'succeeded' AND s.input ->> 'action' = ${CREATE_PULL_REQUEST_ACTION}
           AND lower(s.output ->> 'repo') = p.repo AND s.output ->> 'number' = p.number::text
-          AND NOT s.meta ? 'completedBy' AND NOT s.output ? 'manual'))))
+          AND NOT s.meta ? 'completedBy' AND NOT s.output ? 'manual'))))`;
+
+export async function pullRequestsMadeByRun(db: Queryable, runId: Id): Promise<PullRequestRow[]> {
+  return db<PullRequestRow[]>`
+    SELECT p.id, p.org_id, p.repo, p.number, p.url, p.state, p.ended_at ${madeByFlowOfThisRun(db)} AND own.run_id = ${runId}
     ORDER BY p.recorded_at DESC LIMIT 5`;
+}
+
+export async function pullRequestStatesOfRuns(db: Queryable, runIds: Id[]): Promise<{ runId: Id; state: PullRequestState }[]> {
+  if (!runIds.length) return [];
+  return db<{ runId: Id; state: PullRequestState }[]>`SELECT DISTINCT own.run_id, p.state ${madeByFlowOfThisRun(db)} AND own.run_id IN ${db(runIds)}`;
 }
 
 export async function otherRunsOnPullRequest(db: Queryable, pullRequestId: Id, runId: Id): Promise<RunRow[]> {

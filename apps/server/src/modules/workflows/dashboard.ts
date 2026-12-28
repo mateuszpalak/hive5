@@ -6,6 +6,7 @@ import { withBlockedWork } from './blocked-work.ts';
 import { regressionDecisions } from './deploy/decisions.ts';
 import { blockedStepDecisions } from './payer-block.ts';
 import * as store from './store.ts';
+import { streamDecisions } from './streams/dashboard.ts';
 
 export function workflowsDashboard({ db, services }: Pick<ModuleContext, 'db' | 'services'>): DashboardContributor {
   return {
@@ -86,7 +87,8 @@ async function workflowDecisions(db: Queryable, services: ModuleContext['service
     });
   }
 
-  return [...(await withBlockedWork(db, [...decisions, ...(await blockedStepDecisions(db, q, t))])), ...(await regressionDecisions(db, q))];
+  const ofRuns = await withBlockedWork(db, [...decisions, ...(await blockedStepDecisions(db, q, t)), ...(await streamDecisions(db, q, t))]);
+  return [...ofRuns, ...(await regressionDecisions(db, q))];
 }
 
 async function workflowOverview(db: Queryable, q: DashboardQuery): Promise<DashboardOverview> {

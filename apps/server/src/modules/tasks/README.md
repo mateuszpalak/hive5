@@ -21,6 +21,7 @@ optional module `integrations-linear` (D97).
 | `routes/access.ts`, `routes/schemas.ts` | shared guards and lookups (task, project, board) and the zod schemas |
 | `routes/boards.ts`, `routes/columns.ts` | board view, boards, columns and labels of a project |
 | `routes/tasks.ts`, `routes/comments.ts` | task list, create, detail, update, move, delete, agent and workflow runs; comments |
+| `link-info.ts` | titles of the context rows for one viewer (D192) |
 | `routes/pickers.ts` | assignee and workflow pickers |
 | `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
 | `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
@@ -46,7 +47,7 @@ optional module `integrations-linear` (D97).
 - `GET /projects/:projectId/labels` → `{ labels: [{ label, count }] }`
 - `POST /` `{ projectId, boardId?, repoId?, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
 - `POST /from-conversation` `{ projectId, boardId?, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel; without `boardId` the project's default board)
-- `GET /:taskId` → `{ task, comments, activity, columns, boards, key }` · `PATCH /:taskId` (`boardId` moves the task to another
+- `GET /:taskId` → `{ task, comments, activity, columns, boards, key, linkInfo }` (`linkInfo`: title and state of the linked message, document or run by id, only what the viewer may read, D11, D192) · `PATCH /:taskId` (`boardId` moves the task to another
   board of the project: same number, status kept when that board has the column, else its first column; `repoId` sets or
   clears (`null`) the task's repository, a repository of the same project, with a `repo_changed` activity) · `DELETE /:taskId`
 - `POST /:taskId/move` `{ status, index? }` (index among the other tasks of the target column)

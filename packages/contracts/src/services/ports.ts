@@ -13,7 +13,7 @@ export type ChatTasksPort = Pick<TasksService, 'createTask' | 'listBoards'>;
 export type ChatWorkflowsPort = Pick<WorkflowsService, 'listDefinitions'>;
 export type AgentTasksPort = Pick<TasksService, 'getTask' | 'createTask' | 'updateTask' | 'listBoards'>;
 export type AgentWorkflowsPort = Pick<WorkflowsService, 'getRun' | 'startRevision' | 'decideGateAsAgent'>;
-export type TaskWorkflowsPort = Pick<WorkflowsService, 'listDefinitions' | 'startRun'>;
+export type TaskWorkflowsPort = Pick<WorkflowsService, 'listDefinitions' | 'startRun' | 'runLabels'>;
 
 export interface AppAutomationsPort extends Pick<AutomationsService, 'emitTrigger'> {
   isOn(orgId: Id): Promise<boolean>;

@@ -1323,6 +1323,22 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `DecisionDetails.tsx`, `review/RunDiff.tsx`
 - `apps/web/src/`: `lib/needs-return.ts`, `app/NeedsReturnWatcher.tsx`, `app/next-waiting.ts`
 
+## D191: Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+- `packages/contracts/src/`: `work-streams.ts`, `server-messages.streams.en.ts`, `server-messages.streams.pl.ts`
+- `apps/server/src/modules/workflows/streams/`: `core.ts`, `advance.ts`, `actions.ts`, `plan.ts`, `prompts.ts`, `definitions.ts`, `store.ts`, `view.ts`, `dashboard.ts`
+- `apps/server/src/modules/workflows/`: `routes/streams.ts`, `results/tracker.ts`, `migrations/560_workflows_streams.sql`
+- `apps/web/src/modules/workflows/streams/`
+
+## D192: The stage of a task is read from its workflow and pull request, never typed
+
+- `apps/server/src/modules/workflows/`: `stages/`, `routes/task-stages.ts`, `merge/store.ts`, `service.ts`
+- `apps/server/src/modules/agents/`: `task-facts.ts`
+- `apps/server/src/modules/tasks/`: `link-info.ts`, `routes/tasks.ts`
+- `apps/web/src/modules/workflows/task/`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `TaskCard.tsx`, `drawer-sections.tsx`, `format.ts`
+- `packages/contracts/src/`: `task-stages.ts`, `agents-v3.ts`, `schemas/tasks.ts`, `services/workflows.ts`
+
 ## D193: After a deploy: healthy, regression or not certain, from Sentry
 
 - `apps/server/src/modules/workflows/`: `deploy/`, `routes/deploy-checks.ts`, `migrations/570_workflows_deploy_checks.sql`

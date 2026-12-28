@@ -4712,6 +4712,30 @@ Consequences: migration 550 (`workflow_merges`), `GithubService.merges`, `Agents
 
 PRs: `feat/plq-909-merge-by-person` (PLQ-909).
 
+## D192 (2026-12-28) The stage of a task is read from its workflow and pull request, never typed
+
+Context: PLQ-914. A task with a workflow said "In progress" and little else. To learn whether it was being planned, reviewed or merged, a person had to open the run. A workflow is a graph with free-form nodes, so the stages need a fixed reading. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Six stages:** Plan, Build, Review, QA, PR, Deploy. One pure function (`workflows/stages/stages.ts`) decides them for the task and for the board. Nobody can set a stage, and agent text, node names and results are never read for it.
+- **Which node is which stage.** From the node's settings only:
+  - an agent step with evidence criteria (D185), or the catalog agent `qa-tester`: QA;
+  - an agent step with reviewers or an author step, or `code-reviewer`: Review;
+  - `product-discovery`, `tech-planner`, `bug-triager`: Plan; `implementer`: Build;
+  - the action `github.create_pr`: PR; an action or a human task with the id `deploy`: Deploy (the id D188 uses);
+  - a gate or a decision belongs to the stage of the work before it, only when all that work has one and the same stage.
+- **No guessing.** Any other node has no stage. When such a step is the one that waits, failed or works, the card says so without a stage name. A stage the workflow does not have is not shown. A workflow with no known stage and no pull request shows no strip.
+- **State of a stage.** The most important state of its steps: waiting for a person, failed, stopped, blocked, in progress, done, not started, skipped. The PR stage takes the state of the pull requests recorded for the run (D186, D188): open, else merged, else closed. A pull request that only started the run does not count.
+- **Which run counts.** A revision replaces the runs before it in its flow, unless it was cancelled. Among flows: an active run, then a finished one, then a cancelled one; the newest first.
+- **What waits is at the top of the task,** from every active run of the task, with a link to the place where it is decided. Nothing is decided on the task (D7).
+- **Who sees what (D9, D11, D66).** Every member of the organization sees the stages and that something waits. The kind and name of the waiting step, the result and the evidence are for people who may read the run; anyone else, admins included, gets a generic row. The server leaves the text out. The cost counts only agent runs whose usage the viewer may see and says how many it left out.
+- **Context rows** show the title of a message only to people who may read its channel, and of a document only to people who may read it. Otherwise the row keeps its generic name.
+
+Consequences: no migration. The board asks once per project (`GET /api/workflows/projects/:projectId/task-stages`), with a fixed number of queries. A team with its own agents under other names sees only the stages that the rules above can prove; a stage setting on the node would be the next step.
+
+PRs: `feat/plq-914-task-page` (PLQ-914).
+
 <a id="d190"></a>
 ## D190 (2026-12-28) "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
 
@@ -4731,6 +4755,27 @@ Decision:
 Consequences: optional `DashboardDecision.blocks`; slots `dashboard.decision.details` and `workflow.run.diff`. The Inbox shows the added `runnerHold` steps like every other decision; its counter and order did not change (D62).
 
 PRs: `feat/plq-915-needs-you-screen` (PLQ-915).
+
+<a id="d191"></a>
+## D191 (2026-12-28) Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+Context: PLQ-917 asks for a goal split into dependent tasks that agents carry out in parallel after a person approves the split. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **No new engine.** A stream only decides what may start. Planning and every task are ordinary workflow runs of two workflows Hive5 keeps for this (hidden, not startable or editable by hand), and every task is a task on the board. Device queue (D99), account limits (D170) and the chain brake (D19) apply as to any run.
+- **Approval (D5, D7).** An agent only proposes. A person approves one exact version of the plan (number and hash of its content) on the stream page; the dashboard and notifications only link there. Any change, by a person or by an agent, is a new version that needs a new approval, and nothing new starts meanwhile. API tokens cannot approve.
+- **Who pays (D9).** The person who created the stream starts every run, so `resolveRunPayer` names them; nobody else can approve, resume, raise a limit or retry, administrators included. An administrator may pause or cancel.
+- **The plan is untrusted.** At most 20 tasks with bounded texts; circles, unknown dependencies, repositories outside the project and agents the person may not use are refused, when the plan arrives and again at the approval. Started tasks cannot be changed or removed by a new plan.
+- **Branches.** Every task gets its own branch, a new one for every attempt. A dependent task starts only when the pull requests before it are merged into the default branch, and starts from that branch. Starting on top of an unmerged branch was rejected: a review that changes the first pull request would rework or silently break everything above it. The price is waiting for a review. Hive5 never merges (D58).
+- **What counts as done.** GitHub says that the pull request is merged; the agent's word is not enough. It must come from the assigned branch of the repository into its default branch. Where Hive5 cannot see merges, the payer marks the task as done. In a project without repositories a task is done when its run succeeds.
+- **Budget.** The estimated cost in USD of all runs of the stream, planning, retries and revisions included, plus a limit on the number of starts for runs without a price. When either is used up nothing new starts; running tasks finish, so the total can be higher than the budget.
+- **Failure.** A failed task holds only the tasks that depend on it. The payer retries it, changes it or marks it as done. Pause stops new starts only; cancel also stops the running agents and leaves branches and pull requests.
+- **Who sees it (D11, D66).** The payer sees everything. Other members of the organization, administrators included, see the title, status, payer and counts, not the plan or the pull requests. A task that has started is an ordinary task on the project board, so the people who see the board see it there.
+
+Consequences: migration 560 (`workflow_streams`, `workflow_stream_plans`, `workflow_stream_tasks`, `workflows.builtin`), routes under `/api/workflows/streams`, event `workflow.stream.changed`, dashboard decision `work_stream`. A merge is noticed through the GitHub webhook or the periodic check of D186, so without a webhook a dependent task may start some minutes later.
+
+PRs: `feat/plq-917-work-stream` (PLQ-917).
 
 <a id="d193"></a>
 ## D193 (2026-12-28) After a deploy: healthy, regression or not certain, from Sentry

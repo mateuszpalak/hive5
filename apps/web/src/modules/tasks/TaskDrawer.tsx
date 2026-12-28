@@ -114,6 +114,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col gap-3.5 p-4">
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
+          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId }} />
           <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
           <dl className="flex flex-col text-sm">

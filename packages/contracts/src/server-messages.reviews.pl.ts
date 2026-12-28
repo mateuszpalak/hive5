@@ -3,11 +3,13 @@ import type { ServerTranslation } from './server-messages.ts';
 import { SERVER_MESSAGES_DEPLOY_PL } from './server-messages.deploy.pl.ts';
 import { SERVER_MESSAGES_EVIDENCE_PL } from './server-messages.evidence.pl.ts';
 import { SERVER_MESSAGES_MERGE_PL } from './server-messages.merge.pl.ts';
+import { SERVER_MESSAGES_STREAMS_PL } from './server-messages.streams.pl.ts';
 
 export const SERVER_MESSAGES_REVIEWS_PL: ServerTranslation<typeof SERVER_MESSAGES_REVIEWS_EN> = {
   ...SERVER_MESSAGES_DEPLOY_PL,
   ...SERVER_MESSAGES_EVIDENCE_PL,
   ...SERVER_MESSAGES_MERGE_PL,
+  ...SERVER_MESSAGES_STREAMS_PL,
   reviewVersionOutdated: 'Decyzja dotyczy wersji v{version}, ale najnowsza jest v{latest}; odśwież przegląd',
   versionAlreadyOnBranch: 'Ta wersja jest już zapisana na gałęzi',
   couldNotReadChanges: 'Nie udało się odczytać zmian',

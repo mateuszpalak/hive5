@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { projectArchived, routeParams, parseRequest } from '../../../sdk.ts';
+import { taskLinkInfo } from '../link-info.ts';
 import type { TaskRoutes } from './access.ts';
 import { actorSchema, createBody, csv, defined, labels, listQuery, priority, projectParams, status, taskParams, updateBody, uuid } from './schemas.ts';
 
 export function registerTaskRoutes(rt: TaskRoutes): void {
-  const { app, auth, service, member, userActor, taskFor, writableTaskFor, projectFor } = rt;
+  const { ctx, app, auth, service, member, userActor, taskFor, writableTaskFor, projectFor } = rt;
 
   app.get('/projects/:projectId/tasks', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
@@ -50,13 +51,14 @@ export function registerTaskRoutes(rt: TaskRoutes): void {
 
   app.get('/:taskId', member, async (req) => {
     const task = await taskFor(req, routeParams(req, taskParams).taskId);
-    const [comments, activity, columns, boards] = await Promise.all([
+    const [comments, activity, columns, boards, linkInfo] = await Promise.all([
       service.listComments(task.id),
       service.listActivity(task.id),
       service.listColumns(task.projectId, task.boardId),
       service.listBoards(task.projectId),
+      taskLinkInfo(ctx, task, auth.user(req).id),
     ]);
-    return { task, comments, activity, columns, boards, key: await service.taskKey(task) };
+    return { task, comments, activity, columns, boards, key: await service.taskKey(task), linkInfo };
   });
 
   app.patch('/:taskId', member, async (req) => {

@@ -59,4 +59,5 @@ export interface WorkflowsService {
   decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRun>;
   gateCardsForTask(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
   evidencePack(input: { runId: Id; viewerId: Id }): Promise<EvidencePack | null>;
+  runLabels(input: { orgId: Id; runIds: Id[] }): Promise<{ id: Id; workflowName: string; status: WorkflowRun['status']; onHold: boolean }[]>;
 }

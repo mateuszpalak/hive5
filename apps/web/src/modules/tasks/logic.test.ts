@@ -127,6 +127,11 @@ describe('format', () => {
   it('maps links to in-app routes or external urls', () => {
     expect(linkView({ kind: 'message', channelId: 'c', messageId: 'm' })).toEqual({ label: 'Wiadomość w czacie', to: '/chat/c?message=m' });
     expect(linkView({ kind: 'url', url: 'https://linear.app/x', title: 'Linear ENG-1' })).toEqual({ label: 'Linear ENG-1', href: 'https://linear.app/x' });
+    const run = { kind: 'workflow_run', runId: 'r' } as const;
+    expect(linkView(run)).toEqual({ label: 'Przebieg workflow', to: '/workflows/runs/r' });
+    expect(linkView(run, { r: { title: 'Delivery', runStatus: 'blocked' } })).toMatchObject({ label: 'Delivery', state: { label: 'Czeka na człowieka', tone: 'waiting' } });
+    expect(linkView(run, { r: { title: 'Delivery', runStatus: 'blocked', onHold: true } }).state).toEqual({ label: 'Wstrzymano', tone: 'warning' });
+    expect(linkView({ kind: 'message', channelId: 'c', messageId: 'm' }, { m: { title: 'Please **fix** it', author: 'Ala' } }).label).toBe('Ala: Please fix it');
   });
 
   it('describes activity in Polish', () => {

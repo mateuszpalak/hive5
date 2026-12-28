@@ -207,7 +207,7 @@ export function lastDays(days: number, now = new Date()): { from: Date; to: Date
 
 export type { AgentsUsageService } from '@hive/contracts';
 
-export function createUsageService(db: Queryable): Omit<AgentsUsageService, 'workflowRunFacts' | 'workflowRunsOnBranch' | 'workflowRunBranches'> {
+export function createUsageService(db: Queryable): Pick<AgentsUsageService, 'report' | 'totals' | 'runUsage' | 'dashboard'> {
   return {
     report: (filter, opts) => usageReport(db, filter, opts),
     totals: (filter) => usageTotals(db, filter),

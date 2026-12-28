@@ -32,6 +32,7 @@ import type { CanvasDocument } from './canvas.ts';
 import type { ChannelPinView } from './channel-templates.ts';
 import type { GateRulesCard } from './gates.ts';
 import { modulesOffSchema, type ModuleState } from './org-modules.ts';
+import type { WorkStreamChanged } from './work-streams.ts';
 import { isRecord } from './json.ts';
 
 export interface HiveEventMap {
@@ -125,6 +126,8 @@ export interface HiveEventMap {
   'workflow.approval.decided': { runId: Id; nodeId: string; decision: 'approve' | 'reject'; userId: Id; comment?: string };
   'workflow.review.requested': { runId: Id; nodeId: string; reviewerIds: Id[]; title: string; reason: string };
   'workflow.review.decided': { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; userId: Id; comment?: string };
+
+  'workflow.stream.changed': WorkStreamChanged;
 
   'automation.updated': { automation: Automation };
   'automation.deleted': { automationId: Id; orgId: Id };

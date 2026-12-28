@@ -1,14 +1,17 @@
 # Web module: `workflows`
 
-Routes: `/workflows` (tabs Definitions / Runs / To approve / Results, `?tab=runs|approvals|results`),
+Routes: `/workflows` (tabs Definitions / Runs / Work streams / To approve / Results,
+`?tab=runs|streams|approvals|results`),
 `/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher; use it to
-start a workflow from a task), `/workflows/runs/$runId` (run page: overview and diagram). Editor and run view are
+start a workflow from a task), `/workflows/runs/$runId` (run page: overview and diagram), `/workflows/streams/$streamId` (a work stream). Editor and run view are
 lazy chunks (React Flow). Nav badge = pending approvals for me.
 
 - `api.ts`: TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
   WS topic `workflow.run:<id>`; `useWorkflowsRealtime` (Background) refreshes lists.
 - `ResultsTab.tsx` (lazy), `results-logic.ts`, `results.messages.ts`: factory results (PLQ-918, D186), each number with its
   definition and the pull requests and runs behind it.
+- `streams/` (PLQ-917, D191): the list, and the page of one stream: `ApprovalBox.tsx` (who pays, limits; approves the version on
+  the screen), `TaskRow.tsx`, `PlanDialogs.tsx`. Server state only; `workflow.stream.changed` refreshes it.
 - `graph-utils.ts`: graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
 - `WorkflowEditor.tsx` + `ConfigPanel.tsx`: palette, connect handles, per-kind side panel (bottom
   sheet on phones), live server validation, versions restore, Ctrl+S. "Unsaved" compares the editor
@@ -27,7 +30,9 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
 - `deploy-check/` (D193): `DeployChecks` (`source`: a run or a task) below it, `TaskDeployChecks` in `task.panel` and
   `ProjectDeployCheck` (the switch) in `project.settings`. `DeployRegressionDetailsSlot` is the same card without buttons in
   `dashboard.decision.details` (D190).
-- Where later parts of the run page belong: an action on the result in `RunNow`, a task stage strip above its headline.
+- `task/` (D192): `TaskProgressTop` (slot `task.top`), `TaskStageChip` (slot `task.card`, one shared request per project) and `TaskResult`
+  (slot `task.panel`). The server decides the stage; the web only names it.
+- Where later parts of the run page belong: an action on the result in `RunNow`.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each
 requirement with state and source, criteria checkboxes, CI refresh, agent opinions that never count),
