@@ -203,6 +203,11 @@ new artifacts only to participants. The service `listRuns` (server-side callers)
 A step's `output` holds what agents, remote agents and apps answered, so it never decides who reads a
 run: `output.completedBy` is for display only (PLQ-924). A fact that grants access goes into `meta`.
 
+A run on a task made from a conversation holds the transcript only when the person who started it may read the
+channel; an unattended start gets it only for a public channel (D197, `engine/start.ts`, `engine/revision.ts`). It is
+stored for the steps, but no view or live event shows it: `conversation-text.ts` replaces it wherever the context or
+a step quotes it.
+
 ## Evidence pack (PLQ-910, D185)
 
 `evidence: { criteria: '<artifact>' }` on an agent step makes its prompt list the acceptance criteria and

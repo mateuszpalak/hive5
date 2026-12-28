@@ -66,7 +66,7 @@ The `data` fields are the same fields as `config` in `WorkflowNode` from `@hive/
 
 | variable | meaning |
 |---|---|
-| `task.*` | the run's task (`title`, `description`, `number`, `context.conversation.transcript`, …) |
+| `task.*` | the run's task (`title`, `description`, `number`, `context.conversation.transcript`, empty when the person who starts the run may not read the conversation, …) |
 | `project.*` | the project (`name`, `slug`, `settings.githubRepo`, …) |
 | `inputs.<key>` | inputs from the `start` node / the start context |
 | `artifacts.<key>` | the content of an artifact saved by an agent node |

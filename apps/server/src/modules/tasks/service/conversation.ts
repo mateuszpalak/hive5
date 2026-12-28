@@ -1,10 +1,31 @@
-import type { Actor, Task, TaskContext, TaskLink } from '@hive/contracts';
+import type { Actor, Id, NewTaskContext, Task, TaskConversation, TaskConversationReader, TaskLink } from '@hive/contracts';
 import { forbidden, sm } from '../../../sdk.ts';
 import type { CreateFromConversationInput } from '../types.ts';
 import type { TasksDeps } from './deps.ts';
 import type { TaskCreation } from './tasks.ts';
 
-export function createTaskConversations(deps: Pick<TasksDeps, 'ctx'>, creation: Pick<TaskCreation, 'createTask'>) {
+export type TaskConversations = ReturnType<typeof createTaskConversations>;
+
+export function createTaskConversations(deps: Pick<TasksDeps, 'ctx' | 'db' | 'loadRow'>) {
+  const { ctx, db, loadRow } = deps;
+
+  async function mayRead(channelId: Id, reader: TaskConversationReader): Promise<boolean> {
+    const chat = ctx.services.optional('chat');
+    if (!chat) return false;
+    if (reader.kind === 'person') return chat.canRead(reader.userId, channelId);
+    return (await chat.getChannel(channelId))?.kind === 'public';
+  }
+
+  async function readConversation(taskId: Id, reader: TaskConversationReader): Promise<TaskConversation | null> {
+    const conversation = (await loadRow(db, taskId))?.context?.conversation;
+    if (!conversation) return null;
+    return (await mayRead(conversation.channelId, reader)) ? { readable: true, transcript: conversation.transcript ?? '' } : { readable: false };
+  }
+
+  return { readConversation };
+}
+
+export function createTaskFromConversation(deps: Pick<TasksDeps, 'ctx'>, creation: Pick<TaskCreation, 'createTask'>) {
   const { ctx } = deps;
   const { createTask } = creation;
 
@@ -22,7 +43,7 @@ export function createTaskConversations(deps: Pick<TasksDeps, 'ctx'>, creation: 
         .map((l) => l.trim())
         .find(Boolean) ?? 'Task from a conversation';
     const title = input.title?.trim() || (firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine);
-    const context: TaskContext = {
+    const context: NewTaskContext = {
       conversation: { channelId: transcript.channelId, messageId: input.messageId, threadId: transcript.threadId, transcript: transcript.markdown },
     };
     const links: TaskLink[] = [{ kind: 'message', channelId: transcript.channelId, messageId: input.messageId }];

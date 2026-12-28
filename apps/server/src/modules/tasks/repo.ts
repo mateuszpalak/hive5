@@ -1,4 +1,15 @@
-import type { Actor, Id, JsonObject, Task, TaskContext, TaskLink, TaskPriority, TaskSourceKind } from '@hive/contracts';
+import {
+  withoutConversationTranscripts,
+  type Actor,
+  type Id,
+  type JsonObject,
+  type NewTaskContext,
+  type Task,
+  type TaskContext,
+  type TaskLink,
+  type TaskPriority,
+  type TaskSourceKind,
+} from '@hive/contracts';
 import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment } from './types.ts';
 
 export const TASK_COLS =
@@ -21,7 +32,7 @@ export interface TaskRow {
   sourceKind: TaskSourceKind;
   sourceExternalId: string | null;
   sourceUrl: string | null;
-  context: TaskContext;
+  context: NewTaskContext;
   links: TaskLink[];
   position: number;
   createdByKind: Actor['kind'];
@@ -38,6 +49,14 @@ export function actorFrom(kind: Actor['kind'], id: Id | null): Actor {
 
 export function actorCols(actor: Actor): { kind: Actor['kind']; id: Id | null } {
   return actor.kind === 'system' ? { kind: 'system', id: null } : { kind: actor.kind, id: actor.id };
+}
+
+export function contextToStore(next: TaskContext, stored: NewTaskContext): NewTaskContext {
+  const { conversation, ...rest } = next;
+  if (!conversation) return rest;
+  const kept = stored.conversation;
+  const same = kept?.channelId === conversation.channelId && kept.messageId === conversation.messageId;
+  return { ...rest, conversation: { ...conversation, transcript: same ? kept.transcript : '' } };
 }
 
 export function rowToTask(r: TaskRow): Task {
@@ -58,7 +77,7 @@ export function rowToTask(r: TaskRow): Task {
     assignee: r.assigneeKind && r.assigneeId ? { kind: r.assigneeKind, id: r.assigneeId } : null,
     labels: r.labels ?? [],
     source,
-    context: r.context ?? {},
+    context: withoutConversationTranscripts(r.context ?? {}),
     links: r.links ?? [],
     position: Number(r.position),
     createdBy: actorFrom(r.createdByKind, r.createdById),

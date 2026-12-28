@@ -23,6 +23,8 @@ import type {
   ResultVersionRef,
   RunAgentOptions,
   Task,
+  TaskConversation,
+  TaskConversationReader,
   TasksService,
   UpdateTaskInput,
 } from '@hive/contracts';
@@ -326,6 +328,10 @@ export class FakeTasks implements Pick<TasksService, 'createTask' | 'updateTask'
   }
   async getTask(taskId: Id) {
     return this.tasks.get(taskId) ?? null;
+  }
+  conversation: (reader: TaskConversationReader) => TaskConversation | null = () => null;
+  async readConversation(_taskId: Id, reader: TaskConversationReader): Promise<TaskConversation | null> {
+    return this.conversation(reader);
   }
   async listTasks(filter: { projectId?: Id }) {
     return [...this.tasks.values()].filter((t) => t.projectId === filter.projectId);

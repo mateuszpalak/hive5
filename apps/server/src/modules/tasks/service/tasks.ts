@@ -14,7 +14,7 @@ import {
 import type { Queryable } from '../../../sdk.ts';
 import { badRequest, notFound, projectArchived, sm } from '../../../sdk.ts';
 import { positionAt, renumbered, statusOnBoard } from '../board.ts';
-import { actorCols, cleanLabels, rowToTask, sameActor, sameLabels, TASK_COLS, type TaskRow } from '../repo.ts';
+import { actorCols, cleanLabels, contextToStore, rowToTask, sameActor, sameLabels, TASK_COLS, type TaskRow } from '../repo.ts';
 import type { MoveTaskInput, TaskActivityKind, TaskColumn, TaskFilter } from '../types.ts';
 import type { TaskActivityLog } from './activity.ts';
 import type { TaskBoardStore } from './boards.ts';
@@ -386,7 +386,7 @@ export function createTaskUpdates(deps: TasksDeps, parts: TaskUpdateParts) {
         edited.push('links');
       }
       if (patch.context !== undefined && JSON.stringify(patch.context) !== JSON.stringify(previous.context)) {
-        sets['context'] = patch.context;
+        sets['context'] = contextToStore(patch.context, row.context ?? {});
         changes.push('context');
       }
       if (patch.dueAt !== undefined && (patch.dueAt ? new Date(patch.dueAt).toISOString() : null) !== previous.dueAt) {

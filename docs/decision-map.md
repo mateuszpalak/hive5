@@ -1363,3 +1363,14 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/client/`: `preview.rs`, `server.rs`, `session.rs`
 - `packages/contracts/src/`: `preview.ts`, `runner-protocol.ts`, `core-contract.ts`
 - `apps/web/src/modules/runners/`: `RunPreview.tsx`, `OpenPreviews.tsx`, `previews.ts`
+
+## D197: The transcript in a task is for people who may read the conversation
+
+- `apps/server/src/modules/tasks/`: `repo.ts`, `prompt.ts`, `conversation-access.test.ts`
+- `apps/server/src/modules/tasks/service/`: `conversation.ts`, `runs.ts`
+- `apps/server/src/modules/workflows/`: `conversation-text.ts`, `store.ts`
+- `apps/server/src/modules/workflows/engine/`: `core.ts`, `start.ts`, `revision.ts`
+- `apps/server/src/modules/agents/tools/`: `tasks.ts`
+- `apps/server/src/modules/automations/`: `repo.ts`
+- `apps/web/src/modules/tasks/`: `drawer-sections.tsx`
+- `packages/contracts/src/`: `tasks.ts`

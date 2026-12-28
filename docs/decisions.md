@@ -4838,3 +4838,23 @@ Known limits: the application runs in the visitor's browser like any unknown web
 Consequences: no migration, previews live in memory and a server restart closes them; runner feature and daemon capability `preview`; `docs/HIVE5-CORE.md` §22; a wildcard DNS name and certificate (`docs/SELF-HOSTING.md`).
 
 PRs: `feat/plq-913-live-preview` (PLQ-913).
+
+<a id="d197"></a>
+## D197 (2026-12-28) The transcript in a task is for people who may read the conversation
+
+Context: PLQ-931. A task made from a conversation stores its transcript. Everyone in the organization who could open the task, its board or its live updates got the transcript, also of a private channel or a DM (against D11). These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Access of today.** The transcript follows the right to read the channel at the moment of reading, not at the moment the task was made. Administrators get no exception (D11, D66). Others see that the task came from a conversation, without its content.
+- **One way out.** A task never carries the transcript: not in lists, the board, events, automations or other modules. Only `readConversation` returns it, after the check. Existing tasks are covered; no data is rewritten.
+- **A run gets what the person who starts it may read.** For someone else the prompt says that the conversation is not included, and the run is not tied to that channel. A revision of a workflow run is checked again for the person who starts it.
+- **Nobody started it: public only.** A run started by an event, a schedule or a webhook gets the transcript of a public channel only, even when its author could read more.
+- **Workflow run pages show no transcript**, also of old runs, because their participants (D66) may be outside the conversation. The steps still use it.
+- **The title and the description stay.** A person wrote or confirmed them for the board.
+
+Known limits: what an agent writes from the transcript (a result, a comment, an artifact) follows the rules of its run and its task, not of the channel. A workflow template that changes the transcript before quoting it (for example shortens it) leaves that part readable to the participants of the run.
+
+Consequences: no migration; `TasksService.readConversation`, `TaskDetailResponse.conversation`; `Task.context.conversation` has no `transcript`.
+
+PRs: `fix/plq-931-task-transcript-access` (PLQ-931).
