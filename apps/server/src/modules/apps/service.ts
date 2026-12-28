@@ -18,12 +18,16 @@ export interface AppsCore extends AppsService {
 
 export function createAppsService(ctx: ModuleContext): AppsCore {
   const box = new JsonSecretBox(ctx.config.sessionSecret);
+  const mapping = createProjectMapping();
   const emit: IntegrationEmit = async (orgId, source, event, payload) => {
-    await ctx.services.optional('appAutomations')?.emitTrigger({ orgId, kind: 'webhook', source, event, payload });
+    const automations = ctx.services.optional('appAutomations');
+    if (!automations || !(await automations.isOn(orgId))) return;
+    const mapped = await mapping.withProject(orgId, source, payload);
+    await automations.emitTrigger({ orgId, kind: 'webhook', source, event, payload: mapped });
+    await ctx.bus.emit('integration.event', { orgId, app: source, event, payload: mapped });
   };
   const webhookUrl = (slug: string, orgId: Id) => `${ctx.config.baseUrl}/api/plugins/${slug}/webhook?org=${orgId}`;
   const store = createIntegrationStore(ctx, box);
-  const mapping = createProjectMapping();
   const summaries = createAppSummaries(ctx, store, mapping, webhookUrl);
   const editor = createIntegrationEditor(ctx, box, store, mapping, summaries.summary);
   const runtime = createIntegrationRuntime(ctx, store, mapping, emit);

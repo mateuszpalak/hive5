@@ -1,5 +1,6 @@
 import type { AgentDecision, AgentDecisionInput, FlowBudget, FlowBudgetCheck, FlowBudgetState, LongFlowRequest } from '../agent-decisions.ts';
 import type { Agent } from '../agents.ts';
+import type { AgentChainLimits } from '../limit-guard.ts';
 import type { AgentRun, AgentRunContext, AgentRunEvent, RunStatus } from '../runs.ts';
 import type { Id } from '../primitives.ts';
 import type { ProviderAccountStatus, ProviderLimits } from '../providers.ts';
@@ -46,6 +47,16 @@ export interface AgentRunHandle {
   cancel(reason?: string): Promise<void>;
 }
 
+export interface AgentWorkAtCommit {
+  runId: Id;
+  committedBy: 'agent' | 'hive5';
+}
+
+export interface AgentRunCommits {
+  start: string | null;
+  end: string | null;
+}
+
 export interface AgentsService {
   runAgent(agentId: Id, options: RunAgentOptions): Promise<AgentRunHandle>;
   getAgent(agentId: Id): Promise<Agent | null>;
@@ -53,6 +64,9 @@ export interface AgentsService {
   canReadRun(userId: Id, runId: Id): Promise<boolean>;
   listAgents(orgId: Id): Promise<Agent[]>;
   getRun(runId: Id): Promise<AgentRun | null>;
+  workAtCommit(orgId: Id, sha: string): Promise<AgentWorkAtCommit | null>;
+  runCommits(runId: Id): Promise<AgentRunCommits>;
+  chainLimits(orgId: Id): Promise<AgentChainLimits>;
   cancelRun(runId: Id, reason?: string): Promise<void>;
   eraseConversationRuns(input: { orgId: Id; conversationId: Id }): Promise<{ runs: number }>;
   steerRun(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;

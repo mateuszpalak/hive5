@@ -14,6 +14,11 @@ const STATUS_EVENTS: HiveEventType[] = [
   'agent.approval.requested',
   'agent.approval.decided',
   'agent.plan.changed',
+  'agent.proposal.changed',
+  'agent.limit_pause.changed',
+  'agent.chain_brake.changed',
+  'agent.flow_budget.changed',
+  'chat.decision.changed',
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',
@@ -29,14 +34,15 @@ const REFRESH_DEBOUNCE_MS = 1500;
 export const HOST_POLL_MS = 5_000;
 const HEALTH_POLL_MS = 60_000;
 
-export const statusDashboardKey = (orgId: string) => ['dashboard', orgId, ''] as const;
+export const statusDashboardKey = (orgId: string, projectId: string | null) => ['dashboard', orgId, projectId ?? ''] as const;
 
 export function useStatusDashboard(enabled: boolean) {
-  const { org, user } = useSession();
+  const { org, user, project } = useSession();
+  const projectId = project?.id ?? null;
   const qc = useQueryClient();
-  const key = statusDashboardKey(org.id);
+  const key = statusDashboardKey(org.id, projectId);
   const fetchDashboard = useDashboardFetcher();
-  const query = useQuery({ queryKey: key, queryFn: fetchDashboard ?? skipToken, enabled, refetchInterval: 120_000, staleTime: 30_000 });
+  const query = useQuery({ queryKey: key, queryFn: fetchDashboard ? () => fetchDashboard(projectId) : skipToken, enabled, refetchInterval: 120_000, staleTime: 30_000 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -44,7 +50,7 @@ export function useStatusDashboard(enabled: boolean) {
       if (timer.current) return;
       timer.current = setTimeout(() => {
         timer.current = null;
-        void qc.invalidateQueries({ queryKey: ['dashboard', org.id, ''], exact: true });
+        void qc.invalidateQueries({ queryKey: statusDashboardKey(org.id, projectId), exact: true });
       }, REFRESH_DEBOUNCE_MS);
     };
     const offs = STATUS_EVENTS.map((type) => ws.on(type, refresh));
@@ -53,12 +59,12 @@ export function useStatusDashboard(enabled: boolean) {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
     };
-  }, [qc, org.id, enabled]);
+  }, [qc, org.id, projectId, enabled]);
   useWsEvent(
     'agent.provider.limits',
     ({ userId, limits }) => {
       if (userId !== user.id) return;
-      qc.setQueryData<DashboardData>(['dashboard', org.id, ''], (prev) => (prev ? { ...prev, limits } : prev));
+      qc.setQueryData<DashboardData>(key, (prev) => (prev ? { ...prev, limits } : prev));
     },
     enabled,
   );

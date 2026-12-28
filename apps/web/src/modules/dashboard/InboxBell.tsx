@@ -14,7 +14,7 @@ export const bellMessages = defineMessages(
   'dashboard.bell',
   {
     label: 'Notifications',
-    labelCount: { one: 'Notifications, {count} new', other: 'Notifications, {count} new' },
+    labelCount: { one: 'Notifications: {count} unread or waiting for a decision', other: 'Notifications: {count} unread or waiting for a decision' },
     title: 'Notifications',
     markAllRead: 'Mark all as read',
     empty: 'Nothing new. Everything is handled.',
@@ -25,7 +25,12 @@ export const bellMessages = defineMessages(
   },
   {
     label: 'Powiadomienia',
-    labelCount: { one: 'Powiadomienia, {count} nowe', few: 'Powiadomienia, {count} nowe', many: 'Powiadomienia, {count} nowych', other: 'Powiadomienia, {count} nowego' },
+    labelCount: {
+      one: 'Powiadomienia: {count} nieprzeczytane lub czekające na decyzję',
+      few: 'Powiadomienia: {count} nieprzeczytane lub czekające na decyzję',
+      many: 'Powiadomienia: {count} nieprzeczytanych lub czekających na decyzję',
+      other: 'Powiadomienia: {count} nieprzeczytanego lub czekającego na decyzję',
+    },
     title: 'Powiadomienia',
     markAllRead: 'Oznacz wszystko jako przeczytane',
     empty: 'Nic nowego. Wszystko załatwione.',

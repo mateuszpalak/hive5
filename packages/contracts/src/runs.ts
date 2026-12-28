@@ -33,6 +33,7 @@ export interface AgentRunContext {
   workflowRunId?: Id;
   workflowNodeId?: string;
   automationId?: Id;
+  prFixId?: Id;
   channelId?: Id;
   threadId?: Id;
   transcript?: string;

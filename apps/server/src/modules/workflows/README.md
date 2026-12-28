@@ -182,7 +182,8 @@ participants (`participants.ts`, one SQL predicate `store.participantSql` plus l
 - people with a gate role on the run (D17): approvers, deciders the gate rules name (people and
   roles, stored when the gate opened or matching now) and anyone who decided a gate;
 - step executors: the executor of a handed-off step, a step's payer, the assignee of a human task
-  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand.
+  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand
+  (`meta.completedBy`, written only by `completeLocked` for a person's request; migration 545 backfills it).
 
 Everyone else (admins included, d1) gets `restricted: true` with the run's status, timing and step
 statuses only; admins also see the error and may still cancel. The admin override (an admin may
@@ -190,6 +191,9 @@ decide any gate) is not a gate role: an admin the gate does not name sees the st
 for any other run (D66 "no admin override"). A step's transcript follows the agents rule (payer and
 executor, PLQ-607). The Dashboard shows a finished run's error only to participants and admins and
 new artifacts only to participants. The service `listRuns` (server-side callers) is unchanged.
+
+A step's `output` holds what agents, remote agents and apps answered, so it never decides who reads a
+run: `output.completedBy` is for display only (PLQ-924). A fact that grants access goes into `meta`.
 
 ## Evidence pack (PLQ-910, D185)
 

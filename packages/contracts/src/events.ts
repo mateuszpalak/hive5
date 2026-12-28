@@ -131,6 +131,7 @@ export interface HiveEventMap {
   'automation.run.started': { run: AutomationRun };
   'automation.run.finished': { run: AutomationRun };
   'automation.poll.updated': { orgId: Id; state: AutomationPollState };
+  'automation.pr_fix.changed': { orgId: Id; fixId: Id; projectId: Id; taskId: Id | null };
 
   'knowledge.doc.changed': { doc: KnowledgeDoc; change: 'created' | 'updated' | 'deleted' };
   'knowledge.memory.changed': { memory: MemoryItem; change: 'created' | 'updated' | 'deleted' };

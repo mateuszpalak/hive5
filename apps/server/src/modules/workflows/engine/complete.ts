@@ -172,7 +172,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   return { run: updatedRun, changed, runChanged: outcome.contextPatch !== undefined, advance: true };
 }
 
-export async function completeLocked(core: EngineCore, stepId: Id, outcome: StepOutcome): Promise<void> {
+export async function completeLocked(core: EngineCore, stepId: Id, outcome: StepOutcome, completedBy?: Id): Promise<void> {
   const toAbort: Id[] = [];
   const result = await core.ctx.db.begin(async (tx) => {
     const step0 = await store.getStep(tx, stepId);
@@ -183,6 +183,7 @@ export async function completeLocked(core: EngineCore, stepId: Id, outcome: Step
     const latest = await store.latestSteps(tx, run.id);
     const isCurrent = latest.some((s) => s.id === step.id);
     if (!isCurrent || !OPEN_STEP.has(step.status)) return null;
+    if (completedBy) await store.updateStep(tx, stepId, { meta: { completedBy } });
     const log = core.takeLog(stepId) + (outcome.log ? `[${clock()}] ${outcome.log}\n` : '');
 
     if (TERMINAL.has(run.status)) {

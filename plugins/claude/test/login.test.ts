@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { PluginHost, ProviderPlugin, ProviderUserContext } from '@hive/plugin-sdk';
-import { createClaudeProvider } from '../0.1.0/index.ts';
+import { createClaudeProvider } from '../0.1.1/index.ts';
 import { existsSync } from 'node:fs';
-import { ClaudeLoginManager, firstBrowserUrl, LoginError, loginFailureMessage, normalizeLoginCode, parseLoginPrompt, pipeLauncher, ptyLauncher } from '../0.1.0/login.ts';
-import { readAccountStatus } from '../0.1.0/credentials.ts';
+import { ClaudeLoginManager, firstBrowserUrl, LoginError, loginFailureMessage, normalizeLoginCode, parseLoginPrompt, pipeLauncher, ptyLauncher } from '../0.1.1/login.ts';
+import { readAccountStatus } from '../0.1.1/credentials.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-claude.mjs');
 const log = { debug() {}, info() {}, warn() {}, error() {} };

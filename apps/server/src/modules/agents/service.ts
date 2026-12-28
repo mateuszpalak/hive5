@@ -14,6 +14,7 @@ import { lessonNotifier } from './learning.ts';
 import { liveAgent } from './live-agent.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
+import { runCommits, workAtCommit } from './run-commits.ts';
 import { assertProviderModel } from './run-model.ts';
 import type { RunManager } from './runner.ts';
 import { createUsageService } from './usage.ts';
@@ -25,16 +26,30 @@ interface AgentsServiceDeps {
   runs: RunManager;
   providers: ProvidersServiceImpl;
   egress?: Egress | null;
-  chains: Pick<ChainBrakes, 'check'>;
+  chains: Pick<ChainBrakes, 'check' | 'limitsFor'>;
   flowBudgets: Pick<FlowBudgets, 'checkStart' | 'get'>;
   quickJudge: AgentsService['quickJudge'];
   proposeInstructionsChange: AgentsService['proposeInstructionsChange'];
 }
 
-type FlowMethods = 'quickJudge' | 'proposeInstructionsChange' | 'announceMemorySuggestion' | 'checkChain' | 'checkFlowBudget' | 'getFlowBudget' | 'latestResultVersion' | 'recordDecision';
+type FlowMethods =
+  | 'quickJudge'
+  | 'proposeInstructionsChange'
+  | 'announceMemorySuggestion'
+  | 'checkChain'
+  | 'checkFlowBudget'
+  | 'getFlowBudget'
+  | 'latestResultVersion'
+  | 'recordDecision'
+  | 'workAtCommit'
+  | 'runCommits'
+  | 'chainLimits';
 
 function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
   return {
+    workAtCommit: (orgId: Id, sha: string) => workAtCommit(ctx.db, orgId, sha),
+    runCommits: (runId: Id) => runCommits(ctx.db, runId),
+    chainLimits: (orgId: Id) => deps.chains.limitsFor(orgId, null),
     quickJudge: deps.quickJudge,
     proposeInstructionsChange: deps.proposeInstructionsChange,
     async announceMemorySuggestion({ agentId, giverId, content }) {

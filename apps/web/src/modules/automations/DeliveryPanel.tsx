@@ -4,6 +4,7 @@ import { usePollIntegrationNow, useSetPolling } from './api';
 import { DELIVERY_LABEL, POLL_INTERVALS, describeIntervalSeconds, describePoller, deliveryTone, timeAgo } from './logic';
 import type { IntegrationDelivery, IntegrationSummary } from './types';
 import { automationsMessages } from './messages';
+import { DeliveryProblems } from './TriggerProblems';
 import { errorMessage } from '@hive/contracts';
 
 const { t } = automationsMessages;
@@ -51,6 +52,7 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
               : t('notSetUpNeedsA')}
         </span>
       </div>
+      <DeliveryProblems integration={i} />
       {!p.supported ? (
         <p className="text-xs text-muted">{t('thisAppVersionDoesNot')}</p>
       ) : (

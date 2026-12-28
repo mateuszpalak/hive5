@@ -147,6 +147,7 @@ beforeAll(async () => {
       ci.queries.push(q);
       return { configured: true, repo: q.repo ?? null, ref: 'head', treeSha: ci.tree, checks: [{ name: 'e2e', state: ci.state, url: 'https://github.com/acme/shop/runs/1' }] };
     },
+    pulls: {} as GithubPullReads,
   });
   const person = async (name: string): Promise<Person> => {
     const s = await t.login(`${name}@evidence.test`, name);

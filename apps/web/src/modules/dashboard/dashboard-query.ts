@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { dashboardDataSchema, type HiveEventType } from '@hive/contracts';
-import { api, useSession, ws } from '@/shell';
+import type { HiveEventType } from '@hive/contracts';
+import { useSession, ws } from '@/shell';
+import { fetchDashboard } from './fetch';
 import { DASHBOARD_EVENTS } from './logic';
 
 export function useDashboardData(projectId: string | null) {
   const { org } = useSession();
   return useQuery({
     queryKey: ['dashboard', org.id, projectId ?? ''] as const,
-    queryFn: () => api.get('/api/dashboard', dashboardDataSchema, { query: projectId ? { projectId } : {} }),
+    queryFn: () => fetchDashboard(projectId),
     refetchInterval: 120_000,
   });
 }

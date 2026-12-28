@@ -16,6 +16,7 @@ import {
   type JsonObject,
 } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
+import { withEventLabels } from './trigger-events';
 import type { AutomationInput, SchedulePreset } from './types';
 
 export const automationKeys = {
@@ -57,6 +58,7 @@ export function useOptions() {
   return useQuery({
     queryKey: automationKeys.options(org.id),
     queryFn: () => api.get('/api/automations/options', automationOptionsSchema),
+    select: (options) => withEventLabels(options),
     staleTime: 60_000,
   });
 }
