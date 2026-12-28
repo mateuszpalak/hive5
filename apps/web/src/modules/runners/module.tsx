@@ -19,7 +19,7 @@ export default defineWebModule({
   onboardingFacts: runnersOnboardingFacts,
   slots: {
     'project.settings': [{ id: 'runners.environments', order: 50, component: ProjectEnvironments }],
-    'shell.topbar.end': [{ id: 'runners.open-previews', order: 5, component: OpenPreviewsIndicator }],
+    'shell.topbar.before-search': [{ id: 'runners.open-previews', order: 10, component: OpenPreviewsIndicator }],
     'task.top': [{ id: 'runners.previews', order: 20, component: TaskPreviews }],
     'agents.run.environment': [{ id: 'runners.run-environment', order: 10, component: RunEnvironmentCard }],
     'devices.hostRunner': [{ id: 'runners.host-runner', order: 10, component: HostRunnerSteps }],

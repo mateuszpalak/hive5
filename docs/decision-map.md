@@ -1393,3 +1393,8 @@ a decision, add or move the path here.
 - `apps/desktop/src-tauri/src/`: `install_source.rs`, `updates.rs`, `commands/shell.rs`
 - `apps/web/src/platform/`: `index.ts`
 - `apps/web/src/app/`: `settings/AppPanel.tsx`, `ServerContractBanner.tsx`
+
+## D199: The open live preview button is to the left of the search
+
+- `apps/web/src/`: `app/shell/TopBar.tsx`, `module-api.ts`, `lib/slots.ts` (slot `shell.topbar.before-search`)
+- `apps/web/src/modules/runners/`: `module.tsx`, `OpenPreviews.tsx`
