@@ -45,6 +45,8 @@ pub const CREDENTIAL_READS: &[&str] = &[
     "Read(~/.codex/auth.json)",
 ];
 
+pub const NO_FILE_MENTIONS: (&str, &str) = ("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1");
+
 pub const PERMISSION_TOOL: &str = "mcp__hive5_core__approve";
 pub const PERMISSION_SERVER: &str = "hive5_core";
 

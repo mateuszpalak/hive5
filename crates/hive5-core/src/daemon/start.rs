@@ -234,6 +234,7 @@ impl Daemon {
         }
         fixed.push(("CLAUDE_CODE_ENTRYPOINT", "hive5-core".into()));
         fixed.push(("DISABLE_AUTOUPDATER", "1".into()));
+        fixed.push((policy::NO_FILE_MENTIONS.0, policy::NO_FILE_MENTIONS.1.into()));
         if let Some(uid) = plan.uid {
             fixed.push(("HOME", self.paths.homes().join(uid.to_string()).to_string_lossy().into_owned()));
         }
