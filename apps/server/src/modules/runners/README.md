@@ -45,7 +45,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `canReadRun`. Other modules use `RunnersService.runEnvironment(runId)`: `state === 'ready'` and
   `url` (the loopback of `deviceId`); a finished run is never ready. Each run also keeps
   the fingerprint it ran and how the commands ended (migration 840: `ready` once it was ready, `failed` when a
-  command exited or timed out); `environmentTrial(orgId, repoId)` gives the newest result of the current
+  command exited or timed out, whatever order the reports are stored in); `environmentTrial(orgId, repoId)` gives the newest result of the current
   commands (D187).
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
