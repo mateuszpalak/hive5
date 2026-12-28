@@ -155,14 +155,18 @@ fn profiles_left(d: &TestDaemon) -> usize {
     std::fs::read_dir(d.state.join("browser")).map_or(0, std::iter::Iterator::count)
 }
 
-async fn assert_cleaned_up(d: &TestDaemon) {
+async fn wait_for_profiles(d: &TestDaemon, count: usize) {
     for _ in 0..100 {
-        if profiles_left(d) == 0 {
+        if profiles_left(d) == count {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("a browser profile is left");
+    panic!("{} browser profiles instead of {count}", profiles_left(d));
+}
+
+async fn assert_cleaned_up(d: &TestDaemon) {
+    wait_for_profiles(d, 0).await;
 }
 
 fn is_webp(shot: &Value) -> bool {
@@ -260,6 +264,7 @@ async fn a_check_ends_with_its_environment() {
     }
     let steps = json!([{"do": "open", "path": "/"}, {"do": "wait", "ms": 10_000}, {"do": "wait", "ms": 10_000}]);
     send(&mut ws, json!({"t": "browser.check", "requestId": "long", "runId": run, "steps": steps, "viewports": ["desktop"]})).await;
+    wait_for_profiles(&d, 1).await;
     let (second, _) = check(&mut ws, &run, json!([{"do": "open", "path": "/"}]), json!(["desktop"])).await;
     assert_eq!(second["error"]["code"], "busy");
     tokio::time::sleep(Duration::from_secs(2)).await;
