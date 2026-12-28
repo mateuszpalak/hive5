@@ -28,6 +28,7 @@ import { ResultReviews, type ReviseRequest } from './reviews.ts';
 import { DiffComments } from './diff-comments.ts';
 import { DecisionChanges, registerDecisionChangeRoutes } from './decision-changes.ts';
 import { registerRoutes } from './routes.ts';
+import { registerWorkRoutes } from './work.ts';
 import { createRunContinuation, registerContinueRunRoutes } from './continue-run.ts';
 import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
@@ -112,12 +113,11 @@ export async function register(ctx: AgentsContext): Promise<void> {
     if (!item) return;
     await service.installFromManifest({ orgId, manifest: item.manifest, dir: item.dir, actingUserId });
   };
-  ctx.bus.on('marketplace.installed', async ({ installation }) => {
-    if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
-  });
-  ctx.bus.on('marketplace.updated', async ({ installation }) => {
-    if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
-  });
+  for (const event of ['marketplace.installed', 'marketplace.updated'] as const) {
+    ctx.bus.on(event, async ({ installation }) => {
+      if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
+    });
+  }
   ctx.bus.on('marketplace.uninstalled', async ({ orgId, kind, slug }) => {
     if (kind === 'agent') await service.archiveMarketplaceAgents(orgId, slug);
   });
@@ -126,6 +126,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
 
   const decisionReport = createDecisionReport(ctx);
   decisionReport.listen();
+  registerWorkRoutes(ctx);
   registerRoutes(ctx, { service, runs, approvals, providers, rules, comments, decisionReport });
   registerPermissionRuleRoutes(ctx, rules);
   registerStopRuleRoutes(ctx, stopRules);

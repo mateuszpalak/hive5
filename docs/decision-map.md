@@ -1230,3 +1230,9 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
 - `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
 - `packages/contracts/src/`: `payer.ts`
+
+## D183: The Agents page starts with the work: waiting for a person, working, stuck, then the catalog
+
+- `apps/server/src/modules/agents/`: `work.ts`, `access.ts` (`levelsWithoutPrivilege`), `test/work.test.ts`
+- `apps/web/src/modules/agents/`: `AgentsPage.tsx`, `AgentsAtWork.tsx`, `at-work.ts`, `AgentGroups.tsx`, `AgentCard.tsx`, `Realtime.tsx`
+- `packages/contracts/src/schemas/agent-work.ts`

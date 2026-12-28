@@ -173,6 +173,15 @@ export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services' | '
         return level === 'none' ? [] : [{ run, level }];
       });
     },
+    async levelsWithoutPrivilege<T extends RunAccessTarget>(memberId: Id, runs: T[]): Promise<{ run: T; level: 'content' | 'status' }[]> {
+      const { checkChannel, shared } = deps(runIds(runs));
+      const asPlainMember: RunAccessDeps = { checkChannel, ...(shared ? { shared } : {}) };
+      const levels = await Promise.all(runs.map((r) => runAccessLevelWith(r, { userId: memberId, role: 'member' }, asPlainMember)));
+      return runs.flatMap((run, i) => {
+        const level = levels[i];
+        return level === 'content' || level === 'status' ? [{ run, level }] : [];
+      });
+    },
   };
 }
 
