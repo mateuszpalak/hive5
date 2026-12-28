@@ -52,6 +52,18 @@ const streams = () => internals().streams;
 
 const QUIET_ROUNDS = 4;
 
+async function unsettled(): Promise<boolean> {
+  const rows = await t.db`
+    SELECT 1 FROM workflow_stream_tasks x JOIN workflow_streams s ON s.id = x.stream_id LEFT JOIN workflow_runs r ON r.id = x.run_id
+    WHERE x.state = 'started' AND s.status = 'running' AND (r.id IS NULL OR r.status IN ('succeeded', 'failed', 'cancelled'))
+    UNION ALL SELECT 1 FROM workflow_runs r WHERE r.status IN ('pending', 'running')
+      AND NOT EXISTS (SELECT 1 FROM workflow_steps p WHERE p.run_id = r.id AND p.node_id = 'agent' AND p.status = 'running') LIMIT 1`;
+  return rows.length > 0;
+}
+
+const planned = (id: Id) => waitUntil(async () => (await t.db`SELECT 1 FROM workflow_streams WHERE id = ${id} AND status = 'planning'`).length === 0);
+const ended = (runId: Id) => waitUntil(async () => (await t.db`SELECT 1 FROM workflow_runs WHERE id = ${runId} AND status IN ('succeeded', 'failed', 'cancelled')`).length > 0);
+
 async function settle(): Promise<void> {
   let last = '';
   for (let quiet = 0; quiet < QUIET_ROUNDS;) {
@@ -64,7 +76,7 @@ async function settle(): Promise<void> {
         SELECT (SELECT jsonb_agg(s ORDER BY s.id) FROM workflow_streams s) AS streams, (SELECT jsonb_agg(x ORDER BY x.stream_id, x.key) FROM workflow_stream_tasks x) AS tasks,
                (SELECT jsonb_agg(jsonb_build_array(p.id, p.status) ORDER BY p.id) FROM workflow_steps p) AS steps`,
     );
-    quiet = now === last ? quiet + 1 : 0;
+    quiet = now === last && !(await unsettled()) ? quiet + 1 : 0;
     last = now;
   }
 }
@@ -83,6 +95,7 @@ async function read(id: Id, as = ala): Promise<WorkStreamDetail> {
 async function act(id: Id, path: string, payload?: object, as = ala, status = 200): Promise<string> {
   const res = await call('POST', `/${id}/${path}`, as, payload);
   expect(res.statusCode, res.body).toBe(status);
+  if (path === 'replan') await planned(id);
   await settle();
   return res.body;
 }
@@ -103,7 +116,9 @@ async function propose(...list: object[]): Promise<WorkStreamDetail> {
   plannerAnswer = answer(...list);
   const res = await call('POST', '', ala, { projectId, title: 'Billing', goal: 'Ship billing', plannerAgentId: plannerId });
   expect(res.statusCode, res.body).toBe(201);
-  return read(res.json().stream.id);
+  const { id } = res.json().stream;
+  await planned(id);
+  return read(id);
 }
 
 const LIMITS = { budgetUsd: 20, maxStarts: 20, maxParallel: 3 };
@@ -125,6 +140,7 @@ async function finish(s: WorkStreamDetail, key: string, prNumber: number | null,
   const { branch } = of(await read(s.id), key);
   if (prNumber !== null) pulls.set(prNumber, { head: pull.head ?? branch!, state: 'open', ...(pull.base ? { base: pull.base } : {}) });
   agents.finish(runOf(key).runId, prNumber === null ? 'Finished' : `Done\n\`\`\`json\n{"prUrl":"https://github.com/${REPO}/pull/${prNumber}"}\n\`\`\``);
+  await ended(of(await call('GET', `/${s.id}`, ala).then((res) => workStreamDetailSchema.parse(res.json().stream)), key).runId!);
   await settle();
 }
 
