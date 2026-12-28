@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { CONTINUABLE_RUN_STATUSES } from '@hive/contracts';
-import { ExternalLink, MessageSquare, MessageSquarePlus, Workflow } from 'lucide-react';
+import { CONTINUABLE_RUN_STATUSES, type TaskLink } from '@hive/contracts';
+import { ExternalLink, FileText, MessageSquare, MessageSquarePlus, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/shell';
 import { Badge, Button, Markdown, Textarea } from '@/ui';
 import { activityText, linkView, relativeTime, RUN_STATUS_LABEL, RUN_STATUS_TONE } from './format';
@@ -139,6 +139,32 @@ export function AgentRunsSection({ runs }: { runs: TaskAgentRun[] }) {
   );
 }
 
+const LINK_ICON: Record<TaskLink['kind'], LucideIcon> = { message: MessageSquare, workflow_run: Workflow, knowledge: FileText, url: ExternalLink };
+const LINK_ROW = '-mx-1.5 flex min-h-control-md w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-sm text-ink hover:bg-selected';
+
+function LinkRow({ link, linkInfo }: { link: TaskLink; linkInfo: TaskDetailResponse['linkInfo'] }) {
+  const v = linkView(link, linkInfo);
+  const Icon = LINK_ICON[link.kind];
+  const content = (
+    <>
+      <Icon aria-hidden className="size-3.5 shrink-0 text-muted" />
+      <span className="min-w-0 flex-1 truncate" title={v.detail ? `${v.detail}: ${v.label}` : v.label}>
+        {v.label}
+      </span>
+      {v.state && <Badge tone={v.state.tone}>{v.state.label}</Badge>}
+    </>
+  );
+  return v.to ? (
+    <Link to={v.to} className={LINK_ROW}>
+      {content}
+    </Link>
+  ) : (
+    <button type="button" className={LINK_ROW} onClick={() => void platform.openExternal(v.href!)}>
+      {content}
+    </button>
+  );
+}
+
 export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; slot: ReactNode }) {
   const { task } = detail;
   const conversation = task.context.conversation;
@@ -166,23 +192,9 @@ export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; s
               </div>
             </details>
           )}
-          {task.links.map((l, i) => {
-            const v = linkView(l);
-            const icon = !v.to ? <ExternalLink aria-hidden /> : l.kind === 'workflow_run' ? <Workflow aria-hidden /> : <MessageSquare aria-hidden />;
-            const row =
-              '-mx-1.5 flex min-h-control-md w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-sm text-ink hover:bg-selected [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted';
-            return v.to ? (
-              <Link key={i} to={v.to} className={row}>
-                {icon}
-                <span className="truncate">{v.label}</span>
-              </Link>
-            ) : (
-              <button key={i} type="button" className={row} onClick={() => void platform.openExternal(v.href!)}>
-                {icon}
-                <span className="truncate">{v.label}</span>
-              </button>
-            );
-          })}
+          {task.links.map((l, i) => (
+            <LinkRow key={i} link={l} linkInfo={detail.linkInfo} />
+          ))}
         </div>
       </DrawerSection>
       {slot}

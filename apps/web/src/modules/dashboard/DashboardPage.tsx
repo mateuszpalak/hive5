@@ -114,7 +114,7 @@ export function DashboardPage() {
       {tab === 'inbox' ? (
         <InboxView lead={<div className="mb-4 empty:hidden">{lead}</div>} />
       ) : tab === 'needs' ? (
-        <NeedsView data={data} loading={q.isLoading} />
+        <NeedsView data={data} error={q.error} onRetry={() => void q.refetch()} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className={HOME_CONTENT}>

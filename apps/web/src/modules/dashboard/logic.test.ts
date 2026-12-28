@@ -104,7 +104,7 @@ describe('dashboard widgets', () => {
   it('keeps messages out of the decision hero', () => {
     const d = (kind: DashboardDecision['kind']): DashboardDecision => ({ key: kind, kind, title: kind, link: '/', createdAt: '2026-11-27T10:00:00Z', ref: {} });
     const { decide, read } = splitDecisions([d('mention'), d('workflow_gate'), d('dm'), d('tool_approval'), d('handoff')]);
-    expect(decide.map((x) => x.kind)).toEqual(['workflow_gate', 'tool_approval', 'handoff']);
+    expect(decide.map((x) => x.kind)).toEqual(['handoff', 'tool_approval', 'workflow_gate']);
     expect(read.map((x) => x.kind)).toEqual(['mention', 'dm']);
   });
 

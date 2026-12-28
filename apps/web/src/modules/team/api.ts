@@ -38,6 +38,7 @@ export function useSaveTeamSettings() {
 export function useDecideHandoff() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (input: { id: string } & DecideHandoffBody) => {
       const { id, ...body } = input;
       return api.post(`/api/team/handoffs/${id}/decide`, body, handoffResponseSchema);

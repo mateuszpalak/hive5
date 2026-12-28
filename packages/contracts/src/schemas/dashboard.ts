@@ -66,6 +66,7 @@ const decisionSchema = conforms<DashboardDecision>()(
     projectId: nullableId.optional(),
     ref: stringMap,
     from: z.string().optional(),
+    blocks: z.number().optional().catch(undefined),
   }),
 );
 

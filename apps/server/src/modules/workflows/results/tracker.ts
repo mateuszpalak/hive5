@@ -15,7 +15,7 @@ import {
 } from './recording.ts';
 
 const CHECK_BATCH = 20;
-const SHARED_BRANCHES: ReadonlySet<string> = new Set(['main', 'master']);
+export const SHARED_BRANCHES: ReadonlySet<string> = new Set(['main', 'master']);
 
 const pullRequestEventSchema = z.object({
   repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/),

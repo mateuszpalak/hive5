@@ -417,7 +417,7 @@ was already processed is answered with `duplicate: true` and starts nothing, als
 
 | app | settings | webhook |
 |---|---|---|
-| **GitHub** | `token`: a fine-grained PAT (repo: *Pull requests* RW, *Contents* R, *Metadata* R) or a GitHub App token; `webhookSecret`; `defaultRepo` (`owner/repo`); `apiUrl` for GitHub Enterprise | repo → Settings → Webhooks → Payload URL = the address above, Content type `application/json`, Secret = `webhookSecret`, events: *Pull requests* |
+| **GitHub** | `token`: a fine-grained PAT (repo: *Pull requests* RW, *Contents* R, *Metadata* R; *Contents* RW to merge from Hive5) or a GitHub App token; `webhookSecret`; `defaultRepo` (`owner/repo`); `apiUrl` for GitHub Enterprise | repo → Settings → Webhooks → Payload URL = the address above, Content type `application/json`, Secret = `webhookSecret`, events: *Pull requests* |
 | **Sentry** | `authToken` (Internal Integration: *Issue & Event* R/W, *Project* R, *Organization* R); `org` (organization slug); `webhookSecret` = the integration's Client Secret; `baseUrl` for self-hosted | Settings → Developer Settings → Internal Integration → Webhook URL = the address above, tick *issue* (and alert rules → "Send a notification via <integration>") |
 | **Linear** | `apiKey` (Settings → API → Personal API keys); `team` (team key, e.g. `ENG`); project and status mapping; `webhookSecret`; `pushStatus`; `syncIntervalMinutes` | Settings → API → Webhooks → URL = the address above, events *Issues* and *Comments*; tasks appear on the board (two-way status sync + periodic pull) |
 
@@ -718,13 +718,25 @@ progress/blocked/failed, agents working now, automations with errors, online dev
 live (WebSocket); widgets can be turned on/off and reordered ("Customize the dashboard" in the page's "…" menu), the
 project filter is remembered.
 
+## Merging a pull request
+
+A run, and the task it belongs to, shows its pull request: checks, reviews, the commit and what stands in the way.
+An organization admin or owner who may read the run can merge it there with **Merge…**. The confirmation shows the full
+commit; if the pull request changes before GitHub merges it, nothing is merged. It can also mark the open step
+(for example "Deploy") as done.
+
+- The connected GitHub token needs *Contents* and *Pull requests* read and write. Without that the card says so and the rest keeps working.
+- GitHub shows the account of that token as the one who merged. Hive5 records the person on the run and in the audit log.
+- Hive5 does not merge while a gate of the run is open or was not passed, or while branch protection blocks the pull request.
+- Agents, automations, API tokens and MCP clients cannot merge.
+
 ## Factory results
 
 **Workflows → Results** shows, for the last 7 to 365 days, a project, a workflow and an agent: merged pull
 requests, the time from start to merge, the cost per merged pull request, how many were accepted the first time, rounds of rework
 and the time spent waiting for a person. Every number has its definition next to it and opens the pull requests and
-runs behind it. It needs the GitHub integration (its token reads the merge time); a webhook also finds
-pull requests that agents open themselves. Numbers start with the version that brought this page: nothing is
+runs behind it. It needs the GitHub integration (its token reads the merge time). Pull requests that
+agents open themselves are found by a webhook, or when somebody opens the run or its task while they are open. Numbers start with the version that brought this page: nothing is
 filled in for earlier work.
 
 ## What's new in v3

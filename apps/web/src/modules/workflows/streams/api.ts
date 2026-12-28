@@ -68,6 +68,7 @@ export type StreamAction =
 export function useStreamAction(id: Id) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: ({ path, body }: StreamAction): Promise<WorkStreamResponse> => api.post(`${BASE}/${id}/${path}`, body ?? {}, workStreamResponseSchema),
     onSuccess: (r) => qc.setQueryData(keys.one(id), r.stream),
     onError: (err) => {

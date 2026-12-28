@@ -125,7 +125,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
   (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
   Knowledge's list of places with its closed Filters fold; Chat's conversation filter, one quiet menu button, stays above
-  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip) and Inbox;
+  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
   then Live (absent when there are none, D174) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
   the Home page no longer repeats it), then due reminders, and ends with the
   5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the
@@ -465,7 +465,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
   stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels, due date, source and board are 20 px chips, priority is a word only when urgent or high, and a
   conversation or workflow run is an icon with a tooltip (D174). An empty lane is a small hint in the faint well (like
-  `ListEmpty`), never a dashed box. On a phone the lanes scroll sideways with snap. The task panel
+  `ListEmpty`), never a dashed box. A task with a workflow has one stage chip (D192), and its panel starts with what waits
+  for a person and one strip of stages: an icon and a word each, the state in the chip above it, amber only for waiting. On a phone the lanes scroll sideways with snap. The task panel
   is flat sections (`ListSection`), its properties compact rows (empty ones are "Add…" actions), its comments chat bubbles (D70).
 
 - **The Settings panel layout** (D113, PLQ-704): the content column is left-aligned, at most 780 px
@@ -628,6 +629,8 @@ project step alone when their org has no project left.
   the bottom of the view, so they are on a phone's first screen.
 - A gate with evidence shows, in this order: the criteria, the changes, the risks, the decision (D185). Each
   criterion has one chip with a word. An agent's claim is a neutral chip that says so, never `success`.
+- The pull request of a run is a `card-quiet` right under what happens now: state chip, checks, reviews, commit, then either the
+  reason why it cannot be merged or a secondary "Merge…" (D188). The full commit is in the confirmation.
 - A step's readable result comes first; logs and raw input / output are closed folds with a name
   (a running step's log is open). Ids show only inside them.
 - On the diagram a loop runs in its own lane beside the steps, with its label on the lane.

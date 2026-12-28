@@ -50,6 +50,7 @@ export interface RunBackendDeps extends Pick<RunManagerDeps, 'ctx' | 'approvals'
   resumeSession(agent: AgentDetails, options: RunOptions, runner: string): Promise<string | null>;
   guards(agent: AgentDetails, options: { prompt: string; context: AgentRunContext }): Promise<RunGuardSpec>;
   drainQueue(deviceId: Id): void;
+  startIfDeviceOnline(runId: Id): void;
 }
 
 export const EGRESS_DEVICE_TOO_OLD =

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, runReviewResponseSchema, type Id, type ResultReview } from '@hive/contracts';
 import { api, useWsEvent } from '@/shell';
 
@@ -57,13 +57,14 @@ function loadRunReview(runId: Id): Promise<ResultReview | null> {
   });
 }
 
+const batchedReviewQuery = (runId: Id) => ({ queryKey: reviewKeys.ofRun(runId), staleTime: 30_000, queryFn: () => loadRunReview(runId) });
+
 export function useRunReviewBatched(runId: Id | null) {
-  return useQuery({
-    queryKey: reviewKeys.ofRun(runId ?? ''),
-    enabled: Boolean(runId),
-    staleTime: 30_000,
-    queryFn: () => loadRunReview(runId!),
-  });
+  return useQuery({ ...batchedReviewQuery(runId ?? ''), enabled: Boolean(runId) });
+}
+
+export function useRunReviewsBatched(runIds: readonly Id[]) {
+  return useQueries({ queries: runIds.map(batchedReviewQuery) });
 }
 
 function settle(qc: QueryClient, review: ResultReview): void {

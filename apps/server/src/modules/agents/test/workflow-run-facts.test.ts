@@ -66,4 +66,14 @@ describe('facts about the agent runs of a workflow run (PLQ-918)', () => {
     expect(await on('acme/other', 'hive/a')).toEqual([]);
     expect(await on('acme/app', 'hive/c')).toEqual([]);
   });
+
+  it('gives the branches of one workflow run with their GitHub repository', async () => {
+    const workflowRunId = crypto.randomUUID();
+    await agentRun(workflowRunId, 'hive/mine');
+    await agentRun(workflowRunId, 'hive/mine');
+    await agentRun(workflowRunId, null);
+    await agentRun(crypto.randomUUID(), 'hive/theirs');
+    expect(await t.services.agents.usage.workflowRunBranches({ orgId, workflowRunId })).toEqual([{ githubRepo: 'Acme/App', branch: 'hive/mine' }]);
+    expect(await t.services.agents.usage.workflowRunBranches({ orgId: crypto.randomUUID(), workflowRunId })).toEqual([]);
+  });
 });

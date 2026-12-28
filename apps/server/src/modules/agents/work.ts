@@ -112,7 +112,7 @@ function sourceOf({ context }: WorkRow): AgentWorkSource {
   return context.channelId ? 'chat' : 'direct';
 }
 
-function titleOf({ context, prompt }: WorkRow): string | null {
+export function titleOf({ context, prompt }: Pick<WorkRow, 'context' | 'prompt'>): string | null {
   const named = typeof context.runTitle === 'string' ? context.runTitle : '';
   const text = (named.trim() || prompt).replace(/\s+/g, ' ').trim();
   return text ? text.slice(0, TITLE_CHARS) : null;

@@ -313,6 +313,9 @@ export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
   useWsEvent('task.activity.created', ({ taskId: id }) => {
     if (id === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(id) });
   });
+  useWsEvent('workflow.run.updated', ({ run }) => {
+    if (taskId && run.taskId === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(taskId) });
+  });
   useWsEvent('task.linear.synced', ({ orgId }) => {
     if (orgId === org.id) void qc.invalidateQueries({ queryKey: tasksKeys.linear(orgId) });
   });

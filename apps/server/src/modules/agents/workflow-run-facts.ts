@@ -1,6 +1,7 @@
 import { EMPTY_USAGE_TOTALS, isUuid, type AgentsUsageService, type Id, type IsoDate, type WorkflowRunFacts } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { reviewGithubRepo } from './review-push.ts';
+import { stepsWaitingForPerson, taskAgentFacts } from './task-facts.ts';
 import { createUsageService, usageByWorkflowRun } from './usage.ts';
 
 async function workflowRunFacts(db: Queryable, orgId: Id, workflowRunIds: Id[]): Promise<Map<Id, WorkflowRunFacts>> {
@@ -46,8 +47,26 @@ async function workflowRunsOnBranch(ctx: ModuleContext, input: { orgId: Id; gith
   return [...out];
 }
 
+async function workflowRunBranches(ctx: ModuleContext, input: { orgId: Id; workflowRunId: Id }): Promise<{ githubRepo: string; branch: string }[]> {
+  const rows = await ctx.db<{ branch: string; runId: Id; projectId: Id | null }[]>`
+    SELECT DISTINCT ON (branch, project_id, repo_id) branch, id AS run_id, project_id
+    FROM agent_runs
+    WHERE org_id = ${input.orgId} AND context ? 'workflowRunId' AND context ->> 'workflowRunId' = ${input.workflowRunId} AND branch IS NOT NULL
+    ORDER BY branch, project_id, repo_id, started_at DESC
+    LIMIT 20`;
+  const out: { githubRepo: string; branch: string }[] = [];
+  for (const { branch, runId, projectId } of rows) {
+    const githubRepo = await reviewGithubRepo(ctx, { orgId: input.orgId, projectId, runId });
+    if (githubRepo) out.push({ githubRepo, branch });
+  }
+  return out;
+}
+
 export const createAgentsUsage = (ctx: ModuleContext): AgentsUsageService => ({
   ...createUsageService(ctx.db),
   workflowRunFacts: (orgId, workflowRunIds) => workflowRunFacts(ctx.db, orgId, workflowRunIds),
   workflowRunsOnBranch: (input) => workflowRunsOnBranch(ctx, input),
+  workflowRunBranches: (input) => workflowRunBranches(ctx, input),
+  stepsWaitingForPerson: (orgId, workflowRunIds) => stepsWaitingForPerson(ctx.db, orgId, workflowRunIds),
+  taskAgentFacts: (input) => taskAgentFacts(ctx, input),
 });
