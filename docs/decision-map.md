@@ -1404,6 +1404,13 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `runner.ts`, `run/backends/device.ts`, `run-mcp.ts`, `repo.ts`
 - `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-restart.test.ts`
 
+## D204: Without a sandbox, a Codex agent sees only its run, and asks to go outside
+
+- `crates/hive5-core/src/agent/`: `codex_reads.rs`, `codex.rs`, `read_scope.rs`
+- `crates/hive5-core/src/runner/`: `sandbox.rs`
+- `crates/hive5-core/src/daemon/mod.rs`
+- `crates/hive5-core/tests/`: `codex.rs`, `codex_real.rs`, `fake_responses_api.py`
+
 ## D205: The Claude CLI does not open files named with `@` in a message by itself
 
 - `crates/hive5-core/src/`: `agent/policy.rs` (`NO_FILE_MENTIONS`), `daemon/start.rs`, `daemon/load.rs`, `judge.rs`

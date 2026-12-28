@@ -58,11 +58,14 @@ async fn codex_turn_streams_text_usage_and_limits() {
     let recv: Vec<&Value> = inv.iter().filter_map(|e| e.get("recv")).collect();
     let start = recv.iter().find(|m| m["method"] == "thread/start").unwrap();
     assert_eq!(start["params"]["approvalPolicy"], "untrusted");
-    assert_eq!(start["params"]["sandbox"], "workspace-write");
+    assert!(start["params"].get("sandbox").is_none(), "the permission profile takes the place of the sandbox mode");
+    let profile = format!("hive5_{sid}");
+    assert_eq!(start["params"]["config"]["default_permissions"], profile);
+    assert_eq!(start["params"]["config"][format!("permissions.{profile}.filesystem")][d.workspace.to_str().unwrap()], "write");
     assert_eq!(start["params"]["developerInstructions"], "You are a Hive5 agent.");
     assert!(start["params"].get("model").is_none(), "a Claude model id is not passed to Codex");
     let turn = recv.iter().find(|m| m["method"] == "turn/start").unwrap();
-    assert_eq!(turn["params"]["sandboxPolicy"]["networkAccess"], false);
+    assert!(turn["params"].get("sandboxPolicy").is_none(), "a sandbox policy would replace the profile");
 
     c.call("session.send", json!({"sessionId": sid, "text": "second"})).await.unwrap();
     let fin = wait_event(&mut c, T, finished(&sid)).await;
@@ -180,4 +183,74 @@ async fn codex_resume_of_a_missing_thread_starts_a_new_one_and_bad_providers_are
     let msg = format!("{e:?}");
     assert!(msg.contains("InvalidProvider"), "{msg}");
     assert!(c.hello["features"].as_array().unwrap().iter().any(|f| f == "codex"), "{}", c.hello);
+}
+
+async fn ask_to_read(c: &mut hive5_core::client::Client, sid: &str, path: &std::path::Path) -> String {
+    c.call("session.send", json!({"sessionId": sid, "text": format!("read {}", path.display())})).await.unwrap();
+    let fin = wait_event(c, T, finished(sid)).await;
+    fin["data"]["result"].as_str().unwrap_or_default().to_string()
+}
+
+#[tokio::test]
+async fn without_a_sandbox_codex_reads_inside_the_run_and_nothing_outside_or_behind_a_link() {
+    let d = daemon().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let outside = d.home().join("private.txt");
+    std::fs::write(&outside, "private").unwrap();
+    std::fs::write(d.path("own.txt"), "own").unwrap();
+    std::os::unix::fs::symlink(&outside, d.path("link.txt")).unwrap();
+    for mode in ["ask_first", "read_only"] {
+        let note = {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.encode("attached")
+        };
+        let sid = start_agent(
+            &mut c,
+            &d,
+            json!({"provider": "codex", "prompt": "Hi", "permissionMode": mode, "attachments": [{"name": "note.txt", "mimeType": "text/plain", "dataBase64": note}]}),
+        )
+        .await;
+        wait_event(&mut c, T, finished(&sid)).await;
+        assert_eq!(ask_to_read(&mut c, &sid, &d.path("own.txt")).await, "own", "{mode}");
+        let attached = std::fs::read_dir(d.state.join("srun").join(&sid).join("attachments/1")).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(ask_to_read(&mut c, &sid, &attached).await, "attached", "{mode}");
+        assert_eq!(ask_to_read(&mut c, &sid, &outside).await, "not found", "{mode}");
+        assert_eq!(ask_to_read(&mut c, &sid, &d.path("link.txt")).await, "not found", "{mode}");
+        assert_eq!(ask_to_read(&mut c, &sid, &d.state.join("config.json")).await, "not found", "{mode}");
+    }
+    let sid = start_agent(&mut c, &d, json!({"provider": "codex", "prompt": "Hi", "permissionMode": "full"})).await;
+    wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(ask_to_read(&mut c, &sid, &outside).await, "private", "full access is not limited");
+}
+
+#[tokio::test]
+async fn a_codex_that_ignores_the_read_limits_is_stopped_before_its_first_turn() {
+    let d = daemon().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    std::fs::write(d.path("old-codex"), "").unwrap();
+    let sid = start_agent(&mut c, &d, json!({"provider": "codex", "prompt": "Hi", "permissionMode": "read_only"})).await;
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(fin["data"]["status"], "failed");
+    assert!(fin["data"]["error"].as_str().unwrap().contains("Update Codex on this device"), "{fin}");
+    assert!(!d.fake_invocations().iter().any(|e| e["recv"]["method"] == "turn/start"));
+
+    let sid = start_agent(&mut c, &d, json!({"provider": "codex", "prompt": "Hi", "permissionMode": "full"})).await;
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(fin["data"]["status"], "succeeded", "full access needs no read limits");
+}
+
+#[tokio::test]
+async fn where_codex_cannot_sandbox_itself_the_thread_starts_limited_and_without_the_project_doc() {
+    let d = daemon().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    std::fs::write(d.path("no-own-sandbox"), "").unwrap();
+    let sid = start_agent(&mut c, &d, json!({"provider": "codex", "prompt": "Hi", "permissionMode": "ask_first", "resume": "thr_old"})).await;
+    let events = collect_until(&mut c, T, finished(&sid)).await;
+    let fin = events.last().unwrap();
+    assert_eq!((&fin["data"]["status"], &fin["data"]["claudeSessionId"]), (&json!("succeeded"), &json!("thr_old")), "the conversation is kept");
+    let notices = agent_events(&events, &sid);
+    assert!(notices.iter().any(|e| e["type"] == "thinking" && e["text"].as_str().unwrap().contains("without the project's AGENTS.md")));
 }

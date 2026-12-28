@@ -610,6 +610,24 @@ daemons: the in-process provider plugin `plugins/codex`).
   MCP tools `prompt`; `full` = `workspace-write` with network, approval `untrusted` (the server
   allows every request at once unless it hits a stop rule, PLQ-434 / D33), the run MCP `hive`
   `approve`, other MCP servers `prompt`. `turn/start` repeats the policy as `sandboxPolicy`.
+- **Reading outside the working directory (D204, `src/agent/codex_reads.rs`).** The sandbox modes above
+  let Codex read the whole disk. A session without a Hive5 sandbox in `ask_first` or `read_only`
+  (Linux and macOS) therefore gets a Codex permission profile instead: `config.default_permissions =
+  "hive5_<session id>"` with `config["permissions.<profile>.filesystem"]`, and neither `sandbox` nor
+  `sandboxPolicy` is sent. The profile opens Codex's `:minimal` system paths, a few system folders
+  (`/opt`; on macOS also `/usr`, `/Library`, `/System`, `/Applications`), the Codex program itself, the
+  run's own folders of D196 (skills, attachments, `readablePaths` / `writablePaths`, `pluginDirs`), the
+  `skills` and `plugins/cache` of the Codex folder and `~/.agents/skills` (not when they are links), and
+  for a linked worktree the `.git` folder of its repository, when that repository names the worktree
+  back. All of these are read-only. The cwd is writable in `ask_first`, together with a private `TMPDIR`
+  as in §9.10, and read-only in `read_only`. Nothing else exists for a command, also behind a link, and
+  Codex's own `view_image` follows the same rules. The network stays off. In `ask_first` Codex may ask to
+  run one command outside its sandbox: that is a normal command approval. The session goes on only when
+  the answer of `thread/start` names the profile (`activePermissionProfile`), otherwise the turn fails
+  and says to update Codex. When Codex cannot start its own sandbox at all, it refuses a thread
+  that loads `AGENTS.md`; the daemon then starts the thread with `project_doc_max_bytes = 0` and says so.
+  Checked with real CLIs and a scripted model (`tests/codex_real.rs`): 0.150.0 to 0.180.0; 0.130.0 and
+  0.138.0 keep the limits but refuse commands outside the sandbox instead of asking; 0.125.0 is refused.
 - **Turns**: a turn = `turn/start {input}`; steer = `turn/steer {expectedTurnId}`; interrupt =
   `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
   Inline images are saved as `image-<n>.<ext>` in the same daemon attachment folder
@@ -1459,7 +1477,7 @@ therefore **is not wrapped**: it reports `sandbox: none` and gets `agent.event {
 "Sandbox: Codex runs its commands in its own Seatbelt sandbox …"}`; with `required: true` it is
 refused (`-32005 isolation_unavailable`). What protects a Codex session on macOS is Codex's
 sandbox: writes only in the workspace (and `CODEX_HOME`), network for commands only in `full`;
-reads are not confined, and in `proxy` mode the proxy is a policy for Codex itself (§9.7). Claude
+reads are confined except in `full` (D204, §6.7), and in `proxy` mode the proxy is a policy for Codex itself (§9.7). Claude
 Code's own optional bash sandbox (`sandbox.enabled`) is Seatbelt as well and cannot run inside
 ours; Hive5 does not enable it.
 
