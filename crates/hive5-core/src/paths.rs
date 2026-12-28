@@ -111,6 +111,9 @@ impl Paths {
     pub fn scratch(&self) -> PathBuf {
         self.state.join("scratch")
     }
+    pub fn environments(&self) -> PathBuf {
+        self.state.join("environments")
+    }
     pub fn homes(&self) -> PathBuf {
         self.state.join("homes")
     }

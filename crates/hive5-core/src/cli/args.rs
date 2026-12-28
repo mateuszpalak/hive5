@@ -245,6 +245,12 @@ pub(super) enum Cmd {
         /// through the proxy (PLQ-560), repeatable
         #[arg(long = "forward")]
         forwards: Vec<hive5_core::sandbox::Forward>,
+        /// keep connections to the daemon parked on this socket, so a program on the device reaches the app of a project environment
+        #[arg(long, requires = "ingress_port")]
+        ingress_socket: Option<PathBuf>,
+        /// the app's own port inside the sandbox
+        #[arg(long, requires = "ingress_socket")]
+        ingress_port: Option<u16>,
         /// the session's program and its arguments
         #[arg(last = true, required = true)]
         argv: Vec<std::ffi::OsString>,
@@ -254,6 +260,9 @@ pub(super) enum Cmd {
         #[arg(long)]
         json_schema: bool,
     },
+    /// values of a project environment's variables, kept only on this device
+    #[command(subcommand)]
+    Env(EnvCmd),
     /// herdr integration (Hive5 sessions in herdr, herdr sessions in Hive5)
     #[command(subcommand)]
     Herdr(HerdrCmd),
@@ -286,4 +295,14 @@ pub(super) enum HerdrCmd {
         #[arg(long, value_parser = ["on", "off"])]
         import: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+pub(super) enum EnvCmd {
+    /// store the value read from stdin for one variable of a repository
+    Set { repo_id: String, name: String },
+    /// list the names that have a value (never the values)
+    List { repo_id: String },
+    /// remove the value of one variable
+    Unset { repo_id: String, name: String },
 }

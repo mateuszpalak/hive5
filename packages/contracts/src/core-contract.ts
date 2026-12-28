@@ -25,6 +25,7 @@ export const CORE_CAPABILITIES = [
   'runner-allowed-tools',
   'repo-clone',
   'runner-max-runs',
+  'environments',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

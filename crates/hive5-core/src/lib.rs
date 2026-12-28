@@ -10,6 +10,7 @@ pub mod client;
 pub mod config;
 pub mod daemon;
 pub mod egress;
+pub mod environment;
 pub mod error;
 pub mod host_metrics;
 pub mod host_tools;

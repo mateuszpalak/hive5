@@ -7,6 +7,7 @@ import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Me
 import { detectOs, useDevices, useRegisterDevice, useRevokeDevice } from './api';
 import { AddVpsButton } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
+import { EnvironmentConsents } from './EnvironmentConsents';
 import { DeviceColumns, DeviceRow } from './DeviceRow';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { useDeviceProviderLogins } from './ProviderLogin';
@@ -87,6 +88,7 @@ export function DevicesPanel() {
         )}
         <p className="text-xs text-muted">{t('devices.privateRetention')}</p>
       </ListSection>
+      <EnvironmentConsents />
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
       {enteringCode && (
         <EnterCodeDialog

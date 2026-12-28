@@ -17,6 +17,7 @@ Behaviour is chosen by the user text:
   todo:never          → TodoWrite with an open item that is never finished (Stop hooks object)
   todo:fix            → TodoWrite with an open item, finished after the first Stop objection
   skill:<slug>        → opens the skill the system prompt lists and answers what it could read and write
+  app                 → waits for the project environment named in the system prompt and answers what it returns
   silent              → ends the turn without text (reply guard), then answers when told to
   compact             → runs the SessionStart(compact) hooks and echoes the injected context
   hive:<tool>:<json>  → calls a Hive5 tool through the run-scoped MCP server `hive` of
@@ -97,6 +98,7 @@ if _prompt_file:
         f.read()
 
 if LOG:
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
     with open(LOG, "a") as f:
         f.write(json.dumps({"argv": ARGS, "pid": os.getpid(), "uid": os.getuid(), "cwd": os.getcwd(), "env": sorted(os.environ.keys())}) + "\n")
 
@@ -527,6 +529,23 @@ def run_turn(msg):
         except OSError:
             reply = "refused"
         say(reply)
+        result(reply)
+        return
+    if text == "app":
+        instructions = open(_prompt_file).read() if _prompt_file else (arg("--append-system-prompt") or "")
+        url = re.search(r"answers on (http://127\.0\.0\.1:\d+\S*)", instructions).group(1)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        reply = "no answer"
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            try:
+                reply = opener.open(url, timeout=2).read().decode()
+                break
+            except OSError:
+                time.sleep(0.2)
+        say(reply)
+        if work(3):
+            return
         result(reply)
         return
     if text.startswith("env:"):

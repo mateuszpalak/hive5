@@ -23,7 +23,8 @@ describe('project repositories migration (020 core, 608 automations)', () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '020_core_project_repos' || id === '608_automations_github_repos';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(2);
-    const later = (id: string) => isNew(id) || id === '023_core_repo_sentry' || id === '237_agents_permission_rules_repo' || id === '406_tasks_repos' || id === '705_knowledge_code_per_repo';
+    const needProjectRepos = ['023_core_repo_sentry', '237_agents_permission_rules_repo', '406_tasks_repos', '705_knowledge_code_per_repo', '830_runners_environments'];
+    const later = (id: string) => isNew(id) || needProjectRepos.includes(id);
     await runMigrations(
       db,
       all.filter((m) => !later(m.id)),
@@ -60,6 +61,7 @@ describe('project repositories migration (020 core, 608 automations)', () => {
       '406_tasks_repos',
       '608_automations_github_repos',
       '705_knowledge_code_per_repo',
+      '830_runners_environments',
     ]);
 
     const rows = await db<(ProjectRepo & { projectSlug: string })[]>`

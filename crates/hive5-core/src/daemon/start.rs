@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use super::Daemon;
 use crate::agent::{self, policy};
+use crate::environment::ingress::IngressFeed;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation::{self, Plan};
 use crate::session::{PrivateState, Session, SessionState};
@@ -13,8 +14,8 @@ use crate::session_skills::{self, SessionSkill};
 use crate::store;
 use crate::terminal;
 use crate::types::{
-    AgentEvent, AgentSessionSpec, CoreAgentInfo, CoreIsolationApplied, CoreSession, CoreTerminalInfo, Lifecycle, SessionKind, SessionStartParams,
-    SessionStatus, TerminalSessionSpec,
+    AgentEvent, AgentSessionSpec, CoreAgentInfo, CoreIsolationApplied, CoreSession, CoreTerminalInfo, IsolationOptions, Lifecycle, SessionKind,
+    SessionStartParams, SessionStatus, TerminalSessionSpec,
 };
 use crate::util::now_iso;
 
@@ -22,6 +23,8 @@ use crate::util::now_iso;
 pub struct StartExtras {
     pub notices: Vec<String>,
     pub skills: Option<Vec<SessionSkill>>,
+    pub app_port: Option<u16>,
+    pub ingress: Option<IngressFeed>,
 }
 
 impl Daemon {
@@ -56,7 +59,9 @@ impl Daemon {
         }
         let id = format!("s_{}", uuid::Uuid::new_v4());
         let dir = self.paths.session_dir(&id);
-        let plan = self.start_plan(&p, kind, &roots)?;
+        let mut plan = self.start_plan(&p, kind, &roots)?;
+        plan.app_port = extras.app_port;
+        plan.ingress_port = extras.ingress.as_ref().map(|i| i.app_port);
         isolation::refuse_unprotected_codex(&plan, &cwd, self.host_home().as_deref())?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE5_CORE_SESSION_ID", id.clone())];
@@ -106,7 +111,8 @@ impl Daemon {
         notices.extend(self.give_skills(&id, &plan, extras.skills.as_deref(), &mut p, &mut private));
         let session = Session::new(id.clone(), dir.clone(), info, private);
 
-        if let Err(e) = self.start_egress(&session) {
+        if let Err(e) = self.start_egress(&session).and_then(|()| self.start_ingress(&session, extras.ingress)) {
+            self.stop_egress(&id);
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&id));
             return Err(e);
@@ -147,6 +153,12 @@ impl Daemon {
             ));
         }
         Ok(Some(canon.to_string_lossy().into_owned()))
+    }
+
+    pub fn terminal_plan(&self, isolation: &IsolationOptions) -> RpcResult<Plan> {
+        let plan = isolation::plan(&self.caps, &self.cfg, Some(isolation), &self.workspace_roots(), false, |k| self.uids.uid_for(k))?;
+        isolation::require_dropped_uid(&self.caps, &plan, SessionKind::Terminal)?;
+        Ok(plan)
     }
 
     fn start_plan(&self, p: &SessionStartParams, kind: SessionKind, roots: &[PathBuf]) -> RpcResult<Plan> {

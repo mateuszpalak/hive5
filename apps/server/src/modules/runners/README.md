@@ -35,6 +35,15 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   revokes the person's devices in that organization, ends their runs at once and closes the socket (4403); a
   person who is added again pairs again. The socket is refused, and `deviceRunner().start` checks again, when
   the owner is not a member now or is disabled (`users.disabled_at`); online devices are also rechecked every minute.
+- **Project environments (PLQ-911, D182, HIVE5-CORE §20)**, migration 830. `GET /environments` (member: the
+  commands of every repository of the org and whether the caller allowed them), `PUT / DELETE
+  /repos/:repoId/environment` (admin, in the app, audited), `PUT / DELETE
+  /repos/:repoId/environment/consent` (one's own; `PUT` carries the fingerprint the person saw, 409 when it
+  changed). `deviceRunner().start` adds `job.environment` only for a task run in a repository, outside
+  private conversations, when the device owner allowed the current fingerprint and the device has feature
+  `environments`; otherwise it records `unavailable` with the reason. `GET /runs/:runId/environment` needs
+  `canReadRun`. Other modules use `RunnersService.runEnvironment(runId)`: `state === 'ready'` and
+  `url` (the loopback of `deviceId`); a finished run is never ready.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner

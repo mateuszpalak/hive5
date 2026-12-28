@@ -3,6 +3,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import type { RunnersContext } from './settings.ts';
 import { badRequest, hmac, notFound, sm } from '../../sdk.ts';
 import { RunnerHub } from './hub.ts';
+import { EnvironmentsRepo } from './environments-repo.ts';
 import { ALL_TOOLS_OFF, DevicesRepo, type DeviceRecord } from './repo.ts';
 
 const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
@@ -17,6 +18,7 @@ export interface RunnersRuntime {
   ctx: ModuleContext;
   repo: DevicesRepo;
   hub: RunnerHub;
+  environments: EnvironmentsRepo;
   metrics: Map<Id, { metrics: DeviceMetrics; measuredAt: string }>;
   member: { preHandler: ReturnType<ModuleContext['auth']['requireOrgRole']> };
   hashToken: (token: string) => string;
@@ -56,7 +58,8 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
   }
 
   const metrics = new Map<Id, { metrics: DeviceMetrics; measuredAt: string }>();
-  const hub = createHub(ctx, repo, announce, metrics);
+  const environments = new EnvironmentsRepo(ctx.db);
+  const hub = createHub(ctx, { repo, environments, announce, metrics });
 
   const workspaceListeners = new Set<WorkspaceListener>();
   function watchWorkspace(listener: WorkspaceListener): () => void {
@@ -84,6 +87,7 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
     ctx,
     repo,
     hub,
+    environments,
     metrics,
     member: { preHandler: ctx.auth.requireOrgRole('member') },
     hashToken: (token) => hmac(ctx.config.sessionSecret, `device:${token}`),
@@ -97,7 +101,7 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
   };
 }
 
-function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: Id) => Promise<void>, metrics: RunnersRuntime['metrics']): RunnerHub {
+function createHub(ctx: RunnersContext, { repo, environments, announce, metrics }: Pick<RunnersRuntime, 'repo' | 'environments' | 'announce' | 'metrics'>): RunnerHub {
   const graceOverride = ctx.settings.resumeGraceMs;
   return new RunnerHub({
     log: ctx.log,
@@ -115,6 +119,12 @@ function createHub(ctx: RunnersContext, repo: DevicesRepo, announce: (deviceId: 
     onDeviceReport: (deviceId, report) => {
       if (report.t === 'device.metrics') {
         metrics.set(deviceId, { metrics: report.metrics, measuredAt: new Date().toISOString() });
+        return;
+      }
+      if (report.t === 'run.environment') {
+        void environments
+          .report(report.runId, report.environment, report.seq ?? 0)
+          .catch((err) => ctx.log.warn({ err, deviceId, runId: report.runId }, 'storing the state of a project environment failed'));
         return;
       }
       if (report.t === 'device.providers') {

@@ -102,6 +102,7 @@ export function RunPage() {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <RunBanners run={run} approvals={data.approvals} status={status} column={column} isStarter={run.actingUserId === user.id} canAct={run.actingUserId === user.id || hasRole('admin')} />
+          <ModuleSlot name="agents.run.environment" props={{ runId: run.id, active, className: column }} />
 
           <ModuleSlot name="run.panel" props={{ runId: run.id, className: column }} />
           <RunBody

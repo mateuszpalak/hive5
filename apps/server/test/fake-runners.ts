@@ -56,6 +56,7 @@ export class FakeRunners {
       },
       releaseRun: () => false,
       freeSlots: () => null,
+      runEnvironment: async () => null,
     };
   }
 }

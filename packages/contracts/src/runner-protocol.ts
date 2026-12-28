@@ -7,6 +7,7 @@ import { deviceSandboxStatusSchema } from './device-sandbox.ts';
 import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, type ExternalWorkspaceSource, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
 import { CLAUDE_CLI_LIST_MAX, claudeCliSessionSchema, claudeCliTranscriptSchema } from './claude-cli-sessions.ts';
 import { providerLimitsSchema } from './run-events.ts';
+import { environmentReportSchema } from './environments.ts';
 import { deviceMetricsSchema } from './device-metrics.ts';
 import { deviceProviderReportSchema, type DeviceProviderLoginProvider } from './device-provider-login.ts';
 
@@ -44,10 +45,11 @@ export const RUNNER_FEATURES = [
   'review_parent',
   'host_metrics',
   'run_skills',
+  'environments',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
-export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1', run_skills: '0.1.3' } as const satisfies Partial<Record<RunnerFeature, string>>;
+export const GATED_RUNNER_FEATURES = { provider_limits: '0.1.1', host_metrics: '0.1.1', run_skills: '0.1.3', environments: '0.1.3' } as const satisfies Partial<Record<RunnerFeature, string>>;
 
 export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
 
@@ -163,6 +165,7 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     event: z.object({ type: z.string().min(1).max(40) }).passthrough(),
     seq: z.number().int().positive().optional(),
   }),
+  z.object({ t: z.literal('run.environment'), runId: z.string().uuid(), environment: environmentReportSchema, seq: z.number().int().positive().optional() }),
   z.object({
     t: z.literal('run.approval.request'),
     runId: z.string().uuid(),
