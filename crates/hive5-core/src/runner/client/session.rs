@@ -219,7 +219,8 @@ impl Runner {
             "review_parent",
             "host_metrics",
             "run_skills",
-            "environments"
+            "environments",
+            "browser"
         ]);
         let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
         mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});

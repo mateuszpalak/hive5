@@ -26,7 +26,8 @@
     "runner-allowed-tools",
     "repo-clone",
     "runner-max-runs",
-    "environments"
+    "environments",
+    "browser"
   ],
   "x-results": {
     "server.hello": {

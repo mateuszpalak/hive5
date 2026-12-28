@@ -5,7 +5,9 @@ use serde_json::json;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::{output, EnvironmentReason, EnvironmentReport, EnvironmentState, EnvironmentStep, Prepared, RunSession, ENVIRONMENT_LABEL, PORT_VARIABLE};
+use super::{
+    output, EnvironmentReason, EnvironmentReport, EnvironmentState, EnvironmentStep, Prepared, RunSession, RunningApp, ENVIRONMENT_LABEL, PORT_VARIABLE,
+};
 use crate::daemon::{Daemon, StartExtras};
 use crate::session::{ApprovalAnswer, Session};
 use crate::signal::StopSignal;
@@ -25,6 +27,7 @@ pub(super) struct EnvironmentRun {
     d: Arc<Daemon>,
     prepared: Prepared,
     run: RunSession,
+    running: watch::Sender<Option<RunningApp>>,
 }
 
 fn shell(command: &str) -> Vec<String> {
@@ -41,8 +44,8 @@ fn exit_of(session: &Session) -> Option<Option<i64>> {
 }
 
 impl EnvironmentRun {
-    pub(super) fn new(d: Arc<Daemon>, prepared: Prepared, run: RunSession) -> Self {
-        Self { d, prepared, run }
+    pub(super) fn new(d: Arc<Daemon>, prepared: Prepared, run: RunSession, running: watch::Sender<Option<RunningApp>>) -> Self {
+        Self { d, prepared, run, running }
     }
 
     pub(super) async fn supervise(self, mut stop: watch::Receiver<bool>) {
@@ -125,6 +128,7 @@ impl EnvironmentRun {
             if !ready {
                 if probe.answers().await {
                     ready = true;
+                    self.running.send_replace(Some(self.prepared.running_app(self.run.cwd.clone())));
                     self.report(&EnvironmentReport { url: Some(base.clone()), ..EnvironmentReport::new(EnvironmentState::Ready, None) });
                 } else if Instant::now() >= deadline {
                     return Err(self.failure(EnvironmentStep::Health, EnvironmentReason::TimedOut, None, &session));
@@ -192,6 +196,7 @@ impl EnvironmentRun {
     }
 
     async fn end_sessions(&self) {
+        self.running.send_replace(None);
         let own = |s: &Arc<Session>| s.lock().info.labels.get(ENVIRONMENT_LABEL) == Some(&self.run.run_id);
         for session in self.d.all_sessions().into_iter().filter(own) {
             if let Err(e) = self.d.kill(&session.id, StopSignal::Term, true).await {

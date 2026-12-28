@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_config;
+pub mod browser;
 pub mod bus;
 #[allow(unsafe_code)]
 pub mod cgroup;

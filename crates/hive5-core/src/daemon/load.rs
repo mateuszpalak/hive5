@@ -17,6 +17,7 @@ fn status_name(s: SessionStatus) -> &'static str {
 
 impl Daemon {
     pub async fn load_sessions(self: &Arc<Self>) {
+        crate::browser::remove_leftover_profiles(&self.paths);
         let Ok(entries) = std::fs::read_dir(self.paths.sessions()) else { return };
         let mut recover: Vec<(Arc<Session>, String)> = Vec::new();
         for entry in entries.flatten() {
