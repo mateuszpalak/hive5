@@ -29,7 +29,8 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
   repository's GitHub name, else `projects.settings.githubRepo`; the token of the enabled GitHub app.
 - `ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`: `configured: false` without an
   enabled GitHub app. Without `repo`, a project repository `repoId` (it must be in the org and, with
-  `projectId`, in that project) names the GitHub repository, then the project's, then `defaultRepo`.
+  `projectId`, in that project) names the GitHub repository, then the project's, then `defaultRepo`. With `withTree` it first resolves
+  the ref to one commit and also returns its `treeSha`, so a caller can tell which files the checks ran on (D185).
 
 - `pulls`: reads for the automatic pull request fixes. They throw when GitHub does not answer, so a caller never takes an
   error for "no". The token needs read access to Actions, Checks, Commit statuses, Contents, Metadata and Pull requests. A job

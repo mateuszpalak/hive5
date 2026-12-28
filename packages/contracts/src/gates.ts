@@ -103,6 +103,7 @@ export interface CiChecksResult {
   repo: string | null;
   ref: string | null;
   checks: CiCheck[];
+  treeSha?: string | null;
   error?: string;
 }
 
@@ -112,6 +113,7 @@ export interface CiChecksQuery {
   pullNumber?: number;
   projectId?: Id;
   repoId?: Id;
+  withTree?: boolean;
 }
 
 export interface GateCard extends GateRulesCard {

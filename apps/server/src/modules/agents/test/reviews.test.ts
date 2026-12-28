@@ -86,8 +86,12 @@ function fakeChannel(kind: string, members: string[]): string {
 }
 const groupDmOfOwnerAndReviewer = () => fakeChannel('group_dm', [owner.user.id, member.user.id]);
 
-async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string): Promise<string> {
-  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: by.user.id, context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}) } });
+async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string, workflowRunId?: string): Promise<string> {
+  const handle = await t.services.agents.runAgent(agent.id, {
+    prompt,
+    actingUserId: by.user.id,
+    context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}), ...(workflowRunId ? { workflowRunId } : {}) },
+  });
   await finish(handle.runId);
   return handle.runId;
 }
@@ -134,6 +138,26 @@ async function createAgent(): Promise<AgentDetails> {
   expect(res.status).toBe(201);
   return res.body.agent;
 }
+
+describe('the latest result version of a workflow run', () => {
+  it('follows the workspace, so a later run outside the workflow makes a newer version', async () => {
+    const agent = await createAgent();
+    const task = newTask(31);
+    const workflowRunId = crypto.randomUUID();
+    const latest = (ids: string[], org = orgId) => t.services.agents.latestResultVersion({ orgId: org, workflowRunIds: ids });
+    expect(await latest([workflowRunId])).toBeNull();
+
+    const first = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 2;\n'), owner, undefined, workflowRunId);
+    expect(await latest([workflowRunId])).toMatchObject({ version: 1, runId: first, treeSha: expect.stringMatching(/^[0-9a-f]{40}$/) });
+
+    const second = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 3;\n'));
+    expect(await latest([workflowRunId])).toMatchObject({ version: 2, runId: second });
+
+    expect(await latest([crypto.randomUUID()])).toBeNull();
+    expect(await latest([workflowRunId], crypto.randomUUID())).toBeNull();
+    expect(await latest([])).toBeNull();
+  });
+});
 
 describe('result review: versions, accept gate, revise, commit', () => {
   it('records v1, gates the commit on acceptance, revises into v2 and commits the accepted version', async () => {

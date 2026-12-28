@@ -5,6 +5,7 @@ import { registerAuthoringRoutes } from './authoring.ts';
 import { createWorkflowRoutes } from './context.ts';
 import { registerDefinitionSettingsRoutes } from './definition-settings.ts';
 import { registerDefinitionRoutes } from './definitions.ts';
+import { registerEvidenceRoutes } from './evidence.ts';
 import { registerGateRuleRoutes } from './gate-rules.ts';
 import { registerRunRoutes } from './runs.ts';
 import { registerStepRoutes } from './steps.ts';
@@ -16,6 +17,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   registerGateRuleRoutes(rt);
   registerApprovalRoutes(rt);
   registerRunRoutes(rt);
+  registerEvidenceRoutes(rt);
   registerStepRoutes(rt);
   registerTaskRoutes(rt);
   registerDefinitionRoutes(rt);

@@ -613,6 +613,9 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   worktree per task on a device); a parallel run in a temporary worktree and an imported Claude Code
   conversation's folder get no review.
 
+- `latestResultVersion({ orgId, workflowRunIds })` (`result-version.ts`, D185): the newest version in any workspace
+  those workflow runs wrote to, so a later chat run on the same worktree also makes older proof outdated.
+
 ### The commits of a run (`run-commits.ts`, migration 293, PLQ-908, D184)
 
 `agent_runs.start_head` and `end_head` are the git HEAD of the working copy before and after the run. `agents.workAtCommit(orgId, sha)`

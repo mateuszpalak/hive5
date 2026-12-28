@@ -181,6 +181,10 @@ export interface AgentProfileSlotProps {
   canMessage?: boolean;
 }
 
+export interface WorkflowRunChangesSlotProps {
+  agentRunId: Id;
+}
+
 export interface WorkflowRunDecisionsSlotProps {
   workflowRunId: Id;
   flowId: Id;
@@ -259,6 +263,7 @@ export interface ModuleSlotProps {
   'dashboard.decision': DecisionSlotProps;
   'dashboard.limits': DashboardLimitsSlotProps;
   'dashboard.ask.tools': DashboardAskToolsSlotProps;
+  'workflow.run.changes': WorkflowRunChangesSlotProps;
   'run.panel': RunPanelSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
   'devices.hostRunner': HostRunnerSlotProps;

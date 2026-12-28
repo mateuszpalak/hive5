@@ -66,6 +66,7 @@ export * from './reminders.ts';
 export * from './chat-v3.ts';
 export * from './agents-v3.ts';
 export * from './gates.ts';
+export * from './evidence.ts';
 export * from './canvas.ts';
 export * from './channel-templates.ts';
 export * from './schemas/channel-templates.ts';

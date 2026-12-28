@@ -1,6 +1,7 @@
-import { parsePayerBlock, parseRunnerHold, type WorkflowNode } from '@hive/contracts';
+import { isRecord, parsePayerBlock, parseRunnerHold, type WorkflowNode } from '@hive/contracts';
 import { HandoffButton } from '@/shell';
 import { DecisionBox } from '../DecisionBox';
+import { EvidencePackView } from '../evidence/EvidencePack';
 import { GateDecisionCard } from '../GateDecision';
 import { workflowsMessages } from '../messages';
 import type { Catalog, RunDetail, RunStep } from '../types';
@@ -51,7 +52,15 @@ export function StepActions(props: StepActionsProps) {
   return (
     <>
       {current && step.status === 'needs_review' && run.status !== 'cancelled' && <ReviewBox runId={run.id} nodeId={node.id} step={step} run={run} />}
-      {approval && <GateDecisionCard detail={detail} approval={approval} catalog={catalog} current={current} />}
+      {approval && (
+        <GateDecisionCard
+          detail={detail}
+          approval={approval}
+          catalog={catalog}
+          current={current}
+          evidence={isRecord(node.config['evidence']) && <EvidencePackView runId={run.id} decided={approval.status !== 'pending'} />}
+        />
+      )}
       {canFillIn && <ManualResultBox runId={run.id} nodeId={node.id} hasArtifact={Boolean(node.config['artifact'])} />}
       {node.kind === 'agent' && current && <AgentActions {...props} />}
       {node.kind === 'decision' && <DecisionBox runId={run.id} nodeId={node.id} step={step} run={run} current={current} />}

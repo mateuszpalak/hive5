@@ -52,6 +52,12 @@ describe('CI checks from GitHub', () => {
     expect(urls[0]).toBe('https://ghe.local/api/v3/repos/acme/app/pulls/7');
     expect(await fetchCiChecks({}, { repo: 'acme/app', ref: 'x' }, fake)).toMatchObject({ configured: false });
     expect(await fetchCiChecks({ token: 't' }, { repo: '../etc', ref: 'x' }, fake)).toMatchObject({ error: 'Invalid repository: ../etc' });
+    const withTree = (async (url: string | URL) => {
+      const u = String(url);
+      const body = u.endsWith('/commits/main') ? { sha: 'c0ffee', commit: { tree: { sha: 'tree1' } } } : u.includes('/commits/c0ffee/check-runs') ? { check_runs: [] } : { statuses: [] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    expect(await fetchCiChecks({ token: 't' }, { repo: 'a/b', ref: 'main', withTree: true }, withTree)).toEqual({ configured: true, repo: 'a/b', ref: 'c0ffee', checks: [], treeSha: 'tree1' });
     const failing = (async () => new Response('{}', { status: 500 })) as unknown as typeof fetch;
     expect(await fetchCiChecks({ token: 't' }, { repo: 'a/b', ref: 'x' }, failing)).toMatchObject({ configured: true, checks: [], error: 'GitHub responded 500' });
   });

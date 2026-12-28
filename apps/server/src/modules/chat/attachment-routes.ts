@@ -4,13 +4,12 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ATTACHMENT_FORCE_DOWNLOAD_MIME_RE, ATTACHMENTS_PER_MESSAGE_MAX, uploadAttachmentFieldsSchema, type Attachment } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, unauthorized, sm, parseRequest, RequestValidationError } from '../../sdk.ts';
+import { badRequest, contentDisposition, HttpError, notFound, parseRange, parseRequest, RequestValidationError, SANDBOXED_FILE_CSP, sm, unauthorized } from '../../sdk.ts';
 import { CHAT_FILES_NS, type AttachmentRow, type ChatAttachments } from './attachments.ts';
 
 const uuid = z.string().uuid();
 const MULTIPART_FILE_CAP = 1024 * 1024 * 1024 + 1;
 
-const SANDBOXED_FILE_CSP = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox";
 const PDF_VIEWER_CSP = "frame-ancestors 'none'";
 const INLINE_RE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|application\/pdf|text\/plain|text\/markdown|text\/csv|video\/(mp4|webm|quicktime)|audio\/)/;
 
@@ -26,31 +25,6 @@ const downloadQuery = z.object({
   thumb: z.enum(['0', '1']).optional(),
   download: z.enum(['0', '1']).optional(),
 });
-
-export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
-  const fallback = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'file';
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `${kind}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
-}
-
-export function parseRange(header: string | undefined, size: number): { start: number; end: number } | null | 'invalid' {
-  if (!header) return null;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m || (m[1] === '' && m[2] === '')) return null;
-  let start: number;
-  let end: number;
-  if (m[1] === '') {
-    const suffix = Number(m[2]);
-    if (suffix === 0) return 'invalid';
-    start = Math.max(size - suffix, 0);
-    end = size - 1;
-  } else {
-    start = Number(m[1]);
-    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
-  }
-  if (start >= size || start > end) return 'invalid';
-  return { start, end };
-}
 
 export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: ChatAttachments): Promise<void> {
   const { app, auth } = ctx;

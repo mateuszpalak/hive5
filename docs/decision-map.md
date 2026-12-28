@@ -1266,3 +1266,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/integrations-github/`: `pull-reads.ts`, `failed-log.ts`, `client.ts`
 - `apps/web/src/modules/automations/pr-fix/`: `PrFixCard.tsx`, `PrFixSwitch.tsx`
 - `packages/contracts/src/`: `pr-fix.ts`
+
+## D185: The release gate opens with an evidence pack; an agent's word is a claim, never proof
+
+- `apps/server/src/modules/workflows/evidence/`: `status.ts`, `criteria.ts`, `report.ts`, `record.ts`, `ci.ts`, `pack.ts`, `add.ts`, `files.ts`, `config.ts`
+- `apps/server/src/modules/workflows/routes/`: `evidence.ts`
+- `apps/server/src/modules/agents/`: `result-version.ts`
+- `apps/web/src/modules/workflows/evidence/`: `EvidencePack.tsx`, `ProofItem.tsx`, `AddProofDialog.tsx`
+- `packages/contracts/src/`: `evidence.ts`
+- `catalog/`: `workflows/feature-delivery/0.1.1`, `agents/qa-tester/0.1.1`, `skills/test-strategy/0.1.1`

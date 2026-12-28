@@ -16,6 +16,7 @@ import {
   isRecord,
 } from '@hive/contracts';
 import type { WorkflowCatalog } from './catalog.ts';
+import { evidenceSetting } from './evidence/config.ts';
 import { approvalChanges, graphSchema, indexGraph, normalizeGraph, validateGraph } from './graph.ts';
 
 export const MAX_REPAIRS = 2;
@@ -25,6 +26,7 @@ const LIMITS = { agents: 100, members: 100, actions: 150, remoteAgents: 30, prev
 
 const APPROVER_KEYWORDS = new Set(['starter', 'workflow_starter', 'project_admins', 'org_admins', 'task_assignee']);
 const GATE_KEYS = new Set([
+  'evidence',
   'join',
   'approvers',
   'criteria',
@@ -152,7 +154,7 @@ export function sanitizeDraftGraph(graph: WorkflowGraph, catalog: WorkflowCatalo
   const nodes = graph.nodes.map((n): WorkflowNode => {
     const c = n.config;
     const name = n.label || n.id;
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = evidenceSetting(n);
     const copy = (key: string, ok: (v: unknown) => boolean) => {
       if (c[key] !== undefined && ok(c[key])) out[key] = c[key];
     };

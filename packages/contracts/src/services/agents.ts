@@ -6,6 +6,7 @@ import type { Id } from '../primitives.ts';
 import type { ProviderAccountStatus, ProviderLimits } from '../providers.ts';
 import type { Attachment } from '../chat.ts';
 import type { ReviewerChoice, ReviewerSpec } from '../code-review.ts';
+import type { ResultVersionRef } from '../result-review.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from '../quick-judge.ts';
 import type { AgentsUsageService } from '../agents-v3.ts';
 
@@ -77,6 +78,7 @@ export interface AgentsService {
   recordDecision(input: { runId: Id; decision: AgentDecisionInput }): Promise<AgentDecision>;
   checkFlowBudget(input: { orgId: Id; flowId: Id; payerId: Id; budget: FlowBudget; providers?: string[]; workflowRunId?: Id | null; startingRuns?: number }): Promise<FlowBudgetCheck>;
   getFlowBudget(flowId: Id): Promise<FlowBudgetState | null>;
+  latestResultVersion(input: { orgId: Id; workflowRunIds: Id[] }): Promise<ResultVersionRef | null>;
 }
 
 export interface ProvidersService {
