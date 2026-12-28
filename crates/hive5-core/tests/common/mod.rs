@@ -152,6 +152,9 @@ impl TestDaemon {
 
 impl Drop for TestDaemon {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("daemon log:\n{}", self.log());
+        }
         if let Some(mut c) = self.child.take() {
             #[cfg(unix)]
             if let Ok(raw) = i32::try_from(c.id()) {
