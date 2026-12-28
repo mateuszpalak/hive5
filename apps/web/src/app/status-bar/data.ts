@@ -26,6 +26,7 @@ const STATUS_EVENTS: HiveEventType[] = [
   'workflow.approval.decided',
   'workflow.review.requested',
   'workflow.review.decided',
+  'workflow.deploy_check.changed',
   'team.handoff.changed',
   'runner.device.changed',
 ];

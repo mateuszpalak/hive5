@@ -35,6 +35,7 @@ import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
 type DeviceSink = ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> };
 type FinishOptions = Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext };
+type StartedRun = Pick<BackendRun, 'live' | 'agent' | 'io'> & { options: FinishOptions };
 
 export function claudeImportOf(context: AgentRunContext): { deviceId: Id; sessionId: string } | null {
   const v = context['claudeImport'];
@@ -141,10 +142,25 @@ async function executeOnDevice(d: RunBackendDeps, run: BackendRun): Promise<void
     await repo.updateRun(ctx.db, live.runId, { runnerJob: built.job, runtime: 'device', repoId: built.repoId });
     await dispatch(d, live, agent, io, built.job, stored.runner, options);
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
-    ctx.log.error({ err, runId: live.runId }, 'device run preparation failed');
-    io.emit({ type: 'error', message: error });
-    await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+    await failStart(d, run, err);
+  }
+}
+
+async function failStart(d: RunBackendDeps, { live, agent, io, options }: StartedRun, err: unknown): Promise<void> {
+  const error = err instanceof Error ? err.message : String(err);
+  d.ctx.log.error({ err, runId: live.runId }, 'starting a device run failed');
+  if (await endedByCancel(d, live, agent, io, options)) return;
+  io.emit({ type: 'error', message: error });
+  await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+}
+
+async function dispatchWaiting(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
+  try {
+    return await dispatch(d, live, agent, io, job, runnerTarget, options);
+  } catch (err) {
+    if (live.status === 'waiting_for_runner') throw err;
+    await failStart(d, { live, agent, io, options }, err);
+    return false;
   }
 }
 
@@ -391,7 +407,7 @@ export function createDeviceBackend(d: RunBackendDeps) {
   const orphans = new Set<Id>();
   return {
     execute: (run: BackendRun) => executeOnDevice(d, run),
-    dispatch: (live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions) => dispatch(d, live, agent, io, job, runnerTarget, options),
+    dispatchWaiting: (live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions) => dispatchWaiting(d, live, agent, io, job, runnerTarget, options),
     runAttachments: (attachments: Attachment[]) => runAttachments(d, attachments),
     keepDeviceRuns: (graceMs: number) => keepDeviceRuns(d, orphans, graceMs),
     adoptDeviceRun: (input: { deviceId: Id; runId: Id }) => adoptDeviceRun(d, orphans, input),

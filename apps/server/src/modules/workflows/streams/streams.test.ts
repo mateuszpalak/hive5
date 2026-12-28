@@ -162,7 +162,7 @@ beforeAll(async () => {
   t.services.provide('github', {
     async pullRequest(_org: Id, { number }: { number: number }): Promise<GithubPullRequest | null> {
       const p = pulls.get(number);
-      return p ? { state: p.state, url: '', fromFork: false, mergedAt: p.state === 'merged' ? at() : null, closedAt: p.state === 'open' ? null : at() } : null;
+      return p ? { state: p.state, url: '', fromFork: false, mergedAt: p.state === 'merged' ? at() : null, closedAt: p.state === 'open' ? null : at(), mergeCommit: null } : null;
     },
     pulls: {
       async pull(_org: Id, { repo, number }: { repo: string; number: number }): Promise<GithubPull> {

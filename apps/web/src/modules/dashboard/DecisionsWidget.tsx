@@ -19,6 +19,7 @@ import {
   OctagonPause,
   PauseCircle,
   ShieldCheck,
+  TrendingUp,
   Waypoints,
   XCircle,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ export const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   workflow_gate: <ShieldCheck />,
   workflow_review: <Eye />,
   workflow_blocked: <OctagonPause />,
+  deploy_regression: <TrendingUp />,
   human_task: <ClipboardCheck />,
   tool_approval: <KeyRound />,
   handoff: <Handshake />,
@@ -51,7 +53,7 @@ export const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   work_stream: <GitFork />,
 };
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'workflow_blocked', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'workflow_blocked', 'deploy_regression', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
 
 const ROW = 'flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5';
 const ICON = 'grid size-4 shrink-0 place-items-center text-muted [&>svg]:size-4';

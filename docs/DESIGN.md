@@ -631,6 +631,8 @@ project step alone when their org has no project left.
   criterion has one chip with a word. An agent's claim is a neutral chip that says so, never `success`.
 - The pull request of a run is a `card-quiet` right under what happens now: state chip, checks, reviews, commit, then either the
   reason why it cannot be merged or a secondary "Merge…" (D188). The full commit is in the confirmation.
+- The check after a deploy is a `card-quiet` below it: one chip (`success` healthy, `danger` regression, `warning` not certain, neutral
+  otherwise), one sentence that gives the reason, then the numbers (D193). Amber stays for the line in "Needs you".
 - A step's readable result comes first; logs and raw input / output are closed folds with a name
   (a running step's log is open). Ids show only inside them.
 - On the diagram a loop runs in its own lane beside the steps, with its label on the lane.
