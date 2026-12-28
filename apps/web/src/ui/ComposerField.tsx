@@ -112,6 +112,7 @@ export interface ComposerFieldProps extends Omit<TextareaHTMLAttributes<HTMLText
   sendTitle?: string;
   sending?: boolean;
   canSend?: boolean;
+  allowEmpty?: boolean;
   start?: ReactNode;
   fieldClassName?: string;
   layout?: ComposerLayout;
@@ -130,6 +131,7 @@ export const ComposerField = forwardRef<HTMLTextAreaElement, ComposerFieldProps>
     sendTitle,
     sending = false,
     canSend: allowed = true,
+    allowEmpty = false,
     start,
     fieldClassName,
     className,
@@ -146,7 +148,7 @@ export const ComposerField = forwardRef<HTMLTextAreaElement, ComposerFieldProps>
 ) {
   const inner = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => inner.current!, []);
-  const canSend = allowed && !disabled && value.trim().length > 0;
+  const canSend = allowed && !disabled && (allowEmpty || value.trim().length > 0);
 
   useLayoutEffect(() => {
     const el = inner.current;

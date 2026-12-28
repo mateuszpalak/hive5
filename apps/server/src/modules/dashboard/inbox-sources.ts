@@ -1,4 +1,5 @@
 import {
+  givenRunTitle,
   INBOX_KIND_TAGS,
   inboxConversationId,
   TERMINAL_RUN_STATUSES,
@@ -63,6 +64,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           result: string | null;
           error: string | null;
           prompt: string;
+          taskId: Id | null;
           at: string;
           projectId: Id | null;
           channelId: Id | null;
@@ -71,7 +73,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
         }[]
       >`
         -- PLQ-609: the run's project column (its own, task's, workflow run's or channel's project)
-        SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt,
+        SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt, r.context ->> 'taskId' AS task_id,
                coalesce(r.finished_at, r.started_at) AS at, r.project_id::text AS project_id,
                r.context ->> 'channelId' AS channel_id, r.context ->> 'threadId' AS thread_id,
                -- PLQ-617 (D67 b1 c1): "Wait for me" and its resume window still open
@@ -97,7 +99,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           kind: 'agent_activity',
           tags: [...INBOX_KIND_TAGS.agent_activity],
           title: renderServerMessage(q.locale ?? 'en', r.waiting ? sm('card.run.waitingForYou', { agent: r.agentName }) : runTitle(r.agentName, r.status)),
-          preview: plainText(detail || r.prompt),
+          preview: plainText(detail || (givenRunTitle({ prompt: r.prompt, context: { taskId: r.taskId } }) ?? r.prompt)),
           link: `/agents/runs/${r.id}`,
           at: r.at,
           unread: true,

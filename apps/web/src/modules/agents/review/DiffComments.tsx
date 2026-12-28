@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { History, MessageSquareCode, Pencil, SendHorizontal, Trash2, X } from 'lucide-react';
+import { History, MessageSquareCode, Pencil, Trash2, X } from 'lucide-react';
 import { commentLocation, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff, errorMessage } from '@hive/contracts';
 import { composerTokens, useSession, type ComposerTarget, type ComposerToken } from '@/shell';
 import { Badge, Button, cn, Textarea, toast } from '@/ui';
@@ -34,11 +34,10 @@ export interface CommentableDiffProps {
   version?: number;
   comments: readonly DiffComment[];
   readOnly: string | null;
-  onDrafted: (comment: DiffComment) => void;
   className?: string;
 }
 
-export function CommentableDiff({ files, mode, scope, version, comments, readOnly, onDrafted, className }: CommentableDiffProps) {
+export function CommentableDiff({ files, mode, scope, version, comments, readOnly, className }: CommentableDiffProps) {
   const [selection, setSelection] = useState<DiffLineRange | null>(null);
   const [focusBox, setFocusBox] = useState(true);
   const shown = lineKeys(files);
@@ -66,10 +65,7 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
             version={version}
             autoFocus={focusBox}
             onCancel={() => setSelection(null)}
-            onDrafted={(c) => {
-              setSelection(null);
-              onDrafted(c);
-            }}
+            onDrafted={() => setSelection(null)}
           />
         )}
       </div>
@@ -77,7 +73,14 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
   };
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
-      {readOnly ? <p className="text-xs text-muted">{readOnly}</p> : <p className="hidden text-xs text-muted sm:block">{t('comments.howTo')}</p>}
+      {readOnly ? (
+        <p className="text-xs text-muted">{readOnly}</p>
+      ) : (
+        <p className="hidden text-xs text-muted sm:block" title={t('comments.howTo')}>
+          {t('comments.howToShort')}
+          <span className="sr-only"> {t('comments.howTo')}</span>
+        </p>
+      )}
       {elsewhere.length > 0 && (
         <div className="space-y-2" aria-label={t('comments.gone')}>
           <p className="text-xs text-muted">{t('comments.goneTitle')}</p>
@@ -128,7 +131,7 @@ function InlineCommentBox({
   version: number | undefined;
   autoFocus: boolean;
   onCancel: () => void;
-  onDrafted: (c: DiffComment) => void;
+  onDrafted: () => void;
 }) {
   const [body, setBody] = useState('');
   const create = useCreateComment(scope);
@@ -275,105 +278,45 @@ export function EarlierComments({ comments, scope }: { comments: readonly DiffCo
   );
 }
 
-export interface AgentComposerProps {
-  drafts: readonly DiffComment[];
+export interface MessageDraft {
+  comment: DiffComment;
   scope: CommentScope;
-  label: string;
-  placeholder: string;
-  hint: ReactNode;
-  blocked?: string | null;
-  sendLabel: string;
-  sending: boolean;
-  onSend: (text: string, commentIds: Id[]) => Promise<unknown>;
-  autoFocus?: boolean;
-  onCancel?: () => void;
-  className?: string;
 }
 
-export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked, sendLabel, sending, onSend, autoFocus, onCancel, className }: AgentComposerProps) {
-  const [text, setText] = useState('');
-  const remove = useDeleteComment(scope);
-  const id = useId();
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (autoFocus) ref.current?.focus();
-  }, [autoFocus]);
-  const canSend = !blocked && !sending && (text.trim().length > 0 || drafts.length > 0);
-  const send = async () => {
-    if (!canSend) return;
-    try {
-      await onSend(
-        text.trim(),
-        drafts.map((d) => d.id),
-      );
-      setText('');
-    } catch {}
-  };
+export function DraftChips({ drafts, onShow }: { drafts: readonly MessageDraft[]; onShow: (commentId: Id) => void }) {
+  if (!drafts.length) return null;
   return (
-    <form
-      className={cn('space-y-2 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-sm focus-within:border-accent', className)}
-      data-testid="agent-composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      {drafts.length > 0 && (
-        <ul aria-label={t('comments.inMessageList')} className="flex flex-wrap gap-1.5">
-          {drafts.map((d) => (
-            <li key={d.id} className="flex max-w-full min-w-0 items-center rounded-md border border-border bg-surface-2 text-xs">
-              <button
-                type="button"
-                className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-l-md py-0.5 pl-2 pr-1 hover:bg-surface pointer-coarse:min-h-control-md"
-                title={`${commentLocation(d)}: ${d.body}`}
-                onClick={() => document.getElementById(commentDomId(d.id))?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-              >
-                <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
-                <span className="min-w-0 truncate font-mono text-[12px]">{chipLabel(d)}</span>
-                {d.outdated && <span className="sr-only">{t('comments.outdatedSr')}</span>}
-              </button>
-              <button
-                type="button"
-                aria-label={t('comments.removeFromMessage', { location: commentLocation(d) })}
-                onClick={() => remove.mutate(d.id, { onError: (err) => toast.error(t('comments.deleteFailed'), { description: errorMessage(err) }) })}
-                className="grid size-8 shrink-0 place-items-center rounded-r-md text-muted hover:bg-surface hover:text-fg pointer-coarse:size-10"
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Textarea
-        ref={ref}
-        id={id}
-        rows={2}
-        value={text}
-        maxLength={20_000}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            void send();
-          }
-        }}
-        placeholder={placeholder}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant="primary" size="sm" icon={<SendHorizontal className="size-4" />} loading={sending} disabled={!canSend}>
-          {sendLabel}
-        </Button>
-        {onCancel && (
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            {t('cancel')}
-          </Button>
-        )}
-        <span className="min-w-0 flex-1 text-xs text-muted">{blocked ?? hint}</span>
-      </div>
-    </form>
+    <ul aria-label={t('comments.inMessageList')} className="flex flex-wrap gap-1.5">
+      {drafts.map((d) => (
+        <DraftChip key={d.comment.id} draft={d} onShow={onShow} />
+      ))}
+    </ul>
+  );
+}
+
+function DraftChip({ draft: { comment, scope }, onShow }: { draft: MessageDraft; onShow: (commentId: Id) => void }) {
+  const remove = useDeleteComment(scope);
+  return (
+    <li className="flex max-w-full min-w-0 items-center rounded-md border border-line bg-panel text-xs">
+      <button
+        type="button"
+        className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-l-md py-0.5 pr-1 pl-2 hover:bg-selected pointer-coarse:min-h-touch"
+        title={`${commentLocation(comment)}: ${comment.body}`}
+        onClick={() => onShow(comment.id)}
+      >
+        <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
+        <span className="min-w-0 truncate font-mono text-[12px]">{chipLabel(comment)}</span>
+        {comment.outdated && <span className="sr-only">{t('comments.outdatedSr')}</span>}
+      </button>
+      <button
+        type="button"
+        aria-label={t('comments.removeFromMessage', { location: commentLocation(comment) })}
+        onClick={() => remove.mutate(comment.id, { onError: (err) => toast.error(t('comments.deleteFailed'), { description: errorMessage(err) }) })}
+        className="grid size-control-sm shrink-0 place-items-center rounded-r-md text-muted hover:bg-selected hover:text-ink pointer-coarse:size-touch"
+      >
+        <X className="size-3.5" aria-hidden />
+      </button>
+    </li>
   );
 }
 
@@ -390,26 +333,25 @@ export function ChatComposerBridge({ drafts, target, onOpen }: { drafts: readonl
     onOpen();
   };
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" data-testid="chat-composer-bridge">
+    <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="chat-composer-bridge">
       <MessageSquareCode className="size-4 shrink-0 text-muted" aria-hidden />
-      <span className="min-w-0 flex-1">
-        {drafts.length ? t('comments.toSend', { waiting: waitingLabel(drafts.length) }) : t('comments.goToChat')}
-        <span className="block text-xs text-muted">{t('comments.chatTurn')}</span>
+      <span className="min-w-0 flex-1" title={t('comments.chatTurn')}>
+        {t('comments.toSend', { waiting: waitingLabel(drafts.length) })}
       </span>
-      {drafts.length > 0 && (
-        <Button variant="primary" size="sm" onClick={move}>
-          {t('comments.openChat')}
-        </Button>
-      )}
+      <Button variant="outline" size="sm" onClick={move}>
+        {t('comments.openChat')}
+      </Button>
     </div>
   );
 }
+
+const MAX_STICKY_FILES = 15;
 
 export function DiffFileList({ files, note, truncated }: { files: readonly ResultFileDiff[]; note: string; truncated: boolean }) {
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
   return (
-    <nav aria-label={t('files.changed')} className="lg:sticky lg:top-0 lg:self-start">
+    <nav aria-label={t('files.changed')} className={cn('min-w-0 lg:self-start', files.length <= MAX_STICKY_FILES && 'lg:sticky lg:top-4')}>
       <p className="mb-1 text-xs text-muted">
         {filesLabel(files.length)} · <span className="text-done">+{additions}</span> <span className="text-danger">−{deletions}</span>
         {note}

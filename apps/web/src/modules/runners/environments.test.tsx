@@ -111,14 +111,31 @@ describe('project environments (PLQ-911, D182)', () => {
   });
 
   it('the run shows the address when ready, and the failed step with its output', async () => {
-    const view = show(<RunEnvironmentCard runId="run1" active className="" />);
+    const view = show(<RunEnvironmentCard runId="run1" active place="details" />);
     expect(await screen.findByText('http://127.0.0.1:41000')).toBeTruthy();
     view.unmount();
     run = { ...RUN, state: 'failed', step: 'setup', reason: 'exited', url: null, exitCode: 1, output: 'npm error' };
-    show(<RunEnvironmentCard runId="run1" active={false} className="" />);
+    show(<RunEnvironmentCard runId="run1" active={false} place="details" />);
     expect(await screen.findByText('Failed')).toBeTruthy();
     expect(screen.getByText('Step: setup command')).toBeTruthy();
     expect(screen.getByText('Exit code 1')).toBeTruthy();
+  });
+
+  it('the bar shows only what needs a person: a failure with its reason, a missing consent, and nothing while it starts', async () => {
+    run = { ...RUN, state: 'failed', step: 'start', reason: 'exited', url: null, exitCode: 1, output: 'npm error' };
+    const view = show(<RunEnvironmentCard runId="run1" active={false} place="bar" />);
+    expect(await screen.findByText('Exit code 1')).toBeTruthy();
+    expect(screen.getByText('The command ended.')).toBeTruthy();
+    expect(screen.queryByText('npm error')).toBeNull();
+    view.unmount();
+    run = { ...RUN, state: 'unavailable', reason: 'needs_consent', url: null };
+    const consent = show(<RunEnvironmentCard runId="run1" active place="bar" />);
+    expect(await screen.findByRole('link', { name: 'See the commands' })).toBeTruthy();
+    consent.unmount();
+    run = { ...RUN, state: 'starting', url: null };
+    const starting = show(<RunEnvironmentCard runId="run1" active place="bar" />);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    expect(starting.container.textContent).toBe('');
   });
 
   it('polls only while the state can change', () => {

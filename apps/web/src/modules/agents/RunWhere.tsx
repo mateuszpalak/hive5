@@ -1,9 +1,6 @@
-import { useState } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
-import { payerBlockReason, type AgentRunSandbox, type Device, errorMessage } from '@hive/contracts';
-import { api } from '@/shell';
+import { payerBlockReason, type AgentRunSandbox, type Device } from '@hive/contracts';
 import { NoSandboxBadge, SandboxBadge } from './SandboxBadge';
-import { cn, ComposerField, toast } from '@/ui';
 import { FactChip } from './run/FactChip';
 import { useRunnerDevices } from './api';
 import type { AgentRunDetails } from './types';
@@ -92,39 +89,5 @@ export function RunWhereFact({ run }: { run: AgentRunDetails }) {
       {onDevice === 'none' && <NoSandboxBadge device />}
       {(onDevice === 'bwrap' || onDevice === 'seatbelt') && <SandboxBadge kind={onDevice} />}
     </>
-  );
-}
-
-export function SteerBox({ runId, className }: { runId: string; className?: string }) {
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
-    setSending(true);
-    try {
-      await api.post(`/api/agents/runs/${runId}/steer`, { text: t });
-      setText('');
-      toast.success(tr('steer.sent'));
-    } catch (err) {
-      toast.error(tr('steer.failed'), { description: errorMessage(err) });
-    } finally {
-      setSending(false);
-    }
-  };
-  return (
-    <section className={cn('shrink-0 pt-2 pb-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]', className)} aria-label={tr('steer.label')} data-testid="run-steer">
-      <ComposerField
-        value={text}
-        onChange={setText}
-        onSubmit={() => void send()}
-        placeholder={tr('steer.placeholder')}
-        aria-label={tr('steer.label')}
-        maxLength={20_000}
-        sendLabel={tr('send')}
-        sending={sending}
-        sendTestId="run-steer-send"
-      />
-    </section>
   );
 }

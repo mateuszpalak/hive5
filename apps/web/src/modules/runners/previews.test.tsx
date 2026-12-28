@@ -20,7 +20,7 @@ vi.mock('@/shell', async () => ({
 }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: ReactNode }) => <a href="/run">{children}</a>, useNavigate: () => vi.fn() }));
 
-const { RunPreviewSection, TaskPreviews } = await import('./RunPreview');
+const { PreviewStep, RunPreviewSection, TaskPreviews } = await import('./RunPreview');
 const { OpenPreviews, OpenPreviewsIndicator } = await import('./OpenPreviews');
 
 const CLOSED: RunPreview = { runId: 'r1', onMyDevice: true, refusal: null, open: null };
@@ -67,6 +67,25 @@ describe('live preview (PLQ-913, D194)', () => {
     expect(button('Close the preview')).toBeNull();
     fireEvent.click(button('See the application')!);
     await waitFor(() => expect(openExternal).toHaveBeenCalledWith(URL));
+  });
+
+  it('the bar of the run shows an open preview with a way to close it, and offers a closed one only to the owner of the device', async () => {
+    preview = OPEN;
+    show(<PreviewStep runId="r1" />);
+    await screen.findByText(/Never enter your Hive5 password/);
+    expect(button('See the application')).toBeTruthy();
+    fireEvent.click(button('Close the preview')!);
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/runners/runs/r1/preview', expect.anything()));
+    cleanup();
+    preview = CLOSED;
+    show(<PreviewStep runId="r1" />);
+    await waitFor(() => expect(button('Open the preview')).toBeTruthy());
+    cleanup();
+    preview = { ...CLOSED, onMyDevice: false };
+    get.mockClear();
+    const other = show(<PreviewStep runId="r1" />);
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(other.container.textContent).toBe('');
   });
 
   it.each([

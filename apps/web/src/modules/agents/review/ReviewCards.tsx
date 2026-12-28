@@ -5,7 +5,7 @@ import type { AgentReplySlotProps, WorkflowRunChangesSlotProps } from '@/shell';
 import { Badge } from '@/ui';
 import { useReviewRealtime, useRunReview, useRunReviewBatched } from './api';
 import { filesLabel } from './diff-rows';
-import { REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE, ResultReviewPanel } from './ResultReviewPanel';
+import { REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE } from './ResultReviewPanel';
 import { reviewMessages } from './messages';
 
 const { t } = reviewMessages;
@@ -58,21 +58,6 @@ export function WorkflowRunChanges({ agentRunId }: WorkflowRunChangesSlotProps) 
 export function useRunPageReview(runId: string, enabled = true): ResultReview | null {
   return useRunReview(runId, enabled).data ?? null;
 }
-
-export function RunReviewSummary({ review, onOpen }: { review: ResultReview; onOpen: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm" data-testid="run-review-summary">
-      <GitCompare className="size-4 shrink-0 text-muted" aria-hidden />
-      <Summary review={review} />
-      <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
-      <button type="button" onClick={onOpen} className="inline-flex min-h-control-sm items-center font-medium text-link underline-offset-2 hover:underline pointer-coarse:min-h-control-md">
-        {t('card.review')}
-      </button>
-    </div>
-  );
-}
-
-export { ResultReviewPanel };
 
 export function ReviewRealtime() {
   useReviewRealtime();

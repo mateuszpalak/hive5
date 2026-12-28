@@ -14,9 +14,13 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 
 v3 (PLAN §15.1): agent form section "Safeguards" (who can call me + allowlist, guard hooks),
 agent page: "Turn off / Turn on" (`!off` / `!on`), card "Usage and cost" (per day, per run; owner and
-admins), run page: "Work log" (readable activity rows, live `agent.activity.row`, folded reads /
-searches, failures highlighted) with the "Raw log" tab (previous transcript), per-turn usage,
-provenance ("Started by") and the owner-only capabilities the run did not get.
+admins).
+
+Run page (PLQ-940, D200): `run/RunHeader.tsx`, `run/NextStep.tsx` (what needs a person now), the tabs
+"Work" (`run/RunWork.tsx`: the first message, activity rows with live `agent.activity.row`, plans,
+the answer, approvals) and "Changes" (`review/`), `run/RunMessage.tsx` (the only message field) and
+`run/RunDetails.tsx` (folded: device, sandbox, network, autonomy, usage, "Started by", the raw log,
+the full prompt). `run/use-run-view.ts` maps `?view=` and the old hashes to a place on the page.
 
 Run page live events (PLQ-824, `run/live-events.ts`): `agent.run.event` messages are buffered and
 applied at most every 80 ms (a timer, so hidden tabs keep up), consecutive `text_delta` events become
@@ -24,8 +28,7 @@ one, and `status`, `approval_request` and `done` apply at once. Events received 
 starts are dropped when it lands, later ones stay; every run has its own buffer.
 
 "Add an instruction" (PLQ-613, D67, `continue-run.tsx`): after a
-run ends, the run page shows it where the correction field (`SteerBox`) was, with a neutral chip
-"Done, can continue", what the server says it will be (`GET /api/agents/runs/:id/continue`: same
+run ends, the message field of the run page sends it and says what the server says it will be (`GET /api/agents/runs/:id/continue`: same
 session / new session with context / "Revise"), "Start fresh" for the payer and "Runs outside the
 workflow" for a workflow step; the new run opens after sending. A same-session continuation whose
 device never came online offers "Start fresh on another device" (`fresh: true` on the source run).

@@ -3,8 +3,6 @@ import { defineMessages } from '@/shell';
 export const continueMessages = defineMessages(
   'agents.continue',
   {
-    'chip.done': 'Done, can continue',
-    'chip.ended': 'Ended, can continue',
     'mode.same_session': 'Same session: the agent picks up where it stopped, in the same folder.',
     'mode.same_session_until': 'Same session (until {time}): the agent picks up where it stopped, in the same folder.',
     'chip.waiting': 'Waiting for you',
@@ -46,8 +44,6 @@ export const continueMessages = defineMessages(
     'continues.new': 'Continues an earlier run (new session)',
   },
   {
-    'chip.done': 'Gotowe, można kontynuować',
-    'chip.ended': 'Zakończony, można kontynuować',
     'mode.same_session': 'Ta sama sesja: agent zaczyna tam, gdzie skończył, w tym samym folderze.',
     'mode.same_session_until': 'Ta sama sesja (do {time}): agent zaczyna tam, gdzie skończył, w tym samym folderze.',
     'chip.waiting': 'Czeka na Ciebie',

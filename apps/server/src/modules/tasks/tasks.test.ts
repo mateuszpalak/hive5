@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { givenRunTitle, runMessage } from '@hive/contracts';
 import type { Agent, AgentRunResult, AgentsService, ChatService, Message, Task, TaskDetailResponse, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { TaskActivity, TaskColumn, TaskComment } from './types.ts';
@@ -329,9 +330,11 @@ describe('tasks', () => {
     const [calledAgent, opts] = runAgent.mock.calls[0]!;
     expect(calledAgent).toBe(agentId);
     expect(opts.actingUserId).toBe(owner.id);
-    expect(opts.context).toMatchObject({ taskId: task.id, projectId });
+    expect(opts.context).toMatchObject({ taskId: task.id, projectId, runTitle: 'Fix the login' });
     expect(opts.prompt).toContain('Fix the login');
     expect(opts.prompt).toContain('Add a regression test');
+    expect(givenRunTitle({ prompt: opts.prompt, context: { taskId: task.id } })).toBe('Fix the login');
+    expect(runMessage(opts)).toBe('Details in the conversation\n\nAdd a regression test');
     expect((body.task.context['agentRuns'] as { status: string }[])[0]!.status).toBe('running');
 
     finishRun({ runId, status: 'succeeded', result: 'Fixed in PR #12', error: null });

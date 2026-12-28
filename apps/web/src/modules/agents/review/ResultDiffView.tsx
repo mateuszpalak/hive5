@@ -144,7 +144,7 @@ function After({ path, at, renderAfter }: { path: string; at: { side: 'old' | 'n
   if (!parts.length) return null;
   return (
     <div role="row" className="border-y border-border bg-surface-2/50 font-sans">
-      <div role="cell" className="sticky left-0 w-[min(44rem,calc(100vw-3rem))] space-y-2 px-3 py-2 text-sm">
+      <div role="cell" className="sticky left-0 w-[min(44rem,calc(100vw-3rem))] max-w-full space-y-2 px-3 py-2 text-sm">
         {parts}
       </div>
     </div>
@@ -167,7 +167,7 @@ function Hunk({
   renderAfter?: ((at: DiffLineAt) => ReactNode) | undefined;
 }) {
   return (
-    <div role="table" aria-label={t('diff.hunk', { header: hunk.header })} className="min-w-max">
+    <div role="table" aria-label={t('diff.hunk', { header: hunk.header })} className={mode === 'unified' ? 'min-w-max' : undefined}>
       <div role="row" className="bg-surface-2/60 px-3 py-0.5 text-subtle select-none">
         <span role="cell">{hunk.header}</span>
       </div>
@@ -193,7 +193,7 @@ function Hunk({
           ))
         : splitRows(hunk.lines).map((row, i) => (
             <div key={i}>
-              <div role="row" className="grid grid-cols-2">
+              <div role="row" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <SplitCell path={path} line={row.left} side="old" selection={selection} picker={picker} />
                 <SplitCell path={path} line={row.right} side="new" selection={selection} picker={picker} />
               </div>
@@ -280,9 +280,9 @@ function SplitCell({ path, line, side, selection, picker }: { path: string; line
   const selected = no !== null && inRange(selection, path, side, no);
   const pickable = side === 'new' || line.kind !== 'context' ? picker : undefined;
   return (
-    <span role="cell" className={cn('flex border-l border-border/60 pr-3 first:border-l-0', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>
+    <span role="cell" className={cn('flex items-start border-l border-border/60 pr-3 first:border-l-0', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>
       <LineNo no={no} side={side} label={side === 'old' ? t('diff.pickOld') : t('diff.pick')} picker={pickable} />
-      <span className="whitespace-pre">
+      <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
         <span className="sr-only">{srSign(line.kind)}</span>
         {line.text || ' '}
       </span>

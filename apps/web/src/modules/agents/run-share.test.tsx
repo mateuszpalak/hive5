@@ -22,9 +22,11 @@ vi.mock('@/shell', async () => ({
   }),
 }));
 
-import { RunShareButton } from './run-share';
+import type { AgentRunDetails } from '@hive/contracts';
+import { RunMenu } from './run/RunHeader';
 
-const run = { id: 'r1', actingUserId: 'u1', executorUserId: null };
+const run = { id: 'r1', actingUserId: 'u1', executorUserId: null } as AgentRunDetails;
+const openMenu = async () => fireEvent.click(await screen.findByRole('button', { name: 'Więcej działań' }));
 const wrap = (ui: React.ReactNode) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
@@ -36,7 +38,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('RunShareButton (PLQ-615)', () => {
+describe('sharing from the run menu (PLQ-615)', () => {
   it('shares with a person and with the run channel; lists and removes a share', async () => {
     get.mockResolvedValue(
       response({
@@ -46,8 +48,9 @@ describe('RunShareButton (PLQ-615)', () => {
     );
     post.mockResolvedValue({ share: {} });
     del.mockResolvedValue({ ok: true });
-    wrap(<RunShareButton run={run} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Udostępniono (1)' }));
+    wrap(<RunMenu run={run} canHandOff={false} />);
+    await openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Udostępniono (1)' }));
 
     const select = screen.getByTestId('run-share-person') as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Wybierz osobę…', 'Cezary']);
@@ -65,15 +68,16 @@ describe('RunShareButton (PLQ-615)', () => {
 
   it('nothing for a run that cannot be shared and is not (a DM run)', async () => {
     get.mockResolvedValue(response({ canShare: false, blocked: 'direct' }));
-    const { container } = wrap(<RunShareButton run={run} />);
+    const { container } = wrap(<RunMenu run={run} canHandOff={false} />);
     await waitFor(() => expect(get).toHaveBeenCalled());
     expect(container.textContent).toBe('');
   });
 
   it('someone it is shared with sees who reads it, without controls', async () => {
     get.mockResolvedValue(response({ canShare: false, shares: [{ id: 's1', runId: 'r1', userId: null, channelId: 'c1', name: 'design', sharedBy: 'u9', createdAt: '2026-12-04T00:00:00Z' }] }));
-    wrap(<RunShareButton run={{ ...run, actingUserId: 'u9' }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Udostępniono (1)' }));
+    wrap(<RunMenu run={{ ...run, actingUserId: 'u9' }} canHandOff={false} />);
+    await openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Udostępniono (1)' }));
     expect(screen.getByText('#design')).toBeTruthy();
     expect(screen.queryByTestId('run-share-person')).toBeNull();
     expect(screen.queryByRole('button', { name: /Przestań udostępniać/ })).toBeNull();

@@ -64,7 +64,7 @@ export function continuationPrompt(input: {
   return lines.join('\n');
 }
 
-export function continuationContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>, opts: { keepPlace: boolean; continuation: RunContinuation }): AgentRunContext {
+export function continuationContext(source: Pick<AgentRunDetails, 'id' | 'prompt' | 'context' | 'runner'>, opts: { keepPlace: boolean; continuation: RunContinuation }): AgentRunContext {
   const { workflowRunId: _flow, ...followUp } = followUpContext(source);
   if (opts.keepPlace) return { ...followUp, continuation: opts.continuation };
   const { runnerTarget: _device, resumeRunId: _session, conversationKey: _conversation, ...rest } = followUp;

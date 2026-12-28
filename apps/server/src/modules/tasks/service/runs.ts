@@ -59,6 +59,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       context: {
         projectId: task.projectId,
         taskId: task.id,
+        runTitle: task.title,
         ...(input.repoId ? { repoId: input.repoId } : {}),
         ...(conversation?.readable ? { transcript: neutralizeDelimiters(conversation.transcript), channelId: task.context.conversation!.channelId } : {}),
       },

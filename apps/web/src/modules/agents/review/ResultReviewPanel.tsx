@@ -1,16 +1,18 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
-import { canMergeResult, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage, optionalErrorMessage } from '@hive/contracts';
-import { lazyRecord, useMediaQuery, useSession } from '@/shell';
+import { Check, ExternalLink, GitPullRequest, PencilLine } from 'lucide-react';
+import { canMergeResult, type DiffComment, type ResultMerge, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage, optionalErrorMessage } from '@hive/contracts';
+import { lazyRecord } from '@/shell';
 import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone, ExternalAnchor } from '@/ui';
 import { relativeTime } from '../format';
 import { useAcceptResult, useMergeResult, useReviewDiff } from './api';
-import { useDiffComments, useSendReviewComments, type CommentScope } from './comments-api';
+import { useDiffComments, type CommentScope } from './comments-api';
 import { filesLabel } from './diff-rows';
-import { AgentComposer, CommentableDiff, DiffFileList, EarlierComments } from './DiffComments';
+import { CommentableDiff, DiffFileList, EarlierComments } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
+import { pageMessages } from '../run/page.messages';
 import { reviewMessages } from './messages';
+import { useDiffMode } from './use-diff-mode';
 import { VersionModels } from './CodeReview';
 
 const { t, rich } = reviewMessages;
@@ -24,93 +26,48 @@ export const REVIEW_STATUS_TONE = {
   merged: 'success',
 } as const satisfies Record<ResultReviewStatus, BadgeTone>;
 
-const MODE_KEY = 'hive.agents.reviewDiffMode';
-
-function initialMode(): DiffMode {
-  try {
-    return localStorage.getItem(MODE_KEY) === 'split' ? 'split' : 'unified';
-  } catch {
-    return 'unified';
-  }
-}
-
 const shortSha = (sha: string) => sha.slice(0, 7);
 const personName = (p: { name: string | null } | null) => p?.name ?? t('someone');
 
-export function ResultReviewPanel({ review, className }: { review: ResultReview; className?: string }) {
+export function ResultReviewPanel({ review, onRevise, className }: { review: ResultReview; onRevise: () => void; className?: string }) {
   const [selected, setSelected] = useState(review.latestVersion);
   const [compare, setCompare] = useState(false);
-  const [mode, setMode] = useState<DiffMode>(initialMode);
-  const [composing, setComposing] = useState(false);
-  const wide = useMediaQuery('(min-width: 768px)', true);
-  const headingId = useId();
-  const { user } = useSession();
+  const { mode, picker } = useDiffMode();
   const scope: CommentScope = { kind: 'review', reviewId: review.id };
   const comments = useDiffComments(scope).data ?? [];
-  const drafts = comments.filter((c) => c.state === 'draft' && c.author.id === user.id);
 
   useEffect(() => setSelected(review.latestVersion), [review.latestVersion]);
 
   const version = review.versions.find((v) => v.version === selected) ?? review.versions.at(-1);
   if (!version) return null;
   const against = compare && version.version > 1 ? version.version - 1 : null;
-  const changeMode = (m: DiffMode) => {
-    setMode(m);
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {}
-  };
 
   return (
-    <section aria-labelledby={headingId} className={cn('space-y-3', className)} data-testid="result-review">
-      <div className="flex flex-wrap items-center gap-2">
-        <GitCompare className="size-4 text-muted" aria-hidden />
-        <h3 id={headingId} className="text-base font-semibold">
-          {t('panel.title')}
-        </h3>
-        <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
-        {review.branch && (
-          <Badge className="font-mono">
-            <GitBranch aria-hidden />
-            {review.branch}
-          </Badge>
-        )}
-      </div>
+    <section aria-label={pageMessages.t('tab.changes')} className={cn('space-y-3', className)} data-testid="result-review">
+      <DecisionBar review={review} version={version} onRevise={onRevise} onShowLatest={() => setSelected(review.latestVersion)} />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Tabs<string>
-          variant="pill"
-          items={review.versions.map((v) => ({
-            id: String(v.version),
-            label: `v${v.version}`,
-            ...(v.status === 'accepted' ? { badge: <Check className="size-3.5 text-done" aria-label={t('panel.accepted')} /> } : {}),
-          }))}
-          value={String(version.version)}
-          onChange={(id) => setSelected(Number(id))}
-        />
+        {review.versions.length > 1 && (
+          <Tabs<string>
+            variant="pill"
+            items={review.versions.map((v) => ({
+              id: String(v.version),
+              label: `v${v.version}`,
+              ...(v.status === 'accepted' ? { badge: <Check className="size-3.5 text-done" aria-label={t('panel.accepted')} /> } : {}),
+            }))}
+            value={String(version.version)}
+            onChange={(id) => setSelected(Number(id))}
+          />
+        )}
         {version.version > 1 && (
           <label className="flex min-h-control-sm cursor-pointer items-center gap-2 text-sm text-muted pointer-coarse:min-h-control-md">
             <input type="checkbox" className="size-4 accent-accent" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
             {t('panel.compare', { version: version.version - 1 })}
           </label>
         )}
-        {wide && (
-          <Tabs<DiffMode>
-            variant="pill"
-            className="ml-auto"
-            items={[
-              { id: 'unified', label: t('panel.unified') },
-              { id: 'split', label: t('panel.split') },
-            ]}
-            value={mode}
-            onChange={changeMode}
-          />
-        )}
+        <VersionModels version={version} />
+        <span className="ml-auto">{picker}</span>
       </div>
-
-      <VersionModels version={version} />
-
-      <DecisionBar review={review} version={version} drafts={drafts} composing={composing || drafts.length > 0} onCompose={setComposing} onShowLatest={() => setSelected(review.latestVersion)} />
 
       {version.feedback && (
         <figure className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
@@ -121,14 +78,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
 
       <EarlierComments comments={comments.filter((c) => c.version !== null && c.version < version.version)} scope={scope} />
 
-      <VersionDiff
-        review={review}
-        version={version}
-        against={against}
-        mode={wide ? mode : 'unified'}
-        comments={comments.filter((c) => c.version === version.version)}
-        onDrafted={() => setComposing(true)}
-      />
+      <VersionDiff review={review} version={version} against={against} mode={mode} comments={comments.filter((c) => c.version === version.version)} />
     </section>
   );
 }
@@ -140,21 +90,7 @@ function commentsReadOnly(review: ResultReview, against: number | null): string 
   return null;
 }
 
-function VersionDiff({
-  review,
-  version,
-  against,
-  mode,
-  comments,
-  onDrafted,
-}: {
-  review: ResultReview;
-  version: ResultVersion;
-  against: number | null;
-  mode: DiffMode;
-  comments: DiffComment[];
-  onDrafted: () => void;
-}) {
+function VersionDiff({ review, version, against, mode, comments }: { review: ResultReview; version: ResultVersion; against: number | null; mode: DiffMode; comments: DiffComment[] }) {
   const diff = useReviewDiff(review.id, version.version, against);
   if (diff.isLoading)
     return (
@@ -169,7 +105,7 @@ function VersionDiff({
       </p>
     );
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
       <DiffFileList files={diff.data.files} truncated={diff.data.truncated} note={diff.data.from !== null ? t('panel.againstVersion', { version: diff.data.from }) : t('panel.againstStart')} />
       <CommentableDiff
         files={diff.data.files}
@@ -178,166 +114,133 @@ function VersionDiff({
         version={version.version}
         comments={against === null ? comments : []}
         readOnly={commentsReadOnly(review, against)}
-        onDrafted={onDrafted}
       />
     </div>
   );
 }
 
-function DecisionBar({
-  review,
-  version,
-  drafts,
-  composing,
-  onCompose,
-  onShowLatest,
-}: {
-  review: ResultReview;
-  version: ResultVersion;
-  drafts: DiffComment[];
-  composing: boolean;
-  onCompose: (open: boolean) => void;
-  onShowLatest: () => void;
-}) {
+function MergedLine({ merge: m }: { merge: ResultMerge }) {
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+      <Badge tone="success">{t('saved')}</Badge>
+      <span className="min-w-0 flex-1 max-sm:basis-full">
+        {rich('panel.commit', {
+          sha: <span className="font-mono">{shortSha(m.commitSha)}</span>,
+          branch: <span className="font-mono">{m.branch}</span>,
+          by: personName(m.by),
+          when: relativeTime(m.at),
+        })}
+        {m.pushError && <span className="block text-xs text-danger">{m.pushError}</span>}
+        {!m.pushed && !m.pushError && <span className="block text-xs text-muted">{t('panel.noRemote')}</span>}
+      </span>
+      {m.pullRequestUrl && (
+        <ExternalAnchor
+          href={m.pullRequestUrl}
+          className="inline-flex h-control-sm items-center gap-1.5 rounded-md border border-line px-3 text-sm font-medium hover:bg-selected pointer-coarse:h-touch"
+        >
+          <ExternalLink className="size-3.5" aria-hidden /> {t('panel.openPr')}
+        </ExternalAnchor>
+      )}
+    </div>
+  );
+}
+
+function DecisionState({ review, version, onShowLatest }: { review: ResultReview; version: ResultVersion; onShowLatest: () => void }) {
+  if (version.version !== review.latestVersion)
+    return (
+      <>
+        {t('panel.viewing', { version: version.version, latest: review.latestVersion })}{' '}
+        <button type="button" onClick={onShowLatest} className="font-medium text-link underline-offset-2 hover:underline">
+          {t('panel.showLatest', { version: review.latestVersion })}
+        </button>
+      </>
+    );
+  if (review.status === 'revising')
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <Spinner className="size-4" /> {t('panel.revising', { version: version.version })}
+        {review.revisionRunId && (
+          <Link to="/agents/runs/$runId" params={{ runId: review.revisionRunId }} className="font-medium text-link underline-offset-2 hover:underline">
+            {t('panel.revisionRun')}
+          </Link>
+        )}
+      </span>
+    );
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
+      {review.status === 'accepted' ? (
+        <span>
+          {rich('panel.acceptedBy', { name: <span className="font-medium">{personName(review.acceptedBy)}</span> })}
+          {review.acceptedAt && <span className="text-muted"> · {relativeTime(review.acceptedAt)}</span>}
+        </span>
+      ) : (
+        <span>
+          v{version.version} · {filesLabel(version.files.length)} · <span className="text-done">+{version.additions}</span> <span className="text-danger">−{version.deletions}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function DecisionBar({ review, version, onRevise, onShowLatest }: { review: ResultReview; version: ResultVersion; onRevise: () => void; onShowLatest: () => void }) {
   const accept = useAcceptResult();
-  const revise = useSendReviewComments(review.id);
   const merge = useMergeResult();
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const feedbackId = useId();
+  const afterAcceptId = useId();
+  if (review.merge) return <MergedLine merge={review.merge} />;
   const latest = version.version === review.latestVersion;
   const mergeable = canMergeResult(review);
   const fail = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
 
-  if (review.merge) {
-    const m = review.merge;
-    return (
-      <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm">
-        <Badge tone="success">{t('saved')}</Badge>
-        <span className="min-w-0 flex-1">
-          {rich('panel.commit', {
-            sha: <span className="font-mono">{shortSha(m.commitSha)}</span>,
-            branch: <span className="font-mono">{m.branch}</span>,
-            by: personName(m.by),
-            when: relativeTime(m.at),
-          })}
-          {m.pushError && <span className="block text-xs text-danger">{m.pushError}</span>}
-          {!m.pushed && !m.pushError && <span className="block text-xs text-muted">{t('panel.noRemote')}</span>}
-        </span>
-        {m.pullRequestUrl && (
-          <ExternalAnchor
-            href={m.pullRequestUrl}
-            className="inline-flex h-control-sm items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-2 pointer-coarse:h-control-md"
-          >
-            <ExternalLink className="size-3.5" aria-hidden /> {t('panel.openPr')}
-          </ExternalAnchor>
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 text-sm max-sm:basis-full" role="status">
+          <DecisionState review={review} version={version} onShowLatest={onShowLatest} />
+        </div>
+        {latest && review.canDecide && review.status !== 'revising' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} onClick={onRevise}>
+              {t('panel.revise')}
+            </Button>
+            {review.canAccept && (
+              <Button
+                variant={mergeable ? 'primary' : 'outline'}
+                size="sm"
+                icon={<GitPullRequest className="size-4" />}
+                disabled={!mergeable}
+                title={mergeable ? undefined : t('panel.afterAccept')}
+                aria-describedby={mergeable ? undefined : afterAcceptId}
+                loading={merge.isPending}
+                onClick={() =>
+                  merge.mutate(
+                    { reviewId: review.id, version: version.version },
+                    { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) },
+                  )
+                }
+              >
+                {t('panel.commitPr')}
+              </Button>
+            )}
+            {review.canAccept && !mergeable && (
+              <span id={afterAcceptId} className="sr-only">
+                {t('panel.afterAccept')}
+              </span>
+            )}
+            {review.canAccept && review.status === 'pending' && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Check className="size-4" />}
+                loading={accept.isPending}
+                onClick={() => accept.mutate({ reviewId: review.id, version: version.version }, { onError: fail(t('panel.acceptFailed')) })}
+              >
+                {t('panel.accept')}
+              </Button>
+            )}
+          </div>
         )}
       </div>
-    );
-  }
-
-  return (
-    <div className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2.5">
-      <p className="text-sm" role="status">
-        {!latest ? (
-          <>
-            {t('panel.viewing', { version: version.version, latest: review.latestVersion })}{' '}
-            <button type="button" onClick={onShowLatest} className="font-medium text-link underline-offset-2 hover:underline">
-              {t('panel.showLatest', { version: review.latestVersion })}
-            </button>
-          </>
-        ) : review.status === 'revising' ? (
-          <span className="inline-flex items-center gap-2">
-            <Spinner className="size-4" /> {t('panel.revising', { version: version.version })}
-            {review.revisionRunId && (
-              <Link to="/agents/runs/$runId" params={{ runId: review.revisionRunId }} className="font-medium text-link underline-offset-2 hover:underline">
-                {t('panel.revisionRun')}
-              </Link>
-            )}
-          </span>
-        ) : review.status === 'accepted' ? (
-          <>
-            {rich('panel.acceptedBy', { name: <span className="font-medium">{personName(review.acceptedBy)}</span> })}
-            {review.acceptedAt && <span className="text-muted"> · {relativeTime(review.acceptedAt)}</span>}
-          </>
-        ) : (
-          <>
-            v{version.version} · {filesLabel(version.files.length)} · <span className="text-done">+{version.additions}</span> <span className="text-danger">−{version.deletions}</span>
-            <span className="text-muted">{t('panel.reviewAndDecide')}</span>
-          </>
-        )}
-      </p>
-
-      {latest && review.canDecide && review.status !== 'revising' && (
-        <div className="flex flex-wrap items-center gap-2">
-          {review.canAccept && review.status === 'pending' && (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Check className="size-4" />}
-              loading={accept.isPending}
-              onClick={() => accept.mutate({ reviewId: review.id, version: version.version }, { onError: fail(t('panel.acceptFailed')) })}
-            >
-              {t('panel.accept')}
-            </Button>
-          )}
-          <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} aria-expanded={composing} aria-controls={feedbackId} onClick={() => onCompose(!composing)}>
-            {t('panel.revise')}
-          </Button>
-          {review.canAccept && (
-            <Button
-              variant={mergeable ? 'primary' : 'secondary'}
-              size="sm"
-              icon={<GitPullRequest className="size-4" />}
-              disabled={!mergeable}
-              aria-describedby={mergeable ? undefined : `${feedbackId}-merge`}
-              loading={merge.isPending}
-              onClick={() =>
-                merge.mutate(
-                  { reviewId: review.id, version: version.version },
-                  { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) },
-                )
-              }
-            >
-              {t('panel.commitPr')}
-            </Button>
-          )}
-          {review.canAccept && !mergeable && (
-            <span id={`${feedbackId}-merge`} className="text-xs text-muted">
-              {t('panel.afterAccept')}
-            </span>
-          )}
-        </div>
-      )}
-
-      {review.canDecide && composing && review.status !== 'revising' && (
-        <div id={feedbackId}>
-          <AgentComposer
-            drafts={drafts}
-            scope={{ kind: 'review', reviewId: review.id }}
-            label={t('panel.whatToFix', { version: review.latestVersion })}
-            placeholder={t('panel.fixPlaceholder')}
-            hint={t('panel.fixHint')}
-            sendLabel={t('panel.sendFix')}
-            sending={revise.isPending}
-            autoFocus={drafts.length === 0}
-            onCancel={drafts.length ? undefined : () => onCompose(false)}
-            onSend={(feedback, commentIds) =>
-              revise
-                .mutateAsync({ version: review.latestVersion, feedback, commentIds, requestId })
-                .then(() => {
-                  onCompose(false);
-                  setRequestId(crypto.randomUUID());
-                  toast.success(commentIds.length ? t('panel.sentWithComments') : t('panel.sent'));
-                })
-                .catch((err: unknown) => {
-                  fail(t('panel.sendFailed'))(err);
-                  throw err;
-                })
-            }
-          />
-        </div>
-      )}
-
       {!review.canDecide && latest && <p className="text-xs text-muted">{t('panel.humanDecides')}</p>}
       {review.canDecide && !review.canAccept && latest && <p className="text-xs text-muted">{t('panel.starterAccepts')}</p>}
     </div>

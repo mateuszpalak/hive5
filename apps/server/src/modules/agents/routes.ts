@@ -12,7 +12,7 @@ import type {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { approvalRisk, providerLabel, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
+import { approvalRisk, givenRunTitle, providerLabel, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound, sm, routeParams, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { activityFromEvents } from './activity.ts';
@@ -154,9 +154,9 @@ export function registerRoutes(
     );
     const readable = new Set((await access.filter(user.id, rows, role)).map((r) => r.runId));
     const paid = await repo.withPayers(db, rows);
-    const perRun = paid.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
+    const perRun = paid.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context, ...r }) => ({
       ...r,
-      prompt: readable.has(r.runId) ? r.prompt : '',
+      prompt: readable.has(r.runId) ? (givenRunTitle({ prompt: r.prompt, context }) ?? r.prompt) : '',
       private: !readable.has(r.runId),
       totals: totals.get(r.runId)!,
     }));

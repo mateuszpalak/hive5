@@ -15,6 +15,7 @@ import {
   type ResultReview,
   type Task,
   type TasksService,
+  runMessage,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { installFakeDevices } from '../../../../test/fake-device.ts';
@@ -562,15 +563,22 @@ describe('review git plumbing', () => {
         ],
       },
     ]);
-    const source = { id: 'r1', runner: 'server', context: { taskId: 't', channelId: 'c', chatMessageId: 'm', provenance: { kind: 'user' }, chainId: 'x' } } as unknown as AgentRunDetails;
+    const source = {
+      id: 'r1',
+      prompt: 'You were assigned the task SHOP-7: Fix the cart\n\n- Status: To do',
+      runner: 'server',
+      context: { taskId: 't', channelId: 'c', chatMessageId: 'm', provenance: { kind: 'user' }, chainId: 'x' },
+    } as unknown as AgentRunDetails;
     expect(revisionContext(source, { reviewId: 'rv', version: 2, feedback: 'f' })).toEqual({
       taskId: 't',
       channelId: 'c',
+      runTitle: 'Fix the cart',
       runnerTarget: 'server',
       review: { reviewId: 'rv', version: 2, feedback: 'f' },
       resumeRunId: 'r1',
     });
     expect(revisionPrompt({ version: 2, feedback: 'Fix the tests', by: 'Ala' })).toContain('Fix the tests');
+    expect(runMessage({ prompt: revisionPrompt({ version: 2, feedback: 'Fix the tests', by: 'Ala' }) })).toBe('Fix the tests');
     expect(pullRequestUrl('https://github.com/acme/shop.git', 'hive/task-7')).toBe('https://github.com/acme/shop/pull/new/hive/task-7');
     expect(pullRequestUrl('git@github.com:acme/shop.git', 'hive/task-7')).toBe('https://github.com/acme/shop/pull/new/hive/task-7');
     expect(pullRequestUrl('/srv/repo', 'hive/task-7')).toBeNull();

@@ -85,6 +85,38 @@ export function RunPreviewSection({ runId }: { runId: Id }) {
   );
 }
 
+export function PreviewStep({ runId }: { runId: Id }) {
+  const { t } = previewMessages.useT();
+  const { data: preview } = useRunPreview(runId);
+  if (!preview) return null;
+  const { open, onMyDevice, refusal } = preview;
+  if (!open && (refusal ? refusal !== 'needs_consent' : !onMyDevice)) return null;
+  return (
+    <section data-run-step aria-label={t('title')} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-sm">
+      <h2 className="text-sm">{t('title')}</h2>
+      <Badge dot tone={open ? 'success' : 'neutral'}>
+        {open ? t('state.open') : t('state.closed')}
+      </Badge>
+      <div className="min-w-0 flex-1 text-xs text-muted max-sm:basis-full">
+        {open ? (
+          <>
+            <p>
+              {t('until', { time: formatTime(open.closesAt) })} {open.people > 0 && `${t('people', { count: open.people })}.`}
+            </p>
+            <p>{t('warning')}</p>
+          </>
+        ) : (
+          <p>{refusal ? t(`refusal.${refusal}`) : t('offer')}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {open && onMyDevice && <ClosePreviewButton runId={runId} />}
+        {open ? <VisitButton runId={runId} /> : !refusal && <OpenPreviewButton runId={runId} />}
+      </div>
+    </section>
+  );
+}
+
 export function TaskPreviews({ taskId }: TaskSlotProps) {
   const { data: previews } = useTaskPreviews(taskId);
   return previews?.map((preview) => (

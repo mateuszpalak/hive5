@@ -1,38 +1,44 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 
-export type RunView = 'activity' | 'raw' | 'review' | 'changes';
-const REVIEW_HASH = '#przeglad';
-const CHANGES_HASH = '#zmiany';
-const VIEW_KEY = 'hive.agents.runView';
-
-function viewOfHash(hash: string): RunView | null {
-  const h = hash.startsWith('#') ? hash : `#${hash}`;
-  return h === REVIEW_HASH ? 'review' : h === CHANGES_HASH ? 'changes' : null;
+export type RunView = 'work' | 'changes';
+export interface RunPlace {
+  view: RunView;
+  rawLog?: boolean;
 }
 
-function initialView(): RunView {
-  const fromHash = typeof window !== 'undefined' ? viewOfHash(window.location.hash) : null;
-  if (fromHash) return fromHash;
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'raw' ? 'raw' : 'activity';
-  } catch {
-    return 'activity';
-  }
+const PLACES: Readonly<Record<string, RunPlace>> = {
+  work: { view: 'work' },
+  activity: { view: 'work' },
+  raw: { view: 'work', rawLog: true },
+  changes: { view: 'changes' },
+  review: { view: 'changes' },
+  '#przeglad': { view: 'changes' },
+  '#zmiany': { view: 'changes' },
+  '#uwagi': { view: 'work' },
+  '#continue': { view: 'work' },
+};
+
+export function placeOfAddress(search: string, hash: string): RunPlace | null {
+  const byHash = hash ? PLACES[`#${hash.replace(/^#/, '')}`] : undefined;
+  return byHash ?? PLACES[new URLSearchParams(search).get('view')?.replace(/^"|"$/g, '') ?? ''] ?? null;
 }
 
 export function useRunView(runId: string) {
-  const [view, setView] = useState<RunView>(initialView);
+  const navigate = useNavigate();
+  const search = useLocation({ select: (l) => l.searchStr });
   const hash = useLocation({ select: (l) => l.hash });
+  const named = placeOfAddress(search, hash);
+  const [view, setView] = useState<RunView>(named?.view ?? 'work');
+  const [openRawLog] = useState(named?.rawLog === true);
+  const namedView = named?.view;
   useEffect(() => {
-    const v = viewOfHash(hash);
-    if (v) setView(v);
-  }, [hash, runId]);
-  const changeView = (v: RunView) => {
-    setView(v);
-    try {
-      if (v === 'activity' || v === 'raw') localStorage.setItem(VIEW_KEY, v);
-    } catch {}
+    if (namedView) setView(namedView);
+  }, [namedView, hash]);
+  const changeView = (next: RunView) => {
+    if (next === view) return;
+    setView(next);
+    void navigate({ to: '/agents/runs/$runId', params: { runId }, search: ((old: Record<string, unknown>) => ({ ...old, view: next })) as never, hash: '', replace: true });
   };
-  return [view, changeView] as const;
+  return { view, changeView, openRawLog };
 }
