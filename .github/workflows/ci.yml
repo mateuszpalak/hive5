@@ -131,7 +131,13 @@ jobs:
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/hive5-core -> target
+      - name: Close the folders of the installed Chrome to other users, so the daemon accepts it (D189)
+        run: |
+          ls -ld /opt /opt/google /opt/google/chrome /usr/bin/google-chrome-stable
+          sudo chmod go-w /opt /opt/google /opt/google/chrome
       - name: cargo test
+        env:
+          HIVE5_CORE_TEST_NEEDS_BROWSER: '1'
         run: cargo test --locked --manifest-path crates/hive5-core/Cargo.toml
       - name: clippy
         run: cargo clippy --locked --manifest-path crates/hive5-core/Cargo.toml --all-targets -- -D warnings

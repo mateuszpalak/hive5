@@ -2752,7 +2752,9 @@ a headless browser (`src/browser/`). The agent asks through the server's tool `b
 a DevTools address.
 
 **Browser.** An installed Chrome, Chromium, Edge or Brave: `config.browserPath`, `HIVE5_CORE_BROWSER_PATH` or the usual
-places. Nothing is bundled or downloaded. Without one the answer is `no_browser`. Every check and screen size
+places. Nothing is bundled or downloaded. Without one the answer is `no_browser`. One in a folder that other users can
+write to is not used. The browser keeps its own sandbox on, so one that cannot create it (for example an unpackaged
+Chromium on Ubuntu 24.04, where AppArmor blocks user namespaces) gives `could_not_start`. Every check and screen size
 starts a new process with a new empty profile in `<state>/browser/<id>`, the clean environment of §9.2 and
 DevTools only on inherited pipes (`--remote-debugging-pipe`), so no port is open. The process group is killed and
 the profile removed at the end; leftovers go when the daemon starts. When `<state>` is so deep that the

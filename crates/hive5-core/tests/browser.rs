@@ -141,13 +141,14 @@ async fn check(ws: &mut Ws, run: &str, steps: Value, viewports: Value) -> (Value
     (result, shots)
 }
 
-fn has_real_browser() -> bool {
-    let found =
-        ["google-chrome-stable", "google-chrome", "chromium"].iter().any(|b| Command::new(b).arg("--version").output().is_ok_and(|o| o.status.success()));
-    if !found {
-        eprintln!("skipped: no Chromium-family browser on this machine");
+async fn opens_in_a_real_browser(ws: &mut Ws, run: &str) -> bool {
+    let (msg, _) = check(ws, run, json!([{"do": "open", "path": "/leave"}]), json!(["desktop"])).await;
+    let usable = !matches!(msg["error"]["code"].as_str(), Some("no_browser" | "could_not_start"));
+    assert!(usable || std::env::var_os("HIVE5_CORE_TEST_NEEDS_BROWSER").is_none(), "this machine must have a browser that starts: {msg}");
+    if !usable {
+        eprintln!("skipped, no browser starts on this machine: {msg}");
     }
-    found
+    usable
 }
 
 fn profiles_left(d: &TestDaemon) -> usize {
@@ -171,14 +172,14 @@ fn is_webp(shot: &Value) -> bool {
 
 #[tokio::test]
 async fn a_real_browser_clicks_types_and_takes_screenshots() {
-    if !has_real_browser() {
-        return;
-    }
     let d = TestDaemon::start().await;
     let server = Server::new().await;
     let (mut ws, _c) = setup(&d, &server).await;
     let traps = Traps::set().await;
     let run = running_app(&mut ws, &server, &traps, true, None).await;
+    if !opens_in_a_real_browser(&mut ws, &run).await {
+        return;
+    }
     let steps = json!([
         {"do": "open", "path": "/"}, {"do": "type", "target": "Name", "text": "Ala"}, {"do": "type", "target": "Size", "text": "Large"},
         {"do": "screenshot", "name": "form"}, {"do": "click", "target": "save order"}, {"do": "wait", "text": "Saved Ala l"},
@@ -210,14 +211,14 @@ async fn a_real_browser_clicks_types_and_takes_screenshots() {
 
 #[tokio::test]
 async fn a_page_reaches_nothing_but_its_application() {
-    if !has_real_browser() {
-        return;
-    }
     let d = TestDaemon::start().await;
     let server = Server::new().await;
     let (mut ws, _c) = setup(&d, &server).await;
     let traps = Traps::set().await;
     let run = running_app(&mut ws, &server, &traps, true, None).await;
+    if !opens_in_a_real_browser(&mut ws, &run).await {
+        return;
+    }
     let trap = format!("http://127.0.0.1:{}", traps.tcp_port);
 
     let (msg, _) = check(&mut ws, &run, json!([{"do": "open", "path": "/escape"}, {"do": "wait", "ms": 5000}]), json!(["desktop"])).await;
@@ -249,14 +250,14 @@ async fn a_page_reaches_nothing_but_its_application() {
 
 #[tokio::test]
 async fn a_check_ends_with_its_environment() {
-    if !has_real_browser() {
-        return;
-    }
     let d = TestDaemon::start().await;
     let server = Server::new().await;
     let (mut ws, _c) = setup(&d, &server).await;
     let traps = Traps::set().await;
     let run = running_app(&mut ws, &server, &traps, true, None).await;
+    if !opens_in_a_real_browser(&mut ws, &run).await {
+        return;
+    }
     let steps = json!([{"do": "open", "path": "/"}, {"do": "wait", "ms": 10_000}, {"do": "wait", "ms": 10_000}]);
     send(&mut ws, json!({"t": "browser.check", "requestId": "long", "runId": run, "steps": steps, "viewports": ["desktop"]})).await;
     let (second, _) = check(&mut ws, &run, json!([{"do": "open", "path": "/"}]), json!(["desktop"])).await;
@@ -273,8 +274,8 @@ async fn a_check_ends_with_its_environment() {
 #[tokio::test]
 async fn an_app_in_its_own_network_is_opened_through_its_tunnel() {
     let bwrap = Command::new("bwrap").args(["--unshare-all", "--ro-bind", "/", "/", "true"]).status().is_ok_and(|s| s.success());
-    if !bwrap || !has_real_browser() {
-        eprintln!("skipped: needs bwrap and a browser");
+    if !bwrap {
+        eprintln!("skipped: needs bwrap");
         return;
     }
     let d = TestDaemon::start_with(json!({"isolation": {"sandbox": "bwrap"}})).await;
@@ -283,6 +284,9 @@ async fn an_app_in_its_own_network_is_opened_through_its_tunnel() {
     let traps = Traps::set().await;
     let network = json!({"mode": "proxy", "allow": [], "includeDefaults": false, "mcpOrigins": [format!("http://127.0.0.1:{}", server.port)]});
     let run = running_app(&mut ws, &server, &traps, true, Some(network)).await;
+    if !opens_in_a_real_browser(&mut ws, &run).await {
+        return;
+    }
     let (msg, shots) = check(&mut ws, &run, json!([{"do": "open", "path": "/"}]), json!(["desktop"])).await;
     let view = &msg["result"]["views"][0];
     assert_eq!((&view["title"], &view["address"], shots.len()), (&json!("Shop 1280 new"), &json!("/"), 1), "{msg}");
