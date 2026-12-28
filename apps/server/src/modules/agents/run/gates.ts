@@ -25,7 +25,7 @@ import type { RunParking } from './parking.ts';
 import type { AgentDetails } from '../types.ts';
 
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
-type ApprovalInput = { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null };
+type ApprovalInput = { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null; signal?: AbortSignal };
 
 export interface RunGatesDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'approvals' | 'rules' | 'stopRules'> {
   parking: Pick<RunParking, 'detachParked' | 'payerExhausted' | 'resumeParked'>;
@@ -111,7 +111,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
     if (planning && input.tool === 'ExitPlanMode') return exitPlanMode(live, input.toolInput);
     const stop = await stopCheck(d, live, agent, input);
     if (planning && !stop.stopRule) return refuseWhilePlanning(io, input);
-    if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
+    if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null, fullAccess: true };
     if (!stop.stopRule) {
       const auto = await autoAllow(d, live, agent, io, actingUserId, input);
       if (auto) return auto;
@@ -136,7 +136,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
           ...(stop.stopRule ? { stopRule: stop.stopRule } : {}),
         },
         {
-          signal: live.abort.signal,
+          signal: input.signal ? AbortSignal.any([live.abort.signal, input.signal]) : live.abort.signal,
           refuse,
           onCreated: async (approval) => {
             if (!live.acceptsStatus('running')) return approvals.cancel(approval.id);
@@ -257,7 +257,7 @@ async function autoAllow(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io
       ...(allowed.source ? { source: allowed.source } : {}),
     });
   }
-  return { approved: true, status: 'approved', comment: null, decidedBy: null };
+  return { approved: true, status: 'approved', comment: null, decidedBy: null, approvalId: allowed.approval.id };
 }
 
 export function createRunGates(d: RunGatesDeps) {

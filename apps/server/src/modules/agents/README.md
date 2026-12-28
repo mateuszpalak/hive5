@@ -89,7 +89,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   conversation (no conversation: the DM with the acting user) and **blocks the tool call** until a person answers, the time
   runs out (default 30 min, max 24 h → `{status: 'timed_out'}`) or the run stops (the card is withdrawn). Returns
   `{status, choice, key, text, answered_by, answered_at}`; the answer posts no reply, so no new turn starts. Over `/mcp/run`
-  calls of `request_decision` / `request_approval` are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
+  calls of `request_decision` / `request_approval` and of every tool with side effects are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
   drops a silent response after 300 s). Rows and HTTP live in the chat module (`chat/decisions.ts`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
@@ -460,6 +460,29 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   read and the person is in; approvals only from readable conversations (or the viewer's own,
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
+
+## Calls on `/mcp/run` need an approval (PLQ-897, D195)
+
+The CLI asks before it calls a Hive5 tool, but the run token also works for a direct request, so the server decides
+(`run/tool-gate.ts`, around every tool of `RunTools.build` without `readOnly`):
+
+1. an approved, unused `agent_approvals` row of this run (decided at most 10 minutes ago) with the same tool and input is
+   used up (`used_at`, one atomic update) and the call runs. In the normal path this is the row of the CLI's own question;
+2. otherwise the call goes through the same `approvalRequester` as a question of the CLI and waits. Full access leaves no row;
+3. a refusal comes back as the tool's error, with the same text the CLI gets.
+
+| the run works as | who asks | a call on `/mcp/run` without a question before it |
+|---|---|---|
+| ask first, level Ask (Claude, Codex) | the CLI, for every tool that is not read-only | a person is asked |
+| ask first, level Auto or Full, or a rule | the CLI; the server answers by itself | decided by the same rule or level, recorded |
+| full access, Claude | the CLI; the server allows all but stop rules | allowed; a stop rule asks |
+| full access, Codex | nobody for Hive5 tools | allowed; a stop rule asks |
+| planning, read-only agent | nobody: refused | refused without a question |
+
+Tools with side effects: `create_task`, `update_task`, `post_message`, `write_knowledge`, `workflow_gate_decide`,
+`browser_check`, `delegate_to_remote_agent`, the canvas tools that write and app tools not marked read-only. A new tool
+that writes must not say `readOnly`. The plan and read-only guards wrap the gate, so they refuse first. "Approve and
+finish" ignores a changed `description` only for the CLI's own tools, not for `mcp__…` tools.
 
 ## Approval rules: "Always allow…" (PLQ-428, D25)
 

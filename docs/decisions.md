@@ -4841,6 +4841,28 @@ Consequences: no migration, previews live in memory and a server restart closes 
 
 PRs: `feat/plq-913-live-preview` (PLQ-913).
 
+<a id="d195"></a>
+## D195 (2026-12-28) The server, not the CLI, lets a Hive5 tool with side effects run: one approval, one call
+
+Context: PLQ-897. In "ask first" mode only the agent CLI asked before it called a Hive5 tool. The run token also works for a plain HTTP request to `/mcp/run`, so an agent (or a text that tricked it) could call the tool itself and nobody was asked. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **The server checks every call** of a tool that is not marked read-only on `/mcp/run`. It runs when an approval of this run for the same tool and the same input is approved and unused. Otherwise the server decides it like a question of the CLI: stop rules, full access, "Always allow" rules, the autonomy level, "Approve and finish", then a person (D5, D17, D25, D32, D33). The request waits for the answer.
+- **One approval, one call.** The question of the CLI reaches the server before the call, so the stored approval is what ties them together; nobody is asked twice. Using it marks the row, so a second or a changed call needs its own decision. An approval nobody used within 10 minutes lets nothing through.
+- **Same input** means equal after the tool's own schema read both: defaults filled in, the order of keys ignored. For Hive5 and app tools "Approve and finish" compares the `description` too: there it is content, not a note.
+- **Read-only tools ask nothing**, as before. `request_approval` and `request_decision` belong to them: they ask their own question once.
+- **Limits.** A caller that closes the connection withdraws its question. With 10 questions of a run waiting, a further call is refused instead of asked.
+- **Devices.** Nothing changes in the protocol, so older ones are covered too. When a device does not ask, the server does.
+
+Rejected: a one-time code from the daemon with the call (Codex has no place for it, and older devices would stay open); refusing every call without an approval (Codex with full access and a `permissions.allow` entry in a person's own Claude settings call without asking); a second run token for writing (the session would hold both).
+
+Known limits: tools marked read-only include `remember`, `set_status`, `ask_choices` and the proposals, which write small things without a question, as before. A stolen token of a running run can call those, read what the run may read, do what rules, the level or full access allow without a person, use an approved call before the CLI does (the CLI's own call is then asked about), and put questions to the person.
+
+Consequences: migration 290 (`agent_approvals.used_at`; approvals from before count as used); answers of tools with side effects on `/mcp/run` are SSE with keepalive comments.
+
+PRs: `fix/plq-897-run-mcp-approval` (PLQ-897).
+
 <a id="d196"></a>
 ## D196 (2026-12-28) Without a sandbox, a Claude agent asks before it reads outside its working directory
 

@@ -10,6 +10,14 @@ export interface ApprovalOutcome {
   comment: string | null;
   decidedBy: Id | null;
   agentMessage?: string;
+  approvalId?: Id;
+  fullAccess?: true;
+}
+
+export function deniedMessage(outcome: ApprovalOutcome): string {
+  if (outcome.agentMessage) return outcome.agentMessage;
+  if (outcome.comment) return `The user refused: ${outcome.comment}`;
+  return outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.';
 }
 
 export interface RefuseWhenUnanswered {
@@ -206,7 +214,7 @@ export class ApprovalCenter {
     if (!w) return;
     w.stopTimer?.();
     this.#waiters.delete(row.id);
-    w.resolve({ approved: row.status === 'approved', status: row.status, comment: row.comment, decidedBy: row.decidedBy, ...extra });
+    w.resolve({ approved: row.status === 'approved', status: row.status, comment: row.comment, decidedBy: row.decidedBy, approvalId: row.id, ...extra });
   }
 
   async close(): Promise<void> {

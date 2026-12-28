@@ -2,7 +2,7 @@ import type { AgentRunContext, Id } from '@hive/contracts';
 import type { ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../../sdk.ts';
 import { runParticipants } from '../access.ts';
-import type { ApprovalOutcome } from '../approvals.ts';
+import type { ApprovalCenter, ApprovalOutcome } from '../approvals.ts';
 import { getRunLongFlow, recordDecision } from '../decide-and-report.ts';
 import { replyStylePerson } from '../learning.ts';
 import { listOpenQuestions } from '../open-questions.ts';
@@ -18,10 +18,11 @@ import { loadAppTools } from '../apps.ts';
 import { runProjectLoader } from '../tool-project.ts';
 import { buildHiveTools, type HiveToolsContext } from '../tools.ts';
 import type { AgentDetails } from '../types.ts';
+import { requireApprovedCalls } from './tool-gate.ts';
 
 type RunOptions = { actingUserId: Id; context: AgentRunContext };
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
-type RequestApproval = (input: { kind: 'tool' | 'request'; title: string; detail: string }) => Promise<ApprovalOutcome>;
+type RequestApproval = (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; signal?: AbortSignal }) => Promise<ApprovalOutcome>;
 
 async function modulesOffIn(ctx: ModuleContext, orgId: Id): Promise<string[]> {
   return (await ctx.services.optional('modules')?.offIds(orgId)) ?? [];
@@ -110,6 +111,7 @@ function remoteAgentTools(ctx: ModuleContext, orgId: Id, modulesOff: readonly st
 
 interface RunToolsDeps {
   ctx: ModuleContext;
+  approvals: Pick<ApprovalCenter, 'pendingForRun'>;
   approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id): RequestApproval;
   planTools(live: LiveRun, tools: ToolDefinition[]): ToolDefinition[];
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
@@ -150,7 +152,10 @@ export function createRunTools(d: RunToolsDeps) {
       ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
     };
     const available = [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools];
-    const tools = d.planTools(live, agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : available);
+    const tools = d.planTools(
+      live,
+      agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : requireApprovedCalls(available, { db: ctx.db, approvals: d.approvals, runId: live.runId, ask: requestApproval }),
+    );
     return { tools, context, unavailable: apps.unavailable };
   };
 
