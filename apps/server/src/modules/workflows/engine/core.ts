@@ -4,6 +4,7 @@ import { createKeyedLock, notFound, sm, isModuleOn, moduleOff } from '../../../s
 import type { GraphIndex } from '../graph.ts';
 import { CiStatusCache } from '../gates.ts';
 import { restrictRunView } from '../participants.ts';
+import { stepPayers } from '../step-executors.ts';
 import * as store from '../store.ts';
 import type { RunRow, StepRow, WorkflowRunView } from '../types.ts';
 import { isJsonObject } from '@hive/contracts';
@@ -111,6 +112,7 @@ export class EngineCore {
     if (!run) return null;
     const steps = await store.allSteps(db, runId);
     const view = store.toRunView(run, this.ctx.log, steps, workflowName ?? (await this.workflowName(run.workflowId)), await store.listRevisions(db, runId));
+    view.stepPayers = stepPayers(run);
     const cards = new Map((await store.listApprovals(db, runId)).filter((a) => a.card).map((a) => [a.stepId, a.card!]));
     if (cards.size) view.steps = view.steps.map((st) => (cards.has(st.id) ? { ...st, rules: cards.get(st.id)! } : st));
     return view;

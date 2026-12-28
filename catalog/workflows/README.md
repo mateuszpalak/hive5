@@ -35,11 +35,16 @@ Every node has `data.label` (the name on the diagram). The other fields:
 |---|---|---|
 | `start` | `inputs?: [{ key, label, required }]` | run inputs, available as `{{inputs.<key>}}` |
 | `end` | `outcome?: "succeeded" \| "failed" \| "cancelled"` (default succeeded) | end of the run |
-| `agent` | `agentSlug`, `instruction` (with `{{variables}}`), `artifact?: { key, type, title }`, `workspace?: "none" \| "task_worktree"`, `timeoutMinutes?` | an agent turn; the result saved as a knowledge artifact `{{artifacts.<key>}}` |
-| `approval` | `approvers: "project_admins" \| "org_admins" \| "task_assignee" \| "workflow_starter" \| userId[]`, `minApprovals?` (1), `criteria`, `requiredArtifacts?: string[]` | gate: the run waits (status blocked) for Approve/Reject with a comment |
+| `agent` | `agentSlug`, `instruction` (with `{{variables}}`), `artifact?: { key, type, title }`, `workspace?: "none" \| "task_worktree"`, `timeoutMinutes?`, `evidence?` | an agent turn; the result saved as a knowledge artifact `{{artifacts.<key>}}` |
+| `approval` | `approvers: "project_admins" \| "org_admins" \| "task_assignee" \| "workflow_starter" \| userId[]`, `minApprovals?` (1), `criteria`, `requiredArtifacts?: string[]`, `evidence?` | gate: the run waits (status blocked) for Approve/Reject with a comment |
 | `condition` | `expression` | a true/false branch |
 | `action` | `action: "<app>.<action>"` (e.g. `github.comment`, `linear.update`, `sentry.resolve`), `params` (with `{{variables}}`) | an action of an installed app (`services.marketplace.runAppAction`) |
 | `human_task` | `assignee: "task_assignee" \| "workflow_starter" \| "project_admins" \| userId`, `instruction` | a task for a person; the run waits until it is marked as done |
+
+`evidence: { "criteria": "<document>" }` turns on the evidence pack (D185): on the `agent` step that checks the
+result, Hive5 gives the agent the acceptance criteria of that document and records its answer for each; on
+an `approval` step the gate opens with the pack. The document is the artifact key an earlier step writes and an
+earlier gate requires. Criteria are lines such as `- **AC-1**: text`, optionally ending with `(CI: check name)`.
 
 The `data` fields are the same fields as `config` in `WorkflowNode` from `@hive/contracts`
 (`type` → `kind`, `data.label` → `label`, the rest of `data` → `config`). Conversion:
@@ -78,11 +83,11 @@ literals: numbers, `true`/`false`/`null`, quoted strings. Example:
 ## Agent conventions in workflows
 
 Starter skills end their reply with a JSON block the engine reads fields from:
-`review-checklist` → `verdict`, `securityRisk`; `test-strategy` → `passed`;
+`review-checklist` → `verdict`, `securityRisk`; `test-strategy` → `passed`, `criteria`, `risks`;
 `incremental-implementation` → `prUrl`, `testsPassed`; `bug-triage` → `severity`, `actionable`.
 
 ## Workflows in the catalog
 
-- **feature-delivery**: requirements (PRD) → [gate] → plan → [gate] → implementation → code review → tests → [gate] → deploy.
+- **feature-delivery**: requirements (PRD) → [gate] → plan → [gate] → implementation → code review → tests → [gate with an evidence pack] → deploy.
 - **bugfix-sentry**: triage and RCA → (noise = end) → fix with a regression test → review → QA → [gate] → deploy.
 - **code-review-pr**: review → (security risk → [gate]) → `github.comment`.

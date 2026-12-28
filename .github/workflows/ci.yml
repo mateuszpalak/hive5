@@ -103,6 +103,21 @@ jobs:
         env:
           HIVE5_CORE_BIN: ${{ github.workspace }}/crates/hive5-core/target/debug/hive5-core
 
+  server-image:
+    name: server image (no proprietary packages)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Build the server image (not pushed)
+        run: docker build --file apps/server/Dockerfile --tag hive5-server:unpublished .
+      - name: No Claude Code CLI and no Claude Agent SDK in the image (D178)
+        run: node scripts/check-server-image.ts hive5-server:unpublished
+
   hive5-core:
     name: hive5-core (Linux, incl. root run-as)
     runs-on: ubuntu-24.04

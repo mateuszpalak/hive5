@@ -186,9 +186,6 @@
   "apps/web/src/modules/dashboard/InboxView.tsx": {
     "lines": 682
   },
-  "apps/web/src/modules/dashboard/messages.ts": {
-    "lines": 635
-  },
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 732
   },
@@ -211,7 +208,7 @@
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
-    "lines": 1270
+    "lines": 1254
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {

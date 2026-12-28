@@ -2,8 +2,8 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { AgentActivityRow, AgentTurnUsage, AuthTokenResponse, Channel, ChatService, KnowledgeService, Message, UsageReport, UsageTotals } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { installFakeDevices } from '../../../../test/fake-device.ts';
+import { createTestApp, waitUntil, type TestApp } from '../../../../test/helpers.ts';
+import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { renderServerMessage } from '../../../sdk.ts';
 import { activityFromEvents, ActivityTracker, approvalObject, countOf, isTestCommand, lineDiff, testCounts } from '../activity.ts';
 import { agentsDashboard } from '../dashboard.ts';
@@ -286,6 +286,7 @@ function channel(kind: Channel['kind'], members: string[] = []): Channel & { mem
   return c;
 }
 let orgId = '';
+let devices: FakeDevices;
 
 function message(ch: Channel, authorId: string, body: string, extra: Partial<Message> = {}): Message {
   const m = {
@@ -322,12 +323,14 @@ const fakeChat = {
 } as unknown as ChatService & { canRead(u: string, c: string): Promise<boolean> };
 
 const recalled: string[] = [];
+let recallGate: Promise<void> = Promise.resolve();
 const fakeKnowledge = {
   search: async () => [],
   get: async () => null,
   remember: async (i: { owner: { kind: string } }) => ({ id: crypto.randomUUID(), owner: i.owner }),
   recall: async (i: { owner: { kind: 'user' | 'agent' }; sharedOnly?: boolean }) => {
     recalled.push(i.owner.kind);
+    await recallGate;
     const item = (content: string) => ({ id: crypto.randomUUID(), orgId, owner: i.owner, content, tags: [], createdAt: new Date().toISOString() });
     if (i.owner.kind === 'user') return [item('Private: the Wi-Fi password')];
     return [item('Shared agent note'), ...(i.sharedOnly ? [] : [item('Owner agent note')])];
@@ -364,7 +367,7 @@ async function runDetail(runId: string) {
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
-  installFakeDevices(t);
+  devices = installFakeDevices(t);
   t.services.provide('chat', fakeChat);
   t.services.provide('knowledge', fakeKnowledge);
   ola = await t.login('ola@example.com', 'Ola');
@@ -424,7 +427,7 @@ describe('owner commands in the chat', () => {
     const agent = await createAgent(jan.token);
     const ch = channel('public', [jan.user.id, ewa.user.id]);
     const busy = await chatRun(agent.id, ch, jan.user.id, 'wait');
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => fakeState().prompts.includes('wait'), { message: 'the run works on the device' });
 
     await expect(chatRun(agent.id, ch, ewa.user.id, '!stop')).rejects.toMatchObject({ status: 403, message: expect.stringContaining('Only the agent owner') });
     const stop = await chatRun(agent.id, ch, jan.user.id, '@Guardian !stop');
@@ -441,6 +444,63 @@ describe('owner commands in the chat', () => {
     const on = await chatRun(agent.id, ch, ola.user.id, '!on');
     expect((await on.done).result).toMatch(/^Turned on the agent/);
     expect((await (await chatRun(agent.id, ch, ewa.user.id, 'hey')).done).status).toBe('succeeded');
+  });
+
+  it.each(['online', 'offline'] as const)('!stop while the run is still being prepared cancels it and nothing reaches the device (device %s)', async (state) => {
+    const agent = await createAgent(jan.token);
+    const ch = channel('public', [jan.user.id]);
+    const device = devices.deviceOf(jan.user.id, orgId);
+    const gate = Promise.withResolvers<void>();
+    recallGate = gate.promise;
+    try {
+      const busy = await chatRun(agent.id, ch, jan.user.id, 'wait');
+      await waitUntil(() => recalled.length > 0, { message: 'the run is being prepared' });
+      await devices.setOnline(device.id, state === 'online');
+      const stop = await chatRun(agent.id, ch, jan.user.id, '!stop');
+      expect((await stop.done).result).toContain('Stopped the current run');
+      gate.resolve();
+      expect(await busy.done).toMatchObject({ status: 'cancelled', error: expect.stringContaining('!stop') });
+      expect(devices.jobOf(busy.runId)).toBeUndefined();
+      expect((await runDetail(busy.runId)).run.status).toBe('cancelled');
+    } finally {
+      gate.resolve();
+      recallGate = Promise.resolve();
+      await devices.setOnline(device.id, true);
+    }
+  });
+
+  it('!stop while the job is on its way to the device interrupts it there', async () => {
+    const agent = await createAgent(jan.token);
+    const ch = channel('public', [jan.user.id]);
+    const gate = Promise.withResolvers<void>();
+    const runners = t.services.runners;
+    const deviceRunner = runners.deviceRunner.bind(runners);
+    let sending = false;
+    const spy = vi.spyOn(runners, 'deviceRunner').mockImplementation((id) => {
+      const runner = deviceRunner(id);
+      return (
+        runner && {
+          ...runner,
+          start: async (job, sink) => {
+            const execution = await runner.start(job, sink);
+            sending = true;
+            await gate.promise;
+            return execution;
+          },
+        }
+      );
+    });
+    try {
+      const busy = await chatRun(agent.id, ch, jan.user.id, 'wait');
+      await waitUntil(() => sending, { message: 'the job is being sent' });
+      const stop = await chatRun(agent.id, ch, jan.user.id, '!stop');
+      expect((await stop.done).result).toContain('Stopped the current run');
+      gate.resolve();
+      expect((await busy.done).status).toBe('cancelled');
+    } finally {
+      gate.resolve();
+      spy.mockRestore();
+    }
   });
 
   it('owner commands are not work: left out of the run history; replies name the agent grammatically', async () => {

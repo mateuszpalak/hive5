@@ -3,7 +3,9 @@ import type { AgentsService, Handoff, Id, WorkflowRun } from '@hive/contracts';
 import { createTestApp, waitUntil, type TestApp } from '../../../test/helpers.ts';
 import { FakeRunners } from '../../../test/fake-runners.ts';
 import { workflowsInternals } from './index.ts';
+import { restrictRunView } from './participants.ts';
 import { agentFixture, FakeAgents } from './test-fakes.ts';
+import type { WorkflowRunView } from './types.ts';
 
 type Person = { token: string; id: Id };
 
@@ -95,7 +97,10 @@ it('the starter and an admin hand off a failed or blocked step', async () => {
   const blocked = await handOff(admin, await startedRun('limited', 'blocked'));
   expect(blocked.status).toBe(201);
   expect((await accept(blocked.body.handoff.id)).status).toBe(200);
-  await settledRun(blocked.body.handoff.source.id!, 'succeeded');
+  const finished = await settledRun(blocked.body.handoff.source.id!, 'succeeded');
+  expect(finished.payer?.userId).toBe(starter.id);
+  expect(finished.stepPayers).toEqual({ work: executor.id });
+  expect(restrictRunView(finished as WorkflowRunView, { showError: false }).stepPayers).toEqual({});
 });
 
 it('PLQ-877: a request is checked again when it is accepted', async () => {

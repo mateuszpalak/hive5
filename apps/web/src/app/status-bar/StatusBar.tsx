@@ -2,8 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, errorMessage } from '@hive/contracts';
-import { useFeature } from '@/lib/features';
+import { errorMessage } from '@hive/contracts';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform } from '@/platform';
@@ -42,34 +41,38 @@ function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>;
   );
 }
 
-function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSummary>; inbox: boolean }) {
+function AgentsItems({ summary, projectName }: { summary: ReturnType<typeof agentsSummary>; projectName: string | null }) {
   if (!summary) return null;
   const { working, blocked, decisions, autoDecided } = summary;
   const { t } = statusBarMessages;
-  const waiting = Math.max(blocked, decisions);
-  const workingText = working ? t('agents.working', { count: working }) : t('agents.nobody');
-  const agentsLabel = [working ? t('agents.agentsWorking', { count: working }) : t('agents.noAgent'), blocked ? t('agents.waitingForYou', { count: blocked }) : null].filter(Boolean).join(', ');
+  const workingText = working ? t('agents.agentsWorking', { count: working }) : t('agents.noAgent');
+  const agentsLabel = [workingText, blocked ? t('agents.waitingForPerson', { count: blocked }) : null].filter(Boolean).join(', ');
+  const waitingText = t('decisions.label', { count: decisions });
   return (
     <>
       <BarItem item="agents" label={t('agents.label', { summary: agentsLabel })} tip={t('agents.tip', { summary: agentsLabel })} to="/dashboard" className={working ? 'text-muted' : undefined}>
         <span className="tabular-nums">{workingText}</span>
       </BarItem>
-      {waiting > 0 && (
+      {decisions > 0 && (
         <BarItem
           item="decisions"
-          label={decisions > 0 ? t('decisions.label', { count: decisions }) : t('agents.waitingForYou', { count: waiting })}
-          tip={inbox ? t('decisions.tipInbox') : t('decisions.tipDashboard')}
-          to={inbox ? '/dashboard?tab=inbox' : '/dashboard'}
+          label={waitingText}
+          tip={projectName ? t('decisions.tipProject', { project: projectName }) : t('decisions.tip')}
+          to="/dashboard?tab=needs"
           className="text-on-waiting"
         >
-          <span className="tabular-nums">{t('agents.waitingForYou', { count: waiting })}</span>
+          <span className="tabular-nums">{waitingText}</span>
         </BarItem>
       )}
       {autoDecided > 0 && (
-        <BarItem item="auto-decided" label={t('auto.label', { count: autoDecided })} tip={t('auto.tip', { label: t('auto.label', { count: autoDecided }) })} to="/agents/decided">
-          <span className="tabular-nums">
-            {autoDecided} <span className="@max-3xl:hidden">{t('auto.short', { count: autoDecided })}</span>
-          </span>
+        <BarItem
+          item="auto-decided"
+          label={t('auto.label', { count: autoDecided })}
+          tip={t('auto.tip', { label: t('auto.label', { count: autoDecided }) })}
+          to="/agents/decided"
+          className="@max-4xl:hidden"
+        >
+          <span className="tabular-nums">{t('auto.short', { count: autoDecided })}</span>
         </BarItem>
       )}
     </>
@@ -232,7 +235,7 @@ function BarMenu({
 }
 
 export function StatusBar() {
-  const { settings, updateSettings } = useSession();
+  const { settings, updateSettings, project } = useSession();
   const prefs = readStatusBar(settings);
   const { visible, items } = resolveStatusBar(prefs);
   const show = (id: StatusBarItemId) => visible && items[id] && (id !== 'host' || platform.hostMetricsAvailable);
@@ -248,7 +251,6 @@ export function StatusBar() {
   const contract = useContractState();
   const wsStatus = useWsStatus();
   const online = useBrowserOnline();
-  const inbox = useFeature(PREVIEW_FEATURE_IDS.inbox);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [menuAt, setMenuAt] = useState(menu);
   if (menu && menu !== menuAt) setMenuAt(menu);
@@ -293,7 +295,7 @@ export function StatusBar() {
 
   const left = [
     show('limits') && <LimitsItem key="limits" limits={limits} loading={dash.isPending} />,
-    show('agents') && summary && <AgentsItems key="agents" summary={summary} inbox={inbox} />,
+    show('agents') && summary && <AgentsItems key="agents" summary={summary} projectName={project?.name ?? null} />,
   ].filter(Boolean);
   const right = [
     (show('host') || show('machines')) && (

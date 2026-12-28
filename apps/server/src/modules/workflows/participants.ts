@@ -47,6 +47,7 @@ export function restrictRunView(view: WorkflowRunView, opts: { showError: boolea
     error: opts.showError ? view.error : null,
     idempotencyKey: null,
     provenance: null,
+    stepPayers: {},
     restricted: true,
   };
 }

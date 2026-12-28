@@ -47,6 +47,8 @@ licence in each manifest.json.
 The Claude Agent SDK (@anthropic-ai/claude-agent-sdk) and the Claude Code CLI
 are proprietary software of Anthropic, used under Anthropic's terms
 (https://code.claude.com/docs/en/legal-and-compliance). They are not part of
-this repository and are not covered by its licence. npm downloads them for
-whoever builds the Docker image; that person accepts Anthropic's terms. The
-Hive5 project publishes no prebuilt Docker image.
+this repository and are not covered by its licence. Hive5 does not distribute
+them: the server image, published or built from this repository, contains
+neither. npm downloads the SDK as a development dependency for whoever runs
+`npm ci` in a checkout, and people install the CLI on their own devices; they
+accept Anthropic's terms.

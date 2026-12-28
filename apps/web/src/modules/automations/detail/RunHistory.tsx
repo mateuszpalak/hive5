@@ -11,6 +11,7 @@ import { runProvenanceText } from '../provenance';
 import { ACTION_LABEL, RUN_STATUS, RUN_TRIGGER_LABEL, duration, formatDateTime, timeAgo } from '../logic';
 import type { AutomationRunRecord, RunStep } from '../types';
 import { automationsMessages } from '../messages';
+import { guardedRunText } from '../trigger-events';
 
 const { t } = automationsMessages;
 
@@ -160,7 +161,7 @@ function RunDetails({ run, hold, provenance }: { run: AutomationRunRecord; hold:
           ))}
         </ol>
       )}
-      {run.output && 'message' in run.output && <p className="text-sm text-muted">{String(run.output['message'])}</p>}
+      {run.output && 'message' in run.output && !guardedRunText(run) && <p className="text-sm text-muted">{String(run.output['message'])}</p>}
       <details className="text-xs">
         <summary className="cursor-pointer text-muted">{t('triggerData')}</summary>
         <pre className="mt-2 max-h-72 overflow-auto rounded-md border border-line bg-panel p-2 font-mono text-[11px] whitespace-pre-wrap">{JSON.stringify(run.triggerPayload, null, 2)}</pre>
@@ -221,6 +222,8 @@ function summary(run: AutomationRunRecord): string {
     return hold.coalesced ? `${waits} ${t('runnerHold.coalesced', { count: hold.coalesced })}` : waits;
   }
   if (run.status === 'blocked' && hold?.state === 'blocked') return t(`runnerHold.${hold.reason}`);
+  const guarded = guardedRunText(run);
+  if (guarded) return guarded;
   if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? t('alreadyHandledBefore') : t('noChangesNothingWasPublished');
   const done = run.steps.filter((s) => s.status === 'succeeded').length;
   return t('actionsDone', { done, count: run.steps.length });

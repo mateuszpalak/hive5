@@ -4,6 +4,7 @@ import type { NavView } from '@/shell';
 import { NavTabs, type PageWidth } from '@/ui';
 import { useAgentWork, useApprovals } from './api';
 import { waitingAgentCount } from './at-work';
+import { agentCountMessages } from './counts.messages';
 import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
@@ -27,9 +28,9 @@ export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWid
 }
 
 export function useAgentsViews(): NavView[] {
-  const { data: approvals } = useApprovals();
+  const approvals = useApprovals().data?.length ?? 0;
   return [
-    { id: 'overview', label: t('sidebar.overview'), to: '/agents', count: approvals?.length ?? 0, waiting: true },
+    { id: 'overview', label: t('sidebar.overview'), to: '/agents', count: approvals, countLabel: agentCountMessages.t('approvals', { count: approvals }), waiting: true },
     { id: 'decided', label: t('sidebar.decided'), to: '/agents/decided' },
   ];
 }

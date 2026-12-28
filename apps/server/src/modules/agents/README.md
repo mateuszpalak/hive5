@@ -26,7 +26,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   Stored emoji stay as they are and the UI ignores them.
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
-- **Server-side git on workspaces** (PLQ-747, AGENTS.md §6): reviews never run git in the agent's repository. Snapshots, result commits, diffs, merge commits and pushes run in a server-owned git dir per workspace (`<HIVE_DATA_DIR>/review-git/<hash>`, `workspace-git.ts`, deleted with the workspace) with `GIT_WORK_TREE=<workspace>`, no system or global config, no commit-graph, multi-pack index or bitmaps, the workspace objects as a checked alternate, and paths walked without following symbolic links; `HEAD` and branch refs are read as data; a worktree must link back to itself and belong to a repository of its own project (`trustedCommonDirs`); a merge requires the review branch and history and pushes to the URL stored for the repository, never to the workspace `origin`. Open (owner decision pending): in worktree mode the shared base repository (fetch, `worktree add/remove/prune`) still runs git with its own config, which an agent that can write outside its worktree could change; those calls only get `HARDENED_GIT_ARGS` and, for fetch, fixed upload-pack, ssh, credential and protocol settings. Every git call runs with an allowlisted env (`gitEnv`).
+- **Server-side git on workspaces** (PLQ-747, AGENTS.md §6): reviews never run git in the agent's repository. Snapshots, result commits, diffs, merge commits and pushes run in a server-owned git dir per workspace (`<HIVE_DATA_DIR>/review-git/<hash>`, `workspace-git.ts`, deleted with the workspace) with `GIT_WORK_TREE=<workspace>`, no system or global config, no commit-graph, multi-pack index or bitmaps, the workspace objects as a checked alternate, and paths walked without following symbolic links; `HEAD` and branch refs are read as data; a worktree must link back to itself and belong to a repository of its own project (`trustedCommonDirs`); a merge requires the review branch and history and pushes to the URL stored for the repository, never to the workspace `origin`. Open (owner decision pending): in worktree mode the shared base repository (fetch, `worktree add/remove/prune`) still runs git with its own config, which an agent that can write outside its worktree could change; those calls only get `HARDENED_GIT_ARGS` and, for fetch, fixed upload-pack, ssh, credential and protocol settings. Every git call runs with an allowlisted env (`gitEnv`). Operations on one workspace run at the same time (recording a result while someone comments), so the mirror's `alternates` and `exclude` files are written only when their content changes and replaced in one step (PLQ-923).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch
   `hive/task-<n>`), `repoId` (PLQ-453, D36: the run's repository; without a task →
   `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's
@@ -300,6 +300,9 @@ task and its "Acceptance criteria" (task description section or `context.accepta
 `ProviderSessionOptions.guards` → SDK hooks (`plugins/claude/0.1.0/guards.ts`; guard interventions come
 back as `{type: 'guard'}` run events). hive5-core and device runs: `agent.guards` / `RunnerJob.guards` →
 the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive5-core `hook.rs`).
+
+**Facts for the factory results (PLQ-918, D186)**: `usage.workflowRunFacts` (usage, revisions a person asked for and approval
+waits per workflow run) and `usage.workflowRunsOnBranch` (`workflow-run-facts.ts`, indexes in migration 292); numbers and times only, no content.
 
 **Usage (p.8)**: every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
 CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see
@@ -616,6 +619,15 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   (`unavailable`). Known gaps: device runs in one mapped repository share its open review (no
   worktree per task on a device); a parallel run in a temporary worktree and an imported Claude Code
   conversation's folder get no review.
+
+- `latestResultVersion({ orgId, workflowRunIds })` (`result-version.ts`, D185): the newest version in any workspace
+  those workflow runs wrote to, so a later chat run on the same worktree also makes older proof outdated.
+
+### The commits of a run (`run-commits.ts`, migration 293, PLQ-908, D184)
+
+`agent_runs.start_head` and `end_head` are the git HEAD of the working copy before and after the run. `agents.workAtCommit(orgId, sha)`
+names the run that ended on a commit it made (or whose accepted result Hive5 pushed as that commit), `agents.runCommits(runId)` gives both.
+Runs from before the migration have neither.
 
 ## Line comments → "Send to agent", live worktree changes (PLQ-431, D34)
 

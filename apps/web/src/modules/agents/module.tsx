@@ -2,6 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { ChatActionProposal } from './ActionProposalCard';
 import { Bot, Compass, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { agentCountMessages } from './counts.messages';
 import { useAgentsViews, useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
@@ -12,7 +13,7 @@ import { LimitGuardRealtime } from './limit-guard';
 import { ChatLimitCards, LimitNoticeActions } from './limit-cards';
 import { AgentAutonomyPanel } from './chain-brake-settings';
 import { AgentWorkBlock } from './WorkBlock';
-import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
+import { ChatReviewCard, ReviewRealtime, WorkflowRunChanges } from './review/ReviewCards';
 import { ChatCodeReviewCard } from './review/CodeReview';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
@@ -64,6 +65,7 @@ export default defineWebModule({
       order: 15,
       useBadge: useAgentsWaiting,
       badgeTone: 'waiting',
+      badgeLabel: (count) => agentCountMessages.t('agentsWaiting', { count }),
       useViews: useAgentsViews,
       panelAction: NewAgentAction,
       pageHasPanelAction: true,
@@ -288,6 +290,7 @@ export default defineWebModule({
       { id: 'agents.plan', order: 20, component: PlanDecisionSlot },
       { id: 'agents.agent-decisions', order: 30, component: AgentDecisionsSlot },
     ],
+    'workflow.run.changes': [{ id: 'agents.workflow-run-changes', order: 10, component: WorkflowRunChanges }],
     'workflow.run.decisions': [{ id: 'agents.workflow-run-decisions', order: 10, component: WorkflowRunDecisionsSlot }],
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
     'notice.actions': [

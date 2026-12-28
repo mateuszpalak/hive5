@@ -65,6 +65,21 @@ describe('PluginRegistry', () => {
     expect(registry.activeVersion('fake')).toBe('1.1.0');
   });
 
+  it('uses the newest version when the installed one needs a package this server does not have (D178)', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'hive-plugins-fallback-'));
+    const installed = await writeProvider(base, '1.0.0', 'v1');
+    const entry = join(installed, 'index.ts');
+    await writeFile(entry, `import 'hive-package-that-is-not-installed';\n${await readFile(entry, 'utf8')}`);
+    await pinPlugin(installed);
+    await writeProvider(base, '1.1.0', 'v2');
+    const plugins = new PluginRegistry({ pluginsDir: join(base, 'plugins'), dataDir: join(base, 'data'), baseUrl: 'http://x', log: createLogger({ level: 'silent' }) });
+    await expect(plugins.activate('fake', '1.0.0')).rejects.toThrow('hive-package-that-is-not-installed');
+    expect(plugins.activeVersion('fake')).toBe('1.1.0');
+    expect((await plugins.getProvider('fake')).name).toBe('Fake 1.1.0');
+    await plugins.close();
+    await rm(base, { recursive: true, force: true });
+  });
+
   it('refuses code it cannot verify: no sha256, a bundled node_modules, a hidden file, a link', async () => {
     const versionsAfterScan = async () => (await registry.scan()).map((p) => p.version);
     const dir = await writeProvider(root, '2.0.0', 'v3');

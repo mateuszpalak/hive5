@@ -1,4 +1,4 @@
-import type { AppsService, AppSummary, Id } from '@hive/contracts';
+import type { AppsService, AppSummary, AutomationDeliveryProblem, Id } from '@hive/contracts';
 import type { AppPlugin } from '@hive/plugin-sdk';
 import { badRequest, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { clampInterval, DEFAULT_POLL_INTERVAL_SECONDS, pollersOf, toPollerStatus, type PollersRepo, type SeenEvents } from './polling.ts';
@@ -18,6 +18,26 @@ export function createIntegrationCatalog(ctx: ModuleContext, apps: () => AppsSer
       ctx.log.debug({ err, slug }, 'app plugin not available');
       return null;
     }
+  }
+
+  function triggersOfNewerVersion(app: AppSummary): AutomationDeliveryProblem[] {
+    const installed = ctx.plugins.available(app.slug).find((v) => v.version === app.version)?.manifest;
+    const newest = apps()
+      .availableApps()
+      .find((a) => a.slug === app.slug);
+    if (installed?.kind !== 'app' || !newest || newest.version === app.version) return [];
+    const triggers = newest.webhooks.filter((event) => !installed.app.webhooks.includes(event));
+    return triggers.length ? [{ kind: 'version', name: newest.version, triggers, confirmed: true }] : [];
+  }
+
+  async function problemsOf(orgId: Id, app: AppSummary): Promise<AutomationDeliveryProblem[]> {
+    if (!app.available || !app.configured) return [];
+    const loaded = await apps().load(orgId, app.slug);
+    const reported = await loaded?.plugin.webhook?.problems?.(loaded.ctx).catch((err: unknown) => {
+      ctx.log.warn({ err, slug: app.slug }, 'the app could not say what its triggers are missing');
+      return [];
+    });
+    return [...triggersOfNewerVersion(app), ...(reported ?? [])];
   }
 
   async function deliveryFor(orgId: Id, app: AppSummary): Promise<IntegrationDelivery> {
@@ -49,6 +69,7 @@ export function createIntegrationCatalog(ctx: ModuleContext, apps: () => AppsSer
           ),
         ),
       },
+      problems: await problemsOf(orgId, app),
     };
   }
 

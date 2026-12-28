@@ -1,10 +1,14 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { settingsPanelMessages } from './settings-panel.messages';
-import { Plug, Zap } from 'lucide-react';
+import { GitPullRequest, Plug, Zap } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { automationsMessages } from './messages';
 import { AutomationsRealtime } from './AutomationsRealtime';
 import { IntegrationsPanel } from './IntegrationsPanel';
+import { RunPrFixes, TaskPrFixes } from './pr-fix/PrFixCard';
+import { prFixMessages } from './pr-fix/pr-fix.messages';
+import { PrFixPanel } from './pr-fix/PrFixPanel';
+import { PrFixSwitch } from './pr-fix/PrFixSwitch';
 import { AutomationsPanelBlock, NewAutomationAction } from './panel';
 import { useAutomationsViews, validateAutomationsSearch } from './views';
 
@@ -50,6 +54,26 @@ export default defineWebModule({
       minRole: 'admin',
       component: IntegrationsPanel,
     },
+    {
+      id: 'automations-pr-fixes',
+      get label() {
+        return prFixMessages.t('panel');
+      },
+      get hint() {
+        return prFixMessages.t('panelHint');
+      },
+      icon: GitPullRequest,
+      order: 14,
+      group: 'agents',
+      scope: 'personal',
+      keywords: ['github', 'pull request', 'ci', 'review', 'konflikt', 'conflict', 'testy', 'checks'],
+      component: PrFixPanel,
+    },
   ],
+  slots: {
+    'project.settings': [{ id: 'automations.pr-fix', order: 50, component: PrFixSwitch }],
+    'task.panel': [{ id: 'automations.pr-fix', order: 20, component: TaskPrFixes }],
+    'run.panel': [{ id: 'automations.pr-fix', order: 10, component: RunPrFixes }],
+  },
   Background: AutomationsRealtime,
 });

@@ -6,6 +6,7 @@ import { rejectPathExists } from '../executors.ts';
 import { approversNeeded, cardSummary, excludedAuthors, gateDeciders, waitingFor, type AgentOpinion, type ChecklistItem, type GateCard } from '../gate-rules.ts';
 import { evaluateStored, gateAuthors, gateEnv, levelsOf, memberMaps, pullRequestOfTask, type GateEnv } from '../gates.ts';
 import { indexGraph } from '../graph.ts';
+import { recordRework } from '../results/recording.ts';
 import * as store from '../store.ts';
 import type { ApprovalDecisionEntry, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowRunView } from '../types.ts';
 import { completeLocked } from './complete.ts';
@@ -74,6 +75,7 @@ async function closeGate(
   const verb = decision === 'approve' ? 'Approved' : 'Rejected';
   const logLine = `${verb} by ${user?.name ?? deciderId}${comment ? `: ${comment}` : ''}${decision === 'approve' ? '; the rules card is met' : ''}`;
   if (decision === 'approve') return { status: 'succeeded', output, log: logLine };
+  await recordRework(tx, { runId: ctx.run.id, stepId: ctx.step.id, cause: 'gate_rejected' });
   const graph = await core.graphFor(ctx.run.workflowId, ctx.run.workflowVersion);
   const idx = indexGraph(graph);
   const cfg = idx.nodes.get(ctx.step.nodeId)?.config['onReject'];

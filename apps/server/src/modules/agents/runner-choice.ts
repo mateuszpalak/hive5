@@ -38,9 +38,9 @@ export function isUnattendedStart(context: AgentRunContext): boolean {
   return context['runnerStart'] === 'unattended';
 }
 
-export function runQueue(context: Pick<AgentRunContext, 'workflowRunId' | 'automationId'>): RunRunnerQueue {
+export function runQueue(context: Pick<AgentRunContext, 'workflowRunId' | 'automationId' | 'prFixId'>): RunRunnerQueue {
   const set = (v: unknown) => typeof v === 'string' && v.length > 0;
-  return set(context.workflowRunId) || set(context.automationId) ? 'workflow' : 'chat';
+  return set(context.workflowRunId) || set(context.automationId) || set(context.prFixId) ? 'workflow' : 'chat';
 }
 
 const waitLabel = (queue: RunRunnerQueue) => (RUN_RUNNER_WAIT_MS[queue] >= 60 * 60_000 ? `${RUN_RUNNER_WAIT_MS[queue] / (60 * 60_000)} hours` : `${RUN_RUNNER_WAIT_MS[queue] / 60_000} minutes`);
