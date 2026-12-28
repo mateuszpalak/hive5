@@ -500,7 +500,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `approvals.ts`, `dashboard.ts`, `index.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`, `tool-project.ts`, `tools.ts`
 - `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `continue-run.test.ts`, `payer.test.ts`, `run-participants.test.ts`, `run-shares.test.ts`, `tool-project.test.ts`
 - `apps/server/src/modules/knowledge/`: `routes.ts`, `service.ts`
-- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
+- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `manual-completion.test.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
 - `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`, `RunPage.tsx`, `run-share.messages.ts`, `run-share.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `api.ts`, `run-private.test.ts`, `types.ts`
 - `packages/contracts/src/`: `agents-v3.ts`, `knowledge.ts`, `result-review.ts`, `run-shares.ts`, `runs.ts`, `workflows.ts`
@@ -972,7 +972,6 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/`: `isolation.rs` (`protected_program_dirs`, `BinRoots`, `protection_layers`, `refuse_protected_path`, bwrap and Seatbelt specs), `seatbelt.rs` (deny rules), `daemon/start.rs`, `daemon/load.rs`, `daemon/egress.rs` (`Helpers.protected`), `agent/driver.rs`
 - `apps/desktop/src-tauri/src/core/`: `paths.rs` (`program_dirs`, `in_session_writable_dir`), `tests.rs`
 
-
 ## D126: Release downloads are hosted on GitHub Releases
 
 - `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
@@ -1238,3 +1237,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `SetupCard.tsx`, `onboarding.ts`, `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `views.ts`, `InboxBell.tsx`
 - `apps/web/src/modules/runners/`: `DeviceSetup.tsx`
 - `apps/server/src/modules/dashboard/`: `inbox-sources.ts`
+
+## D178: A prebuilt server image is published, without Anthropic's proprietary packages
+
+- `apps/server/`: `Dockerfile`, `package.json`
+- `plugins/claude/0.1.1/`: `agent-sdk.ts`, `index.ts`, `session.ts`
+- `plugins/claude/test/`: `without-agent-sdk.test.ts`
+- `scripts/`: `check-server-image.ts`, `check-server-image.test.ts`
+- `.github/workflows/`: `release.yml`, `ci.yml`

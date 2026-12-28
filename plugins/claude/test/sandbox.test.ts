@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { decidePermission } from '../0.1.0/permissions.ts';
-import { SandboxGuard } from '../0.1.0/sandbox.ts';
-import { buildQueryOptions } from '../0.1.0/session.ts';
+import { createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
+import { decidePermission } from '../0.1.1/permissions.ts';
+import { SandboxGuard } from '../0.1.1/sandbox.ts';
+import { buildQueryOptions } from '../0.1.1/session.ts';
 
 const base = mkdtempSync(join(tmpdir(), 'hive-sandbox-'));
 const repoRoot = join(base, 'repo');
@@ -80,7 +81,7 @@ describe('buildQueryOptions sandbox', () => {
   const options = buildQueryOptions(
     { userId: 'u1', configDir: join(users, 'u1', 'claude'), log },
     { cwd: ws, systemPrompt: '', tools: [], toolContext: { orgId: 'o', actingUserId: 'u1' }, permissionMode: 'full', sandbox: { allowedRoots: [ws], deniedPaths: [dataDir, users, repoRoot] } },
-    { bin: 'claude' },
+    { bin: 'claude', createSdkMcpServer },
     { abortController: new AbortController(), resume: null, toolContext: () => ({ orgId: 'o', actingUserId: 'u1' }) },
   );
 

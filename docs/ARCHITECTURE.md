@@ -926,7 +926,7 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
 - `ctx.plugins.load(slug, version?)` imports a version once; `activate(slug, version)` switches the
   active version and disposes others → updates without restart. Highest version is active by default.
 - Tools for agents are provider-neutral `ToolDefinition`s (zod input schema + handler); the agents
-  module converts them to an MCP server for the Claude Agent SDK. Apps expose tools/actions/webhooks/sync jobs.
+  module offers them to device runs through the run-scoped MCP server. Apps expose tools/actions/webhooks/sync jobs.
 - `createPluginKv(db, plugin, orgId)` (from `sdk.ts`) implements `PluginKv` on the `plugin_kv` table.
 - Marketplace content: `catalog/<kind>s/<slug>/<semver>/manifest.json`; `sha256` = `hashPluginDir(dir)`
   from `@hive/plugin-sdk/node` (all files except manifest.json).

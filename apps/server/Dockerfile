@@ -4,7 +4,7 @@
 # Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini): hive-server as the node user,
 # restarted when it exits.
 
-# ---- build: install all deps, build the web UI ---------------------------------------------
+# ---- build: install the web UI's deps, build it ----------------------------------------------
 FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
@@ -14,7 +14,7 @@ COPY packages/hive5-core-client/package.json packages/hive5-core-client/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
-RUN npm ci --no-audit --no-fund
+RUN npm ci --no-audit --no-fund -w @hive/web -w @hive/contracts -w @hive/plugin-sdk --include-workspace-root
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/web apps/web

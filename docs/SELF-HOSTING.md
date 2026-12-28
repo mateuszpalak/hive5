@@ -13,6 +13,10 @@ start. Building from source instead: [`GUIDE.md`](GUIDE.md#production-with-docke
 | `hive-server` | `ghcr.io/mateuszpalak/hive5-server:${HIVE_IMAGE_TAG:-latest}` | volume `hive-data` (`/data`) | `${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}` |
 
 The server image holds the API, the built web UI and `git` (for the code index and result reviews).
+It contains neither the Claude Code CLI nor the Claude Agent SDK, which are Anthropic's proprietary
+software (D178): the server does not need them, you install the CLI on the devices that run agents.
+The images of releases 0.1.0 to 0.1.2 contained them and are being withdrawn; until a newer release is
+published, [build from source](GUIDE.md#production-with-docker--tailscale).
 Its entrypoint starts the server as `node` ([`docker/README.md`](../docker/README.md)).
 Migrations run when the server starts. Both containers restart `unless-stopped` and have
 healthchecks (`pg_isready`, `GET /api/health`).
@@ -59,7 +63,7 @@ never printed.
 | `--url URL` | empty | `HIVE_PUBLIC_URL`, the `https://` address people open |
 | `--port PORT` | `3000` | `HIVE_PORT`, the host port |
 | `--bind ADDR` | `127.0.0.1` | `HIVE_BIND`; `0.0.0.0` publishes plain HTTP on every interface and prints a warning |
-| `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, e.g. a release version `0.1.0` |
+| `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, a release version newer than `0.1.2` |
 | `--no-pull` | | use images already on the machine |
 | `--timeout SEC` | `300` | how long to wait for the healthcheck |
 | `--compose-file FILE` | | use this Hive5 compose file instead of downloading `compose.yml` (the desktop app sends the one it was built with, PLQ-588) |
@@ -213,7 +217,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_PORT` | no | `3000` | host port of the server (the container always listens on 3560) |
 | `HIVE_BIND` | no | `127.0.0.1` | host address the port is published on; `0.0.0.0` exposes it on every interface |
 | `HIVE_PUBLIC_URL` | no | `http://localhost:$HIVE_PORT` | the address people open (OAuth redirect, links); set the `https://` address on a server |
-| `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version such as `0.1.0` |
+| `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version newer than `0.1.2` |
 | `HIVE_SETUP_TOKEN` | no | empty | one-time token for creating the first admin (PLQ-523; set by the installers) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | empty | Google login ([OAuth client](GUIDE.md#google-login-creating-the-oauth-client)) |
 | `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google without an invite; both empty = invites only. A password sign-up always needs an invite link (D150) |
@@ -322,7 +326,8 @@ mode is removed. An install that never set the variable changes nothing.
   not deleted automatically. Each person removes theirs in Settings → AI accounts → "Remove server
   login"; an admin can remove every member's. Sign in on the device instead (D64: "Log in to Claude" in
   the desktop app, from Hive5 for a remote runner, or `claude` in a terminal).
-- **The image** no longer contains `hive5-core`, bubblewrap or the Claude Code and Codex CLIs. The old
+- **The image** no longer contains `hive5-core`, bubblewrap, the Claude Code and Codex CLIs or the
+  Claude Agent SDK (D178). The old
   daemon state in `/data/core` is not used; you may delete that folder. While it exists, the entrypoint
   gives files of the old per-user session uids back to `node`, so logins and worktrees can be removed.
 
@@ -334,7 +339,7 @@ docker compose logs -f hive-server
 docker compose exec hive-postgres pg_dump -U hive hive > hive-$(date +%F).sql
 ```
 
-Pin a version with `HIVE_IMAGE_TAG=0.1.0` to update only when you change it. The data lives in the
+Pin a version with `HIVE_IMAGE_TAG=<version>` to update only when you change it. The data lives in the
 volumes `<project>_hive-pg` and `<project>_hive-data` (`<project>` is the directory name unless you
 pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
 
@@ -348,7 +353,9 @@ pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
   here, `bookworm` in the repository's `docker-compose.yml`): another Debian release brings another
   glibc, and text indexes of an existing volume would need a `REINDEX`.
 - The image is pushed by the `server-image` jobs of `.github/workflows/release.yml` on a `v*` tag:
-  `:<version>`, and `:latest` for a stable (non pre-release) version. The job that writes the tags
+  `:<version>`, and `:latest` for a stable (non pre-release) version. Before the push,
+  `scripts/check-server-image.ts` fails the job when a layer contains the Claude Code CLI or the Claude
+  Agent SDK (D178); `ci.yml` runs the same check on every pull request. The job that writes the tags
   runs in the `release` environment, which waits for the owner once it is configured (D167,
   `apps/desktop/README.md`, "Release gate"). A new GHCR package is private;
   the owner makes it public once in the package settings so `docker compose pull` works without a
