@@ -4712,6 +4712,30 @@ Consequences: migration 550 (`workflow_merges`), `GithubService.merges`, `Agents
 
 PRs: `feat/plq-909-merge-by-person` (PLQ-909).
 
+## D192 (2026-12-28) The stage of a task is read from its workflow and pull request, never typed
+
+Context: PLQ-914. A task with a workflow said "In progress" and little else. To learn whether it was being planned, reviewed or merged, a person had to open the run. A workflow is a graph with free-form nodes, so the stages need a fixed reading. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Six stages:** Plan, Build, Review, QA, PR, Deploy. One pure function (`workflows/stages/stages.ts`) decides them for the task and for the board. Nobody can set a stage, and agent text, node names and results are never read for it.
+- **Which node is which stage.** From the node's settings only:
+  - an agent step with evidence criteria (D185), or the catalog agent `qa-tester`: QA;
+  - an agent step with reviewers or an author step, or `code-reviewer`: Review;
+  - `product-discovery`, `tech-planner`, `bug-triager`: Plan; `implementer`: Build;
+  - the action `github.create_pr`: PR; an action or a human task with the id `deploy`: Deploy (the id D188 uses);
+  - a gate or a decision belongs to the stage of the work before it, only when all that work has one and the same stage.
+- **No guessing.** Any other node has no stage. When such a step is the one that waits, failed or works, the card says so without a stage name. A stage the workflow does not have is not shown. A workflow with no known stage and no pull request shows no strip.
+- **State of a stage.** The most important state of its steps: waiting for a person, failed, stopped, blocked, in progress, done, not started, skipped. The PR stage takes the state of the pull requests recorded for the run (D186, D188): open, else merged, else closed. A pull request that only started the run does not count.
+- **Which run counts.** A revision replaces the runs before it in its flow, unless it was cancelled. Among flows: an active run, then a finished one, then a cancelled one; the newest first.
+- **What waits is at the top of the task,** from every active run of the task, with a link to the place where it is decided. Nothing is decided on the task (D7).
+- **Who sees what (D9, D11, D66).** Every member of the organization sees the stages and that something waits. The kind and name of the waiting step, the result and the evidence are for people who may read the run; anyone else, admins included, gets a generic row. The server leaves the text out. The cost counts only agent runs whose usage the viewer may see and says how many it left out.
+- **Context rows** show the title of a message only to people who may read its channel, and of a document only to people who may read it. Otherwise the row keeps its generic name.
+
+Consequences: no migration. The board asks once per project (`GET /api/workflows/projects/:projectId/task-stages`), with a fixed number of queries. A team with its own agents under other names sees only the stages that the rules above can prove; a stage setting on the node would be the next step.
+
+PRs: `feat/plq-914-task-page` (PLQ-914).
+
 <a id="d190"></a>
 ## D190 (2026-12-28) "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
 

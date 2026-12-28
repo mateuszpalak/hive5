@@ -13,11 +13,16 @@ import { workflowsPanelMessages } from './panel.messages';
 import { WorkflowDecisionDetailsSlot } from './needs/DecisionDetails';
 import { TaskPullRequests } from './pull-request/PullRequests';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
+import { useTaskStagesRealtime } from './task/api';
+import { TaskProgressTop } from './task/TaskProgressTop';
+import { TaskResult } from './task/TaskResult';
+import { TaskStageChip } from './task/StageChip';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
 function WorkflowsRealtime() {
   useWorkflowsRealtime();
+  useTaskStagesRealtime();
   return null;
 }
 
@@ -42,7 +47,10 @@ export default defineWebModule({
   id: 'workflows',
   paletteSources: workflowsPaletteSources,
   slots: {
+    'task.top': [{ id: 'workflows.progress', order: 10, component: TaskProgressTop }],
+    'task.card': [{ id: 'workflows.stage', order: 10, component: TaskStageChip }],
     'task.panel': [
+      { id: 'workflows.result', order: 4, component: TaskResult },
       { id: 'workflows.pull-requests', order: 5, component: TaskPullRequests },
       { id: 'workflows.gate-rules', order: 10, component: TaskGateRules },
     ],

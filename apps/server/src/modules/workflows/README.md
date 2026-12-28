@@ -31,6 +31,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
 | `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
+| `stages/` | PLQ-914 (D192): the stage of a task. `stages.ts` (pure rules), `load.ts` (one load for a board, one task with what waits and its cost) |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
 | `dashboard.ts`, `payer-block.ts`, `blocked-work.ts` | what the module puts in "Needs you": gates, reviews, human tasks, steps blocked on the payer (D176) or without a device, and how many steps wait for each (D190) |
 
@@ -137,7 +138,7 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `GET /runs?workflowId&taskId&status(=active)&limit&before` · `GET /runs/:runId` (run + graph + approvals + artifacts) ·
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
 `GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
-`GET /runs/:runId/pull-requests` · `GET /tasks/:taskId/pull-requests` · `POST /runs/:runId/pull-requests/:pullRequestId/merge` (D188) ·
+`GET /runs/:runId/pull-requests` · `GET /tasks/:taskId/pull-requests` · `GET /projects/:projectId/task-stages` · `GET /tasks/:taskId/progress` (D192) · `POST /runs/:runId/pull-requests/:pullRequestId/merge` (D188) ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /results?from&to&projectId(=none)&workflowId&agentId` · `GET /results/runs?measure&…` (D186) · `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.

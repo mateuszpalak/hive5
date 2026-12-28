@@ -73,7 +73,7 @@ function CriterionRow({ criterion, onAdd }: { criterion: EvidenceCriterion; onAd
   );
 }
 
-function summaryParts({ summary }: EvidencePack): string[] {
+export function summaryParts({ summary }: Pick<EvidencePack, 'summary'>): string[] {
   return [
     t('summary.total', { count: summary.total }),
     ...(summary.failed ? [t('summary.failed', { count: summary.failed })] : []),

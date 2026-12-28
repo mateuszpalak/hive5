@@ -1,6 +1,7 @@
 import { forwardRef, type HTMLAttributes } from 'react';
 import { CalendarDays, MessageSquare, MoreHorizontal, SquareKanban, Workflow, type LucideIcon } from 'lucide-react';
 import type { Task, TaskPriority } from '@hive/contracts';
+import { ModuleSlot } from '@/shell';
 import { Button, cn, Menu, type MenuItem } from '@/ui';
 import { cardLive, formatDate, isOverdue, PRIORITY_LABEL } from './format';
 import { ActorAvatar, LabelChip, MetaChip, SourceBadge, actorDisplayName, useActorLookup } from './parts';
@@ -119,6 +120,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       <p className="text-sm leading-snug break-words text-ink">{task.title}</p>
 
       <LiveLine task={task} />
+      <ModuleSlot name="task.card" props={{ taskId: task.id, projectId: task.projectId }} />
 
       {hasMeta && (
         <div className="flex min-w-0 flex-wrap gap-1 pt-0.5">
