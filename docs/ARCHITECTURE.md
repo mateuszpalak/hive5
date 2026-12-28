@@ -25,7 +25,7 @@ typed, catalog formats pinned by tests):
 | readiness | `…/modules/readiness` | `…/modules/readiness` (in the project settings) | 900–909 | none; repository readiness reports and "Fix it" tasks (D187) |
 | integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
 | integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, bounded repository reads, CI checks); registers the GitHub project mapping with apps (D97, D100) |
-| integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with apps (D97, D100) |
+| integrations-sentry | `…/modules/integrations-sentry` | - | - | `sentry` (bounded reads of releases, deploys and release health, D193); registers the Sentry project mapping with apps (D97, D100) |
 | tailscale | `…/modules/tailscale` | `…/modules/tailscale` (Integrations → Tailscale) | - (table from runners 807) | `tailscale` (one-time auth keys for the runner install command, D98) |
 | workspace-tools | `…/modules/workspace-tools` | `…/modules/workspace-tools` (herdr, Orca, Rex) | - (tables from runners 803, 811, 815) | `workspaceGate` port; uses the `deviceWorkspace` service of runners (D98) |
 

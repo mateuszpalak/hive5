@@ -9,6 +9,7 @@ const answer = (over: Record<string, unknown> = {}, status = 200) =>
         html_url: 'https://github.com/acme/app/pull/7',
         merged_at: '2026-12-01T10:00:00Z',
         closed_at: '2026-12-01T10:00:00Z',
+        merge_commit_sha: 'c0ffee',
         head: { repo: { full_name: 'Acme/App' } },
         ...over,
       }),
@@ -24,8 +25,9 @@ describe('a pull request on GitHub', () => {
       fromFork: false,
       mergedAt: '2026-12-01T10:00:00Z',
       closedAt: '2026-12-01T10:00:00Z',
+      mergeCommit: 'c0ffee',
     });
-    expect(await fetchPullRequest({ token: 'x' }, query, answer({ merged_at: null }))).toMatchObject({ state: 'closed', mergedAt: null });
+    expect(await fetchPullRequest({ token: 'x' }, query, answer({ merged_at: null }))).toMatchObject({ state: 'closed', mergedAt: null, mergeCommit: null });
     expect(await fetchPullRequest({ token: 'x' }, query, answer({ head: { repo: { full_name: 'eve/app' } } }))).toMatchObject({ fromFork: true });
     expect(await fetchPullRequest({ token: 'x' }, query, answer({ head: { repo: null } }))).toMatchObject({ fromFork: true });
   });

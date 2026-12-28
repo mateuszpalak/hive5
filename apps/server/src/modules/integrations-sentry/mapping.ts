@@ -8,7 +8,7 @@ interface LegacyRow {
   sentryProject: string;
 }
 
-async function legacyRows(ctx: ModuleContext, orgId: Id): Promise<LegacyRow[]> {
+export async function legacyRows(ctx: ModuleContext, orgId: Id): Promise<LegacyRow[]> {
   const raw = (await ctx.services.optional('apps')?.appSettings(orgId, 'sentry'))?.settings['projects'];
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((e) => {

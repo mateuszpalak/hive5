@@ -730,6 +730,22 @@ commit; if the pull request changes before GitHub merges it, nothing is merged. 
 - Hive5 does not merge while a gate of the run is open or was not passed, or while branch protection blocks the pull request.
 - Agents, automations, API tokens and MCP clients cannot merge.
 
+## After a deploy
+
+Hive5 can compare the errors in Sentry before and after a merged pull request is deployed. An admin turns it on in
+**Settings → Projects → a project → Check after a deploy** and gives the Sentry environment and how long to watch
+(1, 4 or 24 hours). It is off at first and looks only at pull requests merged after that.
+
+The run and its task then show **Healthy**, **Regression**, **Not certain** or **Not checked**, with the numbers and links to Sentry.
+
+- A merge is not a deploy. Hive5 waits up to 72 hours for a Sentry release that contains the merge commit **and** a deploy of it.
+  In your deploy script: `sentry-cli releases set-commits <version> --auto` (or put the commit in the version) and
+  `sentry-cli deploys new --release <version> -e production`.
+- The error rate needs sessions (release health) from your SDK, at least 500 before and 500 after. With less it says "Not certain".
+- The Sentry token needs *Project: Read*, *Organization: Read* and *Issue & Event: Read*. The repository needs its Sentry project in the project settings.
+- A regression waits in "Needs you" for the person who merged. **Create a fix task** makes a task without an assignee, linked to the pull request.
+  Hive5 never rolls back and never starts an agent on its own.
+
 ## Factory results
 
 **Workflows → Results** shows, for the last 7 to 365 days, a project, a workflow and an agent: merged pull
@@ -784,7 +800,8 @@ PLAN §15.1. Inbox and Channel document are preview features
 New environment variables (all optional, with safe defaults):
 `HIVE_CHAT_REMINDER_TICK_MS` (20000), `HIVE_CHAT_TTL_SWEEP_MS` (600000),
 `HIVE_WORKFLOW_GATE_POLL_MS` (60000, 0 turns off refreshing CI checks),
-`HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (600000, 0 turns off asking GitHub whether open pull requests were merged).
+`HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (600000, 0 turns off asking GitHub whether open pull requests were merged),
+`HIVE_WORKFLOW_DEPLOY_CHECK_MS` (60000, 0 turns off the checks after a deploy).
 
 Known v3 limitations:
 - Hook interventions in Hive5 Core and device runs work (CLI hooks through

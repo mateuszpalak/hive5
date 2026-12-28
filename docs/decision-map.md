@@ -1338,3 +1338,10 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/task/`
 - `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `TaskCard.tsx`, `drawer-sections.tsx`, `format.ts`
 - `packages/contracts/src/`: `task-stages.ts`, `agents-v3.ts`, `schemas/tasks.ts`, `services/workflows.ts`
+
+## D193: After a deploy: healthy, regression or not certain, from Sentry
+
+- `apps/server/src/modules/workflows/`: `deploy/`, `routes/deploy-checks.ts`, `migrations/570_workflows_deploy_checks.sql`
+- `apps/server/src/modules/integrations-sentry/`: `client.ts`, `releases.ts`, `service.ts`
+- `apps/web/src/modules/workflows/deploy-check/`
+- `packages/contracts/src/`: `deploy-check.ts`, `services/sentry.ts`, `server-messages.deploy.en.ts`, `server-messages.deploy.pl.ts`
