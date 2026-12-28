@@ -9,6 +9,7 @@ use hive5_core::types::{PROTOCOL_VERSION, VERSION};
 mod args;
 mod attach;
 mod client;
+mod env;
 mod herdr;
 mod runner;
 
@@ -53,7 +54,11 @@ pub fn main() -> ExitCode {
                 exit::USAGE
             }
         }
-        Cmd::EgressBridge { socket, listen, forwards, argv } => i32::from(hive5_core::sandbox::egress_bridge(&socket, listen, &forwards, &argv)),
+        Cmd::EgressBridge { socket, listen, forwards, ingress_socket, ingress_port, argv } => {
+            let ingress = ingress_socket.zip(ingress_port).map(|(socket, app_port)| hive5_core::sandbox::AppIngress { socket, app_port });
+            i32::from(hive5_core::sandbox::egress_bridge(&socket, listen, &forwards, ingress.as_ref(), &argv))
+        }
+        Cmd::Env(command) => env::run(&root.loc.paths(), command),
         Cmd::Schema { json_schema } => {
             print!("{}", if json_schema { hive5_core::protocol::json_schema_pretty() } else { hive5_core::openrpc::pretty() });
             exit::OK

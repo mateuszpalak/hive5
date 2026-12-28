@@ -218,7 +218,8 @@ impl Runner {
             "max_runs_config",
             "review_parent",
             "host_metrics",
-            "run_skills"
+            "run_skills",
+            "environments"
         ]);
         let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
         mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});

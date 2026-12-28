@@ -5,6 +5,7 @@ import { SERVER_MESSAGES_REVIEWS_EN } from './server-messages.reviews.en.ts';
 import { SERVER_MESSAGES_HANDOFFS_EN } from './server-messages.handoffs.en.ts';
 import { SERVER_MESSAGES_AUTOMATIONS_EN } from './server-messages.automations.en.ts';
 import { SERVER_MESSAGES_LIMITS_EN } from './server-messages.limits.en.ts';
+import { SERVER_MESSAGES_DEVICES_EN } from './server-messages.devices.en.ts';
 
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
@@ -397,22 +398,7 @@ export const SERVER_MESSAGES_EN = {
   ...SERVER_MESSAGES_HANDOFFS_EN,
   ...SERVER_MESSAGES_AUTOMATIONS_EN,
   ...SERVER_MESSAGES_LIMITS_EN,
-  deviceNotFound: 'Device not found',
-  deviceSettingsChangedOwner: 'The device settings are changed by its owner',
-  onlyDeviceOwnerSeesLocalSessions: 'Only the device owner sees local sessions',
-  herdrIntegrationOff: 'The herdr integration is turned off. Turn it on in Settings → Experimental',
-  showingHerdrSessionsTurnedOffDevice: 'Showing herdr sessions is turned off for this device',
-  noSuchSessionMayEnded: 'No such session (it may have ended)',
-  orcaIntegrationOff: 'The Orca integration is turned off. Turn it on in Settings → Experimental',
-  showingOrcaSessionsTurnedOffDevice: 'Showing Orca sessions is turned off for this device',
-  orcaLiveNotSupported: 'This device cannot show Orca terminals live yet; update the Hive5 app (until then: the read-only preview)',
-  orcaHandoffOnlyOwnDevice: "Only the device's owner can hand a task over to Orca on it",
-  orcaHandoffNotSupported: 'This device cannot hand tasks over to Orca yet; update the Hive5 app',
-  orcaHandoffFailed: 'Orca could not take the task: {error}',
-  orcaHandoffOnlyPerson: 'Only a person in the Hive5 app can hand a task over to Orca, not an API token',
-  orcaHandoffNotFound: 'Orca handoff not found',
-  rexIntegrationOff: 'The Rex integration is turned off. Turn it on in Settings → Experimental',
-  showingRexSessionsTurnedOffDevice: 'Showing Rex sessions is turned off for this device',
+  ...SERVER_MESSAGES_DEVICES_EN,
   deviceOfflineStartHive5App: 'The device is offline; start the Hive5 app on it',
   deviceCoreOutdatedLive: 'The device has an older hive5-core version; update the Hive5 app to work with a live session',
   onlyDeviceOwnerSeesClaudeCode: 'Only the device owner sees the Claude Code conversations of the device',

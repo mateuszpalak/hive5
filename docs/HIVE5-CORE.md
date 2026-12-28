@@ -94,6 +94,7 @@ hive5-core sandbox-exec --seccomp P -- bwrap …  # internal: bwrap with the sec
 hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sandbox proxy bridge (§9.8)
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
+hive5-core env set <repoId> <NAME> | list <repoId> | unset <repoId> <NAME>   # values of a project environment, §20
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
 hive5-core --version                            # "hive5-core 0.1.2 (protocol 1)"
 ```
@@ -225,7 +226,7 @@ up is disconnected.
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`);
+  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -295,7 +296,7 @@ Lifecycle changes are also reported through `session.status` (with unchanged `st
   `agent.turn.finished {status: succeeded|failed|cancelled|interrupted, result, error, usage,
   claudeSessionId}`, `agent.claude_session`, `approval.requested {approval}`,
   `approval.resolved {requestId, decision: allow|deny|cancelled, message, decidedBy}`,
-  `terminal.title`, `terminal.control`, `server.stopping`.
+  `terminal.title`, `terminal.control`, `run.environment {environment}` (§20), `server.stopping`.
 - **Not** in the journal: raw terminal bytes (`terminal.output` goes only to attachments; the
   screen is snapshotted instead, §7) and the raw Claude stdout (kept per session in
   `claude.ndjson` for debugging).
@@ -645,6 +646,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   srun/<id>/hooks/state.json          # guard hook state: the only folder of the exchange dir the session may write
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   srun/<id>/skills/<slug>/…           # the run's Hive5 skills (files 0440, read-only in the sandbox), removed when the session ends (§10.3)
+  environments/<repoId>.json (0600)   # values of a project environment's variables (§20)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.<n>.ndjson    # unacked runner messages, 4 MiB segments (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
@@ -1583,6 +1585,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start` with `job.resumeWindowMs` / `job.continuesRunId` (feature `resume_window`, PLQ-617) | `resumeWindowMs` (capped at 8 days): a parallel run's temporary worktree stays that long after the run ends instead of being removed (§10.3 "Resume window"). `continuesRunId`: a same-session continuation; when that run kept a worktree of the same mapped repository, the job works in it (no new worktree, no start snapshot) and the worktree becomes this run's |
 | `run.start` with `job.allowedTools` (feature `allowed_tools`, PLQ-667) | the read-only Hive tools of the run (`mcp__hive__<name>` of every tool the server marks `readOnly`, e.g. `search_code`, `read_code`, `search_knowledge`), as on the server's own core backend. The runner passes the names that start with `mcp__hive__` as `agent.allowedTools` of the session and drops any other name, so a job can never allow a builtin or another MCP server's tool this way. In `read_only` they run instead of being denied ("Read-only mode"), in `ask_first` they run without asking; every other tool keeps its mode (§6). The server sends the field only to a runner that announces the feature (daemon capability `runner-allowed-tools`); an older runner gets the job without it and keeps denying Hive tools in `read_only` |
 | `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
+| `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
@@ -2680,3 +2683,62 @@ the webview as `core://repo-clone`.
 there by hand as the runner user and map it with `hive5-core runner --repo <repoId>=<path>`. If
 the app closes during a clone, the clone still finishes but the mapping is not saved: choose the
 folder in Device → Projects.
+
+## 20. Project environments (PLQ-911, D182)
+
+A runner job may carry `environment {repoId, setup, start, port, healthPath, variables}`: what a
+project admin configured for the repository. The daemon runs it next to the agent session, in the
+run's workspace (`src/environment/`). The agent does not wait for it.
+
+**Sessions.** `setup` (optional, at most 10 minutes, must exit 0), then `start` (kept running), each
+as a terminal session `/bin/sh -c <command>` (Windows `cmd /C`) with the label
+`hive.environmentOf=<runId>`. The device owner sees them in the local session list. They get the
+isolation the agent gets (sandbox, network policy, limits; without the MCP origins of the run), the
+stored values and `PORT`. A daemon that runs as root has no environments (terminals need a dropped
+uid, §9.3).
+
+**Approval.** Before each command the daemon asks through the agent session's own permission path
+as tool `Bash` (§6.4): `full` runs it, unless a guard asks; `ask_first` asks the person; `read_only`
+starts nothing. The commands come only from the job. A file of the repository never sets or replaces
+one, although a configured command may of course run code of the checked-out branch
+(`npm run dev` reads `package.json`): that is why it runs with the agent's isolation and approval.
+
+**Address.** Always `http://127.0.0.1:<P>` on the device, for the agent, the health check and later
+readers of `RunEnvironment.url`.
+
+- Sandbox with its own network namespace (bubblewrap with the egress proxy): the application listens on
+  its configured port inside its own namespace. The daemon binds an ephemeral `P` for the life of the
+  run and carries connections over `srun/<id>/ingress.sock`: the in-sandbox bridge
+  (`egress-bridge --ingress-socket S --ingress-port N`, §9.8) parks connections on it, one byte
+  opens one. Only the configured port is reachable. The agent's own sandbox forwards `P` like an MCP
+  origin; it reaches no other run's port.
+- Everything else (no sandbox, Seatbelt, direct network): the application shares the device's
+  loopback. `P` is the configured port when it is free, else a free one; `PORT` says which. The
+  start command must honour `$PORT`. Two runs of one daemon never get the same `P`.
+- A sandbox without any network: `unavailable / network_off`.
+
+**Health.** `GET <address><healthPath>` every 500 ms without proxy or redirects; 2xx or 3xx is ready;
+2 minutes at most.
+
+**Values.** Only names travel. `hive5-core env set <repoId> <NAME>` reads the value from stdin into
+`<state>/environments/<repoId>.json` (0600). `PORT` and the names of §9.2 are refused. A name without
+a value: `unavailable / missing_variables` with the names. The agent gets the names, never the values,
+but the application runs code of the branch and can read them: use development values only.
+
+**Reports.** Event `run.environment {environment}` on the agent session becomes
+`run.environment {runId, seq, environment}` to the server, with the ordering and resend of run events
+(§10.4). `environment`: `state` (`waiting_approval`, `setup`, `starting`, `ready`, `failed`, `stopped`,
+`unavailable`), `step` (`setup`, `start`, `health`), `reason`, `url`, `missing`, `exitCode` and
+`output`: the last 100 lines and 4000 characters of the failed step, every stored value of 4 or more
+characters replaced by `[NAME]`.
+
+**End.** The sessions are killed and removed before the run's files are cleaned up: when the run ends,
+is cancelled or abandoned, when the agent session is gone, or 30 seconds after its turn ended. Then
+every process that still carries the session's `HIVE5_CORE_SESSION_ID` in its environment is killed, so a
+process that left the process group goes too. After a daemon restart the leftovers are removed the
+same way and the run reports `stopped / restarted`; the environment does not start again in that run.
+
+**Limits.** Under Seatbelt with the egress proxy the application cannot call itself on the loopback.
+Any process of the device user can open `P`. On a shared loopback another program can take the port
+between the choice and the start; the step then fails openly. The start and setup commands see only the
+tools the agent sees (§9.4).

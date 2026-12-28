@@ -5,6 +5,7 @@ import {
   CORE_CLONE_ERROR_CODES,
   CORE_CLONE_PHASES,
   EXTERNAL_WORKSPACE_SOURCES,
+  environmentReportSchema,
   type AgentRunEvent,
   type CoreDaemonInfo,
   type CoreRunnerInfo,
@@ -186,6 +187,7 @@ export const CORE_EVENT_DATA_SCHEMAS = {
   'approval.resolved': z.looseObject({ requestId: str, decision: z.enum(['allow', 'deny', 'cancelled']), message: nullableStr, decidedBy: nullableStr }),
   'terminal.title': z.looseObject({ title: nullableStr }),
   'terminal.control': z.looseObject({ controller: nullableStr }),
+  'run.environment': z.looseObject({ environment: environmentReportSchema }),
   'server.stopping': nullableReason,
 } as const satisfies { [K in CoreEventType]: z.ZodType<CoreEventMap[K]> };
 

@@ -1,6 +1,7 @@
 mod attachments;
 mod cleanup;
 mod control;
+mod environment;
 mod events;
 mod jobs;
 mod live;
@@ -114,6 +115,7 @@ struct Job {
     private_conversation: Option<JobPrivateConversation>,
     allowed_tools: Option<Vec<String>>,
     skills: Option<Vec<crate::session_skills::SessionSkill>>,
+    environment: Option<crate::environment::EnvironmentSpec>,
 }
 
 impl std::fmt::Debug for Job {

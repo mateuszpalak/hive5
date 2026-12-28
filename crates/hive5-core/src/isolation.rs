@@ -947,6 +947,10 @@ pub struct Plan {
     pub egress: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_origins: Vec<crate::egress::McpOrigin>,
+    #[serde(skip)]
+    pub app_port: Option<u16>,
+    #[serde(skip)]
+    pub ingress_port: Option<u16>,
     #[serde(default)]
     pub cgroup: Option<crate::cgroup::CgroupPlan>,
     #[serde(default)]
@@ -958,6 +962,11 @@ pub struct Plan {
 }
 
 impl Plan {
+    pub fn local_origins(&self) -> Vec<crate::egress::McpOrigin> {
+        let app = self.app_port.map(|port| crate::egress::McpOrigin { host: "127.0.0.1".into(), port });
+        self.mcp_origins.iter().cloned().chain(app).collect()
+    }
+
     pub fn cgroup_kind(&self) -> crate::types::CgroupKind {
         self.cgroup.map(|c| c.kind).unwrap_or_default()
     }
@@ -1018,7 +1027,7 @@ pub fn check_mcp_origins(plan: &Plan, servers: Option<&BTreeMap<String, serde_js
 }
 
 pub fn sandbox_proxy_port(plan: &Plan) -> u16 {
-    let taken = |p: u16| plan.mcp_origins.iter().any(|o| o.is_no_proxy_loopback() && o.port == p);
+    let taken = |p: u16| plan.ingress_port == Some(p) || plan.local_origins().iter().any(|o| o.is_no_proxy_loopback() && o.port == p);
     (crate::sandbox::SANDBOX_PROXY_PORT..=u16::MAX).find(|p| !taken(*p)).unwrap_or(crate::sandbox::SANDBOX_PROXY_PORT)
 }
 
@@ -1556,7 +1565,7 @@ pub fn seatbelt_spec(
         Network::None
     };
     let mcp_ports = if matches!(network, Network::Proxy(Some(_))) {
-        plan.mcp_origins.iter().filter(|o| o.is_no_proxy_loopback()).map(|o| o.port).collect()
+        plan.local_origins().iter().filter(|o| o.is_no_proxy_loopback()).map(|o| o.port).collect()
     } else {
         Vec::new()
     };
@@ -1616,7 +1625,7 @@ fn bwrap_argv_pinned(
     helpers: &crate::sandbox::Helpers,
     pins: Option<&MountPins>,
 ) -> RpcResult<(Vec<String>, Vec<i32>)> {
-    use crate::sandbox::SANDBOX_EGRESS_SOCKET;
+    use crate::sandbox::{SANDBOX_EGRESS_SOCKET, SANDBOX_INGRESS_SOCKET};
     let mut used: Vec<i32> = Vec::new();
     let Some(bwrap) = &plan.bwrap else { return Ok((argv.to_vec(), used)) };
     let exe = helpers.exe.as_ref().map(|e| e.to_string_lossy().into_owned());
@@ -1655,6 +1664,9 @@ fn bwrap_argv_pinned(
     }
     if let Some((_, sock)) = &bridge {
         a.extend(["--bind".into(), sock.clone(), SANDBOX_EGRESS_SOCKET.into()]);
+        if let Some(ingress) = &helpers.ingress_socket {
+            a.extend(["--bind".into(), ingress.to_string_lossy().into_owned(), SANDBOX_INGRESS_SOCKET.into()]);
+        }
     }
     if let Some((dest, writable)) = last {
         mounts.push((dest.clone(), writable));
@@ -1680,7 +1692,10 @@ fn bwrap_argv_pinned(
             "--listen".into(),
             format!("127.0.0.1:{}", sandbox_proxy_port(plan)),
         ]);
-        for o in plan.mcp_origins.iter().filter(|o| o.is_no_proxy_loopback()) {
+        if let (Some(_), Some(port)) = (&helpers.ingress_socket, plan.ingress_port) {
+            a.extend(["--ingress-socket".into(), SANDBOX_INGRESS_SOCKET.into(), "--ingress-port".into(), port.to_string()]);
+        }
+        for o in plan.local_origins().iter().filter(|o| o.is_no_proxy_loopback()) {
             for listen in bridge_listen_addrs(o) {
                 a.extend(["--forward".into(), format!("{listen}={}", o.authority())]);
             }

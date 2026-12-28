@@ -41,6 +41,8 @@ pub struct PrivateState {
     pub idempotency_key: Option<String>,
     pub queue: VecDeque<QueuedSend>,
     pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub environment_active: bool,
     pub plan: Plan,
     pub isolation: Option<IsolationOptions>,
     pub current_input: Option<String>,

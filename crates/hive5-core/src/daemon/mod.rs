@@ -67,6 +67,8 @@ pub struct Daemon {
     pub orca: crate::workspace::ImportHub,
     pub rex: crate::workspace::ImportHub,
     pub clones: crate::repo_clone::CloneHub,
+    pub environments: Arc<crate::environment::EnvironmentHub>,
+    ingress: Mutex<HashMap<String, crate::environment::ingress::IngressSocket>>,
 }
 
 impl Daemon {
@@ -126,6 +128,8 @@ impl Daemon {
             orca: crate::workspace::ImportHub::new(crate::workspace::orca::ID),
             rex: crate::workspace::ImportHub::new(crate::workspace::rex::ID),
             clones: crate::repo_clone::CloneHub::default(),
+            environments: Arc::default(),
+            ingress: Mutex::new(HashMap::new()),
             self_exe: opts.self_exe,
             paths,
             cfg,
@@ -606,6 +610,28 @@ impl Daemon {
             rx
         };
         rx.await.unwrap_or(ApprovalAnswer::Deny { message: "Turn interrupted".into() })
+    }
+
+    pub fn terminal_lines(&self, id: &str, scrollback: usize) -> Vec<String> {
+        self.terminal(id).map(|t| t.screen(scrollback).lines).unwrap_or_default()
+    }
+
+    pub fn report_environment(&self, session_id: &str, report: &crate::environment::EnvironmentReport) {
+        let Ok(s) = self.get(session_id) else { return };
+        let mut st = s.lock();
+        self.emit(&s, &mut st, "run.environment", json!({"environment": report}));
+        st.private.environment_active = report.state.is_active();
+        s.persist_locked(&st);
+        drop(st);
+    }
+
+    pub fn environment_ended(&self, session_id: &str) {
+        let Ok(s) = self.get(session_id) else { return };
+        let mut st = s.lock();
+        if std::mem::take(&mut st.private.environment_active) {
+            s.persist_locked(&st);
+        }
+        drop(st);
     }
 
     pub fn read(&self, p: &ReadParams) -> RpcResult<Value> {
