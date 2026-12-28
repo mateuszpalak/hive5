@@ -16,6 +16,9 @@ migrations; the Sentry project stays in `project_repos.sentry_project` and
 | file | what |
 |---|---|
 | `index.ts` | manifest (`optional: true`), registers the project mapping with apps in `onReady` |
+| `service.ts` | `ctx.services.sentry` (D193): is Sentry connected, the Sentry project of a repository, the deploy of a commit, the health of a release |
+| `client.ts` | read-only GET with the plugin's token through `ctx.appFetch`; failures are a reason (`no_permission`, `rate_limited` with a time, `failed`), never Sentry's text or the token |
+| `releases.ts` | which release and deploy contain a commit, other releases, sessions, new errors; every list is capped |
 | `mapping.ts` | the `sentry` project mapping: derived `projects`, the project and repository of a payload's `sentryProject`, the check of a `projects` patch |
 
 ## Order (PLQ-599)

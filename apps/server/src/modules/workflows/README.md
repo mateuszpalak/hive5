@@ -31,6 +31,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
 | `streams/` | PLQ-917 (D191): work streams. `core.ts` (queue and sweep per stream, spend, notifications), `advance.ts` (settle runs and pull requests, start what is ready), `actions.ts` (what a person does), `plan.ts` (validation, hash), `prompts.ts`, `definitions.ts` (the two hidden workflows), `store.ts` (SQL), `view.ts` (what each viewer sees), `dashboard.ts` |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
+| `deploy/` | PLQ-920 (D193): errors in Sentry after a deploy, see "After a deploy" |
 | `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
 | `stages/` | PLQ-914 (D192): the stage of a task. `stages.ts` (pure rules), `load.ts` (one load for a board, one task with what waits and its cost) |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
@@ -140,6 +141,7 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
 `GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
 `GET /runs/:runId/pull-requests` · `GET /tasks/:taskId/pull-requests` · `GET /projects/:projectId/task-stages` · `GET /tasks/:taskId/progress` (D192) · `POST /runs/:runId/pull-requests/:pullRequestId/merge` (D188) ·
+`GET /runs/:runId/deploy-checks` · `GET /tasks/:taskId/deploy-checks` · `POST /deploy-checks/:id/fix-task` · `POST /deploy-checks/:id/dismiss` · `GET|PUT /deploy-checks/projects/:projectId` (D193) ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
 `GET /results?from&to&projectId(=none)&workflowId&agentId` · `GET /results/runs?measure&…` (D186) · `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
@@ -484,6 +486,18 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
 - `workflow.pull_request.changed` (topic of the run) says when to reload.
 
 Known gap: the task page is not subscribed to the topic of a run, so its card refreshes when it is opened or focused again.
+
+## After a deploy (PLQ-920, D193)
+
+What a deploy is, what is compared and the thresholds are in D193.
+
+- `verdict.ts` is pure: figures in, verdict out. `schedule.ts` is pure too: the periods and when to look again.
+- `watch.ts`: `DeployWatcher` sweeps every `HIVE_WORKFLOW_DEPLOY_CHECK_MS` (default 1 min, 0 = off). It adopts pull requests that
+  `results/tracker.ts` found merged, claims one due check at a time (`next_check_at` is the lease) and reads Sentry only
+  through `ctx.services.sentry`.
+- `store.ts`: `openRegressionsFor` decides for whom a regression waits; `readableCheck` who may act on it.
+- `view.ts` gives titles of Sentry errors only to people who may read a linked run. Don't put them in an event, a log, a decision or a task.
+- Nothing here starts a run or changes an assignee: the fix task is created by a click (`requirePersonInApp`).
 
 ## Factory results (PLQ-918, D186)
 

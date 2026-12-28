@@ -2,6 +2,7 @@ import { isUuid } from '@hive/contracts';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
+import { DeployWatcher } from './deploy/watch.ts';
 import { startEvidenceFileSweep } from './evidence/files.ts';
 import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
@@ -51,6 +52,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
     if (workflowRunId) await mod.engine.onFlowBudgetDecided({ workflowRunId, action, decidedBy });
   });
 
+  const deploys = new DeployWatcher(ctx);
   ctx.bus.on('workflow.run.updated', async ({ run }) => {
     const streamId = await streamOfRun(ctx.db, run.id).catch(streamLookupFailed);
     if (streamId) streams.queue(streamId);
@@ -94,6 +96,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
     const pollMs = ctx.settings.gatePollMs;
     if (pollMs > 0) mod.engine.startGatePolling(pollMs);
     pullRequests.start(ctx.settings.pullRequestCheckMs);
+    deploys.start(ctx.settings.deployCheckMs);
     mod.engine.startRunnerHoldSweep(60_000);
     await streams.sweep();
     streams.start(STREAM_SWEEP_MS);
@@ -112,6 +115,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
   ctx.onClose(async () => {
     stopFileSweep();
     await pullRequests.close();
+    await deploys.close();
     await streams.close();
     await mod.engine.close();
   });

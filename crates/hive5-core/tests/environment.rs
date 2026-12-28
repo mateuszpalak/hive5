@@ -4,6 +4,7 @@
 mod common;
 
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -57,6 +58,11 @@ async fn get(url: &str) -> Option<String> {
 async fn environment_sessions(c: &mut hive5_core::client::Client, run: &str) -> usize {
     let r = c.call("session.list", json!({"labels": {"hive.environmentOf": run}, "includeExited": true})).await.unwrap();
     r["sessions"].as_array().unwrap().len()
+}
+
+async fn folder_of(c: &mut hive5_core::client::Client, run: &str) -> PathBuf {
+    let r = c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap();
+    PathBuf::from(r["sessions"][0]["cwd"].as_str().unwrap_or_else(|| panic!("no agent session of {run}: {r}")))
 }
 
 async fn wait_for_none(c: &mut hive5_core::client::Client, run: &str) {
@@ -133,20 +139,42 @@ async fn ask_first_waits_for_the_answer_and_a_refusal_runs_nothing() {
         assert!(msgs.iter().any(|m| m["environment"]["state"] == "waiting_approval"), "{msgs:?}");
         let request = msgs.last().unwrap();
         assert_eq!((&request["tool"], &request["input"]["command"]), (&json!("Bash"), &json!("touch ran.txt")));
-        assert!(!d.path("repo/ran.txt").exists() && environment_sessions(&mut c, &run).await == 0, "nothing runs before the answer");
+        let ran = folder_of(&mut c, &run).await.join("ran.txt");
+        assert!(!ran.exists() && environment_sessions(&mut c, &run).await == 0, "nothing runs before the answer");
         send(&mut ws, json!({"t": "run.approval.decision", "runId": run, "requestId": request["requestId"], "decision": decision})).await;
         if decision == "deny" {
             let reports = environment_until(&mut ws, &run, "failed").await;
             assert_eq!((&reports[0]["step"], &reports[0]["reason"]), (&json!("setup"), &json!("denied")));
-            assert!(!d.path("repo/ran.txt").exists());
+            assert!(!ran.exists());
         } else {
             let start = recv_until(&mut ws, |m| m["t"] == "run.approval.request").await.pop().unwrap();
             assert_eq!(start["input"]["command"], SERVE, "the start command is asked about on its own");
-            assert!(d.path("repo/ran.txt").exists());
+            assert!(ran.exists(), "setup succeeded without {}", ran.display());
         }
         send(&mut ws, json!({"t": "run.interrupt", "runId": run, "reason": "test"})).await;
         recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == run.as_str()).await;
     }
+}
+
+#[tokio::test]
+async fn while_another_run_holds_the_repository_setup_and_app_use_the_worktree_of_their_run() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, mut c) = setup(&d, &server).await;
+    let holder = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&holder, "slow:60", Some("p1"), "full", server.port)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.accepted" && m["runId"] == holder.as_str()).await;
+
+    let run = uuid();
+    let j = with_environment(job(&run, "slow:60", Some("p1"), "full", server.port), &json!({"setup": "echo installed > installed.txt"}));
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let url = environment_until(&mut ws, &run, "ready").await.pop().unwrap()["url"].as_str().unwrap().to_string();
+
+    let worktree = d.state.join("worktrees").join(&run);
+    assert_eq!(folder_of(&mut c, &run).await.canonicalize().unwrap(), worktree.canonicalize().unwrap());
+    assert_eq!(std::fs::read_to_string(worktree.join("installed.txt")).unwrap(), "installed\n");
+    assert_eq!(get(&format!("{url}/installed.txt")).await.unwrap(), "installed\n");
+    assert!(!d.path("repo/installed.txt").exists(), "the folder of the other run is left alone");
 }
 
 #[tokio::test]

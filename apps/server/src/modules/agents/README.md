@@ -127,6 +127,10 @@ person runs in or next to the server; the old server runtime (`core` / `sdk`) is
   starts to wait, `startIfDeviceOnline` (or `drainQueues` for a slot) checks again. Every start of a waiting
   run goes through one queue per device and one per run (`KeyedSerial`), so it starts once; the check is
   never awaited by `dispatch`, which may already hold both (`test/device-wait-race.test.ts`).
+  `expireRunnerWaits` ends a wait through the same queue per run and reads the deadline again there, so an
+  expiry and a start never both act on a run. A start that fails after the run became `running` (the device
+  disconnected) fails the run, as on a first start; one that fails earlier leaves it waiting
+  (`test/resume-race.test.ts`, PLQ-927).
 - **`server` as a choice** (a stored team `defaultRunner`, an old run that is continued, revised or
   commented) is blocked with `runnerBlockedError('server_disabled')`, never moved to another runner or
   payer (D9). An agent's own stored `runnerTarget: 'server'` is not a choice of the payer and is

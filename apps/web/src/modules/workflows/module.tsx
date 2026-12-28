@@ -10,6 +10,8 @@ import { resultsMessages } from './results.messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { workflowsPanelMessages } from './panel.messages';
+import { DeployRegressionDetailsSlot, TaskDeployChecks } from './deploy-check/DeployChecks';
+import { ProjectDeployCheck } from './deploy-check/DeployCheckSettings';
 import { WorkflowDecisionDetailsSlot } from './needs/DecisionDetails';
 import { TaskPullRequests } from './pull-request/PullRequests';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
@@ -56,12 +58,19 @@ export default defineWebModule({
     'task.panel': [
       { id: 'workflows.result', order: 4, component: TaskResult },
       { id: 'workflows.pull-requests', order: 5, component: TaskPullRequests },
+      { id: 'workflows.deploy-checks', order: 6, component: TaskDeployChecks },
       { id: 'workflows.gate-rules', order: 10, component: TaskGateRules },
     ],
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
     'dashboard.decision': [{ id: 'workflows.payer-blocked', order: 20, component: PayerBlockedDecisionSlot }],
-    'dashboard.decision.details': [{ id: 'workflows.decision-details', order: 10, component: WorkflowDecisionDetailsSlot }],
-    'project.settings': [{ id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary }],
+    'dashboard.decision.details': [
+      { id: 'workflows.decision-details', order: 10, component: WorkflowDecisionDetailsSlot },
+      { id: 'workflows.deploy-check-details', order: 11, component: DeployRegressionDetailsSlot },
+    ],
+    'project.settings': [
+      { id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary },
+      { id: 'workflows.deploy-check', order: 42, component: ProjectDeployCheck },
+    ],
   },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/workflows', component: WorkflowsPage, validateSearch: validateWorkflowsSearch }),

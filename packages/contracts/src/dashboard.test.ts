@@ -9,6 +9,7 @@ describe('what waits for a person (PLQ-905)', () => {
       'workflow_gate',
       'workflow_review',
       'workflow_blocked',
+      'deploy_regression',
       'human_task',
       'tool_approval',
       'handoff',
@@ -49,7 +50,7 @@ describe('the order of what waits (D190)', () => {
   });
 
   it('lists exactly the items that are counted', () => {
-    const items = [item('m', 'mention', 0), item('g', 'workflow_gate', 0, 3), item('d', 'dm', 0), item('c', 'choice', 0), item('f', 'pr_fix', 0)];
+    const items = [item('m', 'mention', 0), item('g', 'workflow_gate', 0, 3), item('d', 'dm', 0), item('c', 'choice', 0), item('f', 'pr_fix', 0), item('r', 'deploy_regression', 0)];
     expect(new Set(waitingInOrder(items))).toEqual(new Set(waitingDecisions(items)));
   });
 });
