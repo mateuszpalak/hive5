@@ -57,6 +57,7 @@ export class FakeRunners {
       releaseRun: () => false,
       freeSlots: () => null,
       runEnvironment: async () => null,
+      environmentTrial: async () => ({ configured: false, outcome: null }),
     };
   }
 }

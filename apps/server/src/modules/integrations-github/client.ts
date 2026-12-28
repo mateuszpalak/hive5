@@ -10,7 +10,19 @@ export interface GithubClient {
   get<S extends z.ZodType>(repo: string, path: string, schema: S): Promise<z.output<S>>;
 }
 
-export class GithubNotFound extends Error {}
+export class GithubResponseError extends Error {
+  override name = 'GithubResponseError';
+  readonly status: number;
+  readonly rateLimited: boolean;
+
+  constructor(message: string, res: Pick<Response, 'status' | 'headers'>) {
+    super(message);
+    this.status = res.status;
+    this.rateLimited = res.status === 429 || res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after');
+  }
+}
+
+export class GithubNotFound extends GithubResponseError {}
 
 export function tokenOf(settings: JsonObject | null): string {
   return typeof settings?.['token'] === 'string' ? settings['token'] : '';
@@ -33,8 +45,8 @@ export function githubClient(settings: JsonObject, fetchImpl: typeof fetch): Git
     request,
     async get(repo, path, schema) {
       const res = await request(path);
-      if (res.status === 404) throw new GithubNotFound(`Not found on GitHub (${repo})`);
-      if (!res.ok) throw new Error(`GitHub responded ${res.status}`);
+      if (res.status === 404) throw new GithubNotFound(`Not found on GitHub (${repo})`, res);
+      if (!res.ok) throw new GithubResponseError(`GitHub responded ${res.status}`, res);
       const parsed = schema.safeParse(await res.json());
       if (!parsed.success) throw new Error('GitHub answered with an unexpected format');
       return parsed.data;

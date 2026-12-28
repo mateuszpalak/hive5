@@ -1297,3 +1297,11 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
 - `apps/server/src/modules/integrations-github/`: `pull-request.ts`
 - `apps/web/src/modules/workflows/`: `ResultsTab.tsx`, `results-logic.ts`, `results.messages.ts`
+
+## D187: Repository readiness says only what a program checked, and a person starts every fix
+
+- `apps/server/src/modules/readiness/`
+- `apps/web/src/modules/readiness/`
+- `apps/server/src/modules/integrations-github/`: `repo-reader.ts`, `client.ts`
+- `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
+- `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`

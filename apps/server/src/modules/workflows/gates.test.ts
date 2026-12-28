@@ -92,6 +92,9 @@ beforeAll(async () => {
     async access() {
       return { repo: null, token: null };
     },
+    defaultBranchHead: async () => ({ ok: false, reason: 'not_connected' }),
+    listFiles: async () => ({ ok: false, reason: 'not_connected' }),
+    readBlob: async () => ({ ok: false, reason: 'not_connected' }),
     async pullRequest() {
       return null;
     },

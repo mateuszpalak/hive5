@@ -40,6 +40,7 @@ export function createRunnersService(rt: RunnersRuntime): RunnersService {
       };
     },
     runEnvironment: (runId) => runEnvironment(rt, runId),
+    environmentTrial: (orgId, repoId) => rt.environments.trial(orgId, repoId),
     async judge(input) {
       const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => d.myDevice !== false && hub.isOnline(d.id));
       if (!own.length) return { ok: false, reason: 'no_device' };

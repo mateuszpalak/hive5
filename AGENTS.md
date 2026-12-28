@@ -102,7 +102,7 @@ Where the details live:
   `apps/server/src/core/migrations/`). `NNN` must be inside the module's range: core 000–099,
   chat 100–199, agents 200–299, marketplace 300–399, tasks 400–499, workflows 500–599,
   automations 600–699, knowledge 700–799, other modules 800–999 (runners 800–849, a2a 850–869,
-  team 870–879, dashboard 880–889, canvas 890–899). Ranges and the name pattern are enforced at
+  team 870–879, dashboard 880–889, canvas 890–899, readiness 900–909). Ranges and the name pattern are enforced at
   startup (`apps/server/src/core/migrate.ts`).
 - Numbers are **globally unique**; a duplicate aborts startup. Parallel branches pick a free
   number with a gap (e.g. 117, 209, 215) and say in the PR which number they took. Before opening

@@ -221,10 +221,10 @@
     }
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 811
+    "lines": 810
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 838
+    "lines": 837
   },
   "packages/contracts/src/stop-rules.ts": {
     "lines": 815

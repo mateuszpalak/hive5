@@ -16,7 +16,7 @@ export async function jobEnvironment(rt: RunnersRuntime, device: DeviceRecord, j
   const { id: repoId, projectId } = job.repo;
   const settings = await rt.environments.forUser(job.orgId, repoId, device.ownerId);
   if (!settings) return null;
-  const run = { runId: job.runId, orgId: job.orgId, deviceId: device.id, repoId, projectId };
+  const run = { runId: job.runId, orgId: job.orgId, deviceId: device.id, repoId, projectId, fingerprint: settings.fingerprint };
   const refusal: EnvironmentReason | null = !settings.allowedOnMyDevices ? 'needs_consent' : !rt.hub.supportsFeature(device.id, 'environments') ? 'device_outdated' : null;
   if (refusal) {
     await rt.environments.begin(run, serverReport('unavailable', refusal));

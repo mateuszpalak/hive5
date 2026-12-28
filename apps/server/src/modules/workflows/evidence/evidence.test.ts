@@ -148,6 +148,9 @@ beforeAll(async () => {
       ci.queries.push(q);
       return { configured: true, repo: q.repo ?? null, ref: 'head', treeSha: ci.tree, checks: [{ name: 'e2e', state: ci.state, url: 'https://github.com/acme/shop/runs/1' }] };
     },
+    defaultBranchHead: async () => ({ ok: false, reason: 'not_connected' }),
+    listFiles: async () => ({ ok: false, reason: 'not_connected' }),
+    readBlob: async () => ({ ok: false, reason: 'not_connected' }),
     pullRequest: async () => null,
     pulls: {} as GithubPullReads,
   });

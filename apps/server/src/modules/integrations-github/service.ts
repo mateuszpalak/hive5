@@ -2,6 +2,7 @@ import type { CiChecksQuery, CiChecksResult, GithubAccess, GithubService, Id } f
 import { z } from 'zod';
 import { decodeJsonArray, type ModuleContext, isModuleOn } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
+import { createRepoReader } from './repo-reader.ts';
 import { fetchPullRequest } from './pull-request.ts';
 import { createPullReads } from './pull-reads.ts';
 
@@ -55,6 +56,7 @@ export function createGithubService(ctx: ModuleContext): GithubService {
     access,
     ciChecks,
     pulls: createPullReads({ settingsOf, fetch: ctx.appFetch }),
+    ...createRepoReader(ctx, settingsOf),
     async pullRequest(orgId, input) {
       const settings = await settingsOf(orgId);
       return settings ? fetchPullRequest(settings, input, ctx.appFetch) : null;
