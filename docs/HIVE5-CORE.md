@@ -283,6 +283,8 @@ with session ID": another device or account, an expired or deleted session), the
 a new session, once per turn (PLQ-622): the session id is forgotten, the CLI starts without
 `--resume`, gets the same input and the run sees a `thinking` notice; the new id arrives as
 `agent.claude_session` and in `agent.turn.finished`, like Codex's failed `thread/resume`.
+The CLI starts with the session, so it can exit this way before the first turn: that turn then
+starts the new session right away, with the same notice and no second `--resume` (PLQ-936).
 Lifecycle changes are also reported through `session.status` (with unchanged `status`).
 `session.kill` → `exited` (status becomes `idle` with reason `killed` if it was working/blocked).
 

@@ -111,6 +111,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   back. Disconnects keep runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
   fail. After a server restart unknown runs are offered to the agents module (the `runOrphans` port, D95).
+  A closing hub refuses new device connections (close 1001, the device reconnects later) and new jobs (`shutting_down`, D201).
 - Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner` + v2
   extra `supportsFeature` (PLQ-455).
 - **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces

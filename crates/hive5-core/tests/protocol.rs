@@ -71,7 +71,7 @@ async fn subscriptions_replay_and_unsubscribe() {
     let mut c = d.client().await;
     let sid = start_agent(&mut c, &d, json!({"prompt": "raz", "permissionMode": "full"})).await;
     let mut w = d.client().await;
-    subscribe(&mut w, json!({"sessionIds": [sid], "types": ["agent.turn.finished"]})).await;
+    subscribe(&mut w, json!({"fromSeq": 0, "sessionIds": [sid], "types": ["agent.turn.finished"]})).await;
     wait_event(&mut w, T, |_| true).await;
     let mut c2 = d.client().await;
     let r = c2.call("events.subscribe", json!({"fromSeq": 0, "sessionIds": [sid], "types": ["session.created", "agent.turn.finished"]})).await.unwrap();

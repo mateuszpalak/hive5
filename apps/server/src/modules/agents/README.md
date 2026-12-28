@@ -131,6 +131,11 @@ person runs in or next to the server; the old server runtime (`core` / `sdk`) is
   expiry and a start never both act on a run. A start that fails after the run became `running` (the device
   disconnected) fails the run, as on a first start; one that fails earlier leaves it waiting
   (`test/resume-race.test.ts`, PLQ-927).
+- **A server stop during the hand-over to the device** (PLQ-937, D201). `RunManager.close` first waits for the dispatches
+  that are on their way. A job that was not sent goes back to `waiting_for_runner` with a new deadline, its run token
+  stops at once, and the run starts once when the device is back; a job that was sent stays `running` and is adopted. Runs
+  that wait for a device stay as they are. A run a person cancelled ends as `cancelled` before the server stops, also when
+  its device could not confirm, and the device drops it at its next hello. Test: `runners/test/runners-restart.test.ts`.
 - **`server` as a choice** (a stored team `defaultRunner`, an old run that is continued, revised or
   commented) is blocked with `runnerBlockedError('server_disabled')`, never moved to another runner or
   payer (D9). An agent's own stored `runnerTarget: 'server'` is not a choice of the payer and is

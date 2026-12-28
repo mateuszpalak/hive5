@@ -109,6 +109,11 @@ if RESUME and RESUME.startswith("missing-"):
     sys.stderr.flush()
     sys.exit(1)
 
+if RESUME and RESUME.startswith("logged-out-"):
+    sys.stderr.write("Invalid API key. Please run /login\n")
+    sys.stderr.flush()
+    sys.exit(1)
+
 
 def load_turns():
     if not STATE_DIR:

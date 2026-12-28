@@ -1399,6 +1399,11 @@ a decision, add or move the path here.
 - `apps/web/src/`: `app/shell/TopBar.tsx`, `module-api.ts`, `lib/slots.ts` (slot `shell.topbar.before-search`)
 - `apps/web/src/modules/runners/`: `module.tsx`, `OpenPreviews.tsx`
 
+## D201: A server stop before the device got the job: the run waits and starts by itself, once
+
+- `apps/server/src/modules/agents/`: `runner.ts`, `run/backends/device.ts`, `run-mcp.ts`, `repo.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-restart.test.ts`
+
 ## D204: Without a sandbox, a Codex agent sees only its run, and asks to go outside
 
 - `crates/hive5-core/src/agent/`: `codex_reads.rs`, `codex.rs`, `read_scope.rs`
