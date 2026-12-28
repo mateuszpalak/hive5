@@ -377,6 +377,15 @@ describe('runs', () => {
     expect(runs[0]!.steps.map((s) => s.status)).toEqual(['no_changes', 'skipped']);
   });
 
+  it('a payload stored before D197 is read without the conversation of the task', async () => {
+    const a = await createAutomation({ name: 'Old payload', trigger: { kind: 'event', event: 'task.updated' }, actions: [{ kind: 'run_agent', agentId, instruction: 'x' }] });
+    const { runId } = await t.services.automations.runNow(a.id, { actingUserId: owner.id });
+    const stored = { task: { title: 'Launch', context: { conversation: { channelId: 'c', messageId: 'm', threadId: null, transcript: 'the merger closes on Friday' } } } };
+    await t.db`UPDATE automation_runs SET trigger_payload = ${t.db.json(stored)} WHERE id = ${runId}`;
+    const run = (await runsOf(a.id)).find((r) => r.id === runId)!;
+    expect(run.triggerPayload).toEqual({ task: { title: 'Launch', context: { conversation: { channelId: 'c', messageId: 'm', threadId: null } } } });
+  });
+
   it('failures are recorded and the owner is notified', async () => {
     agentAnswer = async () => ({ runId: randomUUID(), status: 'failed', result: null, error: 'No connection to Claude' });
     const a = await createAutomation({ name: 'Zepsuta', trigger: { kind: 'event', event: 'task.updated' }, actions: [{ kind: 'run_agent', agentId, instruction: 'x' }] });

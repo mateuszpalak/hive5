@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { Task } from '@hive/contracts';
+import type { Task, TaskConversation } from '@hive/contracts';
 
 let task: Task;
+let conversation: TaskConversation | null = null;
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a> }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -11,7 +12,7 @@ vi.mock('@/shell', async () => ({
   platform: {},
 }));
 vi.mock('./api', () => ({
-  useTaskDetail: () => ({ data: { task, key: 'WEB-1', columns: [], boards: [], comments: [], activity: [] }, isLoading: false, error: null }),
+  useTaskDetail: () => ({ data: { task, conversation, key: 'WEB-1', columns: [], boards: [], comments: [], activity: [] }, isLoading: false, error: null }),
   useUpdateTask: () => ({ mutate: vi.fn() }),
   useDeleteTask: () => ({ mutate: vi.fn(), isPending: false }),
   useAssignees: () => ({ data: { users: [{ kind: 'user', id: 'u1', name: 'Ala Nowak', avatar: null }], agents: [], agentsAvailable: true } }),
@@ -48,7 +49,10 @@ const open = (over: Partial<Task> = {}, onClose = vi.fn()) => {
   return onClose;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  conversation = null;
+});
 
 describe('TaskDrawer properties', () => {
   it('folds empty labels and due date into quiet actions that open the fields', () => {
@@ -87,5 +91,32 @@ describe('TaskDrawer properties', () => {
   it('says who created the task in a quiet line', () => {
     open();
     expect(screen.getByText('Utworzone przez: Ala Nowak · przed chwilą')).toBeTruthy();
+  });
+});
+
+describe('TaskDrawer conversation (D197)', () => {
+  const fromChat: Partial<Task> = {
+    context: { conversation: { channelId: 'c', messageId: 'm', threadId: null } },
+    links: [
+      { kind: 'message', channelId: 'c', messageId: 'm' },
+      { kind: 'url', url: 'https://example.com', title: 'Specyfikacja' },
+    ],
+  };
+
+  it('shows the transcript and the way to the chat to a person who may read it', () => {
+    conversation = { readable: true, transcript: 'Ala: premiera w piątek' };
+    open(fromChat);
+    expect(screen.getByText(/premiera w piątek/)).toBeTruthy();
+    expect(screen.getByText('Otwórz w czacie')).toBeTruthy();
+    expect(screen.queryByTestId('task-conversation-private')).toBeNull();
+  });
+
+  it('shows a note and no link to the chat to a person who may not', () => {
+    conversation = { readable: false };
+    open(fromChat);
+    expect(screen.getByTestId('task-conversation-private').textContent).toContain('nie masz dostępu');
+    expect(screen.queryByText('Otwórz w czacie')).toBeNull();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('Specyfikacja')).toBeTruthy();
   });
 });

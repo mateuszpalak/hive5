@@ -19,12 +19,31 @@ export interface TaskConversationContext {
   channelId: Id;
   messageId: Id;
   threadId: Id | null;
-  transcript: string;
 }
 
 export interface TaskContext {
   conversation?: TaskConversationContext;
   [key: string]: unknown;
+}
+
+export interface NewTaskContext extends TaskContext {
+  conversation?: TaskConversationContext & { transcript: string };
+}
+
+export type TaskConversation = { readable: true; transcript: string } | { readable: false };
+
+export type TaskConversationReader = { kind: 'person'; userId: Id } | { kind: 'unattended' };
+
+export function withoutConversationTranscripts<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(withoutConversationTranscripts) as T;
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inner]: [string, unknown]) => {
+      if (key !== 'conversation' || !inner || typeof inner !== 'object' || Array.isArray(inner)) return [key, withoutConversationTranscripts(inner)];
+      const { transcript: _transcript, ...reference } = inner as Record<string, unknown>;
+      return [key, reference];
+    }),
+  ) as T;
 }
 
 export type TaskLink = { kind: 'message'; channelId: Id; messageId: Id } | { kind: 'workflow_run'; runId: Id } | { kind: 'knowledge'; docId: Id } | { kind: 'url'; url: string; title?: string };
@@ -64,7 +83,7 @@ export interface CreateTaskInput {
   assignee?: Actor | null;
   labels?: string[];
   source?: Task['source'];
-  context?: TaskContext;
+  context?: NewTaskContext;
   links?: TaskLink[];
   dueAt?: IsoDate | null;
   startWorkflowId?: Id;

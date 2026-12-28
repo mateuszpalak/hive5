@@ -1375,3 +1375,14 @@ a decision, add or move the path here.
 
 - `crates/hive5-core/src/agent/`: `read_scope.rs`, `policy.rs`, `claude.rs`
 - `crates/hive5-core/src/daemon/mod.rs`
+
+## D197: The transcript in a task is for people who may read the conversation
+
+- `apps/server/src/modules/tasks/`: `repo.ts`, `prompt.ts`, `conversation-access.test.ts`
+- `apps/server/src/modules/tasks/service/`: `conversation.ts`, `runs.ts`
+- `apps/server/src/modules/workflows/`: `conversation-text.ts`, `store.ts`
+- `apps/server/src/modules/workflows/engine/`: `core.ts`, `start.ts`, `revision.ts`
+- `apps/server/src/modules/agents/tools/`: `tasks.ts`
+- `apps/server/src/modules/automations/`: `repo.ts`
+- `apps/web/src/modules/tasks/`: `drawer-sections.tsx`
+- `packages/contracts/src/`: `tasks.ts`

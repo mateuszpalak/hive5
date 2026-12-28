@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Agent, AgentRunResult, AgentsService, ChatService, Message, Task, WorkflowRun, WorkflowsService } from '@hive/contracts';
+import type { Agent, AgentRunResult, AgentsService, ChatService, Message, Task, TaskDetailResponse, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { TaskActivity, TaskColumn, TaskComment } from './types.ts';
 
@@ -308,7 +308,9 @@ describe('tasks', () => {
     const { task } = res.json() as { task: Task };
     expect(task.title).toBe('Google login does not work on desktop');
     expect(task.context.conversation).toMatchObject({ channelId, messageId: rootMessageId, threadId: rootMessageId });
-    expect(task.context.conversation!.transcript).toContain('error 500');
+    expect(JSON.stringify(task)).not.toContain('error 500');
+    const { conversation } = (await api('GET', `/${task.id}`)).json() as TaskDetailResponse;
+    expect(conversation).toEqual({ readable: true, transcript: expect.stringContaining('error 500') });
     expect(task.links).toEqual([{ kind: 'message', channelId, messageId: rootMessageId }]);
     expect((await api('POST', '/from-conversation', { projectId, messageId: rootMessageId }, member.token)).statusCode).toBe(403);
   });

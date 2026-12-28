@@ -3,7 +3,7 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { createTaskActivity } from './service/activity.ts';
 import { createTaskBoardEditor, createTaskBoardLayout, createTaskBoardStore, type BoardInput } from './service/boards.ts';
 import { createTaskComments } from './service/comments.ts';
-import { createTaskConversations } from './service/conversation.ts';
+import { createTaskConversations, createTaskFromConversation } from './service/conversation.ts';
 import { createTasksDeps } from './service/deps.ts';
 import { createTaskAgentRuns, createTaskWorkflowRuns } from './service/runs.ts';
 import { createTaskCreation, createTaskMoves, createTaskPlacement, createTaskQueries, createTaskUpdates, createTaskValidation, type CreateOptions, type UpdateOptions } from './service/tasks.ts';
@@ -54,13 +54,15 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
   const moves = createTaskMoves(deps, boards, updates);
   const workflowRuns = createTaskWorkflowRuns(deps, activity, updates);
   const creation = createTaskCreation(deps, { boards, validation, activity, startWorkflow: workflowRuns.runWorkflow });
-  const agentRuns = createTaskAgentRuns(deps, { boards, activity, comments, updates, moves });
-  const conversations = createTaskConversations(deps, creation);
+  const conversations = createTaskConversations(deps);
+  const agentRuns = createTaskAgentRuns(deps, { boards, activity, comments, updates, moves, conversations });
+  const fromConversation = createTaskFromConversation(deps, creation);
 
   return {
     createTask: creation.createTask,
     updateTask: updates.updateTask,
     getTask: deps.getTask,
+    readConversation: conversations.readConversation,
     listTasks: queries.listTasks,
     deleteTask: moves.deleteTask,
     moveTask: moves.moveTask,
@@ -79,7 +81,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     deleteComment: comments.deleteComment,
     listComments: comments.listComments,
     listActivity: activity.listActivity,
-    createFromConversation: conversations.createFromConversation,
+    createFromConversation: fromConversation.createFromConversation,
     assignToAgent: agentRuns.assignToAgent,
     runWorkflow: workflowRuns.runWorkflow,
     finishAgentRun: agentRuns.finishAgentRun,

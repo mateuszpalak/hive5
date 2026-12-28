@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AgentStatus } from '../agents.ts';
 import type { Id, IsoDate, JsonObject } from '../primitives.ts';
 import { TASK_ACTIVITY_KINDS, type TaskActivity, type TaskBoard, type TaskColumn, type TaskComment } from '../modules.ts';
-import type { Task, TaskContext, TaskLink } from '../tasks.ts';
+import type { Task, TaskContext, TaskConversation, TaskLink } from '../tasks.ts';
 import type { WorkflowRunStatus } from '../workflows.ts';
 import { actorSchema } from '../api-responses.ts';
 import { conforms, idSchema, isoDateSchema, knownKindArray, tolerantEnum, unvalidatedObject } from '../wire-schema.ts';
@@ -45,6 +45,7 @@ export interface TaskDetailResponse {
   columns: TaskColumn[];
   boards?: TaskBoard[];
   key: string;
+  conversation?: TaskConversation | null;
   linkInfo?: Record<Id, TaskLinkInfo>;
 }
 
@@ -185,6 +186,10 @@ export const taskDetailResponseSchema = conforms<TaskDetailResponse>()(
     columns: z.array(taskColumnSchema),
     boards: z.array(taskBoardSchema).optional(),
     key: text,
+    conversation: z
+      .discriminatedUnion('readable', [z.looseObject({ readable: z.literal(true), transcript: text }), z.looseObject({ readable: z.literal(false) })])
+      .nullable()
+      .optional(),
     linkInfo: z
       .record(
         z.string(),

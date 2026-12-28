@@ -11,7 +11,7 @@ import type { WorkflowsService } from './workflows.ts';
 export type ChatAgentsPort = Pick<AgentsService, 'getAgent' | 'listAgents' | 'canReadRun' | 'runAgent' | 'steerRun' | 'checkChain' | 'eraseConversationRuns'>;
 export type ChatTasksPort = Pick<TasksService, 'createTask' | 'listBoards'>;
 export type ChatWorkflowsPort = Pick<WorkflowsService, 'listDefinitions'>;
-export type AgentTasksPort = Pick<TasksService, 'getTask' | 'createTask' | 'updateTask' | 'listBoards'>;
+export type AgentTasksPort = Pick<TasksService, 'getTask' | 'readConversation' | 'createTask' | 'updateTask' | 'listBoards'>;
 export type AgentWorkflowsPort = Pick<WorkflowsService, 'getRun' | 'startRevision' | 'decideGateAsAgent' | 'recordBrowserCheck'>;
 export type TaskWorkflowsPort = Pick<WorkflowsService, 'listDefinitions' | 'startRun' | 'runLabels'>;
 

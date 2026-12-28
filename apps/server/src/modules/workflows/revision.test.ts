@@ -22,6 +22,7 @@ let bob: { token: string; id: Id };
 let orgId: Id;
 const agents = new FakeAgents();
 const chat = new FakeChat();
+let tasks: FakeTasks;
 const pick = { choice: 'B', reason: 'B is safer', impact: 'reversible' };
 let hangWriter = false;
 
@@ -81,7 +82,8 @@ beforeAll(async () => {
   t.services.provide('agents', agents as unknown as AgentsService);
   t.services.provide('chatAgents', agents as unknown as AgentsService);
   t.services.provide('chat', chat as unknown as ChatService);
-  t.services.provide('tasks', new FakeTasks(t.bus) as unknown as TasksService);
+  tasks = new FakeTasks(t.bus);
+  t.services.provide('tasks', tasks as unknown as TasksService);
   t.services.provide('chatTasks', new FakeTasks(t.bus) as unknown as TasksService);
   t.services.provide('agentTasks', new FakeTasks(t.bus) as unknown as TasksService);
   const a = await t.login('ala@example.com', 'Ala');
@@ -309,5 +311,38 @@ describe('revision run from a decision point', () => {
     expect(second.status).toBe('blocked');
     const approvals = (await api<{ approvals: { nodeId: string; status: string; runId: Id }[] }>('GET', `/api/workflows/runs/${second.id}`, bob.token)).body.approvals;
     expect(approvals.filter((a) => a.nodeId === 'gateB').map((a) => a.status)).toEqual(['pending']);
+  });
+});
+
+describe('the conversation of the task in a revision (D197)', () => {
+  const SECRET = '**Ala**: the merger closes on Friday';
+
+  async function revisionOfTaskRun(readers: (userId: Id) => boolean) {
+    const projectId = (await api<{ project: { id: Id } }>('POST', '/api/projects', ala.token, { name: `P ${crypto.randomUUID().slice(0, 6)}` })).body.project.id;
+    const conversation = { channelId: crypto.randomUUID(), messageId: crypto.randomUUID(), threadId: null };
+    const task = await tasks.createTask({ orgId, projectId, title: 'Launch', context: { conversation: { ...conversation, transcript: '' } } }, { kind: 'user', id: ala.id });
+    tasks.conversation = (reader) => (reader.kind === 'person' && readers(reader.userId) ? { readable: true, transcript: SECRET } : { readable: false });
+    const graph = pickGraph();
+    graph.nodes.find((x) => x.id === 'work')!.config['instruction'] = 'Work on {{task.context.conversation.transcript}}';
+    graph.nodes.find((x) => x.id === 'after')!.config['instruction'] = 'Path A for {{transcript}}';
+    const started = (await api<{ run: WorkflowRunView }>('POST', `/api/workflows/${await decideAndReportWorkflow(graph)}/runs`, ala.token, { taskId: task.id })).body.run;
+    const original = await waitFor(started.id, settled);
+    expect(callsOf(original.id)[0]!.options.prompt).toContain(SECRET);
+    const revision = await waitFor((await revise(original.id, { key: 'A' })).run.id, settled);
+    const stored = await t.db`SELECT r.context, s.input, s.output, s.log FROM workflow_runs r JOIN workflow_steps s ON s.run_id = r.id WHERE r.id = ${revision.id}`;
+    return { views: JSON.stringify([original, revision]), stored: JSON.stringify(stored), prompt: callsOf(revision.id).at(-1)!.options.prompt };
+  }
+
+  it('stays for a person who may read it', async () => {
+    const { views, prompt } = await revisionOfTaskRun(() => true);
+    expect(prompt).toContain(SECRET);
+    expect(views).not.toContain(SECRET);
+  });
+
+  it('is left out of the whole revision for a person who may not', async () => {
+    const { views, stored, prompt } = await revisionOfTaskRun((userId) => userId === ala.id);
+    expect(prompt).not.toContain(SECRET);
+    expect(stored).not.toContain(SECRET);
+    expect(views).not.toContain(SECRET);
   });
 });

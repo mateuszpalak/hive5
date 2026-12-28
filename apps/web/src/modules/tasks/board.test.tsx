@@ -100,7 +100,7 @@ describe('Board', () => {
       mk(3, {
         priority: 'none',
         links: [{ kind: 'workflow_run', runId: 'w' }],
-        context: { conversation: { channelId: 'c', messageId: 'm', threadId: null, transcript: '' }, agentRuns: [run] },
+        context: { conversation: { channelId: 'c', messageId: 'm', threadId: null }, agentRuns: [run] },
       }),
     ];
     render(<Board columns={columns} tasks={tasks} allTasks={tasks} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={vi.fn()} />);
