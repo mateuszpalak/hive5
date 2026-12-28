@@ -384,7 +384,7 @@ claude -p --verbose
        [--plugin-dir <dir>]…                                         # spec.pluginDirs (inside workspace roots)
        --mcp-config <state>/sessions/<id>/mcp.json --strict-mcp-config
        --permission-prompt-tool mcp__hive5_core__approve
-       --allowedTools <read-only built-ins + spec.allowedTools>
+       --allowedTools <read-only built-ins + spec.allowedTools>      # without a sandbox: file tools only inside the cwd
        --disallowedTools <interactive built-ins + (read_only: write built-ins) + (not full: credential reads) + spec.disallowedTools>
 ```
 
@@ -465,8 +465,22 @@ claude -p --verbose
   Task, Agent`) are disallowed in `read_only`. Outside `full`, reading known credential files in the home directory
   is disallowed (`CREDENTIAL_READS`, D158). Everything else reaches the permission prompt tool,
   which decides by mode: `full` → allow, `read_only` → deny (message "Read-only mode"),
-  `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
+  `ask_first` → ask a human (§6.4). Without a sandbox the file tools are narrower ("Reading outside
+  the working directory", below). Since PLQ-434 the server starts Claude sessions of
   full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).
+- **Reading outside the working directory (D196, `src/agent/read_scope.rs`).** A session without a
+  sandbox in `ask_first` or `read_only` gets `Read`, `LS` and `NotebookRead` left out of
+  `--allowedTools`, and `Glob(./**),Grep(./**)` in place of the bare names. The CLI then reads inside
+  the cwd without asking and sends every path that leads out, through `..` or a link too, to the
+  permission prompt tool. (Left out completely, `Glob` and `Grep` disappear from the CLI's tool list.
+  Checked with claude 2.1.358 against a scripted local API, no model.) The daemon answers itself for
+  the run's own folders: the cwd, `srun/<id>/skills`, `srun/<id>/attachments` of this session and of
+  earlier sessions of the same conversation, `readablePaths` / `writablePaths`, `pluginDirs`, and
+  `skills` and `plugins/cache` of the CLI's config folder. Other paths: `ask_first` asks, and the
+  approval's input holds the resolved path, so a link inside the repository does not look like a file
+  of the repository to a person or to Auto (D158); `read_only` denies. A `Glob` / `Grep` path that is
+  not absolute depends on the CLI's current folder, which the daemon does not know: the call is denied
+  with a request for an absolute path. Sessions with a sandbox and `full` keep the bare names.
 
 ### 6.2 Input (stdin, one JSON per line)
 

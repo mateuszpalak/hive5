@@ -1363,3 +1363,8 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/client/`: `preview.rs`, `server.rs`, `session.rs`
 - `packages/contracts/src/`: `preview.ts`, `runner-protocol.ts`, `core-contract.ts`
 - `apps/web/src/modules/runners/`: `RunPreview.tsx`, `OpenPreviews.tsx`, `previews.ts`
+
+## D196: Without a sandbox, a Claude agent asks before it reads outside its working directory
+
+- `crates/hive5-core/src/agent/`: `read_scope.rs`, `policy.rs`, `claude.rs`
+- `crates/hive5-core/src/daemon/mod.rs`
