@@ -10,6 +10,7 @@ import {
   type ReviewerChoice,
   type ReviewerSpec,
 } from '@hive/contracts';
+import { evidencePrompt } from '../evidence/record.ts';
 import { multiReviewStep } from '../multi-review.ts';
 import { payerBlockedOutcome, payerBlockLogLine } from '../payer-block.ts';
 import { stepExecutor } from '../step-executors.ts';
@@ -35,7 +36,7 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   const task = await a2a.send({
     remoteAgentId: remote.id,
     actingUserId,
-    text: buildAgentPrompt(ec),
+    text: await evidencePrompt(ec, buildAgentPrompt(ec)),
     context: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id, idempotencyKey: ec.idempotencyKey },
     signal: ec.signal,
     onUpdate: (u) => {
@@ -112,7 +113,7 @@ export const agentExecutor: Executor = async (ec) => {
   const actingUserId = ec.run.actingUserId;
   if (!actingUserId) return { status: 'failed', error: 'No user for the agent to act for' };
 
-  const prompt = buildAgentPrompt(ec);
+  const prompt = await evidencePrompt(ec, buildAgentPrompt(ec));
   const reviewerRule = stepReviewers(ec.input);
   if (!reviewerRule.ok) return { status: 'failed', error: reviewerRule.error };
   const reviewers = reviewerRule.specs === undefined ? (agent.reviewModels ?? []) : (reviewerRule.specs ?? []);

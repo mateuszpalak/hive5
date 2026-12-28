@@ -7,6 +7,7 @@ import {
   agentRunResponseSchema,
   agentRunsResponseSchema,
   agentsResponseSchema,
+  agentWorkResponseSchema,
   agentUsageResponseSchema,
   approvalDecisionResponseSchema,
   devicesResponseSchema,
@@ -47,6 +48,7 @@ export const agentKeys = {
   runUsage: (runId: Id) => ['agents', 'run-usage', runId] as const,
   activity: (runId: Id) => ['agents', 'activity', runId] as const,
   workSummary: (runId: Id) => ['agents', 'work-summary', runId] as const,
+  work: (orgId: Id) => ['agents', 'work', orgId] as const,
   activeRuns: (orgId: Id) => ['agents', 'active-runs', orgId] as const,
 };
 
@@ -282,6 +284,15 @@ export function useActiveRuns() {
   });
 }
 
+export function useAgentWork() {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: agentKeys.work(org.id),
+    queryFn: async () => (await api.get('/api/agents/work', agentWorkResponseSchema)).work,
+    staleTime: 30_000,
+  });
+}
+
 export function useRunnerDevices() {
   return useQuery({
     queryKey: ['runners', 'devices', 'picker'],
@@ -328,7 +339,10 @@ export function useMarkSeen() {
   const { org } = useSession();
   return useMutation({
     mutationFn: (agentId: Id) => api.post(`/api/agents/${agentId}/seen`),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.list(org.id) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: agentKeys.list(org.id) });
+      void qc.invalidateQueries({ queryKey: agentKeys.work(org.id) });
+    },
   });
 }
 

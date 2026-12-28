@@ -196,6 +196,17 @@ export async function writeBranch(repo: WorkspaceRepo, branch: string, sha: stri
   }
 }
 
+async function replaceWhenChanged(file: string, content: string): Promise<void> {
+  if ((await readFile(file, 'utf8').catch(() => null)) === content) return;
+  const next = `${file}.${randomUUID()}`;
+  try {
+    await writeFile(next, content);
+    await rename(next, file);
+  } finally {
+    await rm(next, { force: true });
+  }
+}
+
 export function reviewMirrorDir(root: string, realCwd: string): string {
   return join(root, createHash('sha256').update(realCwd).digest('hex').slice(0, 32));
 }
@@ -229,10 +240,10 @@ export class WorkspaceGit {
       await this.#git(['config', 'gc.auto', '0'], tmp, { GIT_DIR: tmp, ...ISOLATED_CONFIG_ENV });
       await rename(tmp, dir).catch(async () => rm(tmp, { recursive: true, force: true }));
     }
-    await writeFile(join(dir, 'objects', 'info', 'alternates'), `${repo.objectsDir}\n`);
+    await replaceWhenChanged(join(dir, 'objects', 'info', 'alternates'), `${repo.objectsDir}\n`);
     const excludes = (await readGitFile(repo.anchor, [...repo.commonParts, 'info', 'exclude']).catch(() => null)) ?? '';
     await mkdir(join(dir, 'info'), { recursive: true });
-    await writeFile(join(dir, 'info', 'exclude'), `${excludes}\n${HIVE_EXCLUDES.join('\n')}\n`);
+    await replaceWhenChanged(join(dir, 'info', 'exclude'), `${excludes}\n${HIVE_EXCLUDES.join('\n')}\n`);
     return dir;
   }
 

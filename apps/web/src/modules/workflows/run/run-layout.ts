@@ -4,15 +4,24 @@ const COLUMN_GAP = 48;
 const EDGE_GAP = 28;
 const LABELLED_EDGE_GAP = 56;
 
+function reaches(out: ReadonlyMap<string, WorkflowEdge[]>, from: string, to: string): boolean {
+  const seen = new Set([from]);
+  for (const id of seen) for (const e of out.get(id) ?? []) seen.add(e.target);
+  return seen.has(to);
+}
+
 function forwardEdges(graph: WorkflowGraph): WorkflowEdge[] {
   const out = new Map<string, WorkflowEdge[]>();
   for (const e of graph.edges) out.set(e.source, [...(out.get(e.source) ?? []), e]);
   const roots = [...graph.nodes].sort((a, b) => Number(b.kind === 'start') - Number(a.kind === 'start') || a.position.y - b.position.y || a.position.x - b.position.x);
   const state = new Map<string, 'open' | 'done'>();
-  const back = new Set<string>();
+  const drawnY = new Map(graph.nodes.map((n) => [n.id, n.position.y]));
+  const drawnUpwards = (e: WorkflowEdge) => (drawnY.get(e.target) ?? 0) < (drawnY.get(e.source) ?? 0);
+  const back = new Set(graph.edges.filter((e) => drawnUpwards(e) && reaches(out, e.target, e.source)).map((e) => e.id));
   const visit = (id: string) => {
     state.set(id, 'open');
     for (const e of out.get(id) ?? []) {
+      if (back.has(e.id)) continue;
       const s = state.get(e.target);
       if (s === 'open') back.add(e.id);
       else if (!s) visit(e.target);

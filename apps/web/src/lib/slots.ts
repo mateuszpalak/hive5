@@ -22,6 +22,8 @@ const empty = (): Registry => ({
   'dashboard.decision': [],
   'dashboard.limits': [],
   'dashboard.ask.tools': [],
+  'workflow.run.changes': [],
+  'run.panel': [],
   'workflow.run.decisions': [],
   'devices.hostRunner': [],
   'onboarding.device': [],

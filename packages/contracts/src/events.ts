@@ -131,6 +131,7 @@ export interface HiveEventMap {
   'automation.run.started': { run: AutomationRun };
   'automation.run.finished': { run: AutomationRun };
   'automation.poll.updated': { orgId: Id; state: AutomationPollState };
+  'automation.pr_fix.changed': { orgId: Id; fixId: Id; projectId: Id; taskId: Id | null };
 
   'knowledge.doc.changed': { doc: KnowledgeDoc; change: 'created' | 'updated' | 'deleted' };
   'knowledge.memory.changed': { memory: MemoryItem; change: 'created' | 'updated' | 'deleted' };
@@ -153,6 +154,7 @@ export interface HiveEventMap {
   'agent.usage.recorded': { usage: AgentTurnUsage };
   'canvas.updated': { canvas: CanvasDocument };
   'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
+  'workflow.evidence.changed': { runId: Id };
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
   'inbox.changed': { userId: Id; conversationId?: string };
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };

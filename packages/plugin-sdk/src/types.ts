@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { AgentPermissionMode, AgentRunEvent, Id, JsonObject, ProviderAccountStatus, ProviderLimits, ProviderLoginStart, RunGuardSpec } from '@hive/contracts';
+import type { AgentPermissionMode, AgentRunEvent, AutomationDeliveryProblem, Id, JsonObject, ProviderAccountStatus, ProviderLimits, ProviderLoginStart, RunGuardSpec } from '@hive/contracts';
 import type { Manifest, SettingsField } from './manifest.ts';
 
 export interface PluginLogger {
@@ -165,6 +165,8 @@ export interface AppPoller<S = JsonObject> {
   poll(ctx: AppContext<S>, input: PollInput): Promise<PollResult>;
 }
 
+export type AppDeliveryProblem = Omit<AutomationDeliveryProblem, 'kind'> & { kind: 'permission' | 'webhook_event' };
+
 export interface AppPlugin<S = JsonObject> {
   slug: string;
   name: string;
@@ -176,6 +178,7 @@ export interface AppPlugin<S = JsonObject> {
   webhook?: {
     verify(ctx: AppContext<S>, req: WebhookRequest): Promise<boolean> | boolean;
     handle(ctx: AppContext<S>, req: WebhookRequest): Promise<WebhookEvent[]>;
+    problems?(ctx: AppContext<S>): Promise<AppDeliveryProblem[]>;
   };
   syncJobs?: SyncJob<S>[];
   actionChecks?: Record<string, ActionCheck<S>>;

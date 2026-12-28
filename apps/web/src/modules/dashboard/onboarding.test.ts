@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { currentStep, onboardingPatch, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent } from './onboarding';
 
-const facts = { claudeConnected: false, agents: 0, wroteToAgent: false, members: 1, repoProjects: 0 };
+const facts = { hasDevice: true, claudeConnected: false, agents: 0, wroteToAgent: false, members: 1, repoProjects: 0 };
 
 describe('onboarding steps', () => {
-  it('five steps in order, the first open one is current', () => {
+  it('the steps in order, the first open one is current', () => {
     const steps = onboardingSteps(facts);
-    expect(steps.map((s) => s.id)).toEqual(['claude', 'agent', 'dm', 'team', 'repo']);
+    expect(steps.map((s) => s.id)).toEqual(['device', 'claude', 'agent', 'dm', 'team', 'repo']);
     expect(currentStep(steps)?.id).toBe('claude');
     const later = onboardingSteps({ ...facts, claudeConnected: true, agents: 5 });
     expect(currentStep(later)?.id).toBe('dm');
-    expect(currentStep(onboardingSteps({ claudeConnected: true, agents: 1, wroteToAgent: true, members: 3, repoProjects: 1 }))).toBeNull();
+    expect(currentStep(onboardingSteps({ hasDevice: true, claudeConnected: true, agents: 1, wroteToAgent: true, members: 3, repoProjects: 1 }))).toBeNull();
+  });
+
+  it('starts with a device, without the step while devices are unknown (PLQ-905)', () => {
+    expect(currentStep(onboardingSteps({ ...facts, hasDevice: false }))?.id).toBe('device');
+    expect(onboardingSteps({ ...facts, hasDevice: null }).map((s) => s.id)).not.toContain('device');
   });
 
   it('„Napisz do agenta”: one of my DMs with an agent has messages', () => {

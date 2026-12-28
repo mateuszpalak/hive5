@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { ArrowRight, CircleDashed, History, ListChecks, Plus, ShieldCheck, Workflow } from 'lucide-react';
+import { ArrowRight, ChartNoAxesColumn, CircleDashed, History, ListChecks, Plus, ShieldCheck, Workflow } from 'lucide-react';
 import { useProjectScope, useSession } from '@/shell';
 import { Button, cn, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Select, Spinner } from '@/ui';
 import { useCatalog, usePendingApprovals, useWorkflows } from './api';
@@ -14,16 +14,22 @@ import { StartRunDialog } from './StartRunDialog';
 import { WorkflowRow } from './WorkflowRow';
 import type { PendingApproval, WorkflowListItem } from './types';
 import { workflowsMessages } from './messages';
+import { resultsMessages } from './results.messages';
 
 const { t: tr } = workflowsMessages;
 
-type Tab = 'workflows' | 'runs' | 'approvals';
+const ResultsTab = lazy(() => import('./ResultsTab').then((m) => ({ default: m.ResultsTab })));
+
+const TABS = ['workflows', 'runs', 'approvals', 'results'] as const;
+type Tab = (typeof TABS)[number];
+
+const tabOf = (value: unknown): Tab | undefined => TABS.find((tab) => tab === value);
 
 export function validateWorkflowsSearch(search: Record<string, unknown>): { tab?: Tab; status?: string } {
-  const tab = search['tab'];
+  const tab = tabOf(search['tab']);
   const status = search['status'];
   return {
-    ...(tab === 'runs' || tab === 'approvals' || tab === 'workflows' ? { tab } : {}),
+    ...(tab ? { tab } : {}),
     ...(typeof status === 'string' ? { status } : {}),
   };
 }
@@ -168,7 +174,7 @@ function RunsFilters({ status, onStatus }: { status: string; onStatus: (s: strin
 
 export function WorkflowsPage() {
   const search = useSearch({ strict: false }) as { tab?: Tab; status?: string };
-  const tab: Tab = search.tab === 'runs' || search.tab === 'approvals' ? search.tab : 'workflows';
+  const tab = tabOf(search.tab) ?? 'workflows';
   const workflows = useWorkflows();
   const approvals = usePendingApprovals();
   const [creating, setCreating] = useState(false);
@@ -189,15 +195,22 @@ export function WorkflowsPage() {
           { id: 'workflows', label: tr('definitions'), icon: <Workflow />, to: '/workflows' },
           { id: 'runs', label: tr('runs'), icon: <History />, to: '/workflows', search: { tab: 'runs' } },
           { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
+          { id: 'results', label: resultsMessages.t('tab'), icon: <ChartNoAxesColumn />, to: '/workflows', search: { tab: 'results' } },
         ]}
       />
       {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
       {tab === 'runs' && <SectionToolbar filters={<RunsFilters status={status} onStatus={setStatus} />} />}
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-1 pb-6 sm:px-6">
-        {tab === 'workflows' && <DefinitionsTab query={query} scope={scope} onNew={() => setCreating(true)} onRun={setRunning} />}
-        {tab === 'runs' && <RunsList filter={{ ...(status ? { status } : {}), ...(scope.query ? { projectId: scope.query } : {}) }} />}
-        {tab === 'approvals' && <ApprovalsTab />}
-      </div>
+      {tab === 'results' ? (
+        <Suspense fallback={<Loading />}>
+          <ResultsTab projectId={scope.query} />
+        </Suspense>
+      ) : (
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-1 pb-6 sm:px-6">
+          {tab === 'workflows' && <DefinitionsTab query={query} scope={scope} onNew={() => setCreating(true)} onRun={setRunning} />}
+          {tab === 'runs' && <RunsList filter={{ ...(status ? { status } : {}), ...(scope.query ? { projectId: scope.query } : {}) }} />}
+          {tab === 'approvals' && <ApprovalsTab />}
+        </div>
+      )}
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />
       {running && <StartRunDialog open onClose={() => setRunning(null)} workflow={running} />}
     </div>

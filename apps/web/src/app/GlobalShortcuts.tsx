@@ -16,14 +16,15 @@ import { shellMessages } from './messages';
 const IS_MAC = detectMac();
 
 export function GlobalShortcuts() {
-  const { org, user } = useSession();
+  const { org, user, project } = useSession();
+  const projectId = project?.id ?? null;
   const qc = useQueryClient();
   const lastWaiting = useRef<string | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigateTo = useNavigateTo();
 
-  const state = useRef({ pathname, navigateTo, userId: user.id, orgId: org.id, qc });
-  state.current = { pathname, navigateTo, userId: user.id, orgId: org.id, qc };
+  const state = useRef({ pathname, navigateTo, userId: user.id, orgId: org.id, projectId, qc });
+  state.current = { pathname, navigateTo, userId: user.id, orgId: org.id, projectId, qc };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,7 +59,7 @@ export function GlobalShortcuts() {
           return;
         }
         void s.qc
-          .fetchQuery({ queryKey: statusDashboardKey(s.orgId), queryFn: fetchDashboard, staleTime: 15_000 })
+          .fetchQuery({ queryKey: statusDashboardKey(s.orgId, s.projectId), queryFn: () => fetchDashboard(s.projectId), staleTime: 15_000 })
           .then((data) => {
             const next = nextWaiting(data.decisions, lastWaiting.current, state.current.pathname);
             if (!next) {

@@ -322,7 +322,7 @@ modules' screens are extended through **slots** (`WebModule.slots`, rendered by
 plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar where agents answer: "Plan" for
 the next message, where the agents work (repository, my device), the autonomy level, the model, D82,
 D87; options of the next message go through `composerOptions`), `task.panel` (gate rules card on the task
-page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
+page), `workflow.run.changes` (the changes of a result on a gate with evidence, D185); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
 "+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
 `profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,
 `WebModule.paletteCommands`, `usePaletteCommands()` for the screen that is mounted).
@@ -335,10 +335,10 @@ module contributions, so a module that is switched off takes its UI with it:
   actions with one provider each. The consumer imports the same-named facade from `@/shell`
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
-  `NoDeviceHint`, `AddDeviceCard`; agents: `useAgentList`,
+  `NoDeviceHint`, `useDeviceSetup` (the device part of the setup card on Home); agents: `useAgentList`,
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
-  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
+  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J, in the picked project); marketplace:
   `InstallDialog`, `PublishButton`, `useCatalogItems`, `useCatalogItem` (PLQ-643). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.
@@ -927,7 +927,7 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
 - `ctx.plugins.load(slug, version?)` imports a version once; `activate(slug, version)` switches the
   active version and disposes others → updates without restart. Highest version is active by default.
 - Tools for agents are provider-neutral `ToolDefinition`s (zod input schema + handler); the agents
-  module converts them to an MCP server for the Claude Agent SDK. Apps expose tools/actions/webhooks/sync jobs.
+  module offers them to device runs through the run-scoped MCP server. Apps expose tools/actions/webhooks/sync jobs.
 - `createPluginKv(db, plugin, orgId)` (from `sdk.ts`) implements `PluginKv` on the `plugin_kv` table.
 - Marketplace content: `catalog/<kind>s/<slug>/<semver>/manifest.json`; `sha256` = `hashPluginDir(dir)`
   from `@hive/plugin-sdk/node` (all files except manifest.json).

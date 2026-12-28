@@ -60,6 +60,18 @@ describe('A2A outbound guard', () => {
     await expect(f('http://evil.test/')).rejects.toThrow(/private or local network/);
   });
 
+  it('hands a redirect back to a caller that asked for it, without following it', async () => {
+    const calls: string[] = [];
+    const base: typeof fetch = async (input) => {
+      calls.push(String(input));
+      return new Response(null, { status: 302, headers: { location: 'http://logs.test/file' } });
+    };
+    const res = await guardedFetch({ lookup }, base)('http://public.test/logs', { redirect: 'manual' });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('http://logs.test/file');
+    expect(calls).toEqual(['http://public.test/logs']);
+  });
+
   it('connects only to the address it validated when the DNS answer changes', async () => {
     let hits = 0;
     const server = createServer((_req, res) => {

@@ -174,6 +174,12 @@ export function shortDuration(ms: number): string {
   return t('duration.hm', { h: Math.floor(ms / HOUR), m: Math.round((ms % HOUR) / MIN) });
 }
 
+export function runLength(startIso: string, endIso: string | null, now = Date.now()): string {
+  const minutes = Math.floor(spanMs(startIso, endIso, now) / MIN);
+  if (!Number.isFinite(minutes) || minutes < 1) return '';
+  return minutes < 60 ? t('duration.m', { m: minutes }) : t('duration.hm', { h: Math.floor(minutes / 60), m: minutes % 60 });
+}
+
 export function spanMs(startIso: string, endIso: string | null, now = Date.now()): number {
   return (endIso ? Date.parse(endIso) : now) - Date.parse(startIso);
 }
