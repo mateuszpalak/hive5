@@ -4,6 +4,7 @@ import {
   type AgentsService,
   type ChatService,
   type EvidencePack,
+  type GithubPullReads,
   type Id,
   type ResultVersionRef,
   type TasksService,
