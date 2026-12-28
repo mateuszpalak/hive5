@@ -34,6 +34,7 @@ export interface GithubPullRequest {
   fromFork: boolean;
   mergedAt: IsoDate | null;
   closedAt: IsoDate | null;
+  mergeCommit: string | null;
 }
 
 export interface GithubPull {

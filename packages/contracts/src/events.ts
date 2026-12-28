@@ -156,6 +156,7 @@ export interface HiveEventMap {
   'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
   'workflow.evidence.changed': { runId: Id };
   'workflow.pull_request.changed': { runId: Id };
+  'workflow.deploy_check.changed': { checkId: Id };
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
   'inbox.changed': { userId: Id; conversationId?: string };
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };

@@ -2,6 +2,7 @@ import { isUuid } from '@hive/contracts';
 import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
+import { DeployWatcher } from './deploy/watch.ts';
 import { startEvidenceFileSweep } from './evidence/files.ts';
 import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
@@ -43,6 +44,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
   });
 
   const pullRequests = new PullRequestTracker(ctx);
+  const deploys = new DeployWatcher(ctx);
   ctx.bus.on('integration.event', (event) => pullRequests.onIntegrationEvent(event).catch((err: unknown) => ctx.log.warn({ err, event: event.event }, 'recording a pull request event failed')));
 
   ctx.bus.on('runner.device.changed', async ({ device }) => {
@@ -81,6 +83,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
     const pollMs = ctx.settings.gatePollMs;
     if (pollMs > 0) mod.engine.startGatePolling(pollMs);
     pullRequests.start(ctx.settings.pullRequestCheckMs);
+    deploys.start(ctx.settings.deployCheckMs);
     mod.engine.startRunnerHoldSweep(60_000);
     void mod.engine.expireRunnerHolds().catch((err: unknown) => ctx.log.warn({ err }, 'runner hold sweep failed'));
     if (resumed) ctx.log.info({ runs: resumed }, 'workflow runs resumed');
@@ -97,6 +100,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
   ctx.onClose(async () => {
     stopFileSweep();
     await pullRequests.close();
+    await deploys.close();
     await mod.engine.close();
   });
 }

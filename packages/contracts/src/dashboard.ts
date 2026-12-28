@@ -9,6 +9,7 @@ export type DashboardDecisionKind =
   | 'workflow_gate'
   | 'workflow_review'
   | 'workflow_blocked'
+  | 'deploy_regression'
   | 'human_task'
   | 'tool_approval'
   | 'handoff'

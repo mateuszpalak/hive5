@@ -17,6 +17,7 @@ import type { A2AService } from './a2a.ts';
 import type { CanvasService } from './canvas.ts';
 import type { HivePorts } from './ports.ts';
 import type { GithubService } from './github.ts';
+import type { SentryService } from './sentry.ts';
 import type { TailscaleService } from './tailscale.ts';
 import type { DeviceWorkspaceService } from './device-workspace.ts';
 
@@ -41,6 +42,7 @@ export interface HiveServices extends HivePorts {
   canvas: CanvasService;
   runOrphans: RunOrphansPort;
   github: GithubService;
+  sentry: SentryService;
   tailscale: TailscaleService;
   deviceWorkspace: DeviceWorkspaceService;
 }

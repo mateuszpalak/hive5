@@ -99,6 +99,7 @@ const merged = (at = new Date().toISOString(), over: Partial<GithubPullRequest> 
   state: 'merged',
   url: 'https://github.com/x',
   fromFork: false,
+  mergeCommit: null,
   mergedAt: at,
   closedAt: at,
   ...over,
@@ -151,7 +152,7 @@ beforeAll(async () => {
   const service: Pick<GithubService, 'pullRequest'> = {
     async pullRequest(_orgId, { number }) {
       if (github.fails) throw new Error('GitHub responded 502');
-      return github.configured ? (github.pulls.get(number) ?? { state: 'open', url: '', fromFork: false, mergedAt: null, closedAt: null }) : null;
+      return github.configured ? (github.pulls.get(number) ?? { state: 'open', url: '', fromFork: false, mergedAt: null, closedAt: null, mergeCommit: null }) : null;
     },
   };
   t.services.provide('github', service as GithubService);

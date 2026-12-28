@@ -7,6 +7,7 @@ const pullSchema = z.object({
   html_url: z.string(),
   merged_at: z.iso.datetime().nullable(),
   closed_at: z.iso.datetime().nullable(),
+  merge_commit_sha: z.string().nullish(),
   head: z.object({ repo: z.object({ full_name: z.string() }).nullable() }),
 });
 
@@ -19,5 +20,6 @@ export async function fetchPullRequest(settings: JsonObject | null, input: { rep
     fromFork: pull.head.repo?.full_name.toLowerCase() !== input.repo.toLowerCase(),
     mergedAt: pull.merged_at,
     closedAt: pull.closed_at,
+    mergeCommit: pull.merged_at ? (pull.merge_commit_sha ?? null) : null,
   };
 }
