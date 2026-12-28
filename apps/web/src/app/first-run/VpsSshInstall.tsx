@@ -143,7 +143,7 @@ export function VpsSshInstall({ onBack, onConnected, onTerminal, pollMs }: { onB
       }
       if (!live) return;
       if (token) savePendingSetupToken(normalized, token, 'ssh', plan.host);
-      else clearPendingSetupToken();
+      else clearPendingSetupToken(normalized);
       try {
         await platform.setServerUrl(normalized);
         if (live) onConnected();

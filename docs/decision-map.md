@@ -1370,3 +1370,8 @@ a decision, add or move the path here.
 
 - `apps/server/src/modules/agents/`: `run/tool-gate.ts`, `run/tools.ts`, `run/gates.ts`, `run-mcp.ts`, `runtime-repo.ts`, `refuse-and-continue.ts`, `migrations/290_agents_approval_used.sql`
 - `apps/server/src/modules/agents/test/`: `run-mcp-approval.test.ts`
+
+## D196: Without a sandbox, a Claude agent asks before it reads outside its working directory
+
+- `crates/hive5-core/src/agent/`: `read_scope.rs`, `policy.rs`, `claude.rs`
+- `crates/hive5-core/src/daemon/mod.rs`

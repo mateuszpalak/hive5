@@ -4394,6 +4394,8 @@ Decision (engineering choice, for the owner to review in the pull request):
 
 Consequences: no migration. Symlinks inside the repository are not visible to the server, so Auto cannot recognize one that leads outside. Reading other files outside the working directory is still not asked about on a device without a sandbox.
 
+The last two sentences are superseded for the file reading tools by D196.
+
 PRs: PLQ-888.
 
 <a id="d170"></a>
@@ -4860,3 +4862,22 @@ Known limits: tools marked read-only include `remember`, `set_status`, `ask_choi
 Consequences: migration 290 (`agent_approvals.used_at`; approvals from before count as used); answers of tools with side effects on `/mcp/run` are SSE with keepalive comments.
 
 PRs: `fix/plq-897-run-mcp-approval` (PLQ-897).
+
+<a id="d196"></a>
+## D196 (2026-12-28) Without a sandbox, a Claude agent asks before it reads outside its working directory
+
+Context: PLQ-898. On a device whose owner allowed runs without a sandbox (D156), `Read`, `Grep` and `Glob` opened any file of the device user without a question; D158 blocked only known credential files. These are engineering choices for the owner to review in the pull request, not owner decisions. Supersedes the last two sentences of D158 for these tools.
+
+Decision:
+
+- **Only without a sandbox, and not with full access.** With bubblewrap or Seatbelt nothing changes: the sandbox already decides what is visible. An agent with full access still reads everything, and its stop rules (D33) do too.
+- **Inside the working directory nothing asks.** Outside it, "Ask" waits for a person, Auto and permission rules decide as for any other call, and a read-only agent is refused, because it never asks.
+- **A run's own folders never ask:** its skills, its attachments (also those of the conversation it continues), the extra folders of the session, and the skills and installed plugins of the CLI. The rest of the session's folder, which holds the run token, is not among them.
+- **The question shows where the path really leads.** Links and `..` are resolved first, so Auto does not take a link in the repository for a file of the repository.
+- **Unattended runs** treat a file outside like every other tool call that needs an approval: the run waits, or refuses after 15 minutes and goes on where the flow says so.
+
+Consequences: no migration, no change for the server. Runs without a sandbox ask more often than before, for example about `/tmp`, a dependency cache or the main checkout when the run works in its own worktree. It is a question, not isolation: a program the agent starts still reads what the device user can.
+
+Known limits: Codex reads the whole disk by its own policy and does not ask. An `@path` in the text of a message is read by the Claude CLI itself before the model answers, without a question. A skill that is a link out of the CLI's `skills` folder asks.
+
+PRs: `fix/plq-898-read-outside-workdir` (PLQ-898).

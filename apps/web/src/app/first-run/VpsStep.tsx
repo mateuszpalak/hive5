@@ -69,7 +69,7 @@ function VpsTerminalSteps({ onBack, onConnected, pollMs, onSsh }: { onBack?: (()
     }
     if (current.cancelled) return;
     if (setupToken) savePendingSetupToken(normalized, setupToken);
-    else clearPendingSetupToken();
+    else clearPendingSetupToken(normalized);
     try {
       await platform.setServerUrl(normalized);
       onConnected();

@@ -39,7 +39,7 @@ export class LiveRun implements AgentRunHandle {
   resumeSessionId: string | null = null;
   executionKey: string | null = null;
   planPhase: RunPlanPhase | null = null;
-  planSubmitted: RunPlan | null = null;
+  planSubmitted: Pick<RunPlan, 'markdown' | 'source'> | null = null;
   ending: Promise<void> | null = null;
   statusWrites: Promise<void> = Promise.resolve();
 

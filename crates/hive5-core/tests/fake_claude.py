@@ -9,7 +9,8 @@ server configured in `--mcp-config` (it really spawns `hive5-core mcp-permission
 Behaviour is chosen by the user text:
   <anything>          → streams "Echo: <text>" and succeeds
   slow:<sec>          → works for <sec> seconds (interruptible, absorbs steered messages)
-  tool:<Tool>:<arg>   → asks the permission tool, then reports allowed/denied
+  tool:<Tool>:<arg>   → asks the permission tool, then reports allowed/denied; Read, Grep and Glob ask only
+                        for a path outside the working directory, unless --allowedTools names them bare
   fail                → result error_during_execution
   crash               → exits with code 3 in the middle of the turn
   fixture             → replays tests/fixtures/simple.ndjson (recorded real output)
@@ -275,6 +276,18 @@ def permission(tool, tool_input, tool_use_id):
     return json.loads(res["content"][0]["text"])
 
 
+def reads_without_asking(tool, path):
+    """Checked with Claude Code 2.1.358: links and `..` are resolved before the comparison."""
+    if tool not in ("Read", "Grep", "Glob"):
+        return False
+    allowed = (arg("--allowedTools") or "").split(",")
+    if tool in allowed:
+        return True
+    cwd = os.path.realpath(os.getcwd())
+    inside = os.path.commonpath([cwd, os.path.realpath(path)]) == cwd
+    return inside and (tool == "Read" or tool + "(./**)" in allowed)
+
+
 def interrupted():
     emit({"type": "user", "session_id": SESSION, "parent_tool_use_id": None,
           "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}})
@@ -429,11 +442,11 @@ def run_turn(msg):
         return
     if text.startswith("tool:"):
         _, tool, rest = text.split(":", 2)
-        tool_input = {"command": rest} if tool == "Bash" else {"file_path": rest}
+        tool_input = {"command": rest} if tool == "Bash" else {"pattern": "x", "path": rest} if tool in ("Grep", "Glob") else {"file_path": rest}
         tid = "toolu_" + uuid.uuid4().hex[:8]
         emit({"type": "assistant", "session_id": SESSION, "parent_tool_use_id": None,
               "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": tool, "input": tool_input}]}})
-        decision = permission(tool, tool_input, tid)
+        decision = {"behavior": "allow"} if reads_without_asking(tool, rest) else permission(tool, tool_input, tid)
         if decision.get("behavior") == "allow":
             emit({"type": "user", "session_id": SESSION, "parent_tool_use_id": None,
                   "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ran " + json.dumps(decision.get("updatedInput"))}]}})

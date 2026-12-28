@@ -9,6 +9,7 @@ use super::driver::{Actor, Driver, Launch, Turn};
 use super::input;
 use super::mapper::{CliResult, Mapper};
 use super::policy;
+use super::read_scope;
 use super::AgentHandle;
 use super::TurnStatus;
 use crate::agent_config::{Cli, ConfigFolder};
@@ -262,7 +263,7 @@ impl Actor<Claude> {
         self.guard_args(&spec, &plan, &dir, &mut args)?;
         args.extend(["--mcp-config".into(), mcp_path.to_string_lossy().into_owned(), "--strict-mcp-config".into()]);
         args.extend(["--permission-prompt-tool".into(), policy::PERMISSION_TOOL.into()]);
-        let allowed = policy::allowed_tools(spec.allowed_tools.as_deref().unwrap_or(&[]));
+        let allowed = policy::allowed_tools(spec.allowed_tools.as_deref().unwrap_or(&[]), read_scope::asks_outside(&plan, permission_mode));
         let disallowed = policy::disallowed_tools(permission_mode, spec.disallowed_tools.as_deref().unwrap_or(&[]));
         args.extend(["--allowedTools".into(), allowed.join(",")]);
         args.extend(["--disallowedTools".into(), disallowed.join(",")]);

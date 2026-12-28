@@ -113,7 +113,7 @@ interface RunToolsDeps {
   ctx: ModuleContext;
   approvals: Pick<ApprovalCenter, 'pendingForRun'>;
   approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id): RequestApproval;
-  planTools(live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[];
+  planTools(live: LiveRun, tools: ToolDefinition[]): ToolDefinition[];
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
 }
 
@@ -154,8 +154,6 @@ export function createRunTools(d: RunToolsDeps) {
     const available = [...hiveTools, ...remoteAgentTools(ctx, agent.orgId, modulesOff), ...canvasTools(ctx, agent, options, caps, modulesOff), ...apps.tools];
     const tools = d.planTools(
       live,
-      agent,
-      io,
       agent.permissions === 'read_only' ? refuseWritesWhenReadOnly(available) : requireApprovedCalls(available, { db: ctx.db, approvals: d.approvals, runId: live.runId, ask: requestApproval }),
     );
     return { tools, context, unavailable: apps.unavailable };
