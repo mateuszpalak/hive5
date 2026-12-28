@@ -22,8 +22,9 @@ typed, catalog formats pinned by tests):
 | team | `…/modules/team` | `…/modules/team` (Team limits) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
 | dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Dashboard) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Inbox) |
 | canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: channel document, agent tools) |
+| readiness | `…/modules/readiness` | `…/modules/readiness` (in the project settings) | 900–909 | none; repository readiness reports and "Fix it" tasks (D187) |
 | integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
-| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with apps (D97, D100) |
+| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, bounded repository reads, CI checks); registers the GitHub project mapping with apps (D97, D100) |
 | integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with apps (D97, D100) |
 | tailscale | `…/modules/tailscale` | `…/modules/tailscale` (Integrations → Tailscale) | - (table from runners 807) | `tailscale` (one-time auth keys for the runner install command, D98) |
 | workspace-tools | `…/modules/workspace-tools` | `…/modules/workspace-tools` (herdr, Orca, Rex) | - (tables from runners 803, 811, 815) | `workspaceGate` port; uses the `deviceWorkspace` service of runners (D98) |

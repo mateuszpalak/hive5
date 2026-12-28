@@ -4515,3 +4515,22 @@ Decision:
 Consequences: migration 830 (`runner_repo_environments`, `runner_environment_consents`, `runner_run_environments`); runner feature and daemon capability `environments`; `docs/HIVE5-CORE.md` §20. `RunnersService.runEnvironment(runId)` is the way for other modules to ask whether the application is ready and where.
 
 PRs: `feat/plq-911-project-environments` (PLQ-911).
+
+<a id="d187"></a>
+## D187 (2026-12-28) Repository readiness says only what a program checked, and a person starts every fix
+
+Context: PLQ-919. Agents lose time in repositories without instructions, tests or working commands, and nobody sees why. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- Seven checks per repository, in the project settings: instructions for agents, setup and start commands, tests, linter, type checks, CI, a protected default branch.
+- Three answers: "In place", "To fix", "Not checked". Whatever could not be read, or was read only in part, is "Not checked", never missing. There is no score, only the three counts, and nothing in Hive5 depends on them.
+- Nothing from the repository runs. For tests, linter, type checks and CI "In place" means that a command or a configuration file was found, not that it passes. The report shows paths and script names, never contents.
+- Setup and start commands come only from the project environment (D182). They are in place after a run whose application became ready with exactly the current commands, and to fix after such a run in which a command failed. Entered but untried commands are "Not checked". A refused approval or a device problem says nothing about them.
+- Files are read from GitHub with the token of the GitHub app, or from a server folder allowed by `HIVE_REPO_ROOTS` (D155). Other hosts and folders that only a device has are "Not checked": devices get no new way to read repositories.
+- An organization admin starts a check, as with syncing the code index. Every member may read the report over the API, but its only screen, the project settings, is open to admins today. There is no schedule. The last ten reports of a repository are kept, and the newest is compared with the one before.
+- "Fix it" creates one ordinary unassigned task per repository and check, for any member. It starts nothing (D18, D19): a person assigns it, and the usual payer rules apply (D9). Its text is fixed and contains nothing read from the repository.
+
+Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fingerprint and outcome; earlier runs do not count) and 900 (`readiness_reports`). `RunnersService.environmentTrial`, `GithubService.defaultBranchHead`, `listFiles` and `readBlob`.
+
+PRs: `feat/plq-919-repo-readiness` (PLQ-919).

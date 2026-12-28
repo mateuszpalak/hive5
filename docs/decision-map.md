@@ -1237,3 +1237,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/runners/`: `environments.ts`, `ProjectEnvironments.tsx`, `EnvironmentConsents.tsx`, `EnvironmentCommands.tsx`, `RunEnvironmentCard.tsx`
 - `crates/hive5-core/src/`: `environment/`, `runner/client/environment.rs`, `cli/env.rs`
 - `packages/contracts/src/`: `environments.ts`
+
+## D187: Repository readiness says only what a program checked, and a person starts every fix
+
+- `apps/server/src/modules/readiness/`
+- `apps/web/src/modules/readiness/`
+- `apps/server/src/modules/integrations-github/`: `repo-reader.ts`, `github-api.ts`
+- `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
+- `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`
