@@ -10,6 +10,7 @@ import { resultsMessages } from './results.messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { workflowsPanelMessages } from './panel.messages';
+import { WorkflowDecisionDetailsSlot } from './needs/DecisionDetails';
 import { TaskPullRequests } from './pull-request/PullRequests';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
 import { useTaskStagesRealtime } from './task/api';
@@ -55,6 +56,7 @@ export default defineWebModule({
     ],
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
     'dashboard.decision': [{ id: 'workflows.payer-blocked', order: 20, component: PayerBlockedDecisionSlot }],
+    'dashboard.decision.details': [{ id: 'workflows.decision-details', order: 10, component: WorkflowDecisionDetailsSlot }],
     'project.settings': [{ id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary }],
   },
   routes: (parent) => [

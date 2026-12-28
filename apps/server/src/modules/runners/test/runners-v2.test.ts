@@ -59,6 +59,8 @@ class V2Device {
       this.ws.once('error', reject);
     });
     this.send({ t: 'hello', runnerVersion: '0.2.0', os: 'linux', protocol: 2, features: ['seq', 'resume', 'approvals', 'steer'], activeRuns: activeRuns.map((r) => ({ finished: false, ...r })) });
+    this.send({ t: 'ping' });
+    await this.next('pong');
   }
   send(msg: unknown): void {
     this.ws.send(JSON.stringify(msg));

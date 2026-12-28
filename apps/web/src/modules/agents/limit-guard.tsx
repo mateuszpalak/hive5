@@ -83,6 +83,7 @@ export function LimitGuardRealtime() {
 export function useDecidePause() {
   const invalidate = useInvalidateLimitCards();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (input: { id: Id; action: LimitPauseAction; handoffId?: Id }) =>
       api.post(`/api/agents/limit-pauses/${input.id}/decide`, { action: input.action, ...(input.handoffId ? { handoffId: input.handoffId } : {}) }, limitPauseResponseSchema),
     onSuccess: invalidate,
@@ -92,6 +93,7 @@ export function useDecidePause() {
 export function useDecideBrake() {
   const invalidate = useInvalidateLimitCards();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (input: { id: Id; action: 'continue' | 'stop' }) => api.post(`/api/agents/chain-brakes/${input.id}/decide`, { action: input.action }, chainBrakeResponseSchema),
     onSuccess: invalidate,
   });

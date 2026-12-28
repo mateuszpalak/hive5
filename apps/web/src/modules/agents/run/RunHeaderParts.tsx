@@ -55,17 +55,23 @@ function payerSuffix(rule: NonNullable<AgentRunDetails['payer']>['rule']): strin
   return '';
 }
 
+export function RunPayerFact({ run }: { run: Pick<AgentRunDetails, 'payer'> }) {
+  const { user } = useSession();
+  if (!run.payer) return null;
+  return (
+    <FactChip label={t('fact.pays')} title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
+      {run.payer.userId === user.id ? t('fact.you') : (run.payer.name ?? t('page.someoneElse'))}
+      {payerSuffix(run.payer.rule)}
+    </FactChip>
+  );
+}
+
 export function RunFacts({ run, noRepository }: { run: AgentRunDetails; noRepository?: boolean }) {
   const { user, hasRole } = useSession();
   return (
     <>
       {run.provenance && <FactChip label={t('fact.startedBy')}>{RUN_TRIGGER_LABEL[run.provenance.kind]}</FactChip>}
-      {run.payer && (
-        <FactChip label={t('fact.pays')} title={t('page.whoPays', { rule: PAYER_RULE_LABEL[run.payer.rule] })}>
-          {run.payer.userId === user.id ? t('fact.you') : (run.payer.name ?? t('page.someoneElse'))}
-          {payerSuffix(run.payer.rule)}
-        </FactChip>
-      )}
+      <RunPayerFact run={run} />
       {!run.payer && run.executorUserId && <FactChip label={t('fact.runBy')}>{run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther')}</FactChip>}
       <RunWhereFact run={run} />
       {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title={t('page.autonomy')} fact={t('fact.autonomy')} />}

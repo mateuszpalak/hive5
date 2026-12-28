@@ -75,11 +75,12 @@ describe('DecisionsWidget', () => {
     expect(within(hero).queryByRole('button', { expanded: false, name: 'Odpowiedz' })).toBeNull();
   });
 
-  it('leaves the heading to the page that already has it and keeps the summary (PLQ-905)', () => {
-    wrap(<DecisionsWidget titledByPage decisions={[decision('handoff', 'Przekazanie'), decision('dm', 'Masz chwilę?')]} activity={[failedRun]} />);
-    expect(screen.queryByRole('heading', { name: 'Czeka na Ciebie' })).toBeNull();
-    expect(screen.getByText('1 sprawa czeka na Ciebie, 1 nieudany przebieg do naprawy')).toBeTruthy();
-    expect(screen.getByText('Przekazanie')).toBeTruthy();
+  it('says how much more work waits for an item, and offers no quick action for a step without a device (D190)', () => {
+    wrap(<DecisionsWidget decisions={[{ ...decision('workflow_blocked', 'Krok bez urządzenia', { runId: 'r', nodeId: 'plan', deviceHold: 'no_device' }), blocks: 3 }]} activity={[]} />);
+    expect(screen.getByText(/czekają na to jeszcze 2 kroki/)).toBeTruthy();
+    expect(slot).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Otwórz' }));
+    expect(push).toHaveBeenCalledWith('/x/workflow_blocked');
   });
 
   it('is calm when only messages wait', () => {

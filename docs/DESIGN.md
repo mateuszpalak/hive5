@@ -125,7 +125,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
   (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
   Knowledge's list of places with its closed Filters fold; Chat's conversation filter, one quiet menu button, stays above
-  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip) and Inbox;
+  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
   then Live (absent when there are none, D174) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
   the Home page no longer repeats it), then due reminders, and ends with the
   5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the

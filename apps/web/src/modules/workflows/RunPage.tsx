@@ -83,6 +83,7 @@ function RunView({ detail, catalog, linkedNode, view }: { detail: RunDetail; cat
       params: { runId: run.id },
       search: { ...(linkedNode ? { gate: linkedNode } : {}), ...(next === 'diagram' ? { view: next } : {}) },
       replace: true,
+      state: (previous) => previous,
       viewTransition: false,
     });
 
