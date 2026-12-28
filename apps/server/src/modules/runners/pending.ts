@@ -8,6 +8,7 @@ import {
   type RunnerJudgeAnswer,
   type RunnerJudgeErrorCode,
 } from '@hive/contracts';
+import { DeviceRequestError } from '../../sdk.ts';
 
 export interface LiveLink {
   deviceId: Id;
@@ -49,4 +50,24 @@ export interface DeviceLogin {
 
 export function judgeCode(code: string | undefined): Extract<RunnerJudgeAnswer, { ok: false }>['code'] {
   return (RUNNER_JUDGE_ERROR_CODES as readonly string[]).includes(code ?? '') ? (code as RunnerJudgeErrorCode) : 'failed';
+}
+
+export function settlePending<T>(map: Map<string, PendingAnswer<T>>, { deviceId }: { deviceId: Id }, requestId: string, error: string | undefined, value: T | undefined, fallback: string): void {
+  const pending = map.get(requestId);
+  if (!pending || pending.deviceId !== deviceId) return;
+  map.delete(requestId);
+  clearTimeout(pending.timer);
+  if (error !== undefined || value === undefined) pending.reject(new DeviceRequestError(error ?? fallback));
+  else pending.resolve(value);
+}
+
+export function dropPending(asks: Map<string, PendingRequest>[], deviceId: Id): void {
+  for (const map of asks) {
+    for (const [id, pending] of [...map]) {
+      if (pending.deviceId !== deviceId) continue;
+      map.delete(id);
+      clearTimeout(pending.timer);
+      pending.reject(new DeviceRequestError('The device disconnected'));
+    }
+  }
 }

@@ -41,11 +41,22 @@ import {
   type RunnerSink,
   type TokenUsage,
 } from '@hive/contracts';
-import { DeviceRequestError, type Logger } from '../../sdk.ts';
+import { DeviceRequestError, HttpError, sm, type Logger } from '../../sdk.ts';
 import { BrowserAsks } from './browser-asks.ts';
 import type { DeviceRun, DeviceRunSink } from './device-run.ts';
 import { PreviewTunnels } from './preview/tunnels.ts';
-import { judgeCode, type DeviceLogin, type DeviceLoginStep, type LiveLink, type PendingAnswer, type PendingHandoff, type PendingJudge, type PendingRead, type PendingRequest } from './pending.ts';
+import {
+  dropPending,
+  judgeCode,
+  settlePending,
+  type DeviceLogin,
+  type DeviceLoginStep,
+  type LiveLink,
+  type PendingAnswer,
+  type PendingHandoff,
+  type PendingJudge,
+  type PendingRead,
+} from './pending.ts';
 import { DEVICE_OUTDATED, rejectionMessage } from './rejections.ts';
 import { SERVER_RUNNER_FEATURES } from './server-features.ts';
 
@@ -109,6 +120,7 @@ export class RunnerHub {
   readonly #graceMs: number;
   readonly #orphans: () => RunnerOrphanHandler | null;
   #heartbeat: NodeJS.Timeout | null = null;
+  #closed = false;
 
   constructor(opts: {
     log: Logger;
@@ -472,6 +484,7 @@ export class RunnerHub {
   }
 
   attach(deviceId: Id, socket: WebSocket, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): void {
+    if (this.#closed) return socket.close(RUNNER_CLOSE.shutdown, 'server shutdown');
     const previous = this.#connections.get(deviceId);
     if (previous) {
       previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
@@ -543,16 +556,16 @@ export class RunnerHub {
       if (run && run.deviceId === conn.deviceId && sandbox) run.sink.isolation?.({ sandbox });
     },
     'local.sessions': (conn, msg) => this.#onLocalSessionsMessage(conn, msg),
-    'local.read.result': (conn, msg) => this.#settlePending(this.#reads, conn, msg.requestId, msg.error, msg.text, 'The device returned no content'),
+    'local.read.result': (conn, msg) => settlePending(this.#reads, conn, msg.requestId, msg.error, msg.text, 'The device returned no content'),
     'local.attach.result': (conn, msg) => this.#onLive(conn, msg),
     'local.output': (conn, msg) => this.#onLive(conn, msg),
     'local.resized': (conn, msg) => this.#onLive(conn, msg),
     'local.detached': (conn, msg) => this.#onLive(conn, msg),
     'local.input.rejected': (conn, msg) => this.#onLive(conn, msg),
-    'orca.handoff.result': (conn, msg) => this.#settlePending(this.#handoffs, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer'),
-    'review.git.result': (conn, msg) => this.#settlePending(this.#reviews, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer'),
+    'orca.handoff.result': (conn, msg) => settlePending(this.#handoffs, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer'),
+    'review.git.result': (conn, msg) => settlePending(this.#reviews, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer'),
     'config.max_runs.result': (conn, msg) => {
-      this.#settlePending(this.#maxRunsAsks, conn, msg.requestId, msg.error, msg.maxConcurrentRuns, 'The device did not report the new limit');
+      settlePending(this.#maxRunsAsks, conn, msg.requestId, msg.error, msg.maxConcurrentRuns, 'The device did not report the new limit');
     },
     'device.providers': (conn, msg) => void (conn.features.has('provider_status') && this.#onDeviceReport(conn.deviceId, msg)),
     'device.limits': (conn, msg) => void (conn.features.has('provider_limits') && this.#onDeviceReport(conn.deviceId, msg)),
@@ -562,8 +575,8 @@ export class RunnerHub {
       if (!run || !conn.features.has('result_snapshots')) return;
       run.sink.snapshot?.({ cwd: msg.cwd, commit: msg.commit, head: msg.head, branch: msg.branch ?? null });
     },
-    'claude.list.result': (conn, msg) => this.#settlePending(this.#claudeLists, conn, msg.requestId, msg.error, msg.sessions, 'The device returned no conversations'),
-    'claude.read.result': (conn, msg) => this.#settlePending(this.#claudeReads, conn, msg.requestId, msg.error, msg.transcript, 'The device returned no conversations'),
+    'claude.list.result': (conn, msg) => settlePending(this.#claudeLists, conn, msg.requestId, msg.error, msg.sessions, 'The device returned no conversations'),
+    'claude.read.result': (conn, msg) => settlePending(this.#claudeReads, conn, msg.requestId, msg.error, msg.transcript, 'The device returned no conversations'),
     'browser.screenshot': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
     'browser.result': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
     'preview.opened': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
@@ -606,15 +619,6 @@ export class RunnerHub {
     const next: DeviceLocalState = { available: msg.available, error: msg.error ?? null, sessions, updatedAt: new Date().toISOString(), version: msg.version ?? null };
     tools.set(msg.source, next);
     if (!prev || JSON.stringify({ ...prev, updatedAt: '' }) !== JSON.stringify({ ...next, updatedAt: '' })) this.#onLocalSessions(conn.deviceId, msg.source);
-  }
-
-  #settlePending<T>(map: Map<string, PendingAnswer<T>>, conn: Connection, requestId: string, error: string | undefined, value: T | undefined, fallback: string): void {
-    const pending = map.get(requestId);
-    if (!pending || pending.deviceId !== conn.deviceId) return;
-    map.delete(requestId);
-    clearTimeout(pending.timer);
-    if (error !== undefined || value === undefined) pending.reject(new DeviceRequestError(error ?? fallback));
-    else pending.resolve(value);
   }
 
   #onRunEvent(conn: Connection, msg: Extract<RunnerClientMessage, { t: 'run.event' }>): void {
@@ -761,15 +765,7 @@ export class RunnerHub {
       }, this.#graceMs);
       run.graceTimer.unref?.();
     }
-    const asks: Map<string, PendingRequest>[] = [this.#reads, this.#handoffs, this.#reviews, this.#maxRunsAsks, this.#claudeLists, this.#claudeReads];
-    for (const map of asks) {
-      for (const [id, pending] of [...map]) {
-        if (pending.deviceId !== conn.deviceId) continue;
-        map.delete(id);
-        clearTimeout(pending.timer);
-        pending.reject(new DeviceRequestError('The device disconnected'));
-      }
-    }
+    dropPending([this.#reads, this.#handoffs, this.#reviews, this.#maxRunsAsks, this.#claudeLists, this.#claudeReads], conn.deviceId);
     for (const pending of [...this.#judges.values()]) {
       if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
     }
@@ -836,6 +832,7 @@ export class RunnerHub {
       kind: 'device',
       isAvailable: () => this.isOnline(deviceId),
       start: async (job: RunnerJob, sink: RunnerSink): Promise<RunnerExecution> => {
+        if (this.#closed) throw new HttpError(503, 'shutting_down', sm('serverShuttingDown'));
         const conn = this.#connections.get(deviceId);
         if (!conn) throw new DeviceRequestError('The device is offline');
         const run = this.#track(job.runId, deviceId, sink as DeviceRunSink);
@@ -849,6 +846,7 @@ export class RunnerHub {
   }
 
   close(): void {
+    this.#closed = true;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     for (const pending of this.#reads.values()) clearTimeout(pending.timer);
     this.#reads.clear();
