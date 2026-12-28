@@ -2,6 +2,7 @@ import type { CiChecksQuery, CiChecksResult, GithubAccess, GithubService, Id } f
 import { z } from 'zod';
 import { decodeJsonArray, type ModuleContext, isModuleOn } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
+import { createRepoReader } from './repo-reader.ts';
 
 export const MODULE_ID = 'integrations-github';
 
@@ -49,5 +50,5 @@ export function createGithubService(ctx: ModuleContext): GithubService {
     return fetchCiChecks(settings, { ...query, repo }, ctx.appFetch);
   }
 
-  return { access, ciChecks };
+  return { access, ciChecks, ...createRepoReader(ctx, settingsOf) };
 }

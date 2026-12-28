@@ -43,7 +43,10 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   private conversations, when the device owner allowed the current fingerprint and the device has feature
   `environments`; otherwise it records `unavailable` with the reason. `GET /runs/:runId/environment` needs
   `canReadRun`. Other modules use `RunnersService.runEnvironment(runId)`: `state === 'ready'` and
-  `url` (the loopback of `deviceId`); a finished run is never ready.
+  `url` (the loopback of `deviceId`); a finished run is never ready. Each run also keeps
+  the fingerprint it ran and how the commands ended (migration 840: `ready` once it was ready, `failed` when a
+  command exited or timed out); `environmentTrial(orgId, repoId)` gives the newest result of the current
+  commands (D187).
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner

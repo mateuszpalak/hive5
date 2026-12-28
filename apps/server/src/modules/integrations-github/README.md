@@ -17,6 +17,8 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 |---|---|
 | `index.ts` | manifest (`optional: true`), provides the `github` service, registers the project mapping with apps in `onReady` |
 | `service.ts` | `github.access(orgId, projectId)` (repository and token for clones, pushes and the code index) and `github.ciChecks(orgId, query)` |
+| `github-api.ts` | one authorized GET with a timeout and schema validation, shared by the two below |
+| `repo-reader.ts` | default branch and its protection, file list and single files of a project repository (D187) |
 | `ci-checks.ts` | GitHub check runs and commit statuses of a commit or a PR head, merged by name (PLQ-457) |
 | `mapping.ts` | the `github` project mapping: derived `repos` (project repositories with a GitHub name, primary first) and the project and repository of a payload's `repo` |
 
@@ -27,6 +29,10 @@ is deleted. It has no tables and no migrations; the GitHub name of a repository 
 - `ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`: `configured: false` without an
   enabled GitHub app. Without `repo`, a project repository `repoId` (it must be in the org and, with
   `projectId`, in that project) names the GitHub repository, then the project's, then `defaultRepo`.
+- `defaultBranchHead(orgId, repoId)`, `listFiles(orgId, repoId, commit)`, `readBlob(orgId, repoId, sha)`:
+  only for a repository of the org with a GitHub name. They answer `{ ok: false, reason }`
+  (`not_connected`, `no_access`, `no_branch`, `failed`) instead of throwing. `protected` is `null` when
+  GitHub does not let the token read the rules. The caller bounds how many files it reads.
 
 ## Payload mapping
 

@@ -1,8 +1,15 @@
 import { createHash } from 'node:crypto';
-import type { EnvironmentReport, Id, RepoEnvironment, RepoEnvironmentCommands, RunEnvironment } from '@hive/contracts';
+import type { EnvironmentReason, EnvironmentReport, Id, RepoEnvironment, RepoEnvironmentCommands, RepoEnvironmentOutcome, RepoEnvironmentTrial, RunEnvironment } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
 export type StoredReport = Omit<EnvironmentReport, 'reason'> & Pick<RunEnvironment, 'reason'>;
+
+const FAILURES_OF_THE_COMMANDS: readonly (EnvironmentReason | null)[] = ['exited', 'timed_out'];
+
+function outcomeOf(report: EnvironmentReport): RepoEnvironmentOutcome['state'] | null {
+  if (report.state === 'ready') return 'ready';
+  return report.state === 'failed' && FAILURES_OF_THE_COMMANDS.includes(report.reason) ? 'failed' : null;
+}
 
 interface RepoEnvironmentRow extends RepoEnvironmentCommands {
   repoId: Id;
@@ -80,17 +87,34 @@ export class EnvironmentsRepo {
     await this.#db`DELETE FROM runner_environment_consents WHERE repo_id = ${repoId} AND org_id = ${orgId} AND user_id = ${userId}`;
   }
 
-  async begin(run: Pick<RunEnvironment, 'runId' | 'deviceId' | 'repoId' | 'projectId'> & { orgId: Id }, report: StoredReport): Promise<void> {
+  async begin(run: Pick<RunEnvironment, 'runId' | 'deviceId' | 'repoId' | 'projectId'> & { orgId: Id; fingerprint: string }, report: StoredReport): Promise<void> {
     await this.#db`
-      INSERT INTO runner_run_environments (run_id, org_id, device_id, repo_id, project_id, report)
-      VALUES (${run.runId}, ${run.orgId}, ${run.deviceId}, ${run.repoId}, ${run.projectId}, ${this.#db.json(report as never)})
-      ON CONFLICT (run_id) DO UPDATE SET device_id = excluded.device_id, report = excluded.report, seq = 0, updated_at = now()`;
+      INSERT INTO runner_run_environments (run_id, org_id, device_id, repo_id, project_id, report, fingerprint)
+      VALUES (${run.runId}, ${run.orgId}, ${run.deviceId}, ${run.repoId}, ${run.projectId}, ${this.#db.json(report as never)}, ${run.fingerprint})
+      ON CONFLICT (run_id) DO UPDATE SET device_id = excluded.device_id, report = excluded.report, seq = 0, updated_at = now(),
+        fingerprint = excluded.fingerprint, outcome = NULL, outcome_step = NULL, outcome_at = NULL`;
   }
 
   async report(runId: Id, report: EnvironmentReport, seq: number): Promise<void> {
-    await this.#db`
+    const stored = await this.#db`
       UPDATE runner_run_environments SET report = ${this.#db.json(report as never)}, seq = ${seq}, updated_at = now()
-      WHERE run_id = ${runId} AND seq < ${seq}`;
+      WHERE run_id = ${runId} AND seq < ${seq} RETURNING run_id`;
+    const outcome = outcomeOf(report);
+    if (!outcome || !stored.length) return;
+    await this.#db`
+      UPDATE runner_run_environments SET outcome = ${outcome}, outcome_step = ${report.step}, outcome_at = now()
+      WHERE run_id = ${runId} AND outcome IS DISTINCT FROM 'ready'`;
+  }
+
+  async trial(orgId: Id, repoId: Id): Promise<RepoEnvironmentTrial> {
+    const [row] = await this.#db<{ state: RepoEnvironmentOutcome['state'] | null; step: RepoEnvironmentOutcome['step']; at: Date | string | null }[]>`
+      SELECT r.outcome AS state, r.outcome_step AS step, r.outcome_at AS at
+      FROM runner_repo_environments e
+      LEFT JOIN runner_run_environments r ON r.repo_id = e.repo_id AND r.fingerprint = e.fingerprint AND r.outcome IS NOT NULL
+      WHERE e.org_id = ${orgId} AND e.repo_id = ${repoId}
+      ORDER BY r.outcome_at DESC NULLS LAST LIMIT 1`;
+    if (!row) return { configured: false, outcome: null };
+    return { configured: true, outcome: row.state && row.at ? { state: row.state, step: row.step, at: new Date(row.at).toISOString() } : null };
   }
 
   async ofRun(runId: Id): Promise<RunEnvironment | null> {

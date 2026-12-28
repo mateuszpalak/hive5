@@ -112,3 +112,14 @@ export type RunEnvironmentResponse = z.infer<typeof runEnvironmentResponseSchema
 export interface RunnerJobEnvironment extends RepoEnvironmentCommands {
   repoId: Id;
 }
+
+export interface RepoEnvironmentOutcome {
+  state: 'ready' | 'failed';
+  step: EnvironmentStep | null;
+  at: IsoDate;
+}
+
+export interface RepoEnvironmentTrial {
+  configured: boolean;
+  outcome: RepoEnvironmentOutcome | null;
+}

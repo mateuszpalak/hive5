@@ -6,6 +6,7 @@ import { SERVER_MESSAGES_HANDOFFS_EN } from './server-messages.handoffs.en.ts';
 import { SERVER_MESSAGES_AUTOMATIONS_EN } from './server-messages.automations.en.ts';
 import { SERVER_MESSAGES_LIMITS_EN } from './server-messages.limits.en.ts';
 import { SERVER_MESSAGES_DEVICES_EN } from './server-messages.devices.en.ts';
+import { SERVER_MESSAGES_REPOSITORIES_EN } from './server-messages.repositories.en.ts';
 
 export const SERVER_MESSAGES_EN = {
   noOrganization: 'No organization',
@@ -356,7 +357,6 @@ export const SERVER_MESSAGES_EN = {
   giveReminderTime: 'Give a reminder time',
   snoozeTimeMustFuture: 'The snooze time must be in the future',
   reminderTimeMustFuture: 'The reminder time must be in the future',
-  noSuchRepository: 'No such repository',
   giveProjectFileRepository: 'Give the project or the file repository',
   projectDoesNotExist: 'The project does not exist',
   cannotEditDocumentChannelChannelArchived: 'You cannot edit the document of this channel (the channel is archived or you have no access).',
@@ -369,8 +369,6 @@ export const SERVER_MESSAGES_EN = {
   onlyAgentOwnerShareAgentMemory: 'Only the agent owner can share the agent memory with the team',
   entryDoesNotExist: 'The entry does not exist',
   semanticSearchTurnedOffServer: 'Semantic search is turned off on the server',
-  repositoryDoesNotExist: 'The repository does not exist',
-  projectNoRepositoryAddOneSettings: 'The project has no repository. Add one in Settings → Projects',
   codeIndexingNotTurnedRepository: 'Code indexing is not turned on for this repository',
   fileNotCodeIndex: 'The file is not in the code index',
   projectDoesNotExistOrganization: 'The project does not exist in this organization',
@@ -399,6 +397,7 @@ export const SERVER_MESSAGES_EN = {
   ...SERVER_MESSAGES_AUTOMATIONS_EN,
   ...SERVER_MESSAGES_LIMITS_EN,
   ...SERVER_MESSAGES_DEVICES_EN,
+  ...SERVER_MESSAGES_REPOSITORIES_EN,
   deviceOfflineStartHive5App: 'The device is offline; start the Hive5 app on it',
   deviceCoreOutdatedLive: 'The device has an older hive5-core version; update the Hive5 app to work with a live session',
   onlyDeviceOwnerSeesClaudeCode: 'Only the device owner sees the Claude Code conversations of the device',

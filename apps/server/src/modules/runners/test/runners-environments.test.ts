@@ -206,4 +206,31 @@ describe('project environments (PLQ-911, D182)', () => {
     await t.db`UPDATE agent_runs SET status = 'succeeded' WHERE id = ${job.runId}`;
     expect(await ofRun(job.runId)).toMatchObject({ state: 'stopped', url: null });
   });
+
+  it('remembers how the current commands last ended, not what stopped them or an older version (PLQ-919)', async () => {
+    const commands = { ...COMMANDS, start: 'npm run preview' };
+    const trial = () => t.services.runners.environmentTrial(orgId, repoId);
+    await api('PUT', environmentUrl(), admin, commands);
+    expect(await trial()).toEqual({ configured: true, outcome: null });
+    await allow();
+    await connect(RUNNER_FEATURES);
+    const runWith = async (...states: { state: string; step?: string; reason?: string }[]) => {
+      const job = await insertRun(crypto.randomUUID());
+      await start(job);
+      states.forEach((s, i) =>
+        ws!.send(JSON.stringify({ t: 'run.environment', runId: job.runId, seq: i + 1, environment: { step: null, reason: null, url: null, missing: [], exitCode: null, output: null, ...s } })),
+      );
+      await until(async () => (await ofRun(job.runId))?.state === states.at(-1)!.state);
+    };
+    await runWith({ state: 'failed', step: 'setup', reason: 'denied' });
+    expect((await trial()).outcome, 'a refused approval says nothing about the commands').toBeNull();
+    await runWith({ state: 'failed', step: 'setup', reason: 'exited' }, { state: 'stopped' });
+    await until(async () => (await trial()).outcome);
+    expect((await trial()).outcome).toMatchObject({ state: 'failed', step: 'setup' });
+    await runWith({ state: 'ready' }, { state: 'failed', step: 'start', reason: 'exited' });
+    await until(async () => (await trial()).outcome?.state === 'ready');
+    await api('PUT', environmentUrl(), admin, { ...commands, port: 5174 });
+    expect(await trial()).toEqual({ configured: true, outcome: null });
+    expect(await t.services.runners.environmentTrial(crypto.randomUUID(), repoId)).toEqual({ configured: false, outcome: null });
+  });
 });

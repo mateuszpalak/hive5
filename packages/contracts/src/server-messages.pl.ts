@@ -7,6 +7,7 @@ import { SERVER_MESSAGES_HANDOFFS_PL } from './server-messages.handoffs.pl.ts';
 import { SERVER_MESSAGES_AUTOMATIONS_PL } from './server-messages.automations.pl.ts';
 import { SERVER_MESSAGES_LIMITS_PL } from './server-messages.limits.pl.ts';
 import { SERVER_MESSAGES_DEVICES_PL } from './server-messages.devices.pl.ts';
+import { SERVER_MESSAGES_REPOSITORIES_PL } from './server-messages.repositories.pl.ts';
 
 export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = {
   noOrganization: 'Brak organizacji',
@@ -357,7 +358,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   giveReminderTime: 'Podaj czas przypomnienia',
   snoozeTimeMustFuture: 'Czas odłożenia musi być w przyszłości',
   reminderTimeMustFuture: 'Czas przypomnienia musi być w przyszłości',
-  noSuchRepository: 'Nie ma takiego repozytorium',
   giveProjectFileRepository: 'Podaj projekt lub repozytorium pliku',
   projectDoesNotExist: 'Projekt nie istnieje',
   cannotEditDocumentChannelChannelArchived: 'Nie możesz edytować dokumentu tego kanału (kanał jest zarchiwizowany albo nie masz dostępu).',
@@ -370,8 +370,6 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   onlyAgentOwnerShareAgentMemory: 'Tylko właściciel agenta może udostępnić pamięć agenta zespołowi',
   entryDoesNotExist: 'Wpis nie istnieje',
   semanticSearchTurnedOffServer: 'Wyszukiwanie semantyczne jest wyłączone na serwerze',
-  repositoryDoesNotExist: 'Repozytorium nie istnieje',
-  projectNoRepositoryAddOneSettings: 'Projekt nie ma repozytorium. Dodaj je w Ustawienia → Projekty',
   codeIndexingNotTurnedRepository: 'Indeksowanie kodu nie jest włączone dla tego repozytorium',
   fileNotCodeIndex: 'Pliku nie ma w indeksie kodu',
   projectDoesNotExistOrganization: 'Projekt nie istnieje w tej organizacji',
@@ -400,6 +398,7 @@ export const SERVER_MESSAGES_PL: ServerTranslation<typeof SERVER_MESSAGES_EN> = 
   ...SERVER_MESSAGES_AUTOMATIONS_PL,
   ...SERVER_MESSAGES_LIMITS_PL,
   ...SERVER_MESSAGES_DEVICES_PL,
+  ...SERVER_MESSAGES_REPOSITORIES_PL,
   deviceOfflineStartHive5App: 'Urządzenie jest offline; uruchom na nim aplikację Hive5',
   deviceCoreOutdatedLive: 'Urządzenie ma starszą wersję hive5-core; zaktualizuj aplikację Hive5, aby pracować z sesją na żywo',
   onlyDeviceOwnerSeesClaudeCode: 'Rozmowy Claude Code urządzenia widzi tylko jego właściciel',
