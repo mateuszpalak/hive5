@@ -30,11 +30,28 @@ registerModuleSlots([
     slots: { 'devices.hostRunner': [{ id: 'host', order: 10, component: ({ sshHost }: { sshHost?: string }) => <div data-testid="host-runner-steps">host steps {sshHost ?? 'guess'}</div> }] },
   } as never,
 ]);
-const { AddDeviceCard, DESKTOP_DOWNLOAD_URL, NoDeviceHint, ownDevices } = await import('./AddDevice');
+const { DESKTOP_DOWNLOAD_URL, NoDeviceHint, ownDevices } = await import('./AddDevice');
+const { useDeviceSetup } = await import('./DeviceSetup');
 const { markOfferHostRunner } = await import('@/app/offer-host-runner');
 const { registerModuleContributions } = await import('@/lib/provides');
 registerModuleContributions([{ id: 'runners', provides: { NoDeviceHint } }]);
 const { DeviceWaitNotice, formatTimeLeft } = await import('@/app/DeviceWait');
+
+function Setup() {
+  const setup = useDeviceSetup();
+  return (
+    <div>
+      {setup.needed && (
+        <div data-testid="needed">
+          {setup.actions}
+          {setup.serverJustInstalled && 'server ready'}
+          <button onClick={setup.hide}>hide</button>
+        </div>
+      )}
+      {setup.hostSteps}
+    </div>
+  );
+}
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
@@ -65,8 +82,8 @@ describe('Add a device (PLQ-577, D60)', () => {
 
   it('shows the card without own devices: the desktop app and "Add server (VPS)"', async () => {
     devices = [{ id: 'b', ownerId: 'u-jan', revokedAt: null }];
-    wrap(<AddDeviceCard />);
-    expect(await screen.findByTestId('add-device-card')).toBeTruthy();
+    wrap(<Setup />);
+    expect(await screen.findByTestId('needed')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Download the desktop app' })[0]!);
     expect(openExternal).toHaveBeenCalledWith(DESKTOP_DOWNLOAD_URL);
     fireEvent.click(screen.getByRole('button', { name: 'Add server (VPS)' }));
@@ -76,39 +93,39 @@ describe('Add a device (PLQ-577, D60)', () => {
 
   it('is not shown with an own device, without the runners module, or once hidden', async () => {
     devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
-    const { unmount } = wrap(<AddDeviceCard />);
+    const { unmount } = wrap(<Setup />);
     await act(async () => {});
-    expect(screen.queryByTestId('add-device-card')).toBeNull();
+    expect(screen.queryByTestId('needed')).toBeNull();
     unmount();
     devices = null;
-    const second = wrap(<AddDeviceCard />);
+    const second = wrap(<Setup />);
     await act(async () => {});
-    expect(screen.queryByTestId('add-device-card')).toBeNull();
+    expect(screen.queryByTestId('needed')).toBeNull();
     second.unmount();
     devices = [];
-    wrap(<AddDeviceCard />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide "Add a device"' }));
-    expect(screen.queryByTestId('add-device-card')).toBeNull();
+    wrap(<Setup />);
+    fireEvent.click(await screen.findByRole('button', { name: 'hide' }));
+    expect(screen.queryByTestId('needed')).toBeNull();
     cleanup();
-    wrap(<AddDeviceCard />);
+    wrap(<Setup />);
     await act(async () => {});
-    expect(screen.queryByTestId('add-device-card')).toBeNull();
+    expect(screen.queryByTestId('needed')).toBeNull();
   });
 
   it('right after the first admin was created it opens the host runner steps (h3)', async () => {
     role = 'admin';
     markOfferHostRunner();
-    wrap(<AddDeviceCard />);
-    expect(await screen.findByText('Your Hive5 server is ready')).toBeTruthy();
+    wrap(<Setup />);
+    expect(await screen.findByText(/server ready/)).toBeTruthy();
     expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Register this host as your runner' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: "Run agents on this server's host" }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('PLQ-588: after the VPS wizard the host steps get the SSH host it installed the server on', async () => {
     role = 'admin';
     markOfferHostRunner('root@203.0.113.10');
-    wrap(<AddDeviceCard />);
-    expect(await screen.findByText('Your Hive5 server is ready')).toBeTruthy();
+    wrap(<Setup />);
+    expect(await screen.findByText(/server ready/)).toBeTruthy();
     expect(screen.getByTestId('host-runner-steps').textContent).toBe('host steps root@203.0.113.10');
   });
 
@@ -118,7 +135,7 @@ describe('Add a device (PLQ-577, D60)', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <AddDeviceCard />
+        <Setup />
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('host-runner-steps')).toBeTruthy();
@@ -127,19 +144,19 @@ describe('Add a device (PLQ-577, D60)', () => {
       await qc.invalidateQueries();
     });
     expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
-    expect(screen.queryByText('No device')).toBeNull();
+    expect(screen.queryByTestId('needed')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add server (VPS)' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide "Add a device"' }));
-    expect(screen.queryByTestId('add-device-card')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the host steps' }));
+    expect(screen.queryByTestId('host-runner-steps')).toBeNull();
   });
 
   it('a person who already has a device does not get the card back by opening nothing', async () => {
     role = 'admin';
     devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
     markOfferHostRunner();
-    wrap(<AddDeviceCard />);
+    wrap(<Setup />);
     await act(async () => {});
-    expect(screen.queryByTestId('add-device-card')).toBeNull();
+    expect(screen.queryByTestId('needed')).toBeNull();
   });
 
   it('NoDeviceHint appears only for a person without a device', async () => {

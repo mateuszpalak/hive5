@@ -985,6 +985,7 @@ follows in code and product), **links**.
   and then withdrawn the same day. The repository stays private until the owner decides again; the
   squashed-history plan and the settings checklist above apply only if that happens.
 - **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, PLQ-471, D39.
+- Superseded in part by D178 (a prebuilt image is published, without the SDK and the CLI).
 
 <a id="d44"></a>
 ## D44 (2026-11-30) One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
@@ -3565,7 +3566,6 @@ follows in code and product), **links**.
   workflow", "Describe workflow") are handled separately (PLQ-731).
 - **Links:** PLQ-729, PLQ-627, D83.
 
-
 <a id="d117"></a>
 ## D117 (2026-12-15) New workflows use the current project; the Automations side panel lists your automations
 
@@ -4496,6 +4496,41 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d177"></a>
+## D177 (2026-12-28) One count for "waiting for you", one setup card on Home
+
+Context: PLQ-905. Home showed two setup cards above "Needs you", and the status bar said "N waiting for you" and "2 times for you" with numbers that did not match Home. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- "Waiting for you" is one number: `waitingDecisions` in `@hive/contracts`, every dashboard decision except mentions and direct messages (a `workflow_blocked` step, D176, counts). Home, the "Needs you" page, the status bar and ⌘J use it. They all follow the project picked in the panel, so the numbers are equal.
+- Agents that wait for a person are counted separately and worded so, because the person may be somebody else.
+- The other counters keep their numbers and say what they count (`NavItem.badgeLabel`, `NavView.countLabel`). The Inbox and its bell still count unread items and open decisions together (D62) and say both.
+- "To read" on Home is called "Unanswered messages" and links to Chat, because the Inbox has no chat messages (D133).
+- "First steps" and "Add a device to run agents" are one card: the device is the first step, and hiding the card hides both while there is no device. Somebody whose first steps are hidden or over, but who has no device, gets the same card with only the device. The card stays on Home (D174): under "Needs you" when something waits there, otherwise above it.
+- The "Needs you" page has its heading once, as the page title.
+
+Consequences: `AddDeviceCard` is replaced by the `useDeviceSetup` contribution of the runners module. `docs/DESIGN.md` (Shell, Dashboard widgets). No API, database or permission change.
+
+PRs: `feat/plq-905-home-counters` (PLQ-905).
+
+<a id="d178"></a>
+## D178 (2026-12-28) A prebuilt server image is published, without Anthropic's proprietary packages
+
+Context: D43 said the project publishes no prebuilt Docker image, because it would redistribute the Claude Agent SDK and the Claude Code CLI. The release workflow has published `ghcr.io/mateuszpalak/hive5-server` since 0.1.0, and on 2026-12-28 its `latest` image contained both packages with their `claude` binaries (PLQ-922).
+
+Decision: on 2026-12-28 the owner chose to take the current image out of public view and to publish a new one without the Claude Code CLI and the Claude Agent SDK. This supersedes the "publishes no prebuilt Docker image" point of D43; the rest of D43 stays. GitHub cannot make a public package private again, so the owner deletes the old image.
+
+Engineering choices, for the owner to review:
+
+- The server only reads the Claude plugin's model list and checks that the plugin loads; logins, limits and runs come from devices (D60, D146). The Claude plugin 0.1.1 therefore loads the SDK on demand, and the SDK is a dev dependency of `apps/server`. The plugin's session code stays, because the provider plugin interface requires it.
+- The image build does not download the SDK in any stage.
+- `scripts/check-server-image.ts` reads every layer of the built image, fails on either package or on a `claude` binary, and loads the newest version of every plugin inside the image. It runs in `ci.yml` and, before the sign-in to the registry and the push, in `release.yml` on both platforms.
+
+Consequences: an organization that still has the Claude plugin 0.1.0 installed uses 0.1.1 on the new image, because 0.1.0 (immutable) cannot load there; the server logs one warning at startup until an admin updates it. `NOTICE`, `README.md` and `docs/SELF-HOSTING.md` say what the image contains.
+
+PRs: PLQ-922.
 
 <a id="d180"></a>
 ## D180 (2026-12-28) GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
