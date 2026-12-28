@@ -4549,3 +4549,25 @@ Decision: the GitHub app gets four triggers: `checks.finished`, `review.submitte
 Consequences: the guard compares commit and work times, because an agent pushes with a person's git account and GitHub cannot tell them apart. Whoever makes a commit sets its date, so the limit of 5 starts is what always stops a loop. A person's push during that work is therefore skipped too. A fix loop (PLQ-908) needs its own attempt counter, because these triggers deliberately do not repeat on an agent's push. The payload grants no authority (D5) and the automation's author pays (D9, D154).
 
 PRs: `feat/plq-907-github-triggers` (PLQ-907).
+
+<a id="d184"></a>
+## D184 (2026-12-28) An agent may bring its own pull request to green: per person and project, off by default, three attempts
+
+Context: PLQ-908. After a pull request by an agent, failed checks, requested changes and conflicts went back to a person. D180 does not repeat its triggers on an agent's own push, on purpose. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Consent.** The switch belongs to a person in a project (Settings, "Pull request fixes", for every member; admins see it in the project settings too) and is off (D18). It covers only pull requests whose original run that person paid for, so nobody switches on spending for somebody else, admins included. The project shows who switched it on. Only the person in the app changes it, not an API token (D151).
+- **Which pull requests.** The head commit must be one Hive5 recorded: the commit a run ended on after making commits, or an accepted result Hive5 pushed (D28). The commit date must lie within the run, the branch must be in the same repository, not a fork, the base or the default branch. Nothing written in the pull request counts. Pull requests from before the upgrade are not recognised.
+- **Whose feedback.** Finished failed checks, conflicts, and "Request changes" reviews by someone with write access, asked from GitHub before each run. Plain comments start nothing.
+- **Untrusted input (D5).** Logs and comments are quoted as data. A log is cut to its end (6000 characters, three logs), text that looks like a secret is hidden, and it goes only into the prompt of the run. The run has webhook provenance: no owner authority, so its tools ask as the agent's autonomy level says.
+- **Paying (D9).** The payer of the original run pays. A run that cannot start asks a person; no other account is tried. The brake of D19 applies to all attempts of one pull request (6 runs or 15 % of the 5-hour window), and the run waits for the device like a workflow step (D99).
+- **Attempts.** 3 by default, 1 to 5 to choose. They are counted in the database when an attempt is claimed, so a restart or two events at once cannot start a second one.
+- **A person's push stops it.** A head commit is the agent's only if the attempt's own run ended on it, it follows the previous one and nothing else was pushed meanwhile. Otherwise the fixes stop or ask a person.
+- **Never** a push to the default branch, a force-push, a merge (D58) or a weakened test. The prompt says so; Hive5 detects a rewritten branch and an unknown commit, and links the changes of each attempt for a person to check.
+- **The end.** Each item ends as fixed, dismissed with a reason, or needs a person. When attempts run out, or an item is dismissed or needs a person, the payer gets one "Needs you" item and closes it. The agent's own words are shown to the payer only, and the fixes of a private run only to people who may read that run (D11).
+- **One worker for each pull request.** While the fixes handle a pull request, an automation that can change code is skipped for that feedback, with the reason in its history. The fixes wait while automation work on the pull request is going on.
+
+Consequences: migrations 293 (`agent_runs.start_head`, `end_head`) and 635. The GitHub token needs read access to Actions (logs) and Metadata (permission of a reviewer); without Actions the agent gets the names of the checks only. Hive5 cannot prevent a push that the agent's git account may make: branch protection on GitHub does. Weakened tests are not detected, only shown. A person's commit that the agent pulls during an attempt and ends on cannot be told from its own; the attempt limit still holds.
+
+PRs: `feat/plq-908-fix-to-green` (PLQ-908).

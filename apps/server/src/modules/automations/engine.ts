@@ -11,7 +11,8 @@ import type { SeenEvents } from './polling.ts';
 import type { AutomationsRepo, RunsRepo } from './repo.ts';
 import { filterMatcher } from './safe-regex.ts';
 import { slotOf } from './schedule.ts';
-import { GUARD_MESSAGES, guardAgainstLoop, type GuardReason } from './loop-guard.ts';
+import type { PrFixLoop } from './pr-fix/loop.ts';
+import { canChangeThePullRequest, GUARD_MESSAGES, guardAgainstLoop, type GuardReason } from './loop-guard.ts';
 import { getPath, renderTemplate } from './template.ts';
 import { createActionRunner, type ActionRunner } from './engine/actions.ts';
 import { StepNoChanges, truncate } from './engine/shared.ts';
@@ -84,12 +85,14 @@ export class AutomationEngine {
   #eventPatterns: string[] | null = null;
   #closed = false;
   readonly #runAction: ActionRunner;
+  readonly #prFixes: Pick<PrFixLoop, 'handles'> | null;
 
-  constructor(ctx: ModuleContext, repo: AutomationsRepo, runs: RunsRepo, seen?: SeenEvents) {
+  constructor(ctx: ModuleContext, repo: AutomationsRepo, runs: RunsRepo, seen?: SeenEvents, prFixes?: Pick<PrFixLoop, 'handles'>) {
     this.#ctx = ctx;
     this.#repo = repo;
     this.#runs = runs;
     this.#seen = seen ?? null;
+    this.#prFixes = prFixes ?? null;
     this.#runAction = createActionRunner(ctx, this.#abort.signal);
   }
 
@@ -117,6 +120,8 @@ export class AutomationEngine {
       }
     }
     const candidates = await this.#repo.listCandidates(input.orgId, input.kind, source);
+    let fixedByLoop: Promise<boolean> | null = null;
+    const inFixLoop = () => (fixedByLoop ??= source === 'github' && this.#prFixes ? this.#prFixes.handles(input.orgId, input.event, input.payload) : Promise.resolve(false));
     const runIds: Id[] = [];
     for (const automation of candidates) {
       const trigger = automation.trigger;
@@ -126,7 +131,7 @@ export class AutomationEngine {
       if (!(await matchesFilter(trigger.filter, input.payload, filterMatcher(input.orgId)))) continue;
       if (this.#inChain(automation.id)) continue;
       const opts: StartOptions = { triggerKind: input.kind, triggerEvent: input.event, source, payload: input.payload };
-      const guarded = await guardAgainstLoop(this.#ctx, automation, input.payload);
+      const guarded = canChangeThePullRequest(automation.actions) && (await inFixLoop()) ? 'pr_fix' : await guardAgainstLoop(this.#ctx, automation, input.payload);
       if (guarded) {
         await this.#recordGuarded(automation, opts, guarded);
         continue;

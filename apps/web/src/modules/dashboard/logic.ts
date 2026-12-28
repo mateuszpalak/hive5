@@ -183,6 +183,7 @@ const DECISION_KINDS = [
   'flow_budget',
   'choice',
   'plan',
+  'pr_fix',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
 export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => decisionKindMessages.t(k));
@@ -207,6 +208,7 @@ export const DASHBOARD_EVENTS = [
   'task.deleted',
   'team.handoff.changed',
   'automation.run.finished',
+  'automation.pr_fix.changed',
   'runner.device.changed',
   'chat.message.created',
   'chat.decision.changed',

@@ -7,12 +7,13 @@ export const MAX_FEEDBACK_STARTS = 5;
 const START_LIMIT_WINDOW_MS = 24 * 3600_000;
 const LOOKBACK_DAYS = 7;
 const LATE_COMMIT_MARGIN_MS = 2 * 60_000;
-export const GUARD_REASONS = ['own_effect', 'feedback_limit'] as const;
+export const GUARD_REASONS = ['own_effect', 'feedback_limit', 'pr_fix'] as const;
 export type GuardReason = (typeof GUARD_REASONS)[number];
 
 export const GUARD_MESSAGES: Record<GuardReason, string> = {
   own_effect: 'This event comes from work that an automation started on the same pull request, so it does not start again',
   feedback_limit: `This automation already started ${MAX_FEEDBACK_STARTS} times for this pull request in 24 hours`,
+  pr_fix: 'Automatic fixes are on for this pull request, so they handle this feedback',
 };
 
 const feedbackSchema = z.object({
@@ -76,9 +77,14 @@ async function earlierRuns(ctx: ModuleContext, orgId: Id, subject: string): Prom
     FROM automation_runs r JOIN automations a ON a.id = r.automation_id
     WHERE r.org_id = ${orgId} AND r.trigger_payload #>> '{feedback,subject}' = ${subject}
       AND r.started_at > now() - make_interval(days => ${LOOKBACK_DAYS}) AND r.status <> 'blocked'
-      AND coalesce(r.output->>'reason', '') NOT IN ('duplicate', ${GUARD_REASONS[0]}, ${GUARD_REASONS[1]})
+      AND coalesce(r.output->>'reason', '') NOT IN ${ctx.db(['duplicate', ...GUARD_REASONS])}
     ORDER BY r.started_at DESC LIMIT 100`;
   return rows.filter((r) => canChangeThePullRequest(r.actions));
+}
+
+export async function hasActiveWork(ctx: ModuleContext, orgId: Id, subject: string): Promise<boolean> {
+  for (const run of await earlierRuns(ctx, orgId, subject)) if ((await workEnd(ctx, orgId, run)) === null) return true;
+  return false;
 }
 
 export async function guardAgainstLoop(ctx: ModuleContext, automation: Pick<AutomationDef, 'id' | 'orgId' | 'actions'>, payload: JsonObject, now = Date.now()): Promise<GuardReason | null> {

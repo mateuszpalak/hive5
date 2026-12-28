@@ -35,6 +35,7 @@ export {
   type TaskSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
+  type RunPanelSlotProps,
   type WorkflowRunDecisionsSlotProps,
   type HostRunnerSlotProps,
   type DeviceToolsSlotProps,

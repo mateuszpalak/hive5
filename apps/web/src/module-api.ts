@@ -186,6 +186,8 @@ export interface WorkflowRunDecisionsSlotProps {
   flowId: Id;
 }
 
+export type RunPanelSlotProps = ({ runId: Id } | { workflowRunId: Id }) & { className?: string };
+
 export type DashboardLimitsSlotProps = Record<string, never>;
 
 export interface DashboardAskToolsSlotProps {
@@ -257,6 +259,7 @@ export interface ModuleSlotProps {
   'dashboard.decision': DecisionSlotProps;
   'dashboard.limits': DashboardLimitsSlotProps;
   'dashboard.ask.tools': DashboardAskToolsSlotProps;
+  'run.panel': RunPanelSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
   'devices.hostRunner': HostRunnerSlotProps;
   'onboarding.device': OnboardingStepSlotProps;

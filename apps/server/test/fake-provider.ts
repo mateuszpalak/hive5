@@ -75,6 +75,12 @@ export default defineProviderPlugin((host) => ({
             await writeFile(file, JSON.parse(content));
             yield { type: 'tool_result', id: 'w-' + path, output: 'ok', isError: false };
           }
+          if (prompt.split('\\n').includes('git-commit')) {
+            const { execFileSync } = await import('node:child_process');
+            const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: options.cwd });
+            git('add', '-A');
+            git('commit', '-q', '-m', 'agent commit');
+          }
           yield { type: 'message', text: 'Files saved' };
           yield { type: 'done', result: 'Files saved', status: 'succeeded' };
           return;

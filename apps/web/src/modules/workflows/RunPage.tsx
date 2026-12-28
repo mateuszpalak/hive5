@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Ban, MoreHorizontal, Pencil, RotateCcw, XCircle } from 'lucide-react';
-import { useSession } from '@/shell';
+import { ModuleSlot, useSession } from '@/shell';
 import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, Menu, pillClass, toast, type MenuItem } from '@/ui';
 import { useCancelRun, useCatalog, useRetryRun, useRunDetail } from './api';
 import { RunStatusBadge } from './RunsList';
@@ -115,6 +115,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
           </>
         }
       />
+      <ModuleSlot name="run.panel" props={{ workflowRunId: run.id, className: 'px-4 sm:px-6' }} />
       {hasNotes && (
         <div className="shrink-0 space-y-1.5 border-b border-line px-4 py-2 sm:px-5">
           {run.error && (

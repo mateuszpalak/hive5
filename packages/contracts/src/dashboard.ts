@@ -19,7 +19,8 @@ export type DashboardDecisionKind =
   | 'chain_brake'
   | 'choice'
   | 'plan'
-  | 'flow_budget';
+  | 'flow_budget'
+  | 'pr_fix';
 
 export interface DashboardDecision {
   key: string;

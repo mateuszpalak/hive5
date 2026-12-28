@@ -141,6 +141,21 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   version that the triggers need.
 - Events an app emits later (`ctx.emit`) get the project mapping and reach `integration.event` like webhook deliveries.
 
+## Automatic pull request fixes (PLQ-908, D184)
+
+- `pr-fix/loop.ts` listens to `integration.event` (not to the triggers: the guard above skips an agent's own push) and to
+  `agent.run.finished`. A sweep every 15 s wakes the rows whose `wake_at` has passed, so everything survives a restart.
+- States: `waiting` (15 s, to collect feedback) → `fixing` → `checking` → `green`, or `needs_person`, `stopped`, `closed`.
+  `store.claimAttempt` is the only place that starts an attempt: one conditional update plus a unique index.
+- `adopt.ts` decides whether a pull request is an agent's and whether its payer switched the fixes on. `agents.workAtCommit`
+  answers from commits Hive5 recorded, never from text on GitHub.
+- `pr-fix/prompt.ts` quotes the feedback as data and reads the `HIVE5_FIX F<n> ...` lines of the answer.
+- Routes: `GET /pr-fixes?taskId|runId|workflowRunId`, `GET|PUT /pr-fixes/switch`, `POST /pr-fixes/:id/close` (payer or admin).
+- `output.reason` `pr_fix`: an automation that can change code was skipped because the fixes handle the feedback.
+- Known gaps: reviews are found by event only (a delivery lost by GitHub is not looked up), and a pull request whose fixes
+  were stopped or closed is not taken up again. If the agent pulls a commit that a person pushed during the attempt and ends
+  on it without a commit of its own, the attempt counts as its push (the prompt forbids pulling; the attempt limit still holds).
+
 ## Turned off in an org (PLQ-641, D86)
 
 The module is optional. While an org admin has it off: `/api/automations/*` (Settings → Integrations

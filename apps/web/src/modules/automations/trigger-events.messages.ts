@@ -31,6 +31,7 @@ export const triggerEventMessages = defineMessages(
     affects: 'Triggers: {triggers}',
     ownEffect: 'Skipped: the event comes from work an automation started on the same pull request',
     feedbackLimit: 'Skipped: too many starts for this pull request in 24 hours',
+    prFix: 'Skipped: automatic pull request fixes handle this feedback',
   },
   {
     pullOpened: 'Otwarto pull request',
@@ -61,5 +62,6 @@ export const triggerEventMessages = defineMessages(
     affects: 'Wyzwalacze: {triggers}',
     ownEffect: 'Pominięto: zdarzenie pochodzi z pracy, którą automatyzacja zaczęła w tym samym pull requeście',
     feedbackLimit: 'Pominięto: za dużo startów dla tego pull requesta w ciągu 24 godzin',
+    prFix: 'Pominięto: tymi uwagami zajmują się automatyczne poprawki pull requestów',
   },
 );
