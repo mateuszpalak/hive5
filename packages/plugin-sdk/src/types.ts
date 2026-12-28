@@ -28,7 +28,12 @@ export interface ToolCallContext {
   signal?: AbortSignal;
 }
 
-export type ToolResult = { content: string; isError?: boolean } | { content: JsonObject | unknown[]; isError?: boolean };
+export interface ToolImage {
+  mimeType: string;
+  dataBase64: string;
+}
+
+export type ToolResult = { content: string; isError?: boolean; images?: ToolImage[] } | { content: JsonObject | unknown[]; isError?: boolean; images?: ToolImage[] };
 
 export interface ToolDefinition<I extends z.ZodType = z.ZodType> {
   name: string;

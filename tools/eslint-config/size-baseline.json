@@ -111,7 +111,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 843
+    "lines": 825
   },
   "apps/server/src/modules/workflows/draft.ts": {
     "functions": {
@@ -131,7 +131,7 @@
   },
   "apps/server/src/modules/workflows/service.ts": {
     "functions": {
-      "createWorkflowsModule": 174
+      "createWorkflowsModule": 172
     }
   },
   "apps/server/src/modules/workflows/store.ts": {

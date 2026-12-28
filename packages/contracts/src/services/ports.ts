@@ -12,7 +12,7 @@ export type ChatAgentsPort = Pick<AgentsService, 'getAgent' | 'listAgents' | 'ca
 export type ChatTasksPort = Pick<TasksService, 'createTask' | 'listBoards'>;
 export type ChatWorkflowsPort = Pick<WorkflowsService, 'listDefinitions'>;
 export type AgentTasksPort = Pick<TasksService, 'getTask' | 'createTask' | 'updateTask' | 'listBoards'>;
-export type AgentWorkflowsPort = Pick<WorkflowsService, 'getRun' | 'startRevision' | 'decideGateAsAgent'>;
+export type AgentWorkflowsPort = Pick<WorkflowsService, 'getRun' | 'startRevision' | 'decideGateAsAgent' | 'recordBrowserCheck'>;
 export type TaskWorkflowsPort = Pick<WorkflowsService, 'listDefinitions' | 'startRun'>;
 
 export interface AppAutomationsPort extends Pick<AutomationsService, 'emitTrigger'> {

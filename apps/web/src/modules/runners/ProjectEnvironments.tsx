@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage, type ProjectRepo, type RepoEnvironment } from '@hive/contracts';
 import type { ProjectSlotProps } from '@/shell';
-import { Button, Field, Input, Spinner, toast } from '@/ui';
+import { Button, Field, Input, Spinner, Switch, toast } from '@/ui';
 import { useDeviceRepos } from './api';
 import { EnvironmentCommands } from './EnvironmentCommands';
 import { environmentDraft, readEnvironmentDraft, useChangeEnvironment, useEnvironments, type EnvironmentDraftField } from './environments';
@@ -74,7 +74,7 @@ function EnvironmentForm({ repoId, environment, onDone }: { repoId: string; envi
   const change = useChangeEnvironment();
   const read = readEnvironmentDraft(draft);
   const invalid = touched && 'invalid' in read ? read.invalid : new Set<EnvironmentDraftField>();
-  const input = (field: EnvironmentDraftField) => ({
+  const input = (field: Exclude<EnvironmentDraftField, 'browser'>) => ({
     value: draft[field],
     onChange: (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [field]: e.target.value })),
     autoComplete: 'off',
@@ -120,6 +120,13 @@ function EnvironmentForm({ repoId, environment, onDone }: { repoId: string; envi
       <Field label={t('variables')} help={t('variablesHelp')} error={invalid.has('variables') && t('error.variables')}>
         {(p) => <Input {...p} {...input('variables')} placeholder="API_URL API_KEY" />}
       </Field>
+      <div className="flex items-start gap-3">
+        <Switch checked={draft.browser} onChange={(browser) => setDraft((d) => ({ ...d, browser }))} label={t('browser')} />
+        <div className="min-w-0 space-y-0.5 text-xs">
+          <p className="font-medium">{t('browser')}</p>
+          <p className="text-muted">{t('browserHelp')}</p>
+        </div>
+      </div>
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onDone}>
           {t('cancel')}

@@ -50,10 +50,10 @@ export async function copyStepEvidence(db: Queryable, fromStepId: Id, runId: Id,
     FROM workflow_evidence WHERE step_id = ${fromStepId}`;
 }
 
-export async function insertEvidenceFile(db: Queryable, f: Omit<EvidenceFileRow, 'id'> & { orgId: Id; runId: Id; uploadedBy: Id }): Promise<Id> {
+export async function insertEvidenceFile(db: Queryable, f: Omit<EvidenceFileRow, 'id'> & { orgId: Id; runId: Id; uploadedBy: Id | null; agentRunId?: Id }): Promise<Id> {
   const [row] = await db<{ id: Id }[]>`
-    INSERT INTO workflow_evidence_files (org_id, run_id, sha256, name, mime_type, size, uploaded_by)
-    VALUES (${f.orgId}, ${f.runId}, ${f.sha256}, ${f.name}, ${f.mimeType}, ${f.size}, ${f.uploadedBy}) RETURNING id`;
+    INSERT INTO workflow_evidence_files (org_id, run_id, sha256, name, mime_type, size, uploaded_by, agent_run_id)
+    VALUES (${f.orgId}, ${f.runId}, ${f.sha256}, ${f.name}, ${f.mimeType}, ${f.size}, ${f.uploadedBy}, ${f.agentRunId ?? null}) RETURNING id`;
   return row!.id;
 }
 

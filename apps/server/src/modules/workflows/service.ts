@@ -5,6 +5,8 @@ import type { DecideAndReportSettings, EvidencePack, Id, JsonObject, WorkflowDef
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound, resolveItemFile, sm } from '../../sdk.ts';
 import { WorkflowEngine } from './engine.ts';
+import type { GateCardEntry } from './engine/gates.ts';
+import { recordBrowserCheck } from './evidence/browser.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import { isRunParticipant } from './participants.ts';
 import { setStepExecutor } from './step-executors.ts';
@@ -49,6 +51,11 @@ async function evidencePackForViewer(ctx: ModuleContext, engine: WorkflowEngine,
   return engine.evidencePack(run);
 }
 
+async function gateCardsForTask(ctx: ModuleContext, engine: WorkflowEngine, taskId: Id): Promise<GateCardEntry[]> {
+  const [run] = await ctx.db<{ orgId: Id }[]>`SELECT org_id FROM workflow_runs WHERE task_id = ${taskId} LIMIT 1`;
+  return run ? engine.gateCardsForTask(run.orgId, taskId) : [];
+}
+
 export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
   const engine = new WorkflowEngine(ctx);
 
@@ -60,10 +67,8 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
     startRevision: (input) => engine.startRevision(input),
     approveGate: (input) => engine.approveGate(input),
     decideGateAsAgent: (input) => engine.decideGateAsAgent(input),
-    async gateCardsForTask(taskId) {
-      const run = (await ctx.db<{ orgId: Id }[]>`SELECT org_id FROM workflow_runs WHERE task_id = ${taskId} LIMIT 1`)[0];
-      return run ? engine.gateCardsForTask(run.orgId, taskId) : [];
-    },
+    gateCardsForTask: (taskId) => gateCardsForTask(ctx, engine, taskId),
+    recordBrowserCheck: (input) => recordBrowserCheck(ctx, engine, input),
     evidencePack: (input) => evidencePackForViewer(ctx, engine, input),
     reviewStep: (input) => engine.reviewStep(input),
     getRun: async (runId) => engine.view(runId),

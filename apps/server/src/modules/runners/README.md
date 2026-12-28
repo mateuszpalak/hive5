@@ -47,6 +47,11 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   the fingerprint it ran and how the commands ended (migration 840: `ready` once it was ready, `failed` when a
   command exited or timed out); `environmentTrial(orgId, repoId)` gives the newest result of the current
   commands (D187).
+- **Browser checks (PLQ-912, D189, HIVE5-CORE §21)**, migration 845. `browser` on the environment is part of the
+  fingerprint only when it is on, so consents for environments without it stay valid.
+  `RunnersService.checkInBrowser(runId, request)` (`browser.ts`) verifies the switch, the owner's current consent,
+  the fingerprint the run started with, the state and the device before it asks; `browser-asks.ts` collects the
+  screenshots of one request from that device only. Every refusal has a reason.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner

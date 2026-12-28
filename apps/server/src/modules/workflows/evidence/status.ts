@@ -1,4 +1,4 @@
-import type { CriterionStatus, EvidenceEntry, EvidenceProof, EvidenceSource } from '@hive/contracts';
+import type { CriterionStatus, EvidenceBrowserCheck, EvidenceEntry, EvidenceProof, EvidenceSource } from '@hive/contracts';
 
 type CiProof = Extract<EvidenceProof, { kind: 'ci' }>;
 
@@ -14,7 +14,11 @@ function ciVerdict(ci: CiProof | null): 'proven' | 'failed' | null {
   return ci.state === 'failure' ? 'failed' : null;
 }
 
-export function criterionVerdict(entries: readonly EvidenceEntry[], ci: CiProof | null): CriterionVerdict {
+function shown(check: EvidenceBrowserCheck): boolean {
+  return check.reason === null && check.page?.stepError === null && check.screenshots.length > 0;
+}
+
+export function criterionVerdict(entries: readonly EvidenceEntry[], ci: CiProof | null, browserChecks: readonly EvidenceBrowserCheck[] = []): CriterionVerdict {
   const current = entries.filter((e) => !e.outdated).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const person = current.findLast((e) => e.source === 'person');
   const agent = current.findLast((e) => e.source === 'agent');
@@ -23,6 +27,8 @@ export function criterionVerdict(entries: readonly EvidenceEntry[], ci: CiProof 
   if (agent?.status === 'failed' && !(person && person.createdAt > agent.createdAt)) return { status: 'failed', source: 'agent', outdated: false };
   if (person) return { status: person.status, source: 'person', outdated: false };
   if (fromCi === 'proven') return { status: 'proven', source: 'ci', outdated: false };
-  if (agent?.status === 'proven' && agent.proofs.length > 0) return { status: 'claimed', source: 'agent', outdated: false };
-  return { status: 'not_checked', source: agent ? 'agent' : null, outdated: current.length === 0 && entries.length > 0 };
+  const afterChange = browserChecks.filter((c) => c.phase === 'after' && !c.outdated);
+  const browserWasImpossible = afterChange.length > 0 && afterChange.every((c) => c.reason !== null);
+  if (agent?.status === 'proven' && !browserWasImpossible && (agent.proofs.length > 0 || afterChange.some(shown))) return { status: 'claimed', source: 'agent', outdated: false };
+  return { status: 'not_checked', source: agent || afterChange.length > 0 ? 'agent' : null, outdated: current.length === 0 && entries.length > 0 };
 }

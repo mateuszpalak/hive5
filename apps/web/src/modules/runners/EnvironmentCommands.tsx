@@ -8,6 +8,7 @@ export function EnvironmentCommands({ environment }: { environment: RepoEnvironm
     [t('start'), environment.start],
     [t('port'), String(environment.port)],
     [t('health'), environment.healthPath],
+    [t('browser'), environment.browser ? t('browserOn') : t('browserOff')],
     ...(environment.variables.length ? [[t('variables'), environment.variables.join(' ')]] : []),
   ];
   return (

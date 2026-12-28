@@ -4687,3 +4687,21 @@ Decision:
 Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fingerprint and outcome; earlier runs do not count) and 900 (`readiness_reports`). `RunnersService.environmentTrial`, `GithubService.defaultBranchHead`, `listFiles` and `readBlob`.
 
 PRs: `feat/plq-919-repo-readiness` (PLQ-919).
+
+<a id="d189"></a>
+## D189 (2026-12-28) An agent may look at the running application in an empty browser; its screenshots are a claim
+
+Context: PLQ-912. An agent had no way to look at a user interface, and nobody saw a change before the release gate without starting the application. The browser runs on the computer of the person who pays. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Off by default, per project environment.** Project admins switch "Browser checks" on (D182). The switch is part of the fingerprint: turning it on asks every device owner again, and consents given earlier stay valid for environments without it. Every check verifies the consent again.
+- **Whose browser.** An installed Chrome, Chromium or Edge, headless, with a new empty profile per check that is removed afterwards. Hive5 does not bundle or download one and never uses a person's profile or running browser.
+- **What it reaches.** The address of that run's application and what the run's network rules allow (D156). A proxy of the daemon enforces this below the page. The agent sends steps and gets results; it never gets a DevTools address.
+- **What the agent gets.** One tool, `browser_check`, with open, click, type, press, wait and screenshot, for desktop and phone width. It follows the autonomy level like any tool that acts. Page content is marked as data.
+- **Evidence.** Screenshots, console errors and failed requests appear next to the criterion the agent names, before and after a change, marked as attached by the agent and visible to run participants only (D66, D11). They support a claim and never prove a criterion (D185). A step keeps its last check per criterion, phase and screen size; agents may attach 60 files per run.
+- **Not checked.** Without a browser, a ready application, a consent or a new enough device the criterion says "Not checked" with the reason, even when the agent calls it proven. A person or the named CI check can still prove it.
+
+Consequences: migrations 845 (`runner_repo_environments.browser`) and 555 (`workflow_browser_checks`, `workflow_evidence_files.agent_run_id`); runner feature and daemon capability `browser`; `docs/HIVE5-CORE.md` §21; `ToolResult.images` in the plugin SDK; `qa-tester` 0.1.2. Windows devices answer "not checked" for now. A live preview for people is PLQ-913.
+
+PRs: `feat/plq-912-browser-qa` (PLQ-912).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CiChecksResult, EvidenceEntry, WorkflowGraph } from '@hive/contracts';
+import type { CiChecksResult, EvidenceBrowserCheck, EvidenceEntry, WorkflowGraph } from '@hive/contracts';
 import { approvalChanges, validateGraph } from '../graph.ts';
 import { evidenceCiOf } from './ci.ts';
 import { duplicateIds, parseCriteria } from './criteria.ts';
@@ -143,6 +143,43 @@ describe('the status of a criterion', () => {
     expect(criterionVerdict([entry({ source: 'person' }), entry({ status: 'failed', createdAt: later })], null)).toMatchObject({ status: 'failed', source: 'agent' });
     expect(criterionVerdict([entry({ status: 'failed' }), entry({ source: 'person', createdAt: later })], null)).toMatchObject({ status: 'proven', source: 'person' });
     expect(criterionVerdict([entry({ source: 'person', createdAt: later })], ciProof('failure'))).toMatchObject({ status: 'failed', source: 'ci' });
+  });
+});
+
+const browserCheck = (over: Partial<EvidenceBrowserCheck> = {}): EvidenceBrowserCheck => ({
+  id: crypto.randomUUID(),
+  phase: 'after',
+  viewport: 'desktop',
+  reason: null,
+  detail: null,
+  browser: 'Test 1.0',
+  commitSha: null,
+  uncommitted: null,
+  page: { address: '/', title: '', consoleErrors: [], failedRequests: [], stepError: null },
+  screenshots: [{ fileId: 'f', name: 'end', address: '/', width: 1, height: 1, url: '/api/f' }],
+  authorName: 'QA',
+  agentRunId: 'r',
+  outdated: false,
+  createdAt: '2026-12-28T10:00:00.000Z',
+  ...over,
+});
+const impossible = browserCheck({ reason: 'no_browser', page: null, screenshots: [] });
+
+describe('browser checks and the status of a criterion', () => {
+  const claimed = [entry({ proofs: [] })];
+  it('count as the proof of a claim, never as more', () => {
+    expect(criterionVerdict(claimed, null, [browserCheck()])).toEqual({ status: 'claimed', source: 'agent', outdated: false });
+    expect(criterionVerdict([], null, [browserCheck()])).toMatchObject({ status: 'not_checked' });
+  });
+  it('do not count when a step failed, before the change or on an earlier version', () => {
+    const failedStep = browserCheck({ page: { ...browserCheck().page!, stepError: { step: 2, message: 'no button' } } });
+    for (const check of [failedStep, browserCheck({ phase: 'before' }), browserCheck({ outdated: true })]) expect(criterionVerdict(claimed, null, [check])).toMatchObject({ status: 'not_checked' });
+  });
+  it('make a criterion not checked when the browser was impossible, whatever the agent says', () => {
+    expect(criterionVerdict([entry({})], null, [impossible])).toMatchObject({ status: 'not_checked', source: 'agent' });
+    expect(criterionVerdict([entry({})], null, [impossible, browserCheck({ viewport: 'phone' })])).toMatchObject({ status: 'claimed' });
+    expect(criterionVerdict([entry({ status: 'failed' })], null, [impossible])).toMatchObject({ status: 'failed' });
+    expect(criterionVerdict([entry({ source: 'person' })], null, [impossible])).toMatchObject({ status: 'proven', source: 'person' });
   });
 });
 

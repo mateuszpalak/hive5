@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { httpUrlSchema } from './external-url.ts';
+import { evidenceBrowserCheckSchema, type EvidenceBrowserCheck } from './browser-check.ts';
 import type { CiCheckState } from './gates.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.ts';
@@ -46,6 +47,7 @@ export interface EvidenceCriterion {
   outdated: boolean;
   ciCheck: Extract<EvidenceProof, { kind: 'ci' }> | null;
   entries: EvidenceEntry[];
+  browserChecks: EvidenceBrowserCheck[];
 }
 
 export interface EvidenceSummary {
@@ -125,6 +127,7 @@ export const evidencePackSchema = conforms<EvidencePack>()(
         outdated: z.boolean(),
         ciCheck: ciProofSchema.nullable(),
         entries: z.array(z.object(entryFields)),
+        browserChecks: z.array(evidenceBrowserCheckSchema).default([]),
       }),
     ),
     duplicateIds: z.array(z.string()),

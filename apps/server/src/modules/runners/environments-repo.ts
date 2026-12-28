@@ -22,7 +22,7 @@ interface RepoEnvironmentRow extends RepoEnvironmentCommands {
 
 export function environmentFingerprint(c: RepoEnvironmentCommands): string {
   return createHash('sha256')
-    .update(JSON.stringify([c.setup, c.start, c.port, c.healthPath, c.variables]))
+    .update(JSON.stringify([c.setup, c.start, c.port, c.healthPath, c.variables, ...(c.browser ? ['browser'] : [])]))
     .digest('hex');
 }
 
@@ -45,7 +45,7 @@ export class EnvironmentsRepo {
 
   async list(orgId: Id, userId: Id, repoId: Id | null = null): Promise<RepoEnvironment[]> {
     const rows = await this.#db<RepoEnvironmentRow[]>`
-      SELECT e.repo_id, e.setup, e.start, e.port, e.health_path, e.variables, e.fingerprint, e.updated_at,
+      SELECT e.repo_id, e.setup, e.start, e.port, e.health_path, e.variables, e.browser, e.fingerprint, e.updated_at,
              u.id AS editor_id, u.name AS editor_name, c.fingerprint AS consent
       FROM runner_repo_environments e
       LEFT JOIN users u ON u.id = e.updated_by
@@ -61,11 +61,11 @@ export class EnvironmentsRepo {
 
   async save(orgId: Id, repoId: Id, userId: Id, c: RepoEnvironmentCommands): Promise<void> {
     await this.#db`
-      INSERT INTO runner_repo_environments (repo_id, org_id, setup, start, port, health_path, variables, fingerprint, updated_by)
-      VALUES (${repoId}, ${orgId}, ${c.setup}, ${c.start}, ${c.port}, ${c.healthPath}, ${c.variables}, ${environmentFingerprint(c)}, ${userId})
+      INSERT INTO runner_repo_environments (repo_id, org_id, setup, start, port, health_path, variables, browser, fingerprint, updated_by)
+      VALUES (${repoId}, ${orgId}, ${c.setup}, ${c.start}, ${c.port}, ${c.healthPath}, ${c.variables}, ${c.browser}, ${environmentFingerprint(c)}, ${userId})
       ON CONFLICT (repo_id) DO UPDATE SET
         setup = excluded.setup, start = excluded.start, port = excluded.port, health_path = excluded.health_path,
-        variables = excluded.variables, fingerprint = excluded.fingerprint, updated_by = excluded.updated_by, updated_at = now()`;
+        variables = excluded.variables, browser = excluded.browser, fingerprint = excluded.fingerprint, updated_by = excluded.updated_by, updated_at = now()`;
   }
 
   async remove(orgId: Id, repoId: Id): Promise<boolean> {
@@ -115,6 +115,17 @@ export class EnvironmentsRepo {
       ORDER BY r.outcome_at DESC NULLS LAST LIMIT 1`;
     if (!row) return { configured: false, outcome: null };
     return { configured: true, outcome: row.state && row.at ? { state: row.state, step: row.step, at: new Date(row.at).toISOString() } : null };
+  }
+
+  async browserOfRun(runId: Id): Promise<{ enabled: boolean; changed: boolean; consented: boolean } | null> {
+    const [row] = await this.#db<{ enabled: boolean; changed: boolean; consented: boolean }[]>`
+      SELECT e.browser AS enabled, e.fingerprint IS DISTINCT FROM r.fingerprint AS changed, c.fingerprint IS NOT DISTINCT FROM e.fingerprint AS consented
+      FROM runner_run_environments r
+      JOIN runner_repo_environments e ON e.repo_id = r.repo_id AND e.org_id = r.org_id
+      JOIN runner_devices d ON d.id = r.device_id
+      LEFT JOIN runner_environment_consents c ON c.repo_id = e.repo_id AND c.user_id = d.owner_id
+      WHERE r.run_id = ${runId}`;
+    return row ?? null;
   }
 
   async ofRun(runId: Id): Promise<RunEnvironment | null> {

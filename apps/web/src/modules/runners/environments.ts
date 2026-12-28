@@ -62,12 +62,13 @@ export interface EnvironmentDraft {
   port: string;
   healthPath: string;
   variables: string;
+  browser: boolean;
 }
 
 export function environmentDraft(e: RepoEnvironment | null): EnvironmentDraft {
   return e
-    ? { setup: e.setup ?? '', start: e.start, port: String(e.port), healthPath: e.healthPath, variables: e.variables.join(' ') }
-    : { setup: '', start: '', port: '3000', healthPath: '/', variables: '' };
+    ? { setup: e.setup ?? '', start: e.start, port: String(e.port), healthPath: e.healthPath, variables: e.variables.join(' '), browser: e.browser }
+    : { setup: '', start: '', port: '3000', healthPath: '/', variables: '', browser: false };
 }
 
 export type EnvironmentDraftField = keyof EnvironmentDraft;
@@ -79,6 +80,7 @@ export function readEnvironmentDraft(draft: EnvironmentDraft): { commands: RepoE
     port: Number(draft.port),
     healthPath: draft.healthPath.trim() || '/',
     variables: draft.variables.split(/[\s,]+/).filter(Boolean),
+    browser: draft.browser,
   });
   return parsed.success ? { commands: parsed.data } : { invalid: new Set(parsed.error.issues.map((i) => i.path[0] as EnvironmentDraftField)) };
 }

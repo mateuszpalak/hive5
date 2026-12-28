@@ -24,6 +24,7 @@ export interface HiveToolsContext {
   recordDecision?(decision: AgentDecisionInput): Promise<AgentDecision>;
   runProject?(): Promise<RunProjectRef | null>;
   modulesOff?: readonly string[];
+  offersBrowser?: boolean;
 }
 
 export interface ToolScope {

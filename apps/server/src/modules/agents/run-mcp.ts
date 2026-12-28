@@ -11,7 +11,7 @@ import { deleteExpiredRunTokens, expireRunTokens, insertRunToken, runIdForToken 
 export const RUN_MCP_PATH = '/mcp/run';
 export const RUN_TOKEN_GRACE_SECONDS = 15 * 60;
 const RUN_TOKEN_TTL_MS = 7 * 24 * 3600_000;
-export const LONG_RUNNING_TOOLS: ReadonlySet<string> = new Set(['request_decision', 'request_approval']);
+export const LONG_RUNNING_TOOLS: ReadonlySet<string> = new Set(['request_decision', 'request_approval', 'browser_check']);
 export const KEEPALIVE_MS = 20_000;
 
 export function callsLongRunningTool(body: unknown): boolean {
@@ -82,7 +82,8 @@ export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServ
       }
       try {
         const out = await def.handler(parsed.data, { ...set.context, signal });
-        return { content: [{ type: 'text', text: toText(out) }], ...(out.isError ? { isError: true } : {}) };
+        const images = (out.images ?? []).map((i) => ({ type: 'image' as const, data: i.dataBase64, mimeType: i.mimeType }));
+        return { content: [{ type: 'text', text: toText(out) }, ...images], ...(out.isError ? { isError: true } : {}) };
       } catch (err) {
         return { content: [{ type: 'text', text: `Error of the tool ${def.name}: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
       }

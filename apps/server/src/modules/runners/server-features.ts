@@ -30,4 +30,5 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'host_metrics',
   'run_skills',
   'environments',
+  'browser',
 ];

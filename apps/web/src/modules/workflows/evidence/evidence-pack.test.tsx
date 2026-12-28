@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { evidenceSummary, type EvidenceCriterion, type EvidenceEntry, type EvidencePack, type WorkflowNode } from '@hive/contracts';
+import { evidenceSummary, type EvidenceBrowserCheck, type EvidenceCriterion, type EvidenceEntry, type EvidencePack, type WorkflowNode } from '@hive/contracts';
 import type { Approval, RunDetail, RunStep } from '../types';
 
 const get = vi.fn();
@@ -46,6 +46,7 @@ const criterion = (id: string, over: Partial<EvidenceCriterion>): EvidenceCriter
   outdated: false,
   ciCheck: null,
   entries: [],
+  browserChecks: [],
   ...over,
 });
 
@@ -100,6 +101,47 @@ function show(value: EvidencePack | null, config: WorkflowNode['config'] = { evi
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
   return render(<StepActions detail={detail} node={node} step={step} current catalog={undefined} />, { wrapper });
 }
+
+const browserCheck = (over: Partial<EvidenceBrowserCheck>): EvidenceBrowserCheck => ({
+  id: crypto.randomUUID(),
+  phase: 'after',
+  viewport: 'desktop',
+  reason: null,
+  detail: null,
+  browser: 'Test 1.0',
+  commitSha: 'a'.repeat(40),
+  uncommitted: false,
+  page: { address: '/cart', title: 'Cart', consoleErrors: ['boom'], failedRequests: [{ method: 'GET', url: 'https://x.example/', status: null, error: null, blocked: true }], stepError: null },
+  screenshots: [{ fileId: 's1', name: 'Cart', address: '/cart', width: 1280, height: 800, url: '/api/workflows/runs/r1/evidence/files/s1' }],
+  authorName: 'QA',
+  agentRunId: 'run-2',
+  outdated: false,
+  createdAt: '2026-12-28T10:00:00.000Z',
+  ...over,
+});
+
+describe('browser checks of a criterion (PLQ-912, D189)', () => {
+  const showChecks = (browserChecks: EvidenceBrowserCheck[]) => show(pack({ criteria: [criterion('AC-1', { browserChecks })] }));
+
+  it('shows before and after per screen size with errors, and says an agent attached them', async () => {
+    showChecks([browserCheck({ phase: 'before' }), browserCheck({ createdAt: '2026-12-28T09:00:00.000Z', outdated: true }), browserCheck({}), browserCheck({ viewport: 'phone' })]);
+    const desktop = within(await screen.findByRole('region', { name: 'Szerokość komputera' }));
+    expect(desktop.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['Przed zmianą, Szerokość komputera: Cart', 'Po zmianie, Szerokość komputera: Cart']);
+    expect(desktop.getAllByText('1 błąd w konsoli')).toHaveLength(2);
+    expect(desktop.getAllByText(/Dołączone przez agenta QA/)).toHaveLength(2);
+    fireEvent.click(desktop.getAllByRole('button', { name: '1 nieudane żądanie' })[0]!);
+    expect(desktop.getByText('GET https://x.example/: zablokowane przez zasady sieci')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Szerokość telefonu' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1 wcześniejsze sprawdzenie' })).toBeTruthy();
+  });
+
+  it('gives the reason when the device could not open a browser', async () => {
+    showChecks([browserCheck({ reason: 'no_browser', detail: 'none installed', page: null, screenshots: [] })]);
+    expect(await screen.findByText(/Niesprawdzone\. Na urządzeniu nie ma Chrome/)).toBeTruthy();
+    expect(screen.getByText('none installed')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+});
 
 describe('the evidence pack on a gate', () => {
   it('comes first, then the changes, the risks and the decision', async () => {
