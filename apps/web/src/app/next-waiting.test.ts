@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { DashboardDecisionKind } from '@hive/contracts';
+import { waitingInOrder, type DashboardDecisionKind } from '@hive/contracts';
 import { matchesShortcut, SHELL_SHORTCUTS } from '@/lib/shortcuts';
-import { nextWaiting, waitingItems } from './next-waiting';
+import { nextWaiting } from './next-waiting';
 
 const d = (key: string, kind: DashboardDecisionKind, createdAt: string, link = `/x/${key}`) => ({ key, kind, createdAt, link });
 
@@ -14,27 +14,27 @@ const items = [
 ];
 
 describe('⌘J: next item waiting for me', () => {
-  it('lists decisions without plain messages, the oldest first', () => {
-    expect(waitingItems(items).map((i) => i.key)).toEqual(['a', 'b', 'c']);
+  it('lists decisions without plain messages, in the order of the Needs you page (D190)', () => {
+    expect(waitingInOrder(items).map((i) => i.key)).toEqual(['a', 'c', 'b']);
   });
 
   it('reaches "Plan first" plans waiting for me (PLQ-438)', () => {
     const withPlan = [...items, d('p', 'plan', '2026-11-29T10:04:00Z', '/chat/ch1?c=cv1')];
-    expect(waitingItems(withPlan).map((i) => i.key)).toEqual(['a', 'b', 'c', 'p']);
+    expect(waitingInOrder(withPlan).map((i) => i.key)).toEqual(['a', 'c', 'p', 'b']);
     expect(nextWaiting(withPlan, 'c', '/workflows/runs/c')?.item).toMatchObject({ key: 'p', link: '/chat/ch1?c=cv1' });
   });
 
   it('cycles through the waiting items', () => {
     const first = nextWaiting(items, null, '/dashboard');
     expect(first).toMatchObject({ item: { key: 'a' }, index: 0, total: 3 });
-    expect(nextWaiting(items, 'a', '/agents/runs/a')?.item.key).toBe('b');
-    expect(nextWaiting(items, 'b', '/x/b')?.item.key).toBe('c');
-    expect(nextWaiting(items, 'c', '/workflows/runs/c')?.item.key).toBe('a');
+    expect(nextWaiting(items, 'a', '/agents/runs/a')?.item.key).toBe('c');
+    expect(nextWaiting(items, 'c', '/workflows/runs/c')?.item.key).toBe('b');
+    expect(nextWaiting(items, 'b', '/x/b')?.item.key).toBe('a');
   });
 
   it('continues after the page I am on when the last item was decided', () => {
-    expect(nextWaiting(items, 'gone', '/agents/runs/a')?.item.key).toBe('b');
-    expect(nextWaiting(items, null, '/workflows/runs/c')?.item.key).toBe('a');
+    expect(nextWaiting(items, 'gone', '/agents/runs/a')?.item.key).toBe('c');
+    expect(nextWaiting(items, null, '/workflows/runs/c')?.item.key).toBe('b');
     expect(nextWaiting(items, 'gone', '/elsewhere')?.item.key).toBe('a');
   });
 

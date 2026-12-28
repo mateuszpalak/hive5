@@ -41,6 +41,7 @@ export function useAgentProposals(agentId: Id, enabled: boolean) {
 function useDecideProposal(p: Pick<AgentInstructionProposal, 'id' | 'agentId'>, onDone?: () => void) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (body: { decision: 'accept' | 'reject'; instructions?: string; reason?: string }) => api.post(`/api/agents/proposals/${p.id}/decide`, body, instructionProposalResponseSchema),
     onSuccess: ({ proposal }) => {
       toast.success(proposal.status === 'accepted' ? t('learn.accepted') : t('learn.rejected'), {

@@ -33,6 +33,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `deploy/` | PLQ-920 (D193): errors in Sentry after a deploy, see "After a deploy" |
 | `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
+| `dashboard.ts`, `payer-block.ts`, `blocked-work.ts` | what the module puts in "Needs you": gates, reviews, human tasks, steps blocked on the payer (D176) or without a device, and how many steps wait for each (D190) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 

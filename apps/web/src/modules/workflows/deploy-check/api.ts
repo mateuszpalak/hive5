@@ -21,6 +21,7 @@ export function useDeployChecks(source: DeployCheckSource) {
 export function useCreateFixTask(checkId: Id) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: () => api.post(`/api/workflows/deploy-checks/${checkId}/fix-task`, {}, deployFixTaskResponseSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: checksKey }),
   });
@@ -29,6 +30,7 @@ export function useCreateFixTask(checkId: Id) {
 export function useDismissRegression(checkId: Id) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: () => api.post(`/api/workflows/deploy-checks/${checkId}/dismiss`, {}),
     onSettled: () => qc.invalidateQueries({ queryKey: checksKey }),
   });

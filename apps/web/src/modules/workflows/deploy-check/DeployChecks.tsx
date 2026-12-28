@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ExternalLink, Rocket } from 'lucide-react';
 import { DEPLOY_MIN_SESSIONS, errorMessage, type DeployCheck, type DeployCheckState, type DeployFigures, type DeployTraffic } from '@hive/contracts';
-import { formatNumber, type TaskSlotProps } from '@/shell';
+import { formatNumber, type DecisionDetailsSlotProps, type TaskSlotProps } from '@/shell';
 import { Badge, Button, ExternalAnchor, toast, type BadgeTone } from '@/ui';
 import { formatDateTime } from '../meta';
 import { useCreateFixTask, useDeployChecks, useDismissRegression, type DeployCheckSource } from './api';
@@ -138,7 +138,7 @@ function RegressionActions({ checkId }: { checkId: string }) {
   );
 }
 
-function DeployCheckCard({ check }: { check: DeployCheck }) {
+function DeployCheckCard({ check, readOnly }: { check: DeployCheck; readOnly: boolean }) {
   const name = `${check.repo}#${check.number}`;
   return (
     <article className="card-quiet space-y-2.5 p-3" aria-label={`${t('title')}: ${name}`} data-testid="deploy-check">
@@ -155,12 +155,12 @@ function DeployCheckCard({ check }: { check: DeployCheck }) {
       <p className="text-sm">{explanation(check)}</p>
       <Facts check={check} />
       {check.handled && <Handled handled={check.handled} />}
-      {check.id && check.state === 'regression' && !check.handled && <RegressionActions checkId={check.id} />}
+      {!readOnly && check.id && check.state === 'regression' && !check.handled && <RegressionActions checkId={check.id} />}
     </article>
   );
 }
 
-export function DeployChecks({ source, className, heading }: { source: DeployCheckSource; className?: string; heading: string }) {
+export function DeployChecks({ source, className, heading, readOnly = false }: { source: DeployCheckSource; className?: string; heading: string; readOnly?: boolean }) {
   const q = useDeployChecks(source);
   const checks = q.data ?? [];
   if (!checks.length && !q.isError) return null;
@@ -175,7 +175,7 @@ export function DeployChecks({ source, className, heading }: { source: DeployChe
           </Button>
         </p>
       ) : (
-        checks.map((check) => <DeployCheckCard key={`${check.repo}#${check.number}`} check={check} />)
+        checks.map((check) => <DeployCheckCard key={`${check.repo}#${check.number}`} check={check} readOnly={readOnly} />)
       )}
     </section>
   );
@@ -183,4 +183,10 @@ export function DeployChecks({ source, className, heading }: { source: DeployChe
 
 export function TaskDeployChecks({ taskId }: TaskSlotProps) {
   return <DeployChecks source={{ taskId }} className="space-y-2 border-t border-line pt-3" heading="text-xs font-medium text-subtle" />;
+}
+
+export function DeployRegressionDetailsSlot({ decision }: DecisionDetailsSlotProps) {
+  const { runId } = decision.ref;
+  if (decision.kind !== 'deploy_regression' || !runId) return null;
+  return <DeployChecks source={{ runId }} className="space-y-2" heading="text-sm font-medium text-ink" readOnly />;
 }

@@ -18,7 +18,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
   Link: ({ children, params }: { children: ReactNode; params: { taskId: string } }) => <a href={`/tasks/${params.taskId}`}>{children}</a>,
 }));
 
-const { DeployChecks, TaskDeployChecks } = await import('./DeployChecks');
+const { DeployChecks, DeployRegressionDetailsSlot, TaskDeployChecks } = await import('./DeployChecks');
 const { ProjectDeployCheck } = await import('./DeployCheckSettings');
 
 beforeEach(() => setLocalePreference('en'));
@@ -73,6 +73,13 @@ describe('the check after a deploy', () => {
     post.mockResolvedValue({ taskId: 't9', reused: false });
     fireEvent.click(screen.getByRole('button', { name: 'Create a fix task' }));
     await waitFor(() => expect(post.mock.calls.map((c) => c[0])).toEqual(['/api/workflows/deploy-checks/c1/fix-task']));
+  });
+
+  it('only shows the numbers beside the list of "Needs you" (D190)', async () => {
+    get.mockResolvedValue({ checks: [check()] });
+    show(<DeployRegressionDetailsSlot decision={{ kind: 'deploy_regression', ref: { runId: 'r1', checkId: 'c1' } }} />);
+    expect((await screen.findByTestId('deploy-check')).textContent).toContain('Regression');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('links to the task and offers nothing more once handled', async () => {
