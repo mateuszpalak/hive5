@@ -18,7 +18,7 @@ Options:
   --port PORT      host port of the server (default 3000), HIVE_PORT
   --bind ADDR      host address the port is published on (default 127.0.0.1 = this machine only;
                    0.0.0.0 = every interface, plain HTTP: only behind a firewall), HIVE_BIND
-  --tag TAG        image tag: latest (default) or a release version such as 0.1.0, HIVE_IMAGE_TAG
+  --tag TAG        image tag: latest (default) or a version newer than 0.1.2, HIVE_IMAGE_TAG
   --no-pull        do not pull images (use the ones already on this machine)
   --timeout SEC    how long to wait for the server to become healthy (default 300)
   --install-docker when Docker or its compose plugin is missing, install them from the Linux

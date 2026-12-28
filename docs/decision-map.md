@@ -1230,3 +1230,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
 - `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
 - `packages/contracts/src/`: `payer.ts`
+
+## D178: A prebuilt server image is published, without Anthropic's proprietary packages
+
+- `apps/server/`: `Dockerfile`, `package.json`
+- `plugins/claude/0.1.1/`: `agent-sdk.ts`, `index.ts`, `session.ts`
+- `plugins/claude/test/`: `without-agent-sdk.test.ts`
+- `scripts/`: `check-server-image.ts`, `check-server-image.test.ts`
+- `.github/workflows/`: `release.yml`, `ci.yml`
