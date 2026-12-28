@@ -128,7 +128,7 @@ interface Connection {
 type MessageHandler<M extends RunnerClientMessage> = (conn: Connection, msg: M) => void | Promise<void>;
 type MessageHandlers = { [K in RunnerClientMessage['t']]: MessageHandler<Extract<RunnerClientMessage, { t: K }>> };
 
-export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' }>;
+export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' | 'run.environment' }>;
 
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
@@ -608,12 +608,8 @@ export class RunnerHub {
     'local.resized': (conn, msg) => this.#onLive(conn, msg),
     'local.detached': (conn, msg) => this.#onLive(conn, msg),
     'local.input.rejected': (conn, msg) => this.#onLive(conn, msg),
-    'orca.handoff.result': (conn, msg) => {
-      this.#settlePending(this.#handoffs, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer');
-    },
-    'review.git.result': (conn, msg) => {
-      this.#settlePending(this.#reviews, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer');
-    },
+    'orca.handoff.result': (conn, msg) => this.#settlePending(this.#handoffs, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer'),
+    'review.git.result': (conn, msg) => this.#settlePending(this.#reviews, conn, msg.requestId, msg.error, msg.result, 'The device returned no answer'),
     'config.max_runs.result': (conn, msg) => {
       this.#settlePending(this.#maxRunsAsks, conn, msg.requestId, msg.error, msg.maxConcurrentRuns, 'The device did not report the new limit');
     },
@@ -647,6 +643,10 @@ export class RunnerHub {
       else run.sink.done({ status: 'failed', result: null, error: rejectionMessage(msg.code, msg.message) });
     },
     'run.event': (conn, msg) => this.#onRunEvent(conn, msg),
+    'run.environment': (conn, msg) => {
+      const run = this.#own(conn, msg.runId);
+      if (run && this.#fresh(conn, run, msg.seq)) this.#onDeviceReport(conn.deviceId, msg);
+    },
     'run.approval.request': (conn, msg) => {
       const run = this.#own(conn, msg.runId);
       if (!run || !this.#fresh(conn, run, msg.seq)) return;

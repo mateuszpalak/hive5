@@ -159,6 +159,7 @@ export class FakeDevices {
       },
       releaseRun: () => false,
       freeSlots: () => null,
+      runEnvironment: async () => null,
     };
   }
 

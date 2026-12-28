@@ -29,4 +29,5 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'review_parent',
   'host_metrics',
   'run_skills',
+  'environments',
 ];

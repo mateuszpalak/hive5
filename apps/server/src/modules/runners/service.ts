@@ -1,10 +1,12 @@
 import { DEFAULT_DEVICE_SANDBOX, contractIssues, deviceReviewResultSchemas, parseRunnerTarget, roleAtLeast, runnerJobSandbox, type RunnerJudgeOutcome, type RunnersService } from '@hive/contracts';
 import { DeviceRequestError } from '../../sdk.ts';
+import { jobEnvironment, runEnvironment } from './environments.ts';
 import type { RunnersRuntime } from './runtime.ts';
 
 const REVIEW_GIT_TIMEOUT_MS = 120_000;
 
-export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): RunnersService {
+export function createRunnersService(rt: RunnersRuntime): RunnersService {
+  const { ctx, repo, hub } = rt;
   return {
     supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
     releaseRun: (deviceId, runId) => hub.releaseRun(deviceId, runId),
@@ -32,10 +34,12 @@ export function createRunnersService({ ctx, repo, hub }: RunnersRuntime): Runner
             throw new DeviceRequestError('The device is no longer connected to this organization');
           }
           const d = await repo.get(deviceId);
-          return runner.start({ ...job, sandbox: runnerJobSandbox(d?.sandbox ?? DEFAULT_DEVICE_SANDBOX) }, sink);
+          const environment = d ? await jobEnvironment(rt, d, job) : null;
+          return runner.start({ ...job, ...(environment ? { environment } : {}), sandbox: runnerJobSandbox(d?.sandbox ?? DEFAULT_DEVICE_SANDBOX) }, sink);
         },
       };
     },
+    runEnvironment: (runId) => runEnvironment(rt, runId),
     async judge(input) {
       const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => d.myDevice !== false && hub.isOnline(d.id));
       if (!own.length) return { ok: false, reason: 'no_device' };
