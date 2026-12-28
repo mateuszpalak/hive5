@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { SteerBox } from './RunWhere';
-import { useBreadcrumbTail, useMediaQuery, useSession } from '@/shell';
+import { ModuleSlot, useBreadcrumbTail, useMediaQuery, useSession } from '@/shell';
 import { cn, EmptyState, Spinner } from '@/ui';
 import { useMarkSeen, useRun } from './api';
 import { AgentAvatar, RunStatusBadge } from './components';
@@ -102,6 +102,7 @@ export function RunPage() {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <RunBanners run={run} approvals={data.approvals} status={status} column={column} isStarter={run.actingUserId === user.id} canAct={run.actingUserId === user.id || hasRole('admin')} />
+          <ModuleSlot name="agents.run.environment" props={{ runId: run.id, active, className: column }} />
 
           <RunBody
             run={run}

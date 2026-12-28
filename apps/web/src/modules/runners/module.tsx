@@ -2,6 +2,8 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Laptop, SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { DevicesPanel } from './DevicesPanel';
+import { ProjectEnvironments } from './ProjectEnvironments';
+import { RunEnvironmentCard } from './RunEnvironmentCard';
 import { HostRunnerSteps } from './HostRunner';
 import { OnboardingDeviceStep } from './OnboardingDeviceStep';
 import { runnersMessages } from './messages';
@@ -14,6 +16,8 @@ export default defineWebModule({
   provides: runnersProvides,
   onboardingFacts: runnersOnboardingFacts,
   slots: {
+    'project.settings': [{ id: 'runners.environments', order: 50, component: ProjectEnvironments }],
+    'agents.run.environment': [{ id: 'runners.run-environment', order: 10, component: RunEnvironmentCard }],
     'devices.hostRunner': [{ id: 'runners.host-runner', order: 10, component: HostRunnerSteps }],
     'onboarding.device': [{ id: 'runners.onboarding-device', order: 10, component: OnboardingDeviceStep }],
   },

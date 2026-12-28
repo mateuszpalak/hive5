@@ -28,6 +28,7 @@ const empty = (): Registry => ({
   'onboarding.ai': [],
   'onboarding.agents': [],
   'agents.device.sessions': [],
+  'agents.run.environment': [],
   'devices.device.tools': [],
 });
 let registry: Registry = empty();

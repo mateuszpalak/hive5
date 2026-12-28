@@ -237,6 +237,12 @@ export interface ShellTopBarSlotProps {
   variant: 'bar' | 'mobile';
 }
 
+export interface RunEnvironmentSlotProps {
+  runId: Id;
+  active: boolean;
+  className: string;
+}
+
 export interface ModuleSlotProps {
   'shell.topbar.end': ShellTopBarSlotProps;
   'notice.avatar': NoticeSlotProps;
@@ -261,6 +267,7 @@ export interface ModuleSlotProps {
   'onboarding.ai': OnboardingStepSlotProps;
   'onboarding.agents': OnboardingStepSlotProps;
   'agents.device.sessions': DeviceSessionsSlotProps;
+  'agents.run.environment': RunEnvironmentSlotProps;
   'devices.device.tools': DeviceToolsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
