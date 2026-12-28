@@ -1539,6 +1539,8 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
   1. `POST /api/runners/pairings {name, os, runnerVersion}` (no auth, rate limited) →
      `{pairingId, userCode "KQ7M-4XPD", verificationUrl, pollToken, intervalSeconds, expiresAt}`
      (10 min). The CLI prints `Approve in Hive5: <verificationUrl>` and the code (PLQ-586; `runner.sh` without a token says the same before it).
+     When the server has no public address (`--url` / `HIVE_BASE_URL`) the link is a loopback one; the CLI then
+     puts the path on the `--server` address the user gave, unless that is loopback too. Any other link is kept (PLQ-592).
   2. The user opens the URL (Settings → Devices → "Pair device", code pre-filled)
      and approves: `POST /api/runners/pairings/approve {userCode, name?, useAsMyDevice?}` (session
      auth) → device registered for that user/org, owned by the approver, `runner.pairing.decided`

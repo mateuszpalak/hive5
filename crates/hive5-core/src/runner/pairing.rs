@@ -1,9 +1,11 @@
 use std::time::Duration;
 
+use reqwest::Url;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::paths::Paths;
+use crate::runner::address::is_loopback_url;
 use crate::runner::{write_token, RunnerConfig};
 use crate::types::VERSION;
 
@@ -92,6 +94,17 @@ fn store_pairing(paths: &Paths, server: &PairServer, token: &str, device_id: &st
     Ok(())
 }
 
+fn reachable_approve_url(base: &str, verification_url: &str) -> String {
+    let (Ok(server), Ok(link)) = (Url::parse(base), Url::parse(verification_url)) else {
+        return verification_url.to_string();
+    };
+    if !is_loopback_url(&link) || is_loopback_url(&server) {
+        return verification_url.to_string();
+    }
+    let query = link.query().map(|q| format!("?{q}")).unwrap_or_default();
+    format!("{base}{}{query}", link.path())
+}
+
 pub fn approve_prompt(verification_url: &str, user_code: &str) -> String {
     format!("Approve in Hive5: {verification_url}\n  Open the link signed in to Hive5, check the name and address, and type this code: {user_code}\n")
 }
@@ -104,7 +117,7 @@ pub async fn pair(paths: &Paths, server: &PairServer, name: &str) -> anyhow::Res
         anyhow::bail!("the server rejected the pairing ({})", resp.status());
     }
     let start: StartResponse = resp.json().await?;
-    println!("{}", approve_prompt(&start.verification_url, &start.user_code));
+    println!("{}", approve_prompt(&reachable_approve_url(&base, &start.verification_url), &start.user_code));
     let interval = Duration::from_secs(start.interval_seconds.unwrap_or(5).clamp(1, 60));
     loop {
         tokio::time::sleep(interval).await;
@@ -137,5 +150,30 @@ mod tests {
         let text = approve_prompt("https://hive.example.com/settings?tab=devices&pair=KQ7M-4XPD", "KQ7M-4XPD");
         assert!(text.starts_with("Approve in Hive5: https://hive.example.com/settings?tab=devices&pair=KQ7M-4XPD\n"));
         assert!(text.contains("type this code: KQ7M-4XPD"));
+    }
+
+    const PATH: &str = "/settings?tab=devices&pair=KQ7M-4XPD";
+
+    #[test]
+    fn a_loopback_approve_link_uses_the_address_the_user_gave() {
+        for given in ["https://hive.example.com", "http://192.168.1.10:3000", "https://hive.example.com/base"] {
+            for loopback in ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000", "http://0.0.0.0:3000"] {
+                assert_eq!(reachable_approve_url(given, &format!("{loopback}{PATH}")), format!("{given}{PATH}"), "{given} {loopback}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_public_address_of_the_server_wins_over_the_address_the_user_gave() {
+        for public in ["https://hive.example.com", "http://hive.tail1234.ts.net", "https://localhost.example.com"] {
+            let link = format!("{public}{PATH}");
+            assert_eq!(reachable_approve_url("http://192.168.1.10:3000", &link), link);
+        }
+    }
+
+    #[test]
+    fn on_the_server_itself_the_loopback_link_stays() {
+        let link = format!("http://localhost:3000{PATH}");
+        assert_eq!(reachable_approve_url("http://127.0.0.1:3000", &link), link);
     }
 }
