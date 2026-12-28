@@ -4,6 +4,7 @@ import { celebrate } from '@/ui/celebrate';
 import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from '../gate-decision';
 import { graphToFlow, latestSteps, type HiveFlowNode } from '../graph-utils';
 import type { Catalog, RunDetail, RunStep } from '../types';
+import { runEdgeRoutes } from './run-edge-routes';
 import { runColumnLayout } from './run-layout';
 
 export function useRunCelebrations(detail: RunDetail) {
@@ -27,7 +28,7 @@ function pickFocus(detail: RunDetail): string | null {
   return null;
 }
 
-function useAgentNames(catalog: Catalog | undefined) {
+export function useAgentNames(catalog: Catalog | undefined) {
   return useMemo(() => {
     const m = new Map<string, string>();
     for (const a of catalog?.agents ?? []) {
@@ -42,13 +43,19 @@ function useAgentNames(catalog: Catalog | undefined) {
   }, [catalog]);
 }
 
-export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, initialNode: string | undefined, waitingForYou: ReadonlySet<string>) {
+export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, initialNode: string | null, waitingForYou: ReadonlySet<string>) {
   const { run, graph } = detail;
   const latest = useMemo(() => latestSteps(run.steps), [run.steps]);
   const names = useAgentNames(catalog);
-  const computed = useMemo(() => graphToFlow(runColumnLayout(graph), { steps: latest, edgeStates: run.edgeStates, agentNames: names }), [graph, latest, run.edgeStates, names]);
+  const layout = useMemo(() => {
+    const laidOut = runColumnLayout(graph);
+    return { laidOut, ...runEdgeRoutes(laidOut) };
+  }, [graph]);
+  const computed = useMemo(
+    () => graphToFlow(layout.laidOut, { steps: latest, edgeStates: run.edgeStates, agentNames: names, routes: layout.routes, routeLabels: layout.labels }),
+    [layout, latest, run.edgeStates, names],
+  );
   const [selected, setSelected] = useState<string | null>(() => (initialNode && graph.nodes.some((n) => n.id === initialNode) ? initialNode : pickFocus(detail)));
-  useRunCelebrations(detail);
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);
   useEffect(() => {
     setNodes((prev) =>
@@ -66,5 +73,5 @@ export function useRunGraph(detail: RunDetail, catalog: Catalog | undefined, ini
     if (f && f !== lastFocus.current && (!selected || latest[selected]?.status === 'succeeded')) setSelected(f);
     lastFocus.current = f;
   }, [detail]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { latest, computed, selected, setSelected, nodes, onNodesChange };
+  return { edges: computed.edges, bounds: layout.bounds, selected, setSelected, nodes, onNodesChange };
 }

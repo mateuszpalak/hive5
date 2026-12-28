@@ -1,58 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { FileText, Plus } from 'lucide-react';
-import type { Id } from '@hive/contracts';
-import { ModuleSlot, slotEntries } from '@/shell';
-import { Button, Dialog, Field, Input, ListGroup, ListRow, Markdown, Tabs, Textarea, toast } from '@/ui';
+import { errorMessage, type Id } from '@hive/contracts';
+import { Button, Dialog, Field, Input, ListGroup, ListRow, Markdown, Textarea, toast } from '@/ui';
 import { useAddArtifact } from '../api';
 import { workflowsMessages } from '../messages';
-import type { Artifact, Catalog, RunDetail } from '../types';
-import { GateFooterContext } from './gate-actions';
-import { JsonBlock, StepDetails } from './StepDetails';
-import { errorMessage } from '@hive/contracts';
+import type { Artifact, RunDetail } from '../types';
 
 const { t: tr } = workflowsMessages;
 
-type PanelTab = 'step' | 'artifacts' | 'context' | 'decisions';
-
-export function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: string | null; catalog: Catalog | undefined }) {
-  const [tab, setTab] = useState<PanelTab>('step');
-  useEffect(() => {
-    if (nodeId) setTab('step');
-  }, [nodeId]);
-  const run = detail.run;
-  const decisions = Boolean(run.longFlow || run.revisionOf) && slotEntries('workflow.run.decisions').length > 0;
-  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
-  return (
-    <GateFooterContext.Provider value={tab === 'step' ? footer : null}>
-      <Tabs<PanelTab>
-        className="shrink-0 border-b border-line px-3"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { id: 'step', label: tr('step') },
-          { id: 'artifacts', label: tr('artifactsCount', { count: detail.artifacts.length }) },
-          { id: 'context', label: tr('context') },
-          ...(decisions ? [{ id: 'decisions' as const, label: tr('agentDecisions') }] : []),
-        ]}
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
-        {tab === 'step' && (nodeId ? <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} /> : <p className="text-sm text-muted">{tr('clickANodeOnThe')}</p>)}
-        {tab === 'artifacts' && <ArtifactsTab detail={detail} />}
-        {tab === 'context' && <JsonBlock value={detail.run.context} />}
-        {tab === 'decisions' && decisions && <ModuleSlot name="workflow.run.decisions" props={{ workflowRunId: run.id, flowId: run.flowId ?? run.id }} />}
-      </div>
-      <div ref={setFooter} className="shrink-0 border-t border-line bg-panel empty:hidden" />
-    </GateFooterContext.Provider>
-  );
-}
-
-function ArtifactsTab({ detail }: { detail: RunDetail }) {
+export function RunArtifacts({ detail }: { detail: RunDetail }) {
   const [adding, setAdding] = useState(false);
   const [preview, setPreview] = useState<Artifact | null>(null);
   return (
     <div className="space-y-3">
-      {detail.artifacts.length === 0 && <p className="text-sm text-muted">{tr('theStepsHaveNotSaved')}</p>}
       {detail.artifacts.length > 0 && (
         <ListGroup>
           {detail.artifacts.map((a) => (

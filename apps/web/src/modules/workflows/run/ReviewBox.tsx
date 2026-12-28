@@ -7,9 +7,10 @@ import { useReviewStep } from '../api';
 import { STEP_STATUS_META } from '../meta';
 import { workflowsMessages } from '../messages';
 import type { RunDetail, RunStep } from '../types';
+import { runPageMessages } from './run-page.messages';
 import { errorMessage } from '@hive/contracts';
 
-const { t: tr, rich } = workflowsMessages;
+const { t: tr } = workflowsMessages;
 
 export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: string; step: RunStep; run: RunDetail['run'] }) {
   const { user, hasRole } = useSession();
@@ -37,7 +38,12 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
         <Badge tone={STEP_STATUS_META.needs_review.tone}>{STEP_STATUS_META.needs_review.label}</Badge>
       </div>
       {step.review?.reason && <p className="text-sm whitespace-pre-wrap">{step.review.reason}</p>}
-      {step.idempotencyKey && <p className="text-xs text-muted">{rich('idempotencyKey', { key: <code className="font-mono break-all">{step.idempotencyKey}</code> })}</p>}
+      {step.idempotencyKey && (
+        <details className="text-xs text-muted">
+          <summary className="w-fit cursor-pointer py-1 hover:text-ink">{runPageMessages.t('actionKey')}</summary>
+          <code className="font-mono break-all">{step.idempotencyKey}</code>
+        </details>
+      )}
       {mayDecide ? (
         <div className="space-y-2 border-t border-border-faint pt-3">
           <Textarea aria-label={tr('comment')} rows={2} placeholder={rejecting ? tr('whyReject') : tr('whatWasCheckedOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />

@@ -17,6 +17,15 @@ export async function setStepExecutor(db: Queryable, input: Parameters<Workflows
   await db`UPDATE workflow_runs SET step_executors = step_executors || ${db.json({ [input.nodeId]: { ...executor } })} WHERE id = ${input.runId}`;
 }
 
+export function stepPayers(run: Pick<RunRow, 'stepExecutors'>): Record<string, Id> {
+  return Object.fromEntries(
+    Object.keys(run.stepExecutors).flatMap((nodeId) => {
+      const executor = stepExecutor(run, nodeId);
+      return executor ? [[nodeId, executor.executorUserId]] : [];
+    }),
+  );
+}
+
 export function stepExecutor(run: Pick<RunRow, 'stepExecutors'>, nodeId: string): StepExecutor | null {
   const e = run.stepExecutors[nodeId];
   if (!e || typeof e !== 'object') return null;

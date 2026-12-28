@@ -68,6 +68,7 @@ export async function completeHumanTask(core: EngineCore, input: { runId: Id; no
         input.failed
           ? { status: 'failed', error: comment ? `Not done: ${comment}` : 'Marked as not done', output }
           : { status: 'succeeded', output, log: `Marked as done by ${user?.name ?? input.actingUserId}${comment ? `: ${comment}` : ''}` },
+        input.actingUserId,
       ),
     ),
   );
@@ -126,11 +127,16 @@ export async function completeStepManually(core: EngineCore, input: { runId: Id;
           output['artifact'] = { id: art.id, name: art.name, docId: art.docId };
         }
       }
-      await completeLocked(core, prepared.step.id, {
-        status: 'succeeded',
-        output,
-        log: `Result filled in by hand by ${who}${input.comment?.trim() ? `: ${input.comment.trim()}` : ''}`,
-      });
+      await completeLocked(
+        core,
+        prepared.step.id,
+        {
+          status: 'succeeded',
+          output,
+          log: `Result filled in by hand by ${who}${input.comment?.trim() ? `: ${input.comment.trim()}` : ''}`,
+        },
+        input.actingUserId,
+      );
       await core.ctx.audit({
         orgId: prepared.run.orgId,
         actor: { kind: 'user', id: input.actingUserId },

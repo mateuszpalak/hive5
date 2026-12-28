@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import type { Options, Query } from '@anthropic-ai/claude-agent-sdk';
+import { createSdkMcpServer, type Options, type Query } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentRunEvent } from '@hive/contracts';
 import { defineTool, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
-import { UsageGate } from '../0.1.0/limits.ts';
-import { SdkEventMapper } from '../0.1.0/sdk-events.ts';
-import { ClaudeSession, toSdkTool, type QueryFn } from '../0.1.0/session.ts';
+import { UsageGate } from '../0.1.1/limits.ts';
+import { SdkEventMapper } from '../0.1.1/sdk-events.ts';
+import { ClaudeSession, toSdkTool, type QueryFn } from '../0.1.1/session.ts';
 
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const ctx: ProviderUserContext = { userId: 'u1', configDir: '/tmp/hive-none', log };
@@ -118,7 +118,7 @@ describe('ClaudeSession', () => {
       yield assistant([{ type: 'text', text: decision.behavior === 'allow' ? 'zrobione' : 'odmowa' }]);
       yield result({ result: decision.behavior });
     });
-    const session = new ClaudeSession(ctx, baseOptions({ requestApproval: async (r) => (approvals.push(r.title), true) }), { bin: '/bin/true', gate: new UsageGate(), query: fn });
+    const session = new ClaudeSession(ctx, baseOptions({ requestApproval: async (r) => (approvals.push(r.title), true) }), { bin: '/bin/true', gate: new UsageGate(), query: fn, createSdkMcpServer });
     const events = await collect(session.run('zrób coś'));
     expect(approvals).toEqual(['Run command: rm -rf build']);
     expect(events.at(-1)).toEqual({ type: 'done', result: 'allow', status: 'succeeded' });
@@ -137,7 +137,12 @@ describe('ClaudeSession', () => {
       yield assistant([{ type: 'text', text: d.behavior }]);
       throw new Error('CLI crashed');
     });
-    const session = new ClaudeSession(ctx, baseOptions({ permissionMode: 'read_only', requestApproval: async () => (asked = true) }), { bin: '/bin/true', gate: new UsageGate(), query: fn });
+    const session = new ClaudeSession(ctx, baseOptions({ permissionMode: 'read_only', requestApproval: async () => (asked = true) }), {
+      bin: '/bin/true',
+      gate: new UsageGate(),
+      query: fn,
+      createSdkMcpServer,
+    });
     const events = await collect(session.run('x'));
     expect(asked).toBe(false);
     expect(calls[0]!.disallowedTools).toContain('Write');
@@ -152,7 +157,7 @@ describe('ClaudeSession', () => {
       await new Promise((r) => options.abortController!.signal.addEventListener('abort', r));
       throw new Error('aborted');
     });
-    const session = new ClaudeSession(ctx, baseOptions(), { bin: '/bin/true', gate: new UsageGate(), query: fn });
+    const session = new ClaudeSession(ctx, baseOptions(), { bin: '/bin/true', gate: new UsageGate(), query: fn, createSdkMcpServer });
     const ac = new AbortController();
     const p = collect(session.run('x', { signal: ac.signal }));
     setTimeout(() => ac.abort(), 20);

@@ -4,6 +4,8 @@ import { indexGraph, type GraphIndex } from '../graph.ts';
 import { runMatcher, withMatches } from '../matches.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, type NodeRuntime } from '../planner.ts';
 import { callerContext } from '../run-context.ts';
+import { recordCreatedPullRequest, recordRework } from '../results/recording.ts';
+import { recordAgentEvidence } from '../evidence/record.ts';
 import * as store from '../store.ts';
 import type { EdgeStateMap, RunRow, StepOutcome, StepRow } from '../types.ts';
 import { advanceLocked } from './advance.ts';
@@ -38,6 +40,8 @@ interface CompletionResult {
   choice?: { nodeId: string; title: string; question: string };
 }
 
+const waitingForPerson = (outcome: Extract<StepOutcome, { status: 'blocked' }>): { waitingSince?: string } => (outcome.output?.['waiting'] === true ? { waitingSince: now() } : {});
+
 async function completeBlocked(c: Completion, outcome: Extract<StepOutcome, { status: 'blocked' }>): Promise<CompletionResult> {
   const { tx, run, step, latest, log, node } = c;
   const stepId = step.id;
@@ -45,7 +49,7 @@ async function completeBlocked(c: Completion, outcome: Extract<StepOutcome, { st
   const upd = await store.updateStep(tx, stepId, {
     status: 'blocked',
     ...(outcome.output ? { output: outcome.output } : {}),
-    ...(outcome.meta ? { meta: outcome.meta } : {}),
+    meta: { ...outcome.meta, ...waitingForPerson(outcome) },
     ...(log ? { appendLog: log } : {}),
   });
   changed.push(upd);
@@ -108,6 +112,8 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
     finished: true,
   });
   changed.push(upd);
+  await recordCreatedPullRequest(tx, run, step, outcome.output);
+  if (node) await recordAgentEvidence(core.ctx, tx, run, upd, node);
   let context = run.context;
   if (outcome.contextPatch) context = { ...context, ...callerContext(outcome.contextPatch) };
 
@@ -162,6 +168,8 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
       inBody.filter((s) => s.status !== 'pending').map((s) => ({ nodeId: s.nodeId, nodeKind: s.nodeKind, attempt: s.attempt + 1 })),
     );
     changed.push(...fresh);
+    const agentWorksAgain = fresh.some((s) => s.nodeKind === 'agent');
+    if (agentWorksAgain && step.nodeKind !== 'approval') await recordRework(tx, { runId: run.id, stepId, cause: 'review_loop' });
     const backTo = ev.loops.map((id) => idx.nodes.get(idx.graph.edges.find((e) => e.id === id)?.target ?? '')?.label).filter(Boolean);
     const s3 = await store.updateStep(tx, stepId, { appendLog: `[${clock()}] Back to: ${backTo.join(', ')}\n` });
     changed.push(s3);
@@ -170,7 +178,7 @@ async function completeSucceeded(core: EngineCore, c: Completion, outcome: Extra
   return { run: updatedRun, changed, runChanged: outcome.contextPatch !== undefined, advance: true };
 }
 
-export async function completeLocked(core: EngineCore, stepId: Id, outcome: StepOutcome): Promise<void> {
+export async function completeLocked(core: EngineCore, stepId: Id, outcome: StepOutcome, completedBy?: Id): Promise<void> {
   const toAbort: Id[] = [];
   const result = await core.ctx.db.begin(async (tx) => {
     const step0 = await store.getStep(tx, stepId);
@@ -181,6 +189,7 @@ export async function completeLocked(core: EngineCore, stepId: Id, outcome: Step
     const latest = await store.latestSteps(tx, run.id);
     const isCurrent = latest.some((s) => s.id === step.id);
     if (!isCurrent || !OPEN_STEP.has(step.status)) return null;
+    if (completedBy) await store.updateStep(tx, stepId, { meta: { completedBy } });
     const log = core.takeLog(stepId) + (outcome.log ? `[${clock()}] ${outcome.log}\n` : '');
 
     if (TERMINAL.has(run.status)) {

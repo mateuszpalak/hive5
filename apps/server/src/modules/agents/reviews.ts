@@ -28,6 +28,7 @@ import { createRunAccess, runParticipants } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef, reviewGitFor } from './review-git.ts';
 import { trustedParent } from './review-parent.ts';
+import { recordEndCommit } from './run-commits.ts';
 import { pushAccepted, type PushOutcome } from './review-push.ts';
 import type { AgentRunDetails } from './types.ts';
 
@@ -152,7 +153,8 @@ export class ResultReviews {
     const [run] = await this.#ctx.db<{ runner: string; startCommit: string | null }[]>`SELECT runner, start_commit FROM agent_runs WHERE id = ${runId}`;
     if (!run?.runner.startsWith('device:') || run.startCommit) return;
     const workspace = deviceWorkspace(run.runner.slice('device:'.length), snapshot.cwd);
-    await this.#ctx.db`UPDATE agent_runs SET cwd = ${workspace}, branch = ${snapshot.branch ?? null}, start_commit = ${snapshot.commit} WHERE id = ${runId} AND start_commit IS NULL`;
+    await this.#ctx
+      .db`UPDATE agent_runs SET cwd = ${workspace}, branch = ${snapshot.branch ?? null}, start_head = coalesce(start_head, ${snapshot.head}), start_commit = ${snapshot.commit} WHERE id = ${runId} AND start_commit IS NULL`;
   }
 
   async completeRun(runId: Id): Promise<void> {
@@ -180,6 +182,7 @@ export class ResultReviews {
     const run = await repo.getRun(db, runId);
     if (!run) return;
     const end = await this.#git.snapshot(cwd);
+    await recordEndCommit(db, runId, end.head);
     const open = await this.#openReview(db, run.orgId, cwd);
     const startTree = await this.#git.treeOf(cwd, startCommit);
     const latest = open ? await this.#latestVersion(db, open.id) : null;

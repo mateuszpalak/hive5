@@ -9,13 +9,14 @@ import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration,
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
 import { automationsMessages } from './messages';
+import { triggerEventMessages } from './trigger-events.messages';
 import { integrationsMessages } from './integrations.messages';
 import { errorMessage } from '@hive/contracts';
 
 const { t: tr, rich } = automationsMessages;
 
 const SETUP: Record<string, () => string[]> = {
-  github: () => [tr('setup.github1'), tr('setup.github2'), tr('setup.github3')],
+  github: () => [tr('setup.github1'), tr('setup.github2'), tr('setup.github3'), triggerEventMessages.t('githubSetup')],
   sentry: () => ['Sentry → Settings → Developer Settings → Custom Integration (Internal).', tr('setup.sentry2'), tr('setup.sentry3')],
 };
 

@@ -80,10 +80,18 @@ export interface AutomationPollerStatus {
   lastEventAt: IsoDate | null;
 }
 
+export interface AutomationDeliveryProblem {
+  kind: 'permission' | 'webhook_event' | 'version';
+  name: string;
+  triggers: string[];
+  confirmed: boolean;
+}
+
 export interface AutomationIntegrationDelivery {
   mode: AutomationDeliveryMode;
   webhook: { configured: boolean; lastAt: IsoDate | null; lastEvent: string | null; count: number };
   polling: { supported: boolean; enabled: boolean; intervalSeconds: number; defaultIntervalSeconds: number; pollers: AutomationPollerStatus[] };
+  problems?: AutomationDeliveryProblem[];
 }
 
 export interface AutomationIntegrationSummary {
@@ -332,11 +340,14 @@ const pollerStatusSchema = conforms<AutomationPollerStatus>()(
   }),
 );
 
+const deliveryProblemSchema = conforms<AutomationDeliveryProblem>()(z.looseObject({ kind: z.enum(['permission', 'webhook_event', 'version']), name: text, triggers: strings, confirmed: z.boolean() }));
+
 const deliverySchema = conforms<AutomationIntegrationDelivery>()(
   z.looseObject({
     mode: tolerantEnum(['webhook', 'polling', 'webhook+polling', 'none'], 'none'),
     webhook: z.looseObject({ configured: z.boolean(), lastAt: nullableDate, lastEvent: nullableText, count }),
     polling: z.looseObject({ supported: z.boolean(), enabled: z.boolean(), intervalSeconds: z.number(), defaultIntervalSeconds: z.number(), pollers: z.array(pollerStatusSchema) }),
+    problems: droppable(z.array(deliveryProblemSchema)),
   }),
 );
 

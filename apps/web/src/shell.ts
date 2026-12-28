@@ -36,6 +36,8 @@ export {
   type TaskSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
+  type WorkflowRunChangesSlotProps,
+  type RunPanelSlotProps,
   type WorkflowRunDecisionsSlotProps,
   type HostRunnerSlotProps,
   type DeviceToolsSlotProps,
@@ -47,6 +49,7 @@ export {
   type OnboardingFactContext,
   type OnboardingFactSources,
   type ModuleProvides,
+  type DeviceSetup,
   type RunnerSelectProps,
   type RunnerFieldProps,
   type RunWhereFieldProps,
@@ -103,7 +106,7 @@ export { InviteDialog } from './app/OrgInvites';
 export { runnerLabel, RunnerSettingsLink } from './app/runner-label';
 export { SettingsPageAction } from './app/settings/header-actions';
 export {
-  AddDeviceCard,
+  useDeviceSetup,
   agentTeamTemplate,
   HandoffButton,
   HandoffDialog,

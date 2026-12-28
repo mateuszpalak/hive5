@@ -1,6 +1,7 @@
 import {
   DASHBOARD_WIDGETS,
   dashboardSettingsSchema,
+  isWaitingDecision,
   type DashboardActivityItem,
   type DashboardCounters,
   type DashboardDecision,
@@ -182,6 +183,7 @@ const DECISION_KINDS = [
   'flow_budget',
   'choice',
   'plan',
+  'pr_fix',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
 export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => decisionKindMessages.t(k));
@@ -206,6 +208,7 @@ export const DASHBOARD_EVENTS = [
   'task.deleted',
   'team.handoff.changed',
   'automation.run.finished',
+  'automation.pr_fix.changed',
   'runner.device.changed',
   'chat.message.created',
   'chat.decision.changed',
@@ -230,13 +233,12 @@ export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { 
   return { tone, issues };
 }
 
-export const MESSAGE_KINDS: readonly DashboardDecision['kind'][] = ['mention', 'dm'];
 export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'workflow_blocked', 'human_task'];
 
 export function splitDecisions(decisions: DashboardDecision[]): { decide: DashboardDecision[]; read: DashboardDecision[] } {
   const decide: DashboardDecision[] = [];
   const read: DashboardDecision[] = [];
-  for (const d of decisions) (MESSAGE_KINDS.includes(d.kind) ? read : decide).push(d);
+  for (const d of decisions) (isWaitingDecision(d) ? decide : read).push(d);
   return { decide, read };
 }
 

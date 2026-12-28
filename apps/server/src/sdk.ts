@@ -52,6 +52,7 @@ export { regexSandbox } from './core/regex-sandbox.ts';
 export type { RegexMatcher, RegexOutcome } from './core/regex-sandbox.ts';
 export { createKeyedLock } from './core/keyed-lock.ts';
 export type { KeyedLock } from './core/keyed-lock.ts';
+export { contentDisposition, parseRange, SANDBOXED_FILE_CSP } from './core/file-response.ts';
 export { routeParams } from './core/route-params.ts';
 export { decodeJsonArray, decodeJsonColumn } from './core/json-column.ts';
 export type { JsonColumnLog, JsonColumnRef } from './core/json-column.ts';

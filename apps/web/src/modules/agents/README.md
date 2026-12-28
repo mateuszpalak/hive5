@@ -39,3 +39,9 @@ The agent page has no project pickers of its own: "Delegate a task" starts the r
 chosen in the top bar (a read-only "Project: <name>" / "No project" line under the prompt; "All
 projects" in the top bar = a run without a project), the network line uses that project's override,
 and "Work history" lists the runs of that project (all runs with "All projects").
+
+The overview (PLQ-916, D183): `useAgentWork` reads `GET /api/agents/work`, `at-work.ts` groups it
+(waiting, working, stuck; mine first, then the longest running), `AgentsAtWork.tsx` draws it above
+the catalog (`AgentGroups.tsx`). It has no polling: `useWorkRealtime` in `Realtime.tsx` joins a burst
+of WebSocket events into one refresh and reads again after a reconnection. Do not show
+`agent.status` on the catalog cards: it covers private work too.

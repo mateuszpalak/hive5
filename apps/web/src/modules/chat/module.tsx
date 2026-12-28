@@ -18,6 +18,7 @@ import { ActivityHeartbeat, ChatShortcuts, chatPaletteSources, useChatChannels, 
 import { ChannelsSection, DirectMessagesSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
 import { HomeRemindersBlock } from './home-blocks';
 import { NewMessageAction } from './panel-action';
+import { chatSidebarMessages } from './sidebar.messages';
 import { useChatViews } from './views';
 
 const { t } = chatMessages;
@@ -59,6 +60,7 @@ export default defineWebModule({
       icon: MessageSquare,
       order: 10,
       useBadge: useChatBadge,
+      badgeLabel: (count) => chatSidebarMessages.t('unreadForMe', { count }),
       match: ['/channels', '/canvas'],
       useViews: useChatViews,
       panelAction: NewMessageAction,
