@@ -56,7 +56,7 @@ export { FLOW_BUDGET_RESUME_PROMPT, limitResumePrompt, RESTART_RESUME_PROMPT } f
 
 export interface RunIO {
   emit(event: AgentRunEvent): void;
-  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<void>;
+  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<boolean>;
   flush(): Promise<void>;
   seq(): number;
 }

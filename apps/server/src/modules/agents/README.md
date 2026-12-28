@@ -146,6 +146,11 @@ paths: resume, expiry), `run/finalize.ts` (the run's event IO, usage and activit
 `finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
 `run/prompt-input.ts` and `run/live.ts` (`LiveRun`).
 
+**Status writes of a run** go one after another through `io.setStatus`, and `LiveRun.acceptsStatus` decides whether a write
+still counts: none once the run started to end, only `blocked` while it is parked. `finalize` waits for a write already on its
+way before it stores the final status, a second `finalize` joins the first, and an approval stored after the end is cancelled
+at once. Test: `test/late-status-write.test.ts`.
+
 **Skills of a run (D148).** When a run is sent to its device, `skills.ts` `packSkills` reads the agent's
 `skills` (the installed Marketplace item, else the newest catalog version; one turned off in the
 Marketplace is not replaced by the catalog copy) into `RunnerJob.skills`. They are not stored in
