@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
 
 use crate::agent::policy::{self, Decision};
+use crate::agent::read_scope::{self, ReadScope};
 use crate::agent::AgentHandle;
 use crate::bus::Bus;
 use crate::config::Config;
@@ -363,13 +364,13 @@ impl Daemon {
     pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {
         let group = s.lock().private.plan.uid;
         let turn = turn.map(|t| t.to_string());
-        let mut path = self.paths.session_run_dir(&s.id).join("attachments");
+        let mut path = self.paths.session_run_dir(&s.id).join(read_scope::ATTACHMENTS_DIR);
         if let Some(t) = &turn {
             path.push(t);
         }
         #[cfg(unix)]
         {
-            let mut chain = vec![("srun", 0o711), (s.id.as_str(), 0o750), ("attachments", 0o750)];
+            let mut chain = vec![("srun", 0o711), (s.id.as_str(), 0o750), (read_scope::ATTACHMENTS_DIR, 0o750)];
             if let Some(t) = &turn {
                 chain.push((t.as_str(), 0o750));
             }
@@ -577,13 +578,18 @@ impl Daemon {
         let Ok(s) = self.get(session_id) else {
             return ApprovalAnswer::Deny { message: "The session does not exist".into() };
         };
+        let (input, outside) = match read_scope::of_call(self, &s, &tool, &input) {
+            ReadScope::Own => (input, false),
+            ReadScope::Outside { shown_input } => (shown_input, true),
+            ReadScope::Refused(message) => return ApprovalAnswer::Deny { message: message.into() },
+        };
         let rx = {
             let mut st = s.lock();
             let (mode, extra) = match (&st.info.agent, &st.private.agent_spec) {
                 (Some(a), Some(spec)) => (a.permission_mode, spec.allowed_tools.clone().unwrap_or_default()),
                 _ => return ApprovalAnswer::Deny { message: "This is not an agent session".into() },
             };
-            match policy::decide(mode, &tool, &extra) {
+            match if outside { Decision::Ask } else { policy::decide(mode, &tool, &extra) } {
                 Decision::Allow => return ApprovalAnswer::Allow { updated_input: None },
                 Decision::Deny if mode == PermissionMode::ReadOnly => return ApprovalAnswer::Deny { message: "Read-only mode".into() },
                 Decision::Deny => return ApprovalAnswer::Deny { message: "Tool not available in Hive5".into() },

@@ -201,12 +201,12 @@ async fn socket_permissions() {
     w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"permission.request\",\"params\":{\"toolName\":\"Bash\",\"input\":{}}}\n").await.unwrap();
     let m = line(&mut r).await;
     assert_eq!(m["result"]["behavior"], "deny");
-    w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"permission.request\",\"params\":{\"toolName\":\"Read\",\"input\":{\"file_path\":\"a\"}}}\n")
-        .await
-        .unwrap();
+    let inside = d.path("a");
+    let read = json!({"jsonrpc": "2.0", "id": 3, "method": "permission.request", "params": {"toolName": "Read", "input": {"file_path": inside}}});
+    w.write_all(format!("{read}\n").as_bytes()).await.unwrap();
     let m = line(&mut r).await;
     assert_eq!(m["result"]["behavior"], "allow");
-    assert_eq!(m["result"]["updatedInput"]["file_path"], "a");
+    assert_eq!(m["result"]["updatedInput"]["file_path"], json!(inside));
 }
 
 async fn checked_call(c: &mut hive5_core::client::Client, method: &str, params: Value) -> Value {
