@@ -38,6 +38,7 @@ const CONNECTION_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'p
 const RESPONSE_HEADERS_NOT_FOR_THE_BROWSER = new Set([
   ...CONNECTION_HEADERS,
   'alt-svc',
+  'clear-site-data',
   'access-control-allow-credentials',
   'access-control-allow-headers',
   'access-control-allow-methods',

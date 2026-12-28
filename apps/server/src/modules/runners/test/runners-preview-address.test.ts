@@ -69,6 +69,7 @@ describe('headers through a preview', () => {
         'set-cookie': ['a=1; Domain=previews.net; Path=/', 'hive_session=x; Path=/', ' __Host-hive5_preview=x; Path=/', 'hive5_preview; Path=/'],
         'access-control-allow-origin': '*',
         'service-worker-allowed': '/',
+        'clear-site-data': '"cookies"',
         'x-frame-options': 'ALLOWALL',
         'content-security-policy': "default-src 'self'",
         'cache-control': 'public, max-age=9999',
@@ -79,6 +80,7 @@ describe('headers through a preview', () => {
     expect(headers['location']).toBe('/evil.example/x?y=1');
     expect(headers['access-control-allow-origin']).toBeUndefined();
     expect(headers['service-worker-allowed']).toBeUndefined();
+    expect(headers['clear-site-data']).toBeUndefined();
     expect(headers['content-security-policy']).toBe("default-src 'self', frame-ancestors 'self'");
     expect(headers['cache-control']).toBe('private, no-cache');
     expect(headers['cross-origin-opener-policy']).toBe('same-origin');
