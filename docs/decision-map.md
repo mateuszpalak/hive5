@@ -1305,3 +1305,10 @@ a decision, add or move the path here.
 - `apps/server/src/modules/integrations-github/`: `repo-reader.ts`, `client.ts`
 - `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
 - `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`
+
+## D191: Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+- `packages/contracts/src/`: `work-streams.ts`, `server-messages.streams.en.ts`, `server-messages.streams.pl.ts`
+- `apps/server/src/modules/workflows/streams/`: `core.ts`, `advance.ts`, `actions.ts`, `plan.ts`, `prompts.ts`, `definitions.ts`, `store.ts`, `view.ts`, `dashboard.ts`
+- `apps/server/src/modules/workflows/`: `routes/streams.ts`, `results/tracker.ts`, `migrations/560_workflows_streams.sql`
+- `apps/web/src/modules/workflows/streams/`

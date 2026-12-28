@@ -11,11 +11,14 @@ import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { workflowsPanelMessages } from './panel.messages';
 import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
+import { useStreamsRealtime } from './streams/api';
+import { streamsMessages } from './streams/messages';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
 function WorkflowsRealtime() {
   useWorkflowsRealtime();
+  useStreamsRealtime();
   return null;
 }
 
@@ -31,6 +34,7 @@ function useWorkflowsViews(): NavView[] {
   return [
     { id: 'workflows', label: t('definitions'), to: '/workflows', ...(workflows ? { count: workflows.length } : {}) },
     { id: 'runs', label: t('runs'), to: '/workflows', search: { tab: 'runs' }, match: ['/workflows/runs'], ...(active ? { note: t('activeCount', { count: active }) } : {}) },
+    { id: 'streams', label: streamsMessages.t('tab'), to: '/workflows', search: { tab: 'streams' }, match: ['/workflows/streams'] },
     { id: 'approvals', label: t('toApprove'), to: '/workflows', search: { tab: 'approvals' }, count: pending, countLabel: workflowsPanelMessages.t('gatesWaiting', { count: pending }), waiting: true },
     { id: 'results', label: resultsMessages.t('tab'), to: '/workflows', search: { tab: 'results' } },
   ];
@@ -56,6 +60,7 @@ export default defineWebModule({
         ...(search['view'] === 'diagram' ? { view: 'diagram' as const } : {}),
       }),
     }),
+    createRoute({ getParentRoute: () => parent, path: '/workflows/streams/$streamId', component: lazyRouteComponent(() => import('./streams/StreamPage'), 'StreamPage') }),
     createRoute({ getParentRoute: () => parent, path: '/workflows/draft', component: lazyRouteComponent(() => import('./WorkflowEditor'), 'WorkflowDraftPage') }),
     createRoute({
       getParentRoute: () => parent,

@@ -4687,3 +4687,24 @@ Decision:
 Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fingerprint and outcome; earlier runs do not count) and 900 (`readiness_reports`). `RunnersService.environmentTrial`, `GithubService.defaultBranchHead`, `listFiles` and `readBlob`.
 
 PRs: `feat/plq-919-repo-readiness` (PLQ-919).
+
+<a id="d191"></a>
+## D191 (2026-12-28) Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+Context: PLQ-917 asks for a goal split into dependent tasks that agents carry out in parallel after a person approves the split. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **No new engine.** A stream only decides what may start. Planning and every task are ordinary workflow runs of two workflows Hive5 keeps for this (hidden, not startable or editable by hand), and every task is a task on the board. Device queue (D99), account limits (D170) and the chain brake (D19) apply as to any run.
+- **Approval (D5, D7).** An agent only proposes. A person approves one exact version of the plan (number and hash of its content) on the stream page; the dashboard and notifications only link there. Any change, by a person or by an agent, is a new version that needs a new approval, and nothing new starts meanwhile. API tokens cannot approve.
+- **Who pays (D9).** The person who created the stream starts every run, so `resolveRunPayer` names them; nobody else can approve, resume, raise a limit or retry, administrators included. An administrator may pause or cancel.
+- **The plan is untrusted.** At most 20 tasks with bounded texts; circles, unknown dependencies, repositories outside the project and agents the person may not use are refused, when the plan arrives and again at the approval. Started tasks cannot be changed or removed by a new plan.
+- **Branches.** Every task gets its own branch, a new one for every attempt. A dependent task starts only when the pull requests before it are merged into the default branch, and starts from that branch. Starting on top of an unmerged branch was rejected: a review that changes the first pull request would rework or silently break everything above it. The price is waiting for a review. Hive5 never merges (D58).
+- **What counts as done.** GitHub says that the pull request is merged; the agent's word is not enough. It must come from the assigned branch of the repository into its default branch. Where Hive5 cannot see merges, the payer marks the task as done. In a project without repositories a task is done when its run succeeds.
+- **Budget.** The estimated cost in USD of all runs of the stream, planning, retries and revisions included, plus a limit on the number of starts for runs without a price. When either is used up nothing new starts; running tasks finish, so the total can be higher than the budget.
+- **Failure.** A failed task holds only the tasks that depend on it. The payer retries it, changes it or marks it as done. Pause stops new starts only; cancel also stops the running agents and leaves branches and pull requests.
+- **Who sees it (D11, D66).** The payer sees everything. Other members of the organization, administrators included, see the title, status, payer and counts, not the plan or the pull requests. A task that has started is an ordinary task on the project board, so the people who see the board see it there.
+
+Consequences: migration 560 (`workflow_streams`, `workflow_stream_plans`, `workflow_stream_tasks`, `workflows.builtin`), routes under `/api/workflows/streams`, event `workflow.stream.changed`, dashboard decision `work_stream`. A merge is noticed through the GitHub webhook or the periodic check of D186, so without a webhook a dependent task may start some minutes later.
+
+PRs: `feat/plq-917-work-stream` (PLQ-917).

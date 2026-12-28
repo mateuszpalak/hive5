@@ -80,7 +80,7 @@ export async function scheduleRunWaitingForRunner(db: Queryable, workflowId: Id,
 export async function listDefinitions(db: Queryable, orgId: Id, opts: { projectId?: Id | null; includeArchived?: boolean } = {}): Promise<DefinitionView[]> {
   const rows = await db<DefinitionRow[]>`
     SELECT * FROM workflows
-    WHERE org_id = ${orgId}
+    WHERE org_id = ${orgId} AND builtin IS NULL
       ${opts.includeArchived ? db`` : db`AND archived_at IS NULL`}
       ${opts.projectId ? db`AND (project_id = ${opts.projectId} OR project_id IS NULL)` : db``}
     ORDER BY lower(name)`;
@@ -93,7 +93,7 @@ export async function getDefinition(db: Queryable, id: Id): Promise<DefinitionVi
 }
 
 export async function getDefinitionBySlug(db: Queryable, orgId: Id, slug: string): Promise<DefinitionView | null> {
-  const [row] = await db<DefinitionRow[]>`SELECT * FROM workflows WHERE org_id = ${orgId} AND slug = ${slug}`;
+  const [row] = await db<DefinitionRow[]>`SELECT * FROM workflows WHERE org_id = ${orgId} AND slug = ${slug} AND builtin IS NULL`;
   return row ? toDefinition(row) : null;
 }
 

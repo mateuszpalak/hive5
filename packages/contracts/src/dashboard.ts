@@ -20,7 +20,8 @@ export type DashboardDecisionKind =
   | 'choice'
   | 'plan'
   | 'flow_budget'
-  | 'pr_fix';
+  | 'pr_fix'
+  | 'work_stream';
 
 export interface DashboardDecision {
   key: string;

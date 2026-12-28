@@ -2,8 +2,11 @@ import type { Id, WorkflowDefinition, WorkflowLongFlowDefault } from '@hive/cont
 import { workflowNeedsTask } from '@hive/contracts';
 import { parseStoredSettings } from './long-flow.ts';
 
+export type BuiltinWorkflow = 'stream_plan' | 'stream_task';
+
 export interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow' | 'runWhere' | 'needsTask'> {
   runWhere: string | null;
+  builtin: BuiltinWorkflow | null;
   sourceRef: string | null;
   archivedAt: string | null;
   longFlow: unknown;
@@ -11,7 +14,7 @@ export interface DefinitionRow extends Omit<WorkflowDefinition, 'longFlow' | 'ru
   longFlowSetAt: string | null;
 }
 
-export type DefinitionView = WorkflowDefinition & { sourceRef: string | null; archivedAt: string | null; needsTask: boolean };
+export type DefinitionView = WorkflowDefinition & { sourceRef: string | null; archivedAt: string | null; needsTask: boolean; builtin?: BuiltinWorkflow };
 
 export function toDefinition(row: DefinitionRow): DefinitionView {
   return {
@@ -32,6 +35,7 @@ export function toDefinition(row: DefinitionRow): DefinitionView {
     longFlow: longFlowDefaultOf(row),
     runWhere: row.runWhere ?? null,
     needsTask: workflowNeedsTask(row.graph),
+    ...(row.builtin ? { builtin: row.builtin } : {}),
   };
 }
 
