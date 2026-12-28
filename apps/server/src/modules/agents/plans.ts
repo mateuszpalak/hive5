@@ -1,3 +1,4 @@
+import { runDisplayTitle } from '@hive/contracts';
 import type { DashboardDecision, Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable, type ServerLocale, type ServerMessage } from '../../sdk.ts';
 
@@ -49,7 +50,7 @@ function planView(row: PlanRow): RunPlan {
     decidedBy: row.decidedBy ? { id: row.decidedBy, name: row.deciderName ?? 'someone outside the team' } : null,
     decidedAt: iso(row.decidedAt),
     createdAt: new Date(row.createdAt).toISOString(),
-    title: str(c['runTitle']) ?? row.prompt.replace(/\s+/g, ' ').slice(0, 160),
+    title: runDisplayTitle({ prompt: row.prompt, context: c }).slice(0, 160),
     chat: channelId ? { channelId, threadId: str(c['threadId']), triggerMessageId: str(c['chatMessageId']), conversationId: str(c['conversationId']) } : null,
   };
 }

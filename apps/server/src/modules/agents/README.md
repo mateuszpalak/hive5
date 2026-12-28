@@ -655,7 +655,7 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
 - **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}`: org, or only
   the people of the runs for a DM review (D11).
-- **Web**: run page tab "Result review" (`#przeglad`), the card under the agent's chat reply
+- **Web**: run page tab "Changes" (`#przeglad`, D200), the card under the agent's chat reply
   (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
   `selection` + `onSelectLines` for PLQ-431 line comments).
 - **Device runs (PLQ-572, D60 option i1)**: the device takes the start snapshot (`run.snapshot`,
@@ -665,7 +665,7 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   (`reviewGitFor(ctx)`) sends each operation of such a worktree to the device through the runners
   service (`review.git`, answers checked with `deviceReviewResultSchemas`) and pages the diff's
   patches (640 KiB per answer, same 300 files / 256 KB / 2 MB limits). Decision checkpoints (D57,
-  `refs/hive/decisions/<id>`), line comments and the live "File changes" panel use the same path.
+  `refs/hive/decisions/<id>`), line comments and the live "Changes" tab use the same path.
   `merge` commits and pushes on the device with the person's own git credentials (the org's GitHub
   token stays on the server). Offline device: the review stays, the diff answers 503
   (`unavailable`). Known gaps: device runs in one mapped repository share its open review (no
@@ -706,9 +706,9 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
   snapshot (temporary index, nothing on the agent's branch) diffed against the open review's base,
   else the turn's start snapshot, else HEAD. `GET /runs/:runId` carries `worktree: boolean`.
 - **Web**: diff line selection (click, Shift+click, drag, Enter / Shift+↑↓), inline comment box,
-  `AgentComposer` with comment chips (the "Revise" composer of the review; the composer of the run
-  page's "File changes" tab, `#zmiany`, refreshed every 5 s while the agent works, linked from
-  the chat work block); a chat turn's comments go to the chat composer as tokens
+  comment chips in the one message field of the run page (`run/RunMessage.tsx`: "Revise" for an open
+  review, a correction or the next turn otherwise); the tab "Changes" (`#zmiany`) refreshes every 5 s
+  while the agent works and is linked from the chat work block; a chat turn's comments go to the chat composer as tokens
   (`composerTokens` in `@/shell`).
 
 ## Continue a finished run (PLQ-612, D67)
@@ -1076,5 +1076,5 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   every caller (chat, workflows, automations, reviews) go through `#egressFor`, so all of them honour
   it. Each run records what it got in `agent_runs.network` (`AgentRunNetwork`: requested and applied
   mode, restricted, entry count, downgrade reason) and adds a transcript line when the agent's setting
-  shaped it. The run page shows it as a chip and one line; the agent page shows the org-level result
+  shaped it. The run page shows it in "Details"; the agent page shows the org-level result
   (`AgentNetworkSummary`).

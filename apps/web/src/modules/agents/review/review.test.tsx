@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { DiffComment, DiffLineRange, ResultDiff, ResultFileDiff, ResultReview, ResultVersion, RunWorktree } from '@hive/contracts';
+import type { AgentRunDetails, DiffComment, DiffLineRange, ResultDiff, ResultFileDiff, ResultReview, ResultVersion, RunStatus, RunWorktree } from '@hive/contracts';
 
 const get = vi.fn();
 const post = vi.fn();
 const del = vi.fn();
 const navigate = vi.fn();
+const onRevise = vi.fn();
+const onShowComment = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/use-media-query')),
@@ -22,6 +24,7 @@ vi.mock('@/shell', async () => ({
 }));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
+  useLocation: ({ select }: { select: (l: { hash: string }) => string }) => select({ hash: '' }),
   Link: ({ children, to, params, hash, ...rest }: { children: ReactNode; to: string; params: { runId: string }; hash?: string }) => (
     <a href={`${to.replace('$runId', params.runId)}${hash ? `#${hash}` : ''}`} {...rest}>
       {children}
@@ -34,6 +37,7 @@ const { ResultDiffView } = await import('./ResultDiffView');
 const { ChatReviewCard } = await import('./ReviewCards');
 const { nextSelection, splitRows, filesLabel } = await import('./diff-rows');
 const { WorktreePanel } = await import('./WorktreePanel');
+const { RunMessage } = await import('../run/RunMessage');
 const { composerTokens } = await import('@/lib/composer-tokens');
 const { waitingLabel } = await import('./DiffComments');
 
@@ -132,6 +136,8 @@ const comment = (id: string, extra: Partial<DiffComment> = {}): DiffComment => (
   updatedAt: '2026-11-29T10:00:00Z',
   ...extra,
 });
+const runOf = (over: Partial<AgentRunDetails> = {}) =>
+  ({ id: 'run1', actingUserId: 'u1', runner: 'server', runtime: 'sdk', error: null, prompt: 'Popraw płatności', context: { taskId: 't1' }, ...over }) as AgentRunDetails;
 let reviewComments: DiffComment[] = [];
 let runComments: DiffComment[] = [];
 let worktree: RunWorktree;
@@ -144,6 +150,8 @@ beforeEach(() => {
     const answer = (body: unknown) => schema.parse(body);
     if (url === '/api/agents/reviews/rv1/comments') return answer({ comments: reviewComments });
     if (url === '/api/agents/runs/run1/comments') return answer({ comments: runComments });
+    if (url === '/api/agents/runs/run1/continue')
+      return answer({ runId: 'run1', mode: 'new_session', payer: true, outsideWorkflow: false, direct: false, windowEndsAt: null, waiting: false, canEnd: false });
     if (url === '/api/agents/runs/run1/worktree') return answer({ worktree });
     if (url === '/api/agents/reviews/rv1/diff') return answer({ diff: diffs[`${opts!.query!.version}:${opts!.query!.against ?? ''}`] });
     if (url === '/api/agents/reviews/by-runs') return answer({ runs: [{ runId: 'run2', reviewId: 'rv1' }], reviews: [reviewOf()] });
@@ -157,6 +165,7 @@ afterEach(() => {
   post.mockReset();
   del.mockReset();
   navigate.mockReset();
+  onRevise.mockReset();
   localStorage.clear();
 });
 
@@ -223,7 +232,7 @@ describe('ResultDiffView', () => {
 
 describe('ResultReviewPanel', () => {
   it('shows the latest version, switches versions and compares vN with vN-1', async () => {
-    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+    render(wrap(<ResultReviewPanel review={reviewOf()} onRevise={onRevise} />));
     expect(await screen.findByRole('region', { name: 'src/new.ts' })).toBeTruthy();
     expect(screen.getByText(/odpowiada na poprawkę od Jan/)).toBeTruthy();
 
@@ -241,7 +250,7 @@ describe('ResultReviewPanel', () => {
 
   it('keeps the commit action disabled until the latest version is accepted, then accepts it', async () => {
     post.mockResolvedValue({ review: reviewOf({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: 'u1', name: 'Ala' }, acceptedAt: new Date().toISOString() }) });
-    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+    render(wrap(<ResultReviewPanel review={reviewOf()} onRevise={onRevise} />));
     const merge = screen.getByRole('button', { name: 'Utwórz commit i PR' }) as HTMLButtonElement;
     expect(merge.disabled).toBe(true);
     expect(screen.getByText('Dostępne po przyjęciu najnowszej wersji.')).toBeTruthy();
@@ -249,7 +258,7 @@ describe('ResultReviewPanel', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/accept', { version: 2 }, expect.anything()));
 
     cleanup();
-    render(wrap(<ResultReviewPanel review={reviewOf({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: 'u1', name: 'Ala' }, acceptedAt: new Date().toISOString() })} />));
+    render(wrap(<ResultReviewPanel review={reviewOf({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: 'u1', name: 'Ala' }, acceptedAt: new Date().toISOString() })} onRevise={onRevise} />));
     expect(screen.getByText('Przyjęta przez')).toBeTruthy();
     expect(screen.getByText('Ala')).toBeTruthy();
     const enabled = screen.getByRole('button', { name: 'Utwórz commit i PR' }) as HTMLButtonElement;
@@ -259,61 +268,87 @@ describe('ResultReviewPanel', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/merge', { version: 2 }, expect.anything()));
   });
 
-  it('sends „Popraw” feedback for the latest version with a stable request id', async () => {
-    post.mockResolvedValue({ review: reviewOf({ status: 'revising', revisionRunId: 'run3' }), runId: 'run3' });
-    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+  it('„Popraw” leads to the one message field, which revises the latest version with a stable request id', async () => {
+    render(wrap(<ResultReviewPanel review={reviewOf()} onRevise={onRevise} />));
     fireEvent.click(screen.getByRole('button', { name: 'Popraw' }));
-    expect(screen.getByText(/Poprawka działa na Twoim limicie/)).toBeTruthy();
-    const send = screen.getByRole('button', { name: 'Wyślij poprawkę' }) as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Co agent ma poprawić w v2?'), { target: { value: 'Dopisz test' } });
-    fireEvent.click(send);
+    expect(onRevise).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    cleanup();
+
+    post.mockResolvedValue({ review: reviewOf({ status: 'revising', revisionRunId: 'run3' }), runId: 'run3' });
+    render(wrap(<RunMessage run={runOf()} status="succeeded" review={reviewOf()} onShowComment={onShowComment} />));
+    const field = screen.getByRole('textbox', { name: 'Wiadomość do agenta' });
+    expect(field.getAttribute('placeholder')).toBe('Co agent ma poprawić w v2?');
+    expect(screen.getByText(/znów wymaga przyjęcia/)).toBeTruthy();
+    expect((screen.getByTestId('run-message-send') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(field, { target: { value: 'Dopisz test' } });
+    fireEvent.click(screen.getByTestId('run-message-send'));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-    const [url, body] = post.mock.calls[0] as [string, { version: number; feedback: string; requestId: string; commentIds: string[] }];
+    const [url, body] = post.mock.calls[0] as [string, { requestId: string }];
     expect(url).toBe('/api/agents/reviews/rv1/revise');
     expect(body).toMatchObject({ version: 2, feedback: 'Dopisz test', commentIds: [] });
     expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'run3' } }));
   });
 
-  it('turns selected lines into a comment token of the „Popraw” composer and sends it with the text', async () => {
-    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+  it('turns selected lines into a token of the message field and sends it with the text', async () => {
+    render(
+      wrap(
+        <>
+          <ResultReviewPanel review={reviewOf()} onRevise={onRevise} />
+          <RunMessage run={runOf()} status="succeeded" review={reviewOf()} onShowComment={onShowComment} />
+        </>,
+      ),
+    );
     const section = await screen.findByRole('region', { name: 'src/pay.ts' });
     fireEvent.click(within(section).getByRole('button', { name: 'Zaznacz linię 2' }));
     const box = await screen.findByTestId('line-comment-box');
     expect(box.textContent).toContain('src/pay.ts, linia 2');
-    const created = comment('c1');
-    post.mockResolvedValueOnce({ comment: created });
+    post.mockResolvedValueOnce({ comment: comment('c1') });
     fireEvent.change(within(box).getByRole('textbox'), { target: { value: 'Usuń c' } });
     fireEvent.click(within(box).getByRole('button', { name: 'Wyślij agentowi' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/comments', { path: 'src/pay.ts', side: 'new', start: 2, end: 2, body: 'Usuń c', version: 2 }, expect.anything()));
-    const card = await screen.findByTestId('line-comment');
-    expect(card.textContent).toContain('w wiadomości');
-    const composer = screen.getByTestId('agent-composer');
-    expect(within(composer).getByRole('list', { name: 'Komentarze w wiadomości' }).textContent).toContain('pay.ts:2');
+    expect((await screen.findByTestId('line-comment')).textContent).toContain('w wiadomości');
+    const message = screen.getByTestId('run-message');
+    fireEvent.click(within(within(message).getByRole('list', { name: 'Komentarze w wiadomości' })).getByText('pay.ts:2'));
+    expect(onShowComment).toHaveBeenCalledWith('c1');
     expect(screen.queryByTestId('line-comment-box')).toBeNull();
 
     post.mockResolvedValueOnce({ review: reviewOf({ status: 'revising', revisionRunId: 'run3' }), runId: 'run3' });
-    fireEvent.change(within(composer).getByLabelText('Co agent ma poprawić w v2?'), { target: { value: 'I dopisz test' } });
-    fireEvent.click(within(composer).getByRole('button', { name: 'Wyślij poprawkę' }));
+    fireEvent.change(within(message).getByRole('textbox'), { target: { value: 'I dopisz test' } });
+    fireEvent.click(within(message).getByTestId('run-message-send'));
     await waitFor(() =>
       expect(post).toHaveBeenLastCalledWith('/api/agents/reviews/rv1/revise', expect.objectContaining({ version: 2, feedback: 'I dopisz test', commentIds: ['c1'] }), expect.anything()),
     );
   });
 
-  it('removes a token from the composer and carries earlier comments as outdated', async () => {
+  it('removes a token from the message and carries earlier comments as outdated', async () => {
     reviewComments = [comment('c1'), comment('old', { version: 1, state: 'sent', sentVia: 'turn', sentRunId: 'run2', outdated: true, body: 'Zmień b' })];
     del.mockResolvedValue(undefined);
-    render(wrap(<ResultReviewPanel review={reviewOf()} />));
-    const composer = await screen.findByTestId('agent-composer');
-    const earlier = screen.getByText(/Komentarze z wcześniejszych wersji \(1\)/).closest('details')!;
+    render(
+      wrap(
+        <>
+          <ResultReviewPanel review={reviewOf()} onRevise={onRevise} />
+          <RunMessage run={runOf()} status="succeeded" review={reviewOf()} onShowComment={onShowComment} />
+        </>,
+      ),
+    );
+    const earlier = (await screen.findByText(/Komentarze z wcześniejszych wersji \(1\)/)).closest('details')!;
     expect(earlier.textContent).toContain('nieaktualny');
     expect(earlier.textContent).toContain('wysłany jako kolejna tura');
-    fireEvent.click(within(composer).getByRole('button', { name: 'Usuń z wiadomości: src/pay.ts:2' }));
+    fireEvent.click(await within(screen.getByTestId('run-message')).findByRole('button', { name: 'Usuń z wiadomości: src/pay.ts:2' }));
     await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/diff-comments/c1'));
   });
 
+  it('while the agent revises the result, the field says where to write', () => {
+    render(wrap(<RunMessage run={runOf()} status="succeeded" review={reviewOf({ status: 'revising', revisionRunId: 'run3' })} onShowComment={onShowComment} />));
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(field.disabled).toBe(true);
+    expect(field.placeholder).toContain('Napisz w przebiegu poprawki');
+  });
+
   it('PLQ-618: a reader who did not start the run comments and revises, but sees no accept or commit', async () => {
-    render(wrap(<ResultReviewPanel review={reviewOf({ canAccept: false })} />));
+    render(wrap(<ResultReviewPanel review={reviewOf({ canAccept: false })} onRevise={onRevise} />));
     expect(screen.queryByRole('button', { name: 'Przyjmij tę wersję' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Utwórz commit i PR' })).toBeNull();
     expect(screen.queryByText('Dostępne po przyjęciu najnowszej wersji.')).toBeNull();
@@ -323,7 +358,7 @@ describe('ResultReviewPanel', () => {
   });
 
   it('offers no line comments while comparing versions', async () => {
-    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+    render(wrap(<ResultReviewPanel review={reviewOf()} onRevise={onRevise} />));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Porównaj z v1' }));
     expect(await screen.findByText(/Komentarze do linii dodasz w widoku względem stanu przed pracą agenta/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Zaznacz linię/ })).toBeNull();
@@ -333,6 +368,7 @@ describe('ResultReviewPanel', () => {
     render(
       wrap(
         <ResultReviewPanel
+          onRevise={onRevise}
           review={reviewOf({
             status: 'merged',
             canDecide: false,
@@ -373,36 +409,42 @@ describe('ChatReviewCard', () => {
   });
 });
 
-describe('WorktreePanel (PLQ-431)', () => {
-  const run = { id: 'run1', status: 'succeeded' as const, actingUserId: 'u1', runner: 'server', runtime: 'sdk' as const, context: { taskId: 't1' } };
+describe('live changes and their comments (PLQ-431)', () => {
+  const page = (run: AgentRunDetails, status: RunStatus) => (
+    <>
+      <WorktreePanel run={{ id: run.id, status }} />
+      <RunMessage run={run} status={status} review={null} onShowComment={onShowComment} />
+    </>
+  );
+  const run = runOf();
 
-  it('shows the live changes and sends worktree comments as the next turn', async () => {
+  it('shows the changes and sends comments on them as the next turn, also without a text', async () => {
     runComments = [comment('w1', { version: null, reviewId: null, runId: 'run1' })];
     post.mockResolvedValue({ mode: 'turn', runId: 'run9', comments: [] });
-    render(wrap(<WorktreePanel run={run} mode="unified" />));
+    render(wrap(page(run, 'succeeded')));
     expect(await screen.findByRole('region', { name: 'src/pay.ts' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Zmienione pliki' }).textContent).toContain('względem stanu przed tą turą');
-    const composer = await screen.findByTestId('agent-composer');
-    await waitFor(() => expect(within(composer).getByRole('list', { name: 'Komentarze w wiadomości' }).textContent).toContain('pay.ts:2'));
-    expect(composer.textContent).toContain('kolejna tura w tej samej sesji');
-    fireEvent.click(within(composer).getByRole('button', { name: 'Wyślij' }));
+    const message = screen.getByTestId('run-message');
+    await within(message).findByText('pay.ts:2');
+    fireEvent.click(within(message).getByTestId('run-message-send'));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/run1/comments/send', expect.objectContaining({ commentIds: ['w1'], text: '' }), expect.anything()));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'run9' } }));
   });
 
   it('keeps the tokens while a turn-based run works and says why', async () => {
     runComments = [comment('w1', { version: null, reviewId: null, runId: 'run1' })];
-    render(wrap(<WorktreePanel run={{ ...run, status: 'running' }} mode="unified" />));
-    const composer = await screen.findByTestId('agent-composer');
-    expect(composer.textContent).toContain('nie przyjmuje korekt w trakcie');
-    expect((within(composer).getByRole('button', { name: 'Wyślij' }) as HTMLButtonElement).disabled).toBe(true);
+    render(wrap(page(run, 'running')));
+    const message = screen.getByTestId('run-message');
+    expect(await within(message).findByText('pay.ts:2')).toBeTruthy();
+    expect(within(message).getByRole('textbox').getAttribute('placeholder')).toContain('nie przyjmuje korekt w trakcie');
+    expect((within(message).getByTestId('run-message-send') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('moves a chat turn’s comments into the chat composer of its conversation', async () => {
     runComments = [comment('w1', { version: null, reviewId: null, runId: 'run1' })];
-    render(wrap(<WorktreePanel run={{ ...run, context: { chatMessageId: 'm1', channelId: 'ch1', conversationId: 'tab2' } }} mode="unified" />));
+    render(wrap(page(runOf({ context: { chatMessageId: 'm1', channelId: 'ch1', conversationId: 'tab2' } }), 'succeeded')));
     const bridge = await screen.findByTestId('chat-composer-bridge');
-    await waitFor(() => expect(bridge.textContent).toContain('1 komentarz czeka'));
+    expect(bridge.textContent).toContain('1 komentarz czeka');
     fireEvent.click(within(bridge).getByRole('button', { name: 'Otwórz w rozmowie' }));
     const tokens = composerTokens.get({ channelId: 'ch1', conversationId: 'tab2' });
     expect(tokens.map((t) => t.label)).toEqual(['pay.ts:2']);
@@ -415,7 +457,7 @@ describe('WorktreePanel (PLQ-431)', () => {
 
   it('says why there is nothing to show', async () => {
     worktree = { ...worktree, available: false, reason: 'Ten przebieg nie pracuje w repozytorium git na serwerze, więc nie ma zmian w plikach do pokazania.', files: [] };
-    render(wrap(<WorktreePanel run={run} mode="unified" />));
+    render(wrap(<WorktreePanel run={{ id: 'run1', status: 'succeeded' }} />));
     expect(await screen.findByText(/nie pracuje w repozytorium git/)).toBeTruthy();
   });
 });

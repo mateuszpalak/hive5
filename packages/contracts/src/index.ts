@@ -6,6 +6,7 @@ export * from './user-settings.ts';
 export * from './chat.ts';
 export * from './agents.ts';
 export * from './runs.ts';
+export * from './run-prompt.ts';
 export * from './providers.ts';
 export * from './marketplace.ts';
 export * from './schemas/marketplace-installs.ts';

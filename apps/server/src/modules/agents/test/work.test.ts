@@ -20,6 +20,7 @@ async function api<T = unknown>(method: string, url: string, token: string, payl
 }
 
 interface RunInput {
+  prompt?: string;
   acting: Id;
   executor?: Id;
   status?: RunStatus;
@@ -36,7 +37,7 @@ async function insertRun(input: RunInput): Promise<Id> {
   const finishedAt = status === 'failed' || status === 'succeeded' ? new Date(Date.now() - (input.finishedHoursAgo ?? 0) * 3_600_000) : null;
   const [row] = await t.db<{ id: Id }[]>`
     INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, runner, runtime, error, runner_wait_reason, started_at, finished_at)
-    VALUES (${agent.id}, ${orgId}, ${input.acting}, ${input.executor ?? null}, ${status}, 'Secret plan of the merger', ${t.db.json((input.context ?? { taskId: crypto.randomUUID() }) as never)},
+    VALUES (${agent.id}, ${orgId}, ${input.acting}, ${input.executor ?? null}, ${status}, ${input.prompt ?? 'Secret plan of the merger'}, ${t.db.json((input.context ?? { taskId: crypto.randomUUID() }) as never)},
       'claude', 'my-device', 'device', ${input.error ?? null}, ${input.waitReason ?? null}, ${startedAt}, ${finishedAt})
     RETURNING id`;
   return row!.id;
@@ -86,6 +87,11 @@ describe('GET /api/agents/work: who is working, waiting or stuck (PLQ-916)', () 
       finishedAt: null,
       payer: { userId: bob.user.id, name: 'Bob', rule: 'handoff' },
     });
+  });
+
+  it('names the task of an older run that stored no title (PLQ-940)', async () => {
+    const id = await insertRun({ acting: ala.user.id, context: { taskId: crypto.randomUUID() }, prompt: 'You were assigned the task SHOP-7: Fix the cart\n\n- Status: To do' });
+    expect(await itemOf(ala, id)).toMatchObject({ title: 'Fix the cart' });
   });
 
   it('an approval waits for the person who decides it, not for everybody', async () => {

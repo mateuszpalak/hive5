@@ -4932,6 +4932,37 @@ Consequences: a new web module slot `shell.topbar.before-search`; `shell.topbar.
 
 PRs: `fix/plq-939-preview-button` (PLQ-939).
 
+<a id="d200"></a>
+## D200 (2026-12-28) The agent run page has two full-width tabs, one next step and one message field
+
+Context: PLQ-940. The page of one agent run showed the same diff twice (a 460 px pane and "Result review"), two message fields, five fact chips and four cards before the work, and the start of the model prompt as the title of a run from a task. After acceptance the pane said that nothing had changed, because it compared the working tree with the newest commit.
+
+Decision (the owner's choice, 2026-12-28; it covers the agent run page, not the workflow run page, D179):
+
+- **Header.** The title of the task, the state, who pays and a "..." menu. The agent, the time and the cost are one line below.
+- **One bar with the next step**, for example "1 file, +2 -2: review the changes", "The agent asks for approval" or the live preview. Nothing to do: no bar.
+- **Two tabs, "Work" and "Changes".** "Changes" uses the full width: the files on the left, the diff on the right, unified or side by side, with accept, revise, commit and PR at the top. It replaces "Result review" and the side pane. While the agent works it shows the live changes and the number of files.
+- **One message field**, always at the bottom, in both tabs. Comments on lines stay.
+- **"Details", folded:** device, sandbox, network, autonomy, usage, a stopped environment, the raw log and the full prompt.
+- **Never folded:** who pays, requests that wait for a person, gate decisions, errors and blocked states (D9, D174), a failed environment, a missing consent, a ready preview and the way to close an open one (D194).
+
+Engineering choices, for the owner to review in the pull request:
+
+- **No changes, no tabs.** A run without a repository has only "Work", so there is no tab row.
+- **Which changes.** A working run shows the live working tree. An ended run with a result shows the versions of that result, so accepted and saved changes stay visible.
+- **Side by side** gives both versions half of the width and wraps long lines, so the new version is never outside the window. The unified view keeps lines whole and scrolls sideways.
+- **What the field does.** It says so under itself: a correction while the agent works, "Revise" while the result is open, otherwise the next instruction. When nobody can write, it is off and gives the reason. After "Revise" the page opens the new run.
+- **The first message is the person's text.** For a run from a task: the description and the added instruction, without the rules for the model. The prompt sent to the model does not change; "Details" holds it in full.
+- **The title comes from the run, not from the task.** New runs store it. For older ones it is read from the prompt that the reader may already read, so a title never shows a task to someone who may not see it, and a private run (D11) shows no title. Nothing is rewritten in the database.
+- **The closed "Details" line names the exceptions**: the device, no sandbox, no repository, reduced rights, a network or an autonomy other than the default.
+- **Tools the agent was refused, its own decisions and code review findings stay in "Work"**, because a person can act on them.
+
+Known limits: a revision or a same-session continuation started before this change has no task title in its prompt, so it keeps its old title.
+
+Consequences: no migration, no new route. `givenRunTitle`, `runDisplayTitle` and `runMessage` in contracts; the slot `agents.run.environment` gets `place` (`bar` or `details`) instead of `className`. Old links (`?view=activity|raw|review|changes`, `#przeglad`, `#zmiany`, `#uwagi`, `#continue`) open the matching place.
+
+PRs: `feat/plq-940-run-page-calm` (PLQ-940).
+
 <a id="d201"></a>
 ## D201 (2026-12-28) A server stop before the device got the job: the run waits and starts by itself, once
 

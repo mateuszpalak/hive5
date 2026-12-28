@@ -276,7 +276,7 @@ agent page with its live avatar) follow the same rules:
   header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
   and a one-line description; the switch has no text of its own.
 - **Tabs** (`ui/Tabs.tsx`): `pill` (the D69 pills), `segmented` (24 px pills inside a `line` frame
-  with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (run pages:
+  with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (the agent run page:
   a 2 px `ink` underline).
 - **Choice** (`ui/Choice.tsx`): a selectable card, `role="radio"` (or `checkbox` with `multiple`),
   `aria-checked` drives the look: `line-strong` edge, picked = honey edge on `panel` with
@@ -613,10 +613,18 @@ project step alone when their org has no project left.
 
 ## Run pages
 
-- The workflow and agent run pages follow "Page header": a flat header (the agent run keeps its live
-  avatar), then one row of chips and muted meta under the title (status, version, where it runs, who
-  started it, who pays); a workflow run has the status
-  in its bar and the rest as one text line (D174). No band under the header: not for an error, not for a waiting decision.
+- The workflow and agent run pages follow "Page header": a flat header. A workflow run has the status
+  in its bar and the rest as one text line (D174). No tinted band under the header: not for an error, not for a waiting decision.
+- **Agent run (D200)**, from top to bottom, all on one left edge at full width:
+  1. Header: the title (the task's title) with the status chip, who pays, "Stop" while it works and a "..." menu; below it one
+     muted line with the live avatar, the agent, the time and the cost. No other chips.
+  2. The next step (`run/NextStep.tsx`): one neutral `card-quiet` with a thin row per thing that needs a person (a chip, one
+     sentence, the button at the right). Nothing to do: nothing is drawn. A new thing that needs a person is a row here, not a card.
+  3. `Tabs` (`underline`) "Work" and "Changes", only when the run has changes to show. Each is one scroll area; nothing inside it
+     scrolls on its own except long code. "Work" is a `max-w-4xl` column; "Changes" uses the full width.
+  4. One message field, outside the tabs, so its text survives a change of the tab. Never add a second one.
+- What is only good to know goes to "Details" at the end of "Work" (`run/RunDetails.tsx`). Its closed line names what differs from
+  the default. Who pays, errors, blocked states and requests to a person never go there.
 - An error is text with a red icon next to the status chip (D15), never a red band or a tinted box.
 - Steps are a grouped list (`ListGroup`): the agent's activity rows, the steps of a private workflow
   run (a status dot on the step's kind, the state as a chip), artifacts. A failed row keeps a neutral

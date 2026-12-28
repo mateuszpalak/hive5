@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import { Badge, cn, Collapse, Markdown, Spinner } from '@/ui';
-import { ApprovalCard } from '../ApprovalCard';
 import { preview, pretty } from '../format';
 import { splitToolName, type TranscriptItem } from '../transcript';
 import type { AgentApproval } from '../types';
@@ -50,7 +49,7 @@ function Thinking({ text }: { text: string }) {
   );
 }
 
-export function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem; pending: Map<string, AgentApproval>; approvalsOnTop?: boolean }) {
+export function Item({ item, pending }: { item: TranscriptItem; pending: Map<string, AgentApproval> }) {
   switch (item.kind) {
     case 'text':
       return (
@@ -64,15 +63,13 @@ export function Item({ item, pending, approvalsOnTop = false }: { item: Transcri
     case 'tool':
       return <ToolCall item={item} />;
     case 'approval': {
-      const approval = pending.get(item.requestId);
-      if (approval && approvalsOnTop) {
+      if (pending.has(item.requestId)) {
         return (
           <p className="flex items-center gap-2 text-sm text-muted">
             <Hand className="size-4 text-waiting-ink" /> {rich('page.approvalWaiting', { title: <span className="font-medium text-fg">{item.title}</span> })}
           </p>
         );
       }
-      if (approval) return <ApprovalCard approval={approval} />;
       return (
         <p className="flex items-center gap-2 text-sm text-muted">
           <Hand className="size-4" /> {rich('page.approvalDecided', { title: <span className="font-medium text-fg">{item.title}</span> })}

@@ -257,7 +257,7 @@ export interface ShellTopBarSlotProps {
 export interface RunEnvironmentSlotProps {
   runId: Id;
   active: boolean;
-  className: string;
+  place: 'bar' | 'details';
 }
 
 export interface ModuleSlotProps {

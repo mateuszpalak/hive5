@@ -1,6 +1,7 @@
 import {
   ACTIVE_RUN_STATUSES,
   payerBlockReason,
+  runDisplayTitle,
   type AgentRunContext,
   type AgentWorkItem,
   type AgentWorkReason,
@@ -113,9 +114,7 @@ function sourceOf({ context }: WorkRow): AgentWorkSource {
 }
 
 export function titleOf({ context, prompt }: Pick<WorkRow, 'context' | 'prompt'>): string | null {
-  const named = typeof context.runTitle === 'string' ? context.runTitle : '';
-  const text = (named.trim() || prompt).replace(/\s+/g, ' ').trim();
-  return text ? text.slice(0, TITLE_CHARS) : null;
+  return runDisplayTitle({ context, prompt }).slice(0, TITLE_CHARS) || null;
 }
 
 export function registerWorkRoutes(ctx: ModuleContext): void {

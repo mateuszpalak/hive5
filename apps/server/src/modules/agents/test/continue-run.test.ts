@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { continueRunMode, type AuthTokenResponse, type Channel, type ChatService, type ContinueRunPreview, type ContinueRunResponse, type Id, type Message } from '@hive/contracts';
+import { continueRunMode, runMessage, type AuthTokenResponse, type Channel, type ChatService, type ContinueRunPreview, type ContinueRunResponse, type Id, type Message } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { installFakeDevices, type FakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
@@ -295,11 +295,11 @@ describe('pure parts', () => {
   });
 
   it('continuationContext never carries the device or session to someone else, nor the workflow', () => {
-    const source = { id: 'r1', runner: 'device:d1', context: { taskId: 't1', workflowRunId: 'w1', conversationKey: 'k', runnerTarget: 'device:d1' } };
+    const source = { id: 'r1', prompt: 'Fix it', runner: 'device:d1', context: { taskId: 't1', runTitle: 'Fix the cart', workflowRunId: 'w1', conversationKey: 'k', runnerTarget: 'device:d1' } };
     const mine = continuationContext(source, { keepPlace: true, continuation: { runId: 'r1', session: 'same' } });
-    expect(mine).toEqual({ taskId: 't1', conversationKey: 'k', runnerTarget: 'device:d1', resumeRunId: 'r1', continuation: { runId: 'r1', session: 'same' } });
+    expect(mine).toEqual({ taskId: 't1', runTitle: 'Fix the cart', conversationKey: 'k', runnerTarget: 'device:d1', resumeRunId: 'r1', continuation: { runId: 'r1', session: 'same' } });
     const theirs = continuationContext(source, { keepPlace: false, continuation: { runId: 'r1', session: 'new' } });
-    expect(theirs).toEqual({ taskId: 't1', continuation: { runId: 'r1', session: 'new' } });
+    expect(theirs).toEqual({ taskId: 't1', runTitle: 'Fix the cart', continuation: { runId: 'r1', session: 'new' } });
   });
 
   it('the prompt of a new session carries the result and changed files; the same session gets the text only', () => {
@@ -308,6 +308,9 @@ describe('pure parts', () => {
     const p = continuationPrompt({ text: 'More', by: 'Ala', source, files: ['a.ts', 'b.ts'], sameSession: false });
     expect(p).toContain('- Result: Fixed');
     expect(p).toContain('- Files it changed: a.ts, b.ts');
+    expect(runMessage({ prompt: p })).toBe('More');
+    const again = continuationPrompt({ text: 'And more', by: 'Ala', source: { ...source, prompt: p }, files: [], sameSession: false });
+    expect(runMessage({ prompt: again })).toBe('And more');
     expect(
       changedFiles([
         { verb: 'read', object: 'x' },

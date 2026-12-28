@@ -772,7 +772,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `hub.ts`, `service.ts`, `rejections.ts`
 - `apps/web/src/app/`: `DeviceWait.tsx`
 - `apps/web/src/modules/agents/`: `components.tsx`, `WorkBlock.tsx`, `run.messages.ts`
-- `apps/web/src/modules/agents/run/`: `RunBanners.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
+- `apps/web/src/modules/agents/run/`: `NextStep.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
 - `packages/contracts/src/`: `api-responses.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`
 - `packages/contracts/src/services/`: `runners.ts`
 
@@ -1398,6 +1398,15 @@ a decision, add or move the path here.
 
 - `apps/web/src/`: `app/shell/TopBar.tsx`, `module-api.ts`, `lib/slots.ts` (slot `shell.topbar.before-search`)
 - `apps/web/src/modules/runners/`: `module.tsx`, `OpenPreviews.tsx`
+
+## D200: The agent run page has two full-width tabs, one next step and one message field
+
+- `packages/contracts/src/`: `run-prompt.ts`
+- `apps/web/src/modules/agents/`: `RunPage.tsx`, `format.ts`, `continue-run.tsx`
+- `apps/web/src/modules/agents/run/`: `RunHeader.tsx`, `NextStep.tsx`, `RunWork.tsx`, `RunDetails.tsx`, `RunMessage.tsx`, `use-run-view.ts`, `use-run-changes.ts`, `page.messages.ts`
+- `apps/web/src/modules/agents/review/`: `ResultReviewPanel.tsx`, `WorktreePanel.tsx`, `DiffComments.tsx`, `use-diff-mode.tsx`
+- `apps/web/src/modules/runners/`: `RunEnvironmentCard.tsx`, `RunPreview.tsx`
+- `apps/server/src/modules/agents/`: `continue-run.ts`, `reviews.ts`, `work.ts`; `apps/server/src/modules/tasks/service/`: `runs.ts`; `apps/server/src/modules/dashboard/`: `inbox-sources.ts`
 
 ## D201: A server stop before the device got the job: the run waits and starts by itself, once
 

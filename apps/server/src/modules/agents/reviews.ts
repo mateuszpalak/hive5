@@ -21,6 +21,7 @@ import {
   type RunSnapshot,
   deviceWorkspace,
   parseDeviceWorkspace,
+  givenRunTitle,
 } from '@hive/contracts';
 import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
 import { conflict, createKeyedLock, forbidden, HttpError, notFound, sm, requirePersonInApp } from '../../sdk.ts';
@@ -613,11 +614,12 @@ export function reviewGitHttpError(err: unknown): unknown {
 
 const CARRIED_CONTEXT_KEYS = ['projectId', 'taskId', 'workspace', 'channelId', 'threadId', 'conversationId', 'conversationKey', 'workflowRunId', 'acceptanceCriteria'] as const;
 
-export function revisionContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>, review: RunReviewContext): AgentRunContext {
+export function revisionContext(source: Pick<AgentRunDetails, 'id' | 'prompt' | 'context' | 'runner'>, review: RunReviewContext): AgentRunContext {
   return { ...followUpContext(source), review };
 }
 
-export function followUpContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>): AgentRunContext {
+export function followUpContext(source: Pick<AgentRunDetails, 'id' | 'prompt' | 'context' | 'runner'>): AgentRunContext {
   const carried = Object.fromEntries(CARRIED_CONTEXT_KEYS.filter((key) => source.context[key] !== undefined).map((key) => [key, source.context[key]]));
-  return { ...carried, runnerTarget: source.runner, resumeRunId: source.id };
+  const runTitle = source.context.taskId ? givenRunTitle(source) : null;
+  return { ...carried, ...(runTitle ? { runTitle } : {}), runnerTarget: source.runner, resumeRunId: source.id };
 }
