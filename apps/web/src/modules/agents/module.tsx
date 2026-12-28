@@ -13,7 +13,9 @@ import { LimitGuardRealtime } from './limit-guard';
 import { ChatLimitCards, LimitNoticeActions } from './limit-cards';
 import { AgentAutonomyPanel } from './chain-brake-settings';
 import { AgentWorkBlock } from './WorkBlock';
+import { AgentDecisionDetailsSlot } from './DecisionDetails';
 import { ChatReviewCard, ReviewRealtime, WorkflowRunChanges } from './review/ReviewCards';
+import { RunDiff } from './review/RunDiff';
 import { ChatCodeReviewCard } from './review/CodeReview';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
@@ -290,7 +292,9 @@ export default defineWebModule({
       { id: 'agents.plan', order: 20, component: PlanDecisionSlot },
       { id: 'agents.agent-decisions', order: 30, component: AgentDecisionsSlot },
     ],
+    'dashboard.decision.details': [{ id: 'agents.decision-details', order: 20, component: AgentDecisionDetailsSlot }],
     'workflow.run.changes': [{ id: 'agents.workflow-run-changes', order: 10, component: WorkflowRunChanges }],
+    'workflow.run.diff': [{ id: 'agents.run-diff', order: 10, component: RunDiff }],
     'workflow.run.decisions': [{ id: 'agents.workflow-run-decisions', order: 10, component: WorkflowRunDecisionsSlot }],
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
     'notice.actions': [

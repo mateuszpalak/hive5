@@ -41,6 +41,7 @@ export function useApproveWithRule() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (input: { id: Id; rule: { key: string; scope: PermissionRuleScope; forEveryone?: boolean } }) =>
       api.post(`/api/agents/approvals/${input.id}`, { decision: 'approve', rule: input.rule }, approvalDecisionResponseSchema),
     onSuccess: ({ approval }) => {

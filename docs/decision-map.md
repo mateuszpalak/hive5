@@ -1305,3 +1305,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/integrations-github/`: `repo-reader.ts`, `client.ts`
 - `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
 - `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`
+
+## D190: "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
+
+- `packages/contracts/src/`: `dashboard.ts` (`waitingByGroup`, `waitingInOrder`, `blockedWork`), `dashboard.test.ts`
+- `apps/server/src/modules/workflows/`: `blocked-work.ts`, `payer-block.ts`, `dashboard.ts`, `needs-you.test.ts`
+- `apps/web/src/modules/dashboard/`: `NeedsView.tsx`, `needs/`, `DecisionsWidget.tsx`
+- `apps/web/src/modules/workflows/`: `needs/`, `evidence/EvidencePack.tsx`
+- `apps/web/src/modules/agents/`: `DecisionDetails.tsx`, `review/RunDiff.tsx`
+- `apps/web/src/`: `lib/needs-return.ts`, `app/NeedsReturnWatcher.tsx`, `app/next-waiting.ts`

@@ -65,6 +65,7 @@ type Decision = { action: 'approve' } | { action: 'revise'; feedback: string } |
 function useDecidePlan() {
   const invalidate = useInvalidatePlans();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (input: { plan: Pick<RunPlan, 'id' | 'version'> } & Decision) => {
       const { plan, ...decision } = input;
       return api.post(`/api/agents/plans/${plan.id}/decide`, { ...decision, version: plan.version }, runPlanResponseSchema);

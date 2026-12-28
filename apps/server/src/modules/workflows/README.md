@@ -31,6 +31,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
+| `dashboard.ts`, `payer-block.ts`, `blocked-work.ts` | what the module puts in "Needs you": gates, reviews, human tasks, steps blocked on the payer (D176) or without a device, and how many steps wait for each (D190) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 
