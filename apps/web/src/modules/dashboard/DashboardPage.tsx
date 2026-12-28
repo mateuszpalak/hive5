@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Bot, Hand, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, errorMessage } from '@hive/contracts';
-import { AddDeviceCard, useFeature, useSession } from '@/shell';
+import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, errorMessage, waitingDecisions } from '@hive/contracts';
+import { useFeature, useSession } from '@/shell';
 import { Button, cn, Dialog, EmptyState, ListGroup, ListRow, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
@@ -14,7 +14,7 @@ import { dashboardViewMessages } from './views.messages';
 import { useSpaLinks } from './spa-links';
 
 import { CountersWidget } from './CountersWidget';
-import { dashboardSettingsOf, dashboardWrite, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { dashboardSettingsOf, dashboardWrite, failedRuns, resolveWidgets, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
@@ -22,7 +22,7 @@ import { RemindersWidget, UsageWidget } from './V3Widgets';
 import { LimitsWidget } from './LimitsWidget';
 import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
-import { OnboardingBar } from './OnboardingBar';
+import { SetupCard } from './SetupCard';
 import { dashboardTab, type DashboardTab } from './tab';
 import { useDashboard } from './dashboard-query';
 import { NeedsView } from './NeedsView';
@@ -46,12 +46,10 @@ export function DashboardPage() {
   const inboxCount = useInboxCount(projectId, inboxOn);
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
   const tab: DashboardTab = dashboardTab(tabParam, inboxOn);
-  const navigate = useNavigate();
-  const openInbox = () => void navigate({ to: '/dashboard', search: { tab: 'inbox' } as never });
   const data = q.data;
   const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
   const heroShows = useMemo(
-    () => (heroOn && data ? { failedRuns: failedRuns(data.activity).length > 0, workflowDecisions: splitDecisions(data.decisions).decide.some((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)) } : {}),
+    () => (heroOn && data ? { failedRuns: failedRuns(data.activity).length > 0, workflowDecisions: waitingDecisions(data.decisions).some((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)) } : {}),
     [heroOn, data],
   );
 
@@ -70,7 +68,7 @@ export function DashboardPage() {
       case 'usage':
         return <UsageWidget key={id} />;
       case 'decisions':
-        return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} {...(inboxOn ? { onOpenInbox: openInbox } : {})} />;
+        return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} />;
       case 'counters':
         return <CountersWidget key={id} data={data} shownElsewhere={heroShows} inboxOn={inboxOn} />;
       case 'agents':
@@ -82,12 +80,9 @@ export function DashboardPage() {
     }
   };
 
-  const lead = (
-    <>
-      <OnboardingBar />
-      <AddDeviceCard />
-    </>
-  );
+  const lead = <SetupCard />;
+  const waiting = data ? waitingDecisions(data.decisions).length : 0;
+  const needsPerson = waiting > 0 || (data ? failedRuns(data.activity).length > 0 : false);
   const moreMenu = (
     <Menu
       align="end"
@@ -112,14 +107,14 @@ export function DashboardPage() {
         value={tab}
         items={[
           { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },
-          { id: 'needs', label: dashboardViewMessages.t('needs'), icon: <Hand />, to: '/dashboard', search: { tab: 'needs' } },
+          { id: 'needs', label: dashboardViewMessages.t('needs'), icon: <Hand />, to: '/dashboard', search: { tab: 'needs' }, count: waiting },
           ...(inboxOn ? [{ id: 'inbox' as const, label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: inboxCount }] : []),
         ]}
       />
       {tab === 'inbox' ? (
-        <InboxView lead={lead} />
+        <InboxView lead={<div className="mb-4 empty:hidden">{lead}</div>} />
       ) : tab === 'needs' ? (
-        <NeedsView data={data} loading={q.isLoading} {...(inboxOn ? { onOpenInbox: openInbox } : {})} />
+        <NeedsView data={data} loading={q.isLoading} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className={HOME_CONTENT}>
@@ -136,6 +131,7 @@ export function DashboardPage() {
                 widgets={widgets}
                 render={render}
                 lead={lead}
+                leadAfterNeeds={needsPerson}
                 after={
                   <>
                     {!widgets.some((w) => w.visible) && (

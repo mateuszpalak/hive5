@@ -33,6 +33,16 @@ export interface DashboardDecision {
   from?: string;
 }
 
+export const MESSAGE_DECISION_KINDS: readonly DashboardDecisionKind[] = ['mention', 'dm'];
+
+export function isWaitingDecision(d: Pick<DashboardDecision, 'kind'>): boolean {
+  return !MESSAGE_DECISION_KINDS.includes(d.kind);
+}
+
+export function waitingDecisions<T extends Pick<DashboardDecision, 'kind'>>(decisions: readonly T[]): T[] {
+  return decisions.filter(isWaitingDecision);
+}
+
 export interface DashboardAgentItem {
   id: Id;
   name: string;
