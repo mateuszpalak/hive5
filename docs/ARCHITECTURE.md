@@ -334,10 +334,10 @@ module contributions, so a module that is switched off takes its UI with it:
   actions with one provider each. The consumer imports the same-named facade from `@/shell`
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
-  `NoDeviceHint`, `AddDeviceCard`; agents: `useAgentList`,
+  `NoDeviceHint`, `useDeviceSetup` (the device part of the setup card on Home); agents: `useAgentList`,
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
-  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
+  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J, in the picked project); marketplace:
   `InstallDialog`, `PublishButton`, `useCatalogItems`, `useCatalogItem` (PLQ-643). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.

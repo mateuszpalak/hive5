@@ -130,12 +130,14 @@ const h = vi.hoisted(() => ({
   desktop: false,
   hostMetrics: vi.fn(),
   dashboard: null as unknown,
+  project: null as { id: string; name: string } | null,
+  fetchDashboard: vi.fn(),
   machines: [] as DeviceLoad[],
   machinesFail: false,
 }));
 
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: h.push } }) }));
-vi.mock('../session', () => ({ useSession: () => ({ user: { id: 'me' }, org: { id: 'org-1' }, settings: h.settings, updateSettings: h.updateSettings }) }));
+vi.mock('../session', () => ({ useSession: () => ({ user: { id: 'me' }, org: { id: 'org-1' }, settings: h.settings, updateSettings: h.updateSettings, project: h.project }) }));
 vi.mock('@/lib/features', () => ({ useFeature: () => true }));
 vi.mock('@/lib/hooks', () => ({ useWsStatus: () => 'open', useWsEvent: () => {} }));
 vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {} } }));
@@ -164,7 +166,7 @@ import { StatusBar } from './StatusBar';
 import { StatusBarSettingsCard } from './StatusBarSettingsCard';
 import { registerModuleContributions } from '@/lib/provides';
 
-registerModuleContributions([{ id: 'dashboard', provides: { fetchDashboard: async () => h.dashboard as DashboardData } }]);
+registerModuleContributions([{ id: 'dashboard', provides: { fetchDashboard: h.fetchDashboard } }]);
 
 function renderWith(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -190,6 +192,8 @@ describe('<StatusBar>', () => {
     h.settings = {};
     h.desktop = false;
     h.dashboard = dashboard();
+    h.project = null;
+    h.fetchDashboard.mockReset().mockImplementation(async () => h.dashboard as DashboardData);
     h.updateSettings.mockClear();
     h.push.mockClear();
     h.hostMetrics.mockReset();
@@ -237,9 +241,10 @@ describe('<StatusBar>', () => {
     const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: wykorzystano 28%/ });
     expect(limitsLink.getAttribute('href')).toBe('/settings?tab=ai-accounts');
     expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('85%');
-    expect(within(bar).getByRole('link', { name: /Agenty: 3 agenty pracują, 1 czeka na Ciebie/ })).toBeTruthy();
+    expect(within(bar).getByRole('link', { name: /Agenty: 3 agenty pracują, 1 agent czeka na człowieka/ })).toBeTruthy();
     const decisions = within(bar).getByRole('link', { name: '1 decyzja czeka na Ciebie' });
-    expect(decisions.getAttribute('href')).toBe('/dashboard?tab=inbox');
+    expect(decisions.getAttribute('href')).toBe('/dashboard?tab=needs');
+    expect(decisions.textContent).toMatch(/^1 decyzja czeka na Ciebie/);
     expect(await within(bar).findByText('v1.4.0')).toBeTruthy();
     expect(within(bar).getByRole('link', { name: /Połączenie\. Serwer: połączono/ })).toBeTruthy();
     expect(bar.querySelector('[data-status-item="host"]')).toBeNull();
@@ -247,6 +252,30 @@ describe('<StatusBar>', () => {
 
     fireEvent.click(limitsLink);
     expect(h.push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
+  });
+
+  it('claims nothing waits for me when only an agent waits for somebody else (PLQ-905)', async () => {
+    h.dashboard = { ...dashboard(), decisions: [{ kind: 'dm', key: 'b' }] };
+    renderWith(<StatusBar />);
+    const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
+    await within(bar).findByRole('link', { name: /^Agenty: .*1 agent czeka na człowieka/ });
+    expect(bar.querySelector('[data-status-item="decisions"]')).toBeNull();
+  });
+
+  it('counts in the project of the top bar, as Home does, and says so (PLQ-905)', async () => {
+    h.project = { id: 'p1', name: 'Płatności' };
+    renderWith(<StatusBar />);
+    const decisions = await screen.findByRole('link', { name: '1 decyzja czeka na Ciebie' });
+    expect(h.fetchDashboard).toHaveBeenCalledWith('p1');
+    expect(within(decisions).getByRole('tooltip').textContent).toContain('w projekcie Płatności');
+  });
+
+  it('says what the automatic decisions are (PLQ-905)', async () => {
+    const data = dashboard();
+    h.dashboard = { ...data, counters: { ...data.counters, autoDecided: { today: 2, since: '2026-11-27T00:00:00Z' } } };
+    renderWith(<StatusBar />);
+    const item = await screen.findByRole('link', { name: 'Hive5 zdecydował dziś za Ciebie 2 razy' });
+    expect(item.textContent).toMatch(/^2 automatyczne decyzje dziś/);
   });
 
   it('connection item: the contract revision, and a warning when the server is older (PLQ-421)', async () => {

@@ -1,11 +1,9 @@
-import type { DashboardDecision, DashboardDecisionKind } from '@hive/contracts';
-
-const MESSAGE_KINDS: readonly DashboardDecisionKind[] = ['mention', 'dm'];
+import { waitingDecisions, type DashboardDecision } from '@hive/contracts';
 
 type Waiting = Pick<DashboardDecision, 'key' | 'kind' | 'link' | 'createdAt'>;
 
 export function waitingItems<T extends Waiting>(decisions: readonly T[]): T[] {
-  return decisions.filter((d) => !MESSAGE_KINDS.includes(d.kind)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.key.localeCompare(b.key));
+  return waitingDecisions(decisions).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.key.localeCompare(b.key));
 }
 
 const pathOf = (link: string) => link.split(/[?#]/)[0] ?? link;

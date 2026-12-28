@@ -4496,3 +4496,21 @@ Decision:
 Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
 
 PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d177"></a>
+## D177 (2026-12-28) One count for "waiting for you", one setup card on Home
+
+Context: PLQ-905. Home showed two setup cards above "Needs you", and the status bar said "N waiting for you" and "2 times for you" with numbers that did not match Home. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- "Waiting for you" is one number: `waitingDecisions` in `@hive/contracts`, every dashboard decision except mentions and direct messages (a `workflow_blocked` step, D176, counts). Home, the "Needs you" page, the status bar and ⌘J use it. They all follow the project picked in the panel, so the numbers are equal.
+- Agents that wait for a person are counted separately and worded so, because the person may be somebody else.
+- The other counters keep their numbers and say what they count (`NavItem.badgeLabel`, `NavView.countLabel`). The Inbox and its bell still count unread items and open decisions together (D62) and say both.
+- "To read" on Home is called "Unanswered messages" and links to Chat, because the Inbox has no chat messages (D133).
+- "First steps" and "Add a device to run agents" are one card: the device is the first step, and hiding the card hides both while there is no device. Somebody whose first steps are hidden or over, but who has no device, gets the same card with only the device. The card stays on Home (D174): under "Needs you" when something waits there, otherwise above it.
+- The "Needs you" page has its heading once, as the page title.
+
+Consequences: `AddDeviceCard` is replaced by the `useDeviceSetup` contribution of the runners module. `docs/DESIGN.md` (Shell, Dashboard widgets). No API, database or permission change.
+
+PRs: `feat/plq-905-home-counters` (PLQ-905).

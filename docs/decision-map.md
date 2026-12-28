@@ -567,7 +567,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/components/`: `AttachMenu.tsx`, `Composer.tsx`, `ComposerHints.tsx`, `ConversationStateBar.tsx`, `DaySeparator.tsx`, `ImportedConversationBar.tsx`, `MessageItem.tsx`, `tools-placement.ts`
 - `apps/web/src/modules/chat/components/composer/`: `SendControls.tsx`
 - `apps/web/src/modules/chat/components/message/`: `MessageMain.tsx`, `MessageTools.tsx`
-- `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `OnboardingBar.tsx`
+- `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `SetupCard.tsx`
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`
 - `apps/web/src/modules/tasks/`: `CommentBody.tsx`, `TaskDrawer.tsx`
 - `apps/web/src/modules/workflows/`: `DecisionBox.tsx`, `GateDecision.tsx`, `RunPage.tsx`
@@ -618,7 +618,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `SettingsPage.tsx`, `shell/SectionPanel.tsx`, `session.tsx`
 - `apps/web/src/app/onboarding/`: `OnboardingGate.tsx`, `OnboardingPage.tsx`, `OnboardingSteps.tsx`, `messages.ts`, `steps.ts`, `use-onboarding-facts.ts`
 - `apps/web/src/modules/agents/`: `OnboardingAiStep.tsx`, `module.tsx`, `provides.ts`
-- `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
+- `apps/web/src/modules/dashboard/`: `SetupCard.tsx`
 - `apps/web/src/modules/marketplace/`: `OnboardingAgentsStep.tsx`, `module.tsx`
 - `apps/web/src/modules/runners/`: `OnboardingDeviceStep.tsx`, `module.tsx`, `provides.ts`
 - `packages/contracts/src/`: `onboarding-flow.test.ts`, `onboarding-flow.ts`, `user-settings.ts`
@@ -846,7 +846,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `provides.ts`, `AgentPage.tsx`, `AgentForm.tsx`, `GuideSetupCard.tsx`, `guide-dm.ts`, `module.tsx`, `guide-setup-card.test.tsx` (PLQ-686: setup card in the Guide's DM, "Ask the Guide" in the palette)
 - `apps/web/src/modules/chat/`: `PinnedAgents.tsx`, `pinned-agents-guide.test.ts` (the Guide first among the sidebar agents)
 - `apps/web/src/app/onboarding/`: `OnboardingSteps.tsx` (Done offers the Guide when the team has no other agent)
-- `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
+- `apps/web/src/modules/dashboard/`: `SetupCard.tsx`
 - `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `permissions.ts`, `builtin.messages.ts`
 - `apps/web/src/app/`: `module-provided.tsx`
 
@@ -1230,3 +1230,11 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
 - `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
 - `packages/contracts/src/`: `payer.ts`
+
+## D177: One count for "waiting for you", one setup card on Home
+
+- `packages/contracts/src/`: `dashboard.ts` (`waitingDecisions`), `dashboard.test.ts`
+- `apps/web/src/app/`: `status-bar/StatusBar.tsx`, `status-bar/data.ts`, `status-bar/messages.ts`, `next-waiting.ts`, `GlobalShortcuts.tsx`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `shell/BottomNav.tsx`
+- `apps/web/src/modules/dashboard/`: `SetupCard.tsx`, `onboarding.ts`, `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `views.ts`, `InboxBell.tsx`
+- `apps/web/src/modules/runners/`: `DeviceSetup.tsx`
+- `apps/server/src/modules/dashboard/`: `inbox-sources.ts`

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DashboardSettings } from '@hive/contracts';
 import { DashboardGrid } from './DashboardGrid';
@@ -35,6 +36,21 @@ describe('DashboardGrid', () => {
     renderGrid();
     expect(screen.queryByTestId('w-limits')).toBeNull();
     expect(screen.queryByRole('button', { name: /Przenieś/ })).toBeNull();
+  });
+
+  it('puts the setup card under Needs you only when something waits, without remounting it (PLQ-905)', () => {
+    const mounted = vi.fn();
+    const Setup = () => {
+      useEffect(() => mounted(), []);
+      return <p>setup</p>;
+    };
+    const grid = (waits: boolean) => <DashboardGrid widgets={START} render={(id) => <div>{id}</div>} lead={<Setup />} leadAfterNeeds={waits} />;
+    const texts = () => [...document.querySelectorAll('[data-widget], [data-home-lead]')].map((el) => el.textContent);
+    const { rerender } = render(grid(false));
+    expect(texts()).toEqual(['setup', 'decisions', 'agents', 'activity']);
+    rerender(grid(true));
+    expect(texts()).toEqual(['decisions', 'setup', 'agents', 'activity']);
+    expect(mounted).toHaveBeenCalledTimes(1);
   });
 
   it('on a wide screen puts Live beside the main column (PLQ-697)', () => {

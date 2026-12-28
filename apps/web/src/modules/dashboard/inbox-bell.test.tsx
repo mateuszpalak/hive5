@@ -70,7 +70,7 @@ describe('InboxBell', () => {
   it('shows the count and asks for one page of 20, with "Load more" for the next', async () => {
     const first = Array.from({ length: BELL_PAGE_SIZE }, (_, i) => item(i));
     setup({ first: { items: first, nextBefore: first.at(-1)!.at }, [first.at(-1)!.at]: { items: [item(30)], nextBefore: null } });
-    const bell = await screen.findByRole('button', { name: 'Powiadomienia, 2 nowe' });
+    const bell = await screen.findByRole('button', { name: 'Powiadomienia: 2 nieprzeczytane lub czekające na decyzję' });
     fireEvent.click(bell);
     const panel = await screen.findByRole('dialog', { name: 'Powiadomienia' });
     await within(panel).findByText('Item 0');
@@ -85,7 +85,7 @@ describe('InboxBell', () => {
 
   it('opens an item, marks it read and closes; "Mark all as read" marks the rest', async () => {
     setup({ first: { items: [item(0), item(1), item(5)], nextBefore: null } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Powiadomienia, 2 nowe' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Powiadomienia: 2 nieprzeczytane lub czekające na decyzję' }));
     const panel = await screen.findByRole('dialog', { name: 'Powiadomienia' });
     fireEvent.click(await within(panel).findByText('Oznacz wszystko jako przeczytane'));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/dashboard/inbox/read-all', { filter: 'all', projectId: null }, expect.anything()));

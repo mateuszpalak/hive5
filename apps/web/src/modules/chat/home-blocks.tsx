@@ -12,5 +12,7 @@ export function HomeRemindersBlock() {
   const due = useReminderSummary().data?.due ?? 0;
   const navigate = useNavigate();
   if (due === 0) return null;
-  return <SidebarItem icon={<BellRing />} label={<Label text={t('reminders')} unread />} trailing={<CountBadge count={due} tone="quiet" />} onClick={() => void navigate({ to: '/chat/reminders' })} />;
+  return (
+    <SidebarItem icon={<BellRing />} label={<Label text={t('remindersDue')} unread />} trailing={<CountBadge count={due} tone="quiet" />} onClick={() => void navigate({ to: '/chat/reminders' })} />
+  );
 }

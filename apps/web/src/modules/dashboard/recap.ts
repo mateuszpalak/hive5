@@ -1,5 +1,4 @@
-import type { DashboardActivityItem, DashboardData, DashboardDecision } from '@hive/contracts';
-import { MESSAGE_KINDS } from './logic';
+import { isWaitingDecision, type DashboardActivityItem, type DashboardData, type DashboardDecision } from '@hive/contracts';
 import { dashboardMessages } from './messages';
 
 export type RecapGroupId = 'failed' | 'waiting' | 'handoffs' | 'messages' | 'done' | 'knowledge';
@@ -72,12 +71,12 @@ function activityCollapseKey(a: DashboardActivityItem, group: RecapGroupId): str
 }
 
 function decisionGroup(d: DashboardDecision): RecapGroupId {
-  if (MESSAGE_KINDS.includes(d.kind)) return 'messages';
+  if (!isWaitingDecision(d)) return 'messages';
   return d.kind === 'handoff' ? 'handoffs' : 'waiting';
 }
 
 function decisionCollapseKey(d: DashboardDecision): string {
-  if (MESSAGE_KINDS.includes(d.kind) && d.ref['channelId']) return `messages:${d.ref['channelId']}`;
+  if (!isWaitingDecision(d) && d.ref['channelId']) return `messages:${d.ref['channelId']}`;
   return d.key;
 }
 

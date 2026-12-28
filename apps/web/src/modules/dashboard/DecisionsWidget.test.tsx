@@ -54,23 +54,16 @@ const failedRun: DashboardActivityItem = {
 };
 
 describe('DecisionsWidget', () => {
-  it('keeps mentions out of the hero and lists them under „Do przeczytania”', () => {
-    const onOpenInbox = vi.fn();
-    wrap(
-      <DecisionsWidget
-        decisions={[decision('mention', 'Bartek wspomina Cię'), decision('workflow_gate', 'Akceptacja wydania', { runId: 'r', nodeId: 'n' })]}
-        activity={[]}
-        onOpenInbox={onOpenInbox}
-      />,
-    );
+  it('keeps mentions out of the hero and lists them as unanswered messages in the chat', () => {
+    wrap(<DecisionsWidget decisions={[decision('mention', 'Bartek wspomina Cię'), decision('workflow_gate', 'Akceptacja wydania', { runId: 'r', nodeId: 'n' })]} activity={[]} />);
     const hero = screen.getByRole('region', { name: /Czeka na Ciebie/ });
     expect(within(hero).getByText('Akceptacja wydania')).toBeTruthy();
     expect(within(hero).queryByText('Bartek wspomina Cię')).toBeNull();
     expect(within(hero).getByText(/1 sprawa czeka/)).toBeTruthy();
-    const toRead = screen.getByRole('region', { name: 'Do przeczytania' });
+    const toRead = screen.getByRole('region', { name: 'Wiadomości bez odpowiedzi' });
     expect(within(toRead).getByText('Bartek wspomina Cię')).toBeTruthy();
-    fireEvent.click(within(toRead).getByText('Otwórz Skrzynkę'));
-    expect(onOpenInbox).toHaveBeenCalled();
+    fireEvent.click(within(toRead).getByText('Otwórz czat'));
+    expect(push).toHaveBeenCalledWith('/chat');
   });
 
   it('shows a step blocked on the payer with its actions in the row, without a fold (PLQ-903)', () => {
@@ -80,6 +73,13 @@ describe('DecisionsWidget', () => {
     expect(within(hero).getByText('Zablokowany krok')).toBeTruthy();
     expect(within(hero).getByText('karta workflow_blocked')).toBeTruthy();
     expect(within(hero).queryByRole('button', { expanded: false, name: 'Odpowiedz' })).toBeNull();
+  });
+
+  it('leaves the heading to the page that already has it and keeps the summary (PLQ-905)', () => {
+    wrap(<DecisionsWidget titledByPage decisions={[decision('handoff', 'Przekazanie'), decision('dm', 'Masz chwilę?')]} activity={[failedRun]} />);
+    expect(screen.queryByRole('heading', { name: 'Czeka na Ciebie' })).toBeNull();
+    expect(screen.getByText('1 sprawa czeka na Ciebie, 1 nieudany przebieg do naprawy')).toBeTruthy();
+    expect(screen.getByText('Przekazanie')).toBeTruthy();
   });
 
   it('is calm when only messages wait', () => {
