@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use hive5_core::client::Client;
 use hive5_core::error::ErrorReason;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -273,6 +274,71 @@ async fn resume_of_a_missing_session_starts_a_new_one() {
     assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
     let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(s["session"]["agent"]["claudeSessionId"], fresh.as_str());
+}
+
+async fn start_agent_and_wait_for_early_exit(c: &mut Client, d: &TestDaemon, resume: &str) -> String {
+    let sid = start_agent(c, d, json!({"permissionMode": "full", "resume": resume})).await;
+    let st = wait_event(c, T, |e| is(e, "session.status", &sid) && e["data"]["status"] == "error").await;
+    assert_eq!(st["data"]["lifecycle"], "suspended");
+    assert_eq!(d.fake_invocations().len(), 1, "the CLI exited before the first turn");
+    sid
+}
+
+fn resume_args(d: &TestDaemon) -> Vec<Option<String>> {
+    let argvs = d.fake_invocations().into_iter().map(|i| serde_json::from_value::<Vec<String>>(i["argv"].clone()).unwrap());
+    argvs.map(|argv| argv.windows(2).find(|w| w[0] == "--resume").map(|w| w[1].clone())).collect()
+}
+
+fn new_conversation_notices(events: &[Value]) -> usize {
+    events
+        .iter()
+        .filter(|e| e["type"] == "agent.event" && e["data"]["event"]["text"].as_str().is_some_and(|t| t.contains("continuing in a new session")))
+        .count()
+}
+
+#[tokio::test]
+async fn resume_of_a_missing_session_that_exits_before_the_first_turn_starts_one_new_cli() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let sid = start_agent_and_wait_for_early_exit(&mut c, &d, "missing-1").await;
+
+    c.call("session.send", json!({"sessionId": sid, "text": "hello"})).await.unwrap();
+    let mut events = collect_until(&mut c, T, finished(&sid)).await;
+    let fin = events.last().unwrap().clone();
+    assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
+    assert_eq!(fin["data"]["result"], "Echo: hello");
+    assert_eq!(fin["data"]["turn"], 1);
+    let fresh = fin["data"]["claudeSessionId"].as_str().unwrap().to_string();
+    assert!(!fresh.is_empty() && fresh != "missing-1", "{fresh}");
+    assert_eq!(resume_args(&d), [Some("missing-1".to_string()), None], "one failed resume, one fresh start");
+    let started = events.iter().position(|e| is(e, "agent.turn.started", &sid)).unwrap();
+    assert_eq!(new_conversation_notices(&events[..started]), 0, "the notice belongs to the turn");
+
+    c.call("session.send", json!({"sessionId": sid, "text": "again"})).await.unwrap();
+    events.extend(collect_until(&mut c, T, finished(&sid)).await);
+    let fin = events.last().unwrap();
+    assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
+    assert_eq!(fin["data"]["claudeSessionId"], fresh.as_str());
+    assert_eq!(d.fake_invocations().len(), 2, "the new conversation keeps its CLI");
+    assert_eq!(new_conversation_notices(&events), 1);
+}
+
+#[tokio::test]
+async fn another_early_exit_keeps_the_conversation_and_fails_the_turn() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let sid = start_agent_and_wait_for_early_exit(&mut c, &d, "logged-out-1").await;
+
+    c.call("session.send", json!({"sessionId": sid, "text": "hello"})).await.unwrap();
+    let events = collect_until(&mut c, T, finished(&sid)).await;
+    let fin = events.last().unwrap();
+    assert_eq!(fin["data"]["status"], "failed", "{fin}");
+    assert!(fin["data"]["error"].as_str().unwrap().contains("Please run /login"), "{fin}");
+    assert_eq!(fin["data"]["claudeSessionId"], "logged-out-1");
+    assert_eq!(resume_args(&d), vec![Some("logged-out-1".to_string()); 2]);
+    assert_eq!(new_conversation_notices(&events), 0);
 }
 
 #[tokio::test]
