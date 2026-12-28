@@ -392,6 +392,9 @@ One of the two is enough. A dump holds the database only. Keep with it:
   without the same value they can not be read;
 - the volume `<project>_hive-data`: uploaded files are there, not in the database.
 
+Check that the dump is complete: the plain file ends with `-- PostgreSQL database dump complete`
+(`tail -n 5 hive.sql`). A plain file that was cut off can restore without an error and with rows missing.
+
 A dump contains everything people wrote, private conversations included. Store it like a password.
 
 ### Restore
@@ -431,7 +434,8 @@ When you have checked the restored server, delete the old database:
 These dumps are complete, but the commands above stop with
 `function knowledge_tags_text(text[]) does not exist` (PLQ-938; a dump made after the update to a newer
 release does not have the problem). Restore them with `search_path` set to `public`; use these commands in
-place of the `psql` / `pg_restore` step above, the other steps stay the same:
+place of the `psql` / `pg_restore` step above, the other steps stay the same. An error from
+`pg_restore` counts too, even when `psql` after it ends normally: then drop `hive_restored` and start again.
 
 ```sh
 # plain SQL
