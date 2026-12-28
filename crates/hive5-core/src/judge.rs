@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
+use crate::agent::policy;
 use crate::daemon::Daemon;
 use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
@@ -220,7 +221,9 @@ async fn turn(d: &Arc<Daemon>, program: &Path, dir: &Path, p: &JudgeParams, time
     if let Some(m) = p.model.as_ref().filter(|m| !m.is_empty()) {
         args.extend(["--model".into(), m.clone()]);
     }
-    let env = isolation::build_env(&d.cfg, &d.daemon_env, None, &[("CLAUDE_CODE_ENTRYPOINT", "hive5-core".into()), ("DISABLE_AUTOUPDATER", "1".into())])?;
+    let fixed =
+        [("CLAUDE_CODE_ENTRYPOINT", "hive5-core".into()), ("DISABLE_AUTOUPDATER", "1".into()), (policy::NO_FILE_MENTIONS.0, policy::NO_FILE_MENTIONS.1.into())];
+    let env = isolation::build_env(&d.cfg, &d.daemon_env, None, &fixed)?;
     let mut child = Command::new(program)
         .args(&args)
         .env_clear()
