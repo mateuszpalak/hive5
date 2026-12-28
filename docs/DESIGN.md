@@ -135,9 +135,10 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
   when the section panel is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
-  `center` slot (conversation tabs), "Search or jump to… ⌘K" (opens the command palette), the
-  `shell.topbar.end` slot (the Inbox bell), the `actions` slot and a neutral "New" menu (new message,
-  new agent, new project). The Notice Island hangs under it.
+  `center` slot (conversation tabs), the `shell.topbar.before-search` slot (the open live preview
+  button, D199; the search and the bell keep their place when it appears), "Search or jump to… ⌘K"
+  (opens the command palette), the `shell.topbar.end` slot (the Inbox bell), the `actions` slot and
+  a neutral "New" menu (new message, new agent, new project). The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
 - **Status bar** 26 px, desktop only, mono 11 px, `subtle` on `bg` with a hairline above: limits,
@@ -146,8 +147,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   Every number names what it counts. Right-click
   chooses the items (Settings → App).
 - Planes are separated by `line` hairlines only.
-- **Phone** (below `md`): a 52 px top bar (menu, section name, search, Inbox bell, new message), the
-  bottom navigation with the first four sections and More (`shell/BottomNav.tsx`). The menu opens
+- **Phone** (below `md`): a 52 px top bar (menu, section name, the open live preview
+  button, search, Inbox bell, new message), the bottom navigation with the first four sections and More (`shell/BottomNav.tsx`). The menu opens
   the active section's panel as a drawer. More is a sheet: my profile row (role and organization),
   a grid of the other sections, Marketplace, Help's pages and Settings, and the limit meters.
 - **Settings** list their groups and panels in the section panel (D113, replacing the two rows of

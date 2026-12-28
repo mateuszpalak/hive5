@@ -261,6 +261,7 @@ export interface RunEnvironmentSlotProps {
 }
 
 export interface ModuleSlotProps {
+  'shell.topbar.before-search': ShellTopBarSlotProps;
   'shell.topbar.end': ShellTopBarSlotProps;
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
