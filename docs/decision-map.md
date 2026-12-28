@@ -1102,6 +1102,7 @@ a decision, add or move the path here.
 ## D161: Changing the password signs out everything else, API tokens too
 
 - `apps/server/src/core/`: `identity.ts`, `auth/sessions.ts`, `auth/routes/change-password.ts`, `routes/me.ts`
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `test/token-password-change.test.ts`
 - `apps/server/test/`: `change-password.test.ts`
 - `apps/web/src/app/settings/PasswordSection.tsx`
 
@@ -1131,6 +1132,7 @@ a decision, add or move the path here.
 
 - `apps/server/src/core/`: `invites.ts`, `identity.ts`, `routes/invites.ts`, `migrations/040_core_invite_tokens.sql`
 - `apps/server/src/core/auth/routes/`: `password.ts`, `google.ts`, `config.ts`
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `test/token-password-change.test.ts`
 - `apps/server/test/`: `password-signup.test.ts`, `invites.test.ts`
 - `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
 - `apps/web/src/platform/`: `index.ts`
