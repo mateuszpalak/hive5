@@ -141,7 +141,8 @@ not copied: the desktop app reads it over SSH, or the installer prints a setup l
 ([Setup without copying secrets](SELF-HOSTING.md#setup-without-copying-secrets-d64)).
 
 Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
-`sg docker -c 'docker logs -f hive-server'`. Data backup: the volumes `hive_hive-pg` and `hive_hive-data`.
+`sg docker -c 'docker logs -f hive-server'`. Data: the volumes `hive_hive-pg` and `hive_hive-data`;
+backup and restore: [`SELF-HOSTING.md`](SELF-HOSTING.md#backup-and-restore).
 
 ## Google login: creating the OAuth client
 

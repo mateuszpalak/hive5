@@ -363,17 +363,91 @@ mode is removed. An install that never set the variable changes nothing.
   daemon state in `/data/core` is not used; you may delete that folder. While it exists, the entrypoint
   gives files of the old per-user session uids back to `node`, so logins and worktrees can be removed.
 
-## Updates, logs, backups
+## Updates and logs
 
 ```sh
 docker compose pull && docker compose up -d          # new image; migrations run on start
 docker compose logs -f hive-server
-docker compose exec hive-postgres pg_dump -U hive hive > hive-$(date +%F).sql
 ```
 
 Pin a version with `HIVE_IMAGE_TAG=<version>` to update only when you change it. The data lives in the
 volumes `<project>_hive-pg` and `<project>_hive-data` (`<project>` is the directory name unless you
 pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
+
+## Backup and restore
+
+Run the commands in the folder with `compose.yml`. They use the default database user and name
+(`hive`); with another `POSTGRES_USER` or `POSTGRES_DB`, change them.
+
+### Back up
+
+```sh
+docker compose exec -T hive-postgres pg_dump -U hive hive > hive-$(date +%F).sql          # plain SQL
+docker compose exec -T hive-postgres pg_dump -U hive -Fc hive > hive-$(date +%F).dump     # or: compressed custom format
+```
+
+One of the two is enough. A dump holds the database only. Keep with it:
+
+- `.env`: the secrets stored in the database are encrypted with a key from `SESSION_SECRET`, so
+  without the same value they can not be read;
+- the volume `<project>_hive-data`: uploaded files are there, not in the database.
+
+Check that the dump is complete: the plain file ends with `-- PostgreSQL database dump complete`
+(`tail -n 5 hive.sql`). A plain file that was cut off can restore without an error and with rows missing.
+
+A dump contains everything people wrote, private conversations included. Store it like a password.
+
+### Restore
+
+The dump goes into a new database next to the current one, which stays untouched until the restore
+has succeeded. On a new machine put `compose.yml` and the kept `.env` in place first. The Hive5
+version must be the one the dump comes from or a newer one; migrations run on start.
+
+```sh
+docker compose up -d --wait hive-postgres
+docker compose stop hive-server
+docker compose exec -T hive-postgres createdb -U hive -T template0 hive_restored
+
+# plain SQL
+docker compose exec -T hive-postgres \
+  psql -q -v ON_ERROR_STOP=1 --single-transaction -U hive -d hive_restored < hive.sql > /dev/null
+# or custom format
+docker compose exec -T hive-postgres \
+  pg_restore --no-owner --exit-on-error --single-transaction -U hive -d hive_restored < hive.dump
+```
+
+Both stop at the first error and then leave `hive_restored` empty. Go on only when the command ended
+without an error:
+
+```sh
+docker compose exec -T hive-postgres psql -v ON_ERROR_STOP=1 --single-transaction -U hive -d postgres \
+  -c 'ALTER DATABASE hive RENAME TO hive_before_restore' \
+  -c 'ALTER DATABASE hive_restored RENAME TO hive'
+docker compose up -d
+```
+
+When you have checked the restored server, delete the old database:
+`docker compose exec -T hive-postgres dropdb -U hive hive_before_restore`.
+
+### Restore a dump from 0.1.2 or older
+
+These dumps are complete, but the commands above stop with
+`function knowledge_tags_text(text[]) does not exist` (PLQ-938; a dump made after the update to a newer
+release does not have the problem). Restore them with `search_path` set to `public`; use these commands in
+place of the `psql` / `pg_restore` step above, the other steps stay the same. An error from
+`pg_restore` counts too, even when `psql` after it ends normally: then drop `hive_restored` and start again.
+
+```sh
+# plain SQL
+sed "s/^SELECT pg_catalog.set_config('search_path', '', false);$/SELECT pg_catalog.set_config('search_path', 'public', false);/" hive.sql \
+  | docker compose exec -T hive-postgres \
+    psql -q -v ON_ERROR_STOP=1 --single-transaction -U hive -d hive_restored > /dev/null
+# or custom format
+docker compose exec -T hive-postgres pg_restore --no-owner -f - < hive.dump \
+  | sed "s/^SELECT pg_catalog.set_config('search_path', '', false);$/SELECT pg_catalog.set_config('search_path', 'public', false);/" \
+  | docker compose exec -T hive-postgres \
+    psql -q -v ON_ERROR_STOP=1 --single-transaction -U hive -d hive_restored > /dev/null
+```
 
 ## Notes
 

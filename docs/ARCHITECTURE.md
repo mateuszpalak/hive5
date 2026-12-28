@@ -723,6 +723,8 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   may reference chat (100) tables; agents (200) may NOT reference tasks (400); store a plain `uuid`
   instead. Core tables are always available.
 - Prefix your tables with the module name when ambiguous (`chat_messages`, `workflow_runs`, …).
+- A SQL function used by a generated column, an index or a constraint names the schema of what it calls
+  (`public.knowledge_tags_text(…)`): `pg_dump` restores with an empty `search_path` (PLQ-938).
 - `npm run migrate` applies migrations without starting the server; the server applies them on boot.
 
 ### Services (cross-module calls)
