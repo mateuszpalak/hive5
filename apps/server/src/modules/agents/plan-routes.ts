@@ -34,6 +34,12 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
     if (plan.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden(sm('planDecidedPersonWhoStartedAgent'));
   }
 
+  async function undoDecision(planId: Id, cause: unknown): Promise<never> {
+    const plan = await reopenPlan(db, planId);
+    if (plan?.status === 'cancelled') await runs.emitPlan(plan);
+    throw cause;
+  }
+
   app.get('/plans/channel/:channelId', member, async (req) => {
     const { channelId } = parseRequest(z.object({ channelId: uuid }), req.params);
     const user = auth.user(req);
@@ -68,19 +74,13 @@ export function registerPlanRoutes(ctx: ModuleContext, deps: { runs: RunManager 
       case 'approve': {
         settled = await settlePlan(db, plan.id, 'approved', { by: user.id });
         if (!settled) throw new HttpError(409, 'plan_not_waiting', sm('planNoLongerWaitingDecision'));
-        await runs.continuePlan(plan.runId, { phase: 'approved', prompt: planApprovedPrompt(plan.version) }).catch(async (err: unknown) => {
-          await reopenPlan(db, plan.id);
-          throw err;
-        });
+        await runs.continuePlan(plan.runId, { phase: 'approved', prompt: planApprovedPrompt(plan.version) }).catch((err: unknown) => undoDecision(plan.id, err));
         break;
       }
       case 'revise': {
         settled = await settlePlan(db, plan.id, 'revision_requested', { by: user.id, feedback: body.feedback });
         if (!settled) throw new HttpError(409, 'plan_not_waiting', sm('planNoLongerWaitingDecision'));
-        await runs.continuePlan(plan.runId, { phase: 'planning', prompt: planRevisionPrompt(plan.version, body.feedback) }).catch(async (err: unknown) => {
-          await reopenPlan(db, plan.id);
-          throw err;
-        });
+        await runs.continuePlan(plan.runId, { phase: 'planning', prompt: planRevisionPrompt(plan.version, body.feedback) }).catch((err: unknown) => undoDecision(plan.id, err));
         break;
       }
       case 'reject': {

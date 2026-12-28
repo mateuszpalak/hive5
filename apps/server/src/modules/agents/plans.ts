@@ -93,8 +93,12 @@ export async function settlePlan(db: Queryable, id: Id, status: Exclude<RunPlanS
   return row ? getPlan(db, row.id) : null;
 }
 
-export async function reopenPlan(db: Queryable, id: Id): Promise<void> {
-  await db`UPDATE agent_run_plans SET status = 'pending', decided_by = NULL, decided_at = NULL, feedback = NULL WHERE id = ${id}`;
+export async function reopenPlan(db: Queryable, id: Id): Promise<RunPlan | null> {
+  await db`
+    UPDATE agent_run_plans p SET status = CASE WHEN r.status = 'blocked' THEN 'pending' ELSE 'cancelled' END,
+      decided_by = NULL, decided_at = CASE WHEN r.status = 'blocked' THEN NULL ELSE now() END, feedback = NULL
+    FROM agent_runs r WHERE p.id = ${id} AND r.id = p.run_id`;
+  return getPlan(db, id);
 }
 
 export async function planWaitingRunIds(db: Queryable): Promise<Id[]> {

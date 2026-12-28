@@ -757,9 +757,12 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   autonomy levels and full access (`#refuseWhilePlanning`; `PermissionRules.autoAllow` passes
   `planning` too); `#planTools` wraps every non-read-only tool
   (Hive5, apps, canvas, A2A) so its handler refuses, and adds `submit_plan`.
-- **Plan → park → decision:** `#submitPlan` stores the next version (`agent_run_plans`), the run
-  parks when the turn ends (`#parkForPlan`: no session, `blocked`, `agent.plan.changed`, an
-  `approval` notification linking `…?plan=<id>`). `POST /plans/:id/decide {action, version}`:
+- **Plan → park → decision:** `submitPlan` keeps the plan in memory (the last one of a turn counts); when the turn
+  ends, `parkForPlan` stores it as the next version (`agent_run_plans`) in the same transaction that sets the run to
+  `blocked`, so a plan that can be read can be decided. A run that ended first stores no plan. Then
+  `agent.plan.changed` and an `approval` notification linking `…?plan=<id>`, unless the plan was settled meanwhile;
+  a decision that fails because the run ended cancels the plan instead of reopening it. Test:
+  `test/approval-plan-order.test.ts`. A server restart between the hand-over and the end of the turn loses the plan. `POST /plans/:id/decide {action, version}`:
   `approve` → `continuePlan(phase 'approved')` resumes the provider session with the agent's own
   permissions; `revise {feedback}` → `continuePlan(phase 'planning')`; `reject {reason?}` → ends
   the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
@@ -939,7 +942,7 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   any other click; the same `requestId` returns the same turn). The follow-up run gets
   `RunAgentOptions.approveOnce`, bound only when its acting user claimed the refusal; there the same
   tool with the same input (the free-text `description` aside) is allowed once, recorded as an
-  approval decided by the clicker. Any other call asks as usual; stop rules still stop. When
+  approval decided by the clicker (inserted and approved in one transaction, so nobody reads it as pending). Any other call asks as usual; stop rules still stop. When
   starting the turn fails (e.g. the clicker's limit), the claim is released.
   The follow-up turn runs without the long-flow settings: it is one explicit human approval, so it
   works in `ask` mode and outside the flow budget (D57).
