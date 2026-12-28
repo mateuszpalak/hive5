@@ -133,8 +133,9 @@ jobs:
           workspaces: crates/hive5-core -> target
       - name: Close the folders of the installed Chrome to other users, so the daemon accepts it (D189)
         run: |
-          ls -ld /opt /opt/google /opt/google/chrome /usr/bin/google-chrome-stable
-          sudo chmod go-w /opt /opt/google /opt/google/chrome
+          sudo setfacl -b /opt && sudo chmod go-w /opt
+          sudo setfacl -R -b /opt/google && sudo chmod -R go-w /opt/google
+          ls -ld /opt /opt/google /opt/google/chrome /opt/google/chrome/chrome
       - name: cargo test
         env:
           HIVE5_CORE_TEST_NEEDS_BROWSER: '1'
