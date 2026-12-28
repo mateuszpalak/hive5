@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Device } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
@@ -30,12 +30,18 @@ registerModuleSlots([
     slots: { 'devices.hostRunner': [{ id: 'host', order: 10, component: ({ sshHost }: { sshHost?: string }) => <div data-testid="host-runner-steps">host steps {sshHost ?? 'guess'}</div> }] },
   } as never,
 ]);
-const { DESKTOP_DOWNLOAD_URL, NoDeviceHint, ownDevices } = await import('./AddDevice');
+const { DESKTOP_DOWNLOAD_URL, NoDeviceHint, ownDevices, useMyDevicesQuery } = await import('./AddDevice');
 const { useDeviceSetup } = await import('./DeviceSetup');
 const { markOfferHostRunner } = await import('@/app/offer-host-runner');
 const { registerModuleContributions } = await import('@/lib/provides');
 registerModuleContributions([{ id: 'runners', provides: { NoDeviceHint } }]);
 const { DeviceWaitNotice, formatTimeLeft } = await import('@/app/DeviceWait');
+
+function RenderedDeviceList() {
+  const { devices: mine, loading } = useMyDevicesQuery();
+  return <output data-testid="rendered-device-list">{loading ? 'loading' : mine ? `${mine.length} own` : 'unavailable'}</output>;
+}
+const deviceListRendered = (state: '0 own' | '1 own' | 'unavailable') => waitFor(() => expect(screen.getByTestId('rendered-device-list').textContent).toBe(state));
 
 function Setup() {
   const setup = useDeviceSetup();
@@ -49,6 +55,7 @@ function Setup() {
         </div>
       )}
       {setup.hostSteps}
+      <RenderedDeviceList />
     </div>
   );
 }
@@ -94,12 +101,12 @@ describe('Add a device (PLQ-577, D60)', () => {
   it('is not shown with an own device, without the runners module, or once hidden', async () => {
     devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
     const { unmount } = wrap(<Setup />);
-    await act(async () => {});
+    await deviceListRendered('1 own');
     expect(screen.queryByTestId('needed')).toBeNull();
     unmount();
     devices = null;
     const second = wrap(<Setup />);
-    await act(async () => {});
+    await deviceListRendered('unavailable');
     expect(screen.queryByTestId('needed')).toBeNull();
     second.unmount();
     devices = [];
@@ -108,7 +115,7 @@ describe('Add a device (PLQ-577, D60)', () => {
     expect(screen.queryByTestId('needed')).toBeNull();
     cleanup();
     wrap(<Setup />);
-    await act(async () => {});
+    await deviceListRendered('0 own');
     expect(screen.queryByTestId('needed')).toBeNull();
   });
 
@@ -138,12 +145,11 @@ describe('Add a device (PLQ-577, D60)', () => {
         <Setup />
       </QueryClientProvider>,
     );
-    expect(await screen.findByTestId('host-runner-steps')).toBeTruthy();
+    const hostSteps = await screen.findByTestId('host-runner-steps');
     devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
-    await act(async () => {
-      await qc.invalidateQueries();
-    });
-    expect(screen.getByTestId('host-runner-steps')).toBeTruthy();
+    await act(() => qc.invalidateQueries());
+    await deviceListRendered('1 own');
+    expect(screen.getByTestId('host-runner-steps')).toBe(hostSteps);
     expect(screen.queryByTestId('needed')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add server (VPS)' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide the host steps' }));
@@ -155,7 +161,7 @@ describe('Add a device (PLQ-577, D60)', () => {
     devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
     markOfferHostRunner();
     wrap(<Setup />);
-    await act(async () => {});
+    await deviceListRendered('1 own');
     expect(screen.queryByTestId('needed')).toBeNull();
   });
 
@@ -164,8 +170,13 @@ describe('Add a device (PLQ-577, D60)', () => {
     expect(await screen.findByTestId('no-device-hint')).toBeTruthy();
     cleanup();
     devices = [{ id: 'a', ownerId: 'u-ola', revokedAt: null }];
-    wrap(<NoDeviceHint />);
-    await act(async () => {});
+    wrap(
+      <>
+        <NoDeviceHint />
+        <RenderedDeviceList />
+      </>,
+    );
+    await deviceListRendered('1 own');
     expect(screen.queryByTestId('no-device-hint')).toBeNull();
   });
 });

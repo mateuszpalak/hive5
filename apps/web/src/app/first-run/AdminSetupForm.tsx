@@ -13,11 +13,13 @@ import { SshSetupTokenDialog } from './SshSetupTokenDialog';
 
 export function AdminSetupForm({
   knownToken,
+  tokenRevision = 0,
   onDone,
   onAlreadySetUp,
   sshAvailable = platform.vps.available,
 }: {
   knownToken: KnownSetupToken | null;
+  tokenRevision?: number;
   onDone: (sshHost?: string) => Promise<void> | void;
   onAlreadySetUp: () => void;
   sshAvailable?: boolean;
@@ -34,6 +36,18 @@ export function AdminSetupForm({
   const [busy, setBusy] = useState(false);
   const [sshHost, setSshHost] = useState<string | null>(knownToken?.from === 'ssh' ? (knownToken.host ?? '') : null);
   const [sshOpen, setSshOpen] = useState(false);
+  const [filledRevision, setFilledRevision] = useState(tokenRevision);
+
+  if (tokenRevision !== filledRevision) {
+    setFilledRevision(tokenRevision);
+    if (knownToken) {
+      setToken(knownToken.token);
+      setSshHost(knownToken.from === 'ssh' ? (knownToken.host ?? '') : null);
+      setEditToken(false);
+      setTokenError(null);
+      setSshOpen(false);
+    }
+  }
 
   const fromSsh = (value: string, host: string) => {
     setToken(value);
@@ -60,15 +74,16 @@ export function AdminSetupForm({
       return;
     }
     setBusy(true);
+    const serverUrl = platform.serverUrl();
     try {
       await setupFirstAdmin({ token: token.trim(), email: email.trim(), name: name.trim(), password });
-      clearPendingSetupToken();
+      clearPendingSetupToken(serverUrl);
       await onDone(sshHost || undefined);
     } catch (err) {
       const text = setupErrorText(err);
       const code = err instanceof ApiError ? err.code : null;
       if (code === 'already_set_up') {
-        clearPendingSetupToken();
+        clearPendingSetupToken(serverUrl);
         onAlreadySetUp();
         return;
       }

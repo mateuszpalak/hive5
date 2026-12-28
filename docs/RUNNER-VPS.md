@@ -59,6 +59,8 @@ paragraph below says what works today. A self-hosted server registers its own ho
    your `my-device` target (`useAsMyDevice`, you just ran the command yourself); approved through
    the link or Settings → Devices → "Pair with a code" alone, "Use it as my device" is off by
    default (someone could talk you into typing their code).
+   The link uses the public address of the server (`server.sh --url`); without one it uses the
+   `--server` address of the command.
    Neither the command nor the code is a secret: approving needs a signed-in person, codes expire
    after 10 minutes, and runner.sh waits for the approval. The one-time token stays as an explicit
    fallback ("Use a one-time token instead") for a machine where nobody can open the link, and for

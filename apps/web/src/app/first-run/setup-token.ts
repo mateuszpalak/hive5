@@ -1,7 +1,7 @@
 import { SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import { platform } from '@/platform';
 
-const KEY = 'hive5.pendingSetupToken';
+const pendingKey = (serverUrl: string) => `hive5.pendingSetupToken:${serverUrl}`;
 
 export type SetupTokenSource = 'link' | 'app' | 'ssh';
 export interface KnownSetupToken {
@@ -16,23 +16,23 @@ export function looksLikeSetupToken(token: string): boolean {
 
 export function savePendingSetupToken(serverUrl: string, token: string, from: SetupTokenSource = 'app', host?: string): void {
   try {
-    const value = from === 'app' ? { serverUrl, token } : from === 'ssh' ? { serverUrl, token, from, host } : { serverUrl, token, from };
-    sessionStorage.setItem(KEY, JSON.stringify(value));
+    const value = from === 'app' ? { token } : from === 'ssh' ? { token, from, host } : { token, from };
+    sessionStorage.setItem(pendingKey(serverUrl), JSON.stringify(value));
   } catch {}
 }
 
-export function clearPendingSetupToken(): void {
+export function clearPendingSetupToken(serverUrl: string): void {
   try {
-    sessionStorage.removeItem(KEY);
+    sessionStorage.removeItem(pendingKey(serverUrl));
   } catch {}
 }
 
 function pendingSetupToken(serverUrl: string): KnownSetupToken | null {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = sessionStorage.getItem(pendingKey(serverUrl));
     if (!raw) return null;
-    const value = JSON.parse(raw) as { serverUrl?: unknown; token?: unknown; from?: unknown; host?: unknown };
-    if (value.serverUrl !== serverUrl || typeof value.token !== 'string') return null;
+    const value = JSON.parse(raw) as { token?: unknown; from?: unknown; host?: unknown };
+    if (typeof value.token !== 'string') return null;
     if (value.from === 'ssh' && typeof value.host === 'string') return { token: value.token, from: 'ssh', host: value.host };
     return { token: value.token, from: value.from === 'link' ? 'link' : 'app' };
   } catch {

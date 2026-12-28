@@ -17,7 +17,7 @@ import { HttpError, sm } from '../../../sdk.ts';
 import { runContentAudience } from '../access.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
 import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from '../plan-tools.ts';
-import { channelPlanFirst, createPlan, planNoticeLink } from '../plans.ts';
+import { channelPlanFirst, createPlan, getPlan, planNoticeLink } from '../plans.ts';
 import { recordRefusal, refusalFor, takeGrant } from '../refuse-and-continue.ts';
 import * as repo from '../repo.ts';
 import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
@@ -25,7 +25,7 @@ import type { RunParking } from './parking.ts';
 import type { AgentDetails } from '../types.ts';
 
 type StoredRun = NonNullable<Awaited<ReturnType<typeof repo.getRun>>>;
-type ApprovalInput = { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null };
+type ApprovalInput = { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null; signal?: AbortSignal };
 
 export interface RunGatesDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'approvals' | 'rules' | 'stopRules'> {
   parking: Pick<RunParking, 'detachParked' | 'payerExhausted' | 'resumeParked'>;
@@ -50,19 +50,17 @@ function permissionMode(live: LiveRun, otherwise: AgentPermissionMode): AgentPer
   return live.planPhase === 'planning' ? 'read_only' : otherwise;
 }
 
-function planTools(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[] {
+function planTools(live: LiveRun, tools: ToolDefinition[]): ToolDefinition[] {
   if (live.planPhase === null) return tools;
   const guarded = guardToolsWhilePlanning(tools, () => live.planPhase === 'planning');
-  return [...guarded, submitPlanTool((markdown, source) => submitPlan(d, live, agent, io, markdown, source))];
+  return [...guarded, submitPlanTool(async (markdown, source) => submitPlan(live, markdown, source))];
 }
 
-async function submitPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, raw: unknown, source: RunPlanSource): Promise<{ ok: boolean; message: string }> {
+function submitPlan(live: LiveRun, raw: unknown, source: RunPlanSource): { ok: boolean; message: string } {
   if (live.planPhase !== 'planning') return { ok: false, message: 'The plan of this run is already approved; carry it out.' };
-  const markdown = normalizePlan(raw);
+  const markdown = normalizePlan(typeof raw === 'string' ? raw.replaceAll('\0', '') : raw);
   if (!markdown) return { ok: false, message: 'The plan is empty; hand over the full plan in markdown.' };
-  const plan = await createPlan(d.ctx.db, { runId: live.runId, orgId: agent.orgId, agentId: agent.id, actingUserId: live.actingUserId, markdown, source });
-  live.planSubmitted = plan;
-  io.emit({ type: 'thinking', text: `The plan (version ${plan.version}) is waiting for a person to approve it.` });
+  live.planSubmitted = { markdown, source };
   return { ok: true, message: PLAN_SUBMITTED_MESSAGE };
 }
 
@@ -72,12 +70,20 @@ async function emitPlan(d: RunGatesDeps, plan: RunPlan): Promise<void> {
 }
 
 async function parkForPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {
-  const plan = live.planSubmitted!;
+  const submitted = live.planSubmitted!;
   live.planSubmitted = null;
   live.limitPausing = null;
   await d.parking.detachParked(live, out);
-  if (!(await io.setStatus('blocked'))) return;
+  const stored: { plan?: RunPlan } = {};
+  const parked = await io.setStatus('blocked', async (tx) => {
+    stored.plan = await createPlan(tx, { runId: live.runId, orgId: agent.orgId, agentId: agent.id, actingUserId: live.actingUserId, ...submitted });
+  });
+  if (!parked) return;
+  const { id, version } = stored.plan!;
+  io.emit({ type: 'thinking', text: `The plan (version ${version}) is waiting for a person to approve it.` });
   await io.flush();
+  const plan = await getPlan(d.ctx.db, id);
+  if (live.ending || plan?.status !== 'pending') return;
   await emitPlan(d, plan);
   await d.notify(live.actingUserId, {
     kind: 'approval',
@@ -102,10 +108,10 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
   const { runId } = live;
   return async (input: ApprovalInput): Promise<ApprovalOutcome> => {
     const planning = live.planPhase === 'planning' && input.kind === 'tool';
-    if (planning && input.tool === 'ExitPlanMode') return exitPlanMode(d, live, agent, io, input.toolInput);
+    if (planning && input.tool === 'ExitPlanMode') return exitPlanMode(live, input.toolInput);
     const stop = await stopCheck(d, live, agent, input);
     if (planning && !stop.stopRule) return refuseWhilePlanning(io, input);
-    if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
+    if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null, fullAccess: true };
     if (!stop.stopRule) {
       const auto = await autoAllow(d, live, agent, io, actingUserId, input);
       if (auto) return auto;
@@ -130,7 +136,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
           ...(stop.stopRule ? { stopRule: stop.stopRule } : {}),
         },
         {
-          signal: live.abort.signal,
+          signal: input.signal ? AbortSignal.any([live.abort.signal, input.signal]) : live.abort.signal,
           refuse,
           onCreated: async (approval) => {
             if (!live.acceptsStatus('running')) return approvals.cancel(approval.id);
@@ -163,34 +169,37 @@ async function refusal(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: 
 }
 
 async function approvedOnce(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id, input: ApprovalInput): Promise<ApprovalOutcome | null> {
-  if (input.kind !== 'tool' || !input.tool) return null;
+  const { tool } = input;
+  if (input.kind !== 'tool' || !tool) return null;
   const { db } = d.ctx;
-  const grant = await takeGrant(db, live.runId, { tool: input.tool, input: input.toolInput }).catch((err: unknown) => {
+  const grant = await takeGrant(db, live.runId, { tool, input: input.toolInput }).catch((err: unknown) => {
     d.ctx.log.warn({ err, runId: live.runId }, 'checking "Approve and finish" failed: asking instead');
     return null;
   });
   if (!grant) return null;
   const decidedBy = grant.finish?.by?.id ?? null;
-  const row = await repo.insertApproval(db, {
-    runId: live.runId,
-    agentId: agent.id,
-    orgId: agent.orgId,
-    actingUserId,
-    kind: 'tool',
-    title: input.title,
-    detail: input.detail,
-    tool: input.tool,
-    input: input.toolInput ?? null,
-    ...(input.externalId ? { externalId: input.externalId } : {}),
+  await db.begin(async (tx) => {
+    const row = await repo.insertApproval(tx, {
+      runId: live.runId,
+      agentId: agent.id,
+      orgId: agent.orgId,
+      actingUserId,
+      kind: 'tool',
+      title: input.title,
+      detail: input.detail,
+      tool,
+      input: input.toolInput ?? null,
+      ...(input.externalId ? { externalId: input.externalId } : {}),
+    });
+    await repo.decideApprovalRow(tx, row.id, { status: 'approved', decidedBy, comment: 'Approve and finish (allowed once)' });
   });
-  await repo.decideApprovalRow(db, row.id, { status: 'approved', decidedBy, comment: 'Approve and finish (allowed once)' });
   io.emit({ type: 'thinking', text: `Allowed once by "Approve and finish"${grant.finish?.by?.name ? ` (${grant.finish.by.name})` : ''}: "${input.title.slice(0, 200)}".` });
   return { approved: true, status: 'approved', comment: null, decidedBy };
 }
 
-async function exitPlanMode(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io: RunIO, toolInput: unknown): Promise<ApprovalOutcome> {
+function exitPlanMode(live: LiveRun, toolInput: unknown): ApprovalOutcome {
   const text = exitPlanModeText(toolInput);
-  const r = text ? await submitPlan(d, live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Give the full plan (markdown) in the `plan` argument or use the submit_plan tool.' };
+  const r = text ? submitPlan(live, text, 'exit_plan_mode') : { ok: false, message: 'Give the full plan (markdown) in the `plan` argument or use the submit_plan tool.' };
   return { approved: false, status: 'rejected', comment: r.message, decidedBy: null };
 }
 
@@ -248,14 +257,14 @@ async function autoAllow(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, io
       ...(allowed.source ? { source: allowed.source } : {}),
     });
   }
-  return { approved: true, status: 'approved', comment: null, decidedBy: null };
+  return { approved: true, status: 'approved', comment: null, decidedBy: null, approvalId: allowed.approval.id };
 }
 
 export function createRunGates(d: RunGatesDeps) {
   return {
     planFirstFor: (agent: AgentDetails, context: AgentRunContext) => planFirstFor(d, agent, context),
     permissionMode,
-    planTools: (live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]) => planTools(d, live, agent, io, tools),
+    planTools,
     emitPlan: (plan: RunPlan) => emitPlan(d, plan),
     parkForPlan: (live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }) => parkForPlan(d, live, agent, io, out),
     continuePlan: (runId: Id, input: { phase: RunPlanPhase; prompt: string }) => continuePlan(d, runId, input),

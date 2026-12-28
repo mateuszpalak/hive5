@@ -141,7 +141,7 @@ describe('first run: set up on your own server over SSH (PLQ-588)', () => {
     expect(fake.read).toHaveBeenCalledWith('root@203.0.113.10');
     expect(fake.probeServer).toHaveBeenCalledWith(TS_URL);
     expect(fake.setServerUrl).toHaveBeenCalledWith(TS_URL);
-    expect(JSON.parse(sessionStorage.getItem('hive5.pendingSetupToken') ?? 'null')).toEqual({ serverUrl: TS_URL, token: TOKEN, from: 'ssh', host: 'root@203.0.113.10' });
+    expect(JSON.parse(sessionStorage.getItem(`hive5.pendingSetupToken:${TS_URL}`) ?? 'null')).toEqual({ token: TOKEN, from: 'ssh', host: 'root@203.0.113.10' });
     expect(document.body.innerHTML).not.toContain(TOKEN);
   });
 
@@ -185,7 +185,7 @@ describe('first run: set up on your own server over SSH (PLQ-588)', () => {
     fireEvent.change(screen.getByLabelText('Host SSH'), { target: { value: 'root@203.0.113.10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Zainstaluj przez SSH' }));
     await waitFor(() => expect(onConnected).toHaveBeenCalled());
-    expect(sessionStorage.getItem('hive5.pendingSetupToken')).toBeNull();
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it('sudo with a password: explains it and offers the one command in a terminal (D64 e1)', async () => {
@@ -226,7 +226,7 @@ describe('the admin form after the SSH install', () => {
   it('fills the token read over SSH without revealing it', async () => {
     const SERVER = TS_URL;
     vi.spyOn(platform, 'serverUrl').mockReturnValue(SERVER);
-    sessionStorage.setItem('hive5.pendingSetupToken', JSON.stringify({ serverUrl: SERVER, token: TOKEN, from: 'ssh', host: 'root@203.0.113.10' }));
+    sessionStorage.setItem(`hive5.pendingSetupToken:${SERVER}`, JSON.stringify({ token: TOKEN, from: 'ssh', host: 'root@203.0.113.10' }));
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {

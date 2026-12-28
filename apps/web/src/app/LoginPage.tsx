@@ -151,7 +151,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
             </div>
           ) : needsSetup ? (
             <div className="mt-2">
-              <AdminSetupForm key={token.dataUpdatedAt} knownToken={token.data ?? null} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
+              <AdminSetupForm knownToken={token.data ?? null} tokenRevision={token.dataUpdatedAt} onDone={afterSetup} onAlreadySetUp={alreadySetUp} />
             </div>
           ) : config.isError ? (
             <p className="text-danger">{t('login.cannotConnect')}</p>
