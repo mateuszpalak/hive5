@@ -114,14 +114,15 @@ build_all() {
 }
 
 check_one() {
-  local arch=$1 f=$2 version=$3 platform elf hits out
+  local arch=$1 f=$2 version=$3 platform elf kind hits out
   case $arch in
     x86_64) platform=linux/amd64 elf='x86-64' ;;
     aarch64) platform=linux/arm64 elf='ARM aarch64' ;;
     *) echo "error: unknown arch $arch" >&2; return 1 ;;
   esac
-  file "$f" | grep -q 'statically linked\|static-pie linked' || { echo "error: $f is not statically linked: $(file "$f")" >&2; return 1; }
-  file "$f" | grep -qF "$elf" || { echo "error: $f is not a $arch binary: $(file "$f")" >&2; return 1; }
+  kind=$(file "$f")
+  grep -q 'statically linked\|static-pie linked' <<<"$kind" || { echo "error: $f is not statically linked: $kind" >&2; return 1; }
+  grep -qF "$elf" <<<"$kind" || { echo "error: $f is not a $arch binary: $kind" >&2; return 1; }
   if $docker run --rm --platform "$platform" debian:stable-slim true >/dev/null 2>&1; then
     out=$($docker run --rm --platform "$platform" -v "$f:/hive5-core:ro" debian:stable-slim /hive5-core --version)
     echo "$out"
