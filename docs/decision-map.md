@@ -1365,3 +1365,8 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/runner/client/`: `preview.rs`, `server.rs`, `session.rs`
 - `packages/contracts/src/`: `preview.ts`, `runner-protocol.ts`, `core-contract.ts`
 - `apps/web/src/modules/runners/`: `RunPreview.tsx`, `OpenPreviews.tsx`, `previews.ts`
+
+## D195: The server, not the CLI, lets a Hive5 tool with side effects run: one approval, one call
+
+- `apps/server/src/modules/agents/`: `run/tool-gate.ts`, `run/tools.ts`, `run/gates.ts`, `run-mcp.ts`, `runtime-repo.ts`, `refuse-and-continue.ts`, `migrations/290_agents_approval_used.sql`
+- `apps/server/src/modules/agents/test/`: `run-mcp-approval.test.ts`

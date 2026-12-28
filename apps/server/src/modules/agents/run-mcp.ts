@@ -14,13 +14,13 @@ const RUN_TOKEN_TTL_MS = 7 * 24 * 3600_000;
 export const LONG_RUNNING_TOOLS: ReadonlySet<string> = new Set(['request_decision', 'request_approval', 'browser_check']);
 export const KEEPALIVE_MS = 20_000;
 
-export function callsLongRunningTool(body: unknown): boolean {
+export function callsLongRunningTool(body: unknown, mayWaitForPerson: ReadonlySet<string> = LONG_RUNNING_TOOLS): boolean {
   const messages: unknown[] = Array.isArray(body) ? body : [body];
   return messages.some((m) => {
     if (!m || typeof m !== 'object') return false;
     const { method, params } = m as { method?: unknown; params?: unknown };
     const name = params && typeof params === 'object' ? (params as { name?: unknown }).name : undefined;
-    return method === 'tools/call' && typeof name === 'string' && LONG_RUNNING_TOOLS.has(name);
+    return method === 'tools/call' && typeof name === 'string' && (LONG_RUNNING_TOOLS.has(name) || mayWaitForPerson.has(name));
   });
 }
 
@@ -64,6 +64,24 @@ export function runMcpUrl(ctx: Pick<ModuleContext, 'config'>): string {
   return `${ctx.config.baseUrl.replace(/\/+$/, '')}${RUN_MCP_PATH}`;
 }
 
+function argumentSchema(def: ToolDefinition): z.ZodObject {
+  return def.inputSchema instanceof z.ZodObject ? def.inputSchema : z.object({ input: def.inputSchema });
+}
+
+export function argumentsOf(def: ToolDefinition, input: unknown): unknown {
+  return def.inputSchema instanceof z.ZodObject ? input : { input };
+}
+
+function handlerInput(def: ToolDefinition, args: unknown) {
+  return def.inputSchema.safeParse(def.inputSchema instanceof z.ZodObject ? args : (args as { input?: unknown } | undefined)?.input);
+}
+
+export function acceptedInput(def: ToolDefinition, rawArguments: unknown): { ok: true; input: unknown } | { ok: false } {
+  const args = argumentSchema(def).safeParse(rawArguments ?? {});
+  const input = args.success ? handlerInput(def, args.data) : null;
+  return input?.success ? { ok: true, input: input.data } : { ok: false };
+}
+
 function toText(result: ToolResult): string {
   return typeof result.content === 'string' ? result.content : JSON.stringify(result.content, null, 2);
 }
@@ -71,11 +89,10 @@ function toText(result: ToolResult): string {
 export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServer {
   const server = new McpServer({ name: 'hive', version: '1.0.0' }, { instructions: 'Hive5 tools: organization knowledge, memory, tasks, team chat and approvals.' });
   for (const def of set.tools) {
-    const isObject = def.inputSchema instanceof z.ZodObject;
-    const schema = isObject ? (def.inputSchema as z.ZodObject) : z.object({ input: def.inputSchema });
-    server.registerTool(def.name, { description: def.description, inputSchema: schema, annotations: { readOnlyHint: def.readOnly === true, openWorldHint: false } }, (async (args: unknown) => {
-      const raw = isObject ? args : (args as { input?: unknown } | undefined)?.input;
-      const parsed = def.inputSchema.safeParse(raw);
+    server.registerTool(def.name, { description: def.description, inputSchema: argumentSchema(def), annotations: { readOnlyHint: def.readOnly === true, openWorldHint: false } }, (async (
+      args: unknown,
+    ) => {
+      const parsed = handlerInput(def, args);
       if (!parsed.success) {
         const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
         return { content: [{ type: 'text', text: `Invalid arguments of the tool ${def.name}: ${issues}` }], isError: true };
@@ -113,7 +130,7 @@ export function registerRunMcp(ctx: ModuleContext, deps: { tokens: RunTokens; to
 
     const abort = new AbortController();
     const server = buildRunMcpServer(set, abort.signal);
-    const streaming = callsLongRunningTool(req.body);
+    const streaming = callsLongRunningTool(req.body, new Set(set.tools.filter((tool) => !tool.readOnly).map((tool) => tool.name)));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !streaming });
     reply.hijack();
     const keepalive = streaming

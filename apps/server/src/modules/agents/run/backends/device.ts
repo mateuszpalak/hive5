@@ -17,6 +17,7 @@ import {
 } from '@hive/contracts';
 import type { ModuleContext } from '../../../../sdk.ts';
 import { sm } from '../../../../sdk.ts';
+import { deniedMessage } from '../../approvals.ts';
 import { capabilitiesFor, effectivePermissionMode, executorPermissionMode } from '../../policy.ts';
 import { buildSystemPrompt } from '../../prompt.ts';
 import * as repo from '../../repo.ts';
@@ -287,9 +288,7 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
       return {
         decision: outcome.approved ? 'allow' : 'deny',
-        message: outcome.approved
-          ? null
-          : (outcome.agentMessage ?? (outcome.comment ? `The user refused: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Run interrupted' : 'The user did not allow this operation.')),
+        message: outcome.approved ? null : deniedMessage(outcome),
       };
     },
     isolation: ({ sandbox }) => {

@@ -109,19 +109,21 @@ export async function listRefusals(db: Queryable, runId: Id): Promise<ToolRefusa
   return rows.map(view);
 }
 
+export function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
+  if (v && typeof v === 'object')
+    return `{${Object.keys(v)
+      .sort()
+      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
+  return JSON.stringify(v ?? null);
+}
+
 function callKey(tool: string | null | undefined, input: unknown): string {
-  const stable = (v: unknown): string => {
-    if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
-    if (v && typeof v === 'object')
-      return `{${Object.keys(v)
-        .sort()
-        .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-        .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
-        .join(',')}}`;
-    return JSON.stringify(v ?? null);
-  };
-  const top = input && typeof input === 'object' && !Array.isArray(input) ? Object.fromEntries(Object.entries(input).filter(([k]) => k !== 'description')) : input;
-  return `${tool ?? ''}\u0000${stable(top)}`;
+  const describesItself = !tool?.startsWith('mcp__');
+  const top = describesItself && input && typeof input === 'object' && !Array.isArray(input) ? Object.fromEntries(Object.entries(input).filter(([k]) => k !== 'description')) : input;
+  return `${tool ?? ''}\u0000${stableJson(top)}`;
 }
 
 export async function bindFinishRun(db: Queryable, refusalId: Id, input: { runId: Id; actingUserId: Id }): Promise<boolean> {

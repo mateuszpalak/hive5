@@ -174,6 +174,8 @@ describe('plan-first runs', () => {
     expect(fakeState().sessions[2]!.resumeSessionId).toBe(fakeState().sessions[1]!.resumeSessionId);
     const [pending] = await t.db<{ id: Id }[]>`SELECT id FROM agent_approvals WHERE run_id = ${run.runId} AND status = 'pending'`;
     expect((await api('POST', `/api/agents/approvals/${pending!.id}`, ala.token, { decision: 'approve' })).status).toBe(200);
+    const post = await waitUntil(async () => (await t.db<{ id: Id }[]>`SELECT id FROM agent_approvals WHERE run_id = ${run.runId} AND status = 'pending' AND tool = 'mcp__hive__post_message'`)[0]);
+    expect((await api('POST', `/api/agents/approvals/${post.id}`, ala.token, { decision: 'approve' })).status).toBe(200);
     const done = await run.done;
     expect(done).toMatchObject({ status: 'succeeded', result: 'Wykonano plan: bash:true,post:ok' });
     expect(posted).toEqual(['done']);

@@ -2028,6 +2028,10 @@ app): it resolves the token to the run and exposes exactly that run's tool set (
 installed app tools) with the acting user's permissions. Knowledge's `/mcp` (personal API tokens) stays unchanged. Device jobs get
 `job.mcp = {url: <HIVE_BASE_URL>/mcp/run, token, expiresAt}`.
 
+The token alone does not allow a tool with side effects (D195): the server runs such a call only with an unused
+approval of the same tool and input, normally the one `run.approval.request` asked for just before, and decides it
+itself (rules, level, then a person) when there is none. The daemon sends nothing extra for this, so every version is covered.
+
 ---
 
 ## 12. Desktop sidecar
@@ -2085,7 +2089,8 @@ installed app tools) with the acting user's permissions. Knowledge's `/mcp` (per
 - `cwd`/attachments confined to workspace roots; optional per-user uid and bwrap sandbox on the
   server; rlimits.
 - Runner: device token in a 0600 file (or keychain), outbound WSS (plain `ws://` only inside a private network, D165), server-side authorization
-  as today (owner/shared users); run tokens are scoped to one run and expire.
+  as today (owner/shared users); run tokens are scoped to one run and expire,
+  and a tool with side effects needs an approval on the server besides the token (D195).
 - Approvals carry the full tool input for the human; deny is the default on any doubt (unknown
   approval, daemon restart, interrupt).
 

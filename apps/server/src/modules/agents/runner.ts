@@ -94,6 +94,7 @@ export class RunManager {
     this.#d = deps;
     this.#tools = createRunTools({
       ctx: deps.ctx,
+      approvals: deps.approvals,
       approvalRequester: (live, agent, io, actingUserId) => this.#gates.approvalRequester(live, agent, io, actingUserId),
       planTools: (live, agent, io, tools) => this.#gates.planTools(live, agent, io, tools),
       rehydrate: (runId) => this.#rehydrate(runId),
