@@ -150,7 +150,8 @@ async function executeOnDevice(d: RunBackendDeps, run: BackendRun): Promise<void
 
 async function waitForDevice(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): Promise<false> {
   const { ctx } = d;
-  if (live.status !== 'waiting_for_runner') {
+  const startsToWait = live.status !== 'waiting_for_runner';
+  if (startsToWait) {
     const queue = runQueue(options.context);
     await repo.setRunnerWaitUntil(ctx.db, live.runId, new Date(Date.now() + RUN_RUNNER_WAIT_MS[queue]));
     await io.setStatus('waiting_for_runner');
@@ -165,7 +166,7 @@ async function waitForDevice(d: RunBackendDeps, live: LiveRun, agent: AgentDetai
       link: `/agents/runs/${live.runId}`,
     });
   }
-  await endedByCancel(d, live, agent, io, options);
+  if (!(await endedByCancel(d, live, agent, io, options)) && startsToWait) d.startIfDeviceOnline(live.runId);
   return false;
 }
 
@@ -209,6 +210,7 @@ async function runMcpAccess(d: RunBackendDeps, runId: Id): Promise<RunnerJob['mc
 }
 
 async function endedByCancel(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): Promise<boolean> {
+  if (live.cancelledWhileWaiting) return true;
   if (!live.abort.signal.aborted) return false;
   await d.finalize(live, agent, io, { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null }, options);
   return true;
@@ -221,8 +223,9 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
   if (!runner || !runner.isAvailable()) return waitForDevice(d, live, agent, io, options);
   if (await mustQueue(ctx, live.runId, deviceId!, options.context)) {
-    await enterSlotQueue(ctx.db, live, io);
-    await endedByCancel(d, live, agent, io, options);
+    const startsToQueue = await enterSlotQueue(ctx.db, live, io);
+    if (await endedByCancel(d, live, agent, io, options)) return false;
+    if (startsToQueue && ctx.services.optional('runners')?.freeSlots(deviceId!)) d.drainQueue(deviceId!);
     return false;
   }
   if (deviceCannotRunRepo(job, ctx.services.optional('runners')?.supportsFeature(deviceId!, 'repo_paths') ?? false)) {
@@ -238,6 +241,7 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   await repo.clearSessionDirectory(ctx.db, live.runId);
   if (job.resumeWindowMs) await repo.setResumeWindow(ctx.db, live.runId, job.resumeWindowMs);
   const skills = await deviceSkills(d, agent, io, deviceId!);
+  if (await endedByCancel(d, live, agent, io, options)) return false;
   await io.setStatus('running');
   const sink = deviceSink(d, live, agent, io, options, deviceId!);
   const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;

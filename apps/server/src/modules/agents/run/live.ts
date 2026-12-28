@@ -27,6 +27,7 @@ export class LiveRun implements AgentRunHandle {
   blocked = 0;
   execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
+  cancelledWhileWaiting = false;
   limitHit: LimitPauseWindow | null = null;
   limitPausing: LimitPauseWindow | null = null;
   parked = false;
