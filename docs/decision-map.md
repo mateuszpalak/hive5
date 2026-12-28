@@ -1313,3 +1313,10 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
 - `apps/web/src/modules/workflows/pull-request/`
 - `packages/contracts/src/`: `pull-request-merge.ts`, `services/github.ts`, `server-messages.merge.en.ts`, `server-messages.merge.pl.ts`
+
+## D193: After a deploy: healthy, regression or not certain, from Sentry
+
+- `apps/server/src/modules/workflows/`: `deploy/`, `routes/deploy-checks.ts`, `migrations/570_workflows_deploy_checks.sql`
+- `apps/server/src/modules/integrations-sentry/`: `client.ts`, `releases.ts`, `service.ts`
+- `apps/web/src/modules/workflows/deploy-check/`
+- `packages/contracts/src/`: `deploy-check.ts`, `services/sentry.ts`, `server-messages.deploy.en.ts`, `server-messages.deploy.pl.ts`

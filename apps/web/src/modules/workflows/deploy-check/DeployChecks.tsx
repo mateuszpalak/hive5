@@ -46,8 +46,8 @@ function Traffic({ label, traffic }: { label: string; traffic: DeployTraffic }) 
   const { sessions, errored, from, to } = traffic;
   return (
     <Fact label={label}>
-      {sessions > 0 && <span className="font-medium">{t('rate', { rate: percent(traffic) })}</span>}{' '}
-      <span className="text-muted">
+      {sessions > 0 && <span className="font-medium">{t('rate', { rate: percent(traffic) })}</span>}
+      <span className="block text-muted">
         {t('counts', { count: sessions, errored: formatNumber(errored), sessions: formatNumber(sessions) })}, {t('period', { from: formatDateTime(from), to: formatDateTime(to) })}
       </span>
     </Fact>

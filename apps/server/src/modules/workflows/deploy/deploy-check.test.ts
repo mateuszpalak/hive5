@@ -71,7 +71,9 @@ const switchOn = (over: object = {}, as: Person | string = boss) => call('PUT', 
 
 async function mergedRun(input: { startedBy: Person; mergedBy?: Person; mergedAgo?: number; taskId?: Id }): Promise<{ runId: Id; pullRequestId: Id; number: number }> {
   const number = nextNumber++;
-  const [workflow] = await t.db<{ id: Id }[]>`INSERT INTO workflows (org_id, slug, name, source, graph) VALUES (${orgId}, ${`wf-${number}`}, 'Delivery', 'custom', '{"nodes":[],"edges":[]}') RETURNING id`;
+  const [workflow] = await t.db<
+    { id: Id }[]
+  >`INSERT INTO workflows (org_id, slug, name, source, graph) VALUES (${orgId}, ${`wf-${number}`}, 'Delivery', 'custom', '{"nodes":[],"edges":[]}') RETURNING id`;
   const [run] = await t.db<{ id: Id }[]>`
     INSERT INTO workflow_runs (org_id, workflow_id, workflow_version, project_id, task_id, status, started_by_kind, started_by_id, acting_user_id)
     VALUES (${orgId}, ${workflow!.id}, 1, ${projectId}, ${input.taskId ?? null}, 'succeeded', 'user', ${input.startedBy.id}, ${input.startedBy.id}) RETURNING id`;

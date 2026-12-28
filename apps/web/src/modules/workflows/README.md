@@ -24,6 +24,8 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
   `evidence` setting (inside its section, so the sticky decision buttons stay in view): criteria, changes (slot `workflow.run.changes`, filled by the agents module), risks.
 - `pull-request/` (D188): `PullRequests` (`source`: a run or a task) is on the run page and, as `TaskPullRequests`, in the
   `task.panel` slot. It brings its own data and dialog, so it can move as one piece.
+- `deploy-check/` (D193): `DeployChecks` (`source`: a run or a task) below it, `TaskDeployChecks` in `task.panel` and
+  `ProjectDeployCheck` (the switch) in `project.settings`.
 - Where later parts of the run page belong: an action on the result in `RunNow`, a task stage strip above its headline.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each

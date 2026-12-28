@@ -9,6 +9,7 @@ describe('what waits for a person (PLQ-905)', () => {
       'workflow_gate',
       'workflow_review',
       'workflow_blocked',
+      'deploy_regression',
       'human_task',
       'tool_approval',
       'handoff',

@@ -4709,3 +4709,26 @@ Decision:
 Consequences: migration 550 (`workflow_merges`), `GithubService.merges`, `AgentsUsageService.workflowRunBranches`, event `workflow.pull_request.changed`. A pull request that an agent opened itself is now also found without a webhook when somebody opens the run or its task (extends D186).
 
 PRs: `feat/plq-909-merge-by-person` (PLQ-909).
+
+<a id="d193"></a>
+## D193 (2026-12-28) After a deploy: healthy, regression or not certain, from Sentry
+
+Context: PLQ-920. After a merge nobody in Hive5 could see whether the change made things worse. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **A merge is not a deploy.** A deploy is known only from Sentry: a release made after the merge that contains the merge commit (its name has the commit, its last commit is the commit, or its list of commits has it) and a deploy of that release to the project's environment, finished after the merge. Without such a release or deploy within 72 hours the task says "Not checked" and why.
+- **Opt-in per project, by an admin.** Off by default; environment (`production`) and time to watch (1, 4 or 24 hours, 4 at first) are set there. A pull request merged before the switch was turned on is not checked. Without a Sentry connection nothing is called.
+- **What is compared.** The share of Sentry sessions that did not end healthy: the release after the deploy against the whole environment in a period of the same length just before. Whole hours, because Sentry counts sessions by the hour. A rate, never a raw count.
+- **Regression.** The share rose by at least 0.5 percentage points and 1.5 times, and by 3 standard errors; or an error that Sentry first saw in this release has at least 20 events and at least 0.5 events per 100 sessions.
+- **Not certain, never healthy.** Another release deployed in either period, no sessions, fewer than 500 sessions before or after, a small rise (2 standard errors), rare new errors, or Sentry not answering. "Healthy" comes only at the end of the time; a regression may be said earlier.
+- **Who it waits for.** The person who merged from Hive5, while a member; otherwise the person of the newest linked run; otherwise the admins who may read a linked run. One line in "Needs you", which says numbers and never the text of an error.
+- **What a person can do.** Create one fix task (linked to the pull request and the release, no assignee, one per release) or say that no fix is needed. Both need a person in the app (D151). Nothing is rolled back, assigned or started (D5, D18).
+- **Privacy.** Titles of Sentry errors may hold personal data. Only people who may read a linked run see them (D11, D66); they are not in the decision, the fix task, events, the audit log or server logs.
+- **Bounds.** One check per pull request; the row in the database is the lease, so a restart or a second server neither loses nor doubles it. At most 5 checks a minute, one at a time; longer and longer gaps while looking for a deploy; at most 6 looks while watching; 5 retries. A rate limit stops all checks of the organization until the time Sentry gives.
+
+Consequences: migration 570 (`workflow_deploy_settings`, `workflow_deploy_checks`), service `sentry`, `GithubPullRequest.mergeCommit`, decision kind `deploy_regression`, event `workflow.deploy_check.changed`, `HIVE_WORKFLOW_DEPLOY_CHECK_MS`. The `sentry` plugin is unchanged. Its token needs *Project: Read* and *Organization: Read* besides *Issue & Event*; without them the answer is "Not checked".
+
+Known limits: a release may contain other changes (the card gives the number of commits); the period before is not the same time of day; only the first 100 commits of a release and 10 releases per look are read; when only a later release, not the one with the commit, is deployed, the answer is "Not checked".
+
+PRs: `feat/plq-920-after-deploy` (PLQ-920).

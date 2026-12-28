@@ -71,6 +71,7 @@ describe('dashboard widgets', () => {
     expect(inlineDecisionLabel('tool_approval')).toBeNull();
     expect(DECISION_LABEL.plan).toBe('Plan do akceptacji');
     expect(DASHBOARD_EVENTS).toContain('agent.plan.changed');
+    expect(DASHBOARD_EVENTS).toContain('workflow.deploy_check.changed');
   });
 
   it('pluralizes in Polish (1 błąd, 2 błędy, 5 błędów, 12 błędów, 22 błędy)', () => {
