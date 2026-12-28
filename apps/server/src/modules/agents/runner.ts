@@ -55,6 +55,13 @@ export { transcriptInPrompt } from './run/prompt-input.ts';
 export { FLOW_BUDGET_RESUME_PROMPT, limitResumePrompt, RESTART_RESUME_PROMPT } from './run/parking.ts';
 
 const CANCEL_FALLBACK_MS = 15_000;
+const CLOSE_WAIT_MS = 10_000;
+
+async function withinCloseWait(work: Promise<unknown>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, CLOSE_WAIT_MS)))]);
+  clearTimeout(timer);
+}
 
 export interface RunIO {
   emit(event: AgentRunEvent): void;
@@ -131,6 +138,7 @@ export class RunManager {
       gates: this.#gates,
       tools: this.#tools,
       deviceRuns: this.#deviceRuns,
+      closing: () => this.#closing,
       finalize: (live, agent, io, out, options) => this.#finish.finalize(live, agent, io, out, options),
       notify: (userId, n) => this.#finish.notify(userId, n),
       rehydrate: (runId) => this.#rehydrate(runId),
@@ -360,7 +368,8 @@ export class RunManager {
     if (!live || live.finished) return false;
     await live.cancel(reason);
     await this.#d.approvals.cancelRun(runId);
-    this.#scheduleCancelFallback(live);
+    if (this.#closing && this.#deviceRuns.has(runId)) await this.#finalizeIgnoredCancel(live);
+    else this.#scheduleCancelFallback(live);
     return true;
   }
 
@@ -395,12 +404,18 @@ export class RunManager {
     this.#closing = true;
     for (const timer of this.#cancelFallbacks) clearTimeout(timer);
     this.#cancelFallbacks.clear();
+    await withinCloseWait(this.#device.dispatchesSettled());
     const active = [...this.#live.values()].filter((r) => !r.finished);
     const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
-    for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
-    const rest = active.filter((r) => !this.#deviceRuns.has(r.runId) && !r.parked);
-    await Promise.all(rest.map((r) => this.cancel(r.runId, 'The server is shutting down')));
-    await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
+    const cancelledOnDevice = onDevice.filter((r) => r.abort.signal.aborted);
+    for (const r of onDevice) if (!r.abort.signal.aborted) this.#d.approvals.detachRun(r.runId);
+    const waitsForDevice = (r: LiveRun) => r.status === 'waiting_for_runner' && !r.abort.signal.aborted;
+    const rest = active.filter((r) => !this.#deviceRuns.has(r.runId) && !r.parked && !waitsForDevice(r));
+    await Promise.all([
+      ...rest.map((r) => this.cancel(r.runId, r.cancelReason ?? 'The server is shutting down')),
+      ...cancelledOnDevice.map((r) => this.#finalizeIgnoredCancel(r).catch((err: unknown) => this.#d.ctx.log.error({ err, runId: r.runId }, 'finalizing a cancelled run failed'))),
+    ]);
+    await withinCloseWait(Promise.all(rest.map((r) => r.done)));
   }
 
   async refreshAgentStatus(agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }): Promise<void> {

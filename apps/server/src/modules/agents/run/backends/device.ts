@@ -16,7 +16,7 @@ import {
   uuidOrNull,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../../../sdk.ts';
-import { sm } from '../../../../sdk.ts';
+import { HttpError, sm } from '../../../../sdk.ts';
 import { deniedMessage } from '../../approvals.ts';
 import { capabilitiesFor, effectivePermissionMode, executorPermissionMode } from '../../policy.ts';
 import { buildSystemPrompt } from '../../prompt.ts';
@@ -32,6 +32,8 @@ import { packSkills, skillsDeviceTooOldNote, unavailableSkillsNote } from '../..
 import type { AgentDetails } from '../../types.ts';
 import type { WorkspaceInfo } from '../../workspace.ts';
 import { EGRESS_DEFAULT_DEVICE_OLD, EGRESS_DEVICE_TOO_OLD, egressFor, egressNote, pendingAttachments, recordNetwork, type BackendRun, type RunBackendDeps } from './backend.ts';
+
+const NOT_SENT_BEFORE_STOP = 'The Hive5 server stopped before the device got this run; it starts by itself when the server and the device are connected again.';
 
 export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
 type DeviceSink = ApprovalRelaySink & { progress(seq: number): void; isolation(info: { sandbox: AgentRunSandbox }): void; snapshot: NonNullable<RunnerSink['snapshot']> };
@@ -132,7 +134,16 @@ async function buildJob(d: RunBackendDeps, { live, agent, options, io }: Backend
   return { job, repoId: route.repo?.id ?? null };
 }
 
-async function executeOnDevice(d: RunBackendDeps, run: BackendRun): Promise<void> {
+async function tracked(dispatches: Set<Promise<boolean>>, dispatched: Promise<boolean>): Promise<boolean> {
+  dispatches.add(dispatched);
+  try {
+    return await dispatched;
+  } finally {
+    dispatches.delete(dispatched);
+  }
+}
+
+async function executeOnDevice(d: RunBackendDeps, dispatches: Set<Promise<boolean>>, run: BackendRun): Promise<void> {
   const { ctx } = d;
   const { live, agent, options, io } = run;
   try {
@@ -141,7 +152,7 @@ async function executeOnDevice(d: RunBackendDeps, run: BackendRun): Promise<void
     const built = await buildJob(d, run, stored.runner);
     if (!built) return;
     await repo.updateRun(ctx.db, live.runId, { runnerJob: built.job, runtime: 'device', repoId: built.repoId });
-    await dispatch(d, live, agent, io, built.job, stored.runner, options);
+    await tracked(dispatches, dispatch(d, live, agent, io, built.job, stored.runner, options));
   } catch (err) {
     await failStart(d, run, err);
   }
@@ -155,9 +166,18 @@ async function failStart(d: RunBackendDeps, { live, agent, io, options }: Starte
   await d.finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
 }
 
-async function dispatchWaiting(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
+async function dispatchWaiting(
+  d: RunBackendDeps,
+  dispatches: Set<Promise<boolean>>,
+  live: LiveRun,
+  agent: AgentDetails,
+  io: RunIO,
+  job: RunnerJob,
+  runnerTarget: string,
+  options: FinishOptions,
+): Promise<boolean> {
   try {
-    return await dispatch(d, live, agent, io, job, runnerTarget, options);
+    return await tracked(dispatches, dispatch(d, live, agent, io, job, runnerTarget, options));
   } catch (err) {
     if (live.status === 'waiting_for_runner') throw err;
     await failStart(d, { live, agent, io, options }, err);
@@ -184,6 +204,16 @@ async function waitForDevice(d: RunBackendDeps, live: LiveRun, agent: AgentDetai
     });
   }
   if (!(await endedByCancel(d, live, agent, io, options)) && startsToWait) d.startIfDeviceOnline(live.runId);
+  return false;
+}
+
+async function waitForServerStart(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, options: FinishOptions): Promise<false> {
+  if ((await endedByCancel(d, live, agent, io, options)) || live.status === 'waiting_for_runner') return false;
+  await d.tokens?.discard(live.runId);
+  const until = new Date(Date.now() + RUN_RUNNER_WAIT_MS[runQueue(options.context)]);
+  if (await io.setStatus('waiting_for_runner', (tx) => repo.restartRunnerWait(tx, live.runId, until))) io.emit({ type: 'thinking', text: NOT_SENT_BEFORE_STOP });
+  await io.flush();
+  await endedByCancel(d, live, agent, io, options);
   return false;
 }
 
@@ -235,6 +265,7 @@ async function endedByCancel(d: RunBackendDeps, live: LiveRun, agent: AgentDetai
 
 async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions): Promise<boolean> {
   if (await endedByCancel(d, live, agent, io, options)) return false;
+  if (d.closing()) return waitForServerStart(d, live, agent, io, options);
   const { ctx } = d;
   const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
   const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
@@ -264,7 +295,12 @@ async function dispatch(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, i
   const sent: RunnerJob = job.permissionMode === 'full' ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(d.stopRules), job.provider) } : job;
   const mcp = await runMcpAccess(d, live.runId);
   if (await endedByCancel(d, live, agent, io, options)) return false;
-  live.execution = await runner.start({ ...sent, ...skills, mcp }, sink);
+  try {
+    live.execution = await runner.start({ ...sent, ...skills, mcp }, sink);
+  } catch (err) {
+    if (err instanceof HttpError && err.code === 'shutting_down') return waitForServerStart(d, live, agent, io, options);
+    throw err;
+  }
   d.deviceRuns.add(live.runId);
   if (live.abort.signal.aborted) await live.execution.interrupt(live.cancelReason ?? 'Cancelled').catch(() => {});
   return true;
@@ -401,11 +437,18 @@ async function adoptDeviceRun(d: RunBackendDeps, orphans: Set<Id>, input: { devi
   };
 }
 
+async function settled(dispatches: ReadonlySet<Promise<boolean>>): Promise<void> {
+  while (dispatches.size) await Promise.allSettled(dispatches);
+}
+
 export function createDeviceBackend(d: RunBackendDeps) {
   const orphans = new Set<Id>();
+  const dispatches = new Set<Promise<boolean>>();
   return {
-    execute: (run: BackendRun) => executeOnDevice(d, run),
-    dispatchWaiting: (live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions) => dispatchWaiting(d, live, agent, io, job, runnerTarget, options),
+    execute: (run: BackendRun) => executeOnDevice(d, dispatches, run),
+    dispatchWaiting: (live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: FinishOptions) =>
+      dispatchWaiting(d, dispatches, live, agent, io, job, runnerTarget, options),
+    dispatchesSettled: () => settled(dispatches),
     runAttachments: (attachments: Attachment[]) => runAttachments(d, attachments),
     keepDeviceRuns: (graceMs: number) => keepDeviceRuns(d, orphans, graceMs),
     adoptDeviceRun: (input: { deviceId: Id; runId: Id }) => adoptDeviceRun(d, orphans, input),

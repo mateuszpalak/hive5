@@ -55,6 +55,10 @@ export class RunTokens {
     await expireRunTokens(this.#ctx.db, runId, RUN_TOKEN_GRACE_SECONDS);
   }
 
+  async discard(runId: Id): Promise<void> {
+    await expireRunTokens(this.#ctx.db, runId, 0);
+  }
+
   async cleanup(): Promise<number> {
     return deleteExpiredRunTokens(this.#ctx.db);
   }
