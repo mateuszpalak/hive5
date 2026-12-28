@@ -55,6 +55,7 @@ export const commands = {
 	vpsInstallCancel: (installId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("vps_install_cancel", { installId }, options)),
 	vpsReadSetupToken: (host: string, dir: string | null, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("vps_read_setup_token", { host, dir }, options)),
 	vpsInstallServer: (host: string, installId: string, args: VpsServerInstallArgs_Deserialize, options?: InvokeOptions) => typedError<VpsServerInstallResult, CommandError_Serialize>(__TAURI_INVOKE("vps_install_server", { host, installId, args }, options)),
+	appUpdateMethod: (options?: InvokeOptions) => typedError<AppUpdateMethod, CommandError_Serialize>(__TAURI_INVOKE("app_update_method", undefined, options)),
 	appUpdateCheck: (serverUrl: string, channel: UpdateChannel | null, options?: InvokeOptions) => typedError<AppUpdateInfo | null, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", { serverUrl, channel }, options)),
 	appUpdateInstall: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_update_install", undefined, options)),
 	companionStatus: (options?: InvokeOptions) => typedError<CompanionSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("companion_status", undefined, options)),
@@ -74,6 +75,8 @@ export type AppUpdateInfo = {
 	version: string,
 	notes: string,
 };
+
+export type AppUpdateMethod = "inApp" | "pacman";
 
 export type ApprovalDecision = "allow" | "deny";
 

@@ -3,7 +3,7 @@ use tauri::{AppHandle, Manager};
 #[cfg(desktop)]
 use crate::error::CommandError;
 use crate::error::CommandResult;
-use crate::ipc::{AppUpdateInfo, HostMetrics, LocalDeviceInfo, SecureKey, UpdateChannel};
+use crate::ipc::{AppUpdateInfo, AppUpdateMethod, HostMetrics, LocalDeviceInfo, SecureKey, UpdateChannel};
 
 #[cfg(mobile)]
 use super::unsupported;
@@ -151,6 +151,15 @@ fn hostname() -> Option<String> {
         return Some(n);
     }
     std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn app_update_method() -> CommandResult<AppUpdateMethod> {
+    #[cfg(desktop)]
+    return Ok(crate::install_source::update_method());
+    #[cfg(mobile)]
+    Ok(AppUpdateMethod::InApp)
 }
 
 #[tauri::command]

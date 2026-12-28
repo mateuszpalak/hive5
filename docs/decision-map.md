@@ -1386,3 +1386,10 @@ a decision, add or move the path here.
 - `apps/server/src/modules/automations/`: `repo.ts`
 - `apps/web/src/modules/tasks/`: `drawer-sections.tsx`
 - `packages/contracts/src/`: `tasks.ts`
+
+## D198: The Arch package says it is a pacman install, and such an install has no in-app update
+
+- `packaging/arch/`: `PKGBUILD`, `test.sh`
+- `apps/desktop/src-tauri/src/`: `install_source.rs`, `updates.rs`, `commands/shell.rs`
+- `apps/web/src/platform/`: `index.ts`
+- `apps/web/src/app/`: `settings/AppPanel.tsx`, `ServerContractBanner.tsx`

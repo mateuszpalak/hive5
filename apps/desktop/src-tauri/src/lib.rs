@@ -14,6 +14,8 @@ mod error;
 #[cfg(desktop)]
 mod host_metrics;
 mod i18n;
+#[cfg(desktop)]
+mod install_source;
 mod ipc;
 #[cfg(desktop)]
 mod local_server;
@@ -32,6 +34,8 @@ mod tray;
 mod updates;
 #[cfg(desktop)]
 mod vps;
+#[cfg(target_os = "linux")]
+mod webkit_env;
 mod webview_guard;
 
 pub(crate) const MAIN_WINDOW: &str = "main";
@@ -49,6 +53,8 @@ pub fn show_main_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::expect_used)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    webkit_env::prepare_before_threads_and_gtk();
     startup::mark_process_start();
     #[cfg_attr(mobile, allow(unused_mut))]
     let mut builder = tauri::Builder::default().manage(startup::StartupState::default()).manage(i18n::ShellLocale::default());

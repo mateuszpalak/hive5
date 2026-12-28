@@ -191,6 +191,8 @@ export const settingsMessages = defineMessages(
     'app.channel': 'Update channel',
     'app.channelBody': 'Preview gets new versions earlier, before they reach everyone. They may have bugs.',
     'app.check': 'Check for updates',
+    'app.updates': 'Updates',
+    'app.updatesPacman': 'This app was installed with pacman, so it cannot update itself. Run the install command from hive5.run again, or install a newer package with sudo pacman -U.',
     'app.installDesktop': 'Install the Hive5 desktop app to get system notifications and an unread counter.',
     'group.account': 'Your account',
     'group.agents': 'Agent work',
@@ -443,6 +445,9 @@ export const settingsMessages = defineMessages(
     'app.channel': 'Kanał aktualizacji',
     'app.channelBody': 'Podgląd dostaje nowe wersje wcześniej, zanim trafią do wszystkich. Mogą mieć błędy.',
     'app.check': 'Sprawdź aktualizacje',
+    'app.updates': 'Aktualizacje',
+    'app.updatesPacman':
+      'Ta aplikacja została zainstalowana przez pacmana, więc nie zaktualizuje się sama. Uruchom ponownie polecenie instalacji z hive5.run albo zainstaluj nowszy pakiet poleceniem sudo pacman -U.',
     'app.installDesktop': 'Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.',
     'group.account': 'Twoje konto',
     'group.agents': 'Praca agentów',

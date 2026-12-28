@@ -823,7 +823,7 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
 - The web client keeps what it heard in `lib/server-contract.ts` (every WS hello, every health
   check). A lower server revision shows a persistent strip "The server needs an update (version X,
   Y needed)" with what does not work; a higher one shows "Update the app" (desktop: the
-  updater, browser: reload). The status bar's connection item says the same.
+  updater, or how to update a pacman install; browser: reload). The status bar's connection item says the same.
 - Gate UI on capabilities, never on versions: `useServerCapability('<id>')` from `@/shell` is
   `true`/`false`, or `null` when unknown (not loaded yet); then keep the old behaviour. When it is
   `false`, hide or disable the feature and say why.
@@ -1076,6 +1076,7 @@ Don't hardcode hex colours; use `dark:` only when a token is not enough.
 | `serverUrl()` / `absoluteUrl(path)` / `wsUrl()` | same origin | configured server |
 | `token()` | null (cookie) | bearer from OS keychain |
 | `checkForUpdate()` | null | Tauri updater |
+| `updateMethod` | `inApp` (unused) | `inApp`, or `pacman` for the Arch package (D198) |
 
 ### Web tests
 

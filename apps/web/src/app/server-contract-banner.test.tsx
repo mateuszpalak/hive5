@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { API_CONTRACT_REVISION, SERVER_CAPABILITIES } from '@hive/contracts';
 
-const h = vi.hoisted(() => ({ health: { ok: true, version: '1.4.0' } as Record<string, unknown>, desktop: false }));
+const h = vi.hoisted(() => ({ health: { ok: true, version: '1.4.0' } as Record<string, unknown>, desktop: false, updateMethod: 'inApp' }));
 
 vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), api: { get: vi.fn(async () => h.health) } }));
 vi.mock('@/platform', () => ({
@@ -13,6 +13,9 @@ vi.mock('@/platform', () => ({
     },
     get isNative() {
       return h.desktop;
+    },
+    get updateMethod() {
+      return h.updateMethod;
     },
     checkForUpdate: vi.fn(async () => null),
   },
@@ -32,6 +35,7 @@ afterEach(() => {
   cleanup();
   serverContract.reset();
   h.desktop = false;
+  h.updateMethod = 'inApp';
 });
 
 describe('ServerContractBanner (PLQ-421)', () => {
@@ -56,6 +60,16 @@ describe('ServerContractBanner (PLQ-421)', () => {
     h.desktop = false;
     wrap();
     expect(await screen.findByRole('button', { name: 'Odśwież stronę' })).toBeTruthy();
+  });
+
+  it('a newer server and a pacman install: how to update it, no update button', async () => {
+    h.health = { ok: true, version: '9.0.0', contractRevision: API_CONTRACT_REVISION + 1, capabilities: [...SERVER_CAPABILITIES] };
+    h.desktop = true;
+    h.updateMethod = 'pacman';
+    wrap();
+    const banner = await screen.findByTestId('contract-banner');
+    expect(banner.textContent).toContain('Zaktualizuj ją przez pacmana');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('nothing when the revisions match; disappears once a reconnect reports a matching server', async () => {
