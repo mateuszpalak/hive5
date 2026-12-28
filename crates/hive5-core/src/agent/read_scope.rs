@@ -36,25 +36,33 @@ pub fn of_call(d: &Daemon, s: &Session, tool: &str, input: &Value) -> ReadScope 
             return ReadScope::Own;
         }
         let mut roots = vec![PathBuf::from(&st.info.cwd)];
-        roots.extend(st.private.plan.readable.iter().chain(&st.private.plan.writable).cloned());
         if let Some(spec) = &st.private.agent_spec {
             if spec.allowed_tools.iter().flatten().any(|t| t == tool) {
                 return ReadScope::Own;
             }
-            roots.extend(spec.plugin_dirs.iter().flatten().map(PathBuf::from));
             let config = spec.claude_config_dir.as_ref().map(PathBuf::from).or_else(|| st.private.env.get("HOME").map(|h| Path::new(h).join(".claude")));
             roots.extend(config.iter().flat_map(|c| CONFIG_CODE_DIRS.iter().map(|dir| c.join(dir))));
         }
         drop(st);
         (mode, roots)
     };
-    roots.push(d.exchange_dir(s).join(SKILLS_DIR));
-    roots.extend(sessions_of_conversation(d, s).into_iter().map(|id| d.paths.session_run_dir(&id).join(ATTACHMENTS_DIR)));
+    roots.extend(own_folders(d, s));
     match classify(&roots, tool, input) {
         ReadScope::Own => ReadScope::Own,
         _ if mode == PermissionMode::ReadOnly => ReadScope::Refused(policy::READ_ONLY_OUTSIDE),
         outside => outside,
     }
+}
+
+pub fn own_folders(d: &Daemon, s: &Session) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = {
+        let st = s.lock();
+        let plugin_dirs = st.private.agent_spec.iter().flat_map(|spec| spec.plugin_dirs.iter().flatten().map(PathBuf::from));
+        st.private.plan.readable.iter().chain(&st.private.plan.writable).cloned().chain(plugin_dirs).collect()
+    };
+    folders.push(d.exchange_dir(s).join(SKILLS_DIR));
+    folders.extend(sessions_of_conversation(d, s).into_iter().map(|id| d.paths.session_run_dir(&id).join(ATTACHMENTS_DIR)));
+    folders
 }
 
 fn sessions_of_conversation(d: &Daemon, s: &Session) -> Vec<String> {

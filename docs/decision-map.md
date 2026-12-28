@@ -1398,3 +1398,10 @@ a decision, add or move the path here.
 
 - `apps/web/src/`: `app/shell/TopBar.tsx`, `module-api.ts`, `lib/slots.ts` (slot `shell.topbar.before-search`)
 - `apps/web/src/modules/runners/`: `module.tsx`, `OpenPreviews.tsx`
+
+## D204: Without a sandbox, a Codex agent sees only its run, and asks to go outside
+
+- `crates/hive5-core/src/agent/`: `codex_reads.rs`, `codex.rs`, `read_scope.rs`
+- `crates/hive5-core/src/runner/`: `sandbox.rs`
+- `crates/hive5-core/src/daemon/mod.rs`
+- `crates/hive5-core/tests/`: `codex.rs`, `codex_real.rs`, `fake_responses_api.py`

@@ -4878,7 +4878,7 @@ Decision:
 
 Consequences: no migration, no change for the server. Runs without a sandbox ask more often than before, for example about `/tmp`, a dependency cache or the main checkout when the run works in its own worktree. It is a question, not isolation: a program the agent starts still reads what the device user can.
 
-Known limits: Codex reads the whole disk by its own policy and does not ask. An `@path` in the text of a message is read by the Claude CLI itself before the model answers, without a question. A skill that is a link out of the CLI's `skills` folder asks.
+Known limits: Codex reads the whole disk by its own policy and does not ask (superseded by D204). An `@path` in the text of a message is read by the Claude CLI itself before the model answers, without a question. A skill that is a link out of the CLI's `skills` folder asks.
 
 PRs: `fix/plq-898-read-outside-workdir` (PLQ-898).
 
@@ -4931,3 +4931,28 @@ Decision:
 Consequences: a new web module slot `shell.topbar.before-search`; `shell.topbar.end` keeps the bell.
 
 PRs: `fix/plq-939-preview-button` (PLQ-939).
+
+<a id="d204"></a>
+## D204 (2026-12-28) Without a sandbox, a Codex agent sees only its run, and asks to go outside
+
+Context: PLQ-934. Codex runs its commands in its own sandbox, but the modes Hive5 used (`read-only`, `workspace-write`) let it read the whole disk of the device user. A read-only Codex agent did so without a question; one that asks could open any image without one, and in older Codex versions any file. These are engineering choices for the owner to review in the pull request, not owner decisions. Supersedes the known limit about Codex in D196.
+
+Decision:
+
+- **Same scope as D196:** only without bubblewrap, and not with full access.
+- **Codex enforces it.** Hive5 gives Codex a permission profile with the folders of the run: the working directory, skills, attachments, the CLI's own skills, system folders, and for a worktree the `.git` of its repository. For a command, everything else does not exist, also behind a link. Unlike for Claude, this covers programs the agent starts too.
+- **Ask waits for a person, read-only is refused.** An agent that asks can request one command outside Codex's sandbox. It is a normal command question, so Auto and rules decide it as before.
+- **The device's extra paths count.** A Codex run without a sandbox may read the paths listed in Settings, Devices, Sandbox, also when the sandbox is switched off. It cannot write there.
+- **No silent fallback.** When Codex does not confirm the profile (older than 0.130.0), the run stops and says to update Codex.
+
+Consequences: no migration. Tools installed in the home directory (nvm, mise, pyenv, `~/.cargo`), caches there and `/tmp` are not visible to such a run, as in the Hive5 sandbox. The agent asks to run the command outside, or the owner adds the folder to the extra paths. Temporary files go to a private folder. Where Codex cannot start its own sandbox, its commands failed before too; now the run also goes on without the project's `AGENTS.md`, and says so.
+
+Known limits:
+
+- **Windows is unchanged.** Codex's default Windows sandbox cannot limit reads and would refuse every command. Hive5 recommends WSL2 there.
+- An approved command outside the sandbox gets all rights of the device user, not only that read. Codex 0.130.0 and 0.138.0 refuse such a command instead of asking; 0.150.0 and newer ask.
+- System folders such as `/etc` and `/usr` stay readable without a question.
+
+Rejected: checking the text of commands for paths (a script or a variable hides them); switching Codex's sandbox off and asking for every command (more questions and no protection for writes).
+
+PRs: `fix/plq-934-codex-read-outside` (PLQ-934).

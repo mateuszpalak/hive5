@@ -335,9 +335,13 @@ impl Daemon {
         env: &mut std::collections::BTreeMap<String, String>,
         helpers: &mut crate::sandbox::Helpers,
     ) -> RpcResult<()> {
-        if plan.seatbelt.is_none() || plan.bwrap.is_some() {
-            return Ok(());
+        if plan.seatbelt.is_some() && plan.bwrap.is_none() {
+            helpers.private_tmp = Some(self.private_tmp(s, plan, env)?);
         }
+        Ok(())
+    }
+
+    pub fn private_tmp(&self, s: &Session, plan: &isolation::Plan, env: &mut std::collections::BTreeMap<String, String>) -> RpcResult<PathBuf> {
         let short = if plan.uid.is_none() { crate::permission::short_private_tmp(self, &s.id) } else { None };
         let dir = if let Some(dir) = short {
             dir
@@ -357,8 +361,7 @@ impl Daemon {
         }
         env.insert("TMPPREFIX".into(), format!("{value}/zsh"));
         env.insert("CLANG_MODULE_CACHE_PATH".into(), format!("{value}/clang-module-cache"));
-        helpers.private_tmp = Some(dir);
-        Ok(())
+        Ok(dir)
     }
 
     pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {

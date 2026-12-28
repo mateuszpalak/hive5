@@ -1,6 +1,7 @@
 pub mod claude;
 pub mod codex;
 pub mod codex_events;
+pub mod codex_reads;
 mod driver;
 pub mod input;
 pub mod mapper;
