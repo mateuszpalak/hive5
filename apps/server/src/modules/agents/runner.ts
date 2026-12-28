@@ -54,6 +54,8 @@ export { LiveRun } from './run/live.ts';
 export { transcriptInPrompt } from './run/prompt-input.ts';
 export { FLOW_BUDGET_RESUME_PROMPT, limitResumePrompt, RESTART_RESUME_PROMPT } from './run/parking.ts';
 
+const CANCEL_FALLBACK_MS = 15_000;
+
 export interface RunIO {
   emit(event: AgentRunEvent): void;
   setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<void>;
@@ -85,6 +87,7 @@ export class RunManager {
   readonly #finish: RunFinalize;
   readonly #routing: RunRouting;
   readonly #invocation: RunInvocation;
+  readonly #cancelFallbacks = new Set<NodeJS.Timeout>();
   #closing = false;
 
   constructor(deps: RunManagerDeps) {
@@ -356,30 +359,41 @@ export class RunManager {
     if (!live || live.finished) return false;
     await live.cancel(reason);
     await this.#d.approvals.cancelRun(runId);
-    const execLive = live;
-    setTimeout(() => {
-      if (execLive.finished) return;
-      const io = this.#ios.get(runId);
-      void repo.getRun(this.#d.ctx.db, runId).then(async (run) => {
-        const stored = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
-        const agent = run && stored ? withRunModel(stored, run) : null;
-        if (run && agent && io && !execLive.finished) {
-          execLive.execution = null;
-          await this.#finish.finalize(
-            execLive,
-            agent,
-            io,
-            { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Cancelled', usage: null },
-            { actingUserId: run.actingUserId, context: run.context },
-          );
-        }
-      });
-    }, 15_000).unref?.();
+    this.#scheduleCancelFallback(live);
     return true;
+  }
+
+  #scheduleCancelFallback(live: LiveRun): void {
+    if (this.#closing) return;
+    const timer = setTimeout(() => {
+      this.#cancelFallbacks.delete(timer);
+      void this.#finalizeIgnoredCancel(live).catch((err: unknown) => this.#d.ctx.log.error({ err, runId: live.runId }, 'finalizing a cancelled run failed'));
+    }, CANCEL_FALLBACK_MS);
+    timer.unref();
+    this.#cancelFallbacks.add(timer);
+  }
+
+  async #finalizeIgnoredCancel(live: LiveRun): Promise<void> {
+    if (live.finished) return;
+    const { db } = this.#d.ctx;
+    const io = this.#ios.get(live.runId);
+    const run = await repo.getRun(db, live.runId);
+    const stored = run ? await repo.getAgent(db, run.agentId) : null;
+    if (!run || !stored || !io || live.finished) return;
+    live.execution = null;
+    await this.#finish.finalize(
+      live,
+      withRunModel(stored, run),
+      io,
+      { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null },
+      { actingUserId: run.actingUserId, context: run.context },
+    );
   }
 
   async close(): Promise<void> {
     this.#closing = true;
+    for (const timer of this.#cancelFallbacks) clearTimeout(timer);
+    this.#cancelFallbacks.clear();
     const active = [...this.#live.values()].filter((r) => !r.finished);
     const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
     for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
