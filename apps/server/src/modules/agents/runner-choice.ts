@@ -1,4 +1,14 @@
-import { isUnattendedProvenance, NO_RUNNER_MARK, parseRunnerTarget, RUN_RUNNER_WAIT_MS, type AgentRunContext, type Id, type RunRunnerBlockReason, type RunRunnerQueue } from '@hive/contracts';
+import {
+  isUnattendedProvenance,
+  NO_DEVICE_MARK,
+  NO_RUNNER_MARK,
+  parseRunnerTarget,
+  RUN_RUNNER_WAIT_MS,
+  type AgentRunContext,
+  type Id,
+  type RunRunnerBlockReason,
+  type RunRunnerQueue,
+} from '@hive/contracts';
 
 export interface RunnerChoiceInput {
   option: string | null | undefined;
@@ -37,7 +47,7 @@ const waitLabel = (queue: RunRunnerQueue) => (RUN_RUNNER_WAIT_MS[queue] >= 60 * 
 
 export function runnerBlockedError(reason: RunRunnerBlockReason | 'wait_expired', queue: RunRunnerQueue = 'chat', opts: { continuation?: boolean } = {}): string {
   const why: Record<RunRunnerBlockReason | 'wait_expired', string> = {
-    no_device: 'You have no device to run it on: add one in Settings → Devices (the Hive5 app or a VPS), or hand it off ("Hand off…").',
+    no_device: `${NO_DEVICE_MARK}: add one in Settings → Devices (the Hive5 app or a VPS), or hand it off ("Hand off…").`,
     wait_expired: `None of your devices came online within ${waitLabel(queue)}, so the run did not start. Start the Hive5 app on a device and run it again, or hand it off ("Hand off…").`,
     needs_sandbox: 'None of your devices has a working sandbox, which a run started by a schedule, webhook or event needs. Turn the sandbox on for a device, or hand it off ("Hand off…").',
     needs_network_restriction: 'None of your devices restricts the network, which a run started by a schedule, webhook or event needs. Update the Hive5 app on a device, or hand it off ("Hand off…").',

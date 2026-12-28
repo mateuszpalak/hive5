@@ -25,6 +25,7 @@ const authorKind = tolerantEnum(['user', 'agent', 'system'], 'system');
 const DECISION_KINDS = [
   'workflow_gate',
   'workflow_review',
+  'workflow_blocked',
   'human_task',
   'tool_approval',
   'handoff',

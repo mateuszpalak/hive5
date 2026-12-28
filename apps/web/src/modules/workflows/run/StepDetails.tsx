@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { XCircle } from 'lucide-react';
-import { parseRunnerHold, reviewViewOfStepOutput } from '@hive/contracts';
+import { parsePayerBlock, parseRunnerHold, reviewViewOfStepOutput } from '@hive/contracts';
 import { HandoffButton, ModelChip, ReviewFindingsPanel, useProviderNames } from '@/shell';
 import { Badge, cn, Markdown, pillClass } from '@/ui';
 import { DecisionBox } from '../DecisionBox';
@@ -9,10 +9,11 @@ import { deviceHoldOf } from '../graph-utils';
 import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META, stepStatusMeta } from '../meta';
 import { workflowsMessages } from '../messages';
 import type { Catalog, RunDetail } from '../types';
+import { PayerBlockedBox } from './PayerBlocked';
 import { withSettingsLinks } from './run-header';
 import { runMessages } from './run-messages';
 import { ReviewBox } from './ReviewBox';
-import { blockedReviewersOf, BlockedReviewers, HumanTaskBox, ManualResultBox, RunnerHoldBox } from './step-boxes';
+import { HumanTaskBox, ManualResultBox, RunnerHoldBox } from './step-boxes';
 
 const { t: tr } = workflowsMessages;
 const { t: rt } = runMessages;
@@ -45,6 +46,7 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
   const isCurrent = step?.id === attempts[0]?.id;
   const errorShownAbove = !!step?.error && !!detail.run.error?.includes(step.error);
   const review = node?.kind === 'agent' && step?.status === 'succeeded' ? reviewViewOfStepOutput(output) : null;
+  const payerBlock = node.kind === 'agent' && isCurrent && step?.status === 'blocked' ? parsePayerBlock(step.output) : null;
   const stepModel =
     node?.kind === 'agent' && output && typeof output['provider'] === 'string' ? { provider: output['provider'], model: typeof output['model'] === 'string' ? output['model'] : null } : null;
   return (
@@ -111,15 +113,7 @@ export function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; no
       {(node.kind === 'agent' || node.kind === 'action') && step && isCurrent && step.status === 'failed' && detail.run.status !== 'cancelled' && detail.run.status !== 'succeeded' && (
         <ManualResultBox runId={detail.run.id} nodeId={nodeId} hasArtifact={Boolean(node.config['artifact'])} />
       )}
-      {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
-        <div role="status" className="card-quiet flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">
-            {step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : step.output['payerBlocked'] === 'no_runner' ? tr('payerBlocked.runner') : tr('payerBlocked.account')}
-          </span>
-          <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
-          {Array.isArray(step.output['blockedReviewers']) && <BlockedReviewers runId={detail.run.id} nodeId={nodeId} reviewers={blockedReviewersOf(step.output['blockedReviewers'])} />}
-        </div>
-      )}
+      {step && payerBlock && <PayerBlockedBox detail={detail} step={step} label={node.label || nodeId} block={payerBlock} catalog={catalog} />}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && parseRunnerHold(step.output?.['runnerHold']) && (
         <RunnerHoldBox
           runId={detail.run.id}

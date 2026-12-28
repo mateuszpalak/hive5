@@ -316,6 +316,10 @@ on held steps.
   (`resumePayerBlockedStep` accepts a hold); a blocked hold also tells the payer on the Notice
   Island (`notification` kind `approval`) and offers "Try again" (`POST
   /runs/:runId/steps/:nodeId/retry-runner`, `retryRunnerHold`).
+- **Blocked on the payer** (`payer-block.ts`, D176). `meta.payerBlocked` (`no_account`, `limit`, `no_runner`) with `payerId`,
+  `payerProvider` and `error`; `parsePayerBlock` (contracts) reads it and names the fix (`connect_account`, `free_limit`,
+  `add_device`, `check_devices`). The payer gets a `workflow_blocked` Dashboard decision; `POST
+  /runs/:runId/steps/:nodeId/retry-payer` starts a fresh attempt for the payer only (D9, D170), never an API token (D151).
 - **Resume.** `runner.device.changed` (online) → `resumeRunnerHolds`: a fresh attempt of every
   waiting step of that payer for this device (or any of theirs); the first deadline and the folded
   occurrences carry over (`meta.runnerDeadline`, `meta.runnerCoalesced`). A sweep (every minute,

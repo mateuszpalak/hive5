@@ -4481,3 +4481,18 @@ Decision: the owner accepted the advisory for zbus 5 on 2026-12-27. `deny.toml` 
 Consequences: the exception is removed as soon as the three plugins depend on zbus 6. It is the only advisory exception; any other one needs its own decision.
 
 PRs: PLQ-901.
+
+<a id="d176"></a>
+## D176 (2026-12-28) A step blocked on the payer waits in "Needs you" for the payer, who alone tries it again
+
+Context: PLQ-903. A workflow step blocked because the payer has no account, limit or device was missing from "Needs you", and its run page offered only "Hand off…". These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- The step is a `workflow_blocked` decision for its payer only (after a handoff: the executor). The person who started the run and admins do not get it when somebody else pays.
+- It offers the fix that applies (connect an account, add a device, open the devices), "Try again" and "Hand off…". Hive5 does not retry by itself when the cause disappears.
+- "Try again" belongs only to the payer (extends D170: it spends their limit) and needs the app, not an API token (D151). "Hand off…" stays with the person who started the run, the acting user and admins (D9).
+
+Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
+
+PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).

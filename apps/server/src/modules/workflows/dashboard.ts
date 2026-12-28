@@ -2,6 +2,7 @@ import { roleAtLeast, type DashboardActivityItem, type DashboardContributor, typ
 import type { ModuleContext, Queryable, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { cardSummary, waitingFor } from './gate-rules.ts';
+import { payerBlockedDecisions } from './payer-block.ts';
 import * as store from './store.ts';
 
 export function workflowsDashboard({ db, services }: Pick<ModuleContext, 'db' | 'services'>): DashboardContributor {
@@ -83,7 +84,7 @@ async function workflowDecisions(db: Queryable, services: ModuleContext['service
     });
   }
 
-  return decisions;
+  return [...decisions, ...(await payerBlockedDecisions(db, q, t))];
 }
 
 async function workflowOverview(db: Queryable, q: DashboardQuery): Promise<DashboardOverview> {

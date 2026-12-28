@@ -19,7 +19,7 @@ import { cancelRun, onFlowBudgetDecided, retryRun, saveArtifact } from './engine
 import { chooseOption, completeHumanTask, completeStepManually, onTaskChanged, onTaskDeleted, reviewStep, skipReviewer } from './engine/manual.ts';
 import { recover } from './engine/recovery.ts';
 import { startRevision } from './engine/revision.ts';
-import { expireRunnerHolds, resumePayerBlockedStep, resumeRunnerHolds, retryRunnerHold, startRunnerHoldSweep } from './engine/runner-holds.ts';
+import { expireRunnerHolds, resumePayerBlockedStep, resumeRunnerHolds, retryPayerBlockedStep, retryRunnerHold, startRunnerHoldSweep } from './engine/runner-holds.ts';
 import { startRun, type StartRunInput } from './engine/start.ts';
 import type { GraphIndex } from './graph.ts';
 import type { RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
@@ -163,6 +163,10 @@ export class WorkflowEngine {
 
   startRunnerHoldSweep(intervalMs: number): void {
     startRunnerHoldSweep(this.#core, intervalMs);
+  }
+
+  retryPayerBlockedStep(input: InputOf<typeof retryPayerBlockedStep>): Promise<boolean> {
+    return retryPayerBlockedStep(this.#core, input);
   }
 
   resumePayerBlockedStep(input: InputOf<typeof resumePayerBlockedStep>): Promise<boolean> {

@@ -14,6 +14,7 @@ import {
   ListChecks,
   MessageSquare,
   MoreHorizontal,
+  OctagonPause,
   PauseCircle,
   ShieldCheck,
   Waypoints,
@@ -25,12 +26,13 @@ import { Badge, Button, cn, HoldButton, Menu, RiskChips, toast, type MenuItem } 
 import { homeMessages } from './home.messages';
 import { HomeEmpty, HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
-import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+import { ACTIONS_IN_SLOT, actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 import { dashboardMessages } from './messages';
 
 const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   workflow_gate: <ShieldCheck />,
   workflow_review: <Eye />,
+  workflow_blocked: <OctagonPause />,
   human_task: <ClipboardCheck />,
   tool_approval: <KeyRound />,
   handoff: <Handshake />,
@@ -44,7 +46,7 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   plan: <ClipboardList />,
 };
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'workflow_blocked', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
 
 const ROW = 'flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5';
 const ICON = 'grid size-4 shrink-0 place-items-center text-muted [&>svg]:size-4';
@@ -169,12 +171,17 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const [first, ...rest] = decisionActions(d);
   const gateLink = gateDecisionLink(d);
   const inline = inlineDecisionLabel(d.kind);
+  const actionsInSlot = ACTIONS_IN_SLOT.has(d.kind);
+  const onDecided = () => void qc.invalidateQueries({ queryKey: ['dashboard'] });
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
   const go = () => router.history.push(gateLink ?? d.link);
   const openLabel = gateLink ? t('openAndDecide') : t('open');
-  const menu: MenuItem[] = [...rest.map((a) => ({ label: a.label, disabled: act.isPending, onSelect: () => act.mutate(a.id) })), ...(first || inline ? [{ label: openLabel, onSelect: go }] : [])];
+  const menu: MenuItem[] = [
+    ...rest.map((a) => ({ label: a.label, disabled: act.isPending, onSelect: () => act.mutate(a.id) })),
+    ...(first || inline || actionsInSlot ? [{ label: openLabel, onSelect: go }] : []),
+  ];
   return (
     <li className={ROW}>
       <span className={ICON} aria-hidden>
@@ -192,9 +199,11 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
         <RiskChips risk={risk} className="mt-1" />
         <DecisionMeta d={d} />
       </div>
-      <div className={ACTIONS}>
+      <div className={cn(ACTIONS, actionsInSlot && 'flex-nowrap')}>
         {first ? (
           <PrimaryAction action={first} risk={risk} pending={act.isPending && act.variables === first.id} disabled={act.isPending} onAct={() => act.mutate(first.id)} />
+        ) : actionsInSlot ? (
+          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
         ) : inline ? (
           <Button
             size="sm"
@@ -215,7 +224,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
       </div>
       {inline && open && (
         <div id={panelId} className="w-full min-w-0 pb-1">
-          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard'] }) }} />
+          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
         </div>
       )}
     </li>

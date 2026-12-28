@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { payerBlockReason, type AgentRunContext, type RunProvenance } from '@hive/contracts';
+import { payerBlockFix, payerBlockReason, type AgentRunContext, type RunProvenance } from '@hive/contracts';
 import { isUnattendedStart, markStartMode, runnerBlockedError, runnerChoice, runQueue } from '../runner-choice.ts';
 
 const own = new Set(['mine']);
@@ -58,6 +58,7 @@ describe('start mode, queue and blocked text', () => {
       expect(text).toContain('Hand off');
       expect(text).not.toContain(String.fromCharCode(0x2014));
       expect(payerBlockReason(text)).toBe('no_runner');
+      expect(payerBlockFix('no_runner', text)).toBe(reason === 'no_device' ? 'add_device' : 'check_devices');
     }
   });
 });

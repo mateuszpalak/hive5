@@ -8,6 +8,7 @@ import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings'
 import { workflowsMessages } from './messages';
 import { workflowsPaletteSources } from './palette';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
+import { PayerBlockedDecisionSlot } from './run/PayerBlocked';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
@@ -38,6 +39,7 @@ export default defineWebModule({
   slots: {
     'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
+    'dashboard.decision': [{ id: 'workflows.payer-blocked', order: 20, component: PayerBlockedDecisionSlot }],
     'project.settings': [{ id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary }],
   },
   routes: (parent) => [

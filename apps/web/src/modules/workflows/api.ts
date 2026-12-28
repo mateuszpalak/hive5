@@ -201,6 +201,10 @@ export function useRetryRunnerHold(runId: Id) {
   });
 }
 
+export function useRetryPayerBlocked(runId: Id) {
+  return useRunAction<{ nodeId: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/retry-payer`);
+}
+
 export function useDuplicateWorkflow() {
   const qc = useQueryClient();
   return useMutation({

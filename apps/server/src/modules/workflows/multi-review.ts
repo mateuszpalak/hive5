@@ -137,12 +137,12 @@ export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput):
 
   const blocked = all.filter((r) => r.status === 'blocked');
   if (blocked.length) {
-    const reason = payerBlockReason(blocked[0]!.error) ?? 'account';
     const payerId = handedOff?.executorUserId ?? actingUserId;
     for (const r of blocked) ec.log(`[${r.index + 1}/${total} ${label(r.provider, r.model)}] waits: ${r.error ?? 'the payer cannot run it'}`);
-    ec.log('The step waits: hand it off to someone with an account and free limit, or skip the blocked reviewer');
+    ec.log('The step waits: fix the cause above and try again, hand it off, or skip the blocked reviewer');
     const info: JsonObject = {
-      payerBlocked: reason,
+      payerBlocked: payerBlockReason(blocked[0]!.error) ?? 'no_account',
+      payerProvider: blocked[0]!.provider,
       payerId,
       agentId: agent.id,
       error: blocked.map((r) => `${label(r.provider, r.model)}: ${r.error ?? ''}`).join('; '),

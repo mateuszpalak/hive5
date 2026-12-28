@@ -38,7 +38,7 @@ workflows, automations, team, integrations-linear, integrations-github, integrat
 
 `packages/contracts/src/dashboard.ts`: every module registers a `DashboardContributor` in its
 `onReady` (`ctx.services.optional('dashboard')?.register(...)`) that returns what it knows for one
-person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
+person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `workflow_blocked`, `human_task`,
 `tool_approval`, `handoff`, `mention`, `dm` with the ids the web needs to act), counters (errors
 with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
 automations, devices online) and activity. Decisions come from the contributor's `decisions` reader,
@@ -95,7 +95,8 @@ own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`)
   handoff and the executor's answer is posted back into the same conversation / thread with
   `metadata.payerId = executor`. Agent replies carry `metadata.payerId` → "on the limit of: <person>";
 - workflow agent step: no retries on the same account; the step goes `blocked` with
-  `output/meta.payerBlocked`; the run page offers "Hand off…", and an accepted handoff
+  `output/meta.payerBlocked` (`limit` | `no_account` | `no_runner`); the payer gets a `workflow_blocked`
+  decision, and the run page offers the fix, "Try again" (the payer only, D170, D176) and "Hand off…"; an accepted handoff
   (`WorkflowsService.handoffStep` → `engine.resumePayerBlockedStep`) starts a fresh attempt on the
   executor's account. The team module's proposal links to the workflow run.
 

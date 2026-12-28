@@ -1223,3 +1223,10 @@ a decision, add or move the path here.
 
 - `deny.toml`
 - `apps/desktop/src-tauri/Cargo.lock`
+
+## D176: A step blocked on the payer waits in "Needs you" for the payer, who alone tries it again
+
+- `apps/server/src/modules/workflows/`: `payer-block.ts`, `payer-block.test.ts`, `routes/steps.ts`, `engine/runner-holds.ts`
+- `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
+- `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
+- `packages/contracts/src/`: `payer.ts`

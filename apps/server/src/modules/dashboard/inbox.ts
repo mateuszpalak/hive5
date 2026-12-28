@@ -32,6 +32,8 @@ const KIND_PRIORITY: Record<InboxItemKind, number> = {
 
 const AGENT_DECISION_KINDS = new Set<DashboardDecision['kind']>(['tool_approval', 'instructions_proposal', 'limit_pause', 'chain_brake', 'plan', 'flow_budget']);
 
+const WORKFLOW_STEP_KINDS = new Set<DashboardDecision['kind']>(['workflow_gate', 'workflow_review', 'workflow_blocked', 'human_task']);
+
 export function messageLink(channelId: Id, messageId: Id, threadId: Id | null | undefined): string {
   return threadId ? `/chat/${channelId}?message=${messageId}&thread=${threadId}` : `/chat/${channelId}?message=${messageId}`;
 }
@@ -44,7 +46,7 @@ export function decisionToItem(d: DashboardDecision): InboxItem {
       }
     : null;
   const conversationId =
-    (d.kind === 'workflow_gate' || d.kind === 'workflow_review' || d.kind === 'human_task') && d.ref['runId'] && d.ref['nodeId']
+    WORKFLOW_STEP_KINDS.has(d.kind) && d.ref['runId'] && d.ref['nodeId']
       ? inboxConversationId.workflowGate(d.ref['runId'], d.ref['nodeId'])
       : d.kind === 'tool_approval' && d.ref['approvalId']
         ? inboxConversationId.approval(d.ref['approvalId'])
