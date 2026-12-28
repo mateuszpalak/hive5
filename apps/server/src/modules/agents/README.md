@@ -304,6 +304,9 @@ the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive
 **Facts for the factory results (PLQ-918, D186)**: `usage.workflowRunFacts` (usage, revisions a person asked for and approval
 waits per workflow run) and `usage.workflowRunsOnBranch` (`workflow-run-facts.ts`, indexes in migration 292); numbers and times only, no content.
 
+**Facts for the task page (PLQ-914, D192)**: `usage.stepsWaitingForPerson` (which steps of a run wait on an agent's question or approval, ids only) and
+`usage.taskAgentFacts` (`task-facts.ts`: what waits and the cost, for one viewer; a title only with content access, a cost only with usage access).
+
 **Usage (p.8)**: every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
 CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see
 `resolveRunPayer` / PLQ-414 in docs/ARCHITECTURE.md; reports carry `perUser`, per payer). Routes:

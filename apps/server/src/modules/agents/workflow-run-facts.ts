@@ -1,6 +1,7 @@
 import { EMPTY_USAGE_TOTALS, isUuid, type AgentsUsageService, type Id, type IsoDate, type WorkflowRunFacts } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { reviewGithubRepo } from './review-push.ts';
+import { stepsWaitingForPerson, taskAgentFacts } from './task-facts.ts';
 import { createUsageService, usageByWorkflowRun } from './usage.ts';
 
 async function workflowRunFacts(db: Queryable, orgId: Id, workflowRunIds: Id[]): Promise<Map<Id, WorkflowRunFacts>> {
@@ -66,4 +67,6 @@ export const createAgentsUsage = (ctx: ModuleContext): AgentsUsageService => ({
   workflowRunFacts: (orgId, workflowRunIds) => workflowRunFacts(ctx.db, orgId, workflowRunIds),
   workflowRunsOnBranch: (input) => workflowRunsOnBranch(ctx, input),
   workflowRunBranches: (input) => workflowRunBranches(ctx, input),
+  stepsWaitingForPerson: (orgId, workflowRunIds) => stepsWaitingForPerson(ctx.db, orgId, workflowRunIds),
+  taskAgentFacts: (input) => taskAgentFacts(ctx, input),
 });

@@ -43,6 +43,8 @@ export const wfKeys = {
   run: (runId: Id) => ['workflows', 'run', runId] as const,
   results: (orgId: Id, filter: object) => ['workflows', 'results', orgId, filter] as const,
   approvals: (orgId: Id) => ['workflows', 'approvals', orgId] as const,
+  taskStages: (projectId: Id) => ['workflows', 'task-stages', projectId] as const,
+  taskProgress: (taskId: Id) => ['workflows', 'task-progress', taskId] as const,
   tasks: (projectId: Id) => ['workflows', 'tasks', projectId] as const,
   gateRules: (orgId: Id) => ['workflows', 'gate-rules', orgId] as const,
 };

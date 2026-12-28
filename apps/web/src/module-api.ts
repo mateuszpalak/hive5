@@ -260,7 +260,9 @@ export interface ModuleSlotProps {
   'channel.options': ChannelSlotProps;
   'chat.composer.tools': ComposerToolsSlotProps;
   'project.settings': ProjectSlotProps;
+  'task.top': TaskSlotProps;
   'task.panel': TaskSlotProps;
+  'task.card': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
   'chat.agent-reply': AgentReplySlotProps;

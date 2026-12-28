@@ -11,6 +11,7 @@ import { registerPullRequestRoutes } from './pull-requests.ts';
 import { registerResultRoutes } from './results.ts';
 import { registerRunRoutes } from './runs.ts';
 import { registerStepRoutes } from './steps.ts';
+import { registerTaskStageRoutes } from './task-stages.ts';
 import { registerTaskRoutes } from './tasks.ts';
 
 export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
@@ -24,6 +25,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   registerPullRequestRoutes(rt);
   registerStepRoutes(rt);
   registerTaskRoutes(rt);
+  registerTaskStageRoutes(rt);
   registerDefinitionRoutes(rt);
   registerDefinitionSettingsRoutes(rt);
 }

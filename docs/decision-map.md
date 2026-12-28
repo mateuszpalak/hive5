@@ -1313,3 +1313,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
 - `apps/web/src/modules/workflows/pull-request/`
 - `packages/contracts/src/`: `pull-request-merge.ts`, `services/github.ts`, `server-messages.merge.en.ts`, `server-messages.merge.pl.ts`
+
+## D192: The stage of a task is read from its workflow and pull request, never typed
+
+- `apps/server/src/modules/workflows/`: `stages/`, `routes/task-stages.ts`, `merge/store.ts`, `service.ts`
+- `apps/server/src/modules/agents/`: `task-facts.ts`
+- `apps/server/src/modules/tasks/`: `link-info.ts`, `routes/tasks.ts`
+- `apps/web/src/modules/workflows/task/`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `TaskCard.tsx`, `drawer-sections.tsx`, `format.ts`
+- `packages/contracts/src/`: `task-stages.ts`, `agents-v3.ts`, `schemas/tasks.ts`, `services/workflows.ts`
