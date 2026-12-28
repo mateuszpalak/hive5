@@ -319,7 +319,6 @@ function deviceSink(d: RunBackendDeps, live: LiveRun, agent: AgentDetails, io: R
       void (async () => {
         await io.flush();
         if (lastSeq) await setCoreLastSeq(ctx.db, live.runId, lastSeq).catch(() => {});
-        await d.approvals.cancelRun(live.runId).catch(() => {});
         await d.finalize(
           live,
           agent,

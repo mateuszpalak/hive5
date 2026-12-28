@@ -138,9 +138,10 @@ async function park(d: RunParkingDeps, live: LiveRun, agent: AgentDetails, io: R
   live.flowPausing = null;
   await detachParked(d, live, out);
   const parked: { pause?: LimitPause } = {};
-  await io.setStatus('blocked', async (tx) => {
+  const stored = await io.setStatus('blocked', async (tx) => {
     parked.pause = await createPause(tx, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason, flow });
   });
+  if (!stored) return;
   let pause = parked.pause!;
   if (flow) {
     await d.flowBudgets?.markRunParked(flow.flowId, flow.stop, runId).catch((err: unknown) => d.ctx.log.warn({ err, runId }, 'parking the flow failed'));

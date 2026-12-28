@@ -40,6 +40,8 @@ export class LiveRun implements AgentRunHandle {
   executionKey: string | null = null;
   planPhase: RunPlanPhase | null = null;
   planSubmitted: RunPlan | null = null;
+  ending: Promise<void> | null = null;
+  statusWrites: Promise<void> = Promise.resolve();
 
   constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null; provider?: string; model?: string | null }) {
     this.runId = input.runId;
@@ -54,6 +56,11 @@ export class LiveRun implements AgentRunHandle {
 
   get finished(): boolean {
     return this.#finished;
+  }
+
+  acceptsStatus(status: RunStatus): boolean {
+    if (this.#finished || this.ending) return false;
+    return !this.parked || status === 'blocked';
   }
 
   push(event: AgentRunEvent): void {

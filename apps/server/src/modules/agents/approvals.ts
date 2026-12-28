@@ -102,7 +102,7 @@ export class ApprovalCenter {
     hooks.signal?.addEventListener('abort', onAbort, { once: true });
     if (hooks.signal?.aborted) void this.cancel(approval.id);
     await hooks.onCreated?.(approval);
-    await this.#announce('agent.approval.requested', approval);
+    if (this.#waiters.has(approval.id)) await this.#announce('agent.approval.requested', approval);
     try {
       return await outcome;
     } finally {

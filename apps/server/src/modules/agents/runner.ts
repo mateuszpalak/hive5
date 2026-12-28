@@ -58,7 +58,7 @@ const CANCEL_FALLBACK_MS = 15_000;
 
 export interface RunIO {
   emit(event: AgentRunEvent): void;
-  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<void>;
+  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<boolean>;
   flush(): Promise<void>;
   seq(): number;
 }

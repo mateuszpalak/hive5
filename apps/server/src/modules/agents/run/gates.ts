@@ -76,7 +76,7 @@ async function parkForPlan(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
   live.planSubmitted = null;
   live.limitPausing = null;
   await d.parking.detachParked(live, out);
-  await io.setStatus('blocked');
+  if (!(await io.setStatus('blocked'))) return;
   await io.flush();
   await emitPlan(d, plan);
   await d.notify(live.actingUserId, {
@@ -133,6 +133,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
           signal: live.abort.signal,
           refuse,
           onCreated: async (approval) => {
+            if (!live.acceptsStatus('running')) return approvals.cancel(approval.id);
             io.emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
             if (live.blocked === 1) await io.setStatus('blocked');
             await d.notify(actingUserId, { kind: 'approval', title: sm('notify.waitingDecision', { name: agent.name }), body: approval.title, link: `/agents/runs/${runId}` });
