@@ -888,7 +888,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   Accepting by address needs a proven mailbox, so only Google does it. A password sign-up or sign-in accepts just
   the invite whose single-use token it sends (`inviteToken`, D150); `org_invites.token_hash` keeps its SHA-256
   and creating or resending an invite returns the token once. The first Google login of a password account
-  clears the password and revokes its sessions (`Identity.clearUnverifiedPassword`).
+  clears the password and revokes its sessions and tokens (`Identity.clearUnverifiedPassword`).
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
@@ -901,6 +901,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   401 `unauthorized` to it.
 - `GET /api/me/password` says whether the account can change its password; `POST /api/me/password
   {currentPassword, newPassword}` changes it and ends every other session and API token (D161).
+  Every way to change or clear a password sets `users.password_changed_at`; A2A tokens (D157) made before it are not valid.
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in

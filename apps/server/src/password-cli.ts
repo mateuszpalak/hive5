@@ -9,7 +9,8 @@ import { Identity } from './core/identity.ts';
 const USAGE = `Usage: npm run password:reset -- <e-mail>
        node apps/server/src/password-cli.ts <e-mail>   (in the server container)
 
-Sets a new password for an account and signs it out everywhere.
+Sets a new password for an account, signs it out everywhere
+and ends its API and A2A tokens.
 The new password is read from standard input (one line). Without input,
 a random password is generated and printed once.
 
