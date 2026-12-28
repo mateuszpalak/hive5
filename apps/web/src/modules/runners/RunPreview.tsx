@@ -8,7 +8,6 @@ import { useRunPreview, useSwitchPreview, useTaskPreviews, useVisitPreview } fro
 export function ClosePreviewButton({ runId, label }: { runId: Id; label?: string }) {
   const { t } = previewMessages.useT();
   const change = useSwitchPreview();
-  const close = () => change.mutate({ runId, open: false }, { onSuccess: () => toast.success(t('closed')), onError: (err) => toast.error(t('closeFailed'), { description: errorMessage(err) }) });
   return (
     <Button size="sm" variant="outline" loading={change.isPending} aria-label={label} onClick={() => change.mutate({ runId, open: false })}>
       {t('close')}
@@ -19,7 +18,6 @@ export function ClosePreviewButton({ runId, label }: { runId: Id; label?: string
 function OpenPreviewButton({ runId }: { runId: Id }) {
   const { t } = previewMessages.useT();
   const change = useSwitchPreview();
-  const open = () => change.mutate({ runId, open: true }, { onSuccess: () => toast.success(t('opened')), onError: (err) => toast.error(t('openFailed'), { description: errorMessage(err) }) });
   return (
     <Button size="sm" variant="outline" loading={change.isPending} onClick={() => change.mutate({ runId, open: true })}>
       {t('open')}
