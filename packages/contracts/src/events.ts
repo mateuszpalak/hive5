@@ -98,6 +98,7 @@ export interface HiveEventMap {
   'runner.local_live.output': { attachId: string; seq: number; dataBase64: string };
   'runner.local_live.resized': { attachId: string; cols: number; rows: number };
   'runner.local_live.detached': { attachId: string; reason: LocalLiveEndReason };
+  'runner.preview.changed': { runId: Id; deviceId: Id };
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
 
   'marketplace.installed': { installation: Installation };

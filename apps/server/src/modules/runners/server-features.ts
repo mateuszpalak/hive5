@@ -31,4 +31,5 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'run_skills',
   'environments',
   'browser',
+  'preview',
 ];

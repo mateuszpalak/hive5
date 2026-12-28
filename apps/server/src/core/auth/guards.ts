@@ -59,6 +59,7 @@ export interface AuthApi {
   user(req: FastifyRequest): AuthUser;
   org(req: FastifyRequest): OrgContext;
   verifyToken(token: string): Promise<AuthUser | null>;
+  isSessionActive(sessionId: Id): Promise<boolean>;
   getOrgRole(userId: Id, orgId: Id): Promise<OrgRole | null>;
   assertOrgRole(userId: Id, orgId: Id, role?: OrgRole): Promise<OrgRole>;
   createApiToken(userId: Id, name: string): Promise<{ token: string; id: Id; expiresAt: string }>;
@@ -101,6 +102,7 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
       const v = await sessions.verify(token);
       return v ? toAuthUser(v) : null;
     },
+    isSessionActive: (sessionId) => sessions.isActive(sessionId),
     getOrgRole: (userId, orgId) => identity.getOrgRole(userId, orgId),
     async assertOrgRole(userId, orgId, role = 'member') {
       const actual = await identity.getOrgRole(userId, orgId);

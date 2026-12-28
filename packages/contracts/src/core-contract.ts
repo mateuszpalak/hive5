@@ -27,6 +27,7 @@ export const CORE_CAPABILITIES = [
   'runner-max-runs',
   'environments',
   'browser',
+  'preview',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 
