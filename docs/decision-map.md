@@ -975,7 +975,7 @@ a decision, add or move the path here.
 ## D126: Release downloads are hosted on GitHub Releases
 
 - `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
-- `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
+- `packaging/`: `github-release.sh`, `core/release.sh`, `core/host-data.sh`, `arch/release.sh`
 - `docs/RUNNER-VPS.md`
 
 ## D128: Limit meters show the used share, like the Claude account page
@@ -1393,6 +1393,11 @@ a decision, add or move the path here.
 - `apps/desktop/src-tauri/src/`: `install_source.rs`, `updates.rs`, `commands/shell.rs`
 - `apps/web/src/platform/`: `index.ts`
 - `apps/web/src/app/`: `settings/AppPanel.tsx`, `ServerContractBanner.tsx`
+
+## D199: The open live preview button is to the left of the search
+
+- `apps/web/src/`: `app/shell/TopBar.tsx`, `module-api.ts`, `lib/slots.ts` (slot `shell.topbar.before-search`)
+- `apps/web/src/modules/runners/`: `module.tsx`, `OpenPreviews.tsx`
 
 ## D201: A server stop before the device got the job: the run waits and starts by itself, once
 

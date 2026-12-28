@@ -2,12 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-vi.mock('@/lib/slots', async (original) => ({ ...(await original<object>()), ModuleSlot: () => <button type="button">Bell</button> }));
+const SLOT_BUTTONS: Record<string, string> = vi.hoisted(() => ({ 'shell.topbar.before-search': 'Preview', 'shell.topbar.end': 'Bell' }));
+vi.mock('@/lib/slots', async (original) => ({ ...(await original<object>()), ModuleSlot: ({ name }: { name: string }) => <button type="button">{SLOT_BUTTONS[name]}</button> }));
 vi.mock('./session', () => ({ useSession: () => ({ user: { id: 'u1' } }) }));
 
 import { registerTopBarSlot, TopBarSlot } from './top-bar-slots';
 import { resetPanelCollapsedCache, usePanelCollapsed } from './shell/layout';
-import { TopBar } from './shell/TopBar';
+import { PhoneTopBar, TopBar } from './shell/TopBar';
+import { shellMessages } from './messages';
+import runners from '@/modules/runners/module';
+
+const buttonNames = (root: Element | null) => [...(root?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label') ?? b.textContent);
 
 afterEach(() => {
   localStorage.clear();
@@ -62,7 +67,19 @@ describe('TopBar layout', () => {
     expect(cluster?.lastElementChild?.textContent).toBe('Bell');
     expect(actions?.textContent).toBe('Run');
     expect(children.indexOf(actions as Element)).toBeLessThan(children.indexOf(cluster as Element));
-    expect(cluster?.querySelector('button')?.getAttribute('aria-label')).toBeTruthy();
+    expect(cluster?.contains(screen.getByRole('button', { name: shellMessages.t('sidebar.search') }))).toBe(true);
     expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+  });
+
+  it('puts the open preview button directly left of the search and the bell right of it (D199)', () => {
+    const { container } = render(<TopBar item={null} collapsed={false} onTogglePanel={() => {}} />);
+    expect(buttonNames(container.querySelector('[data-top-bar-cluster="fixed"]'))).toEqual(['Preview', shellMessages.t('sidebar.search'), 'Bell']);
+    expect(runners.slots?.['shell.topbar.before-search']?.map((e) => e.id)).toEqual(['runners.open-previews']);
+    expect(runners.slots?.['shell.topbar.end']).toBeUndefined();
+  });
+
+  it('keeps the same order on a phone, after the section name', () => {
+    const { container } = render(<PhoneTopBar item={null} onOpenPanel={() => {}} />);
+    expect(buttonNames(container)).toEqual([shellMessages.t('nav.menu'), 'Preview', shellMessages.t('nav.search'), 'Bell', shellMessages.t('nav.newMessage')]);
   });
 });

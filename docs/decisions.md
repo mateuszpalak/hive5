@@ -4918,6 +4918,20 @@ Consequences: command `app_update_method`, `platform.updateMethod`. A package fo
 
 PRs: `fix/plq-500-linux-desktop` (PLQ-500).
 
+<a id="d199"></a>
+## D199 (2026-12-28) The open live preview button is to the left of the search
+
+Context: PLQ-939. After testing live previews (D194) the owner asked for the green button of an open preview to be to the left of the search in the top bar. It was between the search and the Inbox bell.
+
+Decision:
+
+- **Desktop:** preview button, search, bell. The search and the bell keep their place when the button appears or disappears.
+- **Phone:** the same order, so preview button, search, bell, new message. The owner did not name the phone; this part is an engineering choice to review in the pull request.
+
+Consequences: a new web module slot `shell.topbar.before-search`; `shell.topbar.end` keeps the bell.
+
+PRs: `fix/plq-939-preview-button` (PLQ-939).
+
 <a id="d201"></a>
 ## D201 (2026-12-28) A server stop before the device got the job: the run waits and starts by itself, once
 
