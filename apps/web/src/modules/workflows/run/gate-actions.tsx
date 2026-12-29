@@ -2,12 +2,17 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { XCircle } from 'lucide-react';
 import { detectMac, formatShortcut, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
-import { Button, HoldButton, Textarea } from '@/ui';
+import { Button, ConfirmDialog, HoldButton, Textarea } from '@/ui';
+import type { GateAnswers } from '../document-review/use-gate-document';
+import { documentReviewMessages } from '../document-review/messages';
 import { workflowsMessages } from '../messages';
 import { runMessages } from './run-messages';
 
 const { t: tr } = workflowsMessages;
 const { t: rt } = runMessages;
+const { t: dt } = documentReviewMessages;
+
+const NO_QUESTIONS: GateAnswers = { ready: true, ownAnswer: false, unanswered: 0, withAnswers: (comment) => comment };
 
 const IS_MAC = detectMac();
 
@@ -22,27 +27,36 @@ export function GateActions({
   note,
   pending,
   onSubmit,
+  answers = NO_QUESTIONS,
 }: {
   blockReason: string | null;
   note: string | null;
   pending: boolean;
   onSubmit: (decision: 'approve' | 'reject', comment: string) => Promise<boolean>;
+  answers?: GateAnswers;
 }) {
   const [comment, setComment] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const mayReject = comment.trim().length > 0 || answers.ownAnswer;
+  const send = async (decision: 'approve' | 'reject') => {
+    const sent = await onSubmit(decision, answers.withAnswers(comment.trim()));
+    setConfirming(false);
+    if (!sent) return;
+    setComment('');
+    setRejecting(false);
+  };
   const submit = async (decision: 'approve' | 'reject') => {
-    if (pending) return;
+    if (pending || !answers.ready) return;
     if (decision === 'approve' && blockReason) return;
-    if (decision === 'reject' && !comment.trim()) return;
-    if (await onSubmit(decision, comment.trim())) {
-      setComment('');
-      setRejecting(false);
-    }
+    if (decision === 'reject' && !mayReject) return;
+    if (decision === 'approve' && answers.unanswered > 0) setConfirming(true);
+    else await send(decision);
   };
 
-  const live = useRef({ submit, rejecting, comment, blockReason });
-  live.current = { submit, rejecting, comment, blockReason };
+  const live = useRef({ submit, rejecting, mayReject, blockReason });
+  live.current = { submit, rejecting, mayReject, blockReason };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.isComposing || isModalOpen()) return;
@@ -53,7 +67,7 @@ export function GateActions({
         if (typing && !inOwnComment) return;
         e.preventDefault();
         if (s.rejecting) {
-          if (s.comment.trim()) void s.submit('reject');
+          if (s.mayReject) void s.submit('reject');
           else commentRef.current?.focus();
         } else if (!s.blockReason) void s.submit('approve');
         return;
@@ -85,6 +99,15 @@ export function GateActions({
       />
       {blockReason && !rejecting && <p className="text-small text-danger">{blockReason}</p>}
       {!blockReason && !rejecting && note && <p className="text-small text-muted">{note}</p>}
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => void send('approve')}
+        title={dt('confirm.title')}
+        description={dt('confirm.text', { count: answers.unanswered })}
+        confirmLabel={dt('confirm.go')}
+        loading={pending}
+      />
       <div className="flex items-center gap-2">
         {rejecting ? (
           <>
@@ -95,7 +118,7 @@ export function GateActions({
               size="lg"
               variant="danger"
               className="flex-1"
-              disabled={!comment.trim()}
+              disabled={!mayReject || !answers.ready}
               loading={pending}
               onClick={() => void submit('reject')}
               aria-keyshortcuts={modKeys}
@@ -114,7 +137,7 @@ export function GateActions({
                 size="lg"
                 variant="primary"
                 hint={rt('holdToApproveHint', { keys: formatShortcut(GATE_SHORTCUTS.approve, IS_MAC) })}
-                disabled={!!blockReason}
+                disabled={!!blockReason || !answers.ready}
                 loading={pending}
                 onConfirm={() => void submit('approve')}
               >

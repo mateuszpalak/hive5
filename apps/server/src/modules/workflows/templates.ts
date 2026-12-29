@@ -46,7 +46,8 @@ const featureDelivery = chain(
       label: 'Technical plan',
       config: {
         agentSlug: 'tech-planner',
-        instruction: 'Based on the PRD prepare a technical plan (architecture, steps, risks).\n\nPRD:\n{{steps.requirements.result}}',
+        instruction:
+          'Based on the PRD prepare a technical plan (architecture, steps, risks).\n\nPRD:\n{{steps.requirements.result}}\n\nComment from the approval of the PRD, with the answers to its open questions: {{approvals.gate-requirements.comment}}',
         artifact: { name: 'plan', title: 'Plan: {{task.title}}' },
       },
     },
