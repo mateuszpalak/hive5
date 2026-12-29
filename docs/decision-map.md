@@ -1436,3 +1436,8 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slot `task.card.edge`)
 - `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
 - `packages/contracts/src/`: `task-stages.ts`
+
+## D211: A new automation is made in three steps: When, What, Check
+
+- `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`
+- `apps/web/src/modules/automations/editor/`: `AutomationWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`

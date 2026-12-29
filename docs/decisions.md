@@ -5074,3 +5074,26 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: no migration, no new route and no new query. `GET /api/workflows/projects/:projectId/task-stages` also returns `allStages`, only stages and their states, to the same people as before (D9, D11, D66). The field is optional: an older client ignores it, and with an older server the card has the chip alone. New web slot `task.card.edge`: the tasks module decides where it is shown, because only it knows the done columns.
 
 PRs: `feat/plq-942-task-card-progress` (PLQ-942).
+
+<a id="d211"></a>
+## D211 (2026-12-29) A new automation is made in three steps: When, What, Check
+
+Context: PLQ-952. The form for a new automation showed everything at once: name, description, project, on behalf of, where to run, trigger, schedule, actions and a wall of `{{...}}` variables.
+
+Decision of the owner (2026-12-29): a wizard for a new automation (one of four wizards chosen together with fewer, folding settings panels).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Three steps.** When (trigger and conditions), What (actions), Check (a summary in plain words, name, project, who it runs as and pays, on or off). "Next" stays on and marks what is missing in the step; an error found later is shown in Check next to a button to its step. Going back keeps everything.
+- **The name is suggested** from the trigger and the first action, or from the template while its trigger is unchanged. It follows changes until a person edits it.
+- **"Advanced"** holds the time zone, server downtime, where to run, the deduplication key and the description. The closed row names every value that is not the default (D174). The time field says which time zone it uses, and who pays (D9) is always visible.
+- **A new owner resets "Where to run"**, because a device of the previous owner cannot run the automation.
+- **Templates and the marketplace.** A template opens the wizard filled in. Edit on a marketplace automation that needs setup, is off and has never run opens it too. A missing agent or workflow is asked for in What, also when the marketplace names one that is not installed.
+- **Editing** an existing automation keeps the full form on one page, with the same parts.
+- **Variables** are behind "Insert variable" at each field and go in at the cursor. Results of earlier actions are offered only where there are earlier actions.
+
+Known limit: the server clears "Needs setup" only when the marketplace settings are saved, so the mark can stay after the automation is set up in the wizard. The old form had the same limit.
+
+Consequences: web only, no migration, no API or permission change. Uses the `Wizard` frame in `@/ui` from PLQ-950.
+
+PRs: `feat/plq-952-automation-wizard` (PLQ-952).
