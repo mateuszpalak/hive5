@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CONTINUABLE_RUN_STATUSES, type TaskConversationContext, type TaskLink } from '@hive/contracts';
 import { ExternalLink, FileText, MessageSquare, MessageSquarePlus, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/shell';
-import { Badge, Button, Markdown, Textarea } from '@/ui';
+import { Badge, Button, cn, Markdown, Textarea } from '@/ui';
 import { activityText, linkView, relativeTime, RUN_STATUS_LABEL, RUN_STATUS_TONE } from './format';
 import { ActorAvatar, actorDisplayName, useActorLookup } from './parts';
 import type { TaskAgentRun, TaskDetailResponse } from './types';
@@ -67,6 +67,9 @@ export function EditableTitle({ value, onSave }: { value: string; onSave: (v: st
   );
 }
 
+const DESCRIPTION =
+  '-mx-1 block w-[calc(100%+0.5rem)] rounded-sm px-1 py-0.5 text-left text-sm text-muted transition-colors duration-(--motion-normal) hover:bg-selected motion-reduce:transition-none';
+
 export function Description({ value, onSave }: { value: string; onSave: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -95,15 +98,23 @@ export function Description({ value, onSave }: { value: string; onSave: (v: stri
       </div>
     );
   }
+  if (!value.trim()) {
+    return (
+      <button type="button" onClick={() => setEditing(true)} aria-label={t('editDescription')} className={cn(DESCRIPTION, 'text-subtle')}>
+        {t('addADescription')}
+      </button>
+    );
+  }
+  const editUnlessInteractive = (e: MouseEvent<HTMLDivElement>) => {
+    if (!(e.target as Element).closest('a, summary, button, input')) setEditing(true);
+  };
   return (
-    <button
-      type="button"
-      onClick={() => setEditing(true)}
-      className="-mx-1 block w-[calc(100%+0.5rem)] rounded-sm px-1 py-0.5 text-left text-sm text-muted transition-colors duration-(--motion-normal) hover:bg-selected motion-reduce:transition-none"
-      aria-label={t('editDescription')}
-    >
-      {value.trim() ? <Markdown className="text-muted">{value}</Markdown> : <span className="text-subtle">{t('addADescription')}</span>}
-    </button>
+    <div className={cn(DESCRIPTION, 'relative cursor-pointer')} onClick={editUnlessInteractive}>
+      <Markdown className="text-muted">{value}</Markdown>
+      <Button size="sm" onClick={() => setEditing(true)} className="absolute top-0 right-0 not-focus-visible:sr-only">
+        {t('editDescription')}
+      </Button>
+    </div>
   );
 }
 

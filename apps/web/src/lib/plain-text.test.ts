@@ -17,4 +17,8 @@ describe('markdownToPlain', () => {
   it('keeps snake_case identifiers', () => {
     expect(markdownToPlain('zmienna agent_runner_id')).toBe('zmienna agent_runner_id');
   });
+
+  it('drops the marks of a collapsible section and keeps its title and text (PLQ-967)', () => {
+    expect(markdownToPlain('Before\n+++ ## Details\ntext\n+++\nafter')).toBe('Before Details text after');
+  });
 });
