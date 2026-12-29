@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
-import { Ban, Gauge, MoreHorizontal, Pause, Play, Plus, RefreshCw } from 'lucide-react';
+import { Ban, Gauge, Pause, Play, Plus, RefreshCw } from 'lucide-react';
 import { WORK_STREAM_GROUPS, type WorkStreamDetail, type WorkStreamGroup, type WorkStreamRestricted } from '@hive/contracts';
-import { PageBar, useBreadcrumbTail, useSession } from '@/shell';
-import { Badge, Banner, Button, ConfirmDialog, Disclosure, ErrorState, ListGroup, Menu, Spinner, type BadgeTone, type MenuItem } from '@/ui';
+import { PageBar, PageMenu, useBreadcrumbTail, useSession } from '@/shell';
+import { Badge, Banner, Button, ConfirmDialog, Disclosure, ErrorState, ListGroup, Spinner, type BadgeTone, type MenuItem } from '@/ui';
 import { formatCost } from '../results-logic';
 import { ApprovalBox } from './ApprovalBox';
 import { useStream, useStreamAction, type StreamActions } from './api';
@@ -57,16 +57,7 @@ function StreamBar({ stream, mine, action, open }: { stream: WorkStreamDetail | 
               {t('pause')}
             </Button>
           )}
-          {items.length > 0 && (
-            <Menu
-              items={items}
-              trigger={(p) => (
-                <Button {...p} variant="ghost" size="icon" aria-label={t('more')}>
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              )}
-            />
-          )}
+          <PageMenu label={t('more')} items={items} />
         </>
       }
     />

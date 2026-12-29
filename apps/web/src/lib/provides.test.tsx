@@ -6,7 +6,7 @@ import { setApiOrg } from './api';
 import {
   dashboardFetcher,
   HandoffButton,
-  PublishButton,
+  PublishDialog,
   RunnerField,
   startDm,
   useAgentList,
@@ -122,7 +122,7 @@ describe('shell calls into modules go through provides (PLQ-643 plan row 3.5)', 
     registerModuleContributions([]);
     render(
       <div data-testid="host">
-        <PublishButton kind="agent" slug="a" name="A" build={() => ({ kind: 'agent', slug: 'a', name: 'A', content: '' })} />
+        <PublishDialog onClose={() => undefined} kind="agent" slug="a" name="A" build={() => ({ kind: 'agent', slug: 'a', name: 'A', content: '' })} />
       </div>,
     );
     expect(screen.getByTestId('host').innerHTML).toBe('');
@@ -140,12 +140,12 @@ describe('shell calls into modules go through provides (PLQ-643 plan row 3.5)', 
     const open = vi.fn(async () => ({ id: 'dm-1' }));
     const fetchDashboard = vi.fn();
     registerModuleContributions([
-      { id: 'marketplace', provides: { PublishButton: ({ name }) => <button>Publish {name}</button>, useCatalogItems: () => items } },
+      { id: 'marketplace', provides: { PublishDialog: ({ name }) => <button>Publish {name}</button>, useCatalogItems: () => items } },
       { id: 'agents', provides: { useProviderNames: () => ({ claude: 'Claude' }) } },
       { id: 'chat', provides: { startDm: open } },
       { id: 'dashboard', provides: { fetchDashboard } },
     ]);
-    render(<PublishButton kind="agent" slug="a" name="Ala" build={() => ({ kind: 'agent', slug: 'a', name: 'Ala', content: '' })} />);
+    render(<PublishDialog onClose={() => undefined} kind="agent" slug="a" name="Ala" build={() => ({ kind: 'agent', slug: 'a', name: 'Ala', content: '' })} />);
     expect(screen.getByRole('button', { name: 'Publish Ala' })).toBeTruthy();
     expect(renderHook(() => useCatalogItems('agent')).result.current).toBe(items);
     expect(renderHook(() => useProviderNames()).result.current).toEqual({ claude: 'Claude' });

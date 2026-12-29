@@ -460,7 +460,7 @@ export interface PublishPayload {
   agent?: { role: string; persona?: string; model?: string; provider?: string; permissions?: 'read_only' | 'ask_first' | 'full'; skills?: string[]; apps?: string[]; avatar?: string | null };
 }
 
-export interface PublishButtonProps {
+export interface PublishMenuProps {
   kind: PublishKind;
   slug: string;
   name: string;
@@ -468,7 +468,7 @@ export interface PublishButtonProps {
   disabledReason?: string;
 }
 
-export type PublishDialogProps = Omit<PublishButtonProps, 'disabledReason'> & { onClose: () => void };
+export type PublishDialogProps = Omit<PublishMenuProps, 'disabledReason'> & { onClose: () => void };
 
 export interface ChannelDocumentToggle {
   label: string;
@@ -509,7 +509,6 @@ export interface ModuleProvides {
   fetchDashboard: (projectId: Id | null) => Promise<DashboardData>;
   useCatalogItems: (kind?: CatalogKind, q?: string) => ProvidedQuery<CatalogItemView[]>;
   useCatalogItem: (kind: string, slug: string, version?: string) => ProvidedQuery<CatalogItemDetail>;
-  PublishButton: ComponentType<PublishButtonProps>;
   PublishDialog: ComponentType<PublishDialogProps>;
   useChannelDocument: (channelId: Id) => ChannelDocumentToggle | null;
 }

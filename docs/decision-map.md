@@ -1498,3 +1498,7 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/automations/`: `new-automation.ts`, `NewAutomationHost.tsx`, `NewAutomationRoute.tsx`, `editor/NewAutomationDialog.tsx`, `editor/use-automation-wizard.tsx`
 - `apps/web/src/ui/`: `Dialog.tsx` (Escape closes an open menu first)
+
+## D218: Work streams, agent runs and automations have their "…" menu in the top bar too
+
+- `apps/web/src/modules/`: `workflows/streams/StreamPage.tsx`, `agents/run/RunHeader.tsx`, `automations/AutomationDetail.tsx`

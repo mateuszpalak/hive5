@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, Forward, Lock, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Forward, Lock } from 'lucide-react';
 import type { AgentDetails, AgentRunDetails, RunStatus } from '@hive/contracts';
-import { HandoffDialog, useSession } from '@/shell';
-import { Button, cn, Menu, type MenuItem } from '@/ui';
+import { HandoffDialog, PageMenu, useSession } from '@/shell';
+import { Button, cn, type MenuItem } from '@/ui';
 import { AgentAvatar, RunStatusBadge } from '../components';
 import { duration, formatUsage, relativeTime, RUN_TRIGGER_LABEL, runTitle } from '../format';
 import { RunShareDialog, shareMenuItem, useRunShares } from '../run-share';
@@ -45,15 +45,7 @@ export function RunMenu({ run, canHandOff }: { run: AgentRunDetails; canHandOff:
   if (!items.length) return null;
   return (
     <>
-      <Menu
-        align="end"
-        items={items}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" size="icon-sm" aria-label={pageMessages.t('more')} title={pageMessages.t('more')} data-testid="run-menu">
-            <MoreHorizontal className="size-4" />
-          </Button>
-        )}
-      />
+      <PageMenu label={pageMessages.t('more')} items={items} />
       {shares && <RunShareDialog open={open === 'share'} onClose={() => setOpen(null)} run={run} data={shares} />}
       {open === 'handoff' && <HandoffDialog target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }} agentId={run.agentId} onClose={() => setOpen(null)} />}
     </>
