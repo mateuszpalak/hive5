@@ -5,7 +5,7 @@ import type { DashboardData } from '@hive/contracts';
 import { Badge, cn, ListGroup, ListRow, type BadgeTone } from '@/ui';
 import { HomeFold } from './HomeFold';
 import { homeMessages } from './home.messages';
-import { countersHealth, countersNeedAttention, type HealthIssue, type ShownElsewhere } from './logic';
+import { blockedElsewhere, countersHealth, type HealthIssue, type ShownElsewhere } from './logic';
 import { dashboardMessages } from './messages';
 
 type Tone = 'neutral' | 'warning' | 'danger';
@@ -59,7 +59,7 @@ function ErrorTrend({ values }: { values: number[] }) {
   );
 }
 
-const WAITING_ISSUES = new Set(['agents', 'wf-blocked']);
+const WAITING_ISSUES = new Set(['agents', 'wf-blocked', 'waiting']);
 
 function HealthIssues({ issues }: { issues: HealthIssue[] }) {
   return (
@@ -131,7 +131,7 @@ function counterTiles(c: DashboardData['counters'], shownElsewhere: ShownElsewhe
   }
   if (c.workflows) {
     const w = c.workflows;
-    const blocked = shownElsewhere.workflowDecisions ? 0 : w.blocked;
+    const blocked = blockedElsewhere(c, shownElsewhere);
     if (blocked || w.running)
       add(
         blocked ? null : `${w.running} ${t('counters.runningRuns', { count: w.running })}`,
@@ -290,22 +290,29 @@ function TasksByColumn({ tasks }: { tasks: NonNullable<DashboardData['counters']
   );
 }
 
-export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: { data: DashboardData; shownElsewhere?: ShownElsewhere; inboxOn?: boolean }) {
+export interface CountersWidgetProps {
+  data: DashboardData;
+  shownElsewhere?: ShownElsewhere;
+  waitingUnlisted?: number;
+  inboxOn?: boolean;
+}
+
+export function CountersWidget({ data, shownElsewhere = {}, waitingUnlisted = 0, inboxOn = false }: CountersWidgetProps) {
   const { t } = dashboardMessages.useT();
   const home = homeMessages.useT();
   const [more, setMore] = useState(false);
   const c = data.counters;
-  const { issues } = countersHealth(c, shownElsewhere);
-  const attention = countersNeedAttention(c, shownElsewhere);
+  const { issues } = countersHealth(c, shownElsewhere, waitingUnlisted);
+  const allFine = !shownElsewhere.waiting && !shownElsewhere.failedRuns;
   const { tiles, facts, calm } = counterTiles(c, shownElsewhere, inboxOn);
   const { secondary, facts: secondaryFacts } = secondaryCounters(c);
   const tasks = c.tasks;
-  const status = !attention ? t('counters.allGood') : shownElsewhere.failedRuns && !shownElsewhere.waiting ? t('counters.allGoodExceptFailed') : home.t('counters.restIsFine');
+  const status = allFine ? t('counters.allGood') : shownElsewhere.waiting ? home.t('counters.restIsFine') : t('counters.allGoodExceptFailed');
   return (
     <HomeFold
       title={t('counters.title')}
-      openByDefault={attention}
-      summary={(open) => <CountersSummary issues={issues} facts={open ? [] : [...facts, ...secondaryFacts]} status={status} calm={!attention} />}
+      openByDefault={issues.length > 0}
+      summary={(open) => <CountersSummary issues={issues} facts={open ? [] : [...facts, ...secondaryFacts]} status={status} calm={allFine} />}
     >
       {tiles.length > 0 && <ListGroup className="mt-3">{tiles}</ListGroup>}
       {tiles.length === 0 && issues.length === 0 && calm.length > 0 && <p className="pt-2.5 text-small text-muted first-letter:uppercase">{calm.join(', ')}.</p>}

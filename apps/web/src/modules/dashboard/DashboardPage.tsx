@@ -14,7 +14,7 @@ import { dashboardViewMessages } from './views.messages';
 import { useSpaLinks } from './spa-links';
 
 import { CountersWidget } from './CountersWidget';
-import { dashboardSettingsOf, dashboardWrite, failedRuns, resolveWidgets, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { dashboardSettingsOf, dashboardWrite, failedRuns, listedInNeedsYou, resolveWidgets, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
@@ -49,17 +49,7 @@ export function DashboardPage() {
   const tab: DashboardTab = dashboardTab(tabParam, inboxOn);
   const data = q.data;
   const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
-  const heroShows = useMemo(
-    () =>
-      heroOn && data
-        ? {
-            failedRuns: failedRuns(data.activity).length > 0,
-            workflowDecisions: waitingDecisions(data.decisions).some((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)),
-            waiting: waitingDecisions(data.decisions).length > 0,
-          }
-        : {},
-    [heroOn, data],
-  );
+  const heroShows = useMemo(() => (heroOn && data ? listedInNeedsYou(data) : {}), [heroOn, data]);
 
   const saveDash = (patch: Partial<DashboardSettings>) =>
     void updateSettings({ dashboard: dashboardWrite(settings, patch) }).catch((err: unknown) => toast.error(t('saveFailed'), { description: errorMessage(err) }));
@@ -78,7 +68,7 @@ export function DashboardPage() {
       case 'decisions':
         return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} />;
       case 'counters':
-        return <CountersWidget key={id} data={data} shownElsewhere={heroShows} inboxOn={inboxOn} />;
+        return <CountersWidget key={id} data={data} shownElsewhere={heroShows} waitingUnlisted={heroOn ? 0 : waitingDecisions(data.decisions).length} inboxOn={inboxOn} />;
       case 'agents':
         return <AgentsWidget key={id} />;
       case 'limits':

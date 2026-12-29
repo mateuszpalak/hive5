@@ -524,7 +524,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   device as its first step, under "Needs you" when something waits, D177), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
   Two widgets fold to one line (`HomeFold`, D208). "Counters and status" is closed while all is fine, names every number that is
-  not zero, and is open by itself when something is wrong, stuck or waiting; folded by hand, its chips stay on the line.
+  not zero, and is open by itself when something is wrong, stuck or waiting that a visible "Needs you" does not list
+  (otherwise it stays closed and says "Apart from what needs you, everything is fine"); folded by hand, its chips stay on the line.
   "Recent activity" starts closed with the number of events and of failed ones, and remembers the person's choice on
   that device. "My Claude limits" without data is one line with its action. "Since you left" leaves out what
   "Needs you" already lists. "First steps" is on Home only, not in the Inbox.

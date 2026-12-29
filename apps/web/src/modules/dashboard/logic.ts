@@ -5,12 +5,14 @@ import {
   waitingInOrder,
   type DashboardActivityItem,
   type DashboardCounters,
+  type DashboardData,
   type DashboardDecision,
   type DashboardSettings,
   type DashboardWidgetId,
 } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { decisionKindMessages } from './decision-kinds.messages';
+import { homeMessages } from './home.messages';
 import { dashboardMessages } from './messages';
 
 const { t } = dashboardMessages;
@@ -229,19 +231,32 @@ export type HealthIssue = { key: string; label: string; to: string; tone: Exclud
 
 export interface ShownElsewhere {
   failedRuns?: boolean;
-  workflowDecisions?: boolean;
+  workflowRuns?: number;
   waiting?: boolean;
 }
 
-export function countersNeedAttention(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere = {}): boolean {
-  return countersHealth(c).issues.length > 0 || Boolean(shownElsewhere.failedRuns || shownElsewhere.workflowDecisions || shownElsewhere.waiting);
+export function listedInNeedsYou(data: Pick<DashboardData, 'decisions' | 'activity'>): ShownElsewhere {
+  const waiting = data.decisions.filter(isWaitingDecision);
+  const failed = failedRuns(data.activity, Number.POSITIVE_INFINITY).length;
+  return {
+    failedRuns: failed > 0 && failed <= FAILED_RUNS_LISTED,
+    workflowRuns: new Set(waiting.filter((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)).map((d) => d.ref['runId'])).size,
+    waiting: waiting.length > 0,
+  };
 }
 
-export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere = {}): { tone: HealthTone; issues: HealthIssue[] } {
+export function blockedElsewhere(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere): number {
+  const blocked = c.workflows?.blocked ?? 0;
+  return blocked > (shownElsewhere.workflowRuns ?? 0) ? blocked : 0;
+}
+
+export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere = {}, waitingUnlisted = 0): { tone: HealthTone; issues: HealthIssue[] } {
   const issues: HealthIssue[] = [];
+  const blocked = blockedElsewhere(c, shownElsewhere);
+  if (waitingUnlisted) issues.push({ key: 'waiting', label: homeMessages.t('needs.count', { count: waitingUnlisted }), to: '/dashboard?tab=needs', tone: 'warning' });
   if (c.errors?.open) issues.push({ key: 'errors', label: t('health.errors', { count: c.errors.open }), to: '/tasks', tone: 'danger' });
   if (c.automations?.failing) issues.push({ key: 'automations', label: t('health.automations', { count: c.automations.failing }), to: '/automations', tone: 'danger' });
-  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions) issues.push({ key: 'wf-blocked', label: t('health.wfBlocked', { count: c.workflows.blocked }), to: '/workflows', tone: 'warning' });
+  if (blocked) issues.push({ key: 'wf-blocked', label: t('health.wfBlocked', { count: blocked }), to: '/workflows', tone: 'warning' });
   if (c.workflows?.failed && !shownElsewhere.failedRuns) issues.push({ key: 'wf-failed', label: t('health.wfFailed', { count: c.workflows.failed }), to: '/workflows', tone: 'warning' });
   if (c.agents?.blocked) issues.push({ key: 'agents', label: t('health.agents', { count: c.agents.blocked }), to: '/agents', tone: 'warning' });
   const tone: HealthTone = issues.some((i) => i.tone === 'danger') ? 'danger' : issues.length ? 'warning' : 'ok';
@@ -254,11 +269,13 @@ export function splitDecisions(decisions: DashboardDecision[]): { decide: Dashbo
   return { decide: waitingInOrder(decisions), read: decisions.filter((d) => !isWaitingDecision(d)) };
 }
 
+export const FAILED_RUNS_LISTED = 3;
+
 export type FailedRun = { key: string; runId: string; workflow: string; error: string | null; link: string; at: string; next: 'connect-claude' | 'retry' };
 
 const runName = (a: DashboardActivityItem) => a.title.replace(/:\s*[^:]*$/, '').trim() || a.title;
 
-export function failedRuns(activity: DashboardActivityItem[], limit = 3): FailedRun[] {
+export function failedRuns(activity: DashboardActivityItem[], limit = FAILED_RUNS_LISTED): FailedRun[] {
   const latest = new Map<string, DashboardActivityItem>();
   for (const a of activity) {
     if (a.kind !== 'workflow_finished' && a.kind !== 'deploy') continue;
