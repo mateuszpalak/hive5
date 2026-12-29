@@ -34,6 +34,7 @@ async function waitFor(runId: Id, pred: (r: WorkflowRunView) => boolean): Promis
   }
 }
 
+const finished = (r: WorkflowRunView) => r.status === 'succeeded' || r.status === 'failed' || r.status === 'cancelled';
 const setModule = async (enabled: boolean) => expect((await api('PUT', `/api/orgs/${orgId}/modules/workflows`, { enabled })).statusCode).toBe(200);
 const automationStart = (workflowId: Id) =>
   t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'system' }, provenance: { kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false } });
@@ -79,7 +80,7 @@ describe('workflows turned off in an org (PLQ-641, D86)', () => {
     expect((await api('GET', '/api/tasks/workflows')).json()).toEqual({ available: false, listable: false, workflows: [] });
 
     release();
-    const done = await waitFor(runningId, (r) => r.status !== 'running');
+    const done = await waitFor(runningId, finished);
     expect(done.status).toBe('succeeded');
     const [count] = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM workflow_runs WHERE org_id = ${orgId}`;
     expect(count!.n).toBe(1);
@@ -89,7 +90,7 @@ describe('workflows turned off in an org (PLQ-641, D86)', () => {
     await setModule(true);
     const res = await api('POST', `/api/workflows/${workflowId}/runs`, {});
     expect(res.statusCode, res.body).toBe(201);
-    expect((await waitFor(res.json<{ run: { id: Id } }>().run.id, (r) => r.status !== 'running')).status).toBe('succeeded');
+    expect((await waitFor(res.json<{ run: { id: Id } }>().run.id, finished)).status).toBe('succeeded');
     expect((await automationStart(workflowId)).status).not.toBe('failed');
     expect(((await api('GET', '/api/tasks/workflows')).json() as { available: boolean }).available).toBe(true);
   });
