@@ -1,12 +1,13 @@
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, Gauge, History, Laptop, ListChecks, MoreHorizontal, Play, Save, Sparkles, Store, TriangleAlert, XCircle } from 'lucide-react';
-import { PublishButton, TopBarActions, useBreadcrumbTail } from '@/shell';
-import { Badge, Button, cn, Input, Menu, shortcutTooltip } from '@/ui';
+import { ArrowLeft, Gauge, History, Laptop, ListChecks, Play, Save, Sparkles, Store, TriangleAlert, XCircle } from 'lucide-react';
+import { PageMenu, useBreadcrumbTail, usePublishMenu } from '@/shell';
+import { Badge, Button, cn, Input, shortcutTooltip } from '@/ui';
 import { graphToWorkflowFile } from '../graph-utils';
 import { LongFlowChip } from '../LongFlowSettings';
-import { formatDateTime } from '../meta';
 import { workflowsMessages } from '../messages';
 import type { Catalog, GraphIssue, WorkflowDetail } from '../types';
+import { VersionsDialog } from './VersionsDialog';
 
 const { t: tr } = workflowsMessages;
 
@@ -85,14 +86,7 @@ function ToolbarActions(props: ToolbarProps) {
           {tr('draft.panelTitle')}
         </Button>
       )}
-      {!props.isDraft && (
-        <>
-          <TopBarActions>
-            <MoreActionsMenu {...props} inTopBar />
-          </TopBarActions>
-          <SavedWorkflowActions {...props} />
-        </>
-      )}
+      {!props.isDraft && <SavedWorkflowActions {...props} />}
       <Button variant="primary" size="sm" icon={<Save className="size-4" />} disabled={!props.dirty} loading={props.saving} onClick={props.onSave} title={shortcutTooltip(tr('save'), 'mod+s')}>
         {tr('save')}
       </Button>
@@ -124,66 +118,56 @@ export function EditorToolbar(props: ToolbarProps) {
   );
 }
 
-function MoreActionsMenu({ detail, onLongFlow, onRunWhere, inTopBar = false }: ToolbarProps & { inTopBar?: boolean }) {
+function useWorkflowPublishMenu({ detail, catalog, dirty, errors }: ToolbarProps) {
+  const { workflow } = detail;
+  const disabledReason =
+    workflow.source === 'marketplace' ? tr('thisWorkflowComesFromThe') : dirty ? tr('saveTheChangesBeforePublishing') : errors.length ? tr('fixTheErrorsBeforePublishing') : undefined;
+  return usePublishMenu({
+    kind: 'workflow',
+    slug: workflow.slug,
+    name: workflow.name,
+    ...(disabledReason ? { disabledReason } : {}),
+    build: () => ({
+      kind: 'workflow',
+      slug: workflow.slug,
+      name: workflow.name,
+      description: workflow.description,
+      category: 'workflow',
+      content: JSON.stringify(graphToWorkflowFile(workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
+    }),
+  });
+}
+
+function EditorMenu(props: ToolbarProps) {
+  const { detail, onLongFlow, onRunWhere, onRestoreVersion } = props;
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const publish = useWorkflowPublishMenu(props);
   return (
-    <Menu
-      align="end"
-      trigger={(p) => (
-        <Button {...p} variant="ghost" size={inTopBar ? 'icon' : 'icon-sm'} className="text-muted" aria-label={tr('moreActions')} title={tr('moreActions')}>
-          <MoreHorizontal className="size-4" />
-        </Button>
-      )}
-      items={[
-        { label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: onLongFlow },
-        { label: tr('runWhere.button'), icon: <Laptop />, onSelect: onRunWhere },
-      ]}
-    />
+    <>
+      <PageMenu
+        label={tr('moreActions')}
+        items={[
+          { label: tr('versions'), icon: <History />, hint: `v${detail.workflow.version}`, onSelect: () => setVersionsOpen(true) },
+          ...publish.items,
+          { type: 'separator' },
+          { label: tr('longFlow.button'), icon: <Gauge />, ...(detail.workflow.longFlow ? { hint: tr('longFlow.chip') } : {}), onSelect: onLongFlow },
+          { label: tr('runWhere.button'), icon: <Laptop />, onSelect: onRunWhere },
+        ]}
+      />
+      {publish.dialog}
+      <VersionsDialog open={versionsOpen} onClose={() => setVersionsOpen(false)} detail={detail} onRestore={onRestoreVersion} />
+    </>
   );
 }
 
 function SavedWorkflowActions(props: ToolbarProps) {
-  const { detail, catalog, dirty, errors, onShowRuns, onRestoreVersion, onLaunch } = props;
+  const { dirty, errors, onShowRuns, onLaunch } = props;
   return (
     <>
       <Button variant="secondary" size="sm" icon={<ListChecks className="size-4" />} onClick={onShowRuns} aria-label={tr('runs')} title={tr('runs')}>
         <span className="hidden lg:inline">{tr('runs')}</span>
       </Button>
-      <Menu
-        align="end"
-        trigger={(p) => (
-          <Button {...p} variant="secondary" size="sm" icon={<History className="size-4" />} aria-label={tr('versions')} title={tr('versions')}>
-            <span className="hidden lg:inline">{tr('versions')}</span>
-          </Button>
-        )}
-        items={[
-          { type: 'label', label: tr('restoreVersion') },
-          ...detail.versions.map((v) => ({
-            label: `v${v.version}${v.note ? `: ${v.note}` : ''}`,
-            hint: formatDateTime(v.createdAt),
-            onSelect: () => onRestoreVersion(v.version),
-          })),
-        ]}
-      />
-      <span className="contents md:hidden">
-        <MoreActionsMenu {...props} />
-      </span>
-      <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
-      <PublishButton
-        kind="workflow"
-        slug={detail.workflow.slug}
-        name={detail.workflow.name}
-        disabledReason={
-          detail.workflow.source === 'marketplace' ? tr('thisWorkflowComesFromThe') : dirty ? tr('saveTheChangesBeforePublishing') : errors.length ? tr('fixTheErrorsBeforePublishing') : undefined
-        }
-        build={() => ({
-          kind: 'workflow',
-          slug: detail.workflow.slug,
-          name: detail.workflow.name,
-          description: detail.workflow.description,
-          category: 'workflow',
-          content: JSON.stringify(graphToWorkflowFile(detail.workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
-        })}
-      />
+      <EditorMenu {...props} />
       <Button
         variant="secondary"
         size="sm"

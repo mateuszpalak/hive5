@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
-import type { PublishButtonProps, PublishPayload, VersionBump } from '@/shell';
+import type { PublishButtonProps, PublishDialogProps, VersionBump } from '@/shell';
 import { Button, Dialog, Field, Select, Spinner, Textarea, toast } from '@/ui';
 import { findOrgItem, publishToOrgMarketplace } from './publish';
 import { publishMessages } from './publish.messages';
@@ -19,7 +19,7 @@ export function PublishButton({ kind, slug, name, build, disabledReason }: Publi
   );
 }
 
-function PublishDialog({ kind, slug, name, build, onClose }: { kind: PublishPayload['kind']; slug: string; name: string; build: () => Promise<PublishPayload> | PublishPayload; onClose: () => void }) {
+export function PublishDialog({ kind, slug, name, build, onClose }: PublishDialogProps) {
   const { t } = publishMessages.useT();
   const qc = useQueryClient();
   const existing = useQuery({ queryKey: ['marketplace', 'org-item', kind, slug], queryFn: () => findOrgItem(kind, slug) });

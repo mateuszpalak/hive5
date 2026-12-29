@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { ChannelViewModel } from './channel-view-model';
 import type { ChannelDialogsState } from './use-channel-ui';
@@ -7,11 +7,13 @@ import type { ConversationTabsState } from './use-conversation-tabs';
 
 const compact = vi.hoisted(() => ({ on: false }));
 
+const channelDocument = { label: 'Open document', hasContent: true, toggle: vi.fn() };
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useCompactChrome: () => compact.on,
   useBreadcrumbTail: () => {},
   useOwnPhoneHeader: () => {},
+  useChannelDocument: () => channelDocument,
   ModuleSlot: () => null,
   TopBarStatus: ({ children }: { children: ReactNode }) => <div data-testid="topbar-status">{children}</div>,
   TopBarActions: ({ children }: { children: ReactNode }) => <div data-testid="topbar-actions">{children}</div>,
@@ -58,6 +60,19 @@ describe('Guide window chrome (PLQ-800)', () => {
     expect(screen.getByTestId('chat-header')).toBeTruthy();
     expect(screen.getByTestId('topbar-status').textContent).toContain('Guide');
     expect(screen.getAllByTestId('conversation-tabs')).toHaveLength(2);
+  });
+
+  it('opens the channel document from the "…" menu, and offers none in a direct message (PLQ-960)', () => {
+    const channel = { ...vm, direct: false, peer: null, agentPeer: null, channel: { ...vm.channel, kind: 'public' } } as unknown as typeof vm;
+    const labels = () => screen.getAllByRole('menuitem').map((row) => row.textContent);
+    render(<ChannelHeader vm={channel} dialogs={dialogs} />);
+    fireEvent.click(screen.getAllByTestId('chat-header-menu')[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open document' }));
+    expect(channelDocument.toggle).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<ChannelHeader vm={vm} dialogs={dialogs} />);
+    fireEvent.click(screen.getAllByTestId('chat-header-menu')[0]!);
+    expect(labels()).not.toContain('Open document');
   });
 
   it('the Guide window shows no conversation header and no thread tabs', () => {

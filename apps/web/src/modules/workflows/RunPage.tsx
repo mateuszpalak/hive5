@@ -1,9 +1,9 @@
 import '@xyflow/react/dist/style.css';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { Ban, MoreHorizontal, Pencil, RotateCcw } from 'lucide-react';
-import { ModuleSlot, useSession } from '@/shell';
-import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, Menu, Tabs, toast, type MenuItem } from '@/ui';
+import { Ban, Pencil, RotateCcw } from 'lucide-react';
+import { ModuleSlot, PageMenu, useSession } from '@/shell';
+import { Button, cn, ConfirmDialog, EmptyState, FullPageSpinner, Tabs, toast, type MenuItem } from '@/ui';
 import { useCancelRun, useCatalog, useRetryRun, useRunDetail } from './api';
 import { RunStatusBadge } from './RunsList';
 import { RestrictedRunView } from './RunPrivate';
@@ -108,17 +108,7 @@ function RunView({ detail, catalog, linkedNode, view }: { detail: RunDetail; cat
                 {tr('retry')}
               </Button>
             )}
-            {menu.length > 0 && (
-              <Menu
-                align="end"
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" size="icon" aria-label={tr('moreActions')}>
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                )}
-                items={menu}
-              />
-            )}
+            <PageMenu label={tr('moreActions')} items={menu} />
           </>
         }
       />

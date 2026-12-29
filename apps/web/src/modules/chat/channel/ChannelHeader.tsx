@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ChevronDown, ChevronLeft, MoreHorizontal } from 'lucide-react';
-import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useCompactChrome, useOwnPhoneHeader } from '@/shell';
+import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useChannelDocument, useCompactChrome, useOwnPhoneHeader } from '@/shell';
 import { Button, Menu, StatusText } from '@/ui';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { useNotificationMenuItems } from '../components/NotificationMenu';
@@ -105,12 +105,14 @@ function FullHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDia
   const { channel, direct, isMember, canWrite, agentPeer, peer } = vm;
   useBreadcrumbTail();
   useOwnPhoneHeader();
+  const channelDocument = useChannelDocument(channel.id);
   const notifications = useNotificationMenuItems(channel);
   const handoff = agentPeer && isMember ? () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) : null;
   const menuItems = headerMenuItems({
     search: () => dialogs.setSearching(true),
     ...(peer ? {} : { members: { count: channel.memberCount, open: () => dialogs.setMembersOpen(true) } }),
     ...(isMember ? { notifications } : {}),
+    ...(channelDocument && !direct ? { document: channelDocument } : {}),
     ...(direct ? {} : { openDetails: () => dialogs.setDetailsOpen(true) }),
     ...(handoff ? { handoff } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => dialogs.setLeavingDm(true) } : {}),

@@ -1487,3 +1487,9 @@ a decision, add or move the path here.
 ## D215: A marketplace update keeps what a person edited on the automation
 
 - `apps/server/src/modules/automations/`: `catalog-merge.ts`, `catalog-bridge.ts`, `repo.ts`, `migrations/640_automations_catalog_base.sql`, `catalog-merge.test.ts`, `catalog-install.test.ts`
+
+## D216: The "…" menu of a screen is in the top bar, left of the search
+
+- `apps/web/src/app/`: `shell/PageBar.tsx` (`PageMenu`), `publish-menu.tsx`, `module-provided.tsx`
+- `apps/web/src/modules/`: `dashboard/DashboardPage.tsx`, `agents/AgentGroups.tsx`, `agents/agent/AgentHeader.tsx`, `chat/header-menu.tsx`, `canvas/ChannelCanvasDock.tsx`, `workflows/RunPage.tsx`
+- `apps/web/src/modules/workflows/editor/`: `EditorToolbar.tsx`, `VersionsDialog.tsx`

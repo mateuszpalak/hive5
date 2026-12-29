@@ -157,11 +157,6 @@
       "errorCodeMessage": 164
     }
   },
-  "apps/web/src/modules/agents/AgentGroups.tsx": {
-    "functions": {
-      "AgentGroups": 205
-    }
-  },
   "apps/web/src/modules/automations/logic.ts": {
     "lines": 629
   },
@@ -208,7 +203,7 @@
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
-    "lines": 1254
+    "lines": 1252
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {

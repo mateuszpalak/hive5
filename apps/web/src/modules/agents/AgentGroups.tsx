@@ -18,10 +18,10 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Bot, ChevronRight, Ellipsis } from 'lucide-react';
+import { Bot, ChevronRight } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
-import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
-import { Button, Collapse, Menu, RenameInput, RowMenu, SectionToolbar, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
+import { PageMenu, REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
+import { Collapse, RenameInput, RowMenu, SectionToolbar, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
 import { AgentCard } from './AgentCard';
 import { matchesAgent } from './at-work';
 import type { AgentDetails } from './types';
@@ -229,17 +229,7 @@ export function AgentGroups({ agents, belowWork = false, query, onQueryChange, l
     <>
       <SectionToolbar
         {...(onQueryChange ? { search: { value: query, onChange: onQueryChange, placeholder: t('list.search'), label: t('list.searchLabel') } } : {})}
-        actions={
-          <Menu
-            align="end"
-            items={layoutMenu}
-            trigger={(p) => (
-              <Button {...p} size="icon" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
-                <Ellipsis className="size-4" />
-              </Button>
-            )}
-          />
-        }
+        actions={<PageMenu label={t('group.layout')} items={layoutMenu} />}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
