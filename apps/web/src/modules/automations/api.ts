@@ -8,14 +8,17 @@ import {
   automationOptionsSchema,
   automationPollOutcomeSchema,
   projectReposResponseSchema,
+  projectResponseSchema,
   automationResponseSchema,
   automationRunsResponseSchema,
   automationRunStartedSchema,
   automationSchedulePreviewSchema,
   automationsResponseSchema,
+  type AutomationIntegrationSummary,
+  type CreateProjectRepoBody,
   type JsonObject,
 } from '@hive/contracts';
-import { api, useSession, useWsEvent } from '@/shell';
+import { api, coreKeys, useSession, useWsEvent } from '@/shell';
 import { withEventLabels } from './trigger-events';
 import type { AutomationInput, SchedulePreset } from './types';
 
@@ -26,6 +29,7 @@ export const automationKeys = {
   runs: (orgId: string, id: string) => ['automations', orgId, 'runs', id] as const,
   options: (orgId: string) => ['automations', orgId, 'options'] as const,
   integrations: (orgId: string) => ['automations', orgId, 'integrations'] as const,
+  integration: (orgId: string, slug: string) => ['automations', orgId, 'integrations', slug] as const,
   repos: (orgId: string) => ['automations', orgId, 'repos'] as const,
 };
 
@@ -124,12 +128,58 @@ export function useIntegrations(enabled = true) {
   });
 }
 
-export function useSaveIntegration() {
+export function useIntegration(slug: string, { enabled, refetchInterval }: { enabled: boolean; refetchInterval: number | false }) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: automationKeys.integration(org.id, slug),
+    queryFn: async () => (await api.get(`/api/automations/integrations/${slug}`, automationIntegrationResponseSchema)).integration,
+    enabled,
+    refetchInterval,
+  });
+}
+
+function useKeepIntegration() {
+  const qc = useQueryClient();
+  const { org } = useSession();
   const invalidate = useInvalidate();
+  return (integration: AutomationIntegrationSummary) => {
+    qc.setQueryData(automationKeys.integration(org.id, integration.slug), integration);
+    void invalidate();
+  };
+}
+
+export function useAddProjectRepo() {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  const { org } = useSession();
+  return useMutation({
+    mutationFn: ({ projectId, body }: { projectId: string; body: CreateProjectRepoBody }) => api.post(`/api/projects/${projectId}/repos`, body, projectReposResponseSchema),
+    onSuccess: async () => {
+      void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
+      await invalidate();
+    },
+  });
+}
+
+export function useSetSentryProject() {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  const { org } = useSession();
+  return useMutation({
+    mutationFn: ({ projectId, sentryProject }: { projectId: string; sentryProject: string }) => api.patch(`/api/projects/${projectId}`, { settings: { sentryProject } }, projectResponseSchema),
+    onSuccess: async () => {
+      void invalidate();
+      await qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
+    },
+  });
+}
+
+export function useSaveIntegration() {
+  const keep = useKeepIntegration();
   return useMutation({
     mutationFn: async ({ slug, enabled, settings }: { slug: string; enabled?: boolean; settings?: Record<string, unknown> }) =>
       (await api.put(`/api/automations/integrations/${slug}`, { ...(enabled !== undefined ? { enabled } : {}), ...(settings ? { settings } : {}) }, automationIntegrationResponseSchema)).integration,
-    onSuccess: () => void invalidate(),
+    onSuccess: keep,
   });
 }
 
@@ -166,11 +216,11 @@ export function usePollAutomationNow() {
 }
 
 export function useSetPolling() {
-  const invalidate = useInvalidate();
+  const keep = useKeepIntegration();
   return useMutation({
     mutationFn: async ({ slug, enabled, intervalSeconds }: { slug: string; enabled: boolean; intervalSeconds?: number }) =>
       (await api.put(`/api/automations/integrations/${slug}/polling`, { enabled, ...(intervalSeconds ? { intervalSeconds } : {}) }, automationIntegrationResponseSchema)).integration,
-    onSuccess: () => void invalidate(),
+    onSuccess: keep,
   });
 }
 
