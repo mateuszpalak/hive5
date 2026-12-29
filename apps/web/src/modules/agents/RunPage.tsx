@@ -143,17 +143,6 @@ function OpenRun({ data, status, live, onBack, stop }: OpenRunProps) {
           </>
         }
       />
-      <NextStep
-        run={run}
-        status={status}
-        active={active}
-        approvals={data.approvals}
-        review={review}
-        view={view}
-        onOpenChanges={() => changeView('changes')}
-        onShowWork={(anchor) => show('work', anchor)}
-        className={PAGE_WIDTH}
-      />
       {changes.exist && (
         <div className={cn(PAGE_WIDTH, 'shrink-0 pt-2')}>
           <Tabs<RunView>
@@ -167,6 +156,17 @@ function OpenRun({ data, status, live, onBack, stop }: OpenRunProps) {
           />
         </div>
       )}
+      <NextStep
+        run={run}
+        status={status}
+        active={active}
+        approvals={data.approvals}
+        review={review}
+        view={view}
+        onOpenChanges={() => changeView('changes')}
+        onShowWork={(anchor) => show('work', anchor)}
+        className={PAGE_WIDTH}
+      />
       <div ref={scroller} onScroll={onScroll} className={cn(SCROLL_AREA, view !== 'work' && 'hidden')} data-testid="run-work">
         <div className={cn(READING_WIDTH, 'space-y-3 py-4')}>
           <RunWork run={run} status={status} approvals={data.approvals} rows={rows} loading={activity.isLoading} items={transcript.items} pending={pending}>

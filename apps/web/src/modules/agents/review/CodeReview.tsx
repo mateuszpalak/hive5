@@ -12,39 +12,49 @@ const rf = reviewFindingsMessages.t;
 
 const linkClass = 'inline-flex min-h-control-sm items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline pointer-coarse:min-h-control-md';
 
-export function VersionModels({ version }: { version: ResultVersion }) {
+export function AuthorModel({ version }: { version: ResultVersion }) {
   const names = useProviderNames();
-  if (version.author === undefined && version.reviewers === undefined) return null;
+  if (version.author === undefined) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted">
+      <span>{t('models.code')}:</span>
+      {version.author ? <ModelChip provider={version.author.provider} model={version.author.model} names={names} /> : <span className="italic">{rf('models.unknown')}</span>}
+    </span>
+  );
+}
+
+export function VersionModels({ version, showAuthor = true }: { version: ResultVersion; showAuthor?: boolean }) {
+  const names = useProviderNames();
   const reviewers = version.reviewers ?? [];
+  const authorShown = showAuthor && version.author !== undefined;
+  if (!authorShown && reviewers.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted" data-testid="version-models">
-      <span className="inline-flex flex-wrap items-center gap-1.5">
-        <span>{t('models.code')}:</span>
-        {version.author ? <ModelChip provider={version.author.provider} model={version.author.model} names={names} /> : <span className="italic">{rf('models.unknown')}</span>}
-      </span>
-      <span className="inline-flex flex-wrap items-center gap-1.5">
-        <span>{t('models.review')}:</span>
-        {reviewers.length === 0 && <span className="italic">{t('models.none')}</span>}
-        {reviewers.map((r) => {
-          const label = modelLabel(r.provider, r.model, names);
-          const state = ACTIVE_RUN_STATUSES.some((s) => s === r.status) ? t('models.active') : r.status === 'succeeded' ? null : t('models.failed');
-          const chip = (
-            <>
-              <ModelChip provider={r.provider} model={r.model} names={names} />
-              {state && <span>({state})</span>}
-            </>
-          );
-          return r.workflowRunId ? (
-            <Link key={r.runId} to="/workflows/runs/$runId" params={{ runId: r.workflowRunId }} className={linkClass} aria-label={t('models.openRun', { model: label })}>
-              {chip}
-            </Link>
-          ) : (
-            <Link key={r.runId} to="/agents/runs/$runId" params={{ runId: r.runId }} className={linkClass} aria-label={t('models.openRun', { model: label })}>
-              {chip}
-            </Link>
-          );
-        })}
-      </span>
+      {authorShown && <AuthorModel version={version} />}
+      {reviewers.length > 0 && (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <span>{t('models.review')}:</span>
+          {reviewers.map((r) => {
+            const label = modelLabel(r.provider, r.model, names);
+            const state = ACTIVE_RUN_STATUSES.some((s) => s === r.status) ? t('models.active') : r.status === 'succeeded' ? null : t('models.failed');
+            const chip = (
+              <>
+                <ModelChip provider={r.provider} model={r.model} names={names} />
+                {state && <span>({state})</span>}
+              </>
+            );
+            return r.workflowRunId ? (
+              <Link key={r.runId} to="/workflows/runs/$runId" params={{ runId: r.workflowRunId }} className={linkClass} aria-label={t('models.openRun', { model: label })}>
+                {chip}
+              </Link>
+            ) : (
+              <Link key={r.runId} to="/agents/runs/$runId" params={{ runId: r.runId }} className={linkClass} aria-label={t('models.openRun', { model: label })}>
+                {chip}
+              </Link>
+            );
+          })}
+        </span>
+      )}
     </div>
   );
 }

@@ -4965,6 +4965,8 @@ Consequences: no migration, no new route. `givenRunTitle`, `runDisplayTitle` and
 
 PRs: `feat/plq-940-run-page-calm` (PLQ-940).
 
+- Superseded in part by D206 (the tabs are above the next step).
+
 <a id="d201"></a>
 ## D201 (2026-12-28) A server stop before the device got the job: the run waits and starts by itself, once
 
@@ -5027,3 +5029,23 @@ Consequences: no migration; sessions saved before the update get the setting too
 Known limits: the switch exists since Claude Code 2.1.299 (October 2026). Older versions ignore it and still read the file; the daemon does not check the version. The device user can turn the expansion back on in `env` of their own `~/.claude/settings.json`; a repository cannot. The note of the CLI also names paths that came from quoted text.
 
 PRs: `fix/plq-933-at-path-reads` (PLQ-933).
+
+<a id="d206"></a>
+## D206 (2026-12-29) The run page: tabs right under the header, and code on a phone's first screen
+
+Context: PLQ-941, a follow-up to D200. The owner accepted three points after looking at the page: an empty note about a code review, tabs that moved when "Changes" opened, and a phone screen without any code. How they are solved is an engineering choice for the owner to review in the pull request, not an owner decision.
+
+Decision:
+
+- **The tabs are above the next step.** Header, tabs, next step, content. The bar can be there, change or be gone without moving the tabs. This changes only the order in D200: the bar still shows in both tabs, except the row that leads to the changes when they are already open.
+- **A code review is named only when there is one**: done, in progress or not finished.
+- **On a phone, one main button.** "Accept this version", and after acceptance "Create a commit and PR". The other actions are in a "..." menu. "Create a commit and PR" is there from the start, switched off and with the reason. A person who may only revise sees "Revise" without a menu.
+- **On a phone, the file list is one line** with the number of files, the lines added and removed and what they are compared with. It opens to the files and the model that wrote the code. The note that not all files fit stays outside the fold.
+
+Not changed: what D200 never folds (who pays, waiting requests, errors, blocked states, the preview), the wide layout of "Changes" and other places that show a diff.
+
+Known limit: a tall notice, such as a limit pause or a wait for a device, can still take the phone's first screen, because it is never folded.
+
+Consequences: no migration, no new route.
+
+PRs: `feat/plq-941-changes-tab-polish` (PLQ-941).

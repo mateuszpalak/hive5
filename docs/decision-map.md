@@ -1423,3 +1423,8 @@ a decision, add or move the path here.
 ## D205: The Claude CLI does not open files named with `@` in a message by itself
 
 - `crates/hive5-core/src/`: `agent/policy.rs` (`NO_FILE_MENTIONS`), `daemon/start.rs`, `daemon/load.rs`, `judge.rs`
+
+## D206: The run page: tabs right under the header, and code on a phone's first screen
+
+- `apps/web/src/modules/agents/`: `RunPage.tsx`, `run/Fold.tsx`, `run/tab-position.test.tsx`
+- `apps/web/src/modules/agents/review/`: `ResultReviewPanel.tsx`, `DiffComments.tsx` (`PageFileList`), `CodeReview.tsx`, `use-phone.ts`
