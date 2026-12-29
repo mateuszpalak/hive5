@@ -5317,3 +5317,12 @@ Engineering choices: on an automation's page On / Off, Edit, Publish and Delete 
 Consequences: web only. `PublishButton` is gone; a screen offers publishing with `usePublishMenu` from `@/shell`.
 
 PRs: `feat/plq-962-top-bar-menus-rest` (PLQ-962).
+
+<a id="d219"></a>
+## D219 (2026-12-29) Tasks come before Agents in the main menu
+
+Context: PLQ-963. Decision of the owner (2026-12-29): in the main menu Tasks is above Agents. The rest of the order stays: Home, Chat, Tasks, Agents, Workflows, Automations, Knowledge, Files.
+
+Consequences: web only (`order` of the two navigation items). The bottom bar on a phone and "More" follow the same order.
+
+PRs: `feat/plq-963-tasks-above-agents` (PLQ-963).

@@ -47,7 +47,8 @@ describe('rail sections (PLQ-493, D113)', () => {
     expect(sectionBlocks('/support')).toEqual([]);
     expect(moreEntries([HELP_NAV_ITEM]).map((e) => e.to)).toEqual(['/support', '/whats-new']);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
-    expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/agents'));
+    expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/tasks'));
+    expect(main.indexOf('/tasks')).toBeLessThan(main.indexOf('/agents'));
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
   });
 });
