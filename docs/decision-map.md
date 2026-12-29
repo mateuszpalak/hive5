@@ -1502,3 +1502,7 @@ a decision, add or move the path here.
 ## D218: Work streams, agent runs and automations have their "…" menu in the top bar too
 
 - `apps/web/src/modules/`: `workflows/streams/StreamPage.tsx`, `agents/run/RunHeader.tsx`, `automations/AutomationDetail.tsx`
+
+## D219: Tasks come before Agents in the main menu
+
+- `apps/web/src/modules/tasks/module.tsx`, `apps/web/src/modules/agents/module.tsx` (`order`)

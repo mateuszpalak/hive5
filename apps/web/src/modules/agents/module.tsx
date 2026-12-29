@@ -66,7 +66,7 @@ export default defineWebModule({
         return t('nav');
       },
       icon: Bot,
-      order: 15,
+      order: 20,
       useBadge: useAgentsWaiting,
       badgeTone: 'waiting',
       badgeLabel: (count) => agentCountMessages.t('agentsWaiting', { count }),
