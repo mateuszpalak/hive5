@@ -466,7 +466,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
   stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels, due date, source and board are 20 px chips, priority is a word only when urgent or high, and a
   conversation or workflow run is an icon with a tooltip (D174). An empty lane is a small hint in the faint well (like
-  `ListEmpty`), never a dashed box. A task with a workflow has one stage chip (D192), and its panel starts with what waits
+  `ListEmpty`), never a dashed box. A task with a workflow has one stage chip (D192) and, outside a done column, a 3 px bar on the card's bottom edge, one segment per stage in one neutral colour (D207); its panel starts with what waits
   for a person and one strip of stages: an icon and a word each, the state in the chip above it, amber only for waiting. On a phone the lanes scroll sideways with snap. The task panel
   is flat sections (`ListSection`), its properties compact rows (empty ones are "Add…" actions), its comments chat bubbles (D70).
 

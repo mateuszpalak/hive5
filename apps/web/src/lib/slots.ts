@@ -17,6 +17,7 @@ const empty = (): Registry => ({
   'task.top': [],
   'task.panel': [],
   'task.card': [],
+  'task.card.edge': [],
   'catalog.icon': [],
   'chat.agent-reply': [],
   'chat.message.after': [],

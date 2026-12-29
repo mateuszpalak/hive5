@@ -19,7 +19,7 @@ export function registerTaskStageRoutes(rt: WorkflowRoutes): void {
     const { projectId } = routeParams(req, z.object({ projectId: uuid }));
     const project = await ctx.identity.getProject(projectId);
     if (!project || project.orgId !== org.id) throw notFound(sm('projectNotFound'));
-    return { stages: await projectTaskStages(ctx, org.id, projectId) };
+    return projectTaskStages(ctx, org.id, projectId);
   });
 
   app.get('/tasks/:taskId/progress', member, async (req): Promise<TaskProgressResponse> => {

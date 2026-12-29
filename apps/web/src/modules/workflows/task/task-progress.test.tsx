@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setLocalePreference } from '@/lib/i18n';
-import type { ProjectTaskStagesResponse, TaskProgress, TaskWaitingItem } from '@hive/contracts';
+import { projectTaskStagesResponseSchema, type ProjectTaskStagesResponse, type TaskProgress, type TaskStageView, type TaskWaitingItem } from '@hive/contracts';
 
 const get = vi.fn<(path: string) => Promise<unknown>>();
 const listeners = new Map<string, (payload: unknown) => void>();
@@ -28,6 +28,7 @@ vi.mock('../evidence/api', () => ({ useEvidencePack: () => ({ data: { summary: {
 vi.mock('../evidence/EvidencePack', () => ({ summaryParts: ({ summary }: { summary: { total: number; proven: number } }) => [`${summary.proven}/${summary.total}`] }));
 
 const { useTaskStagesRealtime } = await import('./api');
+const { TaskStageBar } = await import('./StageBar');
 const { TaskStageChip } = await import('./StageChip');
 const { TaskProgressTop } = await import('./TaskProgressTop');
 const { TaskResult } = await import('./TaskResult');
@@ -172,5 +173,77 @@ describe('the chip on a card', () => {
     listeners.get('workflow.run.updated')!({ run: { taskId: null } });
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the bar on a card (D207)', () => {
+  const all: TaskStageView[] = [
+    { stage: 'plan', state: 'done' },
+    { stage: 'build', state: 'done' },
+    { stage: 'review', state: 'working' },
+    { stage: 'deploy', state: 'todo' },
+  ];
+  const looks = (bar: HTMLElement) => [...bar.children].map((s) => `${(s as HTMLElement).dataset['stage']}:${(s as HTMLElement).dataset['look']}`);
+  const barOf = async (stages: TaskStageView[]) => {
+    get.mockResolvedValue({ stages: {}, allStages: { t1: stages } });
+    show(<TaskStageBar {...slot} />);
+    return screen.findByRole('img');
+  };
+
+  it('has one segment per stage, names them on hover and counts the done ones in words', async () => {
+    const bar = await barOf(all);
+    expect(looks(bar)).toEqual(['plan:done', 'build:done', 'review:current', 'deploy:empty']);
+    expect(bar.getAttribute('aria-label')).toBe('2 of 4 stages done');
+    expect(bar.title.split('\n')).toEqual(['Plan: done', 'Build: done', 'Review: in progress', 'Deploy: not started']);
+    expect(bar.textContent).toBe('');
+  });
+
+  it('says it in Polish', async () => {
+    setLocalePreference('pl');
+    const bar = await barOf(all);
+    expect(bar.getAttribute('aria-label')).toBe('Gotowe: 2 z 4 etapów');
+    expect(bar.title.split('\n')[2]).toBe('Przegląd: w toku');
+  });
+
+  it.each(['working', 'waiting', 'blocked', 'failed', 'stopped', 'open', 'closed'] as const)('marks a stage that is %s as current, never as done', async (state) => {
+    const bar = await barOf([{ stage: 'pr', state }]);
+    expect(looks(bar)).toEqual(['pr:current']);
+    expect(bar.getAttribute('aria-label')).toBe('0 of 1 stage done');
+  });
+
+  it('keeps a skipped stage empty and does not count it as done', async () => {
+    const bar = await barOf([
+      { stage: 'plan', state: 'skipped' },
+      { stage: 'build', state: 'done' },
+    ]);
+    expect(looks(bar)).toEqual(['plan:empty', 'build:done']);
+    expect(bar.getAttribute('aria-label')).toBe('1 of 2 stages done');
+  });
+
+  it('shares the one request with the chip, and shows no bar for a task without stages', async () => {
+    get.mockResolvedValue({ stages: { t1: { stage: 'review', state: 'working' } }, allStages: { t1: all, t2: [] } });
+    show(
+      ['t1', 't2', 't3'].map((taskId) => (
+        <div key={taskId}>
+          <TaskStageChip projectId="p1" taskId={taskId} />
+          <TaskStageBar projectId="p1" taskId={taskId} />
+        </div>
+      )),
+    );
+    expect(await screen.findAllByTestId('task-stage')).toHaveLength(1);
+    expect(screen.getAllByTestId('task-stage-bar')).toHaveLength(1);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the chip alone when an older server sends no stages', async () => {
+    get.mockResolvedValue(projectTaskStagesResponseSchema.parse({ stages: { t1: { stage: 'build', state: 'working' } } }));
+    show(
+      <>
+        <TaskStageChip {...slot} />
+        <TaskStageBar {...slot} />
+      </>,
+    );
+    expect(await screen.findByTestId('task-stage')).toBeTruthy();
+    expect(screen.queryByTestId('task-stage-bar')).toBeNull();
   });
 });

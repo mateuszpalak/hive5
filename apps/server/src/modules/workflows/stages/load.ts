@@ -63,7 +63,7 @@ async function agentWaitsOf(ctx: ModuleContext, orgId: Id, runIds: Id[]): Promis
   );
 }
 
-export async function projectTaskStages(ctx: ModuleContext, orgId: Id, projectId: Id): Promise<ProjectTaskStagesResponse['stages']> {
+export async function projectTaskStages(ctx: ModuleContext, orgId: Id, projectId: Id): Promise<Required<ProjectTaskStagesResponse>> {
   const runs = await runsOfProject(ctx.db, projectId);
   const [graphs, pullRequests] = await Promise.all([
     graphsOf(ctx.db, runs),
@@ -99,14 +99,15 @@ export async function projectTaskStages(ctx: ModuleContext, orgId: Id, projectId
     (s) => s.runId,
     (s) => s,
   );
-  const stages: ProjectTaskStagesResponse['stages'] = {};
+  const board: Required<ProjectTaskStagesResponse> = { stages: {}, allStages: {} };
   for (const run of chosen) {
     const graph = graphOf(run);
     if (!graph) continue;
-    const { current } = taskStages({ graph, run, steps: stepsOf.get(run.id) ?? [], pullRequests: statesOf.get(run.id) ?? [], agentWaits: new Set(agentWaits.get(run.id)) });
-    if (current) stages[run.taskId] = current;
+    const { stages, current } = taskStages({ graph, run, steps: stepsOf.get(run.id) ?? [], pullRequests: statesOf.get(run.id) ?? [], agentWaits: new Set(agentWaits.get(run.id)) });
+    if (current) board.stages[run.taskId] = current;
+    if (stages.length) board.allStages[run.taskId] = stages;
   }
-  return stages;
+  return board;
 }
 
 type ViewedRun = RunRow & { workflowName: string; readable: boolean; graph: WorkflowGraph };

@@ -273,6 +273,7 @@ export interface ModuleSlotProps {
   'task.top': TaskSlotProps;
   'task.panel': TaskSlotProps;
   'task.card': TaskSlotProps;
+  'task.card.edge': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
   'chat.agent-reply': AgentReplySlotProps;
