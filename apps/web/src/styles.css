@@ -84,10 +84,10 @@
   --spacing-control-xl: var(--control-xl);
   --spacing-control-field: var(--control-field);
   --spacing-touch: var(--control-touch);
-  --spacing-rail: 3.25rem;
+  --spacing-rail: 5.75rem;
   --spacing-section-panel: 15rem;
   --spacing-topbar: 2.75rem;
-  --spacing-statusbar: 1.625rem;
+  --spacing-statusbar: 2rem;
 
   --text-2xs: 0.625rem;
   --text-2xs--line-height: 0.75rem;
@@ -714,7 +714,7 @@ details[open] > :not(summary) {
   padding-left: var(--titlebar-pad-left);
 }
 :root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad-rail {
-  padding-left: calc(var(--titlebar-pad-left) - var(--spacing-rail));
+  padding-left: max(0.5rem, calc(var(--titlebar-pad-left) - var(--spacing-rail)));
 }
 :root[data-platform='macos']:not([data-fullscreen]) .rail-divider {
   position: relative;

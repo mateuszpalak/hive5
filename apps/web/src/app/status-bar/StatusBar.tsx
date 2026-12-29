@@ -9,73 +9,64 @@ import { platform } from '@/platform';
 import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
 import { useSession } from '../session';
 import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useLocalDeviceId, useMachinesLoad, useServerHealth, useStatusDashboard } from './data';
-import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, worstLevel, type ConnectionState, type Watched } from './format';
+import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, type ConnectionState, type LoadTone, type Watched } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
-import { BarItem, WARN_INK } from './BarItem';
+import { BarItem, BarMeter, BarTitle, WARN_INK } from './BarItem';
 import { LoadItem } from './LoadItem';
 
-const LIMIT_INK: Record<LimitLevel, string> = { plenty: 'text-muted', low: WARN_INK, critical: 'text-danger', unknown: 'text-subtle' };
+const LIMIT_TONE: Record<LimitLevel, LoadTone> = { plenty: 'ok', low: 'high', critical: 'critical', unknown: 'ok' };
 const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting: 'bg-status-blocked', offline: 'bg-danger' };
 
 export const SETTINGS_LINK = '/settings?tab=app';
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
-  const level = worstLevel(limits.map((l) => l.level));
   const { t } = statusBarMessages;
   const tip = limits.length ? t('limits.tip', { lines: limits.map((l) => l.description).join('\n') }) : t('limits.tipUnknown');
   const label = limits.length ? t('limits.label', { lines: limits.map((l) => l.description).join('. ') }) : t('limits.labelUnknown');
   return (
-    <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts" className={cn('gap-4', level === 'critical' && 'text-danger')}>
+    <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts">
       {limits.length === 0 ? (
         <span>{loading ? t('limits.loading') : t('limits.unknown')}</span>
       ) : (
-        limits.map((l) => (
-          <span key={l.id} data-limit-level={l.level} className="inline-flex items-center gap-1">
-            <span>{l.short}</span>
-            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.used === null ? statusBarMessages.t('limits.leftUnknown') : `${l.used}%`}</span>
-          </span>
-        ))
+        <>
+          <BarTitle>{t('limits.short')}</BarTitle>
+          {limits.map((l) =>
+            l.used === null ? (
+              <span key={l.id} data-limit-level={l.level}>
+                {l.short} {t('limits.leftUnknown')}
+              </span>
+            ) : (
+              <BarMeter key={l.id} label={l.short} percent={l.used} tone={LIMIT_TONE[l.level]} level={l.level} />
+            ),
+          )}
+        </>
       )}
     </BarItem>
   );
 }
 
-function AgentsItems({ summary, projectName }: { summary: ReturnType<typeof agentsSummary>; projectName: string | null }) {
+function AgentsItem({ summary, projectName }: { summary: ReturnType<typeof agentsSummary>; projectName: string | null }) {
   if (!summary) return null;
   const { working, blocked, decisions, autoDecided } = summary;
   const { t } = statusBarMessages;
   const workingText = working ? t('agents.agentsWorking', { count: working }) : t('agents.noAgent');
   const agentsLabel = [workingText, blocked ? t('agents.waitingForPerson', { count: blocked }) : null].filter(Boolean).join(', ');
-  const waitingText = t('decisions.label', { count: decisions });
-  return (
-    <>
-      <BarItem item="agents" label={t('agents.label', { summary: agentsLabel })} tip={t('agents.tip', { summary: agentsLabel })} to="/dashboard" className={working ? 'text-muted' : undefined}>
+  const autoText = autoDecided > 0 ? t('auto.label', { count: autoDecided }) : null;
+  if (decisions === 0) {
+    const summaryText = [agentsLabel, autoText].filter(Boolean).join('. ');
+    return (
+      <BarItem item="agents" label={t('agents.label', { summary: summaryText })} tip={t('agents.tip', { summary: summaryText })} to="/dashboard">
         <span className="tabular-nums">{workingText}</span>
       </BarItem>
-      {decisions > 0 && (
-        <BarItem
-          item="decisions"
-          label={waitingText}
-          tip={projectName ? t('decisions.tipProject', { project: projectName }) : t('decisions.tip')}
-          to="/dashboard?tab=needs"
-          className="text-on-waiting"
-        >
-          <span className="tabular-nums">{waitingText}</span>
-        </BarItem>
-      )}
-      {autoDecided > 0 && (
-        <BarItem
-          item="auto-decided"
-          label={t('auto.label', { count: autoDecided })}
-          tip={t('auto.tip', { label: t('auto.label', { count: autoDecided }) })}
-          to="/agents/decided"
-          className="@max-4xl:hidden"
-        >
-          <span className="tabular-nums">{t('auto.short', { count: autoDecided })}</span>
-        </BarItem>
-      )}
-    </>
+    );
+  }
+  const waitingText = t('decisions.label', { count: decisions });
+  const about = projectName ? t('decisions.tipProject', { project: projectName }) : t('decisions.tip');
+  return (
+    <BarItem item="decisions" label={waitingText} tip={[agentsLabel, autoText, about].filter(Boolean).join('\n')} to="/dashboard?tab=needs" className="font-medium text-on-waiting">
+      <span className="tabular-nums">{waitingText}</span>
+    </BarItem>
   );
 }
 
@@ -114,14 +105,12 @@ function ConnectionItem({
       tip={t('conn.tip', { lines: lines.join('\n') })}
       to={SETTINGS_LINK}
       align="end"
-      className={cn(state === 'offline' && 'text-danger')}
+      className={cn('gap-2', state === 'offline' && 'text-danger')}
     >
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
       <span>{CONNECTION_LABEL[state]}</span>
-      {state === 'online' && latencyMs !== null && <span className="tabular-nums @max-3xl:hidden">{latencyMs} ms</span>}
       {syncing.length > 0 && <span className="text-status-working @max-3xl:hidden">{t('conn.indexingShort')}</span>}
       {devices && devices.total > 0 && <span className="tabular-nums @max-2xl:hidden">{t('conn.devicesShort', { online: devices.online, total: devices.total })}</span>}
-      {serverVersion && <span className="tabular-nums @max-4xl:hidden">v{serverVersion}</span>}
       {summary.short && (
         <span data-testid="contract-mismatch" className={WARN_INK}>
           {summary.short}
@@ -295,12 +284,12 @@ export function StatusBar() {
 
   const left = [
     show('limits') && <LimitsItem key="limits" limits={limits} loading={dash.isPending} />,
-    show('agents') && summary && <AgentsItems key="agents" summary={summary} projectName={project?.name ?? null} />,
-  ].filter(Boolean);
-  const right = [
     (show('host') || show('machines')) && (
       <LoadItem key="load" showHost={show('host')} host={host.data} hostFailed={host.isError} machines={machines.data} machinesFailed={machines.isError} localDeviceId={localDevice.data ?? null} />
     ),
+    show('agents') && summary && <AgentsItem key="agents" summary={summary} projectName={project?.name ?? null} />,
+  ].filter(Boolean);
+  const right = [
     show('connection') && (
       <ConnectionItem
         key="connection"
@@ -320,9 +309,9 @@ export function StatusBar() {
       aria-label={statusBarMessages.t('menu.label')}
       data-status-bar
       onContextMenu={onContextMenu}
-      className="@container hidden h-statusbar shrink-0 items-stretch border-t border-line bg-bg px-1.5 font-mono text-[11px] text-subtle select-none md:flex"
+      className="@container hidden h-statusbar shrink-0 items-stretch border-t border-line bg-panel px-1.5 text-small text-muted select-none md:flex"
     >
-      <div className="flex min-w-0 items-center gap-2">{left}</div>
+      <div className="flex min-w-0 items-center h-full">{left}</div>
       <div className="ml-auto flex min-w-0 items-center gap-2">{right}</div>
       <div role="status" aria-live="polite" className="sr-only">
         {said}

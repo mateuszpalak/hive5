@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, type DashboardData, type DeviceLoad, type ProviderLimits } from '@hive/contracts';
-import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, machinesSummary, memoryPercent, syncingRepos, worstLevel } from './format';
+import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, machinesSummary, memoryPercent, syncingRepos } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible } from './settings';
 
 const NOW = Date.parse('2026-11-27T10:00:00Z');
@@ -79,7 +79,6 @@ describe('status bar formatting', () => {
         '). Odczyt z ' +
         new Date('2026-11-27T09:59:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }),
     );
-    expect(worstLevel(bar.map((l) => l.level))).toBe('critical');
     expect(barLimits(limits(null, 60), NOW)[0]!.level).toBe('unknown');
     expect(barLimits(null)).toEqual([]);
     expect(barLimits(limits(90, 60), Date.parse('2026-11-27T13:00:00Z'))[0]!.used).toBe(0);
@@ -209,7 +208,7 @@ describe('<StatusBar>', () => {
     const item = await screen.findByRole('link', { name: /^Obciążenie maszyn\. 2 maszyny online\. VPS: procesor 91%/ });
     expect(item.getAttribute('href')).toBe('/settings?tab=devices');
     expect(item.textContent).toContain('2 maszyny');
-    expect(item.textContent).toContain('cpu 91%');
+    expect(item.textContent).toContain('Procesor91%');
     cleanup();
     h.machines = [];
     renderWith(<StatusBar />);
@@ -241,12 +240,13 @@ describe('<StatusBar>', () => {
     const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: wykorzystano 28%/ });
     expect(limitsLink.getAttribute('href')).toBe('/settings?tab=ai-accounts');
     expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('85%');
-    expect(within(bar).getByRole('link', { name: /Agenty: 3 agenty pracują, 1 agent czeka na człowieka/ })).toBeTruthy();
+    expect(bar.querySelector('[data-status-item="agents"]')).toBeNull();
     const decisions = within(bar).getByRole('link', { name: '1 decyzja czeka na Ciebie' });
     expect(decisions.getAttribute('href')).toBe('/dashboard?tab=needs');
     expect(decisions.textContent).toMatch(/^1 decyzja czeka na Ciebie/);
-    expect(await within(bar).findByText('v1.4.0')).toBeTruthy();
-    expect(within(bar).getByRole('link', { name: /Połączenie\. Serwer: połączono/ })).toBeTruthy();
+    expect(within(decisions).getByRole('tooltip').textContent).toContain('3 agenty pracują, 1 agent czeka na człowieka');
+    const connection = await within(bar).findByRole('link', { name: /Połączenie\. Serwer: połączono, odpowiedź w \d+ ms.*Wersja serwera: 1\.4\.0/ });
+    expect(connection.textContent).toMatch(/^Połączonourządzenia 1\/2Serwer do aktualizacjiSerwer: /);
     expect(bar.querySelector('[data-status-item="host"]')).toBeNull();
     expect(h.hostMetrics).not.toHaveBeenCalled();
 
@@ -274,8 +274,8 @@ describe('<StatusBar>', () => {
     const data = dashboard();
     h.dashboard = { ...data, counters: { ...data.counters, autoDecided: { today: 2, since: '2026-11-27T00:00:00Z' } } };
     renderWith(<StatusBar />);
-    const item = await screen.findByRole('link', { name: 'Hive5 zdecydował dziś za Ciebie 2 razy' });
-    expect(item.textContent).toMatch(/^2 automatyczne decyzje dziś/);
+    const item = await screen.findByRole('link', { name: '1 decyzja czeka na Ciebie' });
+    expect(within(item).getByRole('tooltip').textContent).toContain('Hive5 zdecydował dziś za Ciebie 2 razy');
   });
 
   it('connection item: the contract revision, and a warning when the server is older (PLQ-421)', async () => {
@@ -323,7 +323,7 @@ describe('<StatusBar>', () => {
   it('hides switched-off items and the whole bar', async () => {
     h.settings = { statusBar: { items: { limits: false, agents: false } } };
     renderWith(<StatusBar />);
-    await screen.findByText('v1.4.0');
+    await screen.findByRole('link', { name: /Wersja serwera: 1\.4\.0/ });
     expect(screen.queryByRole('link', { name: /^Limity Claude/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Agenty/ })).toBeNull();
     cleanup();
