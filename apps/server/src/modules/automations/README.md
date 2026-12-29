@@ -87,6 +87,10 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - **Marketplace updates (D153)**: when someone who is neither the automation's owner nor an admin updates its installation or
   its settings and that changes the trigger, project or actions, the automation is turned off until its owner turns it on
   (`catalog-bridge.ts`).
+- **Marketplace updates keep edits (D215)**: `automations.catalog_base` is what the catalog gave last (migration 640). An
+  update or saved settings compare it with the automation field by field (`catalog-merge.ts`): an edited field stays, an
+  untouched one follows. A setting somebody just chose replaces the edited value of its field, never an edited text. Rows
+  from before get their base at server start, from the installed version and its settings.
 - **create_task reuse**: a create_task `dedupeKey` is task-level now (no longer the run dedupe key):
   `tasks.createTaskDeduped` returns the open task with that key → a comment "The event occurred
   again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second

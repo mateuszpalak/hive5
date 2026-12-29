@@ -5255,3 +5255,21 @@ Known limits: the API has no version to compare, so a change made in the moment 
 Consequences: web only, no migration, no new route, no change of permissions or defaults.
 
 PRs: `feat/plq-951-safety-presets` (PLQ-951).
+
+<a id="d215"></a>
+## D215 (2026-12-29) A marketplace update keeps what a person edited on the automation
+
+Context: PLQ-958. Every update of a marketplace automation, and every save of its marketplace settings, wrote the catalog file over the automation. Edits were lost, and an automation set up in the wizard was turned off again. The owner asked to fix that; the rules below are engineering choices.
+
+Decision:
+
+- **An edited field stays, an untouched one follows** the new version and the settings. Compared are the name, description, project, the trigger as a whole, and each field of each action. The agent, the workflow and the place of the reply count as one field each.
+- **Actions.** An action the new version adds comes in. One a person added stays, and one a person removed does not come back. One the version drops goes only when nobody edited it.
+- **A setting just chosen in the marketplace wins** over the edited value of its field (for example another channel), because it is the newer choice. It never replaces an edited text.
+- **On or off.** The automation is turned off only when a required setting is missing in the result, when the item is turned off in the marketplace, or by D153 / D154.
+
+Known limits: an edited field gets no notice that the new version changed it too. Actions without ids are merged only while their kinds and order are the same as in the catalog.
+
+Consequences: migration 640 (`automations.catalog_base`), empty for existing rows and filled at server start. No new route.
+
+PRs: `fix/plq-958-keep-automation-edits` (PLQ-958).

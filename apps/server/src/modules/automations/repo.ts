@@ -1,3 +1,4 @@
+import type { CatalogDefinition } from './catalog-merge.ts';
 import type { Id, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
 import { parseRunnerHold, withoutConversationTranscripts } from '@hive/contracts';
 import type { JsonColumnLog, Queryable } from '../../sdk.ts';
@@ -128,8 +129,18 @@ export class AutomationsRepo {
     return row ? toAutomation(row, this.#log) : null;
   }
 
-  async setConfigMissing(id: Id, missing: string[]): Promise<void> {
-    await this.#db`UPDATE automations SET config_missing = ${this.#db.json(missing as never)} WHERE id = ${id}`;
+  async setCatalogState(id: Id, state: { missing: string[]; base: CatalogDefinition }): Promise<void> {
+    const db = this.#db;
+    await db`UPDATE automations SET config_missing = ${db.json(state.missing as never)}, catalog_base = ${db.json(state.base as never)} WHERE id = ${id}`;
+  }
+
+  async catalogBase(id: Id): Promise<CatalogDefinition | null> {
+    const [row] = await this.#db<{ catalogBase: CatalogDefinition | null }[]>`SELECT catalog_base FROM automations WHERE id = ${id}`;
+    return row?.catalogBase ?? null;
+  }
+
+  async fillCatalogBase(id: Id, base: CatalogDefinition): Promise<void> {
+    await this.#db`UPDATE automations SET catalog_base = ${this.#db.json(base as never)} WHERE id = ${id} AND catalog_base IS NULL`;
   }
 
   async get(id: Id): Promise<AutomationDef | null> {

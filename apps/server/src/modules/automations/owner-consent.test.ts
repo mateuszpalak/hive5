@@ -173,9 +173,9 @@ it('PLQ-883: an automatic start uses only a workflow of the automation owner', a
 
 it("PLQ-883: marketplace settings another person changes turn the owner's automation off", async () => {
   const written: { by: Id; enabled: boolean | undefined }[] = [];
-  const existing = { id: randomUUID(), orgId, catalogSlug: 'digest', ownerId: owner.id, enabled: false, configMissing: ['Project'] };
+  const existing = { id: randomUUID(), orgId, catalogSlug: 'digest', ownerId: owner.id, enabled: false, configMissing: ['Project'], projectId: null, trigger, actions: [] };
   const service = { update: async (_id: Id, writes: { enabled?: boolean }, by: Id) => void written.push({ by, enabled: writes.enabled }) };
-  const repo = { list: async () => [existing], setConfigMissing: async () => {} };
+  const repo = { list: async () => [existing], catalogBase: async () => null, setCatalogState: async () => {} };
   const item = await mkdtemp(join(tmpdir(), 'hive-automation-'));
   try {
     await writeFile(`${item}/automation.json`, JSON.stringify({ trigger, actions: askAgent('Check') }));
