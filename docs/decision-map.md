@@ -1257,7 +1257,7 @@ a decision, add or move the path here.
 
 ## D180: GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
 
-- `plugins/github/0.2.0/`: `feedback.ts`, `followups.ts`, `requirements.ts`, `extensions.ts`
+- `plugins/github/0.2.1/`: `feedback.ts`, `followups.ts`, `requirements.ts`, `extensions.ts`
 - `apps/server/src/modules/automations/`: `loop-guard.ts`, `engine.ts`, `integrations.ts`, `catalog.ts`, `migrations/630_automations_feedback_subject.sql`
 - `apps/web/src/modules/automations/`: `trigger-events.ts`, `trigger-events.messages.ts`, `TriggerProblems.tsx`
 

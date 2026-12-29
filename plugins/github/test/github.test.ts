@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, AppPlugin, PluginHost } from '@hive/plugin-sdk';
-import plugin, { createGitHubPlugin, resolveRepo, settingsSchema, verifySignature, type GitHubSettings } from '../0.2.0/index.ts';
-import { hiddenMarker } from '../0.2.0/extensions.ts';
+import plugin, { createGitHubPlugin, resolveRepo, settingsSchema, verifySignature, type GitHubSettings } from '../0.2.1/index.ts';
+import { hiddenMarker } from '../0.2.1/extensions.ts';
 
 const settings: GitHubSettings = settingsSchema.parse({
   token: 'ghp_test',

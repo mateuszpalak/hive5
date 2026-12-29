@@ -418,7 +418,7 @@ was already processed is answered with `duplicate: true` and starts nothing, als
 
 | app | settings | webhook |
 |---|---|---|
-| **GitHub** | `token`: a fine-grained PAT (repo: *Pull requests* RW, *Contents* R, *Metadata* R; *Contents* RW to merge from Hive5) or a GitHub App token; `webhookSecret`; `defaultRepo` (`owner/repo`); `apiUrl` for GitHub Enterprise | repo → Settings → Webhooks → Payload URL = the address above, Content type `application/json`, Secret = `webhookSecret`, events: *Pull requests* |
+| **GitHub** | `token`: a fine-grained PAT (repo: *Pull requests* RW, *Contents* RW, *Metadata* R) or a GitHub App token; `webhookSecret`; `defaultRepo` (`owner/repo`); `apiUrl` for GitHub Enterprise | repo → Settings → Webhooks → Payload URL = the address above, Content type `application/json`, Secret = `webhookSecret`, events: *Pull requests* |
 | **Sentry** | `authToken` (Internal Integration: *Issue & Event* R/W, *Project* R, *Organization* R); `org` (organization slug); `webhookSecret` = the integration's Client Secret; `baseUrl` for self-hosted | Settings → Developer Settings → Internal Integration → Webhook URL = the address above, tick *issue* (and alert rules → "Send a notification via <integration>") |
 | **Linear** | `apiKey` (Settings → API → Personal API keys); `team` (team key, e.g. `ENG`); project and status mapping; `webhookSecret`; `pushStatus`; `syncIntervalMinutes` | Settings → API → Webhooks → URL = the address above, events *Issues* and *Comments*; tasks appear on the board (two-way status sync + periodic pull) |
 
