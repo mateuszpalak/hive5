@@ -443,7 +443,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
   optional small muted heading above it (`label`, e.g. "Installed", a date) with small actions.
   A list that needs a real title and an explanation (a settings list, "Your tokens") goes in
-  `<ListSection title description actions>`: the heading starts at the list's left edge, no card
+  `<ListSection title description actions>` (no title when the page title already says it, D220): the heading starts at the list's left edge, no card
   header around it.
 - **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
   avatar, a still mascot), the title (13 px, medium) with small extras after it (`titleExtra`: a

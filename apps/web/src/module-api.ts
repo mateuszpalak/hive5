@@ -174,6 +174,7 @@ export interface TaskSlotProps {
 
 export interface TaskTopSlotProps extends TaskSlotProps {
   onWaitingShown?: (workflowRunIds: readonly Id[]) => void;
+  onRunShown?: (workflowRunId: Id | null) => void;
 }
 
 export interface CatalogIconSlotProps {

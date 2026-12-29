@@ -38,6 +38,7 @@ export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; sugges
   const windows = memberWindows(m);
   const state = memberLimitState(windows);
   const [first, second, ...rest] = windows;
+  const limitsUnknown = windows.length > 0 && windows.every((w) => remainingPercent(w.usedPercent) === null);
   const online = m.devices.filter((d) => d.online).length;
   return (
     <li className={cn('grid grid-cols-2 items-center gap-x-4 gap-y-3 border-b border-line py-3 md:min-h-13 md:py-2', COLUMNS)} data-testid="team-member">
@@ -46,7 +47,7 @@ export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; sugges
         <div className="min-w-0 flex-1 leading-tight">
           <p className="flex flex-wrap items-center gap-1.5">
             <span className="min-w-0 truncate text-sm">{m.me ? t('member.youName', { name: m.name }) : m.name}</span>
-            {state && <Badge tone={state.tone}>{state.label}</Badge>}
+            {state && !limitsUnknown && <Badge tone={state.tone}>{state.label}</Badge>}
           </p>
           <p className={cn('truncate text-small', suggested ? 'text-ink' : 'text-muted')}>{statusLine(m, suggested)}</p>
         </div>
@@ -63,9 +64,11 @@ export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; sugges
           <StatusDot status={online > 0 ? 'online' : 'offline'} />
           {m.devices.length === 0 ? t('member.noDevices') : online > 0 ? t('member.online', { count: online }) : t('member.offline')}
         </p>
-        <p className="truncate text-xs text-subtle" title={m.limits?.stale ? t('member.stale', { when: when(m.limits.fetchedAt) }) : undefined}>
-          {m.limits ? (m.limits.stale ? t('member.staleShort', { when: when(m.limits.fetchedAt) }) : t('member.readAt', { when: when(m.limits.fetchedAt) })) : t('member.noReading')}
-        </p>
+        {m.limits && (
+          <p className="truncate text-xs text-subtle" title={m.limits.stale ? t('member.stale', { when: when(m.limits.fetchedAt) }) : undefined}>
+            {t(m.limits.stale ? 'member.staleShort' : 'member.readAt', { when: when(m.limits.fetchedAt) })}
+          </p>
+        )}
       </div>
       <div className="flex justify-end">
         {!m.me && (

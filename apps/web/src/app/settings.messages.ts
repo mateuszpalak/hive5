@@ -145,8 +145,6 @@ export const settingsMessages = defineMessages(
     'org.descriptionInvite':
       'Organization members. Invite new people with the "Invite" button. The server administrator can also let in addresses from the allow list (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).',
     'org.invite': 'Invite',
-    'projects.title': 'Projects',
-    'projects.description': 'Repositories, Linear and Sentry mappings and archiving. Click a project to edit it.',
     'projects.archivedTitle': 'Archived',
     'projects.archivedDescription': 'Archived projects are read-only and hidden from project pickers. Restore one, or delete it for good.',
     'projects.restore': 'Restore',
@@ -183,7 +181,6 @@ export const settingsMessages = defineMessages(
     'app.install': 'Install and restart',
     'app.installFailed': 'Could not install the update',
     'app.checkFailed': 'Could not check for updates',
-    'app.title': 'App',
     'app.descriptionNative': 'Settings of the Hive5 app on this device.',
     'app.descriptionWeb': 'Hive5 runs in the browser.',
     'app.server': 'Server',
@@ -418,8 +415,6 @@ export const settingsMessages = defineMessages(
     'org.descriptionInvite':
       'Członkowie organizacji. Zaproś nowe osoby przyciskiem „Zaproś”. Administrator serwera może też wpuścić adresy z listy dozwolonych (HIVE_ALLOWED_EMAILS / HIVE_ALLOWED_DOMAINS).',
     'org.invite': 'Zaproś',
-    'projects.title': 'Projekty',
-    'projects.description': 'Repozytoria, mapowania Linear i Sentry oraz archiwizacja. Kliknij projekt, aby edytować.',
     'projects.archivedTitle': 'Zarchiwizowane',
     'projects.archivedDescription': 'Zarchiwizowane projekty są tylko do odczytu i nie ma ich w wyborze projektów. Przywróć projekt albo usuń go na zawsze.',
     'projects.restore': 'Przywróć',
@@ -457,7 +452,6 @@ export const settingsMessages = defineMessages(
     'app.install': 'Zainstaluj i uruchom ponownie',
     'app.installFailed': 'Nie udało się zainstalować aktualizacji',
     'app.checkFailed': 'Nie udało się sprawdzić aktualizacji',
-    'app.title': 'Aplikacja',
     'app.descriptionNative': 'Ustawienia aplikacji Hive5 na tym urządzeniu.',
     'app.descriptionWeb': 'Hive5 działa w przeglądarce.',
     'app.server': 'Serwer',

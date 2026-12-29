@@ -117,11 +117,13 @@ describe('a wait is said once on the task (D209)', () => {
   it('drops the chip next to the stages when the row above names the wait, and reports which runs it names', async () => {
     get.mockResolvedValue({ progress: progress({ waiting: [waiting({})] }) });
     const onWaitingShown = vi.fn();
-    show(<TaskProgressTop {...slot} onWaitingShown={onWaitingShown} />);
+    const onRunShown = vi.fn();
+    show(<TaskProgressTop {...slot} onWaitingShown={onWaitingShown} onRunShown={onRunShown} />);
     await screen.findByTestId('task-waiting');
     expect(screen.queryByTestId('task-stage')).toBeNull();
     expect(screen.getByTestId('task-stages').querySelector('[data-state="waiting"]')).toBeTruthy();
     expect(onWaitingShown).toHaveBeenCalledWith(['r1']);
+    expect(onRunShown).toHaveBeenLastCalledWith('r1');
   });
 
   it('names no run when the progress cannot be loaded, so the task keeps its own badge', async () => {

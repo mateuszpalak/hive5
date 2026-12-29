@@ -4,11 +4,10 @@ import { ArrowLeft, Pencil, Play, Power, PowerOff, Trash2 } from 'lucide-react';
 import { PageMenu, useBreadcrumbTail, useMediaQuery, usePublishMenu, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, Spinner, toast } from '@/ui';
 import { useAutomation, useDeleteAutomation, useOptions, useRunNow, useSaveAutomation } from './api';
-import { RunDot } from './AutomationList';
 import { NextRun } from './components';
 import { DefinitionPanel } from './detail/DefinitionPanel';
 import { RunHistory } from './detail/RunHistory';
-import { RUN_STATUS, automationToCatalogFile, describeTrigger, formatDateTime, timeAgo } from './logic';
+import { automationToCatalogFile, describeTrigger } from './logic';
 import type { AutomationDef } from './types';
 import { automationsListMessages } from './list.messages';
 import { automationsMessages } from './messages';
@@ -114,21 +113,11 @@ function DetailMenu({ automation: a, onDelete }: { automation: AutomationDef; on
   );
 }
 
-function StatusLine({ automation: a, projectName }: { automation: AutomationDef; projectName: string | undefined }) {
+function StatusLine({ automation: a }: { automation: AutomationDef }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Badge tone={a.enabled ? 'success' : 'idle'}>{a.enabled ? t('on') : t('off')}</Badge>
-      <Badge tone="tag">
-        {a.lastStatus && <RunDot status={a.lastStatus} />}
-        {td('lastRun', { status: a.lastStatus ? RUN_STATUS[a.lastStatus].label : td('notRunYet') })}
-      </Badge>
-      {projectName && <Badge tone="tag">{projectName}</Badge>}
       {a.catalogSlug && <Badge tone="tag">Marketplace</Badge>}
-      {a.lastRunAt && (
-        <span className="text-small text-muted" title={formatDateTime(a.lastRunAt)}>
-          {timeAgo(a.lastRunAt)}
-        </span>
-      )}
       {a.enabled && <NextRun iso={a.nextRunAt} />}
     </div>
   );
@@ -153,14 +142,13 @@ function NeedsSetup({ automation: a }: { automation: AutomationDef }) {
 }
 
 function Detail({ automation: a }: { automation: AutomationDef }) {
-  const { user, hasRole, projects } = useSession();
+  const { user, hasRole } = useSession();
   const navigate = useNavigate();
   const options = useOptions();
   const remove = useDeleteAutomation();
   const wide = useMediaQuery(WIDE_QUERY);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canEdit = a.ownerId === user.id || hasRole('admin');
-  const projectName = a.projectId ? projects.find((p) => p.id === a.projectId)?.name : undefined;
   const definition = <DefinitionPanel automation={a} canPoll={canEdit} />;
 
   return (
@@ -187,7 +175,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
               </div>
             )}
           </div>
-          <StatusLine automation={a} projectName={projectName} />
+          <StatusLine automation={a} />
           <NeedsSetup automation={a} />
           {!wide && <section className="rounded-lg border border-line-strong bg-panel p-4">{definition}</section>}
           <RunHistory automationId={a.id} />

@@ -8,22 +8,25 @@ let conversation: TaskConversation | null = null;
 let linkInfo: Record<string, TaskLinkInfo> = {};
 let progressSlot = false;
 let waitingShown: string[] | null = null;
+let runShown: string | null = null;
+let activity: object[] = [];
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a> }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/plain-text')),
   HandoffDialog: () => <div>handoff dialog</div>,
   slotEntries: () => (progressSlot ? [{ id: 'progress' }] : []),
-  ModuleSlot: ({ name, props }: { name: string; props: { onWaitingShown?: (ids: string[]) => void } }) => {
+  ModuleSlot: ({ name, props }: { name: string; props: { onWaitingShown?: (ids: string[]) => void; onRunShown?: (id: string | null) => void } }) => {
     useEffect(() => {
       if (name === 'task.top' && waitingShown) props.onWaitingShown?.(waitingShown);
+      if (name === 'task.top') props.onRunShown?.(runShown);
     }, [name, props]);
     return null;
   },
   platform: {},
 }));
 vi.mock('./api', () => ({
-  useTaskDetail: () => ({ data: { task, conversation, linkInfo, key: 'WEB-1', columns: [], boards: [], comments: [], activity: [] }, isLoading: false, error: null }),
+  useTaskDetail: () => ({ data: { task, conversation, linkInfo, key: 'WEB-1', columns: [], boards: [], comments: [], activity }, isLoading: false, error: null }),
   useUpdateTask: () => ({ mutate: vi.fn() }),
   useDeleteTask: () => ({ mutate: vi.fn(), isPending: false }),
   useAssignees: () => ({ data: { users: [{ kind: 'user', id: 'u1', name: 'Ala Nowak', avatar: null }], agents: [], agentsAvailable: true } }),
@@ -65,6 +68,8 @@ afterEach(() => {
   linkInfo = {};
   progressSlot = false;
   waitingShown = null;
+  runShown = null;
+  activity = [];
   conversation = null;
 });
 
@@ -172,5 +177,43 @@ describe('TaskDrawer says once that a run waits (D209)', () => {
     cleanup();
     openWith({ runStatus: 'failed' }, ['r1']);
     expect(document.querySelector('[data-tone="danger"]')).toBeTruthy();
+  });
+});
+
+describe('TaskDrawer shows each link once (PLQ-964)', () => {
+  const url = 'https://linear.app/plq/issue/PLQ-531/x';
+
+  it('has the source only in the header, named with its number', () => {
+    open({ source: { kind: 'linear', url } as Task['source'], context: { linear: { identifier: 'PLQ-531' } } as Task['context'], links: [{ kind: 'url', url, title: 'Linear PLQ-531' }] });
+    expect(screen.getAllByText('Linear PLQ-531')).toHaveLength(1);
+    expect(screen.queryByText('z Linear')).toBeNull();
+    expect(screen.queryByText('Kontekst')).toBeNull();
+  });
+
+  it('does not list the message the conversation starts from, but lists another one of that channel', () => {
+    conversation = { readable: true, transcript: 'Ala: premiera' };
+    const link = (messageId: string) => ({ kind: 'message', channelId: 'c', messageId }) as const;
+    open({ context: { conversation: { channelId: 'c', messageId: 'm', threadId: null } }, links: [link('m'), link('m2')] });
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('leaves out the workflow run whose stages are at the top, unless it says something the top does not', () => {
+    const links: Task['links'] = [{ kind: 'workflow_run', runId: 'r1' }];
+    linkInfo = { r1: { title: 'Dostarczenie funkcji', runStatus: 'blocked' } as TaskLinkInfo };
+    progressSlot = true;
+    runShown = 'r1';
+    waitingShown = ['r1'];
+    open({ links });
+    expect(screen.queryByText('Dostarczenie funkcji')).toBeNull();
+    cleanup();
+    linkInfo = { r1: { title: 'Dostarczenie funkcji', runStatus: 'failed' } as TaskLinkInfo };
+    open({ links });
+    expect(screen.getByText('Dostarczenie funkcji')).toBeTruthy();
+  });
+
+  it('says who created the task once: in the history, or under it when the history does not reach that far', () => {
+    activity = [{ id: 'a1', kind: 'created', actor: { kind: 'user', id: 'u1' }, data: {}, createdAt: new Date().toISOString() }];
+    open();
+    expect(screen.queryByText(/^Utworzone przez/)).toBeNull();
   });
 });

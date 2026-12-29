@@ -1506,3 +1506,8 @@ a decision, add or move the path here.
 ## D219: Tasks come before Agents in the main menu
 
 - `apps/web/src/modules/tasks/module.tsx`, `apps/web/src/modules/agents/module.tsx` (`order`)
+
+## D220: A link, value or action is on a screen once
+
+- `apps/web/src/modules/`: `tasks/TaskDrawer.tsx`, `tasks/drawer-sections.tsx`, `workflows/task/TaskProgressTop.tsx`, `workflows/ChatGateCard.tsx`, `knowledge/DocInspector.tsx`, `automations/AutomationDetail.tsx`, `dashboard/RecapWidget.tsx`, `team/MemberTable.tsx`
+- `apps/web/src/`: `ui/List.tsx` (`ListSection` without a title), `app/settings/`

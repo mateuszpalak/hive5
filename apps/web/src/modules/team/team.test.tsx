@@ -102,7 +102,7 @@ describe('MemberRow', () => {
     );
     expect(screen.getAllByText('Nieznane')).toHaveLength(2);
     expect(screen.queryByText(/0%/)).toBeNull();
-    expect(screen.getByText('brak odczytu limitów')).toBeTruthy();
+    expect(screen.queryByText('Limity nieznane')).toBeNull();
     expect((screen.getByRole('button', { name: /Zleć/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

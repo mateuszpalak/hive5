@@ -146,7 +146,7 @@ export type RunsWaitingAbove = readonly string[] | 'unknown';
 
 function LinkRow({ link, linkInfo, waitingAbove }: { link: TaskLink; linkInfo: TaskDetailResponse['linkInfo']; waitingAbove: RunsWaitingAbove }) {
   const v = linkView(link, linkInfo);
-  const saidAbove = v.state?.waits && link.kind === 'workflow_run' && (waitingAbove === 'unknown' || waitingAbove.includes(link.runId));
+  const saidAbove = v.state?.waits && link.kind === 'workflow_run' && isWaitSaidAbove(link.runId, waitingAbove);
   const Icon = LINK_ICON[link.kind];
   const content = (
     <>
@@ -198,11 +198,27 @@ function ConversationContext({ conversation, content }: { conversation: TaskConv
   );
 }
 
-export function ContextSection({ detail, slot, waitingAbove }: { detail: TaskDetailResponse; slot: ReactNode; waitingAbove: RunsWaitingAbove }) {
+const isWaitSaidAbove = (runId: string, waitingAbove: RunsWaitingAbove) => waitingAbove === 'unknown' || waitingAbove.includes(runId);
+
+interface ContextSectionProps {
+  detail: TaskDetailResponse;
+  slot: ReactNode;
+  waitingAbove: RunsWaitingAbove;
+  runShownAbove: string | null;
+}
+
+export function ContextSection({ detail, slot, waitingAbove, runShownAbove }: ContextSectionProps) {
   const { task } = detail;
   const conversation = task.context.conversation;
-  const links = conversation && !detail.conversation?.readable ? task.links.filter((l) => l.kind !== 'message' || l.channelId !== conversation.channelId) : task.links;
-  if (!conversation && task.links.length === 0) return <>{slot}</>;
+  const isShownElsewhere = (link: TaskLink): boolean => {
+    if (link.kind === 'url') return link.url === task.source.url;
+    if (link.kind === 'message') return !!conversation && link.channelId === conversation.channelId && (detail.conversation?.readable !== true || link.messageId === conversation.messageId);
+    if (link.kind !== 'workflow_run' || link.runId !== runShownAbove) return false;
+    const { state } = linkView(link, detail.linkInfo);
+    return !state || (state.waits === true && isWaitSaidAbove(link.runId, waitingAbove));
+  };
+  const links = task.links.filter((link) => !isShownElsewhere(link));
+  if (!conversation && links.length === 0) return <>{slot}</>;
   return (
     <>
       <DrawerSection title={t('context')}>
@@ -250,12 +266,13 @@ export function ActivitySection({ detail }: { detail: TaskDetailResponse }) {
           ))}
         </ol>
       )}
+      {!shown.some((a) => a.kind === 'created') && <CreatedLine detail={detail} />}
     </DrawerSection>
   );
 }
 
-export function CreatedLine({ detail }: { detail: TaskDetailResponse }) {
+function CreatedLine({ detail }: { detail: TaskDetailResponse }) {
   const lookup = useActorLookup();
   const { task } = detail;
-  return <p className="text-xs text-subtle">{t('createdBy', { name: actorDisplayName(task.createdBy, lookup), ago: relativeTime(task.createdAt) })}</p>;
+  return <p className="mt-2 text-xs text-subtle">{t('createdBy', { name: actorDisplayName(task.createdBy, lookup), ago: relativeTime(task.createdAt) })}</p>;
 }
