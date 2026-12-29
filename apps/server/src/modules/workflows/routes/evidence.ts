@@ -1,25 +1,11 @@
 import multipart from '@fastify/multipart';
-import { addEvidenceFieldsSchema, EVIDENCE_FILE_MAX_BYTES, EVIDENCE_NOTE_MAX, INLINE_IMAGE_MIME_TYPES, type Id } from '@hive/contracts';
+import { addEvidenceFieldsSchema, EVIDENCE_FILE_MAX_BYTES, EVIDENCE_NOTE_MAX, INLINE_IMAGE_MIME_TYPES } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import {
-  badRequest,
-  contentDisposition,
-  forbidden,
-  HttpError,
-  notFound,
-  parseRange,
-  parseRequest,
-  requirePersonInApp,
-  RequestValidationError,
-  routeParams,
-  SANDBOXED_FILE_CSP,
-  sm,
-} from '../../../sdk.ts';
+import { badRequest, contentDisposition, HttpError, notFound, parseRange, parseRequest, requirePersonInApp, RequestValidationError, routeParams, SANDBOXED_FILE_CSP, sm } from '../../../sdk.ts';
 import { addPersonEvidence, assertCanAddEvidence } from '../evidence/add.ts';
 import { EVIDENCE_FILES_NS, storeEvidenceFile, type StoredFile } from '../evidence/files.ts';
 import { getEvidenceFile } from '../evidence/store.ts';
-import { isRunParticipant } from '../participants.ts';
 import { runParams, uuid, type WorkflowRoutes } from './context.ts';
 
 const MAX_NOTE_BYTES = EVIDENCE_NOTE_MAX * 4;
@@ -56,26 +42,20 @@ async function readForm(
 }
 
 export function registerEvidenceRoutes(rt: WorkflowRoutes): void {
-  const { ctx, mod, member, loadRun } = rt;
+  const { ctx, mod, member, loadParticipantRun } = rt;
   const { app, auth } = ctx;
 
   void app.register(multipart, { limits: { fileSize: EVIDENCE_FILE_MAX_BYTES + 1, files: 1, fields: 8, fieldSize: MAX_NOTE_BYTES, parts: 9 } });
 
-  async function participantRun(req: FastifyRequest, runId: Id) {
-    const { run } = await loadRun(req, runId);
-    if (!(await isRunParticipant(ctx, run, auth.user(req).id))) throw forbidden(sm('runPrivateParticipantsOnly'));
-    return run;
-  }
-
   app.get('/runs/:runId/evidence', member, async (req) => {
     const { runId } = routeParams(req, runParams);
-    return { pack: await mod.engine.evidencePack(await participantRun(req, runId)) };
+    return { pack: await mod.engine.evidencePack(await loadParticipantRun(req, runId)) };
   });
 
   app.post('/runs/:runId/evidence', { ...member, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { runId } = routeParams(req, runParams);
     const user = requirePersonInApp(auth.user(req));
-    const run = await participantRun(req, runId);
+    const run = await loadParticipantRun(req, runId);
     const graph = await mod.engine.graphFor(run.workflowId, run.workflowVersion);
     assertCanAddEvidence(run, graph);
     const form = await readForm(req, (file) => storeEvidenceFile(ctx, runId, file));
@@ -87,7 +67,7 @@ export function registerEvidenceRoutes(rt: WorkflowRoutes): void {
 
   app.get('/runs/:runId/evidence/files/:fileId', member, async (req, reply) => {
     const { runId, fileId } = routeParams(req, fileParams);
-    await participantRun(req, runId);
+    await loadParticipantRun(req, runId);
     const file = await getEvidenceFile(ctx.db, runId, fileId);
     if (!file) throw notFound(sm('fileNotFound'));
     const { files } = ctx.services;

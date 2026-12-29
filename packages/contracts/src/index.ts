@@ -73,6 +73,7 @@ export * from './chat-v3.ts';
 export * from './agents-v3.ts';
 export * from './gates.ts';
 export * from './evidence.ts';
+export * from './document-review.ts';
 export * from './pull-request-merge.ts';
 export * from './deploy-check.ts';
 export * from './canvas.ts';

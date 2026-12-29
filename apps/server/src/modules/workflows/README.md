@@ -31,6 +31,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
 | `streams/` | PLQ-917 (D191): work streams. `core.ts` (queue and sweep per stream, spend, notifications), `advance.ts` (settle runs and pull requests, start what is ready), `actions.ts` (what a person does), `plan.ts` (validation, hash), `prompts.ts`, `definitions.ts` (the two hidden workflows), `store.ts` (SQL), `view.ts` (what each viewer sees), `dashboard.ts` |
 | `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
+| `document-review/` | PLQ-978 (D7): what a gate on a requirements document shows first, see "Requirements document at a gate" |
 | `deploy/` | PLQ-920 (D193): errors in Sentry after a deploy, see "After a deploy" |
 | `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
 | `stages/` | PLQ-914 (D192): the stage of a task. `stages.ts` (pure rules), `load.ts` (one load for a board, one task with what waits and its cost) |
@@ -139,7 +140,7 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `POST /validate` · `POST /draft` (PLQ-528, never saves) · `GET /catalog` (agents, members, actions for the editor) · `GET /approvals/pending` ·
 `GET /runs?workflowId&taskId&status(=active)&limit&before` · `GET /runs/:runId` (run + graph + approvals + artifacts) ·
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
-`GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
+`GET /runs/:runId/approvals/:nodeId/document` · `GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
 `GET /runs/:runId/pull-requests` · `GET /tasks/:taskId/pull-requests` · `GET /projects/:projectId/task-stages` · `GET /tasks/:taskId/progress` (D192) · `POST /runs/:runId/pull-requests/:pullRequestId/merge` (D188) ·
 `GET /runs/:runId/deploy-checks` · `GET /tasks/:taskId/deploy-checks` · `POST /deploy-checks/:id/fix-task` · `POST /deploy-checks/:id/dismiss` · `GET|PUT /deploy-checks/projects/:projectId` (D193) ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
@@ -235,6 +236,26 @@ records the answer; on a gate it shows the pack. One document per workflow (`evi
 Known gaps: nothing produces the `device` source (it needs a command that the daemon runs for the server outside
 the agent's session and whose exit code and commit it records); agents attach only screenshots of browser checks; a change made
 outside Hive5 creates no result version; the editor has no field for the setting.
+
+## Requirements document at a gate (PLQ-978, D7)
+
+While a gate waits on an artifact of type `prd` (or on the document with the workflow's criteria), its card on the run
+page opens with a review of the latest version: open questions, what changed, acceptance criteria, the whole
+document. The route answers only for participants of the run, and `null` for any other gate or a decided one.
+
+- `questions.ts` reads `- **Q-1**: text` with an indented `Why:` line and options, at most one marked `(suggested)`.
+  Without such ids it takes the lines under a heading like "Open questions" as questions without options. At most 20
+  questions are shown; the answer says how many are left out.
+- `changes.ts` compares `R-`, `FR-`, `NFR-`, `REQ-` and `AC-` items by id. `load.ts` compares with the version that the last
+  decision on this document in this run was about, not only with the previous one.
+- The document is data: the server returns plain strings, the page shows them as text and the whole document
+  through `Markdown`. Nothing in it can answer a question or decide the gate.
+- The answers are text in the person's decision comment. A suggested option is only preselected. Open questions do not
+  block an approval, the page asks once. When several people approve, `approvals.<gate>.comment` joins all their
+  comments (`gateComment`), so no answer is lost for the next steps.
+
+Known gap: a workflow installed before `feature-delivery` 0.1.2 shows the review, but its planning step gets the
+answers only after an update, because its instruction does not quote the approval comment.
 
 ## Dependencies on other modules (all optional, resolved at call time)
 
