@@ -11,6 +11,7 @@ const del = vi.fn();
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/app/unsaved-parts')),
   api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), delete: (...a: unknown[]) => del(...a) },
   platform: {},
   useSession: () => ({ org: { id: 'o' }, user: { id: 'u' } }),

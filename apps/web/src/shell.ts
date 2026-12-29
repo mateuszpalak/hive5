@@ -34,6 +34,7 @@ export {
   type RunEnvironmentSlotProps,
   type ChatMessageSlotProps,
   type TaskSlotProps,
+  type TaskTopSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
   type DecisionDetailsSlotProps,
@@ -142,6 +143,7 @@ export { adjacentUnread, channelIdFromPath, GROUP, hasUnread, isDirectKind, side
 export { recordRecent } from './lib/recents';
 export { needsPath, nextInQueue, openFromNeeds, queueAfter, type NeedsReturn } from './lib/needs-return';
 export { clientId, startActivityHeartbeat } from './lib/activity';
+export { useUnsavedPart } from './app/unsaved-parts';
 export { useLeaveGuard, type LeaveGuard } from './app/leave-guard';
 export { markdownToPlain } from './lib/plain-text';
 export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from './lib/search-chips';

@@ -28,6 +28,7 @@ import { PermissionRulesPanel } from './permission-rules';
 import { AskAutonomyTool, ComposerAgentTools } from './composer-tools';
 import { ChannelPlanFirstOption, ChatPlanCards, PlanDecisionSlot, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ProjectAutonomySlot } from './autonomy';
+import { ProjectAutonomyStep } from './ProjectAutonomyStep';
 import { ProjectStopRulesSummary, StopRulesPanel } from './stop-rules';
 import { AgentDecisionsSlot, DecisionsRealtime, WorkflowRunDecisionsSlot } from './agent-decisions';
 import { WorktreeCleanupPanel } from './worktree-cleanup';
@@ -282,6 +283,7 @@ export default defineWebModule({
     'chat.composer.tools': [{ id: 'agents.composer', order: 10, component: ComposerAgentTools }],
     'dashboard.ask.tools': [{ id: 'agents.autonomy', order: 10, component: AskAutonomyTool }],
     'channel.options': [{ id: 'agents.plan-first', order: 10, component: ChannelPlanFirstOption }],
+    'project.autonomy': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomyStep }],
     'project.settings': [
       { id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot },
       { id: 'agents.network', order: 20, component: ProjectNetworkSummary },

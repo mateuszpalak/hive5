@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Forward, Link2, MoreHorizontal, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { HandoffDialog, ModuleSlot, platform } from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, slotEntries } from '@/shell';
 import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
-import { ActivitySection, AgentRunsSection, ContextSection, CreatedLine, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD } from './drawer-sections';
+import { ActivitySection, AgentRunsSection, ContextSection, CreatedLine, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD, type RunsWaitingAbove } from './drawer-sections';
 import { dateFromInput, dateInputValue, SOURCE_LABEL } from './format';
 import { ActorAvatar } from './parts';
 import { DueDateField } from './DueDateField';
@@ -101,6 +101,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [adding, setAdding] = useState({ labels: false, due: false });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [waitingAbove, setWaitingAbove] = useState<RunsWaitingAbove>(() => (slotEntries('task.top').length > 0 ? 'unknown' : []));
   const agentRuns = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).slice().reverse();
   const repos = useTaskRepos(task.projectId);
   const showLabels = adding.labels || task.labels.length > 0;
@@ -114,7 +115,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col gap-3.5 p-4">
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
-          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId }} />
+          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId, onWaitingShown: setWaitingAbove }} />
           <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
           <dl className="flex flex-col text-sm">
@@ -206,7 +207,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
           </div>
 
           <AgentRunsSection runs={agentRuns} />
-          <ContextSection detail={detail} slot={<ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />} />
+          <ContextSection detail={detail} waitingAbove={waitingAbove} slot={<ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />} />
           <DrawerSection title={detail.comments.length ? t('commentsCount', { count: detail.comments.length }) : t('comments')}>
             <Comments taskId={task.id} comments={detail.comments} />
           </DrawerSection>

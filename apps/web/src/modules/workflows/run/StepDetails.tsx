@@ -10,7 +10,7 @@ import type { Catalog, RunDetail, RunStep } from '../types';
 import { withSettingsLinks } from './run-header';
 import { runMessages } from './run-messages';
 import { StepActions } from './StepActions';
-import { StepRaw, StepResult } from './StepOutput';
+import { StepTechnicalDetails, StepResult } from './StepOutput';
 
 const { t: tr } = workflowsMessages;
 const { t: rt } = runMessages;
@@ -42,7 +42,7 @@ function StepHeading({ node, step, title }: { node: WorkflowNode; step: RunStep 
   );
 }
 
-function StepFacts({ step }: { step: RunStep }) {
+function StepFacts({ step, withDuration }: { step: RunStep; withDuration: boolean }) {
   const names = useProviderNames();
   const provider = step.output?.['provider'];
   const model = step.output?.['model'];
@@ -52,10 +52,12 @@ function StepFacts({ step }: { step: RunStep }) {
         <dt className="text-subtle">{tr('start2')}</dt>
         <dd>{formatDateTime(step.startedAt)}</dd>
       </div>
-      <div className="flex gap-1.5">
-        <dt className="text-subtle">{tr('time')}</dt>
-        <dd>{formatDuration(step.startedAt, step.finishedAt)}</dd>
-      </div>
+      {withDuration && (
+        <div className="flex gap-1.5">
+          <dt className="text-subtle">{tr('time')}</dt>
+          <dd>{formatDuration(step.startedAt, step.finishedAt)}</dd>
+        </div>
+      )}
       {step.nodeKind === 'agent' && typeof provider === 'string' && (
         <div>
           <dt className="sr-only">{tr('stepRunModel')}</dt>
@@ -95,6 +97,7 @@ export function StepDetails({ detail, nodeId, catalog, heading = true }: StepDet
   const attempts = detail.run.steps.filter((s) => s.nodeId === nodeId).sort((a, b) => b.attempt - a.attempt);
   const [attemptNo, setAttemptNo] = useState<number | null>(null);
   const step = attempts.find((s) => s.attempt === attemptNo) ?? attempts[0];
+  const isLatestAttempt = step === attempts[0];
   if (!node) return <p className="text-sm text-muted">{tr('theNodeDoesNotExist')}</p>;
   const approval = step ? detail.approvals.findLast((a) => a.stepId === step.id) : undefined;
   return (
@@ -106,11 +109,11 @@ export function StepDetails({ detail, nodeId, catalog, heading = true }: StepDet
         <>
           {step.meta?.['copiedFrom'] ? <p className="text-xs text-muted">{tr('revision.copied')}</p> : null}
           <AttemptPills attempts={attempts} shown={step} onShow={setAttemptNo} />
-          {step.startedAt && <StepFacts step={step} />}
+          {step.startedAt && <StepFacts step={step} withDuration={heading || !isLatestAttempt} />}
           {step.error && <StepError error={step.error} />}
-          <StepActions detail={detail} node={node} step={step} current={step.id === attempts[0]?.id} catalog={catalog} />
+          <StepActions detail={detail} node={node} step={step} current={isLatestAttempt} catalog={catalog} />
           <StepResult kind={node.kind} step={step} />
-          <StepRaw step={step} run={detail.run} />
+          <StepTechnicalDetails step={step} run={detail.run} />
         </>
       )}
     </div>

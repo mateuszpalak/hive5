@@ -3,6 +3,7 @@ export { Button, buttonClass, type ButtonProps, type ButtonVariant, type ButtonS
 export { copyWithToast, useCopy, type CopyFeedback } from './copy';
 export { CopyField, type CopyFieldProps } from './CopyField';
 export { Input, Textarea, Select, Field, Switch, type ControlSize, type SwitchSize } from './Input';
+export { InsertVariable, useVariableTarget, type InsertVariableProps, type VariableTarget } from './InsertVariable';
 export { Choice, type ChoiceProps } from './Choice';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Popover, type PopoverProps, type PopoverTriggerProps } from './Popover';
@@ -30,6 +31,7 @@ export { Spinner, FullPageSpinner } from './Spinner';
 export { Card, PageHeader, Kbd, type PageHeaderProps } from './Card';
 export { PAGE_WIDTH, type PageWidth } from './page-width';
 export { FormHeader, FormHeaderActions, shortcutTooltip, type FormHeaderActionsProps, type FormHeaderProps, type FormPrimaryAction } from './FormHeader';
+export { Wizard, WizardDialog, type WizardDialogProps, type WizardProps, type WizardStep } from './Wizard';
 export { LimitMeter, type LimitMeterProps } from './LimitMeter';
 export { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, LIMIT_THRESHOLDS, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 export { HoldButton, HOLD_MS, type HoldButtonProps } from './HoldButton';

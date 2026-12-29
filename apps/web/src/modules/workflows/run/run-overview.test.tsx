@@ -168,9 +168,9 @@ describe('the run page opens on what is needed (PLQ-906)', () => {
     show(detailOf('blocked', [planned, step('build', 'blocked', { output: { payerBlocked: 'no_account', payerId: 'me', payerProvider: 'claude', agentRunId: AGENT_ID } })]));
     expect(headline()).toContain('tylko Ty możesz go odblokować');
     expect(now().getByRole('button', { name: 'Połącz konto' })).toBeTruthy();
-    const withId = screen.getAllByText(new RegExp(AGENT_ID));
-    expect(withId.length).toBeGreaterThan(0);
-    for (const el of withId) expect(el.closest('details')?.open).toBe(false);
+    expect(screen.queryAllByText(new RegExp(AGENT_ID))).toHaveLength(0);
+    fireEvent.click(now().getByRole('button', { name: /Szczegóły techniczne/ }));
+    expect(now().getAllByText(new RegExp(AGENT_ID)).length).toBeGreaterThan(0);
   });
 
   it('says why a run failed once, and keeps a run error no step explains', () => {
@@ -186,6 +186,35 @@ describe('the run page opens on what is needed (PLQ-906)', () => {
     show(detailOf('failed', [step('plan', 'failed', { error: 'First' }), step('build', 'failed', { error: 'Second' })]));
     expect(now().getByText('First')).toBeTruthy();
     expect(now().getByText('Second')).toBeTruthy();
+  });
+});
+
+describe('technical details and time of a step (D209)', () => {
+  const technical = () => now().getByRole('button', { name: /Szczegóły techniczne/ });
+
+  it('puts log, output and input behind one closed fold, and the error outside it', () => {
+    show(detailOf('failed', [planned, step('build', 'failed', { error: 'Tests failed', log: 'one\ntwo', output: { ref: 'x' } })]));
+    expect(now().getByText('Tests failed')).toBeTruthy();
+    expect(technical().getAttribute('aria-expanded')).toBe('false');
+    expect(technical().textContent).toContain('2 wiersze logu');
+    expect(now().queryByText('Log kroku')).toBeNull();
+    fireEvent.click(technical());
+    for (const part of ['Log kroku', 'Surowe dane wyjściowe (JSON)', 'Surowe dane wejściowe (JSON)']) expect(now().getByText(part)).toBeTruthy();
+  });
+
+  it('is open while the step writes its log', () => {
+    show(detailOf('running', [step('plan', 'running', { log: 'working' })]), 'plan');
+    expect(within(screen.getByTestId('step-row-plan')).getByText('Log kroku')).toBeTruthy();
+  });
+
+  it('does not repeat the time of the newest attempt, and tells the time of an earlier one', () => {
+    const first = step('plan', 'failed', { id: 's-first', attempt: 1, finishedAt: '2026-12-28T10:02:00.000Z' });
+    show(detailOf('succeeded', [first, step('plan', 'succeeded', { attempt: 2 })]), 'plan');
+    const row = within(screen.getByTestId('step-row-plan'));
+    expect(row.getAllByText('5 min 0 s')).toHaveLength(1);
+    expect(row.queryByText('2 min 0 s')).toBeNull();
+    fireEvent.click(row.getByRole('button', { name: /^#1/ }));
+    expect(row.getByText('2 min 0 s')).toBeTruthy();
   });
 });
 

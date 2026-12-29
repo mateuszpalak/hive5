@@ -70,10 +70,8 @@ export default defineWebModule({
       { id: 'workflows.decision-details', order: 10, component: WorkflowDecisionDetailsSlot },
       { id: 'workflows.deploy-check-details', order: 11, component: DeployRegressionDetailsSlot },
     ],
-    'project.settings': [
-      { id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary },
-      { id: 'workflows.deploy-check', order: 42, component: ProjectDeployCheck },
-    ],
+    'project.settings': [{ id: 'workflows.gate-rules', order: 40, component: ProjectGateRulesSummary }],
+    'project.settings.integrations': [{ id: 'workflows.deploy-check', order: 42, component: ProjectDeployCheck }],
   },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/workflows', component: WorkflowsPage, validateSearch: validateWorkflowsSearch }),

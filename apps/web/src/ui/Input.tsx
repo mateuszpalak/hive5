@@ -35,18 +35,22 @@ export interface FieldProps {
   label: ReactNode;
   help?: ReactNode;
   error?: ReactNode;
+  action?: ReactNode;
   className?: string;
   children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode;
 }
 
-export function Field({ label, help, error, className, children }: FieldProps) {
+export function Field({ label, help, error, action, className, children }: FieldProps) {
   const id = useId();
   const describedBy = error || help ? `${id}-desc` : undefined;
   return (
     <div className={cn('space-y-1.5', className)}>
-      <label htmlFor={id} className="block text-small font-medium text-ink">
-        {label}
-      </label>
+      <div className={cn(action && 'flex min-h-control-sm items-center justify-between gap-2')}>
+        <label htmlFor={id} className="block min-w-0 text-small font-medium text-ink">
+          {label}
+        </label>
+        {action}
+      </div>
       {children({ id, ...(error ? { 'aria-invalid': true } : {}), ...(describedBy ? { 'aria-describedby': describedBy } : {}) })}
       {(error || help) && (
         <p id={describedBy} className={cn('text-xs', error ? 'text-danger' : 'text-muted')}>

@@ -25,5 +25,11 @@ Design v2, detail and form (PLQ-710, D113): the automation page puts On, Run now
 top bar, the status chips and the run history (a dot, the status word with ×N, the source and summary, mono time;
 a row opens the steps, cause and trigger data) on the content plane and the definition in a 360 px inspector from
 1024 px (above the history below that). For webhook, polling and event triggers the definition and the form say in one
-line that such a start never gets the owner's authority (D9, D5). The form (`AutomationEditor`, parts in `editor/`)
-is two columns from 1280 px: basics and trigger, then conditions, actions and the deduplication key.
+line that such a start never gets the owner's authority (D9, D5).
+
+Editor (PLQ-952, D211): `AutomationEditor.tsx` only chooses. A new automation, also from a template (`?template=`), opens
+`editor/AutomationWizard.tsx` (When, What, Check); so does Edit on a marketplace automation that still needs setup, is
+off and has never run. Any other Edit opens `editor/AutomationForm.tsx`: one page, two columns from 1280 px. Both use
+`editor/use-draft.ts` (one draft, so a step never loses input) and the same parts; `editor/steps.ts` maps each
+validation error to its step, suggests the name and lists what the closed "Advanced" row names. Saving in the wizard does
+not clear `configMissing`: the server clears it only when the marketplace settings are saved.

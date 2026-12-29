@@ -209,6 +209,7 @@
 }
 
 :root {
+  --loading-delay: 300ms;
   --motion-instant: 50ms;
   --motion-fast: 100ms;
   --motion-normal: 150ms;
@@ -639,6 +640,7 @@
     grid-template-rows var(--motion-layout) var(--ease-layout),
     opacity var(--motion-layout) var(--ease-layout);
   & > * {
+    min-width: 0;
     min-height: 0;
   }
   &[data-state='closed'] {
@@ -669,29 +671,13 @@ details[open] > :not(summary) {
   }
 }
 
-:root:active-view-transition #main {
-  view-transition-name: hive-page;
+@utility loading-late {
+  animation: fade-in var(--motion-normal) var(--ease-enter) var(--loading-delay) backwards;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-old(hive-page) {
-  animation: var(--motion-fast) ease-out both vt-fade-out;
-}
-::view-transition-new(hive-page) {
-  animation: var(--motion-slow) var(--ease-sharp) 40ms both vt-rise-in;
-}
-@keyframes vt-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-rise-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
+@utility spinner-late {
+  animation:
+    spin 1s linear infinite,
+    fade-in var(--motion-normal) var(--ease-enter) var(--loading-delay) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -703,11 +689,6 @@ details[open] > :not(summary) {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
-  }
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
   }
   :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):active {
     scale: none;
