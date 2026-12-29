@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
-import { roleAtLeast, type Id, type Installation } from '@hive/contracts';
+import { roleAtLeast, type Id, type Installation, type JsonObject } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { fromCatalogFile, readInstalledAutomation } from './catalog-file.ts';
+import { fromCatalogFile, readInstalledAutomation, settingsStillMissing, type CatalogAutomationFile } from './catalog-file.ts';
+import { mergeCatalogDefinition, type CatalogDefinition } from './catalog-merge.ts';
 import { askOwnerToTurnOn } from './owner-consent.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
@@ -14,6 +15,19 @@ function changesWhatRuns(existing: AutomationDef, next: Pick<AutomationInput, 'p
   const before = [existing.projectId ?? null, existing.trigger, existing.actions];
   const after = [next.projectId ?? null, normalizeTrigger(next.trigger), next.actions];
   return !isDeepStrictEqual(asStored(before), asStored(after));
+}
+
+interface SyncOptions {
+  settingsChanged?: boolean;
+  updatedBy?: Id;
+}
+
+interface Rendered {
+  file: CatalogAutomationFile;
+  settings: JsonObject;
+  missing: string[];
+  input: AutomationInput;
+  definition: CatalogDefinition;
 }
 
 export class CatalogBridge {
@@ -44,8 +58,11 @@ export class CatalogBridge {
     for (const { id: orgId } of orgs) {
       const installed = await marketplace.getInstalled({ orgId, kind: 'automation' }).catch(() => []);
       if (installed.length === 0) continue;
-      const existing = new Set((await this.#repo.list(orgId)).map((a) => a.catalogSlug).filter(Boolean));
-      for (const installation of installed) if (!existing.has(installation.slug)) await this.sync(installation);
+      const existing = new Map((await this.#repo.list(orgId)).map((a) => [a.catalogSlug, a]));
+      for (const installation of installed) {
+        const automation = existing.get(installation.slug);
+        await (automation ? this.#rememberBase(automation, installation) : this.sync(installation));
+      }
     }
   }
 
@@ -55,46 +72,55 @@ export class CatalogBridge {
     return role !== null && roleAtLeast(role, 'admin');
   }
 
-  async sync(installation: Installation, opts: { settingsChanged?: boolean; updatedBy?: Id } = {}): Promise<void> {
+  async #render(installation: Installation): Promise<Rendered | null> {
     const item = await readInstalledAutomation(this.#ctx, installation.orgId, installation.slug);
-    if (!item) return;
+    if (!item) return null;
     const { manifest, file } = item;
-    const { input, missing } = fromCatalogFile(file, item.installation.settings ?? installation.settings ?? {}, {
-      name: manifest.name ?? installation.slug,
-      description: manifest.description ?? '',
-      slug: installation.slug,
-    });
+    const settings = item.installation.settings ?? installation.settings ?? {};
+    const { input, missing } = fromCatalogFile(file, settings, { name: manifest.name ?? installation.slug, description: manifest.description ?? '', slug: installation.slug });
     const parsed = automationInputSchema.safeParse(input);
     if (!parsed.success) {
       this.#ctx.log.warn({ slug: installation.slug, issues: parsed.error.issues }, 'catalog automation does not match the automations format');
-      return;
+      return null;
     }
-    const enabledAllowed = missing.length === 0 && installation.enabled;
+    const { name, description, projectId, trigger, actions } = parsed.data;
+    return { file, settings, missing, input: parsed.data, definition: { name, description: description ?? '', projectId: projectId ?? null, trigger: normalizeTrigger(trigger), actions } };
+  }
+
+  async #rememberBase(automation: AutomationDef, installation: Installation): Promise<void> {
+    if (await this.#repo.catalogBase(automation.id)) return;
+    const rendered = await this.#render(installation);
+    if (rendered) await this.#repo.fillCatalogBase(automation.id, rendered.definition);
+  }
+
+  async #apply(existing: AutomationDef, installation: Installation, rendered: Rendered, opts: SyncOptions): Promise<string[]> {
+    const changedBy = opts.updatedBy ?? installation.installedBy;
+    const values = new Set(Object.values(rendered.settings).filter((value) => typeof value === 'string' && value !== ''));
+    const base = await this.#repo.catalogBase(existing.id);
+    const merged = mergeCatalogDefinition(base, existing, rendered.definition, (value) => opts.settingsChanged === true && values.has(value as string));
+    const missing = settingsStillMissing(rendered.file, rendered.missing, merged);
+    const complete = missing.length === 0 && installation.enabled;
+    const mayEdit = await this.#mayEdit(existing, changedBy);
+    const needsOwner = !mayEdit && changesWhatRuns(existing, merged);
+    const enable = changedBy === existing.ownerId && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
+    const state = complete && !needsOwner ? (enable ? { enabled: true } : {}) : { enabled: false };
+    await this.#service.update(existing.id, { ...merged, ...state }, mayEdit ? changedBy : existing.ownerId);
+    if (needsOwner) await askOwnerToTurnOn(this.#ctx, existing, changedBy);
+    await this.#repo.setCatalogState(existing.id, { missing, base: rendered.definition });
+    return missing;
+  }
+
+  async sync(installation: Installation, opts: SyncOptions = {}): Promise<void> {
+    const rendered = await this.#render(installation);
+    if (!rendered) return;
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
+      let missing = rendered.missing;
       if (existing) {
-        const changedBy = opts.updatedBy ?? installation.installedBy;
-        const mayEdit = await this.#mayEdit(existing, changedBy);
-        const needsOwner = !mayEdit && changesWhatRuns(existing, parsed.data);
-        const keepsRunning = enabledAllowed && !needsOwner;
-        const enable = changedBy === existing.ownerId && enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
-        await this.#service.update(
-          existing.id,
-          {
-            name: parsed.data.name,
-            description: parsed.data.description ?? '',
-            projectId: parsed.data.projectId ?? null,
-            trigger: parsed.data.trigger,
-            actions: parsed.data.actions,
-            ...(keepsRunning ? (enable ? { enabled: true } : {}) : { enabled: false }),
-          },
-          mayEdit ? changedBy : existing.ownerId,
-        );
-        if (needsOwner) await askOwnerToTurnOn(this.#ctx, existing, changedBy);
-        await this.#repo.setConfigMissing(existing.id, missing);
+        missing = await this.#apply(existing, installation, rendered, opts);
       } else {
-        const created = await this.#service.createAutomation(installation.orgId, { ...parsed.data, enabled: enabledAllowed }, installation.installedBy);
-        if (missing.length) await this.#repo.setConfigMissing(created.id, missing);
+        const created = await this.#service.createAutomation(installation.orgId, { ...rendered.input, enabled: missing.length === 0 && installation.enabled }, installation.installedBy);
+        await this.#repo.setCatalogState(created.id, { missing, base: rendered.definition });
       }
       if (missing.length || opts.settingsChanged) {
         const updated = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);

@@ -2,7 +2,9 @@ import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Task, WorkflowRun } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { CatalogBridge } from './catalog-bridge.ts';
 import { automationsInternals } from './index.ts';
+import { AutomationsRepo } from './repo.ts';
 import type { AutomationDef } from './types.ts';
 
 let t: TestApp;
@@ -97,5 +99,38 @@ describe('marketplace automation settings', () => {
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(saved.body.automation).toMatchObject({ enabled: true, configMissing: [] });
     expect((await automation('daily-digest')).configMissing).toEqual([]);
+  });
+
+  it('keeps what was edited on the automation when the marketplace settings are saved, and leaves it on (PLQ-958)', async () => {
+    const before = await automation('daily-digest');
+    expect(before).toMatchObject({ enabled: true, name: 'Morning digest', configMissing: [] });
+    const instruction = (a: AutomationDef) => (a.actions[0]?.kind === 'run_agent' ? a.actions[0].instruction : '');
+    expect(instruction(before)).not.toContain(projectId);
+
+    const save = (settings: Record<string, string>) => api('PATCH', '/api/marketplace/installations/automation/daily-digest', { settings });
+    expect((await save({ projectId })).status).toBe(200);
+    await t.bus.idle();
+    const after = await automation('daily-digest');
+    expect(after).toMatchObject({ enabled: true, name: 'Morning digest', configMissing: [], projectId });
+    expect(after.actions).toMatchObject([{ replyToOwnerDm: true }]);
+    expect(instruction(after)).toContain(projectId);
+  });
+
+  it('keeps an edit through an update to a new version, also for an automation from before the change (PLQ-958)', async () => {
+    const installed = await api('POST', '/api/marketplace/installations', { kind: 'automation', slug: 'hive5-health-check' });
+    expect(installed.status, JSON.stringify(installed.body)).toBe(201);
+    await t.bus.idle();
+    await t.db`UPDATE installations SET version = '0.1.0' WHERE slug = 'hive5-health-check'`;
+    const { id } = await automation('hive5-health-check');
+    const trigger = { kind: 'schedule', cron: '30 7 * * *', timezone: 'Europe/Warsaw', preset: { type: 'cron' } };
+    await api('PATCH', `/api/automations/${id}`, { name: 'My check', trigger });
+    const log = { warn: (...args: unknown[]) => expect.fail(JSON.stringify(args)) };
+    await t.db`UPDATE automations SET catalog_base = NULL WHERE id = ${id}`;
+    await new CatalogBridge({ db: t.db, services: t.services, log } as never, new AutomationsRepo(t.db, log), {} as never).syncAll();
+
+    const updated = await api('POST', '/api/marketplace/installations/automation/hive5-health-check/update', { version: '0.2.0' });
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+    await t.bus.idle();
+    expect(await automation('hive5-health-check')).toMatchObject({ name: 'My check', enabled: true, trigger });
   });
 });

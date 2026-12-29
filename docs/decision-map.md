@@ -1483,3 +1483,7 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/agents/safety/`: `presets.ts` (the values), `model.ts` (compare, apply, follow changes of others), `use-safety-setup.ts` (read and save), `use-exceptions.ts`, `SafetyWizard.tsx`, `ReviewStep.tsx`, `safety-wizard.test.tsx`
 - `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`, `chain-limits-fields.tsx`, `egress.tsx`
+
+## D215: A marketplace update keeps what a person edited on the automation
+
+- `apps/server/src/modules/automations/`: `catalog-merge.ts`, `catalog-bridge.ts`, `repo.ts`, `migrations/640_automations_catalog_base.sql`, `catalog-merge.test.ts`, `catalog-install.test.ts`
