@@ -97,7 +97,6 @@ export function DashboardPage() {
   const firstName = user.name.split(' ')[0] || user.email;
   return (
     <div className="flex h-full flex-col">
-      {tab === 'inbox' && <PageHeader title={t('view.inbox')} actions={moreMenu} />}
       <Dialog open={customizing} onClose={() => setCustomizing(false)} title={t('customize')} description={t('customize.hint')} size="md">
         <DashboardCustomizePanel />
       </Dialog>
@@ -111,6 +110,7 @@ export function DashboardPage() {
           ...(inboxOn ? [{ id: 'inbox' as const, label: t('view.inbox'), icon: <Inbox />, to: '/dashboard', search: { tab: 'inbox' }, count: inboxCount }] : []),
         ]}
       />
+      {tab === 'inbox' && <PageHeader title={t('view.inbox')} actions={moreMenu} />}
       {tab === 'inbox' ? (
         <InboxView lead={<div className="mb-4 empty:hidden">{lead}</div>} />
       ) : tab === 'needs' ? (

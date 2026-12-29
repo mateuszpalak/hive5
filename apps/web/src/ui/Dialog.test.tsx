@@ -74,3 +74,26 @@ describe('Dialog focus (PLQ-497)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Dialog while it closes (PLQ-943)', () => {
+  it('keeps its last content until the exit animation ends', () => {
+    const running = { effect: null, finished: new Promise(() => {}) } as unknown as Animation;
+    const original = Element.prototype.getAnimations;
+    Element.prototype.getAnimations = () => [running];
+    try {
+      const profile = (name: string | null) => (
+        <Dialog open={name !== null} onClose={() => {}} title={name ?? ''}>
+          {name && <p>{`About ${name}`}</p>}
+        </Dialog>
+      );
+      const { rerender } = render(profile('Ala'));
+      rerender(profile(null));
+      expect(screen.getByText('About Ala')).toBeTruthy();
+      rerender(profile('Bartek'));
+      expect(screen.queryByText('About Ala')).toBeNull();
+      expect(screen.getByText('About Bartek')).toBeTruthy();
+    } finally {
+      Element.prototype.getAnimations = original;
+    }
+  });
+});

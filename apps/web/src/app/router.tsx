@@ -33,15 +33,4 @@ const moduleRoutes = webModules.flatMap((m) => tagModuleRoutes(m.id, m.routes?.(
 
 export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, supportRoute, whatsNewRoute, personRoute, ...moduleRoutes]);
 
-if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
-  const start = document.startViewTransition.bind(document);
-  document.startViewTransition = ((arg?: Parameters<typeof start>[0]) => {
-    const transition = start(arg);
-    transition.ready.catch((err: unknown) => {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) throw err;
-    });
-    return transition;
-  }) as typeof document.startViewTransition;
-}
-
-export const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true, defaultViewTransition: true });
+export const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true });

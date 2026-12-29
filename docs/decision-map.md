@@ -1437,6 +1437,14 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
 - `packages/contracts/src/`: `task-stages.ts`
 
+## D210: A wizard for a new project, and the project settings in tabs
+
+- `apps/web/src/ui/`: `Wizard.tsx`
+- `apps/web/src/app/`: `CreateProjectDialog.tsx`, `EditProjectDialog.tsx`, `project-draft.ts`, `project-fields.tsx`, `unsaved-parts.tsx`, `use-integration-states.ts`
+- `apps/web/src/app/project-wizard/`: `ProjectWizard.tsx`, `RepositoryStep.tsx`, `DoneStep.tsx`, `use-project-setup.ts`
+- `apps/web/src/modules/agents/`: `ProjectAutonomyStep.tsx`
+- `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slots `project.settings.repositories`, `project.settings.integrations`, `project.autonomy`)
+
 ## D211: A new automation is made in three steps: When, What, Check
 
 - `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`

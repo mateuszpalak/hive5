@@ -69,12 +69,14 @@ function WizardProgress<T extends string>({ steps, index, busy, onStep }: { step
         {steps.map((s, i) => {
           const done = i < index;
           const active = i === index;
+          const passedOver = s.optional && s.valid === false;
           const content = (
             <>
-              <span aria-hidden className={cn('font-mono text-xs', done ? 'text-done' : active ? 'text-ink' : 'text-subtle')}>
-                {done ? <Check className="size-3" strokeWidth={2.5} /> : i + 1}
+              <span aria-hidden className={cn('font-mono text-xs', done && !passedOver ? 'text-done' : active ? 'text-ink' : 'text-subtle')}>
+                {done && !passedOver ? <Check className="size-3" strokeWidth={2.5} /> : i + 1}
               </span>
               {s.label}
+              {done && <span className="sr-only">, {passedOver ? t('wizard.skipped') : t('wizard.done')}</span>}
             </>
           );
           const shape = 'inline-flex h-control-sm items-center gap-1.5 rounded-full border px-2.5 text-small whitespace-nowrap';
@@ -169,7 +171,7 @@ export function Wizard<T extends string>(props: WizardProps<T>) {
 export function WizardDialog<T extends string>({ open, onClose, title, size = 'lg', persistent = false, ...wizard }: WizardDialogProps<T>) {
   return (
     <Dialog open={open} onClose={onClose} title={title} size={size} persistent={persistent} footer={<WizardFooter {...wizard} />}>
-      <div className="min-h-80">
+      <div className="min-h-[36rem] sm:min-h-[27.5rem]">
         <WizardBody {...wizard} heading="h3" />
       </div>
     </Dialog>

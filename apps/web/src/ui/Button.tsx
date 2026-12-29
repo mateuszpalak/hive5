@@ -42,7 +42,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 ) {
   return (
     <button ref={ref} type={type} disabled={disabled || loading} className={buttonClass({ variant, size, className })} {...rest}>
-      {loading ? <Spinner className="size-4" /> : icon}
+      {loading ? <Spinner immediate className="size-4" /> : icon}
       {children}
     </button>
   );

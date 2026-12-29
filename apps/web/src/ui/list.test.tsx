@@ -142,6 +142,18 @@ describe('<SettingRow> (D69)', () => {
     expect(hint.className).not.toContain('truncate');
     expect(row.contains(screen.getByRole('button', { name: 'toggle' }))).toBe(true);
   });
+
+  it('PLQ-945: an inline row keeps its control at the end of the line at every width', () => {
+    render(
+      <ListGroup>
+        <SettingRow title="Wraps" control={<button type="button">a</button>} />
+        <SettingRow inline title="Stays" control={<button type="button">b</button>} />
+      </ListGroup>,
+    );
+    const line = (name: string) => screen.getByRole('button', { name }).parentElement!.parentElement!.className;
+    expect(line('a')).toContain('flex-wrap');
+    expect(line('b')).not.toContain('flex-wrap');
+  });
 });
 
 describe('<SettingsWell> (D69, Settings sections)', () => {

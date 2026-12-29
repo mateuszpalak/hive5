@@ -274,7 +274,8 @@ agent page with its live avatar) follow the same rules:
   IDs use `font-mono`.
 - **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
   header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
-  and a one-line description; the switch has no text of its own.
+  and a one-line description; the switch has no text of its own. On touch screens the default size
+  takes taps in 44 × 44 around the track.
 - **Tabs** (`ui/Tabs.tsx`): `pill` (the D69 pills), `segmented` (24 px pills inside a `line` frame
   with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (the agent run page:
   a 2 px `ink` underline).
@@ -306,8 +307,8 @@ agent page with its live avatar) follow the same rules:
   ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
   one `subtle` mono line, and one way forward: "Try again" (`primary`).
 - **Loading** (`ui/Skeleton.tsx`): `SkeletonList` draws `raised` / `selected` bars in the shape of the
-  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). A spinner
-  stays for a button in flight and for a whole-app gate.
+  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). `Spinner`
+  waits the same 300 ms (`--loading-delay`); only a button in flight shows it at once (`immediate`).
 - **Banner** (`ui/Banner.tsx`): sits **above** the page, never over it, on `raised` with a `line`
   hairline under it: a dot (`danger`) or an icon, one line of what is wrong, one action. Used for
   the lost connection (`app/ConnectionBanner.tsx`, after a 3 s grace, with "Retry now") and the
@@ -480,7 +481,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   Settings `ListSection` keeps the flat look below.
 - **Settings sections** (D69): a Settings panel is built from `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
-  the right; it wraps under the text on a phone) for switches and choices, or `<SettingsWell>` from
+  the right; a wide control wraps under the text on a phone, `inline` keeps a switch at the end of
+  the line) for switches and choices, or `<SettingsWell>` from
   `@/ui` (`ui/List.tsx`) for a form: the faint well (`rounded-xl bg-fill`, the fields padded 16 px)
   with the section's actions (`actions`) as its footer row under a `border-border-faint` hairline,
   right-aligned; `actionsStart` puts a destructive action or a short status ("Unsaved changes",
@@ -492,7 +494,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   is 12 px (`text-small`). A create form for a list opens in a dialog (D63).
 - **List actions in Settings** (PLQ-724), one pattern for every panel:
   - The panel's **main create action** ("Invite", "New project", "Create token", "Add stop rule",
-    "Add remote agent", "Pair with a code") is the honey primary in the **page header**, at the right
+    "Add remote agent") is the honey primary in the **page header**, at the right
     of the panel's title. A panel renders it with `<SettingsPageAction>` from `@/shell`, which portals
     it there (outside Settings it renders in place). It stays there when the list is empty.
   - A **secondary list** on the same panel (exceptions, project overrides, decision tokens, "Add a
@@ -501,6 +503,16 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   - **At most one primary per screen** for list actions: no honey button in a section header, in an
     empty state or in a row (a row's own action is `secondary`). A form's Save in its `SettingsWell`
     footer stays the primary of that form.
+  - **Devices** is the exception: "Pair with a code" only finishes a pairing that started on the
+    device, so it is `secondary` in the page header. Without a device the empty state holds the
+    next steps: "Download the desktop app" (the screen's one primary; not inside the desktop app,
+    whose own card pairs this computer) and "Add server (VPS)", which moves to the section header
+    once there is a device.
+  - **A setting says what applies now.** A default nobody has saved is marked as a default (the
+    agent network: a `warning` chip "Default, not binding yet" and "Make it binding"; the
+    organization's autonomy: the default level is selected with a "Default" tag), a narrower scope
+    tags the level it inherits, and showing either writes nothing. Something that is not set up has
+    no on/off switch: an integration gets one after its settings are saved.
   - **Every empty list** is a `ListEmpty` with an icon (and a `title` when the list is the panel's
     main one); it does not repeat the header's button.
   - A panel's content is always in section boxes: a bare list or empty card gets a `ListSection`
@@ -683,11 +695,11 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
   `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
   (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
   arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. A changing count rolls (`RollingNumber`: up from below when it grows, down from above when it shrinks, tabular figures, no layout shift); `CountBadge` and the kanban lane counts use it. The page content rises in 8 px when the user moves to another section (not on
-  the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
+  the first load, not inside a section: another channel, agent, tab or filter changes in place). It starts half visible, so the screen is never empty, and it is the only page transition: the router starts no view transition. `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit
-  animation ends) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
+  animation ends; `Dialog` also keeps its last content, so it does not shrink on the way out) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
   tooltips), `motion-pop` (dialogs on sm+, the palette, things rising from below), `motion-drop`
   (dropdowns), `motion-sheet` (phone sheets), `motion-drawer-left` / `motion-drawer-right`.
   Opacity plus a small translate or scale; nothing bounces.
@@ -888,6 +900,18 @@ only the ones that exist at that action.
 **Dialog forms** use the `Dialog` footer: `[Cancel]` (ghost) `[Primary]`, right-aligned. A
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
 far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.
+
+**Wizards** (`Wizard`, `WizardDialog` from `@/ui`, D210) set up something in steps: numbered steps with
+labels (on a phone "Step 2 of 5" and a bar), the step's heading and one line under it, then the fields.
+The footer is `[Back]` (ghost) at the left and `[Skip]` (ghost, only for an optional step) `[Next]`
+(primary) at the right. Focus goes to the heading of the new step, Enter in a field continues, a done
+step can be pressed to go back. The page owns the state and saves in `onNext`; an error stays in the
+step. The real thing is created as early as possible, and a later failure says that it exists.
+
+**Tabs in a dialog** (project settings) keep every opened tab mounted. A tab with unsaved changes has a
+dot, one with an error a caution icon, both with words for a screen reader. Save covers all tabs and
+opens the tab with an error; a form with its own Save reports itself with `useUnsavedPart(dirty)` from
+`@/shell`, and closing asks first and names the tabs.
 
 **Settings sections** (profile, integrations, agent network, chain brake, gate rules, team limits,
 Tailscale) keep their actions in the footer row of their `SettingsWell` (see "Settings sections"

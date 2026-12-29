@@ -22,7 +22,7 @@ import {
   stateRef,
   tabLabel,
 } from './inbox-logic';
-import { invalidateInbox } from './inbox-count';
+import { invalidateInbox, useCountsWhileLoading } from './inbox-count';
 import { KIND_ICON } from './inbox-kind-icons';
 import { dashboardMessages } from './messages';
 import { DASHBOARD_CONTENT } from './layout';
@@ -97,7 +97,7 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
 
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const first = query.data?.pages[0];
-  const counts = first?.counts ?? {};
+  const counts = useCountsWhileLoading(first?.counts);
   const selected = items.find((i) => i.id === selectedId) ?? null;
 
   useEffect(() => {

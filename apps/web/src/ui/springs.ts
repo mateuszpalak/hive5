@@ -9,4 +9,4 @@ export const spring = {
 
 export const fadeEase = [0.22, 1, 0.36, 1] as const;
 
-export const sectionEnter: Transition = { y: spring.soft, opacity: { duration: 0.3, ease: fadeEase } };
+export const sectionEnter: Transition = { y: spring.noBounce, opacity: { duration: 0.3, ease: fadeEase } };
