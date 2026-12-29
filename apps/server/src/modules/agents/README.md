@@ -1044,8 +1044,9 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
       restriction."), so older devices keep working.
   - The transcript gets one `thinking` line ("Network: only the allowlist …") without the domains.
 - **Default: on** (D53 default deny, switched on by PLQ-560, D55). An org without a stored row is
-  restricted to the default list. Saving the settings (also unchanged: the Save button is enabled
-  while the default is unsaved) makes the restriction explicit. Without a sandbox (Windows,
+  restricted to the default list. Saving the settings makes the restriction explicit; while the
+  default is unsaved the panel shows "Default, not binding yet" and "Make it binding", which saves
+  the values unchanged. Without a sandbox (Windows,
   `sandbox: none`, the production server container) the proxy is a policy for tools that honour
   the proxy variables only (HIVE5-CORE §9.7).
 

@@ -29,6 +29,14 @@ describe('welcome screen sound in Settings → Notifications (PLQ-598)', () => {
     expect(screen.getByRole('switch', { name: 'Dźwięk ekranu powitalnego: włącz' }).getAttribute('aria-checked')).toBe('false');
   });
 
+  it('PLQ-945: no sound switch wraps under its text', () => {
+    render(<NotificationSoundCard />);
+    const rows = [...document.querySelectorAll('[data-setting-row]')];
+    expect(rows).toHaveLength(9);
+    for (const row of rows) expect(row.firstElementChild!.className).not.toContain('flex-wrap');
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle.className).toContain('pointer-coarse:before:-inset-y-3');
+  });
+
   it('is not shown in the browser, which has no welcome screen', () => {
     env.kind = 'web';
     render(<NotificationSoundCard />);

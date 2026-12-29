@@ -14,15 +14,25 @@ import { vpsMessages } from './vps.messages';
 const { t, rich } = vpsMessages;
 const pc = pairCodeMessages.t;
 
-export function AddVpsButton({ initialOpen = false }: { initialOpen?: boolean } = {}) {
+export function AddServerButton({ size = 'sm', onClick }: { size?: 'sm' | 'md'; onClick: () => void }) {
+  return (
+    <Button size={size} variant="secondary" icon={<Server className="size-4" />} onClick={onClick}>
+      {t('add')}
+    </Button>
+  );
+}
+
+export function AddServerDialog({ onClose }: { onClose: () => void }) {
   const admin = useSession().hasRole('admin');
-  const [open, setOpen] = useState(initialOpen);
+  return admin ? <AddVpsDialog onClose={onClose} /> : <AskAdminDialog onClose={onClose} />;
+}
+
+export function AddVpsButton() {
+  const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" variant="secondary" icon={<Server className="size-4" />} onClick={() => setOpen(true)}>
-        {t('add')}
-      </Button>
-      {open && (admin ? <AddVpsDialog onClose={() => setOpen(false)} /> : <AskAdminDialog onClose={() => setOpen(false)} />)}
+      <AddServerButton onClick={() => setOpen(true)} />
+      {open && <AddServerDialog onClose={() => setOpen(false)} />}
     </>
   );
 }

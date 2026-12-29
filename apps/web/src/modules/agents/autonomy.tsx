@@ -12,7 +12,10 @@ import {
   type AutonomySetting,
   type AutonomyView,
   type Id,
+  type AutonomyPlace,
+  type EffectiveAutonomy,
   errorMessage,
+  resolveAutonomy,
 } from '@hive/contracts';
 import { api, lazyRecord, useSession, type ProjectSlotProps } from '@/shell';
 import { Badge, Button, cn, Dialog, HoldButton, ListEmpty, ListSection, Menu, PageHeader, SectionToolbar, Spinner, Tabs, toast, type MenuItem } from '@/ui';
@@ -86,6 +89,19 @@ function heldValue(view: AutonomyView, forEveryone: boolean, userId: Id): Autono
   return view.settings.find((s) => s.scope === e.scope && s.scopeId === e.scopeId && (e.personal ? s.userId === (forEveryone ? null : userId) : s.userId === null)) ?? null;
 }
 
+function inheritedValue(view: AutonomyView, everyone: boolean, userId: Id): EffectiveAutonomy {
+  if (!everyone) return view.effective;
+  const shared = view.settings.filter((s) => s.userId === null);
+  const place = Object.fromEntries(shared.map((s) => [s.scope, s.scopeId])) as AutonomyPlace;
+  return resolveAutonomy(shared, { userId, place, trusted: true });
+}
+
+function inheritedText(inherited: EffectiveAutonomy, scope: AutonomySetting['scope']): string {
+  const { label } = levelInfo(inherited.level);
+  if (!inherited.source) return t(`autonomy.unset.${inherited.reason === 'untrusted' ? 'untrusted' : 'default'}`, { level: label });
+  return t('autonomy.unset.inherited', { level: label, from: inherited.source.scope === scope ? t('from.everyone') : t(`from.${inherited.source.scope}`) });
+}
+
 export function AutonomyPicker({ place, compact = false, className }: { place: AutonomyPlaceQuery; compact?: boolean; className?: string }) {
   const { user } = useSession();
   const query = useAutonomy(place);
@@ -101,6 +117,8 @@ export function AutonomyPicker({ place, compact = false, className }: { place: A
   const forEveryone = forEveryoneChoice ?? (Object.keys(place).length === 0 || (!heldValue(view, false, user.id) && Boolean(heldValue(view, true, user.id))));
   const everyone = Boolean(e?.canSetForEveryone && forEveryone);
   const held = heldValue(view, everyone, user.id);
+  const inherited = held ? null : inheritedValue(view, everyone, user.id);
+  const isDefault = e?.scope === 'org' && inherited?.reason === 'default';
 
   const save = (level: AutonomyLevel | null) => {
     if (!e) return;
@@ -144,7 +162,8 @@ export function AutonomyPicker({ place, compact = false, className }: { place: A
               <legend className="sr-only">{t('autonomy.legend')}</legend>
               {e.levels.map((level) => {
                 const info = levelInfo(level);
-                const checked = held?.level === level || (level === 'full' && armedFull);
+                const applies = inherited?.level === level;
+                const checked = armedFull ? level === 'full' : held?.level === level || (isDefault && applies);
                 return (
                   <label
                     key={level}
@@ -159,11 +178,13 @@ export function AutonomyPicker({ place, compact = false, className }: { place: A
                       className="mt-0.5 size-4 shrink-0 accent-accent"
                       checked={checked}
                       onChange={() => (level === 'full' ? setArmedFull(true) : save(level))}
+                      onClick={() => checked && isDefault && save(level)}
                     />
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-x-2">
                         <span className="font-medium text-fg">{info.label}</span>
                         <span className="text-muted">{info.title}</span>
+                        {applies && <Badge tone="tag">{isDefault ? t('autonomy.tag.default') : t('autonomy.tag.inherited')}</Badge>}
                       </span>
                       <span className="block text-xs text-muted">{info.description}</span>
                     </span>
@@ -191,7 +212,7 @@ export function AutonomyPicker({ place, compact = false, className }: { place: A
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {held && (
               <Button size="sm" variant="ghost" icon={<Undo2 className="size-4" />} loading={set.isPending && set.variables?.level === null} onClick={() => save(null)}>
-                {t('autonomy.inherit')}
+                {e.scope === 'org' && everyone ? t('autonomy.useDefault') : t('autonomy.inherit')}
               </Button>
             )}
             {e.canSetForEveryone && (
@@ -202,7 +223,7 @@ export function AutonomyPicker({ place, compact = false, className }: { place: A
             )}
           </div>
           <p className={cn('text-xs', compact ? 'text-subtle' : 'text-muted')}>
-            {held || compact ? '' : t('autonomy.noSetting')}
+            {inherited && `${inheritedText(inherited, e.scope)} `}
             {SCOPE_HINT[e.scope]} {e.personal && !everyone ? t('autonomy.personal') : ''} {compact ? '' : t('autonomy.blocks')}
           </p>
         </>

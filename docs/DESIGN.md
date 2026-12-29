@@ -274,7 +274,8 @@ agent page with its live avatar) follow the same rules:
   IDs use `font-mono`.
 - **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
   header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
-  and a one-line description; the switch has no text of its own.
+  and a one-line description; the switch has no text of its own. On touch screens the default size
+  takes taps in 44 × 44 around the track.
 - **Tabs** (`ui/Tabs.tsx`): `pill` (the D69 pills), `segmented` (24 px pills inside a `line` frame
   with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (the agent run page:
   a 2 px `ink` underline).
@@ -480,7 +481,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   Settings `ListSection` keeps the flat look below.
 - **Settings sections** (D69): a Settings panel is built from `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
-  the right; it wraps under the text on a phone) for switches and choices, or `<SettingsWell>` from
+  the right; a wide control wraps under the text on a phone, `inline` keeps a switch at the end of
+  the line) for switches and choices, or `<SettingsWell>` from
   `@/ui` (`ui/List.tsx`) for a form: the faint well (`rounded-xl bg-fill`, the fields padded 16 px)
   with the section's actions (`actions`) as its footer row under a `border-border-faint` hairline,
   right-aligned; `actionsStart` puts a destructive action or a short status ("Unsaved changes",
@@ -492,7 +494,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   is 12 px (`text-small`). A create form for a list opens in a dialog (D63).
 - **List actions in Settings** (PLQ-724), one pattern for every panel:
   - The panel's **main create action** ("Invite", "New project", "Create token", "Add stop rule",
-    "Add remote agent", "Pair with a code") is the honey primary in the **page header**, at the right
+    "Add remote agent") is the honey primary in the **page header**, at the right
     of the panel's title. A panel renders it with `<SettingsPageAction>` from `@/shell`, which portals
     it there (outside Settings it renders in place). It stays there when the list is empty.
   - A **secondary list** on the same panel (exceptions, project overrides, decision tokens, "Add a
@@ -501,6 +503,16 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   - **At most one primary per screen** for list actions: no honey button in a section header, in an
     empty state or in a row (a row's own action is `secondary`). A form's Save in its `SettingsWell`
     footer stays the primary of that form.
+  - **Devices** is the exception: "Pair with a code" only finishes a pairing that started on the
+    device, so it is `secondary` in the page header. Without a device the empty state holds the
+    next steps: "Download the desktop app" (the screen's one primary; not inside the desktop app,
+    whose own card pairs this computer) and "Add server (VPS)", which moves to the section header
+    once there is a device.
+  - **A setting says what applies now.** A default nobody has saved is marked as a default (the
+    agent network: a `warning` chip "Default, not binding yet" and "Make it binding"; the
+    organization's autonomy: the default level is selected with a "Default" tag), a narrower scope
+    tags the level it inherits, and showing either writes nothing. Something that is not set up has
+    no on/off switch: an integration gets one after its settings are saved.
   - **Every empty list** is a `ListEmpty` with an icon (and a `title` when the list is the panel's
     main one); it does not repeat the header's button.
   - A panel's content is always in section boxes: a bare list or empty card gets a `ListSection`
