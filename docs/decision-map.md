@@ -1516,3 +1516,7 @@ a decision, add or move the path here.
 
 - `apps/web/index.html` (which splash), `apps/web/public/splash/`, `apps/web/vite.config.ts` (the version in the page)
 - `apps/web/src/`: `lib/boot.ts` (`announceConnecting`), `app/App.tsx`
+
+## D222: The mark puts itself together in the swarm splash too
+
+- `apps/web/public/splash/splash.js` (`assemble`)
