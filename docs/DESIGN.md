@@ -306,8 +306,8 @@ agent page with its live avatar) follow the same rules:
   ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
   one `subtle` mono line, and one way forward: "Try again" (`primary`).
 - **Loading** (`ui/Skeleton.tsx`): `SkeletonList` draws `raised` / `selected` bars in the shape of the
-  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). A spinner
-  stays for a button in flight and for a whole-app gate.
+  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). `Spinner`
+  waits the same 300 ms (`--loading-delay`); only a button in flight shows it at once (`immediate`).
 - **Banner** (`ui/Banner.tsx`): sits **above** the page, never over it, on `raised` with a `line`
   hairline under it: a dot (`danger`) or an icon, one line of what is wrong, one action. Used for
   the lost connection (`app/ConnectionBanner.tsx`, after a 3 s grace, with "Retry now") and the
@@ -683,11 +683,11 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
   `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
   (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
   arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. A changing count rolls (`RollingNumber`: up from below when it grows, down from above when it shrinks, tabular figures, no layout shift); `CountBadge` and the kanban lane counts use it. The page content rises in 8 px when the user moves to another section (not on
-  the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
+  the first load, not inside a section: another channel, agent, tab or filter changes in place). It starts half visible, so the screen is never empty, and it is the only page transition: the router starts no view transition. `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit
-  animation ends) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
+  animation ends; `Dialog` also keeps its last content, so it does not shrink on the way out) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
   tooltips), `motion-pop` (dialogs on sm+, the palette, things rising from below), `motion-drop`
   (dropdowns), `motion-sheet` (phone sheets), `motion-drawer-left` / `motion-drawer-right`.
   Opacity plus a small translate or scale; nothing bounces.

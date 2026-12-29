@@ -53,7 +53,7 @@ export function TeamPage() {
             )}
           </section>
 
-          <div className="grid gap-7 lg:grid-cols-2 lg:gap-6">
+          <div className={cn('grid gap-7 lg:grid-cols-2 lg:gap-6', limits.isLoading && 'hidden')}>
             <Section title={t('page.mine')} description={t('page.mineDescription')}>
               {mine.length === 0 ? (
                 <ListEmpty>{t('page.mineEmpty')}</ListEmpty>

@@ -202,7 +202,9 @@ export function WorkflowsPage() {
           { id: 'results', label: resultsMessages.t('tab'), icon: <ChartNoAxesColumn />, to: '/workflows', search: { tab: 'results' } },
         ]}
       />
-      {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
+      {tab === 'workflows' && (workflows.isLoading || !!workflows.data?.length) && (
+        <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />
+      )}
       {tab === 'runs' && <SectionToolbar filters={<RunsFilters status={status} onStatus={setStatus} />} />}
       {tab === 'results' || tab === 'streams' ? (
         <Suspense fallback={<Loading />}>{tab === 'results' ? <ResultsTab projectId={scope.query} /> : <StreamsTab />}</Suspense>
