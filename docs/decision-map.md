@@ -1473,3 +1473,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `stop-rules.tsx`
 - `apps/web/src/modules/chat/components/`: `NotificationSettingsCard.tsx`
 - `catalog/skills/hive5-product-guide/0.1.1/`
+
+## D214: A wizard sets agent safety for the organization: Careful, Balanced or Custom
+
+- `apps/web/src/modules/agents/safety/`: `presets.ts` (the values), `model.ts` (compare, apply, follow changes of others), `use-safety-setup.ts` (read and save), `use-exceptions.ts`, `SafetyWizard.tsx`, `ReviewStep.tsx`, `safety-wizard.test.tsx`
+- `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`, `chain-limits-fields.tsx`, `egress.tsx`

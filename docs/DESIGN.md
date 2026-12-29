@@ -937,6 +937,10 @@ The footer is `[Back]` (ghost) at the left and `[Skip]` (ghost, only for an opti
 step can be pressed to go back. The page owns the state and saves in `onNext`; an error stays in the
 step. The real thing is created as early as possible, and a later failure says that it exists.
 
+**A wizard over existing settings** (agent safety, D214) saves nothing before its review. The review lists every
+value: "now → after", or a neutral "Unchanged" chip; a value that gets looser has the chip "Looser than now"
+(`tone="warning"`) and "Keep as it is". After a partial save the saved rows say "Saved" and the button "Save the rest".
+
 **Tabs in a dialog** (project settings) keep every opened tab mounted. A tab with unsaved changes has a
 dot, one with an error a caution icon, both with words for a screen reader. Save covers all tabs and
 opens the tab with an error; a form with its own Save reports itself with `useUnsavedPart(dirty)` from

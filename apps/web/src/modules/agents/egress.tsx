@@ -134,7 +134,7 @@ export function EntryAdder({
   );
 }
 
-function SwitchRow({ label, help, checked, onChange, disabled }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function SwitchRow({ label, help, checked, onChange, disabled }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <div className="flex min-h-10 items-start justify-between gap-3">
       <div className="min-w-0 space-y-0.5">
