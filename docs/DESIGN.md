@@ -686,7 +686,8 @@ project step alone when their org has no project left.
 - A time is said once: the run's in the header, a step's in its row. An opened step names a time only for an
   earlier attempt (D209).
 - A field that takes variables has an "Insert variable" menu in its label row (`ui/InsertVariable.tsx`), never a
-  list of `{{...}}` under it. A choice goes in at the caret (D209).
+  list of `{{...}}` under it. A choice goes in at the caret (D209). Workflow steps and automations use the same
+  menu; automations group it by where a value comes from.
 - On the diagram a loop runs in its own lane beside the steps, with its label on the lane.
 
 ## Cursors: the hand means "clickable"

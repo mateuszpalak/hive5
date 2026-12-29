@@ -1,13 +1,9 @@
+import type { VariableGroup } from '@/ui';
 import { variablesFor, type Draft } from '../logic';
 import type { AutomationOptions } from '../types';
 import { wizardMessages } from './wizard.messages';
 
 const { t } = wizardMessages;
-
-export interface VariableGroup {
-  label: string;
-  names: string[];
-}
 
 const isTaskVariable = (name: string) => name.startsWith('task.');
 const isActionVariable = (name: string) => name.startsWith('actions.');
@@ -24,8 +20,4 @@ export function variableGroups(draft: Draft, options: AutomationOptions | undefi
     { label: t('variables.earlier'), names: earlier },
     { label: t('variables.always'), names: common.filter((name) => !isTaskVariable(name) && !isActionVariable(name)) },
   ].filter((group) => group.names.length > 0);
-}
-
-export function insertAt(value: string, token: string, start: number, end: number): { value: string; caret: number } {
-  return { value: value.slice(0, start) + token + value.slice(end), caret: start + token.length };
 }

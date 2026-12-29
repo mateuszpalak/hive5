@@ -164,7 +164,7 @@ describe('a new automation (PLQ-952)', () => {
     expect(row.textContent).toBe('Advancedtime zone UTC');
   });
 
-  it('inserts a variable at the cursor', () => {
+  it('inserts a variable at the cursor', async () => {
     open();
     fireEvent.click(screen.getByRole('radio', { name: 'Event in Hive5' }));
     next();
@@ -173,10 +173,11 @@ describe('a new automation (PLQ-952)', () => {
     instruction.setSelectionRange(6, 6);
     fireEvent.select(instruction);
     expect(screen.queryByText('{{task.title}}')).toBeNull();
-    fireEvent.click(button('Insert variable'));
+    fireEvent.click(button('Insert variable: Instruction'));
+    expect(within(screen.getByRole('menu')).getByText('From the trigger')).toBeTruthy();
     fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '{{task.title}}' }));
     expect(field('Instruction').value).toBe('Sum up{{task.title}} the day');
-    expect(field('Instruction').selectionStart).toBe(20);
+    await waitFor(() => expect(field('Instruction').selectionStart).toBe(20));
   });
 });
 

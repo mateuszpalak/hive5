@@ -73,18 +73,15 @@ export function AdvancedFold({ draft, update, options }: { draft: Draft; update:
           {draft.triggerKind === 'schedule' && <ScheduleDetails draft={draft} update={update} />}
           <RunWhereField value={draft.runWhere ?? null} onChange={(runWhere) => update({ runWhere })} authorId={draft.ownerId} disabled={draft.ownerId !== user.id && !hasRole('admin')} />
           {draft.triggerKind !== 'schedule' && (
-            <Field label={tr('deduplicationKey')} help={`${tr('aKeyHandledBeforeGives')} ${tr('emptyTheKeyTheIntegration')}`}>
-              {(p) => (
-                <VariableField
-                  {...p}
-                  value={draft.dedupeKey}
-                  onChange={(dedupeKey) => update({ dedupeKey })}
-                  groups={variableGroups(draft, options)}
-                  placeholder={tr('eG', { example: '{{issue.id}}' })}
-                  className="font-mono text-sm"
-                />
-              )}
-            </Field>
+            <VariableField
+              label={tr('deduplicationKey')}
+              help={`${tr('aKeyHandledBeforeGives')} ${tr('emptyTheKeyTheIntegration')}`}
+              value={draft.dedupeKey}
+              onChange={(dedupeKey) => update({ dedupeKey })}
+              groups={variableGroups(draft, options)}
+              placeholder={tr('eG', { example: '{{issue.id}}' })}
+              className="font-mono text-sm"
+            />
           )}
           <Field label={tr('description')} help={tr('optionalWhatItDoesAnd')}>
             {(p) => <Textarea {...p} value={draft.description} onChange={(e) => update({ description: e.target.value })} rows={2} />}

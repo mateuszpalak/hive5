@@ -3,7 +3,7 @@ export { Button, buttonClass, type ButtonProps, type ButtonVariant, type ButtonS
 export { copyWithToast, useCopy, type CopyFeedback } from './copy';
 export { CopyField, type CopyFieldProps } from './CopyField';
 export { Input, Textarea, Select, Field, Switch, type ControlSize, type SwitchSize } from './Input';
-export { InsertVariable, useVariableTarget, type InsertVariableProps, type VariableTarget } from './InsertVariable';
+export { InsertVariable, useVariableTarget, type InsertVariableProps, type VariableGroup, type VariableTarget } from './InsertVariable';
 export { Choice, type ChoiceProps } from './Choice';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Popover, type PopoverProps, type PopoverTriggerProps } from './Popover';

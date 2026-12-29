@@ -40,16 +40,21 @@ export function useVariableTarget(value: string, onChange: (value: string) => vo
   };
 }
 
+export interface VariableGroup {
+  label?: string;
+  names: string[];
+}
+
 export interface InsertVariableProps {
-  variables: string[];
+  groups: VariableGroup[];
   onInsert: (token: string) => void;
   hint?: ReactNode;
   fieldName?: string;
   iconOnly?: boolean;
 }
 
-export function InsertVariable({ variables, onInsert, hint, fieldName, iconOnly = false }: InsertVariableProps) {
-  if (variables.length === 0) return null;
+export function InsertVariable({ groups, onInsert, hint, fieldName, iconOnly = false }: InsertVariableProps) {
+  if (groups.every((group) => group.names.length === 0)) return null;
   const text = t('variable.insert');
   const name = fieldName ? `${text}: ${fieldName}` : text;
   return (
@@ -57,11 +62,14 @@ export function InsertVariable({ variables, onInsert, hint, fieldName, iconOnly 
       align="end"
       className="max-h-80 max-w-[min(22rem,calc(100vw-1rem))] overflow-y-auto scrollbar-thin"
       items={[
-        ...(hint ? [{ type: 'label' as const, label: hint }] : []),
-        ...variables.map((variable) => {
-          const token = `{{${variable}}}`;
-          return { label: <span className="font-mono text-xs break-all">{token}</span>, onSelect: () => onInsert(token) };
-        }),
+        ...(hint ? [{ type: 'label' as const, label: <span className="block font-normal break-words">{hint}</span> }, { type: 'separator' as const }] : []),
+        ...groups.flatMap((group) => [
+          ...(group.label ? [{ type: 'label' as const, label: group.label }] : []),
+          ...group.names.map((name) => {
+            const token = `{{${name}}}`;
+            return { label: <span className="font-mono text-xs break-all">{token}</span>, onSelect: () => onInsert(token) };
+          }),
+        ]),
       ]}
       trigger={(p) => (
         <Button
