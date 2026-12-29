@@ -63,7 +63,11 @@ export function Field({ label, help, error, action, className, children }: Field
 
 export type SwitchSize = 'sm' | 'md';
 const SWITCH: Record<SwitchSize, { track: string; knob: string; on: string }> = {
-  md: { track: 'h-5 w-[34px]', knob: 'size-4', on: 'translate-x-3.5' },
+  md: {
+    track: "h-5 w-[34px] pointer-coarse:before:absolute pointer-coarse:before:-inset-x-[5px] pointer-coarse:before:-inset-y-3 pointer-coarse:before:content-['']",
+    knob: 'size-4',
+    on: 'translate-x-3.5',
+  },
   sm: { track: 'h-4 w-[26px]', knob: 'size-3', on: 'translate-x-2.5' },
 };
 

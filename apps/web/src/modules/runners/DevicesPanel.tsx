@@ -5,7 +5,8 @@ import type { Device } from '@hive/contracts';
 import { SettingsPageAction, platform, useSession } from '@/shell';
 import { Button, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Menu, Select, Spinner, toast, copyWithToast } from '@/ui';
 import { detectOs, useDevices, useRegisterDevice, useRevokeDevice } from './api';
-import { AddVpsButton } from './AddVpsDialog';
+import { DownloadDesktopButton } from './AddDevice';
+import { AddServerButton, AddServerDialog } from './AddVpsDialog';
 import { ApprovePairingDialog } from './ApprovePairing';
 import { OpenPreviews } from './OpenPreviews';
 import { EnvironmentConsents } from './EnvironmentConsents';
@@ -27,7 +28,7 @@ export function DevicesPanel() {
   const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
   const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
   const [enteringCode, setEnteringCode] = useState(false);
-  const [addVpsFromLink] = useState(() => new URLSearchParams(window.location.search).has('addVps'));
+  const [addingServer, setAddingServer] = useState(() => new URLSearchParams(window.location.search).has('addVps'));
   const revoke = useRevokeDevice();
   const remoteLogin = (devices.data ?? []).some((d) => d.ownerId === user.id && d.online && d.providerLogin !== undefined);
   const providerLogins = useDeviceProviderLogins(remoteLogin);
@@ -52,7 +53,7 @@ export function DevicesPanel() {
         description={t('devices.description')}
         actions={
           <>
-            <AddVpsButton initialOpen={addVpsFromLink} />
+            {(devices.data ?? []).length > 0 && <AddServerButton onClick={() => setAddingServer(true)} />}
             <Menu
               align="end"
               items={[{ label: t('devices.manualToken'), icon: <Plus className="size-4" />, onSelect: () => setRegistering(true) }]}
@@ -66,7 +67,7 @@ export function DevicesPanel() {
         }
       >
         <SettingsPageAction>
-          <Button variant="primary" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
+          <Button variant="secondary" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
             {t('devices.pairCode')}
           </Button>
         </SettingsPageAction>
@@ -75,8 +76,17 @@ export function DevicesPanel() {
             <Spinner />
           </div>
         ) : (devices.data ?? []).length === 0 ? (
-          <ListEmpty icon={<Laptop />} title={t('devices.emptyTitle')}>
-            {rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}
+          <ListEmpty
+            icon={<Laptop />}
+            title={t('devices.emptyTitle')}
+            action={
+              <>
+                {!platform.core.available && <DownloadDesktopButton />}
+                <AddServerButton size="md" onClick={() => setAddingServer(true)} />
+              </>
+            }
+          >
+            {platform.core.available ? t('devices.emptyDesktop') : t('devices.empty')}
           </ListEmpty>
         ) : (
           <div data-list-group>
@@ -91,6 +101,7 @@ export function DevicesPanel() {
         <p className="text-xs text-muted">{t('devices.privateRetention')}</p>
       </ListSection>
       <EnvironmentConsents />
+      {addingServer && <AddServerDialog onClose={() => setAddingServer(false)} />}
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
       {enteringCode && (
         <EnterCodeDialog
@@ -134,7 +145,7 @@ function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (co
       open
       onClose={onClose}
       title={t('enterCode.title')}
-      description={t('enterCode.description')}
+      description={rich('enterCode.description', { command: <code className="font-mono text-xs [overflow-wrap:anywhere]">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

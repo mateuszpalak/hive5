@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { XCircle } from 'lucide-react';
 import { cn } from '@/ui';
+import type { Draft } from '../logic';
+
+export type UpdateDraft = (patch: Partial<Draft>) => void;
 
 export function SectionHeading({ title, description, divided, children }: { title: ReactNode; description?: ReactNode; divided?: boolean; children?: ReactNode }) {
   return (

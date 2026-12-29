@@ -5104,3 +5104,47 @@ Known limits: a run that really cost $0.00 looks like one without a cost. A doma
 Consequences: no migration, no new route, no change to permissions. `Field` has an optional `action`, `Disclosure` can be controlled, content of a `Collapse` is never wider than its place, `@/ui` has `InsertVariable`, and the slot `task.top` can tell the task which waiting runs it shows (`onWaitingShown`).
 
 PRs: `feat/plq-947-fold-advanced` (PLQ-947).
+
+<a id="d210"></a>
+## D210 (2026-12-29) A wizard for a new project, and the project settings in tabs
+
+Context: PLQ-950, part of PLQ-944. "New project" asked only for a name and a description. The repository, Linear, Sentry and autonomy had to be found later in one long dialog.
+
+Decision of the owner (2026-12-29): a wizard for a new project: name and description, repository, integrations, autonomy, done. Only the name is needed. The project settings show the same parts as tabs instead of one long scroll.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The project is created right after the name.** Each later step saves its own part. A failed step says that the project exists and keeps what was typed; a retry repeats only that step. Going back changes the project and does not create another. Closing early keeps the project and says where to finish.
+- **A member sees the name, autonomy and the end** (D76). Autonomy is there because every member may set their own level for a project. After the project exists, only an admin may change its name.
+- **Autonomy is the existing picker.** Without a change the project follows the usual level.
+- **Linear and Sentry stay text fields.** No API lists their projects, so the field says where to find the value. An integration that is not connected says so, with a link to Settings.
+- **Tabs: General, Repositories, Integrations, Agents.** Readiness and environments are with the repositories, the check after a deployment with the integrations, because it reads Sentry. Everything else from the modules is under Agents. Archive is in the footer of every tab.
+- **Nothing is lost silently.** A tab with unsaved changes is marked, Save covers all tabs and opens the one with an error, and closing or leaving asks first.
+- **One frame for wizards** (`Wizard`, `WizardDialog` in `@/ui`), for the next ones too.
+
+Consequences: no migration, no new route, no change of permissions. New web slots `project.settings.repositories`, `project.settings.integrations` and `project.autonomy`; `project.settings` is now the Agents tab.
+
+PRs: `feat/plq-950-project-wizard` (PLQ-950).
+
+<a id="d211"></a>
+## D211 (2026-12-29) A new automation is made in three steps: When, What, Check
+
+Context: PLQ-952. The form for a new automation showed everything at once: name, description, project, on behalf of, where to run, trigger, schedule, actions and a wall of `{{...}}` variables.
+
+Decision of the owner (2026-12-29): a wizard for a new automation (one of four wizards chosen together with fewer, folding settings panels).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Three steps.** When (trigger and conditions), What (actions), Check (a summary in plain words, name, project, who it runs as and pays, on or off). "Next" stays on and marks what is missing in the step; an error found later is shown in Check next to a button to its step. Going back keeps everything.
+- **The name is suggested** from the trigger and the first action, or from the template while its trigger is unchanged. It follows changes until a person edits it.
+- **"Advanced"** holds the time zone, server downtime, where to run, the deduplication key and the description. The closed row names every value that is not the default (D174). The time field says which time zone it uses, and who pays (D9) is always visible.
+- **A new owner resets "Where to run"**, because a device of the previous owner cannot run the automation.
+- **Templates and the marketplace.** A template opens the wizard filled in. Edit on a marketplace automation that needs setup, is off and has never run opens it too. A missing agent or workflow is asked for in What, also when the marketplace names one that is not installed.
+- **Editing** an existing automation keeps the full form on one page, with the same parts.
+- **Variables** are behind "Insert variable" at each field and go in at the cursor. Results of earlier actions are offered only where there are earlier actions.
+
+Known limit: the server clears "Needs setup" only when the marketplace settings are saved, so the mark can stay after the automation is set up in the wizard. The old form had the same limit.
+
+Consequences: web only, no migration, no API or permission change. Uses the `Wizard` frame in `@/ui` from PLQ-950.
+
+PRs: `feat/plq-952-automation-wizard` (PLQ-952).

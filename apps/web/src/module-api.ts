@@ -274,6 +274,9 @@ export interface ModuleSlotProps {
   'channel.options': ChannelSlotProps;
   'chat.composer.tools': ComposerToolsSlotProps;
   'project.settings': ProjectSlotProps;
+  'project.settings.repositories': ProjectSlotProps;
+  'project.settings.integrations': ProjectSlotProps;
+  'project.autonomy': ProjectSlotProps;
   'task.top': TaskTopSlotProps;
   'task.panel': TaskSlotProps;
   'task.card': TaskSlotProps;

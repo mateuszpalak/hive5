@@ -84,7 +84,6 @@ function GuideSetupCard() {
     queryFn: async () => (await api.get('/api/agents/setup-status', orgSetupResponseSchema)).status,
   });
   const missing = setup.data?.missing ?? [];
-  if (missing.length === 0) return null;
   const admin = hasRole('admin');
   const settings = (tab: string) => void navigate({ to: '/settings', search: { tab } as never });
   const actions: Partial<Record<OrgSetupStep, () => void>> = {
@@ -98,52 +97,56 @@ function GuideSetupCard() {
   const blocked = missing.some((s) => BLOCKS_ANSWERS.includes(s));
 
   return (
-    <section aria-label={t('label')} className="@container card-quiet shrink-0">
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        aria-controls={listId}
-        onClick={() => setCollapsed((c) => !c)}
-        className="flex w-full min-w-0 items-center gap-3 rounded-lg py-2.5 pr-3 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      >
-        <span className="card-quiet-icon" aria-hidden>
-          <Compass />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{t('title')}</span>
-          <span className="block text-xs text-muted tabular-nums">{t('count', { count: missing.length })}</span>
-        </span>
-        <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-200 ease-out motion-reduce:transition-none', !collapsed && 'rotate-180')} aria-hidden />
-      </button>
-      {!collapsed && (
-        <div id={listId} className="border-t border-border-faint p-1.5">
-          {blocked && <p className="px-2 pt-1 pb-2 text-xs text-pretty text-muted">{t('cannotAnswer')}</p>}
-          <ul role="list" className="grid grid-cols-1 gap-x-2 @xl:grid-cols-2">
-            {missing.map((step) => {
-              const action = actions[step];
-              const hint = step === 'ai_provider' && !admin ? t('step.ai_provider.member') : t(`step.${step}.hint`);
-              return (
-                <ListRow
-                  key={step}
-                  className="min-h-0 rounded-lg px-2 py-1.5 hover:bg-hover"
-                  leading={<Circle className="text-subtle" aria-hidden />}
-                  title={t(`step.${step}`)}
-                  description={<span title={hint}>{hint}</span>}
-                  actionsVisible
-                  actions={
-                    action ? (
-                      <Button size="sm" variant="outline" onClick={action} aria-label={`${t('open')}: ${t(`step.${step}`)}`}>
-                        {t('open')}
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              );
-            })}
-          </ul>
-        </div>
+    <>
+      {missing.length > 0 && (
+        <section aria-label={t('label')} className="@container card-quiet shrink-0">
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            aria-controls={listId}
+            onClick={() => setCollapsed((c) => !c)}
+            className="flex w-full min-w-0 items-center gap-3 rounded-lg py-2.5 pr-3 pl-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <span className="card-quiet-icon" aria-hidden>
+              <Compass />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{t('title')}</span>
+              <span className="block text-xs text-muted tabular-nums">{t('count', { count: missing.length })}</span>
+            </span>
+            <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-200 ease-out motion-reduce:transition-none', !collapsed && 'rotate-180')} aria-hidden />
+          </button>
+          {!collapsed && (
+            <div id={listId} className="border-t border-border-faint p-1.5">
+              {blocked && <p className="px-2 pt-1 pb-2 text-xs text-pretty text-muted">{t('cannotAnswer')}</p>}
+              <ul role="list" className="grid grid-cols-1 gap-x-2 @xl:grid-cols-2">
+                {missing.map((step) => {
+                  const action = actions[step];
+                  const hint = step === 'ai_provider' && !admin ? t('step.ai_provider.member') : t(`step.${step}.hint`);
+                  return (
+                    <ListRow
+                      key={step}
+                      className="min-h-0 rounded-lg px-2 py-1.5 hover:bg-hover"
+                      leading={<Circle className="text-subtle" aria-hidden />}
+                      title={t(`step.${step}`)}
+                      description={<span title={hint}>{hint}</span>}
+                      actionsVisible
+                      actions={
+                        action ? (
+                          <Button size="sm" variant="outline" onClick={action} aria-label={`${t('open')}: ${t(`step.${step}`)}`}>
+                            {t('open')}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </section>
       )}
       <CreateProjectDialog open={creatingProject} onClose={() => setCreatingProject(false)} />
-    </section>
+    </>
   );
 }

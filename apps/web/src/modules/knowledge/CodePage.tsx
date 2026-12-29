@@ -91,7 +91,9 @@ export function CodePage() {
             </>
           )}
         </section>
-        <CodeRepos overview={overview.data} />
+        <div className={cn('w-full lg:w-auto', !overview.data && 'max-lg:hidden')}>
+          <CodeRepos overview={overview.data} />
+        </div>
       </div>
       <FileDialog hit={open} onClose={() => setOpen(null)} />
     </KnowledgeTabPage>

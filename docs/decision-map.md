@@ -1444,3 +1444,16 @@ a decision, add or move the path here.
 - `apps/web/src/modules/workflows/`: `task/TaskProgressTop.tsx`, `task/TaskResult.tsx`, `run/StepOutput.tsx`, `run/StepDetails.tsx`, `config/form-parts.tsx`, `config/ActionForm.tsx`
 - `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `detail/DefinitionPanel.tsx`
 - `apps/web/src/`: `ui/InsertVariable.tsx`, `ui/Disclosure.tsx`, `ui/Input.tsx`, `module-api.ts` (`TaskTopSlotProps`)
+
+## D210: A wizard for a new project, and the project settings in tabs
+
+- `apps/web/src/ui/`: `Wizard.tsx`
+- `apps/web/src/app/`: `CreateProjectDialog.tsx`, `EditProjectDialog.tsx`, `project-draft.ts`, `project-fields.tsx`, `unsaved-parts.tsx`, `use-integration-states.ts`
+- `apps/web/src/app/project-wizard/`: `ProjectWizard.tsx`, `RepositoryStep.tsx`, `DoneStep.tsx`, `use-project-setup.ts`
+- `apps/web/src/modules/agents/`: `ProjectAutonomyStep.tsx`
+- `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slots `project.settings.repositories`, `project.settings.integrations`, `project.autonomy`)
+
+## D211: A new automation is made in three steps: When, What, Check
+
+- `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`
+- `apps/web/src/modules/automations/editor/`: `AutomationWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`
