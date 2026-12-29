@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Brain, Check, Pencil, Trash2, User } from 'lucide-react';
-import { Badge, Button, ConfirmDialog, Dialog, ListEmpty, SearchField, Spinner, Textarea, shortcutTooltip, toast } from '@/ui';
+import { Badge, Button, ConfirmDialog, Dialog, ListEmpty, ListGroup, SearchField, Spinner, Textarea, shortcutTooltip, toast } from '@/ui';
 import { useMemories, useMemoryMutations } from './api';
 import { TagsInput } from './components';
 import { KnowledgeTabPage } from './TabPage';
@@ -97,11 +97,11 @@ export function MemoryPage() {
       ) : (memories.data?.memories.length ?? 0) === 0 ? (
         <ListEmpty icon={<Brain />}>{debounced ? t('nothingFoundTryOtherWords') : t('addFactsPreferencesAndDecisions')}</ListEmpty>
       ) : (
-        <ul role="list" aria-label={t('myMemory')} className="border-t border-line">
+        <ListGroup aria-label={t('myMemory')}>
           {memories.data!.memories.map((m) => (
             <MemoryRow key={m.id} memory={m} onEdit={() => setEditing(m)} onDelete={() => setDeleting(m)} />
           ))}
-        </ul>
+        </ListGroup>
       )}
       {(memories.data?.memories.length ?? 0) > 0 && <p className="text-small text-muted">{tt('rememberFromClaudeCode')}</p>}
       <EditMemoryDialog memory={editing} saving={update.isPending} onClose={() => setEditing(null)} onSave={(id, next) => update.mutateAsync({ id, ...next })} />
@@ -127,7 +127,7 @@ export function MemoryPage() {
 
 function MemoryRow({ memory, onEdit, onDelete }: { memory: MemoryItem; onEdit: () => void; onDelete: () => void }) {
   return (
-    <li className="group flex items-start gap-3 border-b border-line py-3">
+    <li className="group flex items-start gap-3 px-4 py-3">
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm leading-normal whitespace-pre-wrap break-words">{memory.content}</p>
         <div className="flex flex-wrap items-center gap-1.5">

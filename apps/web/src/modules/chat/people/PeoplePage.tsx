@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { AlertCircle, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { InviteDialog, ORG_ROLE_LABEL, compareText, useMediaQuery, useOnlineUsers, useOrgMembers, useSession, type ProfileTarget } from '@/shell';
-import { Avatar, Button, EmptyState, FullPageSpinner, ListEmpty, PageHeader, SectionToolbar, STATUS_LABEL, cn } from '@/ui';
+import { Avatar, Badge, Button, EmptyState, FullPageSpinner, ListEmpty, ListGroup, ListRow, PageHeader, SectionToolbar, STATUS_LABEL } from '@/ui';
 import { ChatProfileDialog } from '../components/ChatProfileDialog';
 import { useOpenDm } from '../dm';
 import { useChannels, useDirectory } from '../hooks';
@@ -84,7 +84,6 @@ export function PeoplePage() {
           <Group title={t('people')} count={all.people.length ? t('peopleCount', { count: shown.people.length }) : null}>
             {all.people.length === 0 ? (
               <ListEmpty
-                className="mt-3"
                 icon={<Users />}
                 action={
                   canInvite && (
@@ -103,7 +102,7 @@ export function PeoplePage() {
         )}
         {(shown.agents.length > 0 || !searching) && (
           <Group title={t('agents')} count={all.agents.length ? t('agentsCount', { count: shown.agents.length }) : null}>
-            {all.agents.length === 0 ? <ListEmpty className="mt-3">{t('noAgents')}</ListEmpty> : <RowList rows={shown.agents} />}
+            {all.agents.length === 0 ? <ListEmpty>{t('noAgents')}</ListEmpty> : <RowList rows={shown.agents} />}
           </Group>
         )}
       </div>
@@ -141,10 +140,10 @@ export function PeoplePage() {
 
 function Group({ title, count, children }: { title: string; count: string | null; children: ReactNode }) {
   return (
-    <section aria-label={title}>
-      <div className="flex items-center gap-2 border-b border-line pb-2">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{title}</h2>
-        {count && <span className="shrink-0 text-xs text-subtle">{count}</span>}
+    <section aria-label={title} className="space-y-2">
+      <div className="flex items-baseline gap-2">
+        <h2 className="min-w-0 truncate text-sm font-semibold text-ink">{title}</h2>
+        {count && <span className="shrink-0 text-small text-muted">{count}</span>}
       </div>
       {children}
     </section>
@@ -153,11 +152,11 @@ function Group({ title, count, children }: { title: string; count: string | null
 
 function RowList({ rows }: { rows: readonly PeopleRow[] }) {
   return (
-    <ul role="list">
+    <ListGroup>
       {rows.map((r) => (
         <PeopleRowItem key={`${r.kind}:${r.id}`} row={r} />
       ))}
-    </ul>
+    </ListGroup>
   );
 }
 
@@ -168,26 +167,17 @@ function PeopleRowItem({ row }: { row: PeopleRow }) {
   const status = row.kind === 'user' ? row.presence : row.status;
   const secondary = row.kind === 'user' ? row.title || ORG_ROLE_LABEL[row.role] : [`@${row.slug}`, row.title].filter(Boolean).join(' · ');
   return (
-    <li className={cn('flex items-center gap-2 border-b border-line pr-1 transition-colors duration-(--motion-exit) motion-reduce:transition-none', current ? 'bg-selected' : 'hover:bg-selected')}>
-      <button
-        type="button"
-        aria-label={t('profileOf', { name: row.name })}
-        {...(current ? { 'aria-current': 'true' as const } : {})}
-        data-profile-trigger=""
-        onClick={(e) => {
-          showChatProfile(target, e.currentTarget);
-        }}
-        className="flex min-h-13 min-w-0 flex-1 items-center gap-3 rounded-sm py-2 pl-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-      >
-        <Avatar name={row.name} src={row.avatar} {...(row.kind === 'agent' ? { slug: row.slug, kind: 'agent' as const } : {})} size="md" status={status} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-ink">{row.name}</span>
-          <span className="block truncate text-small text-muted">{secondary}</span>
-        </span>
-        <span className={cn('shrink-0 truncate text-small sm:inline sm:w-30', status === 'blocked' ? 'text-on-waiting' : 'hidden text-muted')}>{STATUS_LABEL[status]}</span>
-      </button>
-      <MessageButton target={target} name={row.name} />
-    </li>
+    <ListRow
+      onClick={(e) => showChatProfile(target, e.currentTarget)}
+      label={t('profileOf', { name: row.name })}
+      selected={current}
+      leading={<Avatar name={row.name} src={row.avatar} {...(row.kind === 'agent' ? { slug: row.slug, kind: 'agent' as const } : {})} size="lg" status={status} />}
+      title={row.name}
+      description={secondary}
+      meta={status === 'blocked' ? <Badge tone="waiting">{STATUS_LABEL[status]}</Badge> : <span className="max-sm:hidden">{STATUS_LABEL[status]}</span>}
+      actionsVisible
+      actions={<MessageButton target={target} name={row.name} />}
+    />
   );
 }
 
@@ -198,7 +188,7 @@ function MessageButton({ target, name }: { target: { kind: 'user' | 'agent'; id:
   const open = useOpenDm();
   return (
     <Button
-      variant="ghost"
+      variant="secondary"
       size="sm"
       icon={<MessageSquare className="size-4" />}
       aria-label={t('messageTo', { name })}

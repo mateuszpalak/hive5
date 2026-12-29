@@ -185,10 +185,9 @@ Automations, Knowledge, Files, Marketplace, Support, Settings, Team, People, Rem
 pages that use it). Screens with a header of their own (the Tasks board with its board switcher, the
 agent page with its live avatar) follow the same rules:
 
-- **A title and one short line** (beside the title from 1024 px on `wide` and `full` pages, under it
-  elsewhere): the title is 17 px on phones, 20 px from `sm` (`text-lg sm:text-xl`),
-  semibold Inter (`size="lg"`: 20 / 24 px, the Marketplace heading); the description is one muted
-  14 px line that truncates. No icon tile next
+- **A title and one short sentence under it** (D227): the title is 20 px on phones, 24 px from `sm`
+  (`text-xl sm:text-2xl`), semibold Inter, the same on every screen; the description is one muted
+  14 px sentence in plain words, at most two lines. No icon tile next
   to the title: the sidebar already shows the section's icon. A detail page may put a back link
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
@@ -439,16 +438,16 @@ Data that reads as rows (workflow definitions and runs, automations, documents, 
 items, inbox items, devices, tokens, members, people) is **one grouped list**, not a card per item
 (D69): `<ListGroup>` with `<ListRow>`s from `@/ui` (`ui/List.tsx`).
 
-- **The group:** one container, radius 12 (`rounded-xl`), a very faint fill (`bg-fill`, the ink at
-  ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
+- **The group** (D227): one container, radius 12 (`rounded-xl`), a `line` stroke, no fill, no shadow; rows are
+  separated by `line` hairlines. A list that cannot use `ListGroup` takes the same box from `LIST_BOX`. An
   optional small muted heading above it (`label`, e.g. "Installed", a date) with small actions.
   A list that needs a real title and an explanation (a settings list, "Your tokens") goes in
   `<ListSection title description actions>` (no title when the page title already says it, D220): the heading starts at the list's left edge, no card
   header around it.
-- **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
-  avatar, a still mascot), the title (14 px, medium) with small extras after it (`titleExtra`: a
-  version, a chip), one muted second line (`description`, truncated), then trailing `meta` (chips,
-  a time) and `actions`. Hover is `bg-hover`, the selected row `bg-selected`.
+- **A row** (D227): at least 64 px (`min-h-16`), 16 px side padding: an optional 40 px leading tile (a bare icon
+  gets the `raised` tile by itself, `ListTile` elsewhere; an avatar is `lg`), the title (14 px, medium) with small extras after it (`titleExtra`: a
+  version, a chip), one muted 13 px line in plain words (`description`, truncated), then trailing `meta` (the state in words or a chip,
+  a time) and at most two `actions`. `metaBelowOnPhone` puts `meta` under the text on a phone, for a row with a chip and actions. Hover is `bg-hover`, the selected row `bg-selected`.
 - **Row actions** ("…", Edit) appear on hover or focus with a mouse and stay visible on touch;
   a primary row action ("Run") passes `actionsVisible`. An open menu keeps them shown.
 - **The whole row is the click target** when it opens something: pass `to` (+ `params` / `search`),
@@ -457,8 +456,12 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - State chips stay as they are ("State lives in a chip"); a row is never tinted by its state.
 - **Card grids stay where the picture is the point:** the
   Marketplace browse tiles ("All" shows three per category and, below `sm`, compact rows in one group: icon, name, one
-  line, action; D208), image grids in Files. They take the token look: `bg-surface`, a faint
+  line, action; D208), the Images view in Files (the other views are rows with a 40 px preview). They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
+- **Workflows** (D227): "Running now" first (up to five runs: workflow and task, who started it, whose limit it uses, the state), then "Your
+  workflows" with the description under the name. Nothing runs or a search is typed: only the workflows.
+- **Automations** (D227): the line under the name says when and what ("On weekdays at 09:00: message to #general"), then one state (a chip
+  when the last run needs attention, else the next or the last run), who it runs on behalf of, and the switch.
 - **The Agents overview** (D183): work first, as `ListGroup` rows under the plain headings "Waiting
   for a person", "Working" and "Stuck" (agent and state chip, the task, then time and payer); my
   approval sits under its row. The other agents follow as
@@ -577,8 +580,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,
   an item's version and installation) is a `SettingsWell` with its actions in the footer. The
   profile card is the same, without inner hairlines.
-- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in
-  `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
+- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in a
+  `ListTile`, title, a "from: preview" line, time, unread dot, and under the line a `waiting` chip when it needs a
   decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
   sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
   its header pinned on top. Decision content is the module's quiet card; empties are `ListEmpty`.
@@ -657,7 +660,7 @@ project step alone when their org has no project left.
 ## Empty states
 
 - **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
-  one sentence and at most one button, centred in the same faint well as the list (`bg-fill`, radius
+  one sentence and at most one button, centred in the same `line` box as the list (radius
   12), `font-sans`.
 - **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
   the plush art and a `font-display` title (D113: plush bees stay for brand moments). Use it sparingly; a filtered list that comes back empty

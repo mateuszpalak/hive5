@@ -1,6 +1,6 @@
 import { Forward } from 'lucide-react';
 import type { ProviderLimitWindow, TeamMemberLimits } from '@hive/contracts';
-import { Avatar, Badge, Button, cn, formatRenewsIn, limitLevel, remainingPercent, StatusDot } from '@/ui';
+import { Avatar, Badge, Button, cn, formatRenewsIn, limitLevel, LIST_BOX, remainingPercent, StatusDot } from '@/ui';
 import { when } from './HandoffDetail';
 import { memberLimitState, memberWindows } from './limits';
 import { teamMessages } from './messages';
@@ -10,15 +10,15 @@ const COLUMNS = 'md:grid-cols-[minmax(0,1fr)_200px_200px_110px_7rem]';
 export function MemberTable({ members, suggestedUserId, onAsk }: { members: TeamMemberLimits[]; suggestedUserId: string | null; onAsk: (m: TeamMemberLimits) => void }) {
   const { t } = teamMessages.useT();
   return (
-    <div>
-      <div className={cn('hidden h-8 items-center gap-x-4 border-b border-line text-xs font-medium text-subtle md:grid', COLUMNS)} aria-hidden>
+    <div className={LIST_BOX}>
+      <div className={cn('hidden h-9 items-center gap-x-4 px-4 text-xs font-medium text-subtle md:grid', COLUMNS)} aria-hidden>
         <span>{t('col.person')}</span>
         <span>{t('col.fiveHour')}</span>
         <span>{t('col.week')}</span>
         <span>{t('col.devices')}</span>
         <span />
       </div>
-      <ul>
+      <ul className="divide-y divide-line">
         {members.map((m) => (
           <MemberRow key={m.userId} m={m} suggested={suggestedUserId === m.userId} onAsk={() => onAsk(m)} />
         ))}
@@ -41,12 +41,12 @@ export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; sugges
   const limitsUnknown = windows.length > 0 && windows.every((w) => remainingPercent(w.usedPercent) === null);
   const online = m.devices.filter((d) => d.online).length;
   return (
-    <li className={cn('grid grid-cols-2 items-center gap-x-4 gap-y-3 border-b border-line py-3 md:min-h-13 md:py-2', COLUMNS)} data-testid="team-member">
+    <li className={cn('grid grid-cols-2 items-center gap-x-4 gap-y-3 px-4 py-3 md:min-h-16', COLUMNS)} data-testid="team-member">
       <div className="col-span-2 flex min-w-0 items-center gap-2.5 md:col-span-1">
-        <Avatar name={m.name} src={m.avatarUrl} size="sm" />
+        <Avatar name={m.name} src={m.avatarUrl} size="lg" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="flex flex-wrap items-center gap-1.5">
-            <span className="min-w-0 truncate text-sm">{m.me ? t('member.youName', { name: m.name }) : m.name}</span>
+            <span className="min-w-0 truncate text-sm font-medium">{m.me ? t('member.youName', { name: m.name }) : m.name}</span>
             {state && !limitsUnknown && <Badge tone={state.tone}>{state.label}</Badge>}
           </p>
           <p className={cn('truncate text-small', suggested ? 'text-ink' : 'text-muted')}>{statusLine(m, suggested)}</p>

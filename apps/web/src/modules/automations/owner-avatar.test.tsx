@@ -46,17 +46,15 @@ describe('AutomationRow owner (PLQ-633)', () => {
 
   it('shows who the automation runs on behalf of at every width (D9, PLQ-717)', () => {
     const { container } = render(<AutomationRow automation={automation} flow="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: null }} canEdit={false} />);
-    const column = container.querySelector('[aria-label="Ala Nowak"]')?.closest('li > span');
-    expect(column?.className).toContain('@lg:flex');
-    expect(column?.className).not.toContain('@3xl');
-    const inline = container.querySelector('[data-testid="automation-owner-inline"]');
-    expect(inline?.textContent).toContain('Ala Nowak');
-    expect(inline?.parentElement?.className).toContain('@lg:hidden');
+    const shown = container.querySelectorAll('[data-testid="automation-owner"]');
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.textContent).toContain('Ala Nowak');
+    expect(shown[0]?.closest('[class*="hidden"]')).toBeNull();
   });
 
   it('shows only my avatar, with my name for assistive tech, when it runs on my behalf', () => {
     const { container } = render(<AutomationRow automation={automation} flow="Manual" projectName={undefined} owner={{ name: 'Ala Nowak', avatarUrl: null }} mine canEdit={false} />);
-    expect(container.querySelectorAll('[aria-label="Ala Nowak"]')).toHaveLength(2);
+    expect(container.querySelectorAll('[aria-label="Ala Nowak"]')).toHaveLength(1);
     expect(container.textContent).not.toContain('Ala Nowak');
     expect(container.querySelector('[title*="Ala Nowak"]')).not.toBeNull();
   });

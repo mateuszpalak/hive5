@@ -5445,3 +5445,27 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: no migration, no new route, no change of permissions. New workflow runs carry the existing `runTitle` in their context, which is hidden from people who may not read the run.
 
 PRs: `feat/plq-975-agents-chat` (PLQ-975).
+
+<a id="d227"></a>
+## D227 (2026-12-29) One look of lists and page headers
+
+Context: PLQ-976, the remaining screens of the calmer look (PLQ-970, D223, D224). Workflows, runs, automations, files, people and the Inbox each drew their rows in their own way, with small technical text.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes the list look of D69 and the page title of D113:
+
+- **A list** is one bordered, rounded group. A row has a 40 px tile or avatar, a title, one muted line in plain words, then the state in words and at most one or two actions.
+- **A page** starts with its title, one short sentence under it and one main action.
+- **Workflows** show what runs now first, then the workflows with their description under the name.
+- **Automations** say in words when they run and what happens, with the on / off switch in the row.
+
+Engineering choices:
+
+- The look is in `ListGroup`, `ListRow` and `PageHeader`, so Home, Agents and Settings get it too.
+- "Running now" shows up to five runs and links to all of them. It is hidden while nothing runs or a search is typed. A run says who started it and whose limit it uses (D9). Its number and version are in the tooltip and on its page.
+- An automation row shows one state: the last run when it failed, waits or works, else the next run, else the last one. Whom it runs on behalf of stays at every width. The column headings are gone.
+- Files are rows with a small preview; the Images view keeps its tiles, because there the picture is the point.
+- The run page already had the decision on top and the steps as a list, and the Marketplace cards one action; they got only the shared sizes. Gates are still decided only on the run page (D7, D17).
+
+Consequences: web only.
+
+PRs: `feat/plq-976-other-screens` (PLQ-976).

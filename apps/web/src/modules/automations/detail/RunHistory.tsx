@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, ChevronDown, ChevronRight, History, XCircle } from 'lucide-react';
 import type { RunnerHold } from '@hive/contracts';
 import { DeviceWaitNotice, lazyRecord, useSession, WaitCountdown } from '@/shell';
-import { Badge, Button, cn, Collapse, ListEmpty, Spinner } from '@/ui';
+import { Badge, Button, cn, Collapse, ListEmpty, ListGroup, Spinner } from '@/ui';
 import { useRuns } from '../api';
 import { RunDot } from '../AutomationList';
 import { RunStatusBadge } from '../components';
@@ -21,7 +21,7 @@ export function RunHistory({ automationId }: { automationId: string }) {
   const list = runs.data ?? [];
   return (
     <section aria-labelledby="automation-run-history" className="min-w-0">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line pb-2">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-2">
         <h2 id="automation-run-history" className="flex-1 text-sm font-semibold">
           {t('runHistory')}
         </h2>
@@ -32,16 +32,16 @@ export function RunHistory({ automationId }: { automationId: string }) {
           <Spinner />
         </div>
       ) : list.length === 0 ? (
-        <ListEmpty title={t('noRunsYet')} icon={<History />} className="mt-3">
+        <ListEmpty title={t('noRunsYet')} icon={<History />}>
           {t('runTheAutomationManuallyOr')}
         </ListEmpty>
       ) : (
         <>
-          <ul role="list" aria-label={t('runHistory')}>
+          <ListGroup aria-label={t('runHistory')}>
             {list.map((run) => (
               <RunRow key={run.id} run={run} />
             ))}
-          </ul>
+          </ListGroup>
           {list.length >= limit && (
             <div className="pt-2">
               <Button size="sm" variant="ghost" onClick={() => setLimit((l) => l + 50)}>
@@ -90,13 +90,13 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
   const source = `${RUN_TRIGGER_LABEL[run.triggerKind]}${run.triggerEvent ? ` · ${run.triggerEvent}` : ''}`;
   const target = linkedRun(run);
   return (
-    <li data-list-row className="border-b border-line">
+    <li data-list-row>
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm px-1 py-1.5 text-left transition-colors outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
         >
           <RunDot status={run.status} />
           <span className="flex w-28 shrink-0 items-center gap-1.5 text-sm sm:w-36">
@@ -124,7 +124,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
           <Link
             to={target.to}
             params={{ runId: target.runId }}
-            className="inline-flex min-h-control-sm shrink-0 items-center px-1 text-xs text-muted underline-offset-2 hover:text-ink hover:underline max-sm:hidden"
+            className="inline-flex min-h-control-sm shrink-0 items-center pr-4 pl-1 text-xs text-muted underline-offset-2 hover:text-ink hover:underline max-sm:hidden"
           >
             {t('openRun')}
           </Link>
@@ -139,7 +139,7 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
 
 function RunDetails({ run, hold, provenance }: { run: AutomationRunRecord; hold: RunnerHold | null; provenance: ReturnType<typeof runProvenanceText> }) {
   return (
-    <div className="space-y-3 px-1 pt-1 pb-3 sm:pl-[1.125rem]">
+    <div className="space-y-3 px-4 pt-1 pb-4 sm:pl-8.5">
       <div className="flex flex-wrap items-center gap-2">
         {!hold && <RunStatusBadge status={run.status} />}
         <span className="font-mono text-xs text-muted">

@@ -1,6 +1,6 @@
 import { Plug } from 'lucide-react';
 import { slotEntries } from '@/shell';
-import { Badge, type BadgeTone } from '@/ui';
+import { Badge, ListTile, type BadgeTone } from '@/ui';
 import { integrationState, type IntegrationState } from './integration-logic';
 import { settingsPanelMessages } from './settings-panel.messages';
 import type { IntegrationSummary } from './types';
@@ -15,10 +15,10 @@ export function IntegrationStateBadge({ integration }: { integration: Integratio
 
 export function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;
-  if (Logo) return <Logo kind="app" slug={integration.slug} icon={integration.icon} size="sm" />;
+  if (Logo) return <Logo kind="app" slug={integration.slug} icon={integration.icon} size="md" />;
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-fill text-muted" aria-hidden>
-      <Plug className="size-4" />
-    </span>
+    <ListTile aria-hidden>
+      <Plug />
+    </ListTile>
   );
 }

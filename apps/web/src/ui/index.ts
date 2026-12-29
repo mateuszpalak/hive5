@@ -14,7 +14,7 @@ export { CATALOG_MASCOTS, DEFAULT_MASCOT, MASCOT_ART, isImageAvatar, resolveAgen
 export { Badge, badgeVariant, CountBadge, StatusDot, STATUS_LABEL, type BadgeProps, type BadgeTone, type BadgeVariant } from './Badge';
 export { Tabs, type TabItem } from './Tabs';
 export { NavTabs, pillClass, type NavTabItem } from './NavTabs';
-export { BoxedListSections, ListEmpty, ListGroup, ListRow, ListSection, SettingRow, SettingsWell, type ListRowProps } from './List';
+export { BoxedListSections, LIST_BOX, ListEmpty, ListGroup, ListRow, ListSection, ListTile, SettingRow, SettingsWell, type ListRowProps } from './List';
 export { SearchField, SectionToolbar, type SearchFieldProps, type SectionToolbarProps, type SectionToolbarWidth } from './SectionToolbar';
 export { Disclosure, type DisclosureProps } from './Disclosure';
 export { ExternalAnchor, type ExternalAnchorProps } from './ExternalAnchor';

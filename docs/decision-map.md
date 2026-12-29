@@ -1540,3 +1540,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/`: `workflows/executors/step-setup.ts` (`stepRunContext`), `agents/routes.ts`, `dashboard/inbox-sources.ts`
 - `apps/web/src/modules/agents/`: `AgentCard.tsx`, `SessionsSidebar.tsx`, `sessions.ts`
 - `apps/web/src/modules/chat/`: `components/message/SimpleRows.tsx`, `appearance/appearance.css`
+
+## D227: One look of lists and page headers
+
+- `apps/web/src/ui/`: `List.tsx`, `Card.tsx` (`PageHeader`)
+- `apps/web/src/modules/`: `workflows/WorkflowsPage.tsx` (`RunningNow`), `workflows/RunsList.tsx`, `workflows/WorkflowRow.tsx`, `automations/AutomationList.tsx`, `automations/flow-sentence.ts`, `files/FileParts.tsx`, `chat/people/PeoplePage.tsx`, `dashboard/InboxView.tsx`

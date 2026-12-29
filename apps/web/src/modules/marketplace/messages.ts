@@ -3,7 +3,7 @@ import { defineMessages } from '@/shell';
 export const marketplaceMessages = defineMessages(
   'marketplace',
   {
-    agentsSkillsAppsWorkflowsAutomations: 'Agents, skills, apps, workflows, automations and rules for your organization',
+    agentsSkillsAppsWorkflowsAutomations: 'Ready agents, skills and apps for your team.',
     searchByNameDescriptionOr: 'Search by name, description or tag…',
     searchTheMarketplace: 'Search the marketplace',
     searchTheMarketplace2: 'Search the marketplace…',
@@ -300,7 +300,7 @@ export const marketplaceMessages = defineMessages(
     versionWord: 'version',
   },
   {
-    agentsSkillsAppsWorkflowsAutomations: 'Agenty, skille, aplikacje, workflow, automatyzacje i zasady dla Twojej organizacji',
+    agentsSkillsAppsWorkflowsAutomations: 'Gotowe agenty, skille i aplikacje dla zespołu.',
     searchByNameDescriptionOr: 'Szukaj po nazwie, opisie lub tagu…',
     searchTheMarketplace: 'Szukaj w Marketplace',
     searchTheMarketplace2: 'Szukaj w Marketplace…',

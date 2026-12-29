@@ -3,11 +3,11 @@ import { useSearch } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, ExternalLink, Paperclip } from 'lucide-react';
 import { useAttachmentSrc, useMediaQuery, useSession, useWsEvent, useDebounced } from '@/shell';
-import { Button, Dialog, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner } from '@/ui';
+import { Button, Dialog, EmptyState, ListEmpty, ListGroup, NavTabs, PageHeader, SectionToolbar, Spinner } from '@/ui';
 import { download, openOriginal } from './actions';
 import { filesApi, filesKeys, type FilesFilter } from './api';
 import { FileDetails, FileInspector } from './FileInspector';
-import { FileTile } from './FileParts';
+import { FileRow, FileTile } from './FileParts';
 import { formatBytes, placeLabel } from './format';
 import { filesMessages } from './messages';
 import { FILE_TABS, type FilesTab } from './tabs';
@@ -50,6 +50,7 @@ export function FilesPage() {
   const items = list.data?.pages.flatMap((p) => p.attachments) ?? [];
   const selected = selectedId ? items.find((i) => i.attachment.id === selectedId) : undefined;
   const close = () => setSelectedId(null);
+  const entryProps = (item: FileItem) => ({ item, author: nameOf(item), selected: item.attachment.id === selectedId, onSelect: () => setSelectedId(item.attachment.id) });
 
   return (
     <div className="flex h-full min-h-0">
@@ -79,11 +80,19 @@ export function FilesPage() {
               )
             ) : (
               <>
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-3" aria-label={t('list.label')}>
-                  {items.map((item) => (
-                    <FileTile key={item.attachment.id} item={item} author={nameOf(item)} selected={item.attachment.id === selectedId} onSelect={() => setSelectedId(item.attachment.id)} />
-                  ))}
-                </ul>
+                {tab === 'image' ? (
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10.5rem),1fr))] gap-3" aria-label={t('list.label')}>
+                    {items.map((item) => (
+                      <FileTile key={item.attachment.id} {...entryProps(item)} />
+                    ))}
+                  </ul>
+                ) : (
+                  <ListGroup aria-label={t('list.label')}>
+                    {items.map((item) => (
+                      <FileRow key={item.attachment.id} {...entryProps(item)} />
+                    ))}
+                  </ListGroup>
+                )}
                 {list.hasNextPage && (
                   <div className="mt-4 flex justify-center">
                     <Button variant="outline" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
