@@ -2386,6 +2386,8 @@ follows in code and product), **links**.
 <a id="d80"></a>
 ## D80 (2026-12-06) The Agents section of the sidebar lists the active sessions on my devices, with their worktree
 
+- Superseded in part by D226 (the panel groups sessions by state; the devices are below them).
+
 - **Context:** the owner, 2026-12-06 (chat, no Linear issue): "in the menu, Agents should expand a
   list like Chat does: the active sessions split by connected device, so I see in the menu which
   agents work on my computer and on my other connected devices; it is good to see the worktree
@@ -5404,6 +5406,70 @@ Engineering choices: the change is in the tokens of `apps/web/src/styles.css`, s
 
 PRs: `feat/plq-973-shared-style` (PLQ-973).
 
+<a id="d225"></a>
+## D225 (2026-12-29) Home has one list of what waits, and All tasks works without a project
+
+Context: PLQ-974, part of the calmer look (PLQ-970, D223, D224). Home showed the same matters in several places (decisions, messages, live agents, limits, events), and Tasks opened with a request to pick a project.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes D130 and D208 for these parts:
+
+- **Home** is one column: what waits for me in one list, then who works now, then one line about what happened. Details unfold.
+- **All tasks** shows the tasks of every project at once.
+- **A task** has its state and the next step at the top; details and history are folded.
+
+Engineering choices: unanswered messages are at the end of the list, but the amber count stays the number of decisions, the same as on the status bar (D177). The Live block left the Home panel, because the page shows it. The limits are on Home only when the status bar does not show them, and on a phone, which has no bar. In All tasks a card opens the task and is moved on the board of its project. A linked task opened with no project picked no longer switches the project. English says "Waiting for you" instead of "Needs you", as the status bar does. Saved widget orders and hidden widgets stay as they are.
+
+PRs: `feat/plq-974-home-tasks` (PLQ-974).
+
+<a id="d226"></a>
+## D226 (2026-12-29) Agents are calm cards, a run has a human title, and system messages line up
+
+Context: PLQ-975, the agents and chat part of the calmer look (PLQ-970, D223, D224). Lists and the run page showed the raw prompt as the name of the work, the panel of Agents was sorted by device, and system messages in chat stood in the middle with their bullet marks apart from the text.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes D80 in how the panel is grouped:
+
+- **Agents** are cards with the bee, the name, the role and one state in words.
+- **The name of a run** says what it is about (the task, the workflow step or the conversation). The full prompt stays on the run page.
+- **The panel of Agents** groups my sessions: waiting for a person, working, finished today.
+- **System messages in chat** are small and in the message column, on the left.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Work stays first** (D183): agents with visible work are rows above the cards, not cards with a state. A card always says "Ready", its own status line, or "Off". "Ready" does not change with work the viewer cannot see (D11).
+- **One place for the title**: `runDisplayTitle` in `@hive/contracts`. A workflow step stores "step: task" when it starts. An older run gets the same title from its prompt, else the first sentence without Markdown. The usage page and Inbox use it too.
+- **"Stuck" is a group of the panel too**, as on the page, because a run stopped at a limit does not wait for a person.
+- **Finished today** are runs I started and pay for, from the latest 30. Five are shown, the rest on demand.
+- **Devices stay** below the sessions, with the sessions of other tools and "Add machine". A row names the device only when it is not this computer.
+- **The time** of a system message is in the avatar column.
+
+Consequences: no migration, no new route, no change of permissions. New workflow runs carry the existing `runTitle` in their context, which is hidden from people who may not read the run.
+
+PRs: `feat/plq-975-agents-chat` (PLQ-975).
+
+<a id="d227"></a>
+## D227 (2026-12-29) One look of lists and page headers
+
+Context: PLQ-976, the remaining screens of the calmer look (PLQ-970, D223, D224). Workflows, runs, automations, files, people and the Inbox each drew their rows in their own way, with small technical text.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes the list look of D69 and the page title of D113:
+
+- **A list** is one bordered, rounded group. A row has a 40 px tile or avatar, a title, one muted line in plain words, then the state in words and at most one or two actions.
+- **A page** starts with its title, one short sentence under it and one main action.
+- **Workflows** show what runs now first, then the workflows with their description under the name.
+- **Automations** say in words when they run and what happens, with the on / off switch in the row.
+
+Engineering choices:
+
+- The look is in `ListGroup`, `ListRow` and `PageHeader`, so Home, Agents and Settings get it too.
+- "Running now" shows up to five runs and links to all of them. It is hidden while nothing runs or a search is typed. A run says who started it and whose limit it uses (D9). Its number and version are in the tooltip and on its page.
+- An automation row shows one state: the last run when it failed, waits or works, else the next run, else the last one. Whom it runs on behalf of stays at every width. The column headings are gone.
+- Files are rows with a small preview; the Images view keeps its tiles, because there the picture is the point.
+- The run page already had the decision on top and the steps as a list, and the Marketplace cards one action; they got only the shared sizes. Gates are still decided only on the run page (D7, D17).
+
+Consequences: web only.
+
+PRs: `feat/plq-976-other-screens` (PLQ-976).
+
 <a id="d228"></a>
 ## D228 (2026-12-29) Review is a section of its own, and fixed rules choose what a person looks at first
 
@@ -5416,10 +5482,10 @@ Decision of the owner (2026-12-29), after the accepted mockup; builds on D28, D1
 - **Fixed rules choose the key changes**, not the author of the code: money, sign-in, permissions, the database, removed data, weaker tests. The rest is folded as routine, and every file can still be opened.
 - **After sending back**, the page shows what is new and what happened to each comment.
 - **The words of the agent** are marked as its words, apart from what a program checked (D185).
+- **Accept with unchecked key changes only asks**, it does not block (confirmed by the owner on 2026-12-29).
 
 Engineering choices for the owner to review in the pull request, not owner decisions:
 
-- **Accept with unchecked key changes asks, it does not block.**
 - **The rules prefer a false alarm to silence**, and say that they can miss something. A file that is too large to read is a key change itself. Documents, translations, styles and lock files are left out.
 - **A check mark** belongs to one person and to the content of the change: it stays while the changed lines are the same and lapses when any of them differs.
 - **A comment is "the lines changed" or "the lines did not change"**, never "done": Hive5 compares lines and does not judge.

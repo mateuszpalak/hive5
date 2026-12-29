@@ -295,7 +295,7 @@ export function AgentGroups({ agents, belowWork = false, query, onQueryChange, l
                 </div>
                 <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
                   {draggedAgent ? (
-                    <div className="w-72 cursor-grabbing rounded-lg bg-panel shadow-pop">
+                    <div className="w-72 cursor-grabbing rounded-xl bg-panel shadow-pop">
                       <AgentCard agent={draggedAgent} />
                     </div>
                   ) : active?.type === 'group' ? (
@@ -388,9 +388,9 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
         </div>
       )}
       <Collapse open={!collapsed} id={bodyId}>
-        <div className={cn(!untitled && 'pt-2')}>
+        <div className={cn(!untitled && 'pt-3')}>
           <SortableContext items={ids.map((i) => ITEM + i)} strategy={rectSortingStrategy}>
-            <ul className="grid gap-x-3 gap-y-0.5 sm:grid-cols-2 xl:grid-cols-3">{children}</ul>
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</ul>
             {!collapsed && ids.length === 0 && kind === 'custom' && (
               <p className={cn('rounded-xl border border-dashed px-4 py-6 text-center text-sm transition-colors', dragging ? 'border-accent/60 text-fg' : 'border-border text-muted')}>
                 {t('group.emptyHint')}

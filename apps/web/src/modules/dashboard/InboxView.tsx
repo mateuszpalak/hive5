@@ -4,7 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import { ArrowLeft, CheckCheck, CheckCircle2, CircleAlert, Clock, ExternalLink, Hourglass, Keyboard, Mail, MailOpen, Send, ShieldAlert } from 'lucide-react';
 import { conversationResponseSchema, inboxReadAllResponseSchema, inboxResponseSchema, riskFromRef, type InboxFilter, type InboxItem, type InboxResponse, errorMessage } from '@hive/contracts';
 import { api, isTypingEvent, matchesMedia, ModuleSlot, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, CountBadge, Dialog, HoldButton, Input, ListEmpty, ListGroup, ListTile, Kbd, Markdown, Menu, RiskChips, SectionToolbar, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decidedAtSource, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import {
   INBOX_SHORTCUTS,
@@ -214,7 +214,7 @@ export function InboxView() {
               <span className="break-words">{errorMessage(query.error)}</span>
             </ListEmpty>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <section ref={listRef} aria-label={t('inbox.list')} className={cn('min-w-0 space-y-2 self-start', detailOpen && selected ? 'hidden lg:block' : '')}>
                 {items.length === 0 ? (
                   <ListEmpty icon={<CheckCheck />}>{t('inbox.emptyTitle')}</ListEmpty>
@@ -277,38 +277,38 @@ function InboxRow({ item, selected, onSelect }: { item: InboxItem; selected: boo
         type="button"
         onClick={onSelect}
         className={cn(
-          'flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
+          'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none',
           selected && 'bg-selected hover:bg-selected',
         )}
       >
-        <span className="card-quiet-icon" aria-hidden>
+        <ListTile aria-hidden className="lg:max-xl:hidden">
           {KIND_ICON[item.kind]}
-        </span>
+        </ListTile>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             <span className="sr-only">{KIND_LABEL[item.kind]}: </span>
             <span className={cn('truncate text-sm', item.unread ? 'font-semibold text-fg' : 'font-medium text-fg/85')}>{item.title}</span>
-            {item.needsAction && (
-              <Badge tone="waiting" className="shrink-0">
-                {t('inbox.needsDecision')}
-              </Badge>
-            )}
-            {item.ref?.['waiting'] === '1' && (
-              <Badge tone="neutral" className="shrink-0" data-testid="inbox-waiting">
-                <Hourglass aria-hidden />
-                {t('inbox.waitingForYou')}
-              </Badge>
-            )}
           </span>
           {(item.from || item.preview) && (
-            <span className="block truncate text-xs text-muted">
+            <span className="mt-0.5 block truncate text-small text-muted">
               {item.from && <span className="font-medium text-fg/75">{item.from.name}</span>}
               {item.from && item.preview && ': '}
               {item.preview}
             </span>
           )}
+          {(item.needsAction || item.ref?.['waiting'] === '1') && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {item.needsAction && <Badge tone="waiting">{t('inbox.needsDecision')}</Badge>}
+              {item.ref?.['waiting'] === '1' && (
+                <Badge tone="neutral" data-testid="inbox-waiting">
+                  <Hourglass aria-hidden />
+                  {t('inbox.waitingForYou')}
+                </Badge>
+              )}
+            </span>
+          )}
         </span>
-        <span className="flex shrink-0 items-center gap-2 text-xs text-muted tabular-nums">
+        <span className="flex shrink-0 items-center gap-2 text-small text-muted tabular-nums">
           <time dateTime={item.at}>{relativeTime(item.at)}</time>
           <span className="grid size-2 place-items-center">{item.unread && <span className="size-2 rounded-full bg-accent" aria-label={t('inbox.unread')} />}</span>
         </span>

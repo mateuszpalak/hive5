@@ -136,6 +136,7 @@ export {
   useRunnerDeviceList,
   startDm,
 } from './app/module-provided';
+export { useLimitsOnBar } from './app/status-bar/limits-on-bar';
 export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus, RepoCloneSignal } from './platform';

@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { Plus, Split } from 'lucide-react';
 import { errorMessage, WORK_STREAM_LIMITS, type WorkStreamSummary } from '@hive/contracts';
 import { useProjectScope, useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, SectionToolbar, Select, Spinner, Textarea, toast } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, ListGroup, SectionToolbar, Select, Spinner, Textarea, toast } from '@/ui';
 import { relativeTime } from '../meta';
 import { useCreateStream, useStreamOptions, useStreams } from './api';
 import { GroupCounts } from './GroupCounts';
@@ -101,11 +101,11 @@ function StreamRow({ stream }: { stream: WorkStreamSummary }) {
   const mine = useSession().user.id === stream.payer.id;
   const { tone, label } = streamStatus(stream, mine);
   return (
-    <li className="border-b border-line">
+    <li>
       <Link
         to="/workflows/streams/$streamId"
         params={{ streamId: stream.id }}
-        className="block min-h-11 space-y-1.5 rounded-sm px-2 py-3 hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="block min-h-16 space-y-1.5 px-4 py-3 hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
       >
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 truncate text-sm font-medium">{stream.title}</span>
@@ -140,11 +140,11 @@ export function StreamsTab() {
         ) : !streams.data ? (
           <ErrorState title={t('listFailed')} error={streams.error} onRetry={() => void streams.refetch()} />
         ) : streams.data.length ? (
-          <ul role="list" aria-label={t('tab')} className="border-t border-line">
+          <ListGroup aria-label={t('tab')}>
             {streams.data.map((s) => (
               <StreamRow key={s.id} stream={s} />
             ))}
-          </ul>
+          </ListGroup>
         ) : (
           <EmptyState icon={<Split />} title={t('emptyTitle')} description={t('emptyHint')} action={button} />
         )}

@@ -25,11 +25,11 @@ describe('dashboard widgets', () => {
         { id: 'nope' as never, visible: true },
       ],
     });
-    expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits']);
+    expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'usage', 'limits', 'decisions', 'agents', 'reminders', 'recap', 'counters']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
     const before = ['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'].map((id) => ({ id: id as never, visible: true }));
-    expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'recap', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage']);
-    expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits', 'activity', 'reminders']);
+    expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'recap', 'usage']);
+    expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'agents', 'reminders', 'recap', 'counters', 'activity', 'usage', 'limits']);
     expect(resolveWidgets(undefined).every((x) => x.visible)).toBe(true);
     expect(moveWidget(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);
     expect(moveWidget(['a', 'b'], 0, -1)).toEqual(['a', 'b']);

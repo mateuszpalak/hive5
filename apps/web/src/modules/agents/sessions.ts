@@ -1,11 +1,8 @@
-import { parseDeviceWorkspace, type AgentRunDetails, type Device, type Id } from '@hive/contracts';
+import { isRunTerminal, parseDeviceWorkspace, type AgentRunDetails, type AgentWorkItem, type AgentWorkState, type Device, type Id } from '@hive/contracts';
 import { compareText } from '@/shell';
 
-export type SessionGroupKind = 'device' | 'server' | 'waiting';
-
-export interface SessionGroup {
+export interface DeviceGroup {
   id: string;
-  kind: SessionGroupKind;
   device: Device | null;
   local: boolean;
   runs: AgentRunDetails[];
@@ -44,24 +41,48 @@ export function deviceIdOfRun(run: Pick<AgentRunDetails, 'runner'>): Id | null {
   return run.runner.startsWith('device:') ? run.runner.slice('device:'.length) : null;
 }
 
-export function sessionGroups(runs: readonly AgentRunDetails[], devices: readonly Device[], opts: { userId: Id; localDeviceId: Id | null }): SessionGroup[] {
+export function deviceGroups(runs: readonly AgentRunDetails[], devices: readonly Device[], opts: { userId: Id; localDeviceId: Id | null }): DeviceGroup[] {
   const byDevice = new Map<string, AgentRunDetails[]>();
-  const server: AgentRunDetails[] = [];
-  const waiting: AgentRunDetails[] = [];
   for (const run of runs) {
     const id = deviceIdOfRun(run);
     if (id) byDevice.set(id, [...(byDevice.get(id) ?? []), run]);
-    else if (run.status === 'waiting_for_runner' || run.runner === 'my-device') waiting.push(run);
-    else server.push(run);
   }
   const shown = devices.filter((d) => !d.revokedAt && (byDevice.has(d.id) || (d.ownerId === opts.userId && d.online) || d.id === opts.localDeviceId));
   const rank = (d: Device) => (d.id === opts.localDeviceId ? 0 : d.online ? 1 : 2);
-  const groups: SessionGroup[] = [...shown]
+  const groups: DeviceGroup[] = [...shown]
     .sort((a, b) => rank(a) - rank(b) || compareText(a.name, b.name))
-    .map((d) => ({ id: d.id, kind: 'device' as const, device: d, local: d.id === opts.localDeviceId, runs: byDevice.get(d.id) ?? [] }));
+    .map((d) => ({ id: d.id, device: d, local: d.id === opts.localDeviceId, runs: byDevice.get(d.id) ?? [] }));
   const known = new Set(shown.map((d) => d.id));
-  for (const [id, list] of byDevice) if (!known.has(id)) groups.push({ id, kind: 'device', device: null, local: false, runs: list });
-  if (server.length) groups.push({ id: 'server', kind: 'server', device: null, local: false, runs: server });
-  if (waiting.length) groups.push({ id: 'waiting', kind: 'waiting', device: null, local: false, runs: waiting });
+  for (const [id, list] of byDevice) if (!known.has(id)) groups.push({ id, device: null, local: false, runs: list });
   return groups;
+}
+
+export type SessionState = AgentWorkState | 'finished';
+
+export interface SessionStateGroup {
+  state: SessionState;
+  runs: AgentRunDetails[];
+}
+
+export type WorkByRun = ReadonlyMap<Id, AgentWorkItem>;
+
+const SESSION_ORDER = ['waiting', 'working', 'stuck', 'finished'] as const satisfies readonly SessionState[];
+
+function sessionState(run: AgentRunDetails, item: AgentWorkItem | undefined): SessionState {
+  if (isRunTerminal(run.status)) return 'finished';
+  if (run.status === 'blocked') return item?.state === 'stuck' ? 'stuck' : 'waiting';
+  return run.status === 'waiting_for_runner' && run.runnerWaitReason !== 'busy' ? 'stuck' : 'working';
+}
+
+export function finishedToday(runs: readonly AgentRunDetails[], userId: Id, now: Date = new Date()): AgentRunDetails[] {
+  const today = now.toDateString();
+  return runs
+    .filter((r) => isRunTerminal(r.status) && (r.executorUserId ?? r.actingUserId) === userId && r.finishedAt && new Date(r.finishedAt).toDateString() === today)
+    .sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!));
+}
+
+export function sessionStateGroups(active: readonly AgentRunDetails[], finished: readonly AgentRunDetails[], work: WorkByRun): SessionStateGroup[] {
+  const running = new Set(active.map((r) => r.id));
+  const runs = [...active, ...finished.filter((r) => !running.has(r.id))];
+  return SESSION_ORDER.map((state) => ({ state, runs: runs.filter((r) => sessionState(r, work.get(r.id)) === state) })).filter((g) => g.runs.length > 0);
 }

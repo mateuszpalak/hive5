@@ -91,7 +91,7 @@ describe('section sub-items', () => {
   });
 
   it('entity lists sit in the section panel of Home, Chat, Tasks, Agents, Automations, Workflows and Knowledge; other sections list their views (D80, D113)', () => {
-    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['dashboard.home.live', 'chat.home.reminders']);
+    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.reminders']);
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
     expect(sectionBlocks('/review').map((b) => b.id)).toEqual(['agents.review-queue']);

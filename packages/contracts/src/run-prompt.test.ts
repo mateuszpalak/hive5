@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { givenRunTitle, runDisplayTitle, runMessage } from './run-prompt.ts';
+import { firstSentence, givenRunTitle, runDisplayTitle, runMessage, workflowStepTitle } from './run-prompt.ts';
 
 const TASK_PROMPT = 'You were assigned the task SHOP-7: Fix the: cart\n\n- Status: To do\n- Priority: medium';
 
@@ -23,6 +23,35 @@ describe('the title of a run', () => {
     expect(givenRunTitle({ prompt: TASK_PROMPT, context: {} })).toBeNull();
     expect(runDisplayTitle({ prompt: 'Write\nthe docs' })).toBe('Write the docs');
     expect(givenRunTitle({ prompt: `Read this:\n${TASK_PROMPT}`, context: { taskId: 't1' } })).toBeNull();
+  });
+});
+
+describe('the title of a workflow step', () => {
+  const step = (task: string) => `Prepare a PRD for the task.\n\nConversation context (if any):\n\n---\nRun context:\nWorkflow: Feature delivery\nStep: PRD${task}`;
+  const context = { workflowRunId: 'w1' };
+
+  it('names the step and its task, or the workflow when there is no task', () => {
+    expect(runDisplayTitle({ prompt: step('\nTask: Google sign-in (beta) (#12)\nTask description:\nMore'), context })).toBe('PRD: Google sign-in (beta)');
+    expect(runDisplayTitle({ prompt: step(''), context })).toBe('Feature delivery: PRD');
+    expect(workflowStepTitle({ workflow: 'Release', step: 'Notes', task: ' ' })).toBe('Release: Notes');
+  });
+
+  it('is read only for a run of a workflow', () => {
+    expect(runDisplayTitle({ prompt: step('\nTask: Cart (#1)') })).toBe('Prepare a PRD for the task');
+  });
+});
+
+describe('the first sentence of an instruction', () => {
+  it.each([
+    ['Prepare a plan for "Cart v1.2 checkout".\n\nPRD:\n# PRD\nMore', 'Prepare a plan for "Cart v1.2 checkout"'],
+    ['## **Fix** the `cart`\n\n- one', 'Fix the cart'],
+    ['Check the invoice, e.g. the total. Then write to Ala.', 'Check the invoice, e.g. the total'],
+    ['Popraw koszyk na telefonie. Żadnych innych zmian.', 'Popraw koszyk na telefonie'],
+    ['Hi. Fix the cart, please', 'Hi. Fix the cart, please'],
+    ['Why does it fail?', 'Why does it fail?'],
+    ['', ''],
+  ])('%j', (prompt, title) => {
+    expect(firstSentence(prompt)).toBe(title);
   });
 });
 

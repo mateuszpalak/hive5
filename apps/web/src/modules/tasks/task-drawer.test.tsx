@@ -73,9 +73,31 @@ afterEach(() => {
   conversation = null;
 });
 
+const unfold = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+describe('TaskDrawer order (PLQ-974)', () => {
+  const primary = () => screen.getByRole('button', { name: 'Przypisz agentowi' }).getAttribute('data-variant') ?? screen.getByRole('button', { name: 'Przypisz agentowi' }).className;
+
+  it('has the state in view and the details folded with their values in one line', () => {
+    open({ labels: ['bug'] });
+    expect(screen.getByLabelText('Status')).toBeTruthy();
+    expect(screen.queryByLabelText('Priorytet')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Szczegóły/ }).textContent).toContain('bug');
+  });
+
+  it('points to the agent only while nobody is on the task', () => {
+    open();
+    const nobody = primary();
+    cleanup();
+    open({ assignee: { kind: 'user', id: 'u1' } });
+    expect(primary()).not.toBe(nobody);
+  });
+});
+
 describe('TaskDrawer properties', () => {
   it('folds empty labels and due date into quiet actions that open the fields', () => {
     open();
+    unfold(/^Szczegóły/);
     expect(screen.queryByRole('combobox', { name: 'Nowa etykieta' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj etykietę' }));
     expect(document.activeElement).toBe(screen.getByLabelText('Nowa etykieta'));
@@ -87,6 +109,7 @@ describe('TaskDrawer properties', () => {
 
   it('always shows labels and a due date that are set, and any priority', () => {
     open({ labels: ['bug'], dueAt: '2027-01-10T00:00:00.000Z' });
+    unfold(/^Szczegóły/);
     expect(screen.getByText('bug')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Termin: / })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Dodaj (etykietę|termin)$/ })).toBeNull();
@@ -109,6 +132,7 @@ describe('TaskDrawer properties', () => {
 
   it('says who created the task in a quiet line', () => {
     open();
+    unfold(/^Aktywność/);
     expect(screen.getByText('Utworzone przez: Ala Nowak · przed chwilą')).toBeTruthy();
   });
 });
@@ -214,15 +238,16 @@ describe('TaskDrawer shows each link once (PLQ-964)', () => {
   it('says who created the task once: in the history, or under it when the history does not reach that far', () => {
     activity = [{ id: 'a1', kind: 'created', actor: { kind: 'user', id: 'u1' }, data: {}, createdAt: new Date().toISOString() }];
     open();
+    unfold(/^Aktywność/);
     expect(screen.queryByText(/^Utworzone przez/)).toBeNull();
   });
 });
 
 describe('TaskDrawer description (PLQ-967)', () => {
   it('opens a collapsible section without starting to edit, and edits the untouched text on a click elsewhere', () => {
-    const description = 'Wstęp\n\n+++ Szczegóły\n\nTreść\n\n+++';
+    const description = 'Wstęp\n\n+++ Zasady\n\nTreść\n\n+++';
     open({ description });
-    fireEvent.click(screen.getByText('Szczegóły'));
+    fireEvent.click(screen.getByText('Zasady'));
     expect(document.querySelector('details')!.open).toBe(true);
     expect(screen.queryByRole('textbox', { name: 'Opis' })).toBeNull();
     fireEvent.click(screen.getByText('Wstęp'));

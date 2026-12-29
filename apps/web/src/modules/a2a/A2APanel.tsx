@@ -2,7 +2,27 @@ import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, KeyRound, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { SettingsPageAction, formatDateParts, useSession } from '@/shell';
-import { Avatar, Badge, Button, cn, ConfirmDialog, Dialog, Field, Input, ListEmpty, ListSection, Markdown, Select, Spinner, Switch, Textarea, toast, copyWithToast, ExternalAnchor } from '@/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  cn,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  Input,
+  LIST_BOX,
+  ListEmpty,
+  ListSection,
+  Markdown,
+  Select,
+  Spinner,
+  Switch,
+  Textarea,
+  toast,
+  copyWithToast,
+  ExternalAnchor,
+} from '@/ui';
 import {
   useCancelRemoteTask,
   useCardPreview,
@@ -92,7 +112,7 @@ function PublishedAgents() {
       ) : agents.length === 0 ? (
         <ListEmpty icon={<Waypoints />}>{t('published.emptyHint')}</ListEmpty>
       ) : (
-        <ul role="list" data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <ul role="list" data-list-group className={LIST_BOX}>
           {agents.map((a) => (
             <li key={a.agentId} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
               <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -248,7 +268,7 @@ function RemoteAgents() {
       ) : agents.length === 0 ? (
         <ListEmpty icon={<Globe />}>{isAdmin ? t('remote.emptyAdmin') : t('remote.emptyMember')}</ListEmpty>
       ) : (
-        <ul role="list" data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <ul role="list" data-list-group className={LIST_BOX}>
           {agents.map((a) => (
             <li key={a.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
               <div className="flex min-w-0 flex-1 items-start gap-3">

@@ -1,7 +1,7 @@
 import { Bot, CalendarClock, CircleDot, Flag, GitBranch, Hand, ListTodo, MessageSquare, Play, RefreshCw, ShieldCheck, Signpost, TriangleAlert, Webhook, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
-import { Badge, ListSection, Markdown, cn } from '@/ui';
+import { Badge, LIST_BOX, ListSection, Markdown, cn } from '@/ui';
 import { channelTemplateSpecSchema, type AutomationActionDef, type AutomationTriggerDef, type WorkflowNodeKind } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
 import { KIND_META, TEMPLATE_TYPE_LABEL } from './lib';
@@ -104,7 +104,7 @@ const isNodeKind = (kind: string): kind is WorkflowNodeKind => Object.hasOwn(NOD
 const APPROVERS: Readonly<Record<string, string>> = lazyRecord(['project_admins', 'org_admins', 'task_assignee', 'workflow_starter'] as const, (k) => tc(`approvers.${k}`));
 
 function Details({ children }: { children: ReactNode }) {
-  return <dl className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill text-sm">{children}</dl>;
+  return <dl className={cn(LIST_BOX, 'text-sm')}>{children}</dl>;
 }
 
 function Detail({ term, children }: { term: string; children: ReactNode }) {
@@ -125,7 +125,7 @@ export function WorkflowSteps({ json }: { json: string }) {
   const nodes = [...graph.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.data.label ?? id;
   return (
-    <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+    <ol data-list-group className={LIST_BOX}>
       {nodes.map((n) => {
         const meta = NODE_META_BY_KIND[isNodeKind(n.type) ? n.type : 'action'];
         const branches = graph.edges.filter((e) => e.source === n.id && e.condition && e.condition !== 'approved' && e.condition !== 'true');
@@ -178,7 +178,7 @@ export function AutomationSummary({ json }: { json: string }) {
         : tr('event', { event: String(t['event']) });
   return (
     <div className="space-y-3">
-      <ol data-list-group className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+      <ol data-list-group className={LIST_BOX}>
         <li className={cn(STEP_ROW, 'items-center')}>
           <span aria-hidden className={cn(STEP_ICON, 'text-muted')}>
             {isTriggerKind(t.kind) ? TRIGGER_ICON[t.kind] : <Zap />}

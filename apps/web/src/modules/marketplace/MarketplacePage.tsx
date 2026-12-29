@@ -53,7 +53,6 @@ export function MarketplacePage() {
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
-        size="lg"
         title={pageTitle(tab)}
         description={isKindTab(tab) ? KIND_META[tab].description : tr('agentsSkillsAppsWorkflowsAutomations')}
         actions={
@@ -260,7 +259,7 @@ function InstalledTab({ query, installations, loading, onlyUpdates }: { query: s
               key={i.id}
               to="/marketplace/item/$kind/$slug"
               params={{ kind: i.kind, slug: i.slug }}
-              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />}
+              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} />}
               title={i.name}
               description={
                 <>
@@ -350,7 +349,7 @@ function MineTab({ query }: { query: string }) {
             <ListRow
               key={`${i.kind}:${i.slug}`}
               {...(i.latestPublished ? ({ to: '/marketplace/item/$kind/$slug', params: { kind: i.kind, slug: i.slug } } as { to: string; params: Record<string, string> }) : ({} as { to?: never }))}
-              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />}
+              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} />}
               title={i.name}
               description={
                 <>

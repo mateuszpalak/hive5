@@ -186,7 +186,7 @@ describe('Chat → People page (PLQ-498)', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Profil: Ala' }));
     expect(within(screen.getByRole('dialog', { name: 'Profil' })).getByText('Karta osoby u1')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Profil: Ala' }).getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Profil: Ala' }).closest('li')?.getAttribute('aria-current')).toBe('true');
     expect(navigate).not.toHaveBeenCalled();
   });
 

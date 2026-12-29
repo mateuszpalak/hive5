@@ -8,6 +8,8 @@ const PROJECT = { id: 'p1', name: 'Płatności' };
 let currentProject: typeof PROJECT | null = null;
 let settings: Record<string, unknown> = { dashboard: { projectId: 'p-old', widgets: [] } };
 let inboxOn = false;
+let limitsOnBar = true;
+let phone = false;
 let tabParam: string | undefined;
 const wsHandlers = new Map<string, () => void>();
 vi.mock('@/shell', async () => ({
@@ -15,6 +17,8 @@ vi.mock('@/shell', async () => ({
   PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
   api: { get: (...a: unknown[]) => get(...a) },
   ModuleSlot: () => null,
+  useLimitsOnBar: () => limitsOnBar,
+  useMediaQuery: () => phone,
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },
@@ -42,8 +46,9 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('./SetupCard', () => ({ SetupCard: () => <p>pierwsze kroki</p> }));
 vi.mock('./InboxView', () => ({ InboxView: ({ lead }: { lead?: ReactNode }) => <div data-testid="inbox">{lead}</div> }));
 vi.mock('./DashboardGrid', () => ({
-  DashboardGrid: ({ lead, after }: { lead?: ReactNode; after?: ReactNode }) => (
+  DashboardGrid: ({ lead, after, render: draw }: { lead?: ReactNode; after?: ReactNode; render: (id: 'limits') => ReactNode }) => (
     <div data-testid="grid">
+      <div data-testid="limits">{draw('limits')}</div>
       {lead}
       {after}
     </div>
@@ -69,6 +74,8 @@ afterEach(() => {
   get.mockReset();
   currentProject = null;
   inboxOn = false;
+  limitsOnBar = true;
+  phone = false;
   tabParam = undefined;
   localStorage.clear();
   wsHandlers.clear();
@@ -96,6 +103,28 @@ describe('DashboardPage project scope (PLQ-441)', () => {
     get.mockResolvedValue(data);
     renderPage();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard', dashboardDataSchema, { query: { projectId: 'p1' } }));
+  });
+});
+
+describe('Limits are shown once (PLQ-974)', () => {
+  const limits = async () => {
+    get.mockResolvedValue({ ...data, limits: null, teamLimits: null });
+    renderPage();
+    await screen.findByTestId('grid');
+    return screen.getByTestId('limits').textContent;
+  };
+
+  it('leaves them to the status bar', async () => {
+    expect(await limits()).toBe('');
+  });
+
+  it('shows them on Home when the bar does not, and on a phone, which has no bar', async () => {
+    limitsOnBar = false;
+    expect(await limits()).toContain('Limity nieznane');
+    cleanup();
+    limitsOnBar = true;
+    phone = true;
+    expect(await limits()).toContain('Limity nieznane');
   });
 });
 

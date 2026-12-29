@@ -124,9 +124,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
   (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
   Knowledge's list of places with its closed Filters fold; Chat's conversation filter, one quiet menu button, stays above
-  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
-  then Live (absent when there are none, D174) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
-  the Home page no longer repeats it), then due reminders, and ends with the
+  its blocks). Every row is one line. Home's views are Overview, Waiting for you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
+  then due reminders, and ends with the
   5-hour and week limit meters only when the status bar does not show them, and in the phone drawer (D223). A block may follow the route: a workflow run lists recent runs, the
   workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
   on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
@@ -143,7 +142,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   selected item (D113, in part superseding D61).
 - **Status bar** 32 px, desktop only, 13 px `muted` on `panel` with a hairline above (D223): limits and
   device load as small meters, the decisions waiting for you (`on-waiting`; the same
-  number as "Needs you" on Home, D177; when there are none, the agents working), and at the right connection and sync.
+  number as "Waiting for you" on Home, D177; when there are none, the agents working), and at the right connection and sync.
   Agents at work, automatic decisions today, the response time and versions are in the tooltips. A warning colours its number and meter.
   Every number names what it counts. Right-click
   chooses the items (Settings → App).
@@ -174,6 +173,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Counters** are quiet (`<CountBadge tone="quiet">`, honey tint, mono). Solid honey only where
   something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
   waiting chip.
+- **Agents** (D226): my sessions under "Waiting for a person", "Working", "Stuck" and "Finished today" (the
+  title of the work, then agent, state and place), then Devices with the sessions of other tools.
 - The D71 pinned-agent tile grid is superseded by D113: pinned (or recent) agents are rows with the
   20 px agent avatar, the name and the state word ("waiting" in `on-waiting`, "working").
 
@@ -184,10 +185,9 @@ Automations, Knowledge, Files, Marketplace, Support, Settings, Team, People, Rem
 pages that use it). Screens with a header of their own (the Tasks board with its board switcher, the
 agent page with its live avatar) follow the same rules:
 
-- **A title and one short line** (beside the title from 1024 px on `wide` and `full` pages, under it
-  elsewhere): the title is 17 px on phones, 20 px from `sm` (`text-lg sm:text-xl`),
-  semibold Inter (`size="lg"`: 20 / 24 px, the Marketplace heading); the description is one muted
-  14 px line that truncates. No icon tile next
+- **A title and one short sentence under it** (D227): the title is 20 px on phones, 24 px from `sm`
+  (`text-xl sm:text-2xl`), semibold Inter, the same on every screen; the description is one muted
+  14 px sentence in plain words, at most two lines. No icon tile next
   to the title: the sidebar already shows the section's icon. A detail page may put a back link
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
@@ -438,16 +438,16 @@ Data that reads as rows (workflow definitions and runs, automations, documents, 
 items, inbox items, devices, tokens, members, people) is **one grouped list**, not a card per item
 (D69): `<ListGroup>` with `<ListRow>`s from `@/ui` (`ui/List.tsx`).
 
-- **The group:** one container, radius 12 (`rounded-xl`), a very faint fill (`bg-fill`, the ink at
-  ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
+- **The group** (D227): one container, radius 12 (`rounded-xl`), a `line` stroke, no fill, no shadow; rows are
+  separated by `line` hairlines. A list that cannot use `ListGroup` takes the same box from `LIST_BOX`. An
   optional small muted heading above it (`label`, e.g. "Installed", a date) with small actions.
   A list that needs a real title and an explanation (a settings list, "Your tokens") goes in
   `<ListSection title description actions>` (no title when the page title already says it, D220): the heading starts at the list's left edge, no card
   header around it.
-- **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
-  avatar, a still mascot), the title (14 px, medium) with small extras after it (`titleExtra`: a
-  version, a chip), one muted second line (`description`, truncated), then trailing `meta` (chips,
-  a time) and `actions`. Hover is `bg-hover`, the selected row `bg-selected`.
+- **A row** (D227): at least 64 px (`min-h-16`), 16 px side padding: an optional 40 px leading tile (a bare icon
+  gets the `raised` tile by itself, `ListTile` elsewhere; an avatar is `lg`), the title (14 px, medium) with small extras after it (`titleExtra`: a
+  version, a chip), one muted 13 px line in plain words (`description`, truncated), then trailing `meta` (the state in words or a chip,
+  a time) and at most two `actions`. `metaBelowOnPhone` puts `meta` under the text on a phone, for a row with a chip and actions. Hover is `bg-hover`, the selected row `bg-selected`.
 - **Row actions** ("…", Edit) appear on hover or focus with a mouse and stay visible on touch;
   a primary row action ("Run") passes `actionsVisible`. An open menu keeps them shown.
 - **The whole row is the click target** when it opens something: pass `to` (+ `params` / `search`),
@@ -456,11 +456,18 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - State chips stay as they are ("State lives in a chip"); a row is never tinted by its state.
 - **Card grids stay where the picture is the point:** the
   Marketplace browse tiles ("All" shows three per category and, below `sm`, compact rows in one group: icon, name, one
-  line, action; D208), image grids in Files. They take the token look: `bg-surface`, a faint
+  line, action; D208), the Images view in Files (the other views are rows with a 40 px preview). They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
+- **Workflows** (D227): "Running now" first (up to five runs: workflow and task, who started it, whose limit it uses, the state), then "Your
+  workflows" with the description under the name. Nothing runs or a search is typed: only the workflows.
+- **Automations** (D227): the line under the name says when and what ("On weekdays at 09:00: message to #general"), then one state (a chip
+  when the last run needs attention, else the next or the last run), who it runs on behalf of, and the switch.
 - **The Agents overview** (D183): work first, as `ListGroup` rows under the plain headings "Waiting
   for a person", "Working" and "Stuck" (agent and state chip, the task, then time and payer); my
-  approval sits under its row. The other agents follow as quiet cards without border or status dot.
+  approval sits under its row. The other agents follow as
+  cards (D226): `bg`, `line`, `rounded-xl`, the 40 px bee, name, role and one state in words ("Ready", the
+  agent's own status line, or "Off"), never a hint at work the viewer cannot see. A run is named by
+  `runTitle` (task, workflow step or conversation, else the first sentence), never by its raw prompt.
   With no work there are no work headings.
 
 - **Kanban boards** (Tasks): a column is a flat lane on the content plane, no box: a
@@ -552,21 +559,29 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   `ListEmpty`, or a faint `bg-fill` well (limit meters, the cost table). Numbers are quiet stat rows
   (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
   icon. Only a box that holds actions is a `card-quiet` (the decision card, the one setup card "First steps" with the
-  device as its first step, under "Needs you" when something waits, D177), and the
+  device as its first step, under "Waiting for you" when something waits, D177), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
-  Two widgets fold to one line (`HomeFold`, D208). "Counters and status" is closed while all is fine, names every number that is
-  not zero, and is open by itself when something is wrong, stuck or waiting that a visible "Needs you" does not list
-  (otherwise it stays closed and says "Apart from what needs you, everything is fine"); folded by hand, its chips stay on the line.
-  "Recent activity" starts closed with the number of events and of failed ones, and remembers the person's choice on
-  that device. "My Claude limits" without data is one line with its action. "Since you left" leaves out what
-  "Needs you" already lists. "First steps" is on Home only, not in the Inbox.
+  Home is one column of 896 px (`HOME_COLUMN`, D225): the greeting, the composer, "Waiting for you", "Working now", due reminders,
+  then folded lines. "Waiting for you" is one bordered list: decisions, failed runs, then up to four unanswered
+  messages; its amber count is the decisions only (D177). A row has a 40 px bee of the asking agent or an icon tile, the title and one muted line.
+  "Working now" has a card for each agent at work and takes no room when there are none.
+  Four widgets fold to one line (`HomeFold`, D208, D225): "Since you left" says how much finished, failed and is new, and leaves out
+  what is listed above; "Counters and status" is closed while all is fine, names every number that is not zero, and is open by itself
+  when something is wrong, stuck or waiting that a visible "Waiting for you" does not list (otherwise it stays closed and says
+  "Apart from what waits for you, everything is fine"); "Recent activity" and "Agent cost" start closed. The choice is remembered on that device.
+  "My Claude limits" shows only when the status bar does not show the limits, and on a phone. A widget without content takes no room.
+  "First steps" is on Home only, not in the Inbox.
+- **All tasks** without a picked project (`tasks/AllTasks.tsx`, D225): a section per project with its columns that hold tasks,
+  at most four cards each and "Open the board"; projects without tasks are one line at the end. Cards open the task; they are moved on the board of the project.
+- **The task panel** (D225): title, status and assignee, what waits and the stages, then "Assign to an agent" (primary only while nobody
+  is on the task), the description, context and comments. "Details" and "Activity" are closed `Disclosure`s; the closed row names the values.
 - **A person's profile, a Marketplace item, Support** follow the agent page: a flat header (avatar or
   item icon, name, a muted line, chips, the main action on the right), then `ListSection`s: facts
   are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,
   an item's version and installation) is a `SettingsWell` with its actions in the footer. The
   profile card is the same, without inner hairlines.
-- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in
-  `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
+- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in a
+  `ListTile`, title, a "from: preview" line, time, unread dot, and under the line a `waiting` chip when it needs a
   decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
   sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
   its header pinned on top. Decision content is the module's quiet card; empties are `ListEmpty`.
@@ -645,7 +660,7 @@ project step alone when their org has no project left.
 ## Empty states
 
 - **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
-  one sentence and at most one button, centred in the same faint well as the list (`bg-fill`, radius
+  one sentence and at most one button, centred in the same `line` box as the list (radius
   12), `font-sans`.
 - **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
   the plush art and a `font-display` title (D113: plush bees stay for brand moments). Use it sparingly; a filtered list that comes back empty
@@ -787,6 +802,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 - **Text.** Message prose is the `chat` style: 14 px on a 21 px line on desktop, 15 / 22 on phones
   (S 13 / 19 and 14 / 21, L 16 / 24 and 17 / 25; compact density takes 2 px off the line). Text size scales
   message text only, never the rest of the app.
+- **System messages** (D226): `text-small` `muted`, left-aligned in the message column in both layouts, the
+  time in the avatar column. Never centred, so lists keep their marks.
 - **Grouping.** Consecutive messages from the same sender within 5 minutes form a group: avatar, name and
   time only on the first; the rest show their time on hover (in the avatar column, or beside my bubble).
 - **Actions.** With a mouse, react / reply in thread / "…" reveal on hover or focus as a small floating
