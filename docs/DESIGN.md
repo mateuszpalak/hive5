@@ -469,7 +469,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels, due date, source and board are 20 px chips, priority is a word only when urgent or high, and a
   conversation or workflow run is an icon with a tooltip (D174). An empty lane is a small hint in the faint well (like
   `ListEmpty`), never a dashed box. A task with a workflow has one stage chip (D192) and, outside a done column, a 3 px bar on the card's bottom edge, one segment per stage in one neutral colour (D207); its panel starts with what waits
-  for a person and one strip of stages: an icon and a word each, the state in the chip above it, amber only for waiting. On a phone the lanes scroll sideways with snap. The task panel
+  for a person and one strip of stages: an icon and a word each, amber only for waiting. A wait is said once, in the row at the top: the chip above the strip and the badge under Context leave it out, and other states stay (D209). Evidence without a criterion and a cost of $0.00 are not shown. On a phone the lanes scroll sideways with snap. The task panel
   is flat sections (`ListSection`), its properties compact rows (empty ones are "Add…" actions), its comments chat bubbles (D70).
 
 - **The Settings panel layout** (D113, PLQ-704): the content column is left-aligned, at most 780 px
@@ -523,8 +523,11 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - **The agent page and the agent form** use the same flat sections: the profile column has a short About,
   then closed `Disclosure`s (Details, Autonomy, Approval rules, Memory, Usage, Ratings) whose header
   names the current value (D174), "Delegate a task" is a `SettingsWell` form with "Run" in
-  its footer, the work history a `ListGroup` of runs; each part of the full-page agent form is a
-  `ListSection` with its fields in a `SettingsWell` (the one primary stays in `FormHeader`). Numbers
+  its footer, the work history a `ListGroup` of runs; the full-page agent form is flat sections with
+  the one primary in `FormHeader`. Identity, personality, instructions, model and permissions, skills and
+  apps are in view; network access, knowledge scope, code review and safety guards are in one "Advanced"
+  fold whose closed row names every value that is not the default (D209). The section menu, a link to a
+  part and a refused value open it; the row then says "Not saved". Numbers
   (usage, ratings) are quiet stat rows: the label muted on the left, the value right in `tabular-nums`.
   Option tiles inside a well sit on `bg-surface` with a faint stroke; the chosen one gets the honey
   stroke, never a tinted fill.
@@ -663,8 +666,12 @@ project step alone when their org has no project left.
   reason why it cannot be merged or a secondary "Merge…" (D188). The full commit is in the confirmation.
 - The check after a deploy is a `card-quiet` below it: one chip (`success` healthy, `danger` regression, `warning` not certain, neutral
   otherwise), one sentence that gives the reason, then the numbers (D193). Amber stays for the line in "Needs you".
-- A step's readable result comes first; logs and raw input / output are closed folds with a name
-  (a running step's log is open). Ids show only inside them.
+- A step's readable result comes first; its log, raw output and raw input are in one closed fold, "Technical
+  details" (open while a running step writes its log). An error stays outside it (D209). Ids show only inside.
+- A time is said once: the run's in the header, a step's in its row. An opened step names a time only for an
+  earlier attempt (D209).
+- A field that takes variables has an "Insert variable" menu in its label row (`ui/InsertVariable.tsx`), never a
+  list of `{{...}}` under it. A choice goes in at the caret (D209).
 - On the diagram a loop runs in its own lane beside the steps, with its label on the lane.
 
 ## Cursors: the hand means "clickable"
@@ -875,7 +882,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 
 Every create / edit form puts the same actions in the same places.
 
-**Full-page forms** (new / edit agent, new / edit automation, knowledge document, marketplace item,
+**Full-page forms** (new / edit agent, edit automation, knowledge document, marketplace item,
 new channel from a template) use `<FormHeader>` from `@/ui`:
 
 - Left: a back arrow, then the title (and a status chip, e.g. "Draft").
@@ -895,6 +902,14 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
   closing the window). Call `allowLeave()` right before navigating away after a successful save.
 - A form whose actions change with its step (the channel template picker, then its form) draws
   them itself and portals them into `FormHeader`'s `actionsSlot` (or the dialog footer).
+
+**A new automation is a wizard** (D211, `automations/editor/AutomationWizard.tsx`) in the `Wizard` frame of `@/ui`:
+When, What, Check. "Next" stays on; pressing it marks what is missing in that step. Check sums the automation up in
+plain words with a "Change" button per step, suggests a name, and always shows who pays (D9). Editing keeps the full
+form on one page, built from the same parts. In both, the time zone, server downtime, where to run, the deduplication
+key and the description are under one "Advanced" fold whose closed row names every value that is not the default.
+Variables are behind an "Insert variable" button at the field that takes them and go in at the cursor; the menu offers
+only the ones that exist at that action.
 
 **Dialog forms** use the `Dialog` footer: `[Cancel]` (ghost) `[Primary]`, right-aligned. A
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the

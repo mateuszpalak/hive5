@@ -95,6 +95,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   useSearch: () => search,
   useParams: () => params,
+  useRouterState: ({ select }: { select: (s: { location: { hash: string } }) => unknown }) => select({ location: { hash: '' } }),
   Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
 }));
 vi.mock('@/shell', async () => ({

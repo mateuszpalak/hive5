@@ -5097,6 +5097,36 @@ Consequences: `docs/DESIGN.md` (Dashboard widgets, card grids). Web only: no API
 
 PRs: `feat/plq-946-calmer-home-marketplace` (PLQ-946).
 
+<a id="d209"></a>
+## D209 (2026-12-29) Advanced parts are folded, and a screen does not say the same thing twice
+
+Context: PLQ-947. A review of all screens found too much on them at once: a long agent form, a wait repeated up to four times on a task, a run's time and an automation's state and schedule said several times, and a wall of `{{...}}` variables under the fields of a workflow step.
+
+Decision of the owner (2026-12-29): fewer panels, details in folds.
+
+- **Agent form.** Identity, personality, instructions, model and permissions, skills and apps are in view. Network access, knowledge scope, code review and safety guards are under "Advanced", in the editor and when creating an agent.
+- **Task.** A wait for a person is said once, at the top. Evidence without a criterion and a cost of $0.00 are not shown.
+- **Workflow run.** The time is said once. The step log, raw output and raw input are in one "Technical details" fold.
+- **Automation.** The state and the schedule are in the header; the definition panel keeps the schedule as part of the definition.
+- **Workflow step.** Variables are behind an "Insert variable" button next to the field.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The closed row of "Advanced" names every value that is not the default**, as the options of a run do (D174), also a network the organization does not permit.
+- **The fold opens by itself** from the section menu, from a link to one of its parts and when the server refuses a value in it. The error is shown at that part, and the closed row says "Not saved".
+- **"Where it runs" stays in view** with the model, because it says who pays (D9).
+- **On a task, only a repeated wait is left out.** The mark in the stage strip stays. The badge under Context stays for a run that the top does not name, and "On hold", failed and stopped always stay.
+- **Evidence and cost stay when they say something:** a proof of a removed criterion, a partial cost, or runs the viewer may not see (D9, D11).
+- **An error of a step is never in the fold**, and the fold is open while a running step writes its log. An earlier attempt keeps its own time.
+- **A person who has no switch on an automation** sees its state as a chip.
+- **A variable goes in at the caret,** or at the end of a field nobody has visited. The menu lists all steps, not the first eight.
+
+Known limits: a run that really cost $0.00 looks like one without a cost. A domain typed but not added is lost when "Advanced" is closed.
+
+Consequences: no migration, no new route, no change to permissions. `Field` has an optional `action`, `Disclosure` can be controlled, content of a `Collapse` is never wider than its place, `@/ui` has `InsertVariable`, and the slot `task.top` can tell the task which waiting runs it shows (`onWaitingShown`).
+
+PRs: `feat/plq-947-fold-advanced` (PLQ-947).
+
 <a id="d210"></a>
 ## D210 (2026-12-29) A wizard for a new project, and the project settings in tabs
 
@@ -5117,3 +5147,26 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: no migration, no new route, no change of permissions. New web slots `project.settings.repositories`, `project.settings.integrations` and `project.autonomy`; `project.settings` is now the Agents tab.
 
 PRs: `feat/plq-950-project-wizard` (PLQ-950).
+
+<a id="d211"></a>
+## D211 (2026-12-29) A new automation is made in three steps: When, What, Check
+
+Context: PLQ-952. The form for a new automation showed everything at once: name, description, project, on behalf of, where to run, trigger, schedule, actions and a wall of `{{...}}` variables.
+
+Decision of the owner (2026-12-29): a wizard for a new automation (one of four wizards chosen together with fewer, folding settings panels).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Three steps.** When (trigger and conditions), What (actions), Check (a summary in plain words, name, project, who it runs as and pays, on or off). "Next" stays on and marks what is missing in the step; an error found later is shown in Check next to a button to its step. Going back keeps everything.
+- **The name is suggested** from the trigger and the first action, or from the template while its trigger is unchanged. It follows changes until a person edits it.
+- **"Advanced"** holds the time zone, server downtime, where to run, the deduplication key and the description. The closed row names every value that is not the default (D174). The time field says which time zone it uses, and who pays (D9) is always visible.
+- **A new owner resets "Where to run"**, because a device of the previous owner cannot run the automation.
+- **Templates and the marketplace.** A template opens the wizard filled in. Edit on a marketplace automation that needs setup, is off and has never run opens it too. A missing agent or workflow is asked for in What, also when the marketplace names one that is not installed.
+- **Editing** an existing automation keeps the full form on one page, with the same parts.
+- **Variables** are behind "Insert variable" at each field and go in at the cursor. Results of earlier actions are offered only where there are earlier actions.
+
+Known limit: the server clears "Needs setup" only when the marketplace settings are saved, so the mark can stay after the automation is set up in the wizard. The old form had the same limit.
+
+Consequences: web only, no migration, no API or permission change. Uses the `Wizard` frame in `@/ui` from PLQ-950.
+
+PRs: `feat/plq-952-automation-wizard` (PLQ-952).

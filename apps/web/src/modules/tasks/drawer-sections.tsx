@@ -142,8 +142,11 @@ export function AgentRunsSection({ runs }: { runs: TaskAgentRun[] }) {
 const LINK_ICON: Record<TaskLink['kind'], LucideIcon> = { message: MessageSquare, workflow_run: Workflow, knowledge: FileText, url: ExternalLink };
 const LINK_ROW = '-mx-1.5 flex min-h-control-md w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-sm text-ink hover:bg-selected';
 
-function LinkRow({ link, linkInfo }: { link: TaskLink; linkInfo: TaskDetailResponse['linkInfo'] }) {
+export type RunsWaitingAbove = readonly string[] | 'unknown';
+
+function LinkRow({ link, linkInfo, waitingAbove }: { link: TaskLink; linkInfo: TaskDetailResponse['linkInfo']; waitingAbove: RunsWaitingAbove }) {
   const v = linkView(link, linkInfo);
+  const saidAbove = v.state?.waits && link.kind === 'workflow_run' && (waitingAbove === 'unknown' || waitingAbove.includes(link.runId));
   const Icon = LINK_ICON[link.kind];
   const content = (
     <>
@@ -151,7 +154,7 @@ function LinkRow({ link, linkInfo }: { link: TaskLink; linkInfo: TaskDetailRespo
       <span className="min-w-0 flex-1 truncate" title={v.detail ? `${v.detail}: ${v.label}` : v.label}>
         {v.label}
       </span>
-      {v.state && <Badge tone={v.state.tone}>{v.state.label}</Badge>}
+      {v.state && !saidAbove && <Badge tone={v.state.tone}>{v.state.label}</Badge>}
     </>
   );
   return v.to ? (
@@ -195,7 +198,7 @@ function ConversationContext({ conversation, content }: { conversation: TaskConv
   );
 }
 
-export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; slot: ReactNode }) {
+export function ContextSection({ detail, slot, waitingAbove }: { detail: TaskDetailResponse; slot: ReactNode; waitingAbove: RunsWaitingAbove }) {
   const { task } = detail;
   const conversation = task.context.conversation;
   const links = conversation && !detail.conversation?.readable ? task.links.filter((l) => l.kind !== 'message' || l.channelId !== conversation.channelId) : task.links;
@@ -206,7 +209,7 @@ export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; s
         <div className="space-y-1">
           {conversation && <ConversationContext conversation={conversation} content={detail.conversation} />}
           {links.map((l, i) => (
-            <LinkRow key={i} link={l} linkInfo={detail.linkInfo} />
+            <LinkRow key={i} link={l} linkInfo={detail.linkInfo} waitingAbove={waitingAbove} />
           ))}
         </div>
       </DrawerSection>

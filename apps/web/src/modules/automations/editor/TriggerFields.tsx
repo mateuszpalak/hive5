@@ -4,21 +4,32 @@ import { formatDateParts, useDebounced } from '@/shell';
 import { Choice, Field, Input, Select } from '@/ui';
 import { useSchedulePreview } from '../api';
 import { OptionTiles, TriggerIcon } from '../components';
-import { CATCH_UP_OPTIONS, TRIGGER_LABEL, describeIntervalSeconds, draftTrigger, type Draft } from '../logic';
+import { TRIGGER_LABEL, describeIntervalSeconds, draftTrigger, type Draft } from '../logic';
 import type { AutomationOptions, SchedulePreset, TriggerKind } from '../types';
 import { automationsMessages } from '../messages';
 import { eventHelp } from '../trigger-events';
 import { TriggerProblems } from '../TriggerProblems';
-import { SectionHeading } from './parts';
+import { SectionHeading, type UpdateDraft } from './parts';
+import type { DraftErrors } from './steps';
+import { wizardMessages } from './wizard.messages';
 
 const { t: tr } = automationsMessages;
+const { t } = wizardMessages;
 
-export function TriggerSection({ draft, update, options, errors }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; errors: Record<string, string> }) {
+interface TriggerSectionProps {
+  draft: Draft;
+  update: UpdateDraft;
+  options: AutomationOptions | undefined;
+  errors: DraftErrors;
+  wizard?: boolean;
+}
+
+export function TriggerSection({ draft, update, options, errors, wizard = false }: TriggerSectionProps) {
   const kinds: TriggerKind[] = ['schedule', 'webhook', 'poll', 'event'];
   return (
-    <section className="flex flex-col gap-3.5" aria-labelledby="automation-trigger">
-      <SectionHeading divided title={<span id="automation-trigger">{tr('trigger')}</span>} description={tr('whenTheAutomationShouldRun')} />
-      <div role="radiogroup" aria-labelledby="automation-trigger" className="grid grid-cols-2 gap-2">
+    <section className="flex flex-col gap-3.5" aria-label={tr('trigger')}>
+      {!wizard && <SectionHeading divided title={tr('trigger')} description={tr('whenTheAutomationShouldRun')} />}
+      <div role="radiogroup" aria-label={tr('trigger')} className="grid grid-cols-2 gap-2">
         {kinds.map((k) => (
           <Choice key={k} checked={draft.triggerKind === k} onChange={() => update({ triggerKind: k })} className="flex-row items-center gap-2 px-3 py-2.5">
             <TriggerIcon kind={k} className="text-muted" />
@@ -26,7 +37,7 @@ export function TriggerSection({ draft, update, options, errors }: { draft: Draf
           </Choice>
         ))}
       </div>
-      {draft.triggerKind === 'schedule' && <ScheduleEditor draft={draft} update={update} error={errors['schedule']} />}
+      {draft.triggerKind === 'schedule' && <ScheduleEditor draft={draft} update={update} error={errors['schedule']} wizard={wizard} />}
       {draft.triggerKind === 'webhook' && <WebhookEditor draft={draft} update={update} options={options} error={errors['trigger']} />}
       {draft.triggerKind === 'poll' && (
         <div className="space-y-3">
@@ -61,8 +72,9 @@ export function TriggerSection({ draft, update, options, errors }: { draft: Draf
   );
 }
 
-function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Partial<Draft>) => void; error: string | undefined }) {
+function ScheduleEditor({ draft, update, error, wizard }: { draft: Draft; update: UpdateDraft; error: string | undefined; wizard: boolean }) {
   const s = draft.schedule;
+  const zoneHelp = t(wizard ? 'timeIn' : 'timeInForm', { zone: s.timezone });
   const set = (patch: Partial<Draft['schedule']>) => update({ schedule: { ...s, ...patch } });
   const trigger = draftTrigger(draft);
   const presetInput = useDebounced(trigger, 400, JSON.stringify(trigger));
@@ -82,7 +94,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
       <OptionTiles label={tr('scheduleType')} className="grid-cols-2" options={presets} value={s.preset} onChange={(preset) => set({ preset })} />
       <div className="grid gap-3 sm:grid-cols-2">
         {(s.preset === 'daily' || s.preset === 'weekdays') && (
-          <Field label={tr('time')} error={error}>
+          <Field label={tr('time')} error={error} help={zoneHelp}>
             {(p) => <Input {...p} type="time" value={s.time} onChange={(e) => set({ time: e.target.value })} />}
           </Field>
         )}
@@ -92,32 +104,10 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
           </Field>
         )}
         {s.preset === 'cron' && (
-          <Field label={tr('cronExpression')} error={error ?? preview.data?.error ?? undefined} help={tr('minuteHourDayMonthDay')}>
+          <Field label={tr('cronExpression')} error={error ?? preview.data?.error ?? undefined} help={`${tr('minuteHourDayMonthDay')}. ${zoneHelp}`}>
             {(p) => <Input {...p} value={s.cron} onChange={(e) => set({ cron: e.target.value })} placeholder="0 9 * * 1-5" className="font-mono" />}
           </Field>
         )}
-        <Field label={tr('afterServerDowntime2')} help={CATCH_UP_OPTIONS.find((o) => o.value === s.catchUp)?.help}>
-          {(p) => (
-            <Select {...p} value={s.catchUp} onChange={(e) => set({ catchUp: e.target.value as Draft['schedule']['catchUp'] })}>
-              {CATCH_UP_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label={tr('timeZone')}>
-          {(p) => (
-            <Select {...p} value={s.timezone} onChange={(e) => set({ timezone: e.target.value })}>
-              {['Europe/Warsaw', 'UTC', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo'].map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
       </div>
       {preview.data && preview.data.nextRuns.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
@@ -133,19 +123,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
   );
 }
 
-function WebhookEditor({
-  draft,
-  update,
-  options,
-  error,
-  polling,
-}: {
-  draft: Draft;
-  update: (p: Partial<Draft>) => void;
-  options: AutomationOptions | undefined;
-  error: string | undefined;
-  polling?: boolean;
-}) {
+function WebhookEditor({ draft, update, options, error, polling }: { draft: Draft; update: UpdateDraft; options: AutomationOptions | undefined; error: string | undefined; polling?: boolean }) {
   const apps = options?.apps ?? [];
   const app = apps.find((a) => a.slug === draft.webhook.source);
   const about = eventHelp(draft.webhook.source, draft.webhook.event);

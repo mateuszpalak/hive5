@@ -1442,6 +1442,14 @@ a decision, add or move the path here.
 - `apps/web/src/modules/dashboard/`: `HomeFold.tsx`, `CountersWidget.tsx`, `DashboardPage.tsx`, `LimitsWidget.tsx`, `RecapWidget.tsx`, `InboxView.tsx`, `logic.ts`, `recap.ts`
 - `apps/web/src/modules/marketplace/`: `MarketplacePage.tsx`, `ItemCard.tsx`
 
+## D209: Advanced parts are folded, and a screen does not say the same thing twice
+
+- `apps/web/src/modules/agents/`: `FormSections.tsx`, `AdvancedSections.tsx`, `FoldTitle.tsx`, `WhereFields.tsx`, `GuardsField.tsx`, `AgentForm.tsx`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `drawer-sections.tsx`, `format.ts`
+- `apps/web/src/modules/workflows/`: `task/TaskProgressTop.tsx`, `task/TaskResult.tsx`, `run/StepOutput.tsx`, `run/StepDetails.tsx`, `config/form-parts.tsx`, `config/ActionForm.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `detail/DefinitionPanel.tsx`
+- `apps/web/src/`: `ui/InsertVariable.tsx`, `ui/Disclosure.tsx`, `ui/Input.tsx`, `module-api.ts` (`TaskTopSlotProps`)
+
 ## D210: A wizard for a new project, and the project settings in tabs
 
 - `apps/web/src/ui/`: `Wizard.tsx`
@@ -1449,3 +1457,8 @@ a decision, add or move the path here.
 - `apps/web/src/app/project-wizard/`: `ProjectWizard.tsx`, `RepositoryStep.tsx`, `DoneStep.tsx`, `use-project-setup.ts`
 - `apps/web/src/modules/agents/`: `ProjectAutonomyStep.tsx`
 - `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slots `project.settings.repositories`, `project.settings.integrations`, `project.autonomy`)
+
+## D211: A new automation is made in three steps: When, What, Check
+
+- `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`
+- `apps/web/src/modules/automations/editor/`: `AutomationWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`
