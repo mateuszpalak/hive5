@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Json, JsonObject } from '@hive/contracts';
 import { Badge, Field, Input, Select, Textarea, useVariableTarget } from '@/ui';
 import { workflowsMessages } from '../messages';
+import { actionFormMessages } from './action-form.messages';
 import type { CatalogAction } from '../types';
 import { ArtifactFields, num, Section, str, InsertStepVariable, type FormProps } from './form-parts';
 import { useSyncedDraft } from './use-synced-draft';
@@ -102,8 +103,7 @@ export function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
                 <optgroup key={app} label={app === 'hive' ? 'Hive5' : app}>
                   {list.map((a) => (
                     <option key={a.name} value={a.name}>
-                      {a.name}
-                      {a.installed ? '' : ' (niezainstalowana)'}
+                      {a.installed ? a.name : actionFormMessages.t('notInstalled', { name: a.name })}
                     </option>
                   ))}
                 </optgroup>
