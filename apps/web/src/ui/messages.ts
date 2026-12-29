@@ -6,6 +6,7 @@ export const uiMessages = defineMessages(
     close: 'Close',
     cancel: 'Cancel',
     confirm: 'Confirm',
+    'variable.insert': 'Insert variable',
     loading: 'Loading…',
     'error.retry': 'Try again',
     'error.nothingLost': 'The server answered with an error. Nothing was lost.',
@@ -86,6 +87,7 @@ export const uiMessages = defineMessages(
     'copy.failed': 'Could not copy',
   },
   {
+    'variable.insert': 'Wstaw zmienną',
     close: 'Zamknij',
     cancel: 'Anuluj',
     confirm: 'Potwierdź',

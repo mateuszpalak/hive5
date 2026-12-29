@@ -639,6 +639,7 @@
     grid-template-rows var(--motion-layout) var(--ease-layout),
     opacity var(--motion-layout) var(--ease-layout);
   & > * {
+    min-width: 0;
     min-height: 0;
   }
   &[data-state='closed'] {

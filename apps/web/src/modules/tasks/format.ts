@@ -51,7 +51,7 @@ export function isOverdue(iso: string | null, now = Date.now()): boolean {
 export interface LinkView {
   label: string;
   detail?: string;
-  state?: { label: string; tone: BadgeTone };
+  state?: { label: string; tone: BadgeTone; waits?: true };
   to?: string;
   href?: string;
 }
@@ -61,7 +61,7 @@ const LINKED_RUN_TONE: Record<WorkflowRunStatus, BadgeTone> = { pending: 'neutra
 function linkedRunState({ runStatus, onHold }: TaskLinkInfo): LinkView['state'] {
   if (!runStatus) return undefined;
   if (runStatus !== 'blocked') return { label: WORKFLOW_STATUS_LABEL[runStatus] ?? runStatus, tone: LINKED_RUN_TONE[runStatus] };
-  return onHold ? { label: taskLinkMessages.t('runOnHold'), tone: 'warning' } : { label: taskLinkMessages.t('runWaiting'), tone: 'waiting' };
+  return onHold ? { label: taskLinkMessages.t('runOnHold'), tone: 'warning' } : { label: taskLinkMessages.t('runWaiting'), tone: 'waiting', waits: true };
 }
 
 function named(info: TaskLinkInfo | undefined, kind: string): Pick<LinkView, 'label' | 'detail' | 'state'> {

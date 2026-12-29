@@ -27,6 +27,7 @@ export const networkMessages = defineMessages(
     'chip.open': 'Not restricted',
     'chip.reduced': 'Reduced',
     exception: 'Network: {access}',
+    exceptionNotPermitted: 'Network: {access} (not permitted, runs use the allowlist)',
     'line.none': { one: 'Network: only the AI provider ({count} domain) and Hive5’s tools.', other: 'Network: only the AI provider ({count} domains) and Hive5’s tools.' },
     'line.allowlist': { one: 'Network: only the allowlist ({count} entry).', other: 'Network: only the allowlist ({count} entries).' },
     'line.allowlist_plus': { one: 'Network: the allowlist and the agent’s own domains ({count} entry in all).', other: 'Network: the allowlist and the agent’s own domains ({count} entries in all).' },
@@ -69,6 +70,7 @@ export const networkMessages = defineMessages(
     'chip.open': 'Bez ograniczeń',
     'chip.reduced': 'Ograniczony',
     exception: 'Sieć: {access}',
+    exceptionNotPermitted: 'Sieć: {access} (niedozwolone, przebiegi używają listy)',
     'line.none': {
       one: 'Sieć: tylko dostawca AI ({count} domena) i narzędzia Hive5.',
       few: 'Sieć: tylko dostawca AI ({count} domeny) i narzędzia Hive5.',

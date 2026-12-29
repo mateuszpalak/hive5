@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { Id, TaskCost } from '@hive/contracts';
+import type { EvidencePack, Id, TaskCost } from '@hive/contracts';
 import { markdownToPlain, type TaskSlotProps } from '@/shell';
 import { useRunDetail } from '../api';
 import { useEvidencePack } from '../evidence/api';
@@ -51,9 +51,13 @@ function RunResult({ runId }: { runId: Id }) {
   );
 }
 
+const hasNoEvidence = ({ summary, removed, unmatched }: EvidencePack) => summary.total === 0 && removed.length === 0 && unmatched.length === 0;
+
+const hasNoCost = ({ costUsd, partial, hiddenRuns }: TaskCost) => costUsd === 0 && !partial && hiddenRuns === 0;
+
 function RunEvidence({ runId }: { runId: Id }) {
   const { data: pack } = useEvidencePack(runId);
-  if (!pack) return null;
+  if (!pack || hasNoEvidence(pack)) return null;
   return (
     <Section title={t('evidence')}>
       <Link to="/workflows/runs/$runId" params={{ runId }} className={LINK}>
@@ -80,7 +84,7 @@ export function TaskResult({ taskId }: TaskSlotProps) {
     <>
       {run.readable && <RunResult key={run.id} runId={run.id} />}
       {run.readable && <RunEvidence key={`evidence-${run.id}`} runId={run.id} />}
-      {cost && <Cost cost={cost} />}
+      {cost && !hasNoCost(cost) && <Cost cost={cost} />}
     </>
   );
 }

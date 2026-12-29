@@ -1436,3 +1436,11 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slot `task.card.edge`)
 - `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
 - `packages/contracts/src/`: `task-stages.ts`
+
+## D209: Advanced parts are folded, and a screen does not say the same thing twice
+
+- `apps/web/src/modules/agents/`: `FormSections.tsx`, `AdvancedSections.tsx`, `FoldTitle.tsx`, `WhereFields.tsx`, `GuardsField.tsx`, `AgentForm.tsx`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `drawer-sections.tsx`, `format.ts`
+- `apps/web/src/modules/workflows/`: `task/TaskProgressTop.tsx`, `task/TaskResult.tsx`, `run/StepOutput.tsx`, `run/StepDetails.tsx`, `config/form-parts.tsx`, `config/ActionForm.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `detail/DefinitionPanel.tsx`
+- `apps/web/src/`: `ui/InsertVariable.tsx`, `ui/Disclosure.tsx`, `ui/Input.tsx`, `module-api.ts` (`TaskTopSlotProps`)
