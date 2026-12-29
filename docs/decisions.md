@@ -5049,3 +5049,28 @@ Known limit: a tall notice, such as a limit pause or a wait for a device, can st
 Consequences: no migration, no new route.
 
 PRs: `feat/plq-941-changes-tab-polish` (PLQ-941).
+
+<a id="d207"></a>
+## D207 (2026-12-29) A task card has a thin bar with the stages of its work along the bottom edge
+
+Context: PLQ-942. The stages of a task (D192) were visible only after opening it; its card on the board had a chip with the current stage alone.
+
+Decision of the owner (2026-12-29):
+
+- A thin bar along the full bottom edge of the card, following its corners, without a caption or numbers.
+- One segment per stage the workflow of the task really has. Stages, not percentages: nothing is estimated.
+- A done stage is filled, and the current one looks different from done and from not started. One neutral colour: state colours stay in the stage chip, which stays as it is.
+- No bar for a task without stages, and none in a done column.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The bar repeats the strip in the open task.** Both come from the same function, so a segment is filled exactly when the strip says "done".
+- **Current means begun and not done:** in progress, waiting, on hold, failed, stopped, a pull request that is open or closed without a merge. Such a segment is a lighter shade of the same colour, and the chip says which state it is. Two stages that run side by side are both current.
+- **A skipped stage keeps its segment, empty,** and is not counted as done. A finished task with a skipped stage has no full bar. Hovering says "skipped".
+- **Going back after a rejected review** empties the stages that are to be done again, because the newest attempt of a step decides (D192). The bar may get shorter.
+- **A run that has not begun a step** shows an empty bar, as the strip does, although there is no chip yet.
+- **Words.** Hovering the bottom edge names every stage and its state. A screen reader gets "2 of 4 stages done" as the description of the card.
+
+Consequences: no migration, no new route and no new query. `GET /api/workflows/projects/:projectId/task-stages` also returns `allStages`, only stages and their states, to the same people as before (D9, D11, D66). The field is optional: an older client ignores it, and with an older server the card has the chip alone. New web slot `task.card.edge`: the tasks module decides where it is shown, because only it knows the done columns.
+
+PRs: `feat/plq-942-task-card-progress` (PLQ-942).

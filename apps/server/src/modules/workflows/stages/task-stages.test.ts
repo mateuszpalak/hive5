@@ -43,7 +43,8 @@ const progressOf = async (taskId: Id, as: Person): Promise<TaskProgress | null> 
   expect(res.statusCode, res.body).toBe(200);
   return taskProgressResponseSchema.parse(res.json()).progress;
 };
-const boardOf = async (as: Person) => projectTaskStagesResponseSchema.parse((await get(`/api/workflows/projects/${projectId}/task-stages`, as)).json()).stages;
+const boardResponse = async (as: Person) => projectTaskStagesResponseSchema.parse((await get(`/api/workflows/projects/${projectId}/task-stages`, as)).json());
+const boardOf = async (as: Person) => (await boardResponse(as)).stages;
 
 async function insert(rows: Promise<{ id: Id }[]>): Promise<Id> {
   return (await rows)[0]!.id;
@@ -83,7 +84,7 @@ async function agentRun(status: string, context: JsonObject, opts: { prompt?: st
 }
 
 let nextNumber = 1;
-async function pullRequest(runId: Id, link: 'branch' | 'trigger', state: 'open' | 'merged'): Promise<void> {
+async function pullRequest(runId: Id, link: 'branch' | 'trigger', state: 'open' | 'merged' | 'closed'): Promise<void> {
   const id = await insert(t.db<{ id: Id }[]>`
     INSERT INTO workflow_pull_requests (org_id, repo, number, url, state, ended_at)
     VALUES (${orgId}, 'acme/app', ${nextNumber++}, 'https://github.com/acme/app/pull/1', ${state}, ${state === 'open' ? null : new Date()}) RETURNING id`);
@@ -156,6 +157,49 @@ describe('the stage of a task (PLQ-914, D192)', () => {
     const runId = await run(id, 'running', { plan: 'succeeded', gate_plan: 'succeeded', build: 'failed' });
     await t.db`INSERT INTO workflow_steps (run_id, node_id, node_kind, attempt, status) VALUES (${runId}, 'build', 'agent', 2, 'running')`;
     expect((await boardOf(starter))[id]).toEqual({ stage: 'build', state: 'working' });
+  });
+});
+
+describe('all stages on the board (PLQ-942, D207)', () => {
+  const twice = async (id: Id, second: Steps) => {
+    const runId = await run(id, 'running', { plan: 'succeeded', gate_plan: 'succeeded', build: 'succeeded' });
+    for (const [nodeId, status] of Object.entries(second)) {
+      await t.db`INSERT INTO workflow_steps (run_id, node_id, node_kind, attempt, status) VALUES (${runId}, ${nodeId}, ${kindOf(nodeId)}, 2, ${status as string})`;
+    }
+  };
+
+  it('gives every task the same stages as the strip in the open task, to every member', async () => {
+    const cases: Record<string, (id: Id) => Promise<unknown>> = {
+      'plan:todo build:todo': (id) => run(id, 'running', {}),
+      'plan:waiting build:todo': (id) => run(id, 'blocked', { plan: 'succeeded', gate_plan: 'blocked' }),
+      'plan:done build:failed': (id) => run(id, 'failed', { plan: 'succeeded', gate_plan: 'succeeded', build: 'failed' }),
+      'plan:done build:stopped': (id) => run(id, 'cancelled', { plan: 'succeeded', gate_plan: 'succeeded', build: 'running' }),
+      'plan:skipped build:done': (id) => run(id, 'succeeded', { plan: 'skipped', gate_plan: 'skipped', build: 'succeeded' }),
+      'plan:working build:todo': (id) => twice(id, { plan: 'running', gate_plan: 'pending', build: 'pending' }),
+      'plan:done build:done pr:closed': async (id) => pullRequest(await run(id, 'succeeded', { plan: 'succeeded', gate_plan: 'succeeded', build: 'succeeded' }), 'branch', 'closed'),
+      'plan:done build:done pr:done': async (id) => pullRequest(await run(id, 'succeeded', { plan: 'succeeded', gate_plan: 'succeeded', build: 'succeeded' }), 'branch', 'merged'),
+    };
+    const ids: Record<string, Id> = {};
+    for (const [expected, prepare] of Object.entries(cases)) await prepare((ids[expected] = await task()));
+    for (const viewer of [starter, outsider, admin]) {
+      const { allStages } = await boardResponse(viewer);
+      for (const [expected, id] of Object.entries(ids)) {
+        expect(allStages?.[id]?.map((s) => `${s.stage}:${s.state}`).join(' ')).toBe(expected);
+        expect((await progressOf(id, viewer))!.stages).toEqual(allStages![id]);
+      }
+    }
+  });
+
+  it('says only the stage and its state, and nothing for a task without stages', async () => {
+    const without = await task();
+    const id = await task();
+    await run(id, 'blocked', { plan: 'succeeded', gate_plan: 'blocked' });
+    const raw = (await get(`/api/workflows/projects/${projectId}/task-stages`, outsider)).json() as { allStages: Record<Id, object[]> };
+    expect(raw.allStages).not.toHaveProperty(without);
+    expect(raw.allStages[id]!.map((s) => Object.keys(s).toSorted())).toEqual([
+      ['stage', 'state'],
+      ['stage', 'state'],
+    ]);
   });
 });
 
@@ -249,8 +293,8 @@ describe('a board with many cards', () => {
           return query;
         },
       });
-      const stages = await projectTaskStages({ ...ctx, db, services: ctx.services }, orgId, projectId);
-      return { queries: sent.size, tasks: Object.keys(stages).length };
+      const { stages, allStages } = await projectTaskStages({ ...ctx, db, services: ctx.services }, orgId, projectId);
+      return { queries: sent.size, tasks: Object.keys(stages).length, bars: Object.keys(allStages).length };
     };
     await run(await task(), 'running', { plan: 'running' });
     const few = await countQueries();
@@ -261,6 +305,7 @@ describe('a board with many cards', () => {
       INSERT INTO workflow_steps (run_id, node_id, node_kind, status) SELECT id, 'gate_plan', 'approval', 'blocked' FROM many`;
     const many = await countQueries();
     expect(many.tasks).toBe(few.tasks + 300);
+    expect(many.bars).toBe(few.bars + 300);
     expect(few.queries).toBe(4);
     expect(many.queries).toBe(4);
   });

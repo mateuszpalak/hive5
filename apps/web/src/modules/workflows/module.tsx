@@ -20,6 +20,7 @@ import { streamsMessages } from './streams/messages';
 import { useTaskStagesRealtime } from './task/api';
 import { TaskProgressTop } from './task/TaskProgressTop';
 import { TaskResult } from './task/TaskResult';
+import { TaskStageBar } from './task/StageBar';
 import { TaskStageChip } from './task/StageChip';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
@@ -55,6 +56,7 @@ export default defineWebModule({
   slots: {
     'task.top': [{ id: 'workflows.progress', order: 10, component: TaskProgressTop }],
     'task.card': [{ id: 'workflows.stage', order: 10, component: TaskStageChip }],
+    'task.card.edge': [{ id: 'workflows.stages', order: 10, component: TaskStageBar }],
     'task.panel': [
       { id: 'workflows.result', order: 4, component: TaskResult },
       { id: 'workflows.pull-requests', order: 5, component: TaskPullRequests },

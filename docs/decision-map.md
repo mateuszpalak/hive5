@@ -1428,3 +1428,11 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/agents/`: `RunPage.tsx`, `run/Fold.tsx`, `run/tab-position.test.tsx`
 - `apps/web/src/modules/agents/review/`: `ResultReviewPanel.tsx`, `DiffComments.tsx` (`PageFileList`), `CodeReview.tsx`, `use-phone.ts`
+
+## D207: A task card has a thin bar with the stages of its work along the bottom edge
+
+- `apps/web/src/modules/workflows/`: `task/StageBar.tsx`, `task/api.ts`, `module.tsx`
+- `apps/web/src/modules/tasks/`: `TaskCard.tsx`
+- `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slot `task.card.edge`)
+- `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
+- `packages/contracts/src/`: `task-stages.ts`

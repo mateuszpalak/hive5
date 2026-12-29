@@ -326,7 +326,7 @@ modules' screens are extended through **slots** (`WebModule.slots`, rendered by
 plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar where agents answer: "Plan" for
 the next message, where the agents work (repository, my device), the autonomy level, the model, D82,
 D87; options of the next message go through `composerOptions`), `task.top` (what waits for a person and the stage strip, under the title of a task, D192), `task.card` (the
-stage chip on a board card, D192), `task.panel` (result, pull requests and gate rules card on the task
+stage chip on a board card, D192), `task.card.edge` (the bottom edge of a board card outside done columns: the stage bar, D207), `task.panel` (result, pull requests and gate rules card on the task
 page), `workflow.run.changes` (the changes of a result on a gate with evidence, D185), `workflow.run.diff` (the
 newest result of the given agent runs as a read-only diff), `dashboard.decision.details` (read-only details of an item
 on "Needs you", D190; a mutation that answers such an item carries `meta: { answersADecision: true }`); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the

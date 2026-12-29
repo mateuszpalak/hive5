@@ -24,6 +24,7 @@ Kanban board (`/tasks`, `/tasks/$taskId` opens the task drawer), owned by the ta
   count opens the selects, active filters are removable chips in the toolbar's second row.
 - `TaskCard.tsx`: key, assignee and title; a priority only when it is urgent or high, a conversation or a
   workflow run as an icon, an agent that works or waits for a person as words, then the `task.card` slot (stage chip, D192).
+  The `task.card.edge` slot (stage bar, D207) lies over the bottom edge, adds no height and is left out in a done column.
 - `dialogs.tsx`: create task, columns editor, assign agent, run workflow.
 - `api.ts`: TanStack Query hooks (`['tasks', …]` keys) and WS invalidation (`useTasksRealtime`).
 - `types.ts`: wire types + `HiveEventMap` augmentation for the `task.*` events added by the server module.

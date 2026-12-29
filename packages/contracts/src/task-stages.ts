@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Id, IsoDate } from './primitives.ts';
-import { conforms, idSchema, isoDateSchema, knownKindArray, tolerantEnum } from './wire-schema.ts';
+import { conforms, droppable, idSchema, isoDateSchema, knownKindArray, tolerantEnum } from './wire-schema.ts';
 import type { WorkflowRunStatus } from './workflows.ts';
 
 export const TASK_STAGES = ['plan', 'build', 'review', 'qa', 'pr', 'deploy'] as const;
@@ -54,9 +54,12 @@ export interface TaskProgressResponse {
 
 export interface ProjectTaskStagesResponse {
   stages: Record<Id, TaskCurrentStage>;
+  allStages?: Record<Id, TaskStageView[]>;
 }
 
 const stageState = tolerantEnum(TASK_STAGE_STATES, 'todo');
+
+const stageViewsSchema = knownKindArray(z.object({ stage: z.enum(TASK_STAGES), state: stageState }), 'stage', TASK_STAGES);
 
 const currentStageSchema = conforms<TaskCurrentStage>()(z.object({ stage: tolerantEnum(TASK_STAGES, null).nullable(), state: stageState }));
 
@@ -78,7 +81,7 @@ export const taskProgressResponseSchema = conforms<TaskProgressResponse>()(
     progress: z
       .object({
         run: z.object({ id: idSchema, workflowName: z.string(), status: tolerantEnum(['pending', 'running', 'blocked', 'succeeded', 'failed', 'cancelled'], 'pending'), readable: z.boolean() }),
-        stages: knownKindArray(z.object({ stage: z.enum(TASK_STAGES), state: stageState }), 'stage', TASK_STAGES),
+        stages: stageViewsSchema,
         current: currentStageSchema.nullable(),
         waiting: z.array(waitingItemSchema),
         cost: z.object({ costUsd: z.number(), partial: z.boolean(), countedRuns: z.number().int(), hiddenRuns: z.number().int() }).nullable(),
@@ -87,4 +90,6 @@ export const taskProgressResponseSchema = conforms<TaskProgressResponse>()(
   }),
 );
 
-export const projectTaskStagesResponseSchema = conforms<ProjectTaskStagesResponse>()(z.object({ stages: z.record(z.string(), currentStageSchema) }));
+export const projectTaskStagesResponseSchema = conforms<ProjectTaskStagesResponse>()(
+  z.object({ stages: z.record(z.string(), currentStageSchema), allStages: droppable(z.record(z.string(), stageViewsSchema)) }),
+);
