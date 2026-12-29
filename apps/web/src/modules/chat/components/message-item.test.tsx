@@ -226,3 +226,14 @@ describe('images in messages (D169)', () => {
     expect(body.querySelector('a[href="https://attacker.example/p?d=secret"]')?.textContent).toContain('attacker.example');
   });
 });
+
+describe('system messages (D226)', () => {
+  it.each(['bubbles', 'flat'] as const)('sit in the message column with their time in the avatar column (%s)', (layout) => {
+    const { container } = renderList([msg('s1', { kind: 'system' }, 'Ready for review:\n\n- one\n- two', 0)], layout);
+    const system = row(container, 's1');
+    const [gutter, content] = [...system.querySelector('[data-chat-part="layout"]')!.children];
+    expect(gutter!.querySelector('time')!.getAttribute('dateTime')).toBe(at(0));
+    expect(content!.getAttribute('data-chat-part')).toBe('content');
+    expect(content!.querySelectorAll('li')).toHaveLength(2);
+  });
+});

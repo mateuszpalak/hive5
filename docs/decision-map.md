@@ -1533,3 +1533,10 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/dashboard/`: `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `WorkingNow.tsx`, `RecapWidget.tsx`, `HomeFold.tsx`
 - `apps/web/src/modules/tasks/`: `AllTasks.tsx`, `TasksPage.tsx`, `TaskDrawer.tsx`, `use-task-route.ts`
+
+## D226: Agents are calm cards, a run has a human title, and system messages line up
+
+- `packages/contracts/src/run-prompt.ts` (`runDisplayTitle`, `workflowStepTitle`)
+- `apps/server/src/modules/`: `workflows/executors/step-setup.ts` (`stepRunContext`), `agents/routes.ts`, `dashboard/inbox-sources.ts`
+- `apps/web/src/modules/agents/`: `AgentCard.tsx`, `SessionsSidebar.tsx`, `sessions.ts`
+- `apps/web/src/modules/chat/`: `components/message/SimpleRows.tsx`, `appearance/appearance.css`

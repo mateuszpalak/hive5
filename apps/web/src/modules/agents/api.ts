@@ -284,6 +284,15 @@ export function useActiveRuns() {
   });
 }
 
+export function useMyRecentRuns() {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: [...agentKeys.activeRuns(org.id), 'recent'],
+    queryFn: async () => (await api.get('/api/agents/runs', agentRunsResponseSchema, { query: { mine: '1' } })).runs,
+    staleTime: 30_000,
+  });
+}
+
 export function useAgentWork() {
   const { org } = useSession();
   return useQuery({

@@ -2,6 +2,8 @@ import {
   MAX_REVIEWERS,
   provenanceHasOwnerAuthority,
   reviewerSpecsSchema,
+  workflowStepTitle,
+  type AgentRunContext,
   type AuthorModel,
   type Id,
   type JsonObject,
@@ -39,6 +41,21 @@ export function buildAgentPrompt(ec: Pick<ExecContext, 'input' | 'scope' | 'step
   }
   if (ec.input['includeContext'] !== false) parts.push(`---\nRun context:\n${ctxLines.join('\n')}`);
   return parts.join('\n\n');
+}
+
+function stepRunTitle(ec: Pick<ExecContext, 'scope' | 'workflowName' | 'node'>): string {
+  const task = ec.scope['task'] as Record<string, unknown> | null | undefined;
+  return workflowStepTitle({ workflow: ec.workflowName, step: ec.node.label || ec.node.id, task: task ? toStr(task['title'] ?? '') : null });
+}
+
+export function stepRunContext(ec: Pick<ExecContext, 'run' | 'scope' | 'workflowName' | 'node'>): AgentRunContext {
+  return {
+    ...(ec.run.projectId ? { projectId: ec.run.projectId } : {}),
+    ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
+    workflowRunId: ec.run.id,
+    workflowNodeId: ec.node.id,
+    runTitle: stepRunTitle(ec),
+  };
 }
 
 export function agentStepAuthority(run: Pick<RunRow, 'id' | 'provenance'>): RunProvenance {

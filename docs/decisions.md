@@ -2386,6 +2386,8 @@ follows in code and product), **links**.
 <a id="d80"></a>
 ## D80 (2026-12-06) The Agents section of the sidebar lists the active sessions on my devices, with their worktree
 
+- Superseded in part by D226 (the panel groups sessions by state; the devices are below them).
+
 - **Context:** the owner, 2026-12-06 (chat, no Linear issue): "in the menu, Agents should expand a
   list like Chat does: the active sessions split by connected device, so I see in the menu which
   agents work on my computer and on my other connected devices; it is good to see the worktree
@@ -5418,3 +5420,28 @@ Decision of the owner (2026-12-29), after the accepted mockup; changes D130 and 
 Engineering choices: unanswered messages are at the end of the list, but the amber count stays the number of decisions, the same as on the status bar (D177). The Live block left the Home panel, because the page shows it. The limits are on Home only when the status bar does not show them, and on a phone, which has no bar. In All tasks a card opens the task and is moved on the board of its project. A linked task opened with no project picked no longer switches the project. English says "Waiting for you" instead of "Needs you", as the status bar does. Saved widget orders and hidden widgets stay as they are.
 
 PRs: `feat/plq-974-home-tasks` (PLQ-974).
+
+<a id="d226"></a>
+## D226 (2026-12-29) Agents are calm cards, a run has a human title, and system messages line up
+
+Context: PLQ-975, the agents and chat part of the calmer look (PLQ-970, D223, D224). Lists and the run page showed the raw prompt as the name of the work, the panel of Agents was sorted by device, and system messages in chat stood in the middle with their bullet marks apart from the text.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes D80 in how the panel is grouped:
+
+- **Agents** are cards with the bee, the name, the role and one state in words.
+- **The name of a run** says what it is about (the task, the workflow step or the conversation). The full prompt stays on the run page.
+- **The panel of Agents** groups my sessions: waiting for a person, working, finished today.
+- **System messages in chat** are small and in the message column, on the left.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Work stays first** (D183): agents with visible work are rows above the cards, not cards with a state. A card always says "Ready", its own status line, or "Off". "Ready" does not change with work the viewer cannot see (D11).
+- **One place for the title**: `runDisplayTitle` in `@hive/contracts`. A workflow step stores "step: task" when it starts. An older run gets the same title from its prompt, else the first sentence without Markdown. The usage page and Inbox use it too.
+- **"Stuck" is a group of the panel too**, as on the page, because a run stopped at a limit does not wait for a person.
+- **Finished today** are runs I started and pay for, from the latest 30. Five are shown, the rest on demand.
+- **Devices stay** below the sessions, with the sessions of other tools and "Add machine". A row names the device only when it is not this computer.
+- **The time** of a system message is in the avatar column.
+
+Consequences: no migration, no new route, no change of permissions. New workflow runs carry the existing `runTitle` in their context, which is hidden from people who may not read the run.
+
+PRs: `feat/plq-975-agents-chat` (PLQ-975).

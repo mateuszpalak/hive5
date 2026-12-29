@@ -18,7 +18,7 @@ import type { StepOutcome } from '../types.ts';
 import type { ExecContext, Executor } from './context.ts';
 import { describeEvent, extractJsonBlock } from './output.ts';
 import { encodeRunnerHold, stepRunner } from './runner-hold.ts';
-import { agentStepAuthority, stepLongFlow } from './step-setup.ts';
+import { agentStepAuthority, stepLongFlow, stepRunContext } from './step-setup.ts';
 import { s } from './util.ts';
 
 export interface DecisionRecommendation {
@@ -108,10 +108,7 @@ export const decisionExecutor: Executor = async (ec) => {
     idempotencyKey: ec.idempotencyKey,
     context: {
       idempotencyKey: ec.idempotencyKey,
-      ...(ec.run.projectId ? { projectId: ec.run.projectId } : {}),
-      ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
-      workflowRunId: ec.run.id,
-      workflowNodeId: ec.node.id,
+      ...stepRunContext(ec),
       provenance: authority,
       ...(workspace === 'none' || workspace === 'task_worktree' ? { workspace } : {}),
     },
