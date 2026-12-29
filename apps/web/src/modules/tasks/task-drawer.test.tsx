@@ -217,3 +217,15 @@ describe('TaskDrawer shows each link once (PLQ-964)', () => {
     expect(screen.queryByText(/^Utworzone przez/)).toBeNull();
   });
 });
+
+describe('TaskDrawer description (PLQ-967)', () => {
+  it('opens a collapsible section without starting to edit, and edits the untouched text on a click elsewhere', () => {
+    const description = 'Wstęp\n\n+++ Szczegóły\n\nTreść\n\n+++';
+    open({ description });
+    fireEvent.click(screen.getByText('Szczegóły'));
+    expect(document.querySelector('details')!.open).toBe(true);
+    expect(screen.queryByRole('textbox', { name: 'Opis' })).toBeNull();
+    fireEvent.click(screen.getByText('Wstęp'));
+    expect((screen.getByRole('textbox', { name: 'Opis' }) as HTMLTextAreaElement).value).toBe(description);
+  });
+});

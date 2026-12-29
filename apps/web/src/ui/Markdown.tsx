@@ -1,8 +1,10 @@
 import { memo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { ChevronRight } from 'lucide-react';
 import { platform } from '@/platform';
 import { cn } from './cn';
+import { splitCollapsibleSections } from './collapsible-sections';
 import { externalImagesAsLinks } from './external-images';
 import { uiMessages } from './messages';
 
@@ -84,12 +86,38 @@ export function withEmptyTasks(md: string): string {
     .join('\n');
 }
 
+function MarkdownText({ children }: { children: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[externalImagesAsLinks]} components={components}>
+      {withEmptyTasks(children)}
+    </ReactMarkdown>
+  );
+}
+
+function MarkdownParts({ children }: { children: string }) {
+  return splitCollapsibleSections(children).map((part, i) =>
+    part.kind === 'text' ? (
+      <MarkdownText key={i}>{part.text}</MarkdownText>
+    ) : (
+      <details key={i} className="group/section my-2">
+        <summary className="flex min-h-control-sm cursor-pointer list-none items-start gap-1.5 rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-touch [&::-webkit-details-marker]:hidden">
+          <ChevronRight aria-hidden className="mt-2 size-3.5 shrink-0 text-subtle transition-transform group-open/section:rotate-90 motion-reduce:transition-none" />
+          <div className="min-w-0 flex-1">
+            <MarkdownText>{part.title}</MarkdownText>
+          </div>
+        </summary>
+        <div className="pl-5">
+          <MarkdownParts>{part.body}</MarkdownParts>
+        </div>
+      </details>
+    ),
+  );
+}
+
 export const Markdown = memo(function Markdown({ children, className }: { children: string; className?: string }) {
   return (
     <div className={cn('text-sm break-words text-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[externalImagesAsLinks]} components={components}>
-        {withEmptyTasks(children)}
-      </ReactMarkdown>
+      <MarkdownParts>{children}</MarkdownParts>
     </div>
   );
 });

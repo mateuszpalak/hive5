@@ -571,6 +571,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
   sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
   its header pinned on top. Decision content is the module's quiet card; empties are `ListEmpty`.
+- **Collapsible sections in Markdown** (`+++ Title` or `>>> Title`, closed by the same mark on its own line, as Linear writes them): a closed
+  row with a chevron and the title (`ui/collapsible-sections.ts`, PLQ-967). The stored text keeps its marks.
 - **Version history** (the channel document): the versions are a `ListGroup` (the author's avatar, the time as
   meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
   only the inserted / deleted lines keep their colours).
