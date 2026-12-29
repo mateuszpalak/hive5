@@ -9,6 +9,7 @@ import {
   Eye,
   FileDiff,
   Gauge,
+  GitCompare,
   GitFork,
   GitPullRequest,
   Handshake,
@@ -51,6 +52,7 @@ export const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   plan: <ClipboardList />,
   pr_fix: <GitPullRequest />,
   work_stream: <GitFork />,
+  result_review: <GitCompare />,
 };
 
 const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'workflow_blocked', 'deploy_regression', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];

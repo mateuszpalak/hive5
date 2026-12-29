@@ -54,6 +54,7 @@ export interface NavItem {
   badgeTone?: 'waiting' | 'quiet';
   match?: readonly string[];
   placement?: 'footer';
+  phonePlacement?: 'more';
   commands?: PaletteCommand[];
   useViews?: () => readonly NavView[];
   panelAction?: ComponentType;
@@ -291,6 +292,10 @@ export interface RunEnvironmentSlotProps {
   place: 'bar' | 'details';
 }
 
+export interface ReviewEvidenceSlotProps {
+  workflowRunId: Id;
+}
+
 export interface ModuleSlotProps {
   'shell.topbar.before-search': ShellTopBarSlotProps;
   'shell.topbar.end': ShellTopBarSlotProps;
@@ -327,6 +332,7 @@ export interface ModuleSlotProps {
   'onboarding.agents': OnboardingStepSlotProps;
   'agents.device.sessions': DeviceSessionsSlotProps;
   'agents.run.environment': RunEnvironmentSlotProps;
+  'agents.review.evidence': ReviewEvidenceSlotProps;
   'devices.device.tools': DeviceToolsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;

@@ -9,6 +9,7 @@ import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings'
 import { workflowsMessages } from './messages';
 import { resultsMessages } from './results.messages';
 import { workflowsPaletteSources } from './palette';
+import { ReviewEvidence } from './evidence/ReviewEvidence';
 import { NewWorkflowAction, WorkflowsPanelBlock } from './panel';
 import { workflowsPanelMessages } from './panel.messages';
 import { DeployRegressionDetailsSlot, TaskDeployChecks } from './deploy-check/DeployChecks';
@@ -55,6 +56,7 @@ export default defineWebModule({
   id: 'workflows',
   paletteSources: workflowsPaletteSources,
   slots: {
+    'agents.review.evidence': [{ id: 'workflows.evidence', order: 10, component: ReviewEvidence }],
     'task.top': [{ id: 'workflows.progress', order: 10, component: TaskProgressTop }],
     'task.card': [{ id: 'workflows.stage', order: 10, component: TaskStageChip }],
     'task.card.edge': [{ id: 'workflows.stages', order: 10, component: TaskStageBar }],

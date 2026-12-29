@@ -5469,3 +5469,30 @@ Engineering choices:
 Consequences: web only.
 
 PRs: `feat/plq-976-other-screens` (PLQ-976).
+
+<a id="d228"></a>
+## D228 (2026-12-29) Review is a section of its own, and fixed rules choose what a person looks at first
+
+Context: PLQ-977, the first part of Review (PLQ-971). Agents write more code than a person can read. The review of a result was a tab of the run page, and every changed line looked equally important.
+
+Decision of the owner (2026-12-29), after the accepted mockup; builds on D28, D185 and D7:
+
+- **Review** is a section under Tasks with one queue: to check, sent back, saved in the last 24 hours.
+- **A person accepts.** Nothing is accepted automatically.
+- **Fixed rules choose the key changes**, not the author of the code: money, sign-in, permissions, the database, removed data, weaker tests. The rest is folded as routine, and every file can still be opened.
+- **After sending back**, the page shows what is new and what happened to each comment.
+- **The words of the agent** are marked as its words, apart from what a program checked (D185).
+- **Accept with unchecked key changes only asks**, it does not block (confirmed by the owner on 2026-12-29).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The rules prefer a false alarm to silence**, and say that they can miss something. A file that is too large to read is a key change itself. Documents, translations, styles and lock files are left out.
+- **A check mark** belongs to one person and to the content of the change: it stays while the changed lines are the same and lapses when any of them differs.
+- **A comment is "the lines changed" or "the lines did not change"**, never "done": Hive5 compares lines and does not judge.
+- **Workflow results** are not in the queue; their gates link to the run page, the only place of that decision (D7).
+- **The queue** has results the person may accept and read, changed in the last 14 days. The same results wait on Home as `result_review`.
+- **On a phone** Review is under More, as in the mockup.
+
+Consequences: migration 225 (`agent_review_marks`), three routes under `/api/agents/reviews`, a new slot `agents.review.evidence`. The card of a result in chat opens Review instead of the run page.
+
+PRs: `feat/plq-977-review` (PLQ-977).

@@ -25,8 +25,8 @@ vi.mock('@/shell', async () => ({
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   useLocation: ({ select }: { select: (l: { hash: string }) => string }) => select({ hash: '' }),
-  Link: ({ children, to, params, hash, ...rest }: { children: ReactNode; to: string; params: { runId: string }; hash?: string }) => (
-    <a href={`${to.replace('$runId', params.runId)}${hash ? `#${hash}` : ''}`} {...rest}>
+  Link: ({ children, to, params, hash, ...rest }: { children: ReactNode; to: string; params: Record<string, string>; hash?: string }) => (
+    <a href={`${to.replace(/\$(\w+)/, (_, name: string) => params[name] ?? '')}${hash ? `#${hash}` : ''}`} {...rest}>
       {children}
     </a>
   ),
@@ -453,7 +453,7 @@ describe('ChatReviewCard', () => {
     const card = await screen.findByTestId('chat-review-card');
     expect(card.textContent).toContain('Wynik v2');
     expect(card.textContent).toContain('Czeka na przegląd');
-    expect((within(card).getByRole('link', { name: /Otwórz przegląd/ }) as HTMLAnchorElement).getAttribute('href')).toBe('/agents/runs/run2#przeglad');
+    expect((within(card).getByRole('link', { name: /Otwórz przegląd/ }) as HTMLAnchorElement).getAttribute('href')).toBe('/review/rv1');
   });
 
   it('renders nothing for a reply without a result', async () => {

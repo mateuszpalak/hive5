@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DEVICE_METRICS_REPORT_SECONDS, deviceLoadResponseSchema, type DashboardData, type HiveEventType } from '@hive/contracts';
+import { DEVICE_METRICS_REPORT_SECONDS, deviceLoadResponseSchema, type DashboardData, type DashboardDecision, type HiveEventType } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { useWsEvent, useWsStatus } from '@/lib/hooks';
@@ -21,6 +21,7 @@ const STATUS_EVENTS: HiveEventType[] = [
   'chat.decision.changed',
   'agent.status.changed',
   'agent.run.finished',
+  'agent.review.changed',
   'workflow.run.updated',
   'workflow.approval.requested',
   'workflow.approval.decided',
@@ -36,6 +37,12 @@ export const HOST_POLL_MS = 5_000;
 const HEALTH_POLL_MS = 60_000;
 
 export const statusDashboardKey = (orgId: string, projectId: string | null) => ['dashboard', orgId, projectId ?? ''] as const;
+
+const NOTHING_WAITS: readonly DashboardDecision[] = [];
+
+export function useWaitingDecisions(): readonly DashboardDecision[] {
+  return useStatusDashboard(true).data?.decisions ?? NOTHING_WAITS;
+}
 
 export function useStatusDashboard(enabled: boolean) {
   const { org, user, project } = useSession();

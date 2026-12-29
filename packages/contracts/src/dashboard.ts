@@ -22,7 +22,8 @@ export type DashboardDecisionKind =
   | 'plan'
   | 'flow_budget'
   | 'pr_fix'
-  | 'work_stream';
+  | 'work_stream'
+  | 'result_review';
 
 export interface DashboardDecision {
   key: string;
@@ -64,6 +65,7 @@ const GROUP_OF_KIND: Readonly<Record<DashboardDecisionKind, WaitingGroup>> = {
   flow_budget: 'unblock',
   workflow_review: 'review',
   pr_fix: 'review',
+  result_review: 'review',
   deploy_regression: 'review',
   choice: 'answer',
   mention: 'answer',
@@ -72,7 +74,7 @@ const GROUP_OF_KIND: Readonly<Record<DashboardDecisionKind, WaitingGroup>> = {
 
 type OrderedDecision = Pick<DashboardDecision, 'key' | 'kind' | 'createdAt' | 'blocks'>;
 
-const NOTHING_WAITS_FOR: ReadonlySet<DashboardDecisionKind> = new Set(['instructions_proposal', 'deploy_regression']);
+const NOTHING_WAITS_FOR: ReadonlySet<DashboardDecisionKind> = new Set(['instructions_proposal', 'deploy_regression', 'result_review']);
 
 export function blockedWork(d: Pick<DashboardDecision, 'kind' | 'blocks'>): number {
   return d.blocks ?? (NOTHING_WAITS_FOR.has(d.kind) ? 0 : 1);

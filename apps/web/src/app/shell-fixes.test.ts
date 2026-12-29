@@ -49,7 +49,8 @@ describe('rail sections (PLQ-493, D113)', () => {
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(main.indexOf('/chat')).toBeLessThan(main.indexOf('/tasks'));
     expect(main.indexOf('/tasks')).toBeLessThan(main.indexOf('/agents'));
-    expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
+    expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toEqual(['/dashboard', '/chat', '/tasks', '/agents']);
+    expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toContain('/review');
   });
 });
 
@@ -93,11 +94,12 @@ describe('section sub-items', () => {
     expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.reminders']);
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.unread', 'chat.channels', 'chat.dms']);
     expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
+    expect(sectionBlocks('/review').map((b) => b.id)).toEqual(['agents.review-queue']);
     expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
     expect(sectionBlocks('/automations').map((b) => b.id)).toEqual(['automations.templates']);
     expect(sectionBlocks('/workflows').map((b) => b.id)).toEqual(['workflows.panel']);
     expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.tree']);
-    for (const item of allNavItems.filter((i) => !['/dashboard', '/chat', '/tasks', '/agents', '/automations', '/workflows', '/knowledge'].includes(i.to))) {
+    for (const item of allNavItems.filter((i) => !['/dashboard', '/chat', '/tasks', '/review', '/agents', '/automations', '/workflows', '/knowledge'].includes(i.to))) {
       expect(sectionBlocks(item.to), item.to).toEqual([]);
       expect(item.useViews, item.to).toBeTypeOf('function');
     }

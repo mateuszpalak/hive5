@@ -1,4 +1,5 @@
 export { useSession, type SessionValue } from './app/session';
+export { useWaitingDecisions } from './app/status-bar/data';
 export { SidebarHeading, SidebarItem, SidebarDetailLink, SidebarNavGroup, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded, useSidebarExpandedSet } from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
 export { usePinnedAgents, pinAgentLabel, pinAgentMenuItem, type PinnedAgentsApi } from './app/pinned-agents';
@@ -32,6 +33,7 @@ export {
   type ChannelSlotProps,
   type ProjectSlotProps,
   type RunEnvironmentSlotProps,
+  type ReviewEvidenceSlotProps,
   type ChatMessageSlotProps,
   type TaskSlotProps,
   type TaskTopSlotProps,

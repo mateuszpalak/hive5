@@ -1025,7 +1025,7 @@ export default defineWebModule({
   (channels, DMs) and Tasks (boards) nest entity lists (`sidebarSections`) below their row. A top bar
   holds the sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">`
   for screens. `NavItem.match` adds path prefixes to a section.
-- Nav order: Dashboard 1, Chat 10, Tasks 15, Agents 20 (PLQ-963), Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
+- Nav order: Dashboard 1, Chat 10, Tasks 15, Review 17 (D228, on a phone under More), Agents 20 (PLQ-963), Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
   (Settings is core). Chat sidebar order: Unread 5, Channels 10, Messages 20.
 - **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:
   `useSession()` (`user`, `org`, `orgs`, `projects`, `project` (current or null), `setProject`,

@@ -1545,3 +1545,10 @@ a decision, add or move the path here.
 
 - `apps/web/src/ui/`: `List.tsx`, `Card.tsx` (`PageHeader`)
 - `apps/web/src/modules/`: `workflows/WorkflowsPage.tsx` (`RunningNow`), `workflows/RunsList.tsx`, `workflows/WorkflowRow.tsx`, `automations/AutomationList.tsx`, `automations/flow-sentence.ts`, `files/FileParts.tsx`, `chat/people/PeoplePage.tsx`, `dashboard/InboxView.tsx`
+
+## D228: Review is a section of its own, and fixed rules choose what a person looks at first
+
+- `apps/server/src/modules/agents/`: `review-rules.ts` (the rules), `review-brief.ts` (brief, marks, queue, Home decisions), `review-routes.ts`, `migrations/225_agents_review_marks.sql`
+- `packages/contracts/src/review-brief.ts`
+- `apps/web/src/modules/agents/review/page/`: `ReviewQueue.tsx`, `ReviewPage.tsx`, `KeyChanges.tsx`, `ReviewFooter.tsx`
+- `apps/web/src/`: `modules/workflows/evidence/ReviewEvidence.tsx`, `module-api.ts` (`phonePlacement`, slot `agents.review.evidence`), `app/shell/nav.ts`

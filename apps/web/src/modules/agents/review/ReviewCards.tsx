@@ -28,23 +28,19 @@ function Summary({ review }: { review: ResultReview }) {
 export function ChatReviewCard({ runId }: Pick<AgentReplySlotProps, 'runId'> & Partial<AgentReplySlotProps>) {
   const review = useRunReviewBatched(runId ?? null).data ?? null;
   if (!runId || !review) return null;
-  const target = reviewRunId(review);
   return (
     <div className="card-quiet mt-1 flex max-w-2xl flex-wrap items-center gap-2 px-3 py-1.5 text-xs" data-testid="chat-review-card">
       <GitCompare className="size-4 shrink-0 text-muted" aria-hidden />
       <Summary review={review} />
       <Badge tone={REVIEW_STATUS_TONE[review.status]}>{REVIEW_STATUS_LABEL[review.status]}</Badge>
-      {target && (
-        <Link
-          to="/agents/runs/$runId"
-          params={{ runId: target }}
-          hash="przeglad"
-          className="inline-flex min-h-control-sm items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline pointer-coarse:min-h-control-md"
-        >
-          {t('card.open')}
-          <ArrowUpRight className="size-3.5" aria-hidden />
-        </Link>
-      )}
+      <Link
+        to={'/review/$reviewId' as never}
+        params={{ reviewId: review.id } as never}
+        className="inline-flex min-h-control-sm items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline pointer-coarse:min-h-control-md"
+      >
+        {t('card.open')}
+        <ArrowUpRight className="size-3.5" aria-hidden />
+      </Link>
     </div>
   );
 }
