@@ -135,10 +135,11 @@ function FoldableViews({ views, openByDefault }: { views: readonly NavView[]; op
         const holdsCurrent = current !== null && list.includes(current);
         const open = holdsCurrent || isOpen(id);
         const listId = `${baseId}-${id}`;
+        if (!group) return <ViewRows key={id} views={list} current={current} markGroup={markGroup} />;
         return (
           <div key={id} data-panel-group={id}>
             {holdsCurrent ? (
-              <GroupLabel>{group ?? ''}</GroupLabel>
+              <GroupLabel>{group}</GroupLabel>
             ) : (
               <button
                 type="button"

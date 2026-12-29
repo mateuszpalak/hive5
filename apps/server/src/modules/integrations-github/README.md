@@ -4,7 +4,7 @@ The Hive5 side of the `github` app plugin (D36, D97): which project and reposito
 belongs to, CI checks for workflow gates and the repository access agents and the code index use.
 The plugin itself (webhooks, polls, tools, actions) stays a generic app of the apps module (D100).
 
-An optional module (D86): an org admin or owner switches it off in Settings → Modules; no row in
+An optional module (D86): an org admin or owner switches it off in Settings → Features; no row in
 `org_modules` means on, so every org keeps what it had. While it is off in an org, GitHub events
 get no project or repository from Hive5 (a plugin-given `repoId` is still dropped), `github.access`
 answers `{ repo: null, token: null }` and `github.ciChecks` answers `configured: false`. Nothing

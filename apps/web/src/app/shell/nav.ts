@@ -6,7 +6,7 @@ import { enabledOnly, isModuleOn, useModulesOff } from '@/lib/org-modules';
 import { openShortcutsHelp } from '@/lib/commands';
 import { useSession } from '../session';
 import { moduleOf, navItems, sectionRoutes, sidebarSections } from '../modules';
-import { GROUP_LABEL, useSettingsPanelInfos } from '../settings/panels';
+import { GROUP_LABEL, panelTabs, useSettingsPanelInfos } from '../settings/panels';
 import { shellMessages } from '../messages';
 import { settingsMessages } from '../settings.messages';
 
@@ -16,16 +16,19 @@ const HELP_PATH = '/support';
 function useSettingsViews(): NavView[] {
   const panels = useSettingsPanelInfos();
   return useMemo(
-    () =>
-      panels.map((p, i) => ({
+    () => [
+      { id: 'overview', label: settingsMessages.t('overview.title'), to: '/settings' },
+      ...panels.map((p) => ({
         id: p.id,
         label: p.label,
         to: '/settings',
-        ...(i === 0 ? {} : { search: { tab: p.id } }),
+        search: { tab: p.id },
+        searchAliases: panelTabs(p).map((tab) => ({ tab })),
         group: GROUP_LABEL[p.group],
         groupId: p.group,
         ...(p.adminOnly ? { note: settingsMessages.t('adminOnly') } : {}),
       })),
+    ],
     [panels],
   );
 }
@@ -80,7 +83,7 @@ export const SETTINGS_NAV_ITEM: NavItem = {
   order: 1020,
   placement: 'footer',
   useViews: useSettingsViews,
-  foldableGroups: { openByDefault: ['account', 'team'] satisfies SettingsGroup[] },
+  foldableGroups: { openByDefault: ['account', 'agents', 'team'] satisfies SettingsGroup[] },
 };
 
 export const HELP_NAV_ITEM: NavItem = {
@@ -163,7 +166,11 @@ export function activeNavItem<T extends Pick<NavItem, 'to' | 'match'>>(pathname:
   return best;
 }
 
-export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match' | 'onSelect'>>(views: readonly T[], pathname: string, search: Readonly<Record<string, unknown>>): T | null {
+export function activeView<T extends Pick<NavView, 'to' | 'search' | 'searchAliases' | 'match' | 'onSelect'>>(
+  views: readonly T[],
+  pathname: string,
+  search: Readonly<Record<string, unknown>>,
+): T | null {
   let best: T | null = null;
   let bestScore = -1;
   const consider = (view: T, score: number) => {
@@ -176,8 +183,10 @@ export function activeView<T extends Pick<NavView, 'to' | 'search' | 'match' | '
     if (view.onSelect) continue;
     for (const prefix of view.match ?? []) if (within(pathname, prefix)) consider(view, prefix.length * 100);
     if (!within(pathname, view.to)) continue;
-    const entries = Object.entries(view.search ?? {});
-    if (entries.every(([key, value]) => search[key] === value)) consider(view, view.to.length * 100 + entries.length);
+    for (const wanted of [view.search ?? {}, ...(view.searchAliases ?? [])]) {
+      const entries = Object.entries(wanted);
+      if (entries.every(([key, value]) => search[key] === value)) consider(view, view.to.length * 100 + entries.length);
+    }
   }
   return best;
 }

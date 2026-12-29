@@ -1,7 +1,7 @@
 # Server module: `integrations-linear`
 
 Linear issues as Hive5 tasks (D36, D97): pull, webhooks, comments and the status pushed back to Linear. An optional
-module (D86): an org admin or owner switches it off in Settings → Modules; no row in `org_modules` means on, so
+module (D86): an org admin or owner switches it off in Settings → Features; no row in `org_modules` means on, so
 every org keeps the sync it had. While it is off in an org, the routes below answer 404 `module_off`, the webhook
 answers 404 `module_off`, `integration.event` deliveries and Hive5 status changes are ignored and the scheduler
 skips the org. Tasks, boards and the Linear settings stay as they are.

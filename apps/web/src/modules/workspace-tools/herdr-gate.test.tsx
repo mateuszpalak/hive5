@@ -75,7 +75,7 @@ describe('herdr off (default)', () => {
     get.mockResolvedValue(waiting);
     wrap(<HerdrLivePage />);
     expect(await screen.findByText('Integracja z herdr jest wyłączona')).toBeTruthy();
-    expect(screen.getByText(/Włącz ją w Ustawienia → Eksperymentalne/)).toBeTruthy();
+    expect(screen.getByText(/Włącz ją w Ustawienia → Funkcje/)).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
   });
 

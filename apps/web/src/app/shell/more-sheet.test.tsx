@@ -35,7 +35,7 @@ vi.mock('../modules', async () => {
     { to: '/files', label: 'Pliki', icon: Paperclip, order: 6 },
     { to: '/marketplace', label: 'Marketplace', icon: Store, order: 900, placement: 'footer' },
   ];
-  return { navItems, sectionRoutes: [], settingsPanels: [], sidebarSections: [], moduleOf: () => undefined };
+  return { navItems, sectionRoutes: [], settingsSections: [], sidebarSections: [], moduleOf: () => undefined };
 });
 
 import { BottomNav } from './BottomNav';

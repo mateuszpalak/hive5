@@ -46,7 +46,7 @@ export function NotificationsPanel() {
   );
 }
 
-class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
+export class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true };

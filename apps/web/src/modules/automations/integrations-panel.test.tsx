@@ -23,6 +23,7 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/app/settings/header-actions')),
+  ...(await vi.importActual<object>('@/app/settings/SettingsHeading')),
   useSession: () => ({ hasRole: () => true, projects }),
   slotEntries: (name: string) =>
     name === 'catalog.icon'
@@ -39,6 +40,7 @@ vi.mock('./api', () => ({
   usePollIntegrationNow: () => mutation,
 }));
 const { IntegrationsPanel } = await import('./IntegrationsPanel');
+const { IntegrationView } = await import('./IntegrationView');
 
 afterEach(() => {
   cleanup();
@@ -87,20 +89,41 @@ describe('Settings → Integrations', () => {
     render(<IntegrationsPanel />);
     fireEvent.click(screen.getByRole('button', { name: /Przeglądaj integracje w Marketplace/ }));
     expect(navigate).toHaveBeenCalledWith({ to: '/marketplace', search: { tab: 'app' } });
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Sentry', 'Jira']);
+    const rows = screen.getAllByRole('link');
+    expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/settings?tab=automations-integrations&integration=sentry', '/settings?tab=automations-integrations&integration=jira']);
     screen.getByText('Wyłączona');
     screen.getByText('Niedostępna');
+    expect(screen.queryByRole('button', { name: 'Zapisz' })).toBeNull();
+    expect(screen.getAllByTestId('catalog-icon').map((e) => e.textContent)).toEqual(['app:sentry', 'app:jira']);
+  });
+
+  it('says that an integration is set up and on, not that it is connected: the token was not tested (PLQ-948)', () => {
+    data = [summary({})];
+    render(<IntegrationsPanel />);
+    screen.getByText('Skonfigurowana i włączona');
+    expect(screen.queryByText('Połączono')).toBeNull();
+  });
+
+  it('explains an integration whose plugin is missing and lets an admin disconnect it', () => {
+    data = [summary({ slug: 'jira', name: 'Jira', available: false })];
+    render(<IntegrationView id="jira" />);
+    screen.getByRole('heading', { level: 1, name: /Jira/ });
     screen.getByText(/plugin nie jest dostępny na tym serwerze/);
     expect(screen.getByRole('link', { name: 'Marketplace' }).getAttribute('href')).toBe('/marketplace/item/app/jira');
-    expect(screen.getAllByRole('button', { name: 'Zapisz' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'Wyłącz' })).toHaveLength(2);
-    expect(screen.getAllByTestId('catalog-icon').map((e) => e.textContent)).toEqual(['app:sentry', 'app:jira']);
+    expect(screen.queryByRole('button', { name: 'Zapisz' })).toBeNull();
+    screen.getByRole('button', { name: 'Wyłącz' });
+  });
+
+  it('a link to an integration that is not installed says so', () => {
+    data = [];
+    render(<IntegrationView id="github" />);
+    screen.getByText('Ta integracja nie jest zainstalowana');
   });
 
   it('PLQ-599: shows the Sentry mapping read-only with a link to Projects; older rows can only be removed', () => {
     repos = [{ projectId: P2, name: 'panel', primary: true, sentryProject: 'admin-panel', githubRepo: null }];
     data = [summary({ slug: 'sentry', name: 'Sentry', settings: { projects: [{ projectId: P2, sentryProject: 'shop' }] } })];
-    render(<IntegrationsPanel />);
+    render(<IntegrationView id="sentry" />);
     screen.getByText('Projekty Sentry');
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: /Dodaj powiązanie/ })).toBeNull();
@@ -126,7 +149,7 @@ describe('Settings → Integrations', () => {
       });
     data = [github(null, false)];
     testResult = { ok: true, message: 'Token OK' };
-    const { rerender } = render(<IntegrationsPanel />);
+    const { rerender } = render(<IntegrationView id="github" />);
     screen.getByText(/Dostarczenia na ten adres są przyjmowane dopiero po zapisaniu/);
     expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
     fireEvent.change(screen.getByLabelText(/Webhook secret/), { target: { value: 's3cret' } });
@@ -137,7 +160,7 @@ describe('Settings → Integrations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
     expect(mutation.mutate).toHaveBeenCalledWith({ slug: 'github', enabled: true, settings: { webhookSecret: 's3cret' } }, expect.anything());
     data = [github('2026-12-11T10:00:00.000Z', true)];
-    rerender(<IntegrationsPanel />);
+    rerender(<IntegrationView id="github" />);
     within(screen.getByRole('status')).getByText('Token OK');
     expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
     expect(screen.queryByText(/zacznie działać dopiero po zapisaniu/)).toBeNull();
@@ -147,10 +170,10 @@ describe('Settings → Integrations', () => {
   it('PLQ-668: a failed test or a test without changes shows no save hint', () => {
     data = [summary({ fields: [{ key: 'token', label: 'Token', type: 'secret', required: true }] })];
     testResult = { ok: true, message: 'Token OK' };
-    const { rerender } = render(<IntegrationsPanel />);
+    const { rerender } = render(<IntegrationView id="github" />);
     expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
     testResult = { ok: false, message: 'Bad credentials' };
-    rerender(<IntegrationsPanel />);
+    rerender(<IntegrationView id="github" />);
     fireEvent.change(screen.getByLabelText(/Token/), { target: { value: 'x' } });
     screen.getByText('Test nieudany');
     expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
@@ -159,14 +182,14 @@ describe('Settings → Integrations', () => {
   it('PLQ-945: an integration that is not set up has no switch and says that saving turns it on', () => {
     const github = { webhookUrl: 'https://hive.example/hook', webhookEvents: ['pull_request.opened'] };
     data = [summary({ ...github, configured: false, enabled: true })];
-    const { rerender } = render(<IntegrationsPanel />);
+    const { rerender } = render(<IntegrationView id="github" />);
     screen.getByText('Nie skonfigurowano');
     screen.getByText('Zapisanie ją włączy.');
     expect(screen.queryByRole('switch', { name: /integrację/ })).toBeNull();
     screen.getByText(/adres powyżej/);
     data = [summary({ ...github, enabled: true })];
-    rerender(<IntegrationsPanel />);
-    screen.getByText('Połączono');
+    rerender(<IntegrationView id="github" />);
+    screen.getByText('Skonfigurowana i włączona');
     expect(screen.queryByText('Zapisanie ją włączy.')).toBeNull();
     expect(screen.getByRole('switch', { name: 'Wyłącz integrację' }).getAttribute('aria-checked')).toBe('true');
   });

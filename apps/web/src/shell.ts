@@ -22,7 +22,7 @@ export {
   type NavView,
   type SidebarSection,
   type SidebarFilter,
-  type SettingsPanel,
+  type SettingsSection,
   type SettingsGroup,
   type SettingsScope,
   type SettingsCard,
@@ -108,6 +108,7 @@ export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
 export { runnerLabel, RunnerSettingsLink } from './app/runner-label';
 export { SettingsPageAction } from './app/settings/header-actions';
+export { SettingsHeading } from './app/settings/SettingsHeading';
 export {
   useDeviceSetup,
   agentTeamTemplate,

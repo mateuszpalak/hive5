@@ -1,7 +1,8 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { ChatActionProposal } from './ActionProposalCard';
-import { Bot, Compass, FolderGit2, Gauge, Globe, Hourglass, LayoutTemplate, OctagonPause, ShieldCheck, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
+import { Bot, Compass, Gauge, LayoutTemplate, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { useRunEndValue, useAutonomyValue, useNetworkValue, usePermissionRulesValue, useStopRulesValue, useWorktreesValue } from './settings-values';
 import { agentCountMessages } from './counts.messages';
 import { useAgentsViews, useAgentsWaiting } from './tabs';
 import { AgentsRealtime } from './Realtime';
@@ -75,7 +76,7 @@ export default defineWebModule({
     },
   ],
   sidebarSections: [{ id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection }],
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'ai-accounts',
       get label() {
@@ -84,9 +85,8 @@ export default defineWebModule({
       get hint() {
         return t('settings.aiAccountsHint');
       },
-      icon: Sparkles,
       order: 10,
-      group: 'account',
+      panel: 'ai-accounts',
       scope: 'personal',
       keywords: ['claude', 'codex', 'konto', 'account', 'login', 'limit'],
       component: AiAccountsPanel,
@@ -99,12 +99,12 @@ export default defineWebModule({
       get hint() {
         return continueMessages.t('settings.panelHint');
       },
-      icon: Hourglass,
       order: 12,
-      group: 'agents',
+      panel: 'agent-work',
       scope: 'personal',
       keywords: ['kontynuuj', 'continue', 'koniec przebiegu', 'run end'],
       component: RunEndPanel,
+      useValue: useRunEndValue,
     },
     {
       id: 'agents-autonomy',
@@ -114,13 +114,13 @@ export default defineWebModule({
       get hint() {
         return t('settings.autonomyHint');
       },
-      icon: SlidersHorizontal,
       order: 15,
-      group: 'safety',
+      panel: 'agent-safety',
       scope: 'org',
       keywords: ['autonomia', 'autonomy', 'hamulec', 'brake', 'łańcuch', 'chain'],
       minRole: 'admin',
       component: AgentAutonomyPanel,
+      useValue: useAutonomyValue,
     },
     {
       id: 'agents-network',
@@ -130,13 +130,13 @@ export default defineWebModule({
       get hint() {
         return egressMessages.t('panelHint');
       },
-      icon: Globe,
       order: 15.5,
-      group: 'safety',
+      panel: 'agents-network',
       scope: 'org',
       keywords: ['sieć', 'network', 'egress', 'internet', 'host', 'domena', 'domain'],
       minRole: 'admin',
       component: AgentNetworkPanel,
+      useValue: useNetworkValue,
     },
     {
       id: 'agents-permission-rules',
@@ -146,12 +146,12 @@ export default defineWebModule({
       get hint() {
         return t('settings.permissionRulesHint');
       },
-      icon: ShieldCheck,
       order: 16,
-      group: 'agents',
+      panel: 'agent-safety',
       scope: 'mixed',
       keywords: ['zgoda', 'approval', 'zawsze pozwalaj', 'always allow', 'uprawnienia', 'permission'],
       component: PermissionRulesPanel,
+      useValue: usePermissionRulesValue,
     },
     {
       id: 'agents-stop-rules',
@@ -161,12 +161,12 @@ export default defineWebModule({
       get hint() {
         return t('settings.stopRulesHint');
       },
-      icon: OctagonPause,
       order: 17,
-      group: 'agents',
+      panel: 'agent-safety',
       scope: 'org',
       keywords: ['zatrzymaj', 'stop', 'polecenie', 'command', 'niebezpieczne', 'dangerous'],
       component: StopRulesPanel,
+      useValue: useStopRulesValue,
     },
     {
       id: 'agents-worktrees',
@@ -176,12 +176,12 @@ export default defineWebModule({
       get hint() {
         return t('settings.worktreesHint');
       },
-      icon: FolderGit2,
       order: 18,
-      group: 'agents',
+      panel: 'agent-work',
       scope: 'org',
       keywords: ['worktree', 'git', 'sprzątanie', 'cleanup', 'merge', 'scalenie'],
       component: WorktreeCleanupPanel,
+      useValue: useWorktreesValue,
     },
   ],
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],

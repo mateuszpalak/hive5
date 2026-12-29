@@ -448,8 +448,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
   (continue: only the payer, D170; stop: payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
   `agent.chain.continued`: the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
-  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Safety →
-  "Autonomy and brake" (PLQ-601; the channel's options show its brake read-only with a link there).
+  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → "Autonomy
+  and approvals" → "Autonomy and brake" (PLQ-601; the channel's options show its brake read-only with a link there).
 ## Status lines and open questions (F11, U5)
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
@@ -526,7 +526,7 @@ finish" ignores a changed `description` only for the CLI's own tools, not for `m
   `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
 - **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
   pending approvals of the same run are not resolved retroactively when a rule is created; project
-  settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Approval rules
+  settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Autonomy and approvals › Approval rules
   groups them by project.
 
 ## Decisions need a person in the app (PLQ-866, D151)
@@ -569,7 +569,7 @@ A personal API token gets 403 (`requirePersonInApp`) on every route here that re
   automations and runs live in other modules), `user_id` (NULL = everyone), `level`, `set_by`.
 - **UI:** picker on the agent page (Agent profile), in Settings › Projects (slot
   `project.settings`), the channel header (slot `channel.header`), the run page header, the org
-  default in Settings › Autonomy; the level of one run in "Assign task"; the log at
+  default in Settings › Autonomy and approvals; the level of one run in "Assign task"; the log at
   `/agents/decided`; the counter on Dashboard and in the status bar. Full is press-and-hold and a
   `warning` chip.
 - **Known gaps:** no UI yet for an automation's level (API only); workflow runs have no level of

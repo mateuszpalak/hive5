@@ -1,7 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Users } from 'lucide-react';
 import { defineWebModule, useWsEvent } from '@/shell';
+import { useTeamLimitsValue } from './settings-values';
 import { teamMessages } from './messages';
 import { TeamSettingsPanel } from './SettingsPanel';
 import { TeamLimitsLink } from './TeamLimitsLink';
@@ -26,7 +26,7 @@ export default defineWebModule({
     },
   ],
   provides: { HandoffButton, HandoffDialog },
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'team',
       get label() {
@@ -35,12 +35,12 @@ export default defineWebModule({
       get hint() {
         return teamMessages.t('teamLimitsHint');
       },
-      icon: Users,
       order: 12,
-      group: 'team',
+      panel: 'team',
       scope: 'personal',
       keywords: ['limit', 'udostępnij', 'share', 'przekaż pracę', 'handoff', 'zlecenie', 'request'],
       component: TeamSettingsPanel,
+      useValue: useTeamLimitsValue,
     },
   ],
   slots: {

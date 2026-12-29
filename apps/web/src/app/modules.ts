@@ -19,13 +19,13 @@ export const navItems = webModules.flatMap((m) => m.navItems ?? []).sort((a, b) 
 export const sectionRoutes = webModules.flatMap((m) => m.sectionRoutes ?? []);
 export const sidebarSections = webModules.flatMap((m) => m.sidebarSections ?? []).sort((a, b) => a.order - b.order);
 export const sidebarCountHooks = webModules.flatMap((m) => (m.useSidebarCounts ? [m.useSidebarCounts] : []));
-export const settingsPanels = webModules.flatMap((m) => m.settingsPanels ?? []).sort((a, b) => a.order - b.order);
+export const settingsSections = webModules.flatMap((m) => m.settingsSections ?? []).sort((a, b) => a.order - b.order);
 export const moduleProviders = webModules.flatMap((m) => (m.Provider ? [m.Provider] : []));
 export const moduleBackgrounds = webModules.flatMap((m) => (m.Background ? [{ id: m.id, Component: m.Background }] : []));
 
 const owners = new WeakMap<object, string>();
 for (const m of webModules) {
-  for (const item of [...(m.navItems ?? []), ...(m.sidebarSections ?? []), ...(m.sectionRoutes ?? []), ...(m.settingsPanels ?? []), ...(m.settingsCards ?? []), ...(m.paletteCommands ?? [])])
+  for (const item of [...(m.navItems ?? []), ...(m.sidebarSections ?? []), ...(m.sectionRoutes ?? []), ...(m.settingsSections ?? []), ...(m.settingsCards ?? []), ...(m.paletteCommands ?? [])])
     owners.set(item, m.id);
   if (m.useSidebarCounts) owners.set(m.useSidebarCounts, m.id);
 }

@@ -236,7 +236,7 @@ function RemoteAgents() {
     >
       {isAdmin && (
         <SettingsPageAction>
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+          <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
             {t('remote.add')}
           </Button>
         </SettingsPageAction>

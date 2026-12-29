@@ -38,15 +38,17 @@ function useSettingsPaletteItems(): PaletteItem[] {
   const panels = useSettingsPanelInfos();
   return useMemo(
     () =>
-      panels.map((p) => ({
-        key: `page:settings:${p.id}`,
-        kind: 'page',
-        label: shellMessages.t('palette.settingsPanel', { name: p.label }),
-        keywords: [...p.keywords, p.hint, GROUP_LABEL[p.group]],
-        group: GROUP.pages,
-        to: `/settings?tab=${p.id}`,
-        icon: p.icon,
-      })),
+      panels.flatMap((p) =>
+        p.sections.map((section) => ({
+          key: `page:settings:${section.id}`,
+          kind: 'page' as const,
+          label: shellMessages.t('palette.settingsPanel', { name: section.label }),
+          keywords: [...(section.keywords ?? []), section.hint, p.label, GROUP_LABEL[p.group]],
+          group: GROUP.pages,
+          to: `/settings?tab=${section.id}`,
+          icon: p.icon,
+        })),
+      ),
     [panels],
   );
 }

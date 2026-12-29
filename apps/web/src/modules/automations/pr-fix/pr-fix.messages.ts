@@ -4,6 +4,8 @@ export const prFixMessages = defineMessages(
   'automations.prFix',
   {
     title: 'Automatic pull request fixes',
+    'value.on': 'on for you in {list}',
+    'value.off': 'off',
     panel: 'Pull request fixes',
     panelHint: 'Your agents fix failed checks, requested changes and conflicts in their pull requests',
     project: 'Project',
@@ -57,6 +59,8 @@ export const prFixMessages = defineMessages(
   },
   {
     title: 'Automatyczne poprawki pull requestów',
+    'value.on': 'włączone dla Ciebie: {list}',
+    'value.off': 'wyłączone',
     panel: 'Poprawki pull requestów',
     panelHint: 'Twoje agenty poprawiają nieudane testy, uwagi i konflikty w swoich pull requestach',
     project: 'Projekt',

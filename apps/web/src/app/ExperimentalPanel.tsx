@@ -4,7 +4,11 @@ import { FlaskConical } from 'lucide-react';
 import type { FeaturePlatform, FeaturesResponse, PreviewFeatureState } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { currentFeaturePlatform, featureKeys, useFeatures } from '@/lib/features';
-import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Spinner, Switch, toast } from '@/ui';
+import { useModulesOff } from '@/lib/org-modules';
+import { Badge, ListEmpty, ListGroup, ListSection, SettingRow, Switch, toast } from '@/ui';
+import { previewGroups } from './feature-modules';
+import { moduleDescription, moduleName } from './modules.messages';
+import { useToggleModule } from './ModulesPanel';
 import { useSession } from './session';
 import { settingsMessages } from './settings.messages';
 
@@ -45,52 +49,117 @@ export function ExperimentalPanel() {
     ...toggle((f, enabled) => ({ ...f, orgEnabled: enabled, enabled: enabled && (f.userEnabled ?? f.default) })),
   });
 
+  const off = useModulesOff();
+  const toggleModule = useToggleModule();
+  const busy = mine.isPending || orgFlag.isPending || toggleModule.isPending;
+
+  if (isLoading) return null;
+  if (features.length === 0) {
+    return (
+      <ListEmpty title={t('exp.empty')} icon={<FlaskConical />}>
+        {t('exp.emptyBody')}
+      </ListEmpty>
+    );
+  }
+
+  const setForOrg = (feature: PreviewFeatureState, ownModule: string | null, enabled: boolean) => {
+    if (!ownModule) return orgFlag.mutate({ id: feature.id, enabled });
+    if (enabled && !feature.orgEnabled) orgFlag.mutate({ id: feature.id, enabled });
+    if (enabled === off.has(ownModule)) toggleModule.mutate({ id: ownModule, enabled });
+  };
+  const row = (feature: PreviewFeatureState, moduleId: string | null, ownModule: string | null) => {
+    const moduleOn = !moduleId || !off.has(moduleId);
+    return (
+      <FeatureRow
+        key={feature.id}
+        feature={feature}
+        supported={feature.platforms.includes(here)}
+        orgOn={moduleOn && feature.orgEnabled}
+        orgLocked={!moduleOn && !ownModule}
+        isAdmin={isAdmin}
+        busy={busy}
+        onToggle={(enabled) => mine.mutate({ id: feature.id, enabled })}
+        onToggleOrg={(enabled) => setForOrg(feature, ownModule, enabled)}
+      />
+    );
+  };
+  const groups = previewGroups(features);
+  const single = groups.filter((g) => g.features.length === 1);
+  const several = groups.filter((g) => g.features.length > 1);
+
   return (
-    <ListSection title={t('exp.title')} description={isAdmin ? t('exp.descriptionAdmin') : t('exp.description')}>
-      {isLoading ? (
-        <div className="flex justify-center rounded-xl bg-fill p-6">
-          <Spinner />
-        </div>
-      ) : features.length === 0 ? (
-        <ListEmpty title={t('exp.empty')} icon={<FlaskConical />}>
-          {t('exp.emptyBody')}
-        </ListEmpty>
-      ) : (
-        <ListGroup aria-label={t('exp.title')}>
-          {features.map((f) => (
-            <FeatureRow
-              key={f.id}
-              feature={f}
-              here={here}
-              isAdmin={isAdmin}
-              busy={mine.isPending || orgFlag.isPending}
-              onToggle={(enabled) => mine.mutate({ id: f.id, enabled })}
-              onToggleOrg={(enabled) => orgFlag.mutate({ id: f.id, enabled })}
-            />
-          ))}
-        </ListGroup>
+    <div className="space-y-5">
+      {single.length > 0 && (
+        <ListSection title={t('exp.title')} description={isAdmin ? t('exp.descriptionAdmin') : t('exp.description')}>
+          <ListGroup aria-label={t('exp.title')}>{single.map((g) => row(g.features[0]!, g.moduleId, g.moduleId))}</ListGroup>
+        </ListSection>
       )}
-    </ListSection>
+      {several.map(({ moduleId, features: tools }) => {
+        const name = moduleName(moduleId ?? '');
+        const on = !moduleId || !off.has(moduleId);
+        return (
+          <ListSection
+            key={moduleId}
+            title={name}
+            description={moduleDescription(moduleId ?? '')}
+            actions={
+              isAdmin && moduleId ? (
+                <ScopedSwitch
+                  text={t('exp.forOrg')}
+                  checked={on}
+                  disabled={busy}
+                  label={t('exp.toggleOrg', { name, action: on ? t('turnOff') : t('turnOn') })}
+                  onChange={(enabled) => toggleModule.mutate({ id: moduleId, enabled })}
+                />
+              ) : undefined
+            }
+          >
+            <ListGroup aria-label={name}>{tools.map((f) => row(f, moduleId, null))}</ListGroup>
+          </ListSection>
+        );
+      })}
+    </div>
+  );
+}
+
+export function useExperimentalValue(): string | null {
+  const { t } = settingsMessages.useT();
+  const { features } = useFeatures();
+  const off = useModulesOff();
+  if (features.length === 0) return null;
+  const on = previewGroups(features).flatMap((g) => (g.moduleId && off.has(g.moduleId) ? [] : g.features.filter((f) => f.enabled)));
+  return on.length ? t('exp.valueOn', { list: on.map((f) => featureText(f, 'name')).join(', ') }) : t('exp.valueNone');
+}
+
+function ScopedSwitch({ text, checked, disabled, label, onChange }: { text: string; checked: boolean; disabled: boolean; label: string; onChange: (enabled: boolean) => void }) {
+  return (
+    <span className="flex min-w-28 flex-col items-center gap-1 text-xs font-normal text-muted">
+      <span aria-hidden>{text}</span>
+      <Switch checked={checked} disabled={disabled} label={label} onChange={onChange} />
+    </span>
   );
 }
 
 function FeatureRow({
   feature: f,
-  here,
+  supported,
+  orgOn,
+  orgLocked,
   isAdmin,
   busy,
   onToggle,
   onToggleOrg,
 }: {
   feature: PreviewFeatureState;
-  here: FeaturePlatform;
+  supported: boolean;
+  orgOn: boolean;
+  orgLocked: boolean;
   isAdmin: boolean;
   busy: boolean;
   onToggle(enabled: boolean): void;
   onToggleOrg(enabled: boolean): void;
 }) {
   const { t } = settingsMessages;
-  const supported = f.platforms.includes(here);
   const mineOn = f.userEnabled ?? f.default;
   const name = featureText(f, 'name');
   return (
@@ -98,26 +167,31 @@ function FeatureRow({
       title={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {name}
-          <Badge>{t('exp.preview')}</Badge>
-          {!f.orgEnabled && <Badge tone="warning">{t('exp.orgOff')}</Badge>}
+          {!orgOn && <Badge tone="warning">{t('exp.orgOff')}</Badge>}
           {!supported && <Badge>{t('exp.unsupported')}</Badge>}
         </span>
       }
       description={
         <>
           <span className="block">{featureText(f, 'description')}</span>
-          <span className="mt-0.5 block text-subtle">{t('exp.platforms', { list: f.platforms.map((p: FeaturePlatform) => t(`exp.platform.${p}`)).join(', ') })}</span>
-          {!f.orgEnabled && <span className="mt-0.5 block">{isAdmin ? t('exp.orgOffAdmin') : t('exp.orgOffMember')}</span>}
+          {!supported && <span className="mt-0.5 block text-subtle">{t('exp.platforms', { list: f.platforms.map((p: FeaturePlatform) => t(`exp.platform.${p}`)).join(', ') })}</span>}
+          {!orgOn && !isAdmin && <span className="mt-0.5 block">{t('exp.orgOffMember')}</span>}
         </>
       }
-      control={<Switch checked={mineOn && f.orgEnabled} disabled={busy || !f.orgEnabled} label={t('exp.toggleMine', { name, action: mineOn ? t('turnOff') : t('turnOn') })} onChange={onToggle} />}
-    >
-      {isAdmin && (
-        <div className="flex items-center gap-3 border-t border-border-faint pt-2">
-          <p className="min-w-0 flex-1 text-xs text-muted">{t('exp.orgAvailable')}</p>
-          <Switch checked={f.orgEnabled} disabled={busy} label={t('exp.toggleOrg', { name, action: f.orgEnabled ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />
-        </div>
-      )}
-    </SettingRow>
+      control={
+        <>
+          {isAdmin && (
+            <ScopedSwitch text={t('exp.forOrg')} checked={orgOn} disabled={busy || orgLocked} label={t('exp.toggleOrg', { name, action: orgOn ? t('turnOff') : t('turnOn') })} onChange={onToggleOrg} />
+          )}
+          <ScopedSwitch
+            text={t('exp.forMe')}
+            checked={mineOn && orgOn}
+            disabled={busy || !orgOn}
+            label={t('exp.toggleMine', { name, action: mineOn ? t('turnOff') : t('turnOn') })}
+            onChange={onToggle}
+          />
+        </>
+      }
+    />
   );
 }

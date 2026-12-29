@@ -1,7 +1,8 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { settingsPanelMessages } from './settings-panel.messages';
-import { ShieldCheck, Workflow } from 'lucide-react';
+import { Workflow } from 'lucide-react';
 import { defineWebModule, type NavView } from '@/shell';
+import { useGateRulesValue } from './settings-values';
 import { usePendingApprovals, useWorkflows, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings, ProjectGateRulesSummary } from './GateRulesSettings';
@@ -115,7 +116,7 @@ export default defineWebModule({
     },
   ],
   sidebarSections: [{ id: 'workflows.panel', nav: '/workflows', order: 10, component: WorkflowsPanelBlock }],
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'workflows-gate-rules',
       get label() {
@@ -124,13 +125,13 @@ export default defineWebModule({
       get hint() {
         return settingsPanelMessages.t('hint');
       },
-      icon: ShieldCheck,
       order: 35,
-      group: 'safety',
+      panel: 'workflows-gate-rules',
       scope: 'org',
       keywords: ['bramka', 'gate', 'zatwierdzenie', 'approval', 'workflow'],
       minRole: 'admin',
       component: GateRulesSettings,
+      useValue: useGateRulesValue,
     },
   ],
   Background: WorkflowsRealtime,

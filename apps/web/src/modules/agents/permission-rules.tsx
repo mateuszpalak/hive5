@@ -291,7 +291,7 @@ export function PermissionRulesPanel() {
   const activeFilter: RepoFilter = repoFilter === 'all' || repoOptions.some((o) => o.value === repoFilter) ? repoFilter : 'all';
   const shown = { ...query, data: query.data ? filterRulesByRepo(query.data, activeFilter) : query.data } as ReturnType<typeof usePermissionRules>;
   return (
-    <ListSection title={t('perm.title')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')}>
+    <ListSection title={t('perm.listTitle')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')}>
       {repoOptions.length > 0 && (
         <div>
           <label className="flex max-w-sm flex-col gap-1 text-sm">

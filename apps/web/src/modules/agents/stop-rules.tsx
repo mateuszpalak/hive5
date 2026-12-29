@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, OctagonPause, Plus, Trash2 } from 'lucide-react';
 import { stopRuleResponseSchema, stopRulesListingSchema, parseStopPattern, type AgentStopRule, type Id, type StopRuleInfo, errorMessage } from '@hive/contracts';
 import { api, ProjectOverrideRow, SettingsPageAction, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Dialog, Field, Input, ListEmpty, ListGroup, ListSection, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListSection, Select, SkeletonList, toast } from '@/ui';
 import { relativeTime } from './format';
 import { rulesMessages } from './rules.messages';
 
@@ -49,26 +49,23 @@ const ROW = 'flex min-h-12 min-w-0 items-start gap-3 px-4 py-2.5';
 
 function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
   return (
-    <li className={ROW}>
-      <OctagonPause className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm font-medium text-fg">{rule.label}</p>
-        <p className="text-xs text-muted">{rule.description}</p>
-        {rule.examples && rule.examples.length > 0 && (
-          <p className="text-xs text-subtle">
-            {t('stop.example')}{' '}
-            {rule.examples.slice(0, 3).map((ex, i) => (
-              <span key={ex}>
-                {i > 0 ? ', ' : ''}
-                <code className="font-mono text-[12px] [overflow-wrap:anywhere] text-muted">{ex}</code>
-              </span>
-            ))}
-          </p>
-        )}
-      </div>
-      <Badge tone="neutral" className="shrink-0">
-        <Lock aria-hidden /> {t('stop.builtinBadge')}
-      </Badge>
+    <li className="px-4 py-1.5">
+      <Disclosure title={<span className="font-medium">{rule.label}</span>}>
+        <div className="space-y-1 pl-6">
+          <p className="text-xs text-muted">{rule.description}</p>
+          {rule.examples && rule.examples.length > 0 && (
+            <p className="text-xs text-subtle">
+              {t('stop.example')}{' '}
+              {rule.examples.slice(0, 3).map((ex, i) => (
+                <span key={ex}>
+                  {i > 0 ? ', ' : ''}
+                  <code className="font-mono text-[12px] [overflow-wrap:anywhere] text-muted">{ex}</code>
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+      </Disclosure>
     </li>
   );
 }
@@ -199,42 +196,44 @@ export function StopRulesPanel() {
   const query = useStopRules();
   const [adding, setAdding] = useState(false);
   const data = query.data;
+  if (query.isLoading) return <SkeletonList rows={3} heading={false} />;
+  if (query.error || !data) return <ListEmpty icon={<OctagonPause />}>{t('stop.loadFailed')}</ListEmpty>;
   return (
     <div className="space-y-5">
-      {data?.canManage && (
+      {data.canManage && (
         <SettingsPageAction>
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+          <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
             {t('stop.add')}
           </Button>
         </SettingsPageAction>
       )}
-      <ListSection title={t('stop.title')} description={t('stop.description')}>
-        {query.isLoading ? (
-          <Spinner />
-        ) : query.error || !data ? (
-          <ListEmpty icon={<OctagonPause />}>{t('stop.loadFailed')}</ListEmpty>
-        ) : (
-          <ListGroup aria-label={t('stop.builtin')}>
-            {data.builtin.map((r) => (
-              <BuiltinRow key={r.id} rule={r} />
+      <ListSection title={t('stop.orgTitle')} description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')}>
+        {data.custom.length ? (
+          <ListGroup aria-label={t('stop.orgList')}>
+            {data.custom.map((r) => (
+              <CustomRow key={r.id} rule={r} canManage={data.canManage} />
             ))}
           </ListGroup>
+        ) : (
+          <p className="text-sm text-muted">{t('stop.orgEmpty')}</p>
         )}
       </ListSection>
-      {data && (
-        <ListSection title={t('stop.orgTitle')} description={data.canManage ? t('stop.orgManage') : t('stop.orgMember')}>
-          {data.custom.length ? (
-            <ListGroup aria-label={t('stop.orgList')}>
-              {data.custom.map((r) => (
-                <CustomRow key={r.id} rule={r} canManage={data.canManage} />
-              ))}
-            </ListGroup>
-          ) : (
-            <ListEmpty icon={<OctagonPause />}>{t('stop.orgEmpty')}</ListEmpty>
-          )}
-        </ListSection>
-      )}
-      {data?.canManage && <AddStopRuleDialog open={adding} onClose={() => setAdding(false)} />}
+      <ListSection
+        title={t('stop.builtin')}
+        description={t('stop.builtinAlways')}
+        actions={
+          <Badge tone="neutral">
+            <Lock aria-hidden /> {t('stop.builtinBadge')}
+          </Badge>
+        }
+      >
+        <ListGroup aria-label={t('stop.builtin')}>
+          {data.builtin.map((r) => (
+            <BuiltinRow key={r.id} rule={r} />
+          ))}
+        </ListGroup>
+      </ListSection>
+      {data.canManage && <AddStopRuleDialog open={adding} onClose={() => setAdding(false)} />}
     </div>
   );
 }

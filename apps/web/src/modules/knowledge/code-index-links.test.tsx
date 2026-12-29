@@ -76,7 +76,7 @@ describe('code index switch and Settings → Knowledge link each other (PLQ-598)
 
   it('Knowledge → Code links back to the search settings, also with no project yet', () => {
     render(<CodePage />);
-    expect(screen.getByRole('link', { name: 'Ustawienia wyszukiwania (Ustawienia → Wiedza)' }).getAttribute('href')).toBe('/settings?tab=knowledge-search');
+    expect(screen.getByRole('link', { name: 'Ustawienia wyszukiwania (Ustawienia → Wyszukiwanie w Wiedzy)' }).getAttribute('href')).toBe('/settings?tab=knowledge-search');
   });
 });
 

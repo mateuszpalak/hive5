@@ -3,6 +3,9 @@ import { defineMessages } from '@/shell';
 export const runnersMessages = defineMessages(
   'runners',
   {
+    'settings.noDevices': 'no devices',
+    'settings.deviceCount': { one: '{count} device', other: '{count} devices' },
+    'settings.onlineCount': { one: '{count} online', other: '{count} online' },
     'settings.devices': 'Devices',
     'settings.devicesHint': 'Computers agents can work on, and their tools',
     'import.command': 'Import from Claude Code',
@@ -226,6 +229,9 @@ export const runnersMessages = defineMessages(
     'import.footer': 'Hive5 only reads the Claude Code files and changes nothing in them. Continuing works on this device, in the folder of the conversation, on your Claude limit.',
   },
   {
+    'settings.noDevices': 'brak urządzeń',
+    'settings.deviceCount': { one: '{count} urządzenie', few: '{count} urządzenia', many: '{count} urządzeń', other: '{count} urządzenia' },
+    'settings.onlineCount': { one: '{count} online', few: '{count} online', many: '{count} online', other: '{count} online' },
     'settings.devices': 'Urządzenia',
     'settings.devicesHint': 'Komputery, na których mogą pracować agenty, i ich narzędzia',
     'import.command': 'Importuj z Claude Code',

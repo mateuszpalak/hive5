@@ -331,7 +331,7 @@ page), `workflow.run.changes` (the changes of a result on a gate with evidence, 
 newest result of the given agent runs as a read-only diff), `dashboard.decision.details` (read-only details of an item
 on "Needs you", D190; a mutation that answers such an item carries `meta: { answersADecision: true }`); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
 "+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
-`profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,
+`profile`, `notifications`, `app`, `experimental`), **settings sections** `WebModule.settingsSections` (the shell owns the list of panels, a module puts a section in one of them, D212) and **⌘K commands** (`NavItem.commands`,
 `WebModule.paletteCommands`, `usePaletteCommands()` for the screen that is mounted).
 
 The web shell (`apps/web/src/app`) calls no module's HTTP API either (PLQ-635, PLQ-624): what used to
@@ -709,7 +709,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   `237_agents_permission_rules_repo.sql`) and matches only runs with the same `repo_id` (NULL
   matches only runs without a repository). Command, MCP and domain rules, autonomy levels (D32) and
   stop rules (D33) stay per project. `GET /api/agents/permission-rules` takes `repoId` and returns
-  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Approval rules
+  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Autonomy and approvals › Approval rules
   shows the repository of each file rule and filters by it. Capability: `permission-rules-repo`.
 
 ### Migrations
@@ -1006,7 +1006,7 @@ export default defineWebModule({
   ],
   navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
   sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: entity lists in the sidebar (Chat, Tasks; D59)
-  settingsPanels: [],       // { id, label, hint, icon, group, scope, keywords?, order, minRole?, component }: tabs in /settings (D105)
+  settingsSections: [],     // { id, panel, label, hint, scope, keywords?, order, minRole?, component, useValue?, subview? }: a section of one of the shell's panels in /settings (D105, D212)
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
 });
