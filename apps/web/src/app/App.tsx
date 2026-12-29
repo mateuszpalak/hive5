@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useServerContract } from '@/lib/server-contract';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { platform } from '@/platform';
+import { announceConnecting } from '@/lib/boot';
 import { ws } from '@/lib/ws';
 import { FullPageSpinner, EmptyState, Button } from '@/ui';
 import { CloudOff, TriangleAlert } from 'lucide-react';
@@ -46,6 +47,12 @@ export function ContractErrorPage({ error, onRetry }: { error: ContractError; on
   );
 }
 
+function Connecting() {
+  const label = shellMessages.t('gate.connecting');
+  useEffect(() => announceConnecting(label), [label]);
+  return <FullPageSpinner label={label} />;
+}
+
 export function AppGate() {
   const me = useMeQuery();
   const signedIn = Boolean(me.data);
@@ -60,7 +67,7 @@ export function AppGate() {
   if (platform.needsServerSetup()) {
     return <FirstRunPage onDone={() => window.location.reload()} />;
   }
-  if (me.isLoading) return <FullPageSpinner label={t('gate.connecting')} />;
+  if (me.isLoading) return <Connecting />;
   if (me.isError && me.error instanceof ContractError) return <ContractErrorPage error={me.error} onRetry={() => void me.refetch()} />;
   if (me.isError) {
     return (

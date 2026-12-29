@@ -231,7 +231,7 @@ agent page with its live avatar) follow the same rules:
   a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
   checked by the server).
 - **Plush scenes** (`PlushArt`) stay for sign-in, first run, onboarding, the desktop pet
-  and the splash (D114); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
+  and the swarm on the splash after an update (D114, D221); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
   banner (`public/marketplace/kind-*.webp`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
 
@@ -301,7 +301,7 @@ agent page with its live avatar) follow the same rules:
   edge, `muted` icon), a 15 px semibold title, one sentence of what goes here, one main action and
   at most one secondary, and an optional `hint` line in `subtle`. No exclamation marks, no
   illustrations of people. Plush art (`illustration`) only for the D114 brand moments (sign-in, first
-  run, onboarding, the desktop pet, the splash); an ordinary empty list, board, column or page uses
+  run, onboarding, the desktop pet); an ordinary empty list, board, column or page uses
   the icon. `ListEmpty` is the same pattern in a `line` box for a list that has no rows: an optional
   `title` (15 px semibold `ink`), the sentence (`children`, 13 px `muted`), an icon and at most one
   action.

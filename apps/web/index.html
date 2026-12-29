@@ -9,41 +9,32 @@
     <title>Hive5</title>
     <link rel="stylesheet" href="/splash/splash.css" />
     <script>
-      // apply theme before first paint (no flash)
       try {
         var t = localStorage.getItem('hive.theme') || 'system';
         var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
       } catch (e) {}
-      // startup splash (public/splash): decided before first paint, so the first frame is the splash
-      // and never the app. Desktop (Tauri) once per launch; `?splash=1` forces it in a browser.
       (function () {
         var seen = false;
-        try { seen = sessionStorage.getItem('hive.splash') === '1'; sessionStorage.setItem('hive.splash', '1'); } catch (e) {}
+        var newVersion = false;
+        try {
+          seen = sessionStorage.getItem('hive.splash') === '1';
+          sessionStorage.setItem('hive.splash', '1');
+        } catch (e) {}
         if (location.pathname === '/guide-chat') return;
-        if (!/[?&]splash=1(&|$)/.test(location.search) && (!window.__TAURI_INTERNALS__ || seen)) return;
-        document.documentElement.setAttribute('data-splash', '');
-        var l = document.createElement('link');
-        l.rel = 'preload';
-        l.as = 'image';
-        l.href = document.documentElement.classList.contains('dark') ? '/splash/dusk.webp' : '/splash/day.webp';
-        document.head.appendChild(l);
+        var forced = (/[?&]splash=(1|swarm)(&|$)/.exec(location.search) || [])[1];
+        if (!forced && (!window.__TAURI_INTERNALS__ || seen)) return;
+        try {
+          newVersion = localStorage.getItem('hive.splash.version') !== '__APP_VERSION__';
+          if (!forced) localStorage.setItem('hive.splash.version', '__APP_VERSION__');
+        } catch (e) {}
+        var swarm = forced ? forced === 'swarm' : newVersion;
+        document.documentElement.setAttribute('data-splash', swarm ? 'swarm' : '');
       })();
     </script>
   </head>
   <body>
-    <div
-      id="hive-splash"
-      aria-hidden="true"
-      data-bg-dark="/splash/dusk.webp"
-      data-bg-light="/splash/day.webp"
-      data-pentagon="/splash/pentagon.webp"
-      data-bee-a="/splash/bee-a.webp"
-      data-bee-b="/splash/bee-b.webp"
-      data-wings="/splash/wings.svg"
-    >
-      <div class="bg"></div>
-    </div>
+    <div id="hive-splash" aria-hidden="true" data-bee-a="/splash/bee-a.webp" data-bee-b="/splash/bee-b.webp"></div>
     <script src="/splash/splash.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

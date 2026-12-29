@@ -3534,6 +3534,7 @@ follows in code and product), **links**.
   header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
 - **Links:** PLQ-706, D113, D111.
 - Superseded in part by D120 (point 2: agent avatars at 40 px and up are plush bees).
+- Superseded in part by D221 (point 2: the splash shows bees only on the first start and after an update).
 
 <a id="d115"></a>
 ## D115 (2026-12-15) The Home composer is as wide as the page, always stays on Home and shows no payer label
@@ -5347,3 +5348,17 @@ Engineering choices: a run under Context stays when it is on hold, failed or sto
 Consequences: web only. The `task.top` slot reports the run it shows (`onRunShown`), and `ListSection` works without a title.
 
 PRs: `fix/plq-964-shown-twice` (PLQ-964).
+
+<a id="d221"></a>
+## D221 (2026-12-29) The splash is a calm mark, and a swarm of bees on the first start and after an update
+
+Context: PLQ-968. The splash of the desktop app was a meadow with flowers and two plush bees. It did not fit the calm look of the app (D113), and after it came a second, empty screen with "Connecting to Hive5…".
+
+Decision of the owner (2026-12-29), supersedes D114 point 2 for the splash:
+
+- **Every day:** the background of the app, the flat honey pentagon and the name Hive5. No bees, no sound.
+- **On the first start and on the first start after an update:** the screen is packed with plush bees that fly apart and uncover the mark.
+
+Engineering choices: the version of the desktop app last started is kept on the device (`hive.splash.version`). The splash stays while the app connects and says so under the mark after 0.7 s; after 9 s it leaves in any case. The buzzing belongs to the swarm and keeps its switch in Settings. With reduced motion there is only the still mark. `?splash=1` and `?splash=swarm` show the two in a browser.
+
+PRs: `feat/plq-968-splash` (PLQ-968).
