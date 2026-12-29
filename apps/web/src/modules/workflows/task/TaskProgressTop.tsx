@@ -1,6 +1,7 @@
+import { useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { TaskWaitingItem } from '@hive/contracts';
-import type { TaskSlotProps } from '@/shell';
+import type { TaskProgress, TaskWaitingItem } from '@hive/contracts';
+import type { TaskTopSlotProps } from '@/shell';
 import { Badge, Button, buttonClass } from '@/ui';
 import { useTaskProgress } from './api';
 import { taskStageMessages } from './messages';
@@ -45,9 +46,15 @@ function WaitingRow({ item }: { item: TaskWaitingItem }) {
   );
 }
 
-export function TaskProgressTop({ taskId }: TaskSlotProps) {
+const shownRows = (progress: TaskProgress | null | undefined) => (progress?.waiting ?? []).slice(0, MAX_ROWS);
+
+export function TaskProgressTop({ taskId, onWaitingShown }: TaskTopSlotProps) {
   const q = useTaskProgress(taskId);
   const progress = q.data;
+  useEffect(() => {
+    if (q.isPending) return;
+    onWaitingShown?.(shownRows(progress).flatMap((item) => item.workflowRunId ?? []));
+  }, [q.isPending, progress, onWaitingShown]);
   if (q.isError && !progress) {
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -60,12 +67,14 @@ export function TaskProgressTop({ taskId }: TaskSlotProps) {
   }
   if (!progress) return null;
   const { run, stages, current, waiting } = progress;
-  const rest = waiting.length - MAX_ROWS;
+  const rows = shownRows(progress);
+  const rest = waiting.length - rows.length;
+  const waitIsAbove = current?.state === 'waiting' && rows.some((item) => item.workflowRunId === run.id);
   return (
     <>
       {waiting.length > 0 && (
         <ul className="space-y-1.5">
-          {waiting.slice(0, MAX_ROWS).map((item) => (
+          {rows.map((item) => (
             <WaitingRow key={item.key} item={item} />
           ))}
           {rest > 0 && <li className="text-xs text-muted">{t('more', { count: rest })}</li>}
@@ -77,7 +86,7 @@ export function TaskProgressTop({ taskId }: TaskSlotProps) {
             <Link to="/workflows/runs/$runId" params={{ runId: run.id }} className="inline-flex min-h-control-sm min-w-0 flex-1 items-center text-sm text-muted hover:text-ink hover:underline">
               <span className="truncate">{run.workflowName}</span>
             </Link>
-            {current && <StageChip current={current} />}
+            {current && !waitIsAbove && <StageChip current={current} />}
           </div>
           <StageStrip stages={stages} />
         </section>

@@ -3,7 +3,6 @@ import { useSession } from '@/shell';
 import { Button, toast } from '@/ui';
 import { useAutomationPoll, useOptions, usePollAutomationNow } from '../api';
 import { conditionText } from '../AutomationInspector';
-import { NextRun } from '../components';
 import { ACTION_LABEL, CATCH_UP_OPTIONS, TRIGGER_LABEL, describeAction, describePoller, describeTrigger, filterToRows } from '../logic';
 import type { AutomationDef } from '../types';
 import { automationsMessages } from '../messages';
@@ -76,11 +75,6 @@ function TriggerItem({ automation: a, canPoll }: { automation: AutomationDef; ca
       <span className="block text-small text-muted">{TRIGGER_LABEL[a.trigger.kind]}</span>
       {condition && <span className="mt-0.5 block font-mono text-xs text-muted">{condition}</span>}
       {customFilter && <code className="mt-1.5 block rounded-md border border-line bg-bg p-1.5 font-mono text-[11px] break-all text-muted">{JSON.stringify(customFilter)}</code>}
-      {a.enabled && a.trigger.kind === 'schedule' && (
-        <span className="mt-1 block">
-          <NextRun iso={a.nextRunAt} />
-        </span>
-      )}
       {a.trigger.kind === 'schedule' && <span className="mt-1 block text-small text-muted">{tr('afterServerDowntime', { catchUpLabel: catchUpLabel(a) })}</span>}
       {(a.trigger.kind === 'webhook' || a.trigger.kind === 'poll') && (
         <div className="mt-1.5 empty:hidden">

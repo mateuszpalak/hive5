@@ -1,18 +1,29 @@
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { Task, TaskConversation } from '@hive/contracts';
+import type { Task, TaskConversation, TaskLinkInfo } from '@hive/contracts';
 
 let task: Task;
 let conversation: TaskConversation | null = null;
+let linkInfo: Record<string, TaskLinkInfo> = {};
+let progressSlot = false;
+let waitingShown: string[] | null = null;
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a> }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<object>('@/lib/plain-text')),
   HandoffDialog: () => <div>handoff dialog</div>,
-  ModuleSlot: () => null,
+  slotEntries: () => (progressSlot ? [{ id: 'progress' }] : []),
+  ModuleSlot: ({ name, props }: { name: string; props: { onWaitingShown?: (ids: string[]) => void } }) => {
+    useEffect(() => {
+      if (name === 'task.top' && waitingShown) props.onWaitingShown?.(waitingShown);
+    }, [name, props]);
+    return null;
+  },
   platform: {},
 }));
 vi.mock('./api', () => ({
-  useTaskDetail: () => ({ data: { task, conversation, key: 'WEB-1', columns: [], boards: [], comments: [], activity: [] }, isLoading: false, error: null }),
+  useTaskDetail: () => ({ data: { task, conversation, linkInfo, key: 'WEB-1', columns: [], boards: [], comments: [], activity: [] }, isLoading: false, error: null }),
   useUpdateTask: () => ({ mutate: vi.fn() }),
   useDeleteTask: () => ({ mutate: vi.fn(), isPending: false }),
   useAssignees: () => ({ data: { users: [{ kind: 'user', id: 'u1', name: 'Ala Nowak', avatar: null }], agents: [], agentsAvailable: true } }),
@@ -51,6 +62,9 @@ const open = (over: Partial<Task> = {}, onClose = vi.fn()) => {
 
 afterEach(() => {
   cleanup();
+  linkInfo = {};
+  progressSlot = false;
+  waitingShown = null;
   conversation = null;
 });
 
@@ -118,5 +132,45 @@ describe('TaskDrawer conversation (D197)', () => {
     expect(screen.queryByText('Otwórz w czacie')).toBeNull();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('Specyfikacja')).toBeTruthy();
+  });
+});
+
+describe('TaskDrawer says once that a run waits (D209)', () => {
+  const withRun: Partial<Task> = { links: [{ kind: 'workflow_run', runId: 'r1' }] };
+  const openWith = (info: Partial<TaskLinkInfo>, shown: string[] | null) => {
+    linkInfo = { r1: { title: 'Dostarczenie funkcji', runStatus: 'blocked', ...info } as TaskLinkInfo };
+    progressSlot = true;
+    waitingShown = shown;
+    open(withRun);
+    expect(screen.getByText('Dostarczenie funkcji')).toBeTruthy();
+  };
+
+  it('leaves the state out under Context when the top of the task names that run', () => {
+    openWith({}, ['r1']);
+    expect(screen.queryByText('Czeka na człowieka')).toBeNull();
+  });
+
+  it('keeps it when the top does not name that run', () => {
+    openWith({}, ['other']);
+    expect(screen.getByText('Czeka na człowieka')).toBeTruthy();
+  });
+
+  it('does not show it and take it away while the top still loads', () => {
+    openWith({}, null);
+    expect(screen.queryByText('Czeka na człowieka')).toBeNull();
+  });
+
+  it('keeps it when no module shows the progress', () => {
+    linkInfo = { r1: { title: 'Dostarczenie funkcji', runStatus: 'blocked' } as TaskLinkInfo };
+    open(withRun);
+    expect(screen.getByText('Czeka na człowieka')).toBeTruthy();
+  });
+
+  it('never drops a run on hold or a failed one', () => {
+    openWith({ onHold: true } as Partial<TaskLinkInfo>, ['r1']);
+    expect(document.querySelector('[data-tone="warning"]')).toBeTruthy();
+    cleanup();
+    openWith({ runStatus: 'failed' }, ['r1']);
+    expect(document.querySelector('[data-tone="danger"]')).toBeTruthy();
   });
 });

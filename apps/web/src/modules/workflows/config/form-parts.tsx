@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
-import { Field, Input, Switch, Textarea } from '@/ui';
+import { Field, Input, InsertVariable, Switch, Textarea, useVariableTarget, type InsertVariableProps } from '@/ui';
 import { workflowsMessages } from '../messages';
 import type { Catalog } from '../types';
 import { isJsonObject } from '@hive/contracts';
@@ -28,31 +28,16 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v: string) => void }) {
-  const vars = ['task.title', 'task.description', tr('var.contextKey'), 'prev.result', ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`), tr('var.artifactTitle'), 'lastRejection.comment'];
-  return (
-    <div className="rounded-xl bg-fill p-3 text-xs text-muted">
-      <p className="mb-1.5">
-        {rich('variablesHelp', {
-          braces: <code className="font-mono">{'{{…}}'}</code>,
-          defaultFilter: <code className="font-mono">| default: "…"</code>,
-          jsonFilter: <code className="font-mono">| json</code>,
-        })}
-      </p>
-      <div className="flex flex-wrap gap-1">
-        {vars.map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => onInsert?.(`{{${v}}}`)}
-            className="rounded-sm bg-surface px-1.5 py-0.5 font-mono text-xs text-fg ring-1 ring-border-faint transition-colors hover:ring-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {`{{${v}}}`}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+function stepVariables(nodeIds: string[]): string[] {
+  return ['task.title', 'task.description', tr('var.contextKey'), 'prev.result', ...nodeIds.map((id) => `steps.${id}.result`), tr('var.artifactTitle'), 'lastRejection.comment'];
+}
+
+export function InsertStepVariable({ nodeIds, ...rest }: { nodeIds: string[] } & Pick<InsertVariableProps, 'onInsert' | 'fieldName' | 'iconOnly'>) {
+  const hint = rich('variablesHelp', {
+    defaultFilter: <code className="font-mono">| default: "…"</code>,
+    jsonFilter: <code className="font-mono">| json</code>,
+  });
+  return <InsertVariable variables={stepVariables(nodeIds)} hint={hint} {...rest} />;
 }
 
 export function TemplateArea({
@@ -61,7 +46,6 @@ export function TemplateArea({
   onChange,
   nodeIds,
   rows = 5,
-  help,
   placeholder,
 }: {
   label: string;
@@ -69,16 +53,13 @@ export function TemplateArea({
   onChange: (v: string) => void;
   nodeIds: string[];
   rows?: number;
-  help?: string;
   placeholder?: string;
 }) {
+  const target = useVariableTarget(value, onChange);
   return (
-    <div className="space-y-2">
-      <Field label={label} {...(help ? { help } : {})}>
-        {(p) => <Textarea {...p} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="font-mono text-[13px]" />}
-      </Field>
-      <VariablesHelp nodeIds={nodeIds} onInsert={(v) => onChange(value ? `${value}${value.endsWith(' ') || value.endsWith('\n') ? '' : ' '}${v}` : v)} />
-    </div>
+    <Field label={label} action={<InsertStepVariable nodeIds={nodeIds} onInsert={target.insert} fieldName={label} />}>
+      {(p) => <Textarea {...p} rows={rows} value={value} placeholder={placeholder} onFocus={target.onFocus} onChange={(e) => onChange(e.target.value)} className="font-mono text-[13px]" />}
+    </Field>
   );
 }
 

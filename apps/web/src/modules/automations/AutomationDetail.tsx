@@ -118,10 +118,10 @@ function Actions({ automation: a, onDelete }: { automation: AutomationDef; onDel
   );
 }
 
-function StatusLine({ automation: a, projectName }: { automation: AutomationDef; projectName: string | undefined }) {
+function StatusLine({ automation: a, projectName, hasSwitch }: { automation: AutomationDef; projectName: string | undefined; hasSwitch: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Badge tone={a.enabled ? 'success' : 'idle'}>{a.enabled ? t('on') : t('off')}</Badge>
+      {!hasSwitch && <Badge tone={a.enabled ? 'success' : 'idle'}>{a.enabled ? t('on') : t('off')}</Badge>}
       <Badge tone="tag">
         {a.lastStatus && <RunDot status={a.lastStatus} />}
         {td('lastRun', { status: a.lastStatus ? RUN_STATUS[a.lastStatus].label : td('notRunYet') })}
@@ -186,7 +186,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
             </div>
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-          <StatusLine automation={a} projectName={projectName} />
+          <StatusLine automation={a} projectName={projectName} hasSwitch={canEdit} />
           <NeedsSetup automation={a} />
           {!wide && <section className="rounded-lg border border-line-strong bg-panel p-4">{definition}</section>}
           <RunHistory automationId={a.id} />

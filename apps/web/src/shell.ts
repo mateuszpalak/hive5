@@ -34,6 +34,7 @@ export {
   type RunEnvironmentSlotProps,
   type ChatMessageSlotProps,
   type TaskSlotProps,
+  type TaskTopSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
   type DecisionDetailsSlotProps,

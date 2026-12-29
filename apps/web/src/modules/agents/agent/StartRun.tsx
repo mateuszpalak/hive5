@@ -8,6 +8,7 @@ import { useAgentOptions, useStartRun } from '../api';
 import { RunAutonomyChip, type RunAutonomyChoice } from '../autonomy';
 import { WhereChips } from '../composer-context';
 import { composerMessages } from '../composer.messages';
+import { FoldTitle } from '../FoldTitle';
 import { BarToggle } from '../composer-tools';
 import { AgentNetworkSummary, useAgentNetworkException } from '../network';
 import { providerPlanSupport } from '../plan-first';
@@ -16,15 +17,6 @@ import { decideAndReportError, useDecideAndReportAvailable } from '../start-flow
 import type { AgentDetails } from '../types';
 
 const { t: tr } = profileMessages;
-
-function OptionsTitle({ changed }: { changed: string[] }) {
-  return (
-    <span className="block text-small font-medium whitespace-normal text-muted">
-      {tr('start.options')}
-      {changed.length > 0 && <span className="font-normal text-ink">: {changed.join(' · ')}</span>}
-    </span>
-  );
-}
 
 export function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focusSignal?: number }) {
   const { project, settings, user } = useSession();
@@ -173,7 +165,7 @@ export function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; focu
           }
           send={runButton}
         />
-        <Disclosure title={<OptionsTitle changed={changed} />}>
+        <Disclosure title={<FoldTitle title={tr('start.options')} changed={changed} />}>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <BarToggle icon={<Hourglass />} label={tr('start.waitForMe')} on={waitForMe} title={tr('start.waitForMeHint')} testId="start-wait-for-me" onToggle={() => setWaitForMe((v) => !v)} />

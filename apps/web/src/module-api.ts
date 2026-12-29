@@ -146,6 +146,10 @@ export interface TaskSlotProps {
   projectId: Id;
 }
 
+export interface TaskTopSlotProps extends TaskSlotProps {
+  onWaitingShown?: (workflowRunIds: readonly Id[]) => void;
+}
+
 export interface CatalogIconSlotProps {
   kind: 'app' | 'provider';
   slug: string;
@@ -273,7 +277,7 @@ export interface ModuleSlotProps {
   'project.settings.repositories': ProjectSlotProps;
   'project.settings.integrations': ProjectSlotProps;
   'project.autonomy': ProjectSlotProps;
-  'task.top': TaskSlotProps;
+  'task.top': TaskTopSlotProps;
   'task.panel': TaskSlotProps;
   'task.card': TaskSlotProps;
   'task.card.edge': TaskSlotProps;

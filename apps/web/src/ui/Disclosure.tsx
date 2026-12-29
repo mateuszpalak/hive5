@@ -21,15 +21,19 @@ export interface DisclosureProps {
   children: ReactNode;
   defaultOpen?: boolean;
   storageKey?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
 }
 
-export function Disclosure({ title, trailing, children, defaultOpen = false, storageKey, className }: DisclosureProps) {
-  const [open, setOpen] = useState(() => readStored(storageKey, defaultOpen));
+export function Disclosure({ title, trailing, children, defaultOpen = false, storageKey, open: controlledOpen, onOpenChange, className }: DisclosureProps) {
+  const [ownOpen, setOwnOpen] = useState(() => readStored(storageKey, defaultOpen));
+  const open = controlledOpen ?? ownOpen;
   const id = useId();
   const toggle = () => {
     const next = !open;
-    setOpen(next);
+    setOwnOpen(next);
+    onOpenChange?.(next);
     if (!storageKey) return;
     try {
       localStorage.setItem(KEY + storageKey, next ? '1' : '0');
