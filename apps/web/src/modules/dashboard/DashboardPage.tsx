@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { AlertTriangle, Bot, Hand, CheckCircle2, Inbox, LayoutDashboard, MoreHorizontal, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
+import { AlertTriangle, Bot, Hand, CheckCircle2, Inbox, LayoutDashboard, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, errorMessage, waitingDecisions } from '@hive/contracts';
-import { useFeature, useSession } from '@/shell';
-import { Badge, Button, cn, Dialog, EmptyState, ListGroup, ListRow, Menu, NavTabs, PageHeader, Spinner, toast } from '@/ui';
+import { PageMenu, useFeature, useSession } from '@/shell';
+import { Badge, Button, cn, Dialog, EmptyState, ListGroup, ListRow, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
@@ -81,17 +81,7 @@ export function DashboardPage() {
   const lead = <SetupCard />;
   const waiting = data ? waitingDecisions(data.decisions).length : 0;
   const needsPerson = waiting > 0 || (data ? failedRuns(data.activity).length > 0 : false);
-  const moreMenu = (
-    <Menu
-      align="end"
-      items={[{ label: t('customize'), icon: <SlidersHorizontal />, onSelect: openCustomize }]}
-      trigger={(p) => (
-        <Button {...p} ref={p.ref as never} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
-          <MoreHorizontal className="size-4" />
-        </Button>
-      )}
-    />
-  );
+  const moreMenu = <PageMenu label={t('more')} items={[{ label: t('customize'), icon: <SlidersHorizontal />, onSelect: openCustomize }]} />;
   const firstName = user.name.split(' ')[0] || user.email;
   return (
     <div className="flex h-full flex-col">

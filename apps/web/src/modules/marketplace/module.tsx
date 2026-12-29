@@ -11,7 +11,7 @@ import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { useMarketplaceViews } from './tabs';
 import { MarketplaceRealtime } from './Realtime';
 import { InstallDialog } from './InstallDialog';
-import { PublishButton } from './PublishButton';
+import { PublishButton, PublishDialog } from './PublishButton';
 
 function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
@@ -60,7 +60,7 @@ export default defineWebModule({
       useViews: useMarketplaceViews,
     },
   ],
-  provides: { InstallDialog, PublishButton, useCatalogItems: useItems, useCatalogItem: useItem },
+  provides: { InstallDialog, PublishButton, PublishDialog, useCatalogItems: useItems, useCatalogItem: useItem },
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],

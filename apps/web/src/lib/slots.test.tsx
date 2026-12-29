@@ -39,7 +39,7 @@ describe('module slots', () => {
 
   it('the real modules fill the channel, task and menu extension points', () => {
     registerModuleSlots(webModules);
-    expect(slotEntries('channel.header').map((e) => e.id)).toEqual(expect.arrayContaining(['marketplace.pins', 'canvas.button']));
+    expect(slotEntries('channel.header').map((e) => e.id)).toEqual(['marketplace.pins']);
     expect(slotEntries('channel.panel').map((e) => e.id)).toContain('canvas.dock');
     expect(slotEntries('task.panel').map((e) => e.id)).toContain('workflows.gate-rules');
     expect(moduleMenuItems('channel.create').map((i) => i.label)).toContain('Nowy kanał z szablonu');

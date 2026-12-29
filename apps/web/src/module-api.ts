@@ -468,6 +468,14 @@ export interface PublishButtonProps {
   disabledReason?: string;
 }
 
+export type PublishDialogProps = Omit<PublishButtonProps, 'disabledReason'> & { onClose: () => void };
+
+export interface ChannelDocumentToggle {
+  label: string;
+  hasContent: boolean;
+  toggle: () => void;
+}
+
 export interface DeviceSetup {
   loading: boolean;
   hasDevice: boolean | null;
@@ -502,6 +510,8 @@ export interface ModuleProvides {
   useCatalogItems: (kind?: CatalogKind, q?: string) => ProvidedQuery<CatalogItemView[]>;
   useCatalogItem: (kind: string, slug: string, version?: string) => ProvidedQuery<CatalogItemDetail>;
   PublishButton: ComponentType<PublishButtonProps>;
+  PublishDialog: ComponentType<PublishDialogProps>;
+  useChannelDocument: (channelId: Id) => ChannelDocumentToggle | null;
 }
 export type ModuleProvidesKey = keyof ModuleProvides;
 

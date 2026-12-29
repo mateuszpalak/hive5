@@ -1,11 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { defineWebModule, type ChannelSlotProps } from '@/shell';
-import { ChannelCanvasButton, ChannelCanvasDock } from './ChannelCanvasDock';
+import { ChannelCanvasDock, useChannelDocument } from './ChannelCanvasDock';
 import { CanvasRealtime } from './Realtime';
-
-function CanvasHeaderButton({ channelId }: ChannelSlotProps) {
-  return <ChannelCanvasButton channelId={channelId} />;
-}
 
 function CanvasPanel({ channelId, channelName }: ChannelSlotProps) {
   return <ChannelCanvasDock channelId={channelId} channelName={channelName} />;
@@ -14,8 +10,8 @@ function CanvasPanel({ channelId, channelName }: ChannelSlotProps) {
 export default defineWebModule({
   id: 'canvas',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/canvas/$channelId', component: lazyRouteComponent(() => import('./ChannelCanvasDock'), 'CanvasPage') })],
+  provides: { useChannelDocument },
   slots: {
-    'channel.header': [{ id: 'canvas.button', order: 20, component: CanvasHeaderButton }],
     'channel.panel': [{ id: 'canvas.dock', order: 10, component: CanvasPanel }],
   },
   Background: CanvasRealtime,

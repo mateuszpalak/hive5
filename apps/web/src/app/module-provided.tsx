@@ -1,5 +1,6 @@
 import type { AgentDetails, CatalogItemDetail, CatalogItemView, CatalogKind, ChatChannelView, DashboardData, Device, Id } from '@hive/contracts';
 import type {
+  ChannelDocumentToggle,
   DeviceSetup,
   DmMember,
   HandoffButtonProps,
@@ -8,6 +9,7 @@ import type {
   NewAgentRequest,
   ProvidedQuery,
   PublishButtonProps,
+  PublishDialogProps,
   RunWhereFieldProps,
   RunnerFieldProps,
   RunnerSelectProps,
@@ -145,6 +147,21 @@ export function InstallDialog(props: InstallDialogProps) {
 export function PublishButton(props: PublishButtonProps) {
   const C = useProvided('PublishButton');
   return C ? <C {...props} /> : null;
+}
+
+export function PublishDialog(props: PublishDialogProps) {
+  const C = useProvided('PublishDialog');
+  return C ? <C {...props} /> : null;
+}
+
+function useNoChannelDocument(_channelId: Id): ChannelDocumentToggle | null {
+  return null;
+}
+
+export function useChannelDocument(channelId: Id): ChannelDocumentToggle | null {
+  const useImpl = provided('useChannelDocument') ?? useNoChannelDocument;
+  const value = useImpl(channelId);
+  return useProviderOff('useChannelDocument') ? null : value;
 }
 
 const noQuery = { data: undefined, isLoading: false, isError: false, error: null } as const;

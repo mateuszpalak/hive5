@@ -6,7 +6,7 @@ export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, moveGroup, moveIte
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type BreadcrumbSegment } from './app/shell/breadcrumb';
-export { FormBar, PageBar, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
+export { FormBar, PageBar, PageMenu, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
 export { usePanelCollapsed } from './app/shell/layout';
 export { useOwnPhoneHeader } from './app/shell/phone-chrome';
 export { CompactChrome, useCompactChrome, openInMainWindow } from './app/shell/compact-chrome';
@@ -64,6 +64,8 @@ export {
   type DmMember,
   type ProvidedQuery,
   type PublishButtonProps,
+  type PublishDialogProps,
+  type ChannelDocumentToggle,
   type PublishKind,
   type PublishPayload,
   type VersionBump,
@@ -81,6 +83,7 @@ export {
   type ModuleMenuItem,
   type ModuleMenuName,
 } from './module-api';
+export { usePublishMenu } from './app/publish-menu';
 export { ModuleSlot, slotEntries, moduleMenuItems } from './lib/slots';
 export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openShortcutsHelp, type PaletteMode } from './lib/commands';
 export { fuzzyScore, foldText } from './lib/fuzzy';
@@ -118,6 +121,7 @@ export {
   NoDeviceHint,
   openNewAgent,
   PublishButton,
+  useChannelDocument,
   RunnerField,
   RunnerSelect,
   RunWhereField,

@@ -13,6 +13,7 @@ vi.mock('./components', () => ({ AgentAvatar: () => <span />, AgentStatusBadge: 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
   ...(await import('@/app/SidebarTree')),
   ...(await import('@/app/sidebar-groups')),
   useSidebarGroups: () => ({

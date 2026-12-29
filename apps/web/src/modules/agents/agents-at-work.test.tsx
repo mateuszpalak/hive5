@@ -13,6 +13,7 @@ const refetch = vi.fn();
 
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
   ...(await import('@/app/SidebarTree')),
   ...(await import('@/app/sidebar-groups')),
   useSession: () => ({ user: { id: 'me', name: 'Ala' }, org: { id: 'o1' }, hasRole: () => false }),

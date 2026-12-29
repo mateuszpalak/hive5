@@ -5274,6 +5274,24 @@ Consequences: migration 640 (`automations.catalog_base`), empty for existing row
 
 PRs: `fix/plq-958-keep-automation-edits` (PLQ-958).
 
+<a id="d216"></a>
+## D216 (2026-12-29) The "…" menu of a screen is in the top bar, left of the search
+
+Context: PLQ-960. The "…" menus were at a different place on every screen, and the agent page and the workflow editor had many buttons beside them.
+
+Decision of the owner (2026-12-29), on a computer:
+
+- **Home, Agents, an agent, a workflow run:** the "…" menu is in the top bar, left of "Search or jump to…".
+- **An agent:** On / Off and Edit are in the menu too, next to Publish.
+- **A channel:** the channel document opens from the menu, no longer from its own button.
+- **The workflow editor:** Versions and Publish are in the menu. Runs, Run and Save stay as buttons.
+
+Engineering choices: a phone has no such bar, so there the same menu stays in the page. "On" is a row that says what it will do ("Turn off" or "Turn on"). An agent that is off still says so on its page, with a button to turn it on. Versions open as a list with "Restore". When publishing is not possible, the row says why.
+
+Consequences: web only. A screen uses `PageMenu` from `@/shell` for its menu.
+
+PRs: `feat/plq-960-top-bar-menus` (PLQ-960).
+
 <a id="d217"></a>
 ## D217 (2026-12-29) A new automation opens in a dialog
 

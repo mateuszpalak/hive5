@@ -321,7 +321,7 @@ Connections:
 
 In the web app modules still import only `@/shell`, `@/ui`, `@hive/contracts` and their own code. Other
 modules' screens are extended through **slots** (`WebModule.slots`, rendered by
-`<ModuleSlot name props>` from `@/shell`): `channel.header` (document button, pinned workflows),
+`<ModuleSlot name props>` from `@/shell`): `channel.header` (pinned workflows),
 `channel.panel` (document panel next to the conversation), `channel.options` (the channel's "Always
 plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar where agents answer: "Plan" for
 the next message, where the agents work (repository, my device), the autonomy level, the model, D82,
@@ -346,7 +346,8 @@ module contributions, so a module that is switched off takes its UI with it:
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
   `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J, in the picked project); marketplace:
-  `InstallDialog`, `PublishButton`, `useCatalogItems`, `useCatalogItem` (PLQ-643). The
+  `InstallDialog`, `PublishButton`, `PublishDialog` (behind `usePublishMenu`, D216), `useCatalogItems`, `useCatalogItem` (PLQ-643);
+  canvas: `useChannelDocument` (the row in the channel's "…" menu, D216). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.
 - **`WebModule.paletteSources`**: the module's items of the ⌘K palette (chat: channels, DMs, agents,
