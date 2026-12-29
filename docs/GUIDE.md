@@ -167,7 +167,7 @@ backup and restore: [`SELF-HOSTING.md`](SELF-HOSTING.md#backup-and-restore).
 
 5. `sg docker -c 'docker compose -p hive up -d'` (reloads the configuration). Empty allow
    lists = nobody can log in. The first person to log in becomes the organization
-   owner; you change roles in Settings → Organization.
+   owner; you change roles in Settings → Members.
 
 **Inviting people without editing `.env` (PLQ-477).** An owner or an admin invites people in
 Settings, Members ("Członkowie"), with the "Zaproś" (Invite) button: an e-mail address and a role
@@ -576,7 +576,7 @@ Knowledge has **hybrid** search: full-text (Postgres) + vector (the local model
 - The model (~120 MB) is downloaded on the first start into `<HIVE_DATA_DIR>/models` (the container needs
   outbound HTTPS) and runs in a separate thread (~200–300 MB RAM). `HIVE_EMBEDDINGS=off` turns it off for
   the whole server: then (and while the model is loading) search falls back to full-text.
-- **Settings → Knowledge**: model and index state (progress), an admin turns semantic search
+- **Settings → Knowledge search**: model and index state (progress), an admin turns semantic search
   on/off for the organization and can **rebuild the index**.
 - In the document search: default / hybrid / keywords / semantic mode; hits
   have "words" / "meaning" markers and a relevance score.
@@ -634,7 +634,7 @@ per chunk (~45 MB for the example above, with HNSW and GIN indexes).
 ## A2A: agents of other systems
 
 Hive5 speaks the **Agent2Agent** protocol (A2A v1.0, backwards compatible with v0.3) in both directions:
-**Settings → A2A agents**:
+**Settings → Integrations → A2A agents**:
 
 - **Publishing Hive5 agents**: a toggle next to an agent publishes it at
   `/a2a/<organization>/<agent>` (card: `…/.well-known/agent-card.json`). The client authenticates with
@@ -759,7 +759,7 @@ filled in for earlier work.
 ## What's new in v3
 
 PLAN §15.1. Inbox and Channel document are preview features
-(Settings → Experimental; the organization can turn them off), the rest works right away.
+(Settings → Features; the organization can turn them off), the rest works right away.
 
 - **⌘K / Ctrl+K**: a switcher: channels, DMs, agents, tasks, workflows, knowledge documents, pages
   and module commands (e.g. "New channel from template", "Reminders"). Search ignores Polish

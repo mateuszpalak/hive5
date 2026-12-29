@@ -2,7 +2,7 @@
 
 The external workspace tools herdr, Orca and Rex on the server (D54, D98): local session routes, live views, the
 Orca handoff and the device settings push. An optional module (D86): an org admin or owner switches it off in
-Settings → Modules; no row in `org_modules` means on. Each tool is also its own experimental feature, off by default
+Settings → Features; no row in `org_modules` means on. Each tool is also its own experimental feature, off by default
 (D12, D46, D54); a tool works only when both are on.
 
 While the module is off in an org, every route below answers 404 `module_off`, `PATCH /api/runners/devices/:id` with

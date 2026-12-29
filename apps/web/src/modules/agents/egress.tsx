@@ -161,6 +161,8 @@ const STATE_BADGE = {
   binding: { tone: 'success', label: 'state.restricted' },
 } as const satisfies Record<NetworkState, { tone: BadgeTone; label: string }>;
 
+export const networkStateLabel = (data: EgressSettingsResponse): string => egressMessages.t(STATE_BADGE[networkState(data)].label);
+
 function NetworkStateBadge({ state, tone = STATE_BADGE[state].tone }: { state: NetworkState; tone?: BadgeTone }) {
   const { t } = egressMessages.useT();
   return <Badge tone={tone}>{t(STATE_BADGE[state].label)}</Badge>;

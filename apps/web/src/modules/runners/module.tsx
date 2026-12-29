@@ -1,6 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Laptop, SquareTerminal } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { useDevicesValue } from './settings-values';
 import { DevicesPanel } from './DevicesPanel';
 import { ProjectEnvironments } from './ProjectEnvironments';
 import { RunEnvironmentCard } from './RunEnvironmentCard';
@@ -27,7 +28,7 @@ export default defineWebModule({
   },
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') })],
   sectionRoutes: [{ path: '/import', nav: '/chat' }],
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'devices',
       get label() {
@@ -36,12 +37,12 @@ export default defineWebModule({
       get hint() {
         return t('settings.devicesHint');
       },
-      icon: Laptop,
       order: 15,
-      group: 'connections',
+      panel: 'devices',
       scope: 'personal',
       keywords: ['urządzenie', 'komputer', 'device', 'computer', 'runner', 'herdr', 'rex', 'orca', 'agenty naraz', 'agents at once'],
       component: DevicesPanel,
+      useValue: useDevicesValue,
     },
   ],
   paletteCommands: [

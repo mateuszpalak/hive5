@@ -1,11 +1,11 @@
-import { Waypoints } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { useA2AValue } from './settings-values';
 import { A2APanel } from './A2APanel';
 import { a2aMessages } from './messages';
 
 export default defineWebModule({
   id: 'a2a',
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'a2a',
       get label() {
@@ -14,12 +14,12 @@ export default defineWebModule({
       get hint() {
         return a2aMessages.t('settings.hint');
       },
-      icon: Waypoints,
       order: 35,
-      group: 'connections',
+      panel: 'integrations',
       scope: 'org',
       keywords: ['a2a', 'zdalny agent', 'remote agent', 'agent card'],
       component: A2APanel,
+      useValue: useA2AValue,
     },
   ],
 });

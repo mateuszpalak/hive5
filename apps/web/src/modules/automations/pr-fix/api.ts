@@ -33,9 +33,14 @@ export function useClosePrFix() {
   });
 }
 
+export const prFixSwitchQuery = (orgId: Id, projectId: Id) => ({
+  queryKey: keys.switch(orgId, projectId),
+  queryFn: () => api.get('/api/automations/pr-fixes/switch', prFixSwitchSchema, { query: { projectId } }),
+});
+
 export function usePrFixSwitch(projectId: Id) {
   const { org } = useSession();
-  return useQuery({ queryKey: keys.switch(org.id, projectId), queryFn: () => api.get('/api/automations/pr-fixes/switch', prFixSwitchSchema, { query: { projectId } }) });
+  return useQuery(prFixSwitchQuery(org.id, projectId));
 }
 
 export function useSetPrFixSwitch(projectId: Id) {

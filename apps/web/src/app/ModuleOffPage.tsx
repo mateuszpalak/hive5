@@ -3,6 +3,7 @@ import { Link, useMatches, useRouter } from '@tanstack/react-router';
 import { Blocks } from 'lucide-react';
 import { useModulesOff } from '@/lib/org-modules';
 import { Button, EmptyState } from '@/ui';
+import { moduleSwitchTab } from './feature-modules';
 import { useSession } from './session';
 import { moduleName, modulesMessages } from './modules.messages';
 
@@ -45,7 +46,7 @@ export function ModuleOffPage({ moduleId }: { moduleId: string }) {
       action={
         <>
           {admin && (
-            <Link to="/settings" search={{ tab: 'modules' } as never}>
+            <Link to="/settings" search={{ tab: moduleSwitchTab(moduleId) } as never}>
               <Button variant="primary">{t('offPage.settings')}</Button>
             </Link>
           )}

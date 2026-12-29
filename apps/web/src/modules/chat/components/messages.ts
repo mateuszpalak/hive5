@@ -192,6 +192,9 @@ export const chatComponentMessages = defineMessages(
     'notify.cardTitle': 'Channels',
     'notify.cardDescription':
       'By default channels notify only about mentions and followed threads, and private conversations about every message. "{all}": {hint}. You follow or mute threads in the thread panel.',
+    'notify.cardRest': 'Every other channel uses the default level.',
+    'notify.addException': 'Add an exception',
+    'notify.chooseChannel': 'Choose a channel',
     'notify.noChannels': 'You are not a member of any channel yet.',
     'slash.label': 'Commands',
     'steer.steeredTitle': '{agent} got this message while working and takes it into account in the reply it is writing now',
@@ -422,6 +425,9 @@ export const chatComponentMessages = defineMessages(
     'notify.cardTitle': 'Kanały',
     'notify.cardDescription':
       'Domyślnie kanały powiadamiają tylko o wzmiankach i obserwowanych wątkach, a rozmowy prywatne o każdej wiadomości. „{all}”: {hint}. Wątki obserwujesz lub wyciszasz w panelu wątku.',
+    'notify.cardRest': 'Pozostałe kanały mają poziom domyślny.',
+    'notify.addException': 'Dodaj wyjątek',
+    'notify.chooseChannel': 'Wybierz kanał',
     'notify.noChannels': 'Nie należysz jeszcze do żadnego kanału.',
     'slash.label': 'Polecenia',
     'steer.steeredTitle': '{agent} dostał tę wiadomość w trakcie pracy i uwzględnia ją w odpowiedzi, którą właśnie pisze',

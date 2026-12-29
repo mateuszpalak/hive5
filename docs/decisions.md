@@ -3290,6 +3290,7 @@ follows in code and product), **links**.
   said "Settings → Agents → Chain brake" now say "Settings → Safety → Autonomy and brake".
 - **Links:** PLQ-682, D59, D69, D94.
 - Superseded in part by D113 (Settings groups and panels are listed in the section panel instead of two rows of tabs).
+- Superseded in part by D212 (17 panels in five groups; a panel can have sections of several modules, each with its own scope and role; the overview is a page of its own).
 
 <a id="d106"></a>
 ## D106 (2026-12-12) Every organization has a built-in Guide agent that cannot be removed
@@ -5074,3 +5075,31 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: no migration, no new route and no new query. `GET /api/workflows/projects/:projectId/task-stages` also returns `allStages`, only stages and their states, to the same people as before (D9, D11, D66). The field is optional: an older client ignores it, and with an older server the card has the chip alone. New web slot `task.card.edge`: the tasks module decides where it is shown, because only it knows the done columns.
 
 PRs: `feat/plq-942-task-card-progress` (PLQ-942).
+
+<a id="d212"></a>
+## D212 (2026-12-29) Settings have 17 panels made of sections, long lists fold, and the overview shows what applies now
+
+Context: PLQ-948. Settings had 24 panels. Topics that belong together were apart (autonomy, approval rules and stop rules), some panels were long lists of rarely changed things, and the overview repeated hints instead of saying what is set. Supersedes D105 in part: its six groups, its list of panels and "Overview and profile". Whom a setting changes, and finding everything in the command palette, stay.
+
+Decision of the owner (2026-12-29): fewer panels, and folding.
+
+- **24 panels become 17**: Profile, Appearance, Notifications, AI accounts, API tokens; Agent work (when a run ends, pull request fixes, agent worktrees), Autonomy and approvals (autonomy and brake, approval rules, stop rules), Agent network, Gate rules; Members, Team limits, Projects; Devices, Integrations (GitHub and Sentry, A2A agents, Tailscale), Knowledge search; App, Features (features in preview, modules).
+- **Long lists fold**: integrations, sounds, channels, built-in stop rules.
+- **The overview shows current values** and is what Settings opens with.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Five groups.** "Agent work" and "Safety" are one group, "Agents", because a panel now has the name "Agent work".
+- **Sections.** The shell owns the list of panels; a module contributes sections to them (`settingsSections`). The role stays with the section, exactly as before: a member still sees approval rules and stop rules, although autonomy is for admins. A module that is off takes only its sections, and a panel without sections is not shown.
+- **Whom it changes** is said per section where a panel mixes, else once.
+- **Folds.** A panel opens with the section the link names, else the first one. A closed section shows its current value, worktrees that wait for a decision included.
+- **Old links.** The old `?tab=` ids are the ids of the sections, so every old link opens the right panel at the right section. The command palette keeps one entry per section.
+- **Values.** A value that is still loading, or could not be read, is blank. AI accounts and App show their hint, and pull request fixes have no value with more than ten projects.
+- **Moved.** How agents should reply to you and the password are in Profile. "Run the setup again" is at the bottom of the overview.
+- **Integrations** are a list; the form has its own address (`?tab=automations-integrations&integration=github`). The state says "Set up and on" instead of "Connected", because saving does not test the token.
+- **Features.** Each one appears once, with "For the organization" (admins) and "For me". The organization switch of the channel document is the switch of its module. Workspace tools keep the module switch above the switches of the single tools.
+- **Phone.** The overview is the list to pick from and a panel has a link back to it. The two rows of tabs are gone.
+
+Consequences: no migration, no new route, no change of permissions or of what an agent may do. The flag that turned off the channel document for an organization, apart from its module, has no switch of its own any more: where it is off, the organization switch shows off, and turning it on clears the flag. The Guide's product skill has version 0.1.1 with the new paths. Closing a section drops text typed in it and not saved.
+
+PRs: `feat/plq-948-fewer-settings-panels` (PLQ-948).

@@ -1,7 +1,7 @@
 # Server module: `tailscale`
 
 The Tailscale integration for "Add server (VPS)" (PLQ-532, D51, D86, D98). An optional module (D86): an org admin or
-owner switches it off in Settings → Modules; no row in `org_modules` means on. While it is off in an org, every route
+owner switches it off in Settings → Features; no row in `org_modules` means on. While it is off in an org, every route
 below answers 404 `module_off` and the `tailscale` service refuses an auth key with the same code; the stored
 connection stays as it is.
 

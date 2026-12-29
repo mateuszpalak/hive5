@@ -8,7 +8,7 @@ export const continueMessages = defineMessages(
     'chip.waiting': 'Waiting for you',
     'settings.panel': 'When a run ends',
     'settings.panelHint': 'What happens after an agent answers a run you started',
-    'settings.title': 'When a run ends',
+    'settings.title': 'Runs you start',
     'settings.description': 'What happens after the agent answers a run you start from an agent page or a task. Workflows and automatic starts always end by themselves; in a DM you simply write on.',
     'settings.modeLabel': 'Default at the start',
     'settings.mode.end': 'End by itself',
@@ -49,7 +49,7 @@ export const continueMessages = defineMessages(
     'chip.waiting': 'Czeka na Ciebie',
     'settings.panel': 'Po zakończeniu przebiegu',
     'settings.panelHint': 'Co się dzieje, gdy agent odpowie w przebiegu uruchomionym przez Ciebie',
-    'settings.title': 'Po zakończeniu przebiegu',
+    'settings.title': 'Przebiegi, które uruchamiasz',
     'settings.description':
       'Co się dzieje, gdy agent odpowie w przebiegu uruchomionym ze strony agenta albo z zadania. Workflow i automatyczne starty zawsze kończą się same; w rozmowie prywatnej po prostu piszesz dalej.',
     'settings.modeLabel': 'Domyślnie przy starcie',

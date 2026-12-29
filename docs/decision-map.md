@@ -834,7 +834,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `SettingsPage.tsx`, `settings.messages.ts`, `palette-data.ts`, `messages.ts`, `settings-page.test.tsx`, `command-palette.test.tsx`
 - `apps/web/src/app/settings/`: `panels.ts`, `use-settings-tab.ts`
 - `apps/web/src/lib/`: `palette.ts`, `palette.test.ts`
-- `apps/web/src/modules/*/module.tsx` (every module with `settingsPanels`) and their message catalogs
+- `apps/web/src/modules/*/module.tsx` (every module with `settingsSections`) and their message catalogs
 - `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`
 
 ## D106: Every organization has a built-in Guide agent that cannot be removed
@@ -1436,3 +1436,14 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slot `task.card.edge`)
 - `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
 - `packages/contracts/src/`: `task-stages.ts`
+
+## D212: Settings have 17 panels made of sections, long lists fold, and the overview shows what applies now
+
+- `apps/web/src/`: `module-api.ts` (`SettingsSection`), `shell.ts`, `ui/Disclosure.tsx`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `modules.ts`, `feature-modules.ts`, `ExperimentalPanel.tsx`, `ModulesPanel.tsx`, `NotificationsSettings.tsx`, `palette-data.ts`, `shell/nav.ts`
+- `apps/web/src/app/settings/`: `panels.ts`, `panels.test.ts`, `core-sections.tsx`, `use-settings-tab.ts`, `SettingsSections.tsx`, `SettingsOverview.tsx`, `SectionValue.tsx`, `SettingsHeading.tsx`
+- `apps/web/src/modules/{agents,automations,a2a,tailscale,knowledge,runners,team,workflows}/`: `module.tsx`, `settings-values.ts`
+- `apps/web/src/modules/automations/`: `IntegrationsPanel.tsx`, `IntegrationView.tsx`, `IntegrationState.tsx`
+- `apps/web/src/modules/agents/`: `stop-rules.tsx`
+- `apps/web/src/modules/chat/components/`: `NotificationSettingsCard.tsx`
+- `catalog/skills/hive5-product-guide/0.1.1/`

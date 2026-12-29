@@ -4,7 +4,7 @@ The Hive5 side of the `sentry` app plugin (D36, PLQ-599, D97): which project and
 Sentry error belongs to. The plugin itself (webhooks, polls, tools) stays a generic app of the
 apps module (D100).
 
-An optional module (D86): an org admin or owner switches it off in Settings → Modules; no row in
+An optional module (D86): an org admin or owner switches it off in Settings → Features; no row in
 `org_modules` means on, so every org keeps what it had. While it is off in an org, Sentry events
 get no project or repository from Hive5 (a plugin-given `projectId` or `repoId` is still dropped)
 and the plugin sees only the explicit older rows. Nothing is deleted. It has no tables and no

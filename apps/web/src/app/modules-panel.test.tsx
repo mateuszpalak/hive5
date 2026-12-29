@@ -35,10 +35,10 @@ function renderPanel() {
   );
 }
 
-describe('Settings → Modules (PLQ-639, D86)', () => {
+describe('Settings → Features: modules (PLQ-639, D86)', () => {
   beforeEach(() => {
     setLocalePreference('en');
-    h.modules = [mod('chat', false), mod('workflows', true), mod('automations', true, true, ['workflows']), mod('canvas', true, false)];
+    h.modules = [mod('chat', false), mod('workflows', true), mod('automations', true, true, ['workflows']), mod('knowledge', true, false), mod('canvas', true)];
     h.get.mockImplementation(async () => ({ modules: h.modules }));
     h.put.mockReset();
     h.toastError.mockReset();
@@ -52,21 +52,24 @@ describe('Settings → Modules (PLQ-639, D86)', () => {
   it('lists optional modules with a switch and core modules as always on', async () => {
     renderPanel();
     expect(await screen.findByRole('switch', { name: /Workflows: turn off/ })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: /Channel document: turn on/ })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: /Knowledge: turn on/ })).toBeTruthy();
+    expect(screen.queryByText('Channel document')).toBeNull();
     expect(screen.queryByRole('switch', { name: /Chat/ })).toBeNull();
-    expect(screen.getAllByText('Always on').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Chat')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Always on/ }));
+    expect(screen.getByText('Chat')).toBeTruthy();
     expect(screen.getByText('Needs: Workflows')).toBeTruthy();
     expect(screen.getByText('Needed by: Automations')).toBeTruthy();
-    expect(orgModules.offIn('org-1').has('canvas')).toBe(true);
+    expect(orgModules.offIn('org-1').has('knowledge')).toBe(true);
   });
 
   it('switches a module and takes the new state from the answer', async () => {
-    h.put.mockImplementation(async () => ({ modules: h.modules.map((m) => (m.id === 'canvas' ? { ...m, enabled: true } : m)) }));
+    h.put.mockImplementation(async () => ({ modules: h.modules.map((m) => (m.id === 'knowledge' ? { ...m, enabled: true } : m)) }));
     renderPanel();
-    fireEvent.click(await screen.findByRole('switch', { name: /Channel document: turn on/ }));
-    await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/modules/canvas', { enabled: true }, expect.anything()));
-    await waitFor(() => expect(screen.getByRole('switch', { name: /Channel document: turn off/ })).toBeTruthy());
-    expect(orgModules.offIn('org-1').has('canvas')).toBe(false);
+    fireEvent.click(await screen.findByRole('switch', { name: /Knowledge: turn on/ }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/modules/knowledge', { enabled: true }, expect.anything()));
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Knowledge: turn off/ })).toBeTruthy());
+    expect(orgModules.offIn('org-1').has('knowledge')).toBe(false);
     expect(h.toastSuccess).toHaveBeenCalled();
   });
 

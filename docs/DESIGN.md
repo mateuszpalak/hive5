@@ -152,9 +152,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   the active section's panel as a drawer. More is a sheet: my profile row (role and organization),
   a grid of the other sections, Marketplace, Help's pages and Settings, and the limit meters.
 - **Settings** list their groups and panels in the section panel (D113, replacing the two rows of
-  tabs of D105, which stay only on phones); the grouping, the scope chip ("Only you", "Whole
-  organization") and the command palette entry per panel stay. A panel that only an admin can open shows a
-  quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / panel (only with the panel collapsed). The groups fold: Your account
+  tabs of D105); a phone picks a panel from the overview instead (D212). The scope chip ("Only you", "Whole
+  organization") stays, and the command palette has an entry per section. A panel that only an admin can open shows a
+  quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / panel (only with the panel collapsed). The groups fold: Your account, Agents
   and Team are open by default, the current panel's group is always open, and the choice is remembered
   per person on the device (D174).
 - **Help** is an item at the bottom of the rail; its panel lists Support, What's new, Keyboard
@@ -384,8 +384,7 @@ by `NavTabs` (both variants) and the pill `Tabs`.
   for the counter.
 - **Counters** stay quiet inside the pill (`CountBadge tone="quiet"`), hidden at 0, "99+" above 99.
 - **Section tabs** (`NavTabs`, D59) are links (`role="tab"`, `aria-selected`, roving tab stop with
-  ←/→/Home/End, Enter or Space opens); the URL keeps the state. The settings group's panels are a
-  second row of the same pills (`variant="pill"`).
+  ←/→/Home/End, Enter or Space opens); the URL keeps the state.
 - **Filter choices** with a small fixed set of options (Today / All, a status, a mode) are pill
   `Tabs` in the toolbar's `filters`. Longer or open-ended choices stay a `Select`.
 
@@ -473,12 +472,26 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 
 - **The Settings panel layout** (D113, PLQ-704): the content column is left-aligned, at most 780 px
   wide, 48 px from the section panel on wide screens. It starts with the panel's name as the page
-  title (22 px), its hint as one muted line and the scope chip with its sentence (D105). Inside
+  title (22 px), its hint as one muted line and the scope chip with its sentence (D105), only when
+  all its sections change the same people (D212). Inside
   Settings (`BoxedListSections`) every `ListSection` is a box: a `line-strong` stroke, radius 12, the
   heading row (title, description, actions) on `panel` over a hairline, then its content flush in the
   box; a `ListGroup`, `SettingsWell` or `ListEmpty` placed directly in it loses its own fill and
   radius, anything else gets 16 px padding, and the parts are separated by hairlines. Outside
   Settings `ListSection` keeps the flat look below.
+- **A panel made of sections** (D212): the shell owns the 17 panels, a module contributes sections
+  (`settingsSections`). A panel with one section shows it as is. With more, each section is a fold:
+  its name, its hint while open, its current value while closed, its header actions and, when the
+  sections differ, its scope chip. Only the section the address names (or the first) starts open; a
+  link to a section scrolls to it. A closed section names what is not the default and what waits.
+- **The Settings overview** (D212) is what `/settings` opens with: every panel in its group with its
+  current value (`useValue`), and the hint where there is no cheap one. The line keeps its height
+  while a value loads; an unknown or failed value stays blank, never a spinner or a guess. On a
+  phone it is the way to pick a panel, and a panel starts with "All settings".
+- **Long lists in Settings fold** (D212): one line per entry that opens to its form or description
+  (integrations have a view of their own with an address, the built-in stop rules a `Disclosure`
+  each), and settings that are rarely changed sit behind one `Disclosure` whose `summary` names what
+  differs from the default (sounds). A list of exceptions shows only the exceptions and one "Add".
 - **Settings sections** (D69): a Settings panel is built from `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
   the right; a wide control wraps under the text on a phone, `inline` keeps a switch at the end of
@@ -500,6 +513,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   - A **secondary list** on the same panel (exceptions, project overrides, decision tokens, "Add a
     VPS") gets a small `secondary` button in its section header; more ways to do the same thing go
     into a "…" menu next to it.
+  - In a panel made of sections the action sits in the **header of its section**, visible while the
+    section is open. Only the panel's main thing may be primary there ("Add agent" for A2A is `secondary`).
   - **At most one primary per screen** for list actions: no honey button in a section header, in an
     empty state or in a row (a row's own action is `secondary`). A form's Save in its `SettingsWell`
     footer stays the primary of that form.
@@ -835,7 +850,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   short-term loudness: sent (tick), mention (bzz + bell), DM (soft bzz), decision (double bzz),
   approval granted (two bells), run finished (honey drop), run failed (low buzz), handoff accepted
   (two notes).
-- Each has its own switch in Settings → Notifications → Sounds, under one master switch and volume.
+- Each has its own switch in Settings → Notifications → Sounds, folded under "Customize sounds" (D212), under one master switch and volume.
 - They never play for what is on screen, at most once per 3 s across tabs (the "sent" tick has its own
   short gap), and only after the first user gesture (autoplay policy).
 - "On screen" means the same path **and** the same DM tab (`?c=`): a message in another tab of the

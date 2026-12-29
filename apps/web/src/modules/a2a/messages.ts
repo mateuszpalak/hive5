@@ -3,6 +3,9 @@ import { defineMessages } from '@/shell';
 export const a2aMessages = defineMessages(
   'a2a',
   {
+    'value.published': { one: '{count} published', other: '{count} published' },
+    'value.remote': { one: '{count} remote', other: '{count} remote' },
+    'value.failing': { one: '{count} not answering correctly', other: '{count} not answering correctly' },
     'settings.label': 'A2A agents',
     'settings.hint': 'Remote agents you call and your agents published to others',
     'error.cardUrlScheme': 'The address must start with http:// or https://',
@@ -137,6 +140,9 @@ export const a2aMessages = defineMessages(
     'test.curlHello': 'Hello!',
   },
   {
+    'value.published': { one: '{count} udostępniony', few: '{count} udostępnione', many: '{count} udostępnionych', other: '{count} udostępnionego' },
+    'value.remote': { one: '{count} zdalny', few: '{count} zdalne', many: '{count} zdalnych', other: '{count} zdalnego' },
+    'value.failing': { one: '{count} nie odpowiada poprawnie', few: '{count} nie odpowiadają poprawnie', many: '{count} nie odpowiada poprawnie', other: '{count} nie odpowiada poprawnie' },
     'settings.label': 'Agenty A2A',
     'settings.hint': 'Zdalne agenty, które wywołujesz, i Twoje agenty udostępnione innym',
     'error.cardUrlScheme': 'Adres musi zaczynać się od http:// lub https://',

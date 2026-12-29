@@ -3,7 +3,7 @@
 A2A **v1.0** (Linux Foundation spec, https://a2a-protocol.org/v1.0.0/specification/) with **v0.3
 compatibility**, built on the official `@a2a-js/sdk` 1.3 (framework-agnostic handlers mounted on
 Fastify, no Express). Migrations 850–869 (`850_a2a_init.sql`, `853_a2a_scoped_tokens.sql`). Web UI: `apps/web/src/modules/a2a`
-(Settings → A2A agents).
+(Settings → Integrations → A2A agents).
 
 ## 1. Hive5 agents as A2A servers
 
@@ -89,7 +89,7 @@ agents are kept; turning it on restores them.
   `A2AService.agentTools(orgId)` and `mentionables(orgId)`.
 - **agents**: include `ctx.services.optional('a2a')?.agentTools(orgId)` in the run's tool set;
   show remote agents in the agents list (provider `a2a`); `agent.a2a` exposure on agent details
-  (currently in Settings → A2A agents).
+  (currently in Settings → Integrations → A2A agents).
 - **workflows**: agent node config `remoteAgentId` (or `remoteAgent: <slug>`) → call
   `ctx.services.a2a.send({ remoteAgentId, actingUserId: <run starter>, text: <rendered instruction>,
   context: { workflowRunId, workflowNodeId }, signal })`; map `completed` → step output

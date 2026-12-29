@@ -25,6 +25,7 @@ export interface NavView {
   label: string;
   to: string;
   search?: Readonly<Record<string, string>>;
+  searchAliases?: readonly Readonly<Record<string, string>>[];
   match?: readonly string[];
   count?: number;
   countLabel?: string;
@@ -89,21 +90,46 @@ export interface SidebarSection {
   placement?: 'before-views';
 }
 
-export type SettingsGroup = 'account' | 'agents' | 'safety' | 'team' | 'connections' | 'app';
+export type SettingsGroup = 'account' | 'agents' | 'team' | 'connections' | 'app';
 
 export type SettingsScope = 'personal' | 'org' | 'mixed';
 
-export interface SettingsPanel {
+export type SettingsPanelId =
+  | 'profile'
+  | 'appearance'
+  | 'notifications'
+  | 'ai-accounts'
+  | 'tokens'
+  | 'agent-work'
+  | 'agent-safety'
+  | 'agents-network'
+  | 'workflows-gate-rules'
+  | 'org'
+  | 'team'
+  | 'projects'
+  | 'devices'
+  | 'integrations'
+  | 'knowledge-search'
+  | 'app'
+  | 'features';
+
+export interface SettingsSubview {
+  param: string;
+  component: ComponentType<{ id: string }>;
+}
+
+export interface SettingsSection {
   id: string;
+  panel: SettingsPanelId;
   label: string;
   hint: string;
-  icon?: LucideIcon;
-  group: SettingsGroup;
   scope: SettingsScope;
-  keywords?: string[];
+  keywords?: readonly string[];
   order: number;
   minRole?: OrgRole;
   component: ComponentType;
+  useValue?: () => string | null;
+  subview?: SettingsSubview;
 }
 
 export type SettingsCardSlot = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'app' | 'experimental';
@@ -479,7 +505,7 @@ export interface WebModule {
   sidebarSections?: SidebarSection[];
   sectionRoutes?: SectionRoute[];
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
-  settingsPanels?: SettingsPanel[];
+  settingsSections?: SettingsSection[];
   settingsCards?: SettingsCard[];
   paletteCommands?: PaletteCommand[];
   paletteSources?: PaletteSource[];

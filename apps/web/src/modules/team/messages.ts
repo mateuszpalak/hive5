@@ -3,6 +3,11 @@ import { defineMessages } from '@/shell';
 export const teamMessages = defineMessages(
   'team',
   {
+    'value.nobody': 'nobody sees your limits',
+    'value.selected': 'selected people see your limits',
+    'value.org': 'the organization sees your limits',
+    'value.accepts': 'you accept work',
+    'value.acceptsNot': 'you do not accept work',
     teamLimits: 'Team limits',
     teamLimitsHint: 'Who sees your limits and whether you accept work from others',
     'link.pending': { one: '{count} request waits for your decision', other: '{count} requests wait for your decision' },
@@ -111,6 +116,11 @@ export const teamMessages = defineMessages(
     'detail.rejectComment': 'Comment when declining',
   },
   {
+    'value.nobody': 'nikt nie widzi Twoich limitów',
+    'value.selected': 'Twoje limity widzą wybrane osoby',
+    'value.org': 'Twoje limity widzi organizacja',
+    'value.accepts': 'przyjmujesz pracę',
+    'value.acceptsNot': 'nie przyjmujesz pracy',
     teamLimits: 'Limity zespołu',
     teamLimitsHint: 'Kto widzi Twoje limity i czy przyjmujesz pracę od innych',
     'link.pending': {

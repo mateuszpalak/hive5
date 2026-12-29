@@ -1,10 +1,12 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { settingsPanelMessages } from './settings-panel.messages';
-import { GitPullRequest, Plug, Zap } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { useIntegrationsValue, usePrFixValue } from './settings-values';
 import { automationsMessages } from './messages';
 import { AutomationsRealtime } from './AutomationsRealtime';
 import { IntegrationsPanel } from './IntegrationsPanel';
+import { IntegrationView } from './IntegrationView';
 import { RunPrFixes, TaskPrFixes } from './pr-fix/PrFixCard';
 import { prFixMessages } from './pr-fix/pr-fix.messages';
 import { PrFixPanel } from './pr-fix/PrFixPanel';
@@ -37,7 +39,7 @@ export default defineWebModule({
     },
   ],
   sidebarSections: [{ id: 'automations.templates', nav: '/automations', order: 10, component: AutomationsPanelBlock }],
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'automations-integrations',
       get label() {
@@ -46,13 +48,14 @@ export default defineWebModule({
       get hint() {
         return settingsPanelMessages.t('hint');
       },
-      icon: Plug,
       order: 30,
-      group: 'connections',
+      panel: 'integrations',
       scope: 'org',
       keywords: ['github', 'sentry', 'webhook', 'integracja', 'integration'],
       minRole: 'admin',
       component: IntegrationsPanel,
+      useValue: useIntegrationsValue,
+      subview: { param: 'integration', component: IntegrationView },
     },
     {
       id: 'automations-pr-fixes',
@@ -62,12 +65,12 @@ export default defineWebModule({
       get hint() {
         return prFixMessages.t('panelHint');
       },
-      icon: GitPullRequest,
       order: 14,
-      group: 'agents',
+      panel: 'agent-work',
       scope: 'personal',
       keywords: ['github', 'pull request', 'ci', 'review', 'konflikt', 'conflict', 'testy', 'checks'],
       component: PrFixPanel,
+      useValue: usePrFixValue,
     },
   ],
   slots: {

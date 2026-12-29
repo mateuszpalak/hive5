@@ -166,7 +166,7 @@
     "lines": 629
   },
   "apps/web/src/modules/automations/messages.ts": {
-    "lines": 767
+    "lines": 763
   },
   "apps/web/src/modules/chat/components/ChoiceCard.tsx": {
     "functions": {

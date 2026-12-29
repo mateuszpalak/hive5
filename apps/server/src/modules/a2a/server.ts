@@ -342,7 +342,7 @@ function isLegacyRequest(req: FastifyRequest): boolean {
   return !version || version.trim() === '' || version.trim().startsWith('0.');
 }
 
-const TOKEN_HELP = 'Create an A2A token for this agent in Hive5: Settings → A2A agents → Tokens';
+const TOKEN_HELP = 'Create an A2A token for this agent in Hive5: Settings → Integrations → A2A agents → Tokens';
 
 async function authenticate(ctx: ModuleContext, tokens: A2ATokens, req: FastifyRequest, target: A2ATokenTarget): Promise<{ userId: Id; name: string } | { error: string; status: number }> {
   const token = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')?.[1];

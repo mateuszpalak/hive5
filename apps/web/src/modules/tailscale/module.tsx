@@ -1,11 +1,11 @@
-import { Network } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { useTailscaleValue } from './settings-values';
 import { tailscaleMessages } from './messages';
 import { TailscalePanel } from './TailscaleSettings';
 
 export default defineWebModule({
   id: 'tailscale',
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'tailscale',
       get label() {
@@ -14,13 +14,13 @@ export default defineWebModule({
       get hint() {
         return tailscaleMessages.t('panelHint');
       },
-      icon: Network,
       order: 60,
-      group: 'connections',
+      panel: 'integrations',
       scope: 'org',
       keywords: ['vpn', 'tailnet', 'sieć', 'network'],
       minRole: 'admin',
       component: TailscalePanel,
+      useValue: useTailscaleValue,
     },
   ],
 });

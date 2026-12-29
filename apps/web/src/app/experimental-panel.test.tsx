@@ -23,6 +23,7 @@ vi.mock('./session', () => ({
 }));
 
 import { setLocalePreference } from '@/lib/i18n';
+import { orgModules } from '@/lib/org-modules';
 import { ExperimentalPanel, featureText } from './ExperimentalPanel';
 
 const feature = (id: string, name: string, over: Partial<PreviewFeatureState> = {}): PreviewFeatureState => ({
@@ -48,7 +49,7 @@ function renderPanel() {
 
 const sw = (name: RegExp) => screen.getByRole('switch', { name });
 
-describe('Settings → Experimental', () => {
+describe('Settings → Features: in preview', () => {
   beforeEach(() => {
     h.role = 'member';
     h.features = [feature('inbox', 'Skrzynka'), feature('channel-canvas', 'Dokument kanału')];
@@ -108,7 +109,42 @@ describe('Settings → Experimental', () => {
     await screen.findByText('Skrzynka');
     fireEvent.click(sw(/^Skrzynka: wyłącz w organizacji/));
     await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/features/inbox', { enabled: false }, expect.anything()));
-    await screen.findByText(/Udostępnisz ją przełącznikiem poniżej/);
+    await screen.findByText('Wyłączone w organizacji');
+  });
+
+  describe('a feature that is also a module (PLQ-948)', () => {
+    const module = (id: string, enabled: boolean) => ({ id, optional: true, enabled, requires: [] });
+    beforeEach(() => {
+      orgModules.setCurrentOrg('org-1');
+      h.role = 'admin';
+      h.put.mockImplementation(async (path: string, body: { enabled: boolean | null }) =>
+        path.includes('/modules/') ? { modules: [module(path.split('/').at(-1)!, body.enabled === true)] } : { features: h.features },
+      );
+    });
+    afterEach(() => orgModules.reset());
+
+    it('has one switch for the organization, which turns the module off and on', async () => {
+      renderPanel();
+      await screen.findByText('Dokument kanału');
+      expect(screen.getAllByText('Dokument kanału')).toHaveLength(1);
+      fireEvent.click(sw(/^Dokument kanału: wyłącz w organizacji/));
+      await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/modules/canvas', { enabled: false }, expect.anything()));
+      expect(h.put).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect((sw(/^Dokument kanału: włącz dla siebie/) as HTMLButtonElement).disabled).toBe(true));
+      fireEvent.click(await screen.findByRole('switch', { name: /^Dokument kanału: włącz w organizacji/ }));
+      await waitFor(() => expect(h.put).toHaveBeenLastCalledWith('/api/orgs/org-1/modules/canvas', { enabled: true }, expect.anything()));
+    });
+
+    it('keeps the workspace tools together under the switch of their module, locked while it is off', async () => {
+      h.features = [feature('herdr', 'herdr'), feature('orca', 'orca'), feature('rex', 'rex')];
+      renderPanel();
+      const tool = await screen.findByRole('switch', { name: /^Integracja z herdr: wyłącz w organizacji/ });
+      expect((tool as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(sw(/^Narzędzia.*: wyłącz w organizacji/));
+      await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/modules/workspace-tools', { enabled: false }, expect.anything()));
+      await waitFor(() => expect((sw(/^Integracja z herdr: włącz w organizacji/) as HTMLButtonElement).disabled).toBe(true));
+      expect((sw(/^Integracja z herdr: włącz dla siebie/) as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it('lists the herdr integration (D46) off by default, in the app language', async () => {
