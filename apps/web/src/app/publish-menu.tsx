@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Store } from 'lucide-react';
-import type { PublishButtonProps } from '@/module-api';
+import type { PublishMenuProps } from '@/module-api';
 import { useModuleEnabled } from '@/lib/org-modules';
 import type { MenuItem } from '@/ui';
 import { shellMessages } from './messages';
 import { PublishDialog } from './module-provided';
 
-export function usePublishMenu({ disabledReason, ...target }: PublishButtonProps): { items: MenuItem[]; dialog: ReactNode } {
+export function usePublishMenu({ disabledReason, ...target }: PublishMenuProps): { items: MenuItem[]; dialog: ReactNode } {
   const [open, setOpen] = useState(false);
   const available = useModuleEnabled('marketplace');
   if (!available) return { items: [], dialog: null };

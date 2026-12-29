@@ -346,7 +346,7 @@ module contributions, so a module that is switched off takes its UI with it:
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
   `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J, in the picked project); marketplace:
-  `InstallDialog`, `PublishButton`, `PublishDialog` (behind `usePublishMenu`, D216), `useCatalogItems`, `useCatalogItem` (PLQ-643);
+  `InstallDialog`, `PublishDialog` (behind `usePublishMenu`, D216), `useCatalogItems`, `useCatalogItem` (PLQ-643);
   canvas: `useChannelDocument` (the row in the channel's "…" menu, D216). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.

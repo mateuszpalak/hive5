@@ -3,6 +3,7 @@ import { defineMessages } from '@/shell';
 export const automationPageMessages = defineMessages(
   'automations.page',
   {
+    more: 'More actions',
     payer: '{name} · uses {name}’s limit',
     'authority.webhook': 'A webhook start never gets the owner’s authority: agents run with the least permissions, and gates wait for a person.',
     'authority.poll': 'A start from polling never gets the owner’s authority: agents run with the least permissions, and gates wait for a person.',
@@ -14,6 +15,7 @@ export const automationPageMessages = defineMessages(
     ownerTurnsOn: 'Only this person can turn the automation on. When you save a change for them, it is off until they do.',
   },
   {
+    more: 'Więcej działań',
     payer: '{name} · korzysta z limitu tej osoby',
     'authority.webhook': 'Start z webhooka nigdy nie dostaje uprawnień właściciela: agenty działają z najmniejszymi uprawnieniami, a bramki czekają na człowieka.',
     'authority.poll': 'Start z odpytywania nigdy nie dostaje uprawnień właściciela: agenty działają z najmniejszymi uprawnieniami, a bramki czekają na człowieka.',

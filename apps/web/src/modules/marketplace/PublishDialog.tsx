@@ -1,23 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Store } from 'lucide-react';
-import type { PublishButtonProps, PublishDialogProps, VersionBump } from '@/shell';
+import type { PublishDialogProps, VersionBump } from '@/shell';
 import { Button, Dialog, Field, Select, Spinner, Textarea, toast } from '@/ui';
 import { findOrgItem, publishToOrgMarketplace } from './publish';
 import { publishMessages } from './publish.messages';
 import { errorMessage } from '@hive/contracts';
-
-export function PublishButton({ kind, slug, name, build, disabledReason }: PublishButtonProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="sm" variant="outline" icon={<Store className="size-4" />} onClick={() => setOpen(true)} disabled={Boolean(disabledReason)} title={disabledReason}>
-        <span className="hidden sm:inline">{publishMessages.t('button')}</span>
-      </Button>
-      {open && <PublishDialog kind={kind} slug={slug} name={name} build={build} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
 
 export function PublishDialog({ kind, slug, name, build, onClose }: PublishDialogProps) {
   const { t } = publishMessages.useT();

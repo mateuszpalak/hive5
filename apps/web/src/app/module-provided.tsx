@@ -8,7 +8,6 @@ import type {
   InstallDialogProps,
   NewAgentRequest,
   ProvidedQuery,
-  PublishButtonProps,
   PublishDialogProps,
   RunWhereFieldProps,
   RunnerFieldProps,
@@ -141,11 +140,6 @@ export function useChatDirectory(enabled = true): { data: ChipDirectory | undefi
 
 export function InstallDialog(props: InstallDialogProps) {
   const C = useProvided('InstallDialog');
-  return C ? <C {...props} /> : null;
-}
-
-export function PublishButton(props: PublishButtonProps) {
-  const C = useProvided('PublishButton');
   return C ? <C {...props} /> : null;
 }
 

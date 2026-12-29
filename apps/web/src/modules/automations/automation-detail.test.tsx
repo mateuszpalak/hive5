@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { setLocalePreference } from '@/lib/i18n';
 import type { AutomationDef } from './types';
 
+const navigate = vi.fn();
+const save = vi.fn();
 let userId = 'u1';
 let automation: AutomationDef;
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useParams: () => ({ automationId: 'a1' }),
 }));
 vi.mock('@/shell', async () => ({
@@ -15,14 +17,15 @@ vi.mock('@/shell', async () => ({
   useSession: () => ({ user: { id: userId }, projects: [], hasRole: () => false }),
   useMediaQuery: () => true,
   useBreadcrumbTail: () => {},
-  PublishButton: () => null,
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
+  usePublishMenu: () => ({ items: [{ label: 'Publish', onSelect: () => undefined }], dialog: null }),
 }));
 vi.mock('./api', () => ({
   useAutomation: () => ({ data: automation, isLoading: false }),
   useOptions: () => ({ data: undefined }),
   useDeleteAutomation: () => ({ mutate: vi.fn(), isPending: false }),
   useRunNow: () => ({ mutate: vi.fn(), isPending: false }),
-  useSaveAutomation: () => ({ mutate: vi.fn(), isPending: false }),
+  useSaveAutomation: () => ({ mutate: save, isPending: false }),
   useAutomationPoll: () => ({}),
   usePollAutomationNow: () => ({}),
 }));
@@ -53,18 +56,32 @@ afterEach(() => {
 });
 
 describe('the automation page says each thing once (D209)', () => {
-  it('shows "On" only at the switch, the schedule in the header and the definition, and the next run once', () => {
+  it('shows "On" only as a chip, the schedule in the header and the definition, and the next run once', () => {
     render(<AutomationDetailPage />);
     expect(screen.getAllByText('On')).toHaveLength(1);
     expect(screen.getAllByText(/09:00/)).toHaveLength(2);
     expect(screen.getAllByText(/^next /)).toHaveLength(1);
   });
 
-  it('keeps the state as a chip for a person who has no switch', () => {
+  it('gives a person who may not change it the state but no actions', () => {
     userId = 'someone-else';
     render(<AutomationDetailPage />);
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull();
     expect(screen.getAllByText('On')).toHaveLength(1);
+  });
+
+  it('keeps the actions in the "…" menu, beside "Run now" (PLQ-962)', () => {
+    render(<AutomationDetailPage />);
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('button', { name: 'Run now' })).toBeTruthy();
+    open();
+    expect(screen.getAllByRole('menuitem').map((row) => row.textContent)).toEqual(['Edit', 'Turn off', 'Publish', 'Delete']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Turn off' }));
+    expect(save.mock.calls[0]![0]).toEqual({ id: 'a1', input: { enabled: false } });
+    open();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(screen.getByRole('dialog', { name: 'Delete the automation?' })).toBeTruthy();
   });
 });
 

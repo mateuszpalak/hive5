@@ -5304,3 +5304,16 @@ Engineering choices: every place that starts one opens the same dialog, and `/au
 Consequences: web only.
 
 PRs: `feat/plq-961-automation-dialog` (PLQ-961).
+
+<a id="d218"></a>
+## D218 (2026-12-29) Work streams, agent runs and automations have their "…" menu in the top bar too
+
+Context: PLQ-962. D216 moved the "…" menu on the screens the owner listed. A work stream and an agent run still had it in the page, and an automation had five controls in a row.
+
+Decision of the owner (2026-12-29): these three screens follow D216 as well.
+
+Engineering choices: on an automation's page On / Off, Edit, Publish and Delete are in the menu and "Run now" stays a button beside the name. Whether the automation is on is a chip in the status line for everybody. Pause, Resume and Stop stay buttons on a work stream and an agent run.
+
+Consequences: web only. `PublishButton` is gone; a screen offers publishing with `usePublishMenu` from `@/shell`.
+
+PRs: `feat/plq-962-top-bar-menus-rest` (PLQ-962).

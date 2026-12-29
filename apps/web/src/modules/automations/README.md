@@ -21,8 +21,8 @@ below that it is a drawer, and it stays closed until a row is selected. The sect
 with counts (`useAutomationsViews`, current project plus unscoped), the automations only on an automation's page, and
 the templates (`TemplatesBlock`), folded into one row once the project has an automation.
 
-Design v2, detail and form (PLQ-710, D113): the automation page puts On, Run now, Publish…, Edit and Delete in the
-top bar, the status chips and the run history (a dot, the status word with ×N, the source and summary, mono time;
+Design v2, detail and form (PLQ-710, D113): the automation page has Run now beside the name and Edit, Turn off / Turn
+on, Publish and Delete in the "…" menu of the top bar (D218), the status chips and the run history (a dot, the status word with ×N, the source and summary, mono time;
 a row opens the steps, cause and trigger data) on the content plane and the definition in a 360 px inspector from
 1024 px (above the history below that). For webhook, polling and event triggers the definition and the form say in one
 line that such a start never gets the owner's authority (D9, D5).

@@ -9,6 +9,7 @@ const get = vi.fn();
 const del = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Bartek' }, hasRole: () => false }),
   useOrgMembers: () => ({
