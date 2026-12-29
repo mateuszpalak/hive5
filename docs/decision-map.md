@@ -1473,3 +1473,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `stop-rules.tsx`
 - `apps/web/src/modules/chat/components/`: `NotificationSettingsCard.tsx`
 - `catalog/skills/hive5-product-guide/0.1.1/`
+
+## D213: GitHub and Sentry are connected in five steps: Token, Test, Projects, Events, Done
+
+- `apps/web/src/modules/automations/`: `IntegrationsPanel.tsx`, `IntegrationView.tsx`, `api.ts`
+- `apps/web/src/modules/automations/connect/`: `IntegrationWizard.tsx`, `ConnectionSteps.tsx`, `ProjectsStep.tsx`, `EventsStep.tsx`, `DoneStep.tsx`, `use-connect.ts`, `use-integration-wizard.tsx`, `services.ts`
