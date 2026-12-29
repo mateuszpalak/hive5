@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 
 let owners = 0;
 const listeners = new Set<() => void>();
@@ -15,7 +15,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useOwnPhoneHeader(enabled = true): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return;
     owners += 1;
     emit();

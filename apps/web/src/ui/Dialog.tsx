@@ -20,7 +20,16 @@ export interface DialogProps {
 
 const widths = { sm: 'sm:max-w-[360px]', md: 'sm:max-w-[440px]', form: 'sm:max-w-[540px]', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
 
-export function Dialog({ open, onClose, title, description, children, footer, closeButton = true, size = 'md', persistent }: DialogProps) {
+type DialogContent = Pick<DialogProps, 'title' | 'description' | 'children' | 'footer'>;
+
+function useContentUntilClosed(open: boolean, content: DialogContent): DialogContent {
+  const lastOpen = useRef(content);
+  if (open) lastOpen.current = content;
+  return lastOpen.current;
+}
+
+export function Dialog({ open, onClose, closeButton = true, size = 'md', persistent, ...content }: DialogProps) {
+  const { title, description, children, footer } = useContentUntilClosed(open, content);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();

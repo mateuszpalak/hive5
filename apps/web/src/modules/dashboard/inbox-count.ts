@@ -1,5 +1,6 @@
+import { useRef } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { inboxCountResponseSchema } from '@hive/contracts';
+import { inboxCountResponseSchema, type InboxResponse } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 
 export const inboxCountKey = (orgId: string, projectId: string | null) => ['dashboard', orgId, 'inbox-count', projectId ?? ''] as const;
@@ -19,4 +20,10 @@ export function useInboxCount(projectId: string | null, enabled: boolean): numbe
   });
   useWsEvent('inbox.changed', () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id, 'inbox-count'] }), enabled);
   return enabled ? (q.data?.count ?? 0) : 0;
+}
+
+export function useCountsWhileLoading(counts: InboxResponse['counts'] | undefined): InboxResponse['counts'] {
+  const last = useRef<InboxResponse['counts']>({});
+  if (counts) last.current = counts;
+  return last.current;
 }
