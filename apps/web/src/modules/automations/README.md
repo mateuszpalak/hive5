@@ -27,9 +27,10 @@ a row opens the steps, cause and trigger data) on the content plane and the defi
 1024 px (above the history below that). For webhook, polling and event triggers the definition and the form say in one
 line that such a start never gets the owner's authority (D9, D5).
 
-Editor (PLQ-952, D211): `AutomationEditor.tsx` only chooses. A new automation, also from a template (`?template=`), opens
-`editor/AutomationWizard.tsx` (When, What, Check); so does Edit on a marketplace automation that still needs setup, is
-off and has never run. Any other Edit opens `editor/AutomationForm.tsx`: one page, two columns from 1280 px. Both use
+Editor (PLQ-952, D211): a new automation opens in a dialog (`openNewAutomation()` in `new-automation.ts`, shown by
+`NewAutomationHost.tsx`, D217); `/automations/new` (also with `?template=`) goes to the list and opens it. The steps When,
+What, Check are in `editor/use-automation-wizard.tsx`. `AutomationEditor.tsx` chooses for Edit: a marketplace automation
+that still needs setup, is off and has never run gets the same steps on a page (`editor/SetupWizard.tsx`). Any other Edit opens `editor/AutomationForm.tsx`: one page, two columns from 1280 px. Both use
 `editor/use-draft.ts` (one draft, so a step never loses input) and the same parts; `editor/steps.ts` maps each
 validation error to its step, suggests the name and lists what the closed "Advanced" row names. Saving fills in
 `configMissing` on the server: a setting that got a value leaves the list, the rest stay named (PLQ-953).

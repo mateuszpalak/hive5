@@ -11,6 +11,7 @@ import { RunPrFixes, TaskPrFixes } from './pr-fix/PrFixCard';
 import { prFixMessages } from './pr-fix/pr-fix.messages';
 import { PrFixPanel } from './pr-fix/PrFixPanel';
 import { PrFixSwitch } from './pr-fix/PrFixSwitch';
+import { NewAutomationHost } from './NewAutomationHost';
 import { AutomationsPanelBlock, NewAutomationAction } from './panel';
 import { useAutomationsViews, validateAutomationsSearch } from './views';
 
@@ -18,7 +19,7 @@ export default defineWebModule({
   id: 'automations',
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/automations', component: lazyRouteComponent(() => import('./AutomationsPage'), 'AutomationsPage'), validateSearch: validateAutomationsSearch }),
-    createRoute({ getParentRoute: () => parent, path: '/automations/new', component: lazyRouteComponent(() => import('./AutomationEditor'), 'AutomationEditorPage') }),
+    createRoute({ getParentRoute: () => parent, path: '/automations/new', component: lazyRouteComponent(() => import('./NewAutomationRoute'), 'NewAutomationRoute') }),
     createRoute({ getParentRoute: () => parent, path: '/automations/$automationId', component: lazyRouteComponent(() => import('./AutomationDetail'), 'AutomationDetailPage') }),
     createRoute({ getParentRoute: () => parent, path: '/automations/$automationId/edit', component: lazyRouteComponent(() => import('./AutomationEditor'), 'AutomationEditorPage') }),
   ],
@@ -78,5 +79,12 @@ export default defineWebModule({
     'task.panel': [{ id: 'automations.pr-fix', order: 20, component: TaskPrFixes }],
     'run.panel': [{ id: 'automations.pr-fix', order: 10, component: RunPrFixes }],
   },
-  Background: AutomationsRealtime,
+  Background: function AutomationsBackground() {
+    return (
+      <>
+        <AutomationsRealtime />
+        <NewAutomationHost />
+      </>
+    );
+  },
 });

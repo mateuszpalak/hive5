@@ -5273,3 +5273,16 @@ Known limits: an edited field gets no notice that the new version changed it too
 Consequences: migration 640 (`automations.catalog_base`), empty for existing rows and filled at server start. No new route.
 
 PRs: `fix/plq-958-keep-automation-edits` (PLQ-958).
+
+<a id="d217"></a>
+## D217 (2026-12-29) A new automation opens in a dialog
+
+Context: PLQ-961. A new agent, workflow and task open in a dialog, only a new automation opened its own page.
+
+Decision of the owner (2026-12-29): a new automation opens in a dialog too. The three steps of D211 stay.
+
+Engineering choices: every place that starts one opens the same dialog, and `/automations/new` goes to the list with the dialog open. Closing asks first when something was filled in. Editing, and setting up an automation from the marketplace, stay on a page.
+
+Consequences: web only.
+
+PRs: `feat/plq-961-automation-dialog` (PLQ-961).

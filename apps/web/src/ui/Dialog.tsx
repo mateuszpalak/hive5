@@ -18,6 +18,8 @@ export interface DialogProps {
   persistent?: boolean;
 }
 
+const OPEN_MENU = '[role="menu"]:not([data-state="closed"])';
+
 const widths = { sm: 'sm:max-w-[360px]', md: 'sm:max-w-[440px]', form: 'sm:max-w-[540px]', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' };
 
 type DialogContent = Pick<DialogProps, 'title' | 'description' | 'children' | 'footer'>;
@@ -53,6 +55,7 @@ export function Dialog({ open, onClose, closeButton = true, size = 'md', persist
     const onKey = (e: KeyboardEvent) => {
       const modals = document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([data-state="closed"])');
       if (panelEl && modals.length > 1 && modals[modals.length - 1] !== panelEl) return;
+      if (e.key === 'Escape' && document.querySelector(OPEN_MENU)) return;
       if (e.key === 'Escape' && !latest.current.persistent) {
         e.stopPropagation();
         latest.current.onClose();

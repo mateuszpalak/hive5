@@ -1,7 +1,7 @@
-import { Link } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { cn, Disclosure } from '@/ui';
 import { TEMPLATES, type TemplateId } from './logic';
+import { openNewAutomation } from './new-automation';
 import { automationsMessages } from './messages';
 
 const { t } = automationsMessages;
@@ -15,9 +15,9 @@ export function TemplateCards({ className, clamp }: { className?: string; clamp?
         const template = TEMPLATES[id];
         return (
           <li key={id}>
-            <Link
-              to="/automations/new"
-              search={{ template: id } as never}
+            <button
+              type="button"
+              onClick={() => openNewAutomation(id)}
               className="group flex w-full gap-2 rounded-md border border-dashed border-line-strong px-2.5 py-2 text-left leading-snug transition-colors hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
             >
               <span className="min-w-0 flex-1">
@@ -25,7 +25,7 @@ export function TemplateCards({ className, clamp }: { className?: string; clamp?
                 <span className={cn('block text-small text-muted', clamp && 'line-clamp-2')}>{template.description}</span>
               </span>
               <Plus className="mt-0.5 size-3.5 shrink-0 text-subtle group-hover:text-ink" aria-hidden />
-            </Link>
+            </button>
           </li>
         );
       })}

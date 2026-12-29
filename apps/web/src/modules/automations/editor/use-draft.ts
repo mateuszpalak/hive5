@@ -20,7 +20,7 @@ function saveErrorText(err: unknown): string {
   return text || err.message;
 }
 
-export function useDraft(start: Draft, id: string | undefined) {
+export function useDraft(start: Draft, id: string | undefined, onSaved?: () => void) {
   const navigate = useNavigate();
   const options = useOptions();
   const saving = useSaveAutomation();
@@ -36,6 +36,7 @@ export function useDraft(start: Draft, id: string | undefined) {
       const saved = await saving.mutateAsync({ id, input: draftToInput(ready) });
       toast.success(id ? tr('changesSaved') : tr('automationCreated'));
       guard.allowLeave();
+      onSaved?.();
       void navigate({ to: '/automations/$automationId', params: { automationId: saved.id } });
     } catch (err) {
       const message = saveErrorText(err);

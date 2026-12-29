@@ -1,28 +1,19 @@
 import { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
-import { useSession } from '@/shell';
 import { EmptyState, Spinner } from '@/ui';
 import { optionalErrorMessage } from '@hive/contracts';
 import { useAutomation } from './api';
 import { AutomationForm } from './editor/AutomationForm';
-import { AutomationWizard } from './editor/AutomationWizard';
+import { SetupWizard } from './editor/SetupWizard';
 import { needsSetup } from './editor/steps';
-import { TEMPLATES, draftFromAutomation, emptyDraft, type TemplateId } from './logic';
+import { draftFromAutomation } from './logic';
 import { automationsMessages } from './messages';
 
 const { t } = automationsMessages;
 
 export function AutomationEditorPage() {
-  const { automationId } = useParams({ strict: false }) as { automationId?: string };
-  return automationId ? <EditExisting id={automationId} /> : <CreateNew />;
-}
-
-function CreateNew() {
-  const { user, project } = useSession();
-  const template = new URLSearchParams(window.location.search).get('template');
-  const base = { ...emptyDraft(user.id), projectId: project?.id ?? '' };
-  const known = template !== null && Object.hasOwn(TEMPLATES, template) ? (template as TemplateId) : null;
-  return <AutomationWizard key={known ?? 'blank'} start={known ? TEMPLATES[known].apply(base) : base} />;
+  const { automationId } = useParams({ strict: false }) as { automationId: string };
+  return <EditExisting id={automationId} />;
 }
 
 function EditExisting({ id }: { id: string }) {
@@ -39,5 +30,5 @@ function EditExisting({ id }: { id: string }) {
   const setup = openedForSetup ?? needsSetup(automation.data);
   if (openedForSetup === null) setOpenedForSetup(setup);
   const start = draftFromAutomation(automation.data);
-  return setup ? <AutomationWizard key={id} start={start} id={id} missing={automation.data.configMissing ?? []} /> : <AutomationForm key={id} start={start} id={id} />;
+  return setup ? <SetupWizard key={id} start={start} id={id} missing={automation.data.configMissing ?? []} /> : <AutomationForm key={id} start={start} id={id} />;
 }

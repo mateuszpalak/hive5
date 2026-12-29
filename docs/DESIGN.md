@@ -919,7 +919,7 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
 - A form whose actions change with its step (the channel template picker, then its form) draws
   them itself and portals them into `FormHeader`'s `actionsSlot` (or the dialog footer).
 
-**A new automation is a wizard** (D211, `automations/editor/AutomationWizard.tsx`) in the `Wizard` frame of `@/ui`:
+**A new automation is a wizard** (D211, `automations/editor/use-automation-wizard.tsx`) in a `WizardDialog` over the list (D217):
 When, What, Check. "Next" stays on; pressing it marks what is missing in that step. Check sums the automation up in
 plain words with a "Change" button per step, suggests a name, and always shows who pays (D9). Editing keeps the full
 form on one page, built from the same parts. In both, the time zone, server downtime, where to run, the deduplication

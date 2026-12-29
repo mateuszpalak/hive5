@@ -24,11 +24,14 @@ const options = {
 
 const route: { automationId?: string } = {};
 let stored: Partial<AutomationDef> = {};
+const navigate = vi.fn((_: unknown) => Promise.resolve());
 const save = vi.fn((_: { id?: string; input: AutomationInput }) => Promise.resolve({ id: 'new' }));
 
+let pathname = '/automations';
 vi.mock('@tanstack/react-router', () => ({
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: { pathname } }),
   Link: ({ children }: { children: ReactNode }) => <a href="/x">{children}</a>,
-  useNavigate: () => () => undefined,
+  useNavigate: () => navigate,
   useParams: () => route,
 }));
 vi.mock('@/shell', async () => ({
@@ -41,6 +44,7 @@ vi.mock('@/shell', async () => ({
   useRunnerDeviceList: () => ({ data: [{ id: 'd1', name: 'Studio', ownerId: 'u1' }] }),
   RunWhereField: () => <p>Where to run</p>,
 }));
+vi.mock('./AutomationsPage', () => ({ AutomationsPage: () => null }));
 vi.mock('./api', () => ({
   useOptions: () => ({ data: options }),
   useSaveAutomation: () => ({ mutateAsync: save, isPending: false }),
@@ -52,6 +56,9 @@ vi.mock('./api', () => ({
 }));
 
 const { AutomationEditorPage } = await import('./AutomationEditor');
+const { NewAutomationRoute } = await import('./NewAutomationRoute');
+const { NewAutomationHost } = await import('./NewAutomationHost');
+const { closeNewAutomation } = await import('./new-automation');
 const { emptyAction, emptyDraft } = await import('./logic');
 const { variableGroups } = await import('./editor/variables');
 
@@ -71,11 +78,19 @@ const automation = (over: Partial<AutomationDef>): Partial<AutomationDef> => ({
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
 const field = (name: string | RegExp) => screen.getByLabelText<HTMLInputElement>(name);
 const next = () => fireEvent.click(button('Next'));
-const heading = () => screen.getByRole('heading', { level: 2 }).textContent;
-const open = (path = '/automations/new') => {
-  window.history.replaceState(null, '', path);
-  render(<AutomationEditorPage />);
+const heading = () => document.querySelector('[data-wizard-heading]')?.textContent;
+const openNew = async (search = '') => {
+  window.history.replaceState(null, '', `/automations/new${search}`);
+  const view = render(
+    <>
+      <NewAutomationRoute />
+      <NewAutomationHost />
+    </>,
+  );
+  await screen.findByRole('dialog', { name: 'New automation' });
+  return view;
 };
+const openEdit = () => render(<AutomationEditorPage />);
 const fillWhat = () => {
   fireEvent.click(button('Run agent'));
   fireEvent.change(field('Agent'), { target: { value: AGENT } });
@@ -87,15 +102,18 @@ beforeEach(() => {
   delete route.automationId;
   stored = {};
   save.mockClear();
+  navigate.mockClear();
+  pathname = '/automations';
 });
 afterEach(() => {
   cleanup();
+  closeNewAutomation();
   setLocalePreference('pl');
 });
 
 describe('a new automation (PLQ-952)', () => {
   it('goes When, What, Check and creates with a suggested name', async () => {
-    open();
+    await openNew();
     expect(heading()).toBe('When should it start?');
     expect(screen.queryByLabelText('Name')).toBeNull();
     fireEvent.change(field('Time'), { target: { value: '07:30' } });
@@ -116,8 +134,8 @@ describe('a new automation (PLQ-952)', () => {
     });
   });
 
-  it('stays in a step that is not ready, says why there, and keeps the input when going back', () => {
-    open();
+  it('stays in a step that is not ready, says why there, and keeps the input when going back', async () => {
+    await openNew();
     next();
     next();
     expect(heading()).toBe('What should it do?');
@@ -133,7 +151,7 @@ describe('a new automation (PLQ-952)', () => {
   });
 
   it('keeps an edited name and names the payer who was chosen', async () => {
-    open();
+    await openNew();
     next();
     fillWhat();
     next();
@@ -151,8 +169,8 @@ describe('a new automation (PLQ-952)', () => {
     await waitFor(() => expect(save.mock.calls[0]![0].input).toMatchObject({ name: 'My digest', ownerId: 'u2' }));
   });
 
-  it('names a changed time zone on the closed Advanced row', () => {
-    open();
+  it('names a changed time zone on the closed Advanced row', async () => {
+    await openNew();
     next();
     fillWhat();
     next();
@@ -165,7 +183,7 @@ describe('a new automation (PLQ-952)', () => {
   });
 
   it('inserts a variable at the cursor', async () => {
-    open();
+    await openNew();
     fireEvent.click(screen.getByRole('radio', { name: 'Event in Hive5' }));
     next();
     fillWhat();
@@ -181,6 +199,53 @@ describe('a new automation (PLQ-952)', () => {
   });
 });
 
+describe('the dialog of a new automation (PLQ-961)', () => {
+  const dialog = () => screen.queryByRole('dialog', { name: 'New automation' });
+
+  it('opens over the list from the old address', async () => {
+    await openNew();
+    expect(navigate).toHaveBeenCalledWith({ to: '/automations', replace: true });
+  });
+
+  it('closes at once when nothing was filled in, and asks when something was', async () => {
+    await openNew();
+    fireEvent.click(button('Close'));
+    expect(dialog()).toBeNull();
+    cleanup();
+    await openNew();
+    fireEvent.change(field('Time'), { target: { value: '07:30' } });
+    fireEvent.click(button('Close'));
+    const ask = screen.getByRole('dialog', { name: 'Close without creating the automation?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(field('Time').value).toBe('07:30');
+    fireEvent.click(within(dialog()!).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Close without creating the automation?' })).getByRole('button', { name: 'Close' }));
+    expect(dialog()).toBeNull();
+  });
+
+  it('goes away when the page behind it changes', async () => {
+    const view = await openNew();
+    pathname = '/chat';
+    view.rerender(
+      <>
+        <NewAutomationRoute />
+        <NewAutomationHost />
+      </>,
+    );
+    await waitFor(() => expect(dialog()).toBeNull());
+  });
+
+  it('closes and opens the automation it created', async () => {
+    await openNew();
+    next();
+    fillWhat();
+    next();
+    fireEvent.click(button('Create automation'));
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/automations/$automationId', params: { automationId: 'new' } });
+  });
+});
+
 describe('variables of a field', () => {
   const shared = { ...options, variables: ['date', 'task.id', 'task.number', 'actions.0.result'] };
   const names = (draft: Draft, index: number) => variableGroups(draft, shared, index).flatMap((group) => group.names);
@@ -193,8 +258,8 @@ describe('variables of a field', () => {
 });
 
 describe('starting from something ready', () => {
-  it('fills the steps from a template and asks for the workflow in What', () => {
-    open('/automations/new?template=sentry');
+  it('fills the steps from a template and asks for the workflow in What', async () => {
+    await openNew('?template=sentry');
     expect(screen.getByRole('radio', { name: 'Integration webhook' }).getAttribute('aria-checked')).toBe('true');
     expect(field('Value').value).toBe('error, fatal');
     next();
@@ -210,7 +275,7 @@ describe('starting from something ready', () => {
   it('opens a marketplace automation that needs setup in the wizard, and asks for an agent that is not here', async () => {
     route.automationId = 'a1';
     stored = automation({ catalogSlug: 'daily-digest', configMissing: ['Channel'], actions: [{ kind: 'run_agent', agentId: '', agentSlug: 'digest', instruction: 'Sum up' }] });
-    open('/automations/a1/edit');
+    openEdit();
     expect(screen.getByRole('status').textContent).toContain('Left empty in the marketplace settings: Channel.');
     next();
     next();
@@ -225,14 +290,14 @@ describe('starting from something ready', () => {
   it('opens the full form again once the marketplace automation is on', () => {
     route.automationId = 'a1';
     stored = automation({ catalogSlug: 'daily-digest', configMissing: ['Channel'], enabled: true });
-    open('/automations/a1/edit');
+    openEdit();
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   });
 
   it('keeps the whole form on one page for an existing automation', () => {
     route.automationId = 'a1';
     stored = automation({ trigger: { kind: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC', preset: { type: 'weekdays', time: '09:00' } }, runWhere: 'device:d1' });
-    open('/automations/a1/edit');
+    openEdit();
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
     expect(field('Name').value).toBe('Morning digest');
     expect(field('Time').value).toBe('09:00');

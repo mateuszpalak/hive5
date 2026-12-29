@@ -1461,7 +1461,7 @@ a decision, add or move the path here.
 ## D211: A new automation is made in three steps: When, What, Check
 
 - `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`
-- `apps/web/src/modules/automations/editor/`: `AutomationWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`
+- `apps/web/src/modules/automations/editor/`: `use-automation-wizard.tsx`, `SetupWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`
 
 ## D212: Settings have 17 panels made of sections, long lists fold, and the overview shows what applies now
 
@@ -1487,3 +1487,8 @@ a decision, add or move the path here.
 ## D215: A marketplace update keeps what a person edited on the automation
 
 - `apps/server/src/modules/automations/`: `catalog-merge.ts`, `catalog-bridge.ts`, `repo.ts`, `migrations/640_automations_catalog_base.sql`, `catalog-merge.test.ts`, `catalog-install.test.ts`
+
+## D217: A new automation opens in a dialog
+
+- `apps/web/src/modules/automations/`: `new-automation.ts`, `NewAutomationHost.tsx`, `NewAutomationRoute.tsx`, `editor/NewAutomationDialog.tsx`, `editor/use-automation-wizard.tsx`
+- `apps/web/src/ui/`: `Dialog.tsx` (Escape closes an open menu first)

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Dialog } from './Dialog';
+import { Menu } from './Menu';
 
 afterEach(cleanup);
 
@@ -71,6 +72,23 @@ describe('Dialog focus (PLQ-497)', () => {
     const input = screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement;
     typeInto(input, 'ab');
     fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Dialog with an open menu inside (PLQ-961)', () => {
+  it('Escape closes the menu first and the dialog next', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="New automation">
+        <Menu items={[{ label: 'Date', onSelect: () => {} }]} trigger={(p) => <button {...p}>Insert</button>} />
+      </Dialog>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
