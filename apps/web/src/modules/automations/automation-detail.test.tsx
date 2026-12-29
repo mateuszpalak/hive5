@@ -67,3 +67,23 @@ describe('the automation page says each thing once (D209)', () => {
     expect(screen.getAllByText('On')).toHaveLength(1);
   });
 });
+
+describe('a marketplace automation with an empty setting', () => {
+  const setup = (over: Partial<AutomationDef>) => {
+    automation = { ...automation, catalogSlug: 'daily-digest', configMissing: ['Team channel'], ...over };
+    render(<AutomationDetailPage />);
+    return screen.getByText('Needs setup').parentElement!.textContent;
+  };
+
+  it('says it is off until then only while it is off', () => {
+    expect(setup({ enabled: false })).toContain('Until then the automation is off');
+    cleanup();
+    expect(setup({ enabled: true })).toBe('Needs setupNot filled in: Team channel.');
+  });
+
+  it('has no setup line once nothing is missing', () => {
+    automation = { ...automation, catalogSlug: 'daily-digest', configMissing: [] };
+    render(<AutomationDetailPage />);
+    expect(screen.queryByText('Needs setup')).toBeNull();
+  });
+});

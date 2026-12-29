@@ -10,6 +10,7 @@ import { DefinitionPanel } from './detail/DefinitionPanel';
 import { RunHistory } from './detail/RunHistory';
 import { RUN_STATUS, automationToCatalogFile, describeTrigger, formatDateTime, timeAgo } from './logic';
 import type { AutomationDef } from './types';
+import { automationsListMessages } from './list.messages';
 import { automationsMessages } from './messages';
 import { automationPageMessages } from './page.messages';
 import { errorMessage, optionalErrorMessage } from '@hive/contracts';
@@ -142,10 +143,11 @@ function NeedsSetup({ automation: a }: { automation: AutomationDef }) {
   const { hasRole } = useSession();
   const missing = a.configMissing ?? [];
   if (!a.catalogSlug || missing.length === 0) return null;
+  const fields = <strong className="font-medium">{missing.join(', ')}</strong>;
   return (
     <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <Badge tone="warning">{t('needsSetup')}</Badge>
-      <span className="min-w-0">{rich('fillInSettings', { fields: <strong className="font-medium">{missing.join(', ')}</strong> })}</span>
+      <span className="min-w-0">{a.enabled ? automationsListMessages.rich('notFilledIn', { fields }) : rich('fillInSettings', { fields })}</span>
       {hasRole('admin') && (
         <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
           {t('openSettings')}

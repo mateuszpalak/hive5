@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { automationFileSchema, toWorkflowGraph, workflowFileSchema } from '../src/modules/marketplace/formats.ts';
 import { hasErrors, normalizeGraph, validateGraph } from '../src/modules/workflows/graph.ts';
-import { fromCatalogFile, type CatalogAutomationFile } from '../src/modules/automations/catalog-bridge.ts';
+import { fromCatalogFile, type CatalogAutomationFile } from '../src/modules/automations/catalog-file.ts';
 import { automationInputSchema } from '../src/modules/automations/schemas.ts';
 
 const CATALOG = resolve(import.meta.dirname, '../../../catalog');
