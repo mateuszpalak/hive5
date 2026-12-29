@@ -454,7 +454,8 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   row; meta and actions sit above it, so nothing interactive is nested inside a link.
 - State chips stay as they are ("State lives in a chip"); a row is never tinted by its state.
 - **Card grids stay where the picture is the point:** the
-  Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
+  Marketplace browse tiles ("All" shows three per category and, below `sm`, compact rows in one group: icon, name, one
+  line, action; D208), image grids in Files. They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
 - **The Agents overview** (D183): work first, as `ListGroup` rows under the plain headings "Waiting
   for a person", "Working" and "Stuck" (agent and state chip, the task, then time and payer); my
@@ -552,6 +553,12 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   icon. Only a box that holds actions is a `card-quiet` (the decision card, the one setup card "First steps" with the
   device as its first step, under "Needs you" when something waits, D177), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
+  Two widgets fold to one line (`HomeFold`, D208). "Counters and status" is closed while all is fine, names every number that is
+  not zero, and is open by itself when something is wrong, stuck or waiting that a visible "Needs you" does not list
+  (otherwise it stays closed and says "Apart from what needs you, everything is fine"); folded by hand, its chips stay on the line.
+  "Recent activity" starts closed with the number of events and of failed ones, and remembers the person's choice on
+  that device. "My Claude limits" without data is one line with its action. "Since you left" leaves out what
+  "Needs you" already lists. "First steps" is on Home only, not in the Inbox.
 - **A person's profile, a Marketplace item, Support** follow the agent page: a flat header (avatar or
   item icon, name, a muted line, chips, the main action on the right), then `ListSection`s: facts
   are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,

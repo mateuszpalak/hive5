@@ -5076,6 +5076,28 @@ Consequences: no migration, no new route and no new query. `GET /api/workflows/p
 
 PRs: `feat/plq-942-task-card-progress` (PLQ-942).
 
+<a id="d208"></a>
+## D208 (2026-12-29) Calmer Home, Inbox and Marketplace: one line while all is fine, three items per category
+
+Context: PLQ-946. The owner asked whether the screens show too much and whether part of it could be unfolded on demand, and chose fewer panels plus folding. Home was 1.8 screens on a desktop and 2.6 on a phone, Marketplace "All" 2.7 and 6.3, and a missing device was told in five places on Home. The owner has not decided whether "Recent activity" should go, so it stays.
+
+Decision of the owner (2026-12-29): fewer panels, and folding for what is not needed at once.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **"Counters and status" is one line while all is fine.** The closed line names every number that is not zero (runs in progress, my open tasks, tasks to review, decisions taken for me, agents working, no device online out of those added). It is open by itself when something is wrong, stuck or waiting that "Needs you" does not list, or when that widget is hidden. When the only thing waiting is listed in a visible "Needs you", it stays closed and says "Apart from what needs you, everything is fine", never plainly that everything is fine. Blocked runs are counted for the whole organization, so more of them than "Needs you" lists opens it. Somebody may fold it: the problems stay on the line as chips. Tasks in review are counted for the whole organization, so they are named on the line but do not open it.
+- **"Recent activity" starts folded** and says how many events there are and how many failed. Opening it is remembered on that device.
+- **"My Claude limits" without data** is one line with its action. With data nothing changes.
+- **"Since you left" leaves out what "Needs you" lists** while that widget is visible. Messages and errors stay. With "Needs you" hidden, everything is listed as before.
+- **"First steps" is on Home only,** not in the Inbox (refines D177).
+- **Marketplace "All" shows three items per category** with the link to the rest, and compact rows on a phone. Categories and search show everything, as cards.
+
+The saved order and visibility of the widgets stay as they are.
+
+Consequences: `docs/DESIGN.md` (Dashboard widgets, card grids). Web only: no API, database or permission change.
+
+PRs: `feat/plq-946-calmer-home-marketplace` (PLQ-946).
+
 <a id="d209"></a>
 ## D209 (2026-12-29) Advanced parts are folded, and a screen does not say the same thing twice
 

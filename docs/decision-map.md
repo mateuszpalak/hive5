@@ -1437,6 +1437,11 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
 - `packages/contracts/src/`: `task-stages.ts`
 
+## D208: Calmer Home, Inbox and Marketplace: one line while all is fine, three items per category
+
+- `apps/web/src/modules/dashboard/`: `HomeFold.tsx`, `CountersWidget.tsx`, `DashboardPage.tsx`, `LimitsWidget.tsx`, `RecapWidget.tsx`, `InboxView.tsx`, `logic.ts`, `recap.ts`
+- `apps/web/src/modules/marketplace/`: `MarketplacePage.tsx`, `ItemCard.tsx`
+
 ## D209: Advanced parts are folded, and a screen does not say the same thing twice
 
 - `apps/web/src/modules/agents/`: `FormSections.tsx`, `AdvancedSections.tsx`, `FoldTitle.tsx`, `WhereFields.tsx`, `GuardsField.tsx`, `AgentForm.tsx`

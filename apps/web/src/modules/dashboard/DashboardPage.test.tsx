@@ -8,6 +8,7 @@ const PROJECT = { id: 'p1', name: 'Płatności' };
 let currentProject: typeof PROJECT | null = null;
 let settings: Record<string, unknown> = { dashboard: { projectId: 'p-old', widgets: [] } };
 let inboxOn = false;
+let tabParam: string | undefined;
 const wsHandlers = new Map<string, () => void>();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
@@ -29,7 +30,7 @@ vi.mock('@/shell', async () => ({
 }));
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ history: { push: vi.fn() } }),
-  useRouterState: () => undefined,
+  useRouterState: () => tabParam,
   useNavigate: () => vi.fn(),
   Link: ({ children, to, search: _s, ...rest }: { children: ReactNode; to: string; search?: unknown }) => (
     <a href={to} {...rest}>
@@ -37,8 +38,16 @@ vi.mock('@tanstack/react-router', () => ({
     </a>
   ),
 }));
-vi.mock('./SetupCard', () => ({ SetupCard: () => null }));
-vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));
+vi.mock('./SetupCard', () => ({ SetupCard: () => <p>pierwsze kroki</p> }));
+vi.mock('./InboxView', () => ({ InboxView: ({ lead }: { lead?: ReactNode }) => <div data-testid="inbox">{lead}</div> }));
+vi.mock('./DashboardGrid', () => ({
+  DashboardGrid: ({ lead, after }: { lead?: ReactNode; after?: ReactNode }) => (
+    <div data-testid="grid">
+      {lead}
+      {after}
+    </div>
+  ),
+}));
 
 import { ACTIVITY_STEP, ActivityWidget, DashboardPage } from './DashboardPage';
 import { WIDGETS } from './logic';
@@ -59,6 +68,8 @@ afterEach(() => {
   get.mockReset();
   currentProject = null;
   inboxOn = false;
+  tabParam = undefined;
+  localStorage.clear();
   wsHandlers.clear();
   settings = { dashboard: { projectId: 'p-old', widgets: [] } };
 });
@@ -141,7 +152,25 @@ describe('DashboardPage Inbox tab counter', () => {
   });
 });
 
+describe('First steps stay on Home (PLQ-946)', () => {
+  it('shows the card on Home', async () => {
+    get.mockResolvedValue(data);
+    renderPage();
+    expect((await screen.findByTestId('grid')).textContent).toContain('pierwsze kroki');
+  });
+
+  it('shows no card in the Inbox', () => {
+    inboxOn = true;
+    tabParam = 'inbox';
+    get.mockResolvedValue(data);
+    renderPage();
+    expect(screen.getByTestId('inbox').textContent).toBe('');
+    expect(screen.queryByText('pierwsze kroki')).toBeNull();
+  });
+});
+
 describe('Recent activity is bounded (D108)', () => {
+  const fold = () => screen.getByRole('button', { name: 'Ostatnia aktywność' });
   const items = Array.from({ length: 20 }, (_, i) => ({
     key: `a${i}`,
     kind: 'task_done' as const,
@@ -152,11 +181,28 @@ describe('Recent activity is bounded (D108)', () => {
 
   it(`shows ${ACTIVITY_STEP} items and "show more" adds ${ACTIVITY_STEP} at a time`, () => {
     render(<ActivityWidget items={items as never} />);
+    fireEvent.click(fold());
     expect(screen.getAllByRole('link')).toHaveLength(ACTIVITY_STEP);
     fireEvent.click(screen.getByRole('button', { name: `Pokaż ${ACTIVITY_STEP} więcej` }));
     expect(screen.getAllByRole('link')).toHaveLength(2 * ACTIVITY_STEP);
     fireEvent.click(screen.getByRole('button', { name: 'Pokaż 4 więcej' }));
     expect(screen.getAllByRole('link')).toHaveLength(20);
     expect(screen.queryByRole('button', { name: /więcej/ })).toBeNull();
+  });
+
+  it('starts folded, and the line says how many events there are and how many failed (PLQ-946)', () => {
+    render(<ActivityWidget items={[{ ...items[0], status: 'failed' }, ...items.slice(1)] as never} />);
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('20 zdarzeń')).toBeTruthy();
+    expect(screen.getByText('1 nieudane')).toBeTruthy();
+  });
+
+  it('stays open for the person who opened it (PLQ-946)', () => {
+    render(<ActivityWidget items={items as never} />);
+    fireEvent.click(fold());
+    cleanup();
+    render(<ActivityWidget items={items as never} />);
+    expect(fold().getAttribute('aria-expanded')).toBe('true');
   });
 });
