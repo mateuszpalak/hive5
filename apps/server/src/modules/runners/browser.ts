@@ -19,5 +19,7 @@ export async function checkInBrowser(rt: RunnersRuntime, runId: Id, request: Bro
   if (environment.state !== 'ready') return refused('environment', `The application is not running (${[environment.state, environment.step, environment.reason].filter(Boolean).join(', ')})`);
   if (!rt.hub.isOnline(environment.deviceId)) return refused('offline', 'The device is offline');
   if (!rt.hub.supportsFeature(environment.deviceId, 'browser')) return refused('device_outdated', 'The device has an older Hive5 Core version without browser checks; update the Hive5 app');
-  return rt.hub.checkInBrowser(environment.deviceId, runId, request);
+  const { record, ...steps } = request;
+  const records = record === true && rt.hub.supportsFeature(environment.deviceId, 'browser_recording');
+  return rt.hub.checkInBrowser(environment.deviceId, runId, records ? { ...steps, record } : steps);
 }

@@ -21,6 +21,7 @@ const inputSchema = z.object({
   viewports: z.array(z.enum(BROWSER_VIEWPORTS)).min(1).max(BROWSER_VIEWPORTS.length).optional().describe('screen sizes; both by default'),
   criterionId: z.string().min(1).max(80).optional().describe('acceptance criterion that the screenshots show, e.g. "AC-1"'),
   phase: z.enum(BROWSER_PHASES).optional().describe('"before" your change or "after" it (default)'),
+  record: z.boolean().optional().describe('also record the steps after the first one as a short silent video for the person who reviews; needs criterionId'),
 });
 
 function attachmentNote(result: RecordBrowserCheckResult | null): string {
@@ -47,6 +48,12 @@ interface AttachInput {
   outcome: BrowserCheckOutcome;
 }
 
+function recordingNote(outcome: Extract<BrowserCheckOutcome, { ok: true }>, attached: boolean): string {
+  if (outcome.recordings.length === 0) return 'Nothing was recorded: the page did not open, or the device has an older Hive5 version.';
+  const films = outcome.recordings.map((r) => `${r.viewport} ${Math.round(r.durationMs / 1000)} s${r.cut ? ' (cut at the largest size)' : ''}`).join(', ');
+  return attached ? `Recorded next to the criterion: ${films}.` : `Recorded, but not kept, because the check is not attached to a criterion: ${films}.`;
+}
+
 async function attach({ c }: ToolScope, { criterionId, phase, viewports, outcome }: AttachInput): Promise<RecordBrowserCheckResult | null> {
   const workflowRunId = c.context['workflowRunId'];
   if (!criterionId) return null;
@@ -66,7 +73,7 @@ function browserCheck(s: ToolScope): ToolDefinition {
   return defineTool({
     name: 'browser_check',
     description:
-      'Open the application of the project environment in an empty headless browser on the device of this run, click, type, press keys and take screenshots. It reaches only the application itself and what the network rules of the run allow. The answer has the text of the page, its controls, console errors, failed requests and the screenshots. Every call starts with a new, signed-out browser. With criterionId the screenshots go to the evidence of the workflow run: use phase "before" ahead of a change and "after" once it is done.',
+      'Open the application of the project environment in an empty headless browser on the device of this run, click, type, press keys and take screenshots. It reaches only the application itself and what the network rules of the run allow. The answer has the text of the page, its controls, console errors, failed requests and the screenshots. Every call starts with a new, signed-out browser. With criterionId the screenshots go to the evidence of the workflow run: use phase "before" ahead of a change and "after" once it is done. Set "record" for a criterion about several steps, so a person can watch the way through.',
     inputSchema,
     handler: async (input) => {
       const runners = c.services.optional('runners');
@@ -74,9 +81,10 @@ function browserCheck(s: ToolScope): ToolDefinition {
       const viewports = [...new Set(input.viewports ?? BROWSER_VIEWPORTS)];
       const phase = input.phase ?? 'after';
       try {
-        const outcome = await runners.checkInBrowser(c.runId, { steps: input.steps, viewports });
+        const outcome = await runners.checkInBrowser(c.runId, { steps: input.steps, viewports, ...(input.record ? { record: true } : {}) });
         if (!outcome.ok && isInputOrTiming(outcome)) return notChecked(outcome, 'Nothing was recorded. Correct the steps or try again in a moment.');
-        const evidence = attachmentNote(await attach(s, { criterionId: input.criterionId, phase, viewports, outcome }));
+        const attached = await attach(s, { criterionId: input.criterionId, phase, viewports, outcome });
+        const evidence = attachmentNote(attached);
         if (!outcome.ok) return notChecked(outcome, `${NOT_CHECKED} ${evidence}`);
         const { result, screenshots } = outcome;
         const pictures = screenshots.map(({ viewport, name, address }) => ({ viewport, name, address }));
@@ -86,8 +94,9 @@ function browserCheck(s: ToolScope): ToolDefinition {
           commit: result.commit,
           uncommitted: result.uncommitted,
           evidence,
+          ...(input.record ? { recording: recordingNote(outcome, attached?.recorded === true) } : {}),
           note: PAGE_IS_DATA,
-          views: asQuotedData(result.views),
+          views: asQuotedData(result.views.map(({ recording: _recording, ...view }) => view)),
           screenshots: asQuotedData(pictures),
         });
         return { ...answer, images: screenshots.map(({ mimeType, dataBase64 }) => ({ mimeType, dataBase64 })) };

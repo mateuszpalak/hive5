@@ -372,7 +372,8 @@ back camelCased; the mapper reads both spellings).
 (`RunnersService.offersBrowser`). Not read-only, so "ask first" asks. Page text and pictures go to the agent as
 quoted data; pictures travel as `ToolResult.images`, which `run-mcp.ts` turns into MCP image content. With
 `criterionId` the result goes to the evidence of the agent's own workflow run. Wrong steps, a busy device and an
-application that is still starting are not recorded, because the agent can try again.
+application that is still starting are not recorded, because the agent can try again. With `record` the device also
+films the steps (D230). The agent only learns the length: the video is for people, and it is kept only next to a criterion.
 
 ## Approvals in the conversation (idea F2)
 
@@ -650,6 +651,12 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
     unchanged code, so an import outside the diff is not followed.
   - `review-rule-proposal.ts` counts the reasons of the key changes whose files had a comment when a person sent the
     result back. A second time for the same person, agent and reason within 90 days offers a rule, saved as a lesson (D16).
+- **How the flow changes** (PLQ-979, D230, migration 228): `tools/flow.ts` gives a run in a project the tool `describe_flow`;
+  `POST /reviews/:id/flow` asks the author for it in a read-only run (the caller pays, D9). `GET /reviews/:id/talk` returns the
+  newest description of the version and the newest request. It is stored as the agent wrote it and compared with the diff on
+  every read (`review-flow.ts`): a link to a file outside the change is dropped, a line outside it becomes the first changed
+  line, and a step that is not `same` and has no link left is marked `withoutChangedCode`. This proves that the code
+  changed, not that the description is true. A new version starts without a description.
     A send back with only free text has no reason and does not count.
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Every decision needs an app session (`client !== 'api'`: personal API

@@ -17,6 +17,7 @@ const page = (text: string): BrowserCheckOutcome => ({
     views: [{ viewport: 'desktop', address: '/', title: 'Shop', text, controls: [], consoleErrors: ['boom'], failedRequests: [], stepError: null }],
   },
   screenshots: [{ viewport: 'desktop', name: 'end', address: '/', width: 10, height: 10, mimeType: 'image/webp', dataBase64: 'UklGRg==' }],
+  recordings: [],
 });
 const WORKFLOW_RUN = '00000000-0000-4000-8000-000000000001';
 let clients: Client[] = [];
@@ -75,6 +76,16 @@ describe('the browser_check tool (PLQ-912, D189)', () => {
     expect(answer.text).toContain('boom');
     expect(answer.text).not.toContain('UklGRg');
     expect(recorded).toMatchObject([{ orgId: 'org', runId: WORKFLOW_RUN, agentRunId: 'r1', agentName: 'QA', criterionId: 'AC-1', phase: 'after' }]);
+  });
+
+  it('asks for a recording only when told to, and says whether it was kept', async () => {
+    const film = { viewport: 'desktop' as const, width: 10, height: 10, durationMs: 42_000, cut: false, video: new Uint8Array(3) };
+    const recording = { ...page('Hi'), recordings: [film] } as BrowserCheckOutcome;
+    const kept = setup({ outcome: recording });
+    expect((await kept.call({ steps: STEPS, criterionId: 'AC-1', record: true })).text).toContain('Recorded next to the criterion: desktop 42 s');
+    expect(kept.asked[0]!.request.record).toBe(true);
+    expect((await setup({ outcome: recording }).call({ steps: STEPS, record: true })).text).toContain('not kept');
+    expect((await setup().call({ steps: STEPS, criterionId: 'AC-1', record: true })).text).toContain('Nothing was recorded');
   });
 
   it('records an impossible check with its reason and tells the agent not to call it passed', async () => {

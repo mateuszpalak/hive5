@@ -304,8 +304,8 @@ Connections:
   approval. The agent's owner or an admin can record such an opinion through
   `POST /api/workflows/runs/:runId/approvals/:nodeId/agent`.
 - agents → runners → workflows: the `browser_check` tool asks the run's device to open the project
-  application (`RunnersService.checkInBrowser`) and records the result next to a criterion
-  (`agentWorkflows.recordBrowserCheck`, D189).
+  application (`RunnersService.checkInBrowser`) and records the result, with an optional recording
+  (D230), next to a criterion (`agentWorkflows.recordBrowserCheck`, D189).
 - knowledge `/mcp`: channel document tools for the user's token (access as in chat).
 - automations → tasks → workflows: `CreateTaskInput.startWorkflowProvenance` and
   `TasksService.runWorkflow(…, { provenance })`: a workflow started by a task from a webhook has

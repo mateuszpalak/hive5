@@ -1561,3 +1561,12 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/review/page/`: `Questions.tsx`, `Opinions.tsx`, `AllCode.tsx`, `RuleProposal.tsx`
 - `apps/web/src/modules/workflows/document-review/`
 - `catalog/workflows/feature-delivery/0.1.2/`, `catalog/skills/prd-writing/0.1.1/`
+
+## D230: Review shows how the flow changes and a recording of the steps, both as the word of an agent
+
+- `apps/server/src/modules/agents/`: `tools/flow.ts`, `review-flow.ts` (request, link check), `review-source.ts` (shared with D229), `migrations/228_agents_review_flows.sql`
+- `apps/server/src/modules/runners/browser-asks.ts`, `apps/server/src/modules/workflows/evidence/browser.ts`, `apps/server/src/modules/workflows/migrations/557_workflows_browser_recordings.sql`
+- `crates/hive5-core/src/browser/`: `recording.rs`, `webm.rs`, `page.rs` (`film`)
+- `packages/contracts/src/`: `review-flow.ts`, `browser-check.ts`
+- `apps/web/src/modules/`: `agents/review/page/FlowChanges.tsx`, `workflows/evidence/BrowserChecks.tsx`
+- `catalog/agents/qa-tester/0.1.3/`, `catalog/agents/implementer/0.1.1/`

@@ -228,13 +228,14 @@ records the answer; on a gate it shows the pack. One document per workflow (`evi
   unused files swept). The file route serves participants only, sandboxed, and shows only images and video inline.
 - `browser.ts` (D189): `agentWorkflows.recordBrowserCheck` stores the browser check of an agent whose step is
   still open, for one criterion. A step keeps its last check per criterion, phase and screen size, and an
-  impossible check never replaces a done one. Files carry `agent_run_id` (WebP only, 60 per run). A done "after"
+  impossible check never replaces a done one. Files carry `agent_run_id` (WebP, or one WebM recording of at most
+  6 MiB per check, D230; 60 files per run). A done "after"
   check counts as the proof of a claim; when every "after" check was impossible the agent's word does not count.
 - Other modules read `ctx.services.workflows.evidencePack({ runId, viewerId })`: `null` without the setting or
   for a viewer who is not a participant. `summary` has the counts. `workflow.evidence.changed` says when to reload.
 
 Known gaps: nothing produces the `device` source (it needs a command that the daemon runs for the server outside
-the agent's session and whose exit code and commit it records); agents attach only screenshots of browser checks; a change made
+the agent's session and whose exit code and commit it records); agents attach only screenshots and recordings of browser checks; a change made
 outside Hive5 creates no result version; the editor has no field for the setting.
 
 ## Requirements document at a gate (PLQ-978, D7)

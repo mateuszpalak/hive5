@@ -5525,3 +5525,26 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: migration 226 (three tables), four routes under `/api/agents/reviews`, one under `/api/workflows/runs`, catalog versions `feature-delivery` 0.1.2 and `prd-writing` 0.1.1. A workflow installed before 0.1.2 shows the questions, but its planning step gets the answers only after an update.
 
 PRs: `feat/plq-978-review-deeper` (PLQ-978).
+
+<a id="d230"></a>
+## D230 (2026-12-29) Review shows how the flow changes and a recording of the steps, both as the word of an agent
+
+Context: PLQ-979, the third part of Review (PLQ-971), after D228 and D229.
+
+Decision of the owner (2026-12-29), in the issue and the accepted mockup; builds on D185, D189 and D228:
+
+- **A drawing of the flow** shows which steps of the application are new and which changed. It is marked as the agent's description and links to the code.
+- **A recording** of the way through the change is made by the agent while it checks the application in a browser.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The author describes the flow at the end of its work** with the tool `describe_flow`. When it did not, a person can ask for it; that read-only run uses the person's limit (D9, D18).
+- **A program checks the links, not the description.** A step whose links lead to no changed file says so. Removed steps are shown too, because a removed approval matters as much as a new button.
+- **A new version starts without a drawing**, so an old one is never shown as current.
+- **The recording is made of pictures the browser takes anyway**, put into a WebM file on the device. No video encoder and no new dependency, about 4 pictures a second, no sound, no mouse pointer.
+- **The agent asks for a recording per check.** It is stored and shown next to the acceptance criterion, like the screenshots, at most 6 MiB per screen size. It needs the same consent as browser checks (D189) and nothing more.
+- **Results outside workflows** have the drawing but no recording, because they have no criteria to put it next to.
+
+Consequences: migrations 228 (`agent_review_flows`) and 557 (`workflow_browser_checks.recording`), one route under `/api/agents/reviews`, runner feature `browser_recording` (an older device checks without recording), catalog versions `qa-tester` 0.1.3 and `implementer` 0.1.1.
+
+PRs: `feat/plq-979-review-flow` (PLQ-979).

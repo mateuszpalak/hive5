@@ -222,6 +222,7 @@ impl Runner {
             "run_skills",
             "environments",
             "browser",
+            "browser_recording",
             "preview"
         ]);
         let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);

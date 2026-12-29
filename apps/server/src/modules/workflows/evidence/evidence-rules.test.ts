@@ -150,6 +150,7 @@ const browserCheck = (over: Partial<EvidenceBrowserCheck> = {}): EvidenceBrowser
   id: crypto.randomUUID(),
   phase: 'after',
   viewport: 'desktop',
+  recording: null,
   reason: null,
   detail: null,
   browser: 'Test 1.0',

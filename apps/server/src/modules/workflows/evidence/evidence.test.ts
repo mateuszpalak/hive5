@@ -5,6 +5,7 @@ import {
   type BrowserCheckOutcome,
   type BrowserViewport,
   type ChatService,
+  type DeviceRecording,
   type DeviceScreenshot,
   type EvidencePack,
   type GithubMerges,
@@ -327,6 +328,7 @@ describe('browser checks in the pack (PLQ-912, D189)', () => {
       views: viewports.map((viewport) => ({ viewport, address: '/cart', title: 'Cart', text: 'x', controls: [], consoleErrors: ['boom\u0000'], failedRequests: [], stepError: null })),
     },
     screenshots: viewports.map((v) => shot(v)),
+    recordings: [],
     ...over,
   });
   const NO_BROWSER: BrowserCheckOutcome = { ok: false, reason: 'no_browser', detail: 'none installed' };
@@ -400,6 +402,26 @@ describe('browser checks in the pack (PLQ-912, D189)', () => {
     const next = (await packOf(runId)).criteria[0]!;
     expect(next.status).toBe('not_checked');
     expect(next.browserChecks.map((c) => c.outdated)).toEqual([false, false, true, true]);
+  });
+
+  it('keeps a recording next to the screenshots, replaces it with the next one and takes nothing that is not a WebM video', async () => {
+    const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('....webm....')]);
+    const film = (viewport: BrowserViewport, video: Buffer): DeviceRecording => ({ viewport, width: 1280, height: 800, durationMs: 42_000, cut: false, video });
+    const NEXT = Buffer.concat([WEBM, Buffer.from('2')]);
+    during = {
+      qa: async (attach) => {
+        await attach({ outcome: seen(['desktop'], { recordings: [film('desktop', WEBM)] }) });
+        await attach({ outcome: seen(['desktop', 'phone'], { recordings: [film('desktop', NEXT), film('phone', Buffer.from('<script>'))] }) });
+      },
+    };
+    const runId = await toRelease();
+    const [desktop, phone] = (await packOf(runId)).criteria[0]!.browserChecks;
+    expect(desktop!.recording).toMatchObject({ width: 1280, height: 800, durationMs: 42_000, cut: false });
+    expect(phone).toMatchObject({ recording: null, screenshots: [{ name: 'Cart' }] });
+    const opened = await call('GET', desktop!.recording!.url, owner);
+    expect([opened.statusCode, opened.headers['content-type'], opened.rawPayload.equals(NEXT)]).toEqual([200, 'video/webm', true]);
+    expect((await call('GET', desktop!.recording!.url, colleague)).statusCode).toBe(403);
+    expect(await t.db`SELECT 1 FROM workflow_evidence_files WHERE run_id = ${runId} AND mime_type = 'video/webm'`, 'the first recording is gone').toHaveLength(1);
   });
 
   it('shows the reason and not a pass when the device has no browser', async () => {

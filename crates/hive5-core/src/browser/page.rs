@@ -1,14 +1,17 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
 use serde_json::{json, Value};
+use tokio::sync::Mutex;
 
 use super::cdp::Cdp;
 use super::network::Reach;
 use super::observe::{shown_address, Observer};
+use super::recording::{Recording, FRAME_EVERY, FRAME_QUALITY, PAUSE_BETWEEN_STEPS};
 use super::request::{Key, Step, Viewport};
-use super::{OnScreenshot, Screenshot, StepError, ViewResult};
+use super::{Media, OnMedia, RecordingInfo, RecordingPart, Screenshot, StepError, ViewResult};
 
 const SCRIPT: &str = include_str!("page.js");
 const SCRIPT_TIMEOUT_MS: u64 = 5000;
@@ -23,6 +26,7 @@ const MAX_PAGE_HEIGHT: u32 = 5000;
 pub const MAX_SCREENSHOT_BYTES: usize = 675_000;
 const QUALITIES: [(u32, f64); 4] = [(80, 1.0), (55, 1.0), (30, 1.0), (40, 0.5)];
 const LAST_SCREENSHOT: &str = "end";
+const RECORDING_PART_BYTES: usize = 512 * 1024;
 
 pub struct Page<'a> {
     cdp: &'a Cdp,
@@ -31,7 +35,8 @@ pub struct Page<'a> {
     viewport: Viewport,
     observer: Arc<Observer>,
     reach: Arc<Reach>,
-    on_screenshot: OnScreenshot,
+    on_media: OnMedia,
+    camera: Mutex<()>,
 }
 
 fn field<'v>(value: &'v Value, pointer: &str) -> Result<&'v str, String> {
@@ -47,7 +52,7 @@ fn point(answer: &Value) -> Option<(f64, f64)> {
 }
 
 impl<'a> Page<'a> {
-    pub async fn open(cdp: &'a Cdp, viewport: Viewport, observer: Arc<Observer>, reach: Arc<Reach>, on_screenshot: OnScreenshot) -> Result<Self, String> {
+    pub async fn open(cdp: &'a Cdp, viewport: Viewport, observer: Arc<Observer>, reach: Arc<Reach>, on_media: OnMedia) -> Result<Self, String> {
         cdp.call(None, "Browser.setDownloadBehavior", json!({"behavior": "deny"})).await?;
         let target = cdp.call(None, "Target.createTarget", json!({"url": "about:blank"})).await?;
         let attached = cdp.call(None, "Target.attachToTarget", json!({"targetId": field(&target, "/targetId")?, "flatten": true})).await?;
@@ -55,7 +60,7 @@ impl<'a> Page<'a> {
         let tree = cdp.call(Some(&session), "Page.getFrameTree", json!({})).await?;
         let frame = field(&tree, "/frameTree/frame/id")?.to_string();
         observer.follow(&session, &frame);
-        let page = Self { cdp, session, frame, viewport, observer, reach, on_screenshot };
+        let page = Self { cdp, session, frame, viewport, observer, reach, on_media, camera: Mutex::new(()) };
         for domain in ["Page.enable", "Runtime.enable", "Network.enable", "Log.enable"] {
             page.call(domain, json!({})).await?;
         }
@@ -126,21 +131,67 @@ impl<'a> Page<'a> {
         }
     }
 
-    pub async fn run(self, steps: &[Step]) -> ViewResult {
-        let mut step_error = None;
-        for (i, step) in steps.iter().enumerate() {
+    async fn follow(&self, steps: &[Step], done: usize, pause: Duration) -> Option<StepError> {
+        for (i, step) in steps.iter().enumerate().skip(done) {
             if let Err(message) = self.step(step).await {
-                step_error = Some(StepError { step: i + 1, message: crate::util::truncate_chars(&message, 500) });
-                break;
+                return Some(StepError { step: i + 1, message: crate::util::truncate_chars(&message, 500) });
             }
+            tokio::time::sleep(pause).await;
         }
+        None
+    }
+
+    async fn film_steps(&self, steps: &[Step], done: usize) -> Option<StepError> {
+        tokio::time::sleep(PAUSE_BETWEEN_STEPS).await;
+        self.follow(steps, done, PAUSE_BETWEEN_STEPS).await
+    }
+
+    async fn film(&self, recording: &mut Recording) -> Infallible {
+        loop {
+            if !recording.is_full() {
+                self.add_frame(recording).await;
+            }
+            tokio::time::sleep(FRAME_EVERY).await;
+        }
+    }
+
+    async fn add_frame(&self, recording: &mut Recording) {
+        let _camera = self.camera.lock().await;
+        let shot = self.call("Page.captureScreenshot", json!({"format": "webp", "quality": FRAME_QUALITY, "optimizeForSpeed": true})).await;
+        let picture = shot.ok().and_then(|s| base64::engine::general_purpose::STANDARD.decode(s["data"].as_str()?).ok());
+        if let Some(picture) = picture {
+            recording.add(&picture);
+        }
+    }
+
+    async fn follow_and_record(&self, steps: &[Step]) -> (Option<StepError>, Option<RecordingInfo>) {
+        let opening = &steps[..steps.len().min(1)];
+        if let Some(error) = self.follow(opening, 0, Duration::ZERO).await {
+            return (Some(error), None);
+        }
+        let mut recording = Recording::start();
+        let step_error = tokio::select! {
+            error = self.film_steps(steps, opening.len()) => error,
+            never = self.film(&mut recording) => match never {},
+        };
+        self.add_frame(&mut recording).await;
+        let Some((info, bytes)) = recording.finish() else { return (step_error, None) };
+        for part in bytes.chunks(RECORDING_PART_BYTES) {
+            let data_base64 = base64::engine::general_purpose::STANDARD.encode(part);
+            (self.on_media)(Media::RecordingPart(RecordingPart { viewport: self.viewport, data_base64 }));
+        }
+        (step_error, Some(info))
+    }
+
+    pub async fn run(self, steps: &[Step], record: bool) -> ViewResult {
+        let (mut step_error, recording) = if record { self.follow_and_record(steps).await } else { (self.follow(steps, 0, Duration::ZERO).await, None) };
         let wants_a_last_look = step_error.is_some() || !steps.iter().any(|s| matches!(s, Step::Screenshot { .. }));
         if wants_a_last_look {
             if let Err(message) = self.screenshot(LAST_SCREENSHOT, false).await {
                 step_error = step_error.or(Some(StepError { step: steps.len(), message }));
             }
         }
-        self.describe(step_error).await
+        self.describe(step_error, recording).await
     }
 
     async fn step(&self, step: &Step) -> Result<(), String> {
@@ -220,6 +271,7 @@ impl<'a> Page<'a> {
     }
 
     async fn screenshot(&self, name: &str, full_page: bool) -> Result<(), String> {
+        let _camera = self.camera.lock().await;
         let screen = self.viewport.screen();
         let height = if full_page {
             let wanted = self.script(json!({"name": "height"})).await?["height"].as_u64().unwrap_or(0);
@@ -240,7 +292,7 @@ impl<'a> Page<'a> {
                 continue;
             }
             let halves = if scale < 1.0 { 2 } else { 1 };
-            (self.on_screenshot)(Screenshot {
+            (self.on_media)(Media::Screenshot(Screenshot {
                 viewport: self.viewport,
                 name: name.to_string(),
                 address,
@@ -248,13 +300,13 @@ impl<'a> Page<'a> {
                 height: height * screen.scale / halves,
                 mime_type: "image/webp",
                 data_base64: data.to_string(),
-            });
+            }));
             return Ok(());
         }
         Err("the screenshot is too large".into())
     }
 
-    async fn describe(self, step_error: Option<StepError>) -> ViewResult {
+    async fn describe(self, step_error: Option<StepError>, recording: Option<RecordingInfo>) -> ViewResult {
         let address = self.address().await.map(|url| self.shown(&url)).unwrap_or_default();
         let page = self.script(json!({"name": "describe", "maxText": MAX_TEXT, "maxControls": MAX_CONTROLS})).await.unwrap_or(Value::Null);
         let (console_errors, failed_requests) = self.observer.findings();
@@ -267,6 +319,7 @@ impl<'a> Page<'a> {
             console_errors,
             failed_requests,
             step_error,
+            recording,
         }
     }
 }

@@ -8,9 +8,13 @@ mod network;
 mod observe;
 #[cfg(unix)]
 mod page;
+#[cfg(unix)]
+mod recording;
 pub mod request;
 #[cfg(unix)]
 mod session;
+#[cfg(unix)]
+mod webm;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -76,6 +80,17 @@ pub struct ViewResult {
     pub console_errors: Vec<String>,
     pub failed_requests: Vec<FailedRequest>,
     pub step_error: Option<StepError>,
+    pub recording: Option<RecordingInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingInfo {
+    pub width: u32,
+    pub height: u32,
+    pub duration_ms: u32,
+    pub bytes: usize,
+    pub cut: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,7 +114,19 @@ pub struct Screenshot {
     pub data_base64: String,
 }
 
-pub type OnScreenshot = Arc<dyn Fn(Screenshot) + Send + Sync>;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingPart {
+    pub viewport: Viewport,
+    pub data_base64: String,
+}
+
+pub enum Media {
+    Screenshot(Screenshot),
+    RecordingPart(RecordingPart),
+}
+
+pub type OnMedia = Arc<dyn Fn(Media) + Send + Sync>;
 
 #[derive(Debug)]
 pub struct BrowserHub {
@@ -144,7 +171,7 @@ fn app_of(d: &Daemon, run_id: &str) -> Result<(RunningApp, tokio::sync::watch::R
     Ok((app, watched))
 }
 
-pub async fn check(d: &Arc<Daemon>, run_id: &str, request: CheckRequest, on_screenshot: OnScreenshot) -> Result<CheckResult, CheckError> {
+pub async fn check(d: &Arc<Daemon>, run_id: &str, request: CheckRequest, on_media: OnMedia) -> Result<CheckResult, CheckError> {
     request.validate().map_err(|e| CheckError::new(CheckErrorCode::Invalid, e))?;
     let (app, mut watched) = app_of(d, run_id)?;
     let busy = || CheckError::new(CheckErrorCode::Busy, "Another browser check is running; try again when it is done");
@@ -153,20 +180,20 @@ pub async fn check(d: &Arc<Daemon>, run_id: &str, request: CheckRequest, on_scre
     tokio::select! {
         biased;
         _ = watched.wait_for(Option::is_none) => Err(CheckError::new(CheckErrorCode::Ended, "The project environment stopped during the check")),
-        done = tokio::time::timeout(request::TOTAL_TIMEOUT, drive(d, &app, &request, &on_screenshot)) => {
+        done = tokio::time::timeout(request::TOTAL_TIMEOUT, drive(d, &app, &request, &on_media)) => {
             done.unwrap_or_else(|_| Err(CheckError::new(CheckErrorCode::TimedOut, "The browser check took too long")))
         }
     }
 }
 
 #[cfg(unix)]
-async fn drive(d: &Arc<Daemon>, app: &RunningApp, request: &CheckRequest, on_screenshot: &OnScreenshot) -> Result<CheckResult, CheckError> {
-    session::run(d, app, request, on_screenshot).await
+async fn drive(d: &Arc<Daemon>, app: &RunningApp, request: &CheckRequest, on_media: &OnMedia) -> Result<CheckResult, CheckError> {
+    session::run(d, app, request, on_media).await
 }
 
 #[cfg(not(unix))]
 #[allow(clippy::unused_async)]
-async fn drive(_d: &Arc<Daemon>, _app: &RunningApp, _request: &CheckRequest, _on_screenshot: &OnScreenshot) -> Result<CheckResult, CheckError> {
+async fn drive(_d: &Arc<Daemon>, _app: &RunningApp, _request: &CheckRequest, _on_media: &OnMedia) -> Result<CheckResult, CheckError> {
     Err(CheckError::new(CheckErrorCode::Unsupported, "Browser checks are not available on this operating system yet"))
 }
 

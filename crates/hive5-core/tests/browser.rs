@@ -141,6 +141,22 @@ async fn check(ws: &mut Ws, run: &str, steps: Value, viewports: Value) -> (Value
     (result, shots)
 }
 
+async fn recorded_check(ws: &mut Ws, run: &str, steps: Value, viewports: Value) -> (Value, std::collections::HashMap<String, Vec<u8>>) {
+    let id = uuid();
+    send(ws, json!({"t": "browser.check", "requestId": id, "runId": run, "steps": steps, "viewports": viewports, "record": true})).await;
+    let mut films = std::collections::HashMap::<String, Vec<u8>>::new();
+    loop {
+        let m = recv_within(ws, LONGEST_CHECK).await;
+        if m["t"] == "browser.result" && m["requestId"] == id.as_str() {
+            return (m, films);
+        }
+        if m["t"] == "browser.recording" && m["requestId"] == id.as_str() {
+            let part = base64::engine::general_purpose::STANDARD.decode(m["part"]["dataBase64"].as_str().unwrap()).unwrap();
+            films.entry(m["part"]["viewport"].as_str().unwrap().into()).or_default().extend(part);
+        }
+    }
+}
+
 async fn opens_in_a_real_browser(ws: &mut Ws, run: &str) -> bool {
     let (msg, _) = check(ws, run, json!([{"do": "open", "path": "/leave"}]), json!(["desktop"])).await;
     let usable = !matches!(msg["error"]["code"].as_str(), Some("no_browser" | "could_not_start"));
@@ -210,6 +226,38 @@ async fn a_real_browser_clicks_types_and_takes_screenshots() {
     let error = &msg["result"]["views"][0]["stepError"];
     assert_eq!((&error["step"], msg["result"]["uncommitted"].as_bool()), (&json!(2), Some(true)));
     assert!(error["message"].as_str().unwrap().contains("covered") && shots.len() == 1, "the last look shows what was in the way: {msg}");
+    assert_cleaned_up(&d).await;
+}
+
+#[tokio::test]
+async fn a_real_browser_records_the_steps_as_a_video() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let (mut ws, _c) = setup(&d, &server).await;
+    let traps = Traps::set().await;
+    let run = running_app(&mut ws, &server, &traps, true, None).await;
+    if !opens_in_a_real_browser(&mut ws, &run).await {
+        return;
+    }
+    let steps = json!([
+        {"do": "open", "path": "/"}, {"do": "type", "target": "Name", "text": "Ala"}, {"do": "screenshot", "fullPage": true},
+        {"do": "click", "target": "save order"}, {"do": "wait", "text": "Saved Ala"}, {"do": "wait", "ms": 1500},
+    ]);
+    let (msg, films) = recorded_check(&mut ws, &run, steps, json!(["desktop", "phone"])).await;
+    for (view, (name, width, height)) in msg["result"]["views"].as_array().unwrap().iter().zip([("desktop", 1280, 800), ("phone", 780, 1688)]) {
+        let (film, info) = (&films[name], &view["recording"]);
+        assert_eq!((info["width"].as_u64(), info["height"].as_u64(), info["cut"].as_bool()), (Some(width), Some(height), Some(false)), "{msg}");
+        assert_eq!(info["bytes"].as_u64(), Some(film.len() as u64));
+        assert!((2500..60_000).contains(&info["durationMs"].as_u64().unwrap()), "{info}");
+        assert!(film.windows(4).filter(|w| *w == [0x1f, 0x43, 0xb6, 0x75]).count() >= 3, "the typed name and the saved order are in the video");
+        assert_eq!(view["stepError"], Value::Null);
+        if let Some(folder) = std::env::var_os("HIVE5_CORE_TEST_RECORDINGS") {
+            std::fs::write(std::path::Path::new(&folder).join(format!("{name}.webm")), film).unwrap();
+        }
+    }
+
+    let (msg, films) = recorded_check(&mut ws, &run, json!([{"do": "open", "path": "file:///etc/passwd"}]), json!(["desktop"])).await;
+    assert!(films.is_empty() && msg["result"]["views"][0]["recording"].is_null(), "a page that did not open has no recording: {msg}");
     assert_cleaned_up(&d).await;
 }
 
