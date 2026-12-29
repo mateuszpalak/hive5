@@ -2,18 +2,43 @@ const TASK_RUN_OPENING = /^(?:[^\n]* continues an earlier run \([^\n]*\n- Origin
 
 export interface TitledRun {
   prompt: string;
-  context?: { runTitle?: unknown; taskId?: unknown } | null | undefined;
+  context?: { runTitle?: unknown; taskId?: unknown; workflowRunId?: unknown } | null | undefined;
+}
+
+const WORKFLOW_STEP_CONTEXT = /(?:^|\n)---\nRun context:\nWorkflow: ([^\n]*)\nStep: ([^\n]*)(?:\nTask: ([^\n]*?)(?: \(#[^\n)]*\))?(?=\n|$))?/;
+
+export function workflowStepTitle({ workflow, step, task }: { workflow: string; step: string; task?: string | null | undefined }): string {
+  return task?.trim() ? `${step}: ${task.trim()}` : `${workflow}: ${step}`;
+}
+
+function workflowTitleInPrompt(prompt: string): string | null {
+  const found = WORKFLOW_STEP_CONTEXT.exec(prompt);
+  return found ? workflowStepTitle({ workflow: found[1]!, step: found[2]!, task: found[3] }) : null;
 }
 
 export function givenRunTitle({ prompt, context }: TitledRun): string | null {
   const named = typeof context?.runTitle === 'string' ? context.runTitle.trim() : '';
   if (named) return named;
+  if (typeof context?.workflowRunId === 'string') {
+    const step = workflowTitleInPrompt(prompt);
+    if (step) return step;
+  }
   if (typeof context?.taskId !== 'string') return null;
   return TASK_RUN_OPENING.exec(prompt)?.[1]?.replaceAll('&lt;', '<').trim() || null;
 }
 
+const MARKDOWN_LINE_START = /^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/;
+const MARKDOWN_EMPHASIS = /\*\*|__|`+/g;
+const FIRST_SENTENCE = /^.{12,}?[.!?](?=\s+["'([]?\p{Lu})/u;
+
+export function firstSentence(text: string): string {
+  const paragraph = text.trim().split(/\n\s*\n/, 1)[0]!;
+  const flat = paragraph.replace(MARKDOWN_LINE_START, '').replace(MARKDOWN_EMPHASIS, '').replace(/\s+/g, ' ').trim();
+  return (FIRST_SENTENCE.exec(flat)?.[0] ?? flat).replace(/[.:]$/, '');
+}
+
 export function runDisplayTitle(run: TitledRun): string {
-  return (givenRunTitle(run) ?? run.prompt).replace(/\s+/g, ' ').trim();
+  return (givenRunTitle(run) ?? firstSentence(run.prompt)).replace(/\s+/g, ' ').trim();
 }
 
 const TASK_DESCRIPTION = /\n## Description\n<task_description>\n([\s\S]*?)\n<\/task_description>/;

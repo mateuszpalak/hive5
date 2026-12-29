@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { AgentRunDetails, Device } from '@hive/contracts';
+import type { AgentRunDetails, AgentWorkItem, Device } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 
 const DEV_LOCAL = '11111111-1111-4111-8111-111111111111';
@@ -9,6 +9,8 @@ const DEV_VPS = '22222222-2222-4222-8222-222222222222';
 const DEV_OFF = '33333333-3333-4333-8333-333333333333';
 
 let runs: AgentRunDetails[] = [];
+let recent: AgentRunDetails[] = [];
+let work: AgentWorkItem[] = [];
 let devices: Device[] = [];
 let localDevice: string | null = DEV_LOCAL;
 let path = '/agents';
@@ -26,6 +28,8 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 vi.mock('./api', () => ({
   useActiveRuns: () => ({ data: runs, isLoading: false }),
+  useMyRecentRuns: () => ({ data: recent }),
+  useAgentWork: () => ({ data: work }),
   useRunnerDevices: () => ({ data: devices, isLoading: false }),
   useAgents: () => ({ data: [{ id: 'a1', name: 'Kodzik', avatar: null, slug: 'kodzik' }] }),
 }));
@@ -33,6 +37,7 @@ vi.mock('@/shell', async () => {
   const parts = await import('@/app/sidebar-parts');
   return {
     ...(await vi.importActual<object>('@/lib/i18n')),
+    collapseList: parts.collapseList,
     SidebarHeading: parts.SidebarHeading,
     SidebarAddButton: parts.SidebarAddButton,
     SidebarDetailLink: ({ to, icon, label, detail, title, active }: { to: string; icon?: ReactNode; label: string; detail?: string; title?: string; active: boolean }) => (
@@ -51,7 +56,7 @@ vi.mock('@/shell', async () => {
 });
 
 const { AgentSessionsSection } = await import('./SessionsSidebar');
-const { runWorktree, sessionGroups, worktreeText } = await import('./sessions');
+const { deviceGroups, finishedToday, runWorktree, worktreeText } = await import('./sessions');
 
 const device = (id: string, name: string, online: boolean, ownerId = 'me'): Device => ({
   id,
@@ -90,6 +95,8 @@ const run = (id: string, patch: Partial<AgentRunDetails> = {}): AgentRunDetails 
 afterEach(() => {
   cleanup();
   runs = [];
+  recent = [];
+  work = [];
   devices = [];
   localDevice = DEV_LOCAL;
   path = '/agents';
@@ -117,8 +124,8 @@ describe('D80: the worktree of a run', () => {
 });
 
 describe('D80: groups by device', () => {
-  it('this computer first, then my online devices and any device with my run; then the server and the waiting runs', () => {
-    const groups = sessionGroups(
+  it('this computer first, then my online devices and any device with my run; a run on the server or without a device is in none', () => {
+    const groups = deviceGroups(
       [run('r1', { runner: `device:${DEV_VPS}` }), run('r2', { runner: 'server' }), run('r3', { runner: 'my-device', status: 'waiting_for_runner' }), run('r4', { runner: `device:${DEV_OFF}` })],
       [
         device(DEV_OFF, 'Old laptop', false),
@@ -133,45 +140,97 @@ describe('D80: groups by device', () => {
       [DEV_LOCAL, []],
       [DEV_VPS, ['r1']],
       [DEV_OFF, ['r4']],
-      ['server', ['r2']],
-      ['waiting', ['r3']],
     ]);
     expect(groups[0]!.local).toBe(true);
   });
 
   it('keeps a run on a device I no longer see', () => {
-    const groups = sessionGroups([run('r1', { runner: `device:${DEV_VPS}` })], [], { userId: 'me', localDeviceId: null });
+    const groups = deviceGroups([run('r1', { runner: `device:${DEV_VPS}` })], [], { userId: 'me', localDeviceId: null });
     expect(groups).toMatchObject([{ id: DEV_VPS, device: null, runs: [{ id: 'r1' }] }]);
   });
 });
 
 describe('D80: the Agents sidebar section', () => {
-  it('lists the runs and other sessions of each device with their worktree', () => {
+  const item = (runId: string, patch: Partial<AgentWorkItem> = {}): AgentWorkItem => ({
+    runId,
+    agentId: 'a1',
+    state: 'working',
+    reason: null,
+    source: 'direct',
+    title: null,
+    waitsForMe: false,
+    startedAt: '',
+    finishedAt: null,
+    resumeAt: null,
+    payer: { userId: 'me', name: 'Ala', rule: 'caller' },
+    ...patch,
+  });
+  const rowsOf = (state: string) =>
+    within(screen.getByTestId(`sessions-${state}`))
+      .getAllByRole('link')
+      .map((r) => r.textContent);
+
+  it('groups my runs by what they need, names the work first, and says where it is', () => {
     setLocalePreference('en');
     devices = [device(DEV_LOCAL, 'MacBook', true), device(DEV_VPS, 'VPS', true), device(DEV_OFF, 'Old laptop', false)];
     runs = [
-      run('r1', { cwd: `device:${DEV_LOCAL}:/Users/ala/shop-web`, branch: 'feat/cart' }),
-      run('r2', { status: 'blocked', cwd: `device:${DEV_LOCAL}:/Users/ala/api`, branch: 'main' }),
-      run('r3', { runner: `device:${DEV_OFF}`, status: 'queued', repoName: 'docs' }),
+      run('r1', { prompt: 'Fix the cart. Then stop.', cwd: `device:${DEV_LOCAL}:/Users/ala/shop-web`, branch: 'feat/cart' }),
+      run('r2', { prompt: 'Push the fix', status: 'blocked', cwd: `device:${DEV_LOCAL}:/Users/ala/api`, branch: 'main' }),
+      run('r3', { prompt: 'Write the docs', runner: `device:${DEV_VPS}`, status: 'queued', repoName: 'docs' }),
+      run('r4', { prompt: 'Paused work', runner: `device:${DEV_OFF}`, status: 'blocked' }),
+      run('r5', { prompt: 'No place', runner: 'my-device', status: 'waiting_for_runner' }),
     ];
+    work = [item('r4', { state: 'stuck', reason: 'limit' }), item('r5', { state: 'stuck', reason: 'no_device' })];
     path = '/agents/runs/r2';
     render(<AgentSessionsSection />);
-    expect(screen.getByText('Working now')).toBeTruthy();
 
+    expect(rowsOf('waiting')).toEqual(['blockedPush the fixKodzik · api · main']);
+    expect(rowsOf('working')).toEqual(['workingFix the cartKodzik · shop-web · feat/cart', 'idleWrite the docsKodzik · Queued · VPS · docs']);
+    expect(rowsOf('stuck')).toEqual(['idlePaused workKodzik · Stopped at the limit · Old laptop', 'idleNo placeKodzik · No device available']);
+    expect(screen.queryByTestId('sessions-finished')).toBeNull();
+    const current = screen.getByRole('link', { current: 'page' });
+    expect(current.getAttribute('href')).toBe('/agents/runs/r2');
+    expect(current.getAttribute('title')).toContain('/Users/ala/api');
+  });
+
+  it('lists what finished today, newest first, and opens the rest on demand', () => {
+    setLocalePreference('en');
+    const at = (minutes: number) => new Date(new Date().setHours(12, minutes, 0, 0)).toISOString();
+    recent = Array.from({ length: 8 }, (_, i) => run(`f${i}`, { prompt: `Work ${i}`, status: i === 7 ? 'failed' : 'succeeded', finishedAt: at(i) }));
+    render(<AgentSessionsSection />);
+    expect(rowsOf('finished')).toHaveLength(5);
+    expect(rowsOf('finished')[0]).toMatch(/Work 7Kodzik · Error · 12:07/);
+    expect(rowsOf('finished')[1]).toMatch(/Work 6Kodzik · 12:06/);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 more' }));
+    expect(rowsOf('finished')).toHaveLength(8);
+  });
+
+  it('counts only my own runs of today as finished today', () => {
+    const now = new Date(2026, 11, 29, 15);
+    const at = (day: number) => new Date(2026, 11, day, 10).toISOString();
+    const found = finishedToday(
+      [
+        run('today', { status: 'succeeded', finishedAt: at(29) }),
+        run('yesterday', { status: 'succeeded', finishedAt: at(28) }),
+        run('running'),
+        run('handed-off', { status: 'succeeded', finishedAt: at(29), executorUserId: 'bob' }),
+      ],
+      'me',
+      now,
+    );
+    expect(found.map((r) => r.id)).toEqual(['today']);
+  });
+
+  it('keeps the devices with the sessions of other tools', () => {
+    setLocalePreference('en');
+    devices = [device(DEV_LOCAL, 'MacBook', true), device(DEV_VPS, 'VPS', true), device(DEV_OFF, 'Old laptop', false)];
+    runs = [run('r1'), run('r2'), run('r3', { runner: `device:${DEV_OFF}` })];
+    render(<AgentSessionsSection />);
     const local = within(screen.getByTestId(`sessions-group-${DEV_LOCAL}`));
     expect(local.getByRole('button', { name: /MacBook \(this computer\).*2 agents/ }).getAttribute('aria-expanded')).toBe('true');
-    const rows = local.getAllByRole('link');
-    expect(rows.map((r) => r.textContent)).toEqual(['workingKodzikshop-web · feat/cart', 'blockedKodzikWaiting for a decision · api · main']);
-    expect(rows[1]!.getAttribute('aria-current')).toBe('page');
-    expect(rows[0]!.getAttribute('title')).toContain('/Users/ala/shop-web');
-    expect(local.getAllByTestId('dot').map((d) => d.textContent)).toEqual(['working', 'blocked']);
-
-    const vps = within(screen.getByTestId(`sessions-group-${DEV_VPS}`));
-    expect(vps.getByRole('link').textContent).toBe('claude');
-
-    const off = within(screen.getByTestId(`sessions-group-${DEV_OFF}`));
-    expect(off.getByRole('button').textContent).toContain('offline');
-    expect(off.getByRole('link').textContent).toBe('idleKodzikQueued · docs');
+    expect(local.getByText('Its agents are listed above')).toBeTruthy();
+    expect(within(screen.getByTestId(`sessions-group-${DEV_VPS}`)).getByRole('link').textContent).toBe('claude');
+    expect(within(screen.getByTestId(`sessions-group-${DEV_OFF}`)).getByRole('button').textContent).toContain('offline');
   });
 
   it('folds a device and says when an online device runs nothing', () => {
@@ -186,7 +245,7 @@ describe('D80: the Agents sidebar section', () => {
   it('says nothing works when I have no device and no run', () => {
     localDevice = null;
     render(<AgentSessionsSection />);
-    expect(screen.getByText('Żaden agent nie pracuje na Twoich urządzeniach.')).toBeTruthy();
+    expect(screen.getByText('Żaden agent teraz dla Ciebie nie pracuje.')).toBeTruthy();
   });
 
   it('opens the device settings to add a machine', () => {

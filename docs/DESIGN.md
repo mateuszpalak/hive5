@@ -174,6 +174,8 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Counters** are quiet (`<CountBadge tone="quiet">`, honey tint, mono). Solid honey only where
   something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
   waiting chip.
+- **Agents** (D226): my sessions under "Waiting for a person", "Working", "Stuck" and "Finished today" (the
+  title of the work, then agent, state and place), then Devices with the sessions of other tools.
 - The D71 pinned-agent tile grid is superseded by D113: pinned (or recent) agents are rows with the
   20 px agent avatar, the name and the state word ("waiting" in `on-waiting`, "working").
 
@@ -460,7 +462,10 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
 - **The Agents overview** (D183): work first, as `ListGroup` rows under the plain headings "Waiting
   for a person", "Working" and "Stuck" (agent and state chip, the task, then time and payer); my
-  approval sits under its row. The other agents follow as quiet cards without border or status dot.
+  approval sits under its row. The other agents follow as
+  cards (D226): `bg`, `line`, `rounded-xl`, the 40 px bee, name, role and one state in words ("Ready", the
+  agent's own status line, or "Off"), never a hint at work the viewer cannot see. A run is named by
+  `runTitle` (task, workflow step or conversation, else the first sentence), never by its raw prompt.
   With no work there are no work headings.
 
 - **Kanban boards** (Tasks): a column is a flat lane on the content plane, no box: a
@@ -787,6 +792,8 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 - **Text.** Message prose is the `chat` style: 14 px on a 21 px line on desktop, 15 / 22 on phones
   (S 13 / 19 and 14 / 21, L 16 / 24 and 17 / 25; compact density takes 2 px off the line). Text size scales
   message text only, never the rest of the app.
+- **System messages** (D226): `text-small` `muted`, left-aligned in the message column in both layouts, the
+  time in the avatar column. Never centred, so lists keep their marks.
 - **Grouping.** Consecutive messages from the same sender within 5 minutes form a group: avatar, name and
   time only on the first; the rest show their time on hover (in the avatar column, or beside my bubble).
 - **Actions.** With a mouse, react / reply in thread / "…" reveal on hover or focus as a small floating
