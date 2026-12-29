@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowGraph } from '@hive/contracts';
 import codeReview from '../../../../../../catalog/workflows/code-review-pr/0.1.0/workflow.json';
-import featureDelivery from '../../../../../../catalog/workflows/feature-delivery/0.1.1/workflow.json';
+import featureDelivery from '../../../../../../catalog/workflows/feature-delivery/0.1.2/workflow.json';
 import { labelSize, rectsOverlap, RUN_NODE_SIZE, type Rect } from '../graph-utils';
 import { runEdgeRoutes } from './run-edge-routes';
 import { runColumnLayout } from './run-layout';
