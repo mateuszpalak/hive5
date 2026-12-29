@@ -57,12 +57,14 @@ let agent: AgentDetails;
 let users = 0;
 const sinks = new Map<Id, RunnerSink>();
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+const giveUnwantedWritesTime = () => new Promise((resolve) => setTimeout(resolve, 150));
 const runStatus = async (runId: Id) => (await t.db<{ status: string }[]>`SELECT status FROM agent_runs WHERE id = ${runId}`)[0]!.status;
 const agentStatus = async () => (await t.db<{ status: string }[]>`SELECT status FROM agents WHERE id = ${agent.id}`)[0]!.status;
 const approvalStatuses = async (runId: Id) => (await t.db<{ status: string }[]>`SELECT status FROM agent_approvals WHERE run_id = ${runId}`).map((a) => a.status);
 const reaches = (runId: Id, status: string) => waitUntil(async () => (await runStatus(runId)) === status, { timeoutMs: 4000, message: `run ${status}` });
 const ask = (runId: Id) => sinks.get(runId)!.approval!({ requestId: crypto.randomUUID(), tool: 'Bash', input: { command: 'ls' }, title: 'Run command' });
+const finishes = (runId: Id) => t.bus.waitFor('agent.run.finished', (e) => e.runId === runId, 10_000);
+const startsEnding = (runId: Id) => t.bus.waitFor('agent.run.event', (e) => e.runId === runId && e.event.type === 'done', 10_000);
 const succeed = (runId: Id) => sinks.get(runId)!.done({ status: 'succeeded', result: 'Done', error: null });
 
 async function startRun(context: AgentRunContext = {}): Promise<Id> {
@@ -102,12 +104,13 @@ describe('status writes of a run that is ending (PLQ-930)', () => {
     const lateWrite = hold('writeBlocked');
     const answer = ask(runId);
     await lateWrite.reached;
+    const ending = startsEnding(runId);
+    const finished = finishes(runId);
     succeed(runId);
-    await settle();
+    await ending;
     lateWrite.open();
-    await answer;
-    await reaches(runId, 'succeeded');
-    await settle();
+    await Promise.all([answer, finished]);
+    await giveUnwantedWritesTime();
     expect(await runStatus(runId)).toBe('succeeded');
     expect(await agentStatus()).toBe('done');
     expect(await approvalStatuses(runId)).toEqual(['cancelled']);
@@ -122,20 +125,21 @@ describe('status writes of a run that is ending (PLQ-930)', () => {
     succeed(runId);
     await ending.reached;
     expect(await runStatus(runId)).toBe('succeeded');
+    const finished = finishes(runId);
     insert.open();
-    await settle();
+    expect(await answer).toMatchObject({ decision: 'deny', message: 'Run interrupted' });
     ending.open();
-    await settle();
+    await finished;
+    await giveUnwantedWritesTime();
     expect(await runStatus(runId)).toBe('succeeded');
     expect(await agentStatus()).toBe('done');
     expect(await approvalStatuses(runId)).toEqual(['cancelled']);
-    expect(await answer).toMatchObject({ decision: 'deny', message: 'Run interrupted' });
   });
 
   it('refuses an approval whose row is stored after the run finished', async () => {
     const runId = await startRun();
     const insert = hold('insertApproval');
-    const finished = t.bus.waitFor('agent.run.finished', (e) => e.runId === runId, 4000);
+    const finished = finishes(runId);
     const requested = vi.fn();
     t.bus.on('agent.approval.requested', requested);
     const answer = ask(runId);
@@ -144,27 +148,29 @@ describe('status writes of a run that is ending (PLQ-930)', () => {
     await finished;
     await t.bus.idle();
     insert.open();
-    await settle();
+    expect(await answer).toMatchObject({ decision: 'deny' });
+    await giveUnwantedWritesTime();
     expect(await runStatus(runId)).toBe('succeeded');
     expect(await agentStatus()).toBe('done');
     expect(await approvalStatuses(runId)).toEqual(['cancelled']);
     expect(requested).not.toHaveBeenCalled();
-    expect(await answer).toMatchObject({ decision: 'deny' });
   });
 
   it('finishes a run once when it ends twice at the same time', async () => {
     const runId = await startRun();
-    const finished = vi.fn();
-    t.bus.on('agent.run.finished', finished);
+    const announced = vi.fn();
+    t.bus.on('agent.run.finished', announced);
+    const finished = finishes(runId);
     const ending = hold('finishStatusLine');
     succeed(runId);
     await ending.reached;
     sinks.get(runId)!.done({ status: 'failed', result: null, error: 'too late' });
-    await settle();
+    await giveUnwantedWritesTime();
     ending.open();
-    await settle();
+    await finished;
+    await giveUnwantedWritesTime();
     expect(await runStatus(runId)).toBe('succeeded');
-    expect(finished).toHaveBeenCalledTimes(1);
+    expect(announced).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a run parked by a restart blocked when an approval settles after the pause', async () => {
@@ -175,10 +181,11 @@ describe('status writes of a run that is ending (PLQ-930)', () => {
     sinks.get(runId)!.done({ status: 'failed', result: null, error: 'restart', interrupted: 'restart' });
     await waitUntil(() => openPauseOf(t.db, runId));
     insert.open();
-    await settle();
+    expect(await answer).toMatchObject({ decision: 'deny' });
+    await reaches(runId, 'blocked');
+    await giveUnwantedWritesTime();
     expect(await runStatus(runId)).toBe('blocked');
     expect(await approvalStatuses(runId)).toEqual(['cancelled']);
-    expect(await answer).toMatchObject({ decision: 'deny' });
 
     sinks.delete(runId);
     const pause = (await openPauseOf(t.db, runId))!;
@@ -203,11 +210,12 @@ describe('status writes of a run that is ending (PLQ-930)', () => {
     const decided = t.app.inject({ method: 'POST', url: `/api/agents/approvals/${open!.id}`, headers: t.bearer(owner.token), payload: { decision: 'approve' } });
     await lateWrite.reached;
     sinks.get(runId)!.done({ status: 'failed', result: null, error: 'restart', interrupted: 'restart' });
-    await settle();
+    await giveUnwantedWritesTime();
     lateWrite.open();
     await Promise.all([decided, answer]);
     await waitUntil(() => openPauseOf(t.db, runId));
-    await settle();
+    await reaches(runId, 'blocked');
+    await giveUnwantedWritesTime();
     expect(await runStatus(runId)).toBe('blocked');
   });
 });
