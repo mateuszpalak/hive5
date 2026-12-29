@@ -502,6 +502,28 @@ describe("PLQ-618: accepting and committing stay with the run's starter and exec
     api<{ error?: { message: string } }>('POST', `/api/agents/reviews/${reviewId}/${action}`, token, { version });
   const refusal = 'Only the person who started this run, or took it over, can accept its result or create the commit';
 
+  it('makes no version and gives no right to accept for a question, even when files change meanwhile (PLQ-978)', async () => {
+    const run = await runOnTask(await createAgent(), newTask(96), write('src/ask.ts', 'export const a = 1;\n'), owner, groupDmOfOwnerAndReviewer());
+    const { id } = await review(run, owner.token);
+    for (const who of [owner, member]) {
+      const asked = await api<{ runId: string }>('POST', `/api/agents/reviews/${id}/questions`, who.token, {
+        version: 1,
+        path: 'src/ask.ts',
+        side: 'new',
+        start: 1,
+        end: 1,
+        body: `Why?\n${write('src/meanwhile.ts', 'export const b = 2;\n')}`,
+        requestId: crypto.randomUUID(),
+      });
+      expect(asked.status).toBe(201);
+      await finish(asked.body.runId);
+      expect(await readFile(join(await checkoutOf(asked.body.runId), 'src/meanwhile.ts'), 'utf8')).toContain('b = 2');
+      expect((await review(asked.body.runId, who.token))?.versions.map((v) => v.runId) ?? []).not.toContain(asked.body.runId);
+    }
+    expect(await review(run, member.token)).toMatchObject({ latestVersion: 1, canAccept: false });
+    expect((await decide('accept', id, member.token, 1)).status).toBe(403);
+  });
+
   it('counts the starter and the executor, never a "Revise" turn (pure)', () => {
     const runs = [
       { actingUserId: 'a', executorUserId: 'e', context: {} },

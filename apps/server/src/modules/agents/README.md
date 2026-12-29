@@ -636,6 +636,21 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   `PUT /reviews/:id/marks` (what this person checked, by the content of the change; app session only, migration 225). The rules
   match words in changed lines and paths, so they can miss a change or raise a false alarm: they never accept or block
   anything. Known gap: a diff over 300 files is cut, and the brief says so (`truncated`).
+- **Talking about a result** (PLQ-978, D229, migration 226): `POST /reviews/:id/questions` asks the author about lines,
+  `POST /reviews/:id/opinions` asks another agent, `GET /reviews/:id/talk?version=` reads both, `POST /reviews/:id/rule`
+  saves or drops the proposed rule. All need an app session and work on the latest version only. The caller pays (D9).
+  - Both start a run with `context.readOnly`: the agent works as `read_only`, tool approvals are refused at once, and
+    `completeRun` records no version for it, so a question never gives the right to accept.
+  - A question resumes the author's session on the same device. Another person's question runs on that person's device
+    without the session and the files, so the prompt carries the request and the changes of the file.
+  - `review-opinion.ts` reads the findings of a second opinion from the result of its run each time the brief is read.
+    They add a key change, a reason or a note, never remove one, and change its id, so an earlier check mark lapses.
+    A finding without a changed file is shown with the opinion.
+  - `reading-order.ts` orders files by path rules and by the imports it can see in the changed lines. It does not read
+    unchanged code, so an import outside the diff is not followed.
+  - `review-rule-proposal.ts` counts the reasons of the key changes whose files had a comment when a person sent the
+    result back. A second time for the same person, agent and reason within 90 days offers a rule, saved as a lesson (D16).
+    A send back with only free text has no reason and does not count.
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Every decision needs an app session (`client !== 'api'`: personal API
   tokens are refused) and read access to every run of the review. Accepting and `merge` write to

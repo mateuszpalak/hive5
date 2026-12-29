@@ -126,7 +126,7 @@ function FileSection({
           ) : file.hunks.length === 0 ? (
             <p className="px-3 py-2 text-xs text-muted">{t('diff.noContent')}</p>
           ) : (
-            <div className="overflow-x-auto font-mono text-xs leading-5 scrollbar-thin" data-diff-file={file.path}>
+            <div className="@container overflow-x-auto font-mono text-xs leading-5 scrollbar-thin" data-diff-file={file.path}>
               {file.hunks.map((hunk) => (
                 <Hunk key={hunk.header} path={file.path} hunk={hunk} mode={mode} selection={selection} picker={picker} renderAfter={renderAfter} />
               ))}
@@ -144,7 +144,7 @@ function After({ path, at, renderAfter }: { path: string; at: { side: 'old' | 'n
   if (!parts.length) return null;
   return (
     <div role="row" className="border-y border-border bg-surface-2/50 font-sans">
-      <div role="cell" className="sticky left-0 w-[min(44rem,calc(100vw-3rem))] max-w-full space-y-2 px-3 py-2 text-sm">
+      <div role="cell" className="sticky left-0 w-[min(44rem,100cqw)] max-w-full space-y-2 px-3 py-2 text-sm">
         {parts}
       </div>
     </div>

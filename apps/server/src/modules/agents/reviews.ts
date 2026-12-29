@@ -159,12 +159,13 @@ export class ResultReviews {
   }
 
   async completeRun(runId: Id): Promise<void> {
-    const [row] = await this.#ctx.db<{ startCommit: string | null; cwd: string | null }[]>`SELECT start_commit, cwd FROM agent_runs WHERE id = ${runId}`;
+    const [row] = await this.#ctx.db<{ startCommit: string | null; cwd: string | null; readOnly: boolean }[]>`
+      SELECT start_commit, cwd, coalesce(context->>'readOnly' = 'true', false) AS read_only FROM agent_runs WHERE id = ${runId}`;
     const startCommit = row?.startCommit ?? null;
     const cwd = row?.cwd ?? null;
     if (startCommit && cwd) {
       try {
-        await this.#locks.run(cwd, () => this.#record(runId, cwd, startCommit));
+        if (!row?.readOnly) await this.#locks.run(cwd, () => this.#record(runId, cwd, startCommit));
       } catch (err) {
         this.#ctx.log.warn({ err, runId }, 'result review: recording the version failed');
       } finally {

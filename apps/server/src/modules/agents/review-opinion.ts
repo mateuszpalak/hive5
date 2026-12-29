@@ -45,7 +45,7 @@ export function parseOpinion(answer: string | null): ParsedOpinion {
   return { summary: summary ? clipText(summary, MAX_SUMMARY_CHARS) : null, findings };
 }
 
-function diffText(files: readonly ResultFileDiff[]): { text: string; left: string[] } {
+export function diffText(files: readonly ResultFileDiff[]): { text: string; left: string[] } {
   const parts: string[] = [];
   const left: string[] = [];
   let size = 0;

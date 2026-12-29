@@ -118,6 +118,8 @@ describe('a question to the author of a change (PLQ-978)', () => {
     const prompt = fakeState().prompts.at(-1)!;
     expect(prompt).toContain('export const refund = (order: string) => order;');
     expect(prompt).toContain('Why is there no limit?');
+    expect(prompt).toContain('Support gives money back from an order.');
+    expect(prompt).toContain('=== src/refund.ts (added)');
     const [run] = await t.db<{ actingUserId: string; context: Record<string, unknown>; mode: string }[]>`
       SELECT acting_user_id, context, runner_job->>'permissionMode' AS mode FROM agent_runs WHERE id = ${asked.body.runId}`;
     expect(run).toMatchObject({ actingUserId: owner.user.id, context: { readOnly: true, resumeRunId: review.versions[0]!.runId } });
