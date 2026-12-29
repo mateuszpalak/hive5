@@ -59,11 +59,12 @@ describe('Wizard (PLQ-950)', () => {
     fireEvent.click(button('Dalej'));
     fireEvent.click(button('Pomiń'));
     expect(heading().textContent).toBe('End');
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Name, gotowe', '2Extra, pominięte', '3End']);
     fireEvent.click(button('Gotowe'));
     expect(onFinish).toHaveBeenCalledTimes(1);
     fireEvent.click(button('Wstecz'));
     expect(heading().textContent).toBe('Extra things');
-    fireEvent.click(button('Name'));
+    fireEvent.click(button('Name , gotowe'));
     expect(heading().textContent).toBe('Name');
   });
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { errorMessage, type ProjectRepo, type RepoEnvironment } from '@hive/contracts';
-import type { ProjectSlotProps } from '@/shell';
+import { useUnsavedPart, type ProjectSlotProps } from '@/shell';
 import { Button, Field, Input, Spinner, Switch, toast } from '@/ui';
 import { useDeviceRepos } from './api';
 import { EnvironmentCommands } from './EnvironmentCommands';
@@ -71,6 +71,7 @@ function EnvironmentForm({ repoId, environment, onDone }: { repoId: string; envi
   const { t } = environmentMessages.useT();
   const [draft, setDraft] = useState(() => environmentDraft(environment));
   const [touched, setTouched] = useState(false);
+  useUnsavedPart(JSON.stringify(draft) !== JSON.stringify(environmentDraft(environment)));
   const change = useChangeEnvironment();
   const read = readEnvironmentDraft(draft);
   const invalid = touched && 'invalid' in read ? read.invalid : new Set<EnvironmentDraftField>();
