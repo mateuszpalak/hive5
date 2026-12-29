@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,15 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 const bin = process.env['HIVE5_CORE_BIN'];
 const fakeClaude = join(REPO_ROOT, 'crates/hive5-core/tests/fake_claude.py');
 const enabled = Boolean(bin && existsSync(bin) && existsSync(fakeClaude));
+
+async function stopAndWait(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, 'exit');
+  child.kill('SIGTERM');
+  const forceKill = setTimeout(() => child.kill('SIGKILL'), 5_000);
+  await exited;
+  clearTimeout(forceKill);
+}
 
 describe.skipIf(!enabled)('hive5-core binary conformance', () => {
   let base: string;
@@ -94,7 +104,7 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     await client?.call('runner.disable', {}).catch(() => {});
     await client?.close();
     await hive?.close();
-    daemon?.kill('SIGTERM');
+    if (daemon) await stopAndWait(daemon);
     if (databaseUrl) await dropDatabase(databaseUrl);
     if (base) await rm(base, { recursive: true, force: true });
     if (pluginsDir) await rm(pluginsDir, { recursive: true, force: true });
