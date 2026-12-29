@@ -72,7 +72,7 @@ describe('Settings > Agent network (PLQ-555)', () => {
     fireEvent.submit(input.closest('form')!);
     expect(await screen.findByText('*.corp.example')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'Restrict agents to the allowlist' }));
-    expect(screen.getByText(/a run that cannot be restricted does not start/)).toBeTruthy();
+    expect(screen.getByText(/a run does not start on a device whose Hive5 app is too old/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(put).toHaveBeenCalledWith(
@@ -116,5 +116,31 @@ describe('Settings > Agent network (PLQ-555)', () => {
     expect(await screen.findByText('Only organization admins change these settings.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  describe('a default nobody has saved (PLQ-945)', () => {
+    const byDefault = () => ({ ...settings, org: { ...settings.org, enforced: true }, updatedAt: null, projects: [] });
+
+    it('is a warning, not a restriction, and one click saves the values as they are', async () => {
+      settings = byDefault();
+      wrap(<AgentNetworkPanel />);
+      const badge = await screen.findByText('Default, not binding yet');
+      expect(badge.closest('[data-tone]')?.getAttribute('data-tone')).toBe('warning');
+      expect(screen.queryByText('Restricted to the allowlist')).toBeNull();
+      expect(screen.getByText(/a run started by a person still starts and uses the open network/)).toBeTruthy();
+      expect(put).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Make it binding' }));
+      settings = { ...settings, updatedAt: new Date().toISOString() };
+      await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/egress', settings.org, egressOrgResponseSchema));
+      expect(await screen.findByText('Restricted to the allowlist')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Make it binding' })).toBeNull();
+    });
+
+    it('tells a member about it without the button', async () => {
+      settings = { ...byDefault(), canManage: false };
+      wrap(<AgentNetworkPanel />);
+      expect(await screen.findByText('Default, not binding yet')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Make it binding' })).toBeNull();
+    });
   });
 });

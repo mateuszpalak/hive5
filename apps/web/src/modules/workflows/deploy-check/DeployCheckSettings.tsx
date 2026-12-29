@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Rocket } from 'lucide-react';
 import { DEPLOY_WATCH_HOURS, errorMessage, type DeployCheckSettings, type DeployCheckSettingsView } from '@hive/contracts';
-import type { ProjectSlotProps } from '@/shell';
+import { useUnsavedPart, type ProjectSlotProps } from '@/shell';
 import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useDeployCheckSettings, useSaveDeployCheckSettings } from './api';
 import { deployCheckMessages } from './messages';
@@ -18,6 +18,7 @@ function SettingsForm({ projectId, view }: { projectId: string; view: DeployChec
   const save = useSaveDeployCheckSettings(projectId);
   const [environment, setEnvironment] = useState(settings.environment);
   const typed = environment.trim();
+  useUnsavedPart(settings.on && typed !== '' && typed !== settings.environment);
   const set = (change: Partial<DeployCheckSettings>) =>
     save.mutate({ ...settings, environment: typed || settings.environment, ...change }, { onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }) });
   const disabled = !canChange || save.isPending;

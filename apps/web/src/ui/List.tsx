@@ -168,6 +168,7 @@ export function SettingRow({
   description,
   control,
   leading,
+  inline,
   dimmed,
   children,
   className,
@@ -177,6 +178,7 @@ export function SettingRow({
   description?: ReactNode;
   control?: ReactNode;
   leading?: ReactNode;
+  inline?: boolean;
   dimmed?: boolean;
   children?: ReactNode;
   className?: string;
@@ -184,9 +186,9 @@ export function SettingRow({
 }) {
   return (
     <li data-setting-row className={cn('px-4 py-2.5', dimmed && 'opacity-60', className)}>
-      <div className="flex min-h-control-md flex-wrap items-center gap-x-3 gap-y-2">
+      <div className={cn('flex min-h-control-md items-center gap-x-3 gap-y-2', !inline && 'flex-wrap')}>
         {leading && <div className="grid size-8 shrink-0 place-items-center [&>svg]:size-4">{leading}</div>}
-        <div className="min-w-0 flex-1 basis-56">
+        <div className={cn('min-w-0 flex-1', !inline && 'basis-56')}>
           <div id={titleId} className="text-sm font-medium text-fg">
             {title}
           </div>
