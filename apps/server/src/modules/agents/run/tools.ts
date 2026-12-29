@@ -11,6 +11,7 @@ import { setupStatus } from '../setup-status.ts';
 import { proposeAction } from '../action-proposals.ts';
 import { refuseWritesWhenReadOnly } from '../plan-tools.ts';
 import * as repo from '../repo.ts';
+import { recordFlow } from '../review-flow.ts';
 import type { RunToolSet } from '../run-mcp.ts';
 import type { LiveRun, RunIO } from '../runner.ts';
 import { DISPATCHED_RUN_STATUSES } from '../status.ts';
@@ -140,6 +141,7 @@ export function createRunTools(d: RunToolsDeps) {
       ...(await decisionTools(ctx, live.runId)),
       modulesOff,
       offersBrowser: (await ctx.services.optional('runners')?.offersBrowser(live.runId)) ?? false,
+      recordFlow: (flows) => recordFlow(ctx, { runId: live.runId, orgId: agent.orgId, flows }),
       runProject: runProjectLoader(ctx, live.runId, agent.orgId),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });

@@ -1633,7 +1633,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start` with `job.allowedTools` (feature `allowed_tools`, PLQ-667) | the read-only Hive tools of the run (`mcp__hive__<name>` of every tool the server marks `readOnly`, e.g. `search_code`, `read_code`, `search_knowledge`), as on the server's own core backend. The runner passes the names that start with `mcp__hive__` as `agent.allowedTools` of the session and drops any other name, so a job can never allow a builtin or another MCP server's tool this way. In `read_only` they run instead of being denied ("Read-only mode"), in `ask_first` they run without asking; every other tool keeps its mode (§6). The server sends the field only to a runner that announces the feature (daemon capability `runner-allowed-tools`); an older runner gets the job without it and keeps denying Hive tools in `read_only` |
 | `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
 | `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables, browser}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
-| `browser.check {requestId, runId, steps, viewports}` (feature `browser`, D189) | one browser check of the run's application (§21). The device answers with `browser.screenshot {requestId, screenshot}` per picture, then one `browser.result {requestId, result}` or `{requestId, error: {code, message}}` |
+| `browser.check {requestId, runId, steps, viewports, record?}` (feature `browser`, D189; `record` only with `browser_recording`, D230) | one browser check of the run's application (§21). The device answers with `browser.screenshot {requestId, screenshot}` per picture, then one `browser.result {requestId, result}` or `{requestId, error: {code, message}}` |
 | `preview.open {previewId, runId, expiresInMs}`, `preview.connect {previewId, connectionId}`, `preview.close {previewId}` (feature `preview`, D194) | a live preview of the run's application (§22). The device answers with `preview.opened {previewId, appPort}`, `preview.closed {previewId, reason}` and `preview.refused {previewId, connectionId}`; the bytes go over separate sockets |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
@@ -2826,8 +2826,17 @@ placeholder, or `css=<selector>`. `viewports`: `desktop` (1280 x 800) and/or `ph
 most 4 screenshots per screen size, WebP, at most 675 000 bytes each. A failed step ends that screen size with
 a last screenshot. One check at a time per run, two per device, 120 seconds at most.
 
+**Recording** (PLQ-979, D230, runner feature `browser_recording`). With `record: true` the device films each screen
+size from the moment the first step opened the page. It asks the browser for a WebP picture every 250 ms, leaves
+out repeated pictures, waits 700 ms after each step so a person can follow, and puts the pictures into a silent
+WebM file (`src/browser/webm.rs`): a lossy WebP picture is a VP8 key frame, so nothing is encoded again and no
+extra program is needed. At most 6 MiB per screen size; then the film stops (`cut`) and the steps go on. The file
+goes to the server as `browser.recording {requestId, part: {viewport, dataBase64}}`, up to 512 KiB each, before
+`browser.result`. The mouse pointer is not visible in it.
+
 **Result.** `{browser, commit, uncommitted, views}`; a view has `viewport`, `address`, `title`, `text`, `controls`,
-`consoleErrors`, `failedRequests` (with `blocked` for the network rules) and `stepError`. Query values are left out
+`consoleErrors`, `failedRequests` (with `blocked` for the network rules), `stepError` and `recording`
+(`{width, height, durationMs, bytes, cut}` or null). Query values are left out
 of addresses. All of it is untrusted page content. Error codes: `invalid`, `not_ready`, `not_enabled`,
 `no_browser`, `could_not_start`, `unsupported`, `busy`, `ended`, `timed_out`.
 

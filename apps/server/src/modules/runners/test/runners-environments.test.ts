@@ -359,6 +359,37 @@ describe('browser checks (PLQ-912, D189)', () => {
     expect(await check(runId)).toMatchObject({ ok: false, reason: 'offline' });
   });
 
+  it('puts a recording together from its parts, only when it was asked for and all of it came', async () => {
+    await api('PUT', environmentUrl(), admin, { ...COMMANDS, browser: true });
+    await allow();
+    const { runId, asked } = await readyRun();
+    const recording = { width: 1280, height: 800, durationMs: 4000, cut: false, bytes: 6 };
+    const answer = async (n: number, bytes: number, record: boolean) => {
+      const outcome = t.services.runners.checkInBrowser(runId, { ...REQUEST, record });
+      const { requestId, ...ask } = await until(() => asked[n] ?? null);
+      expect('record' in ask).toBe(record);
+      for (const part of ['abc', 'def']) ws!.send(JSON.stringify({ t: 'browser.recording', requestId, part: { viewport: 'desktop', dataBase64: Buffer.from(part).toString('base64') } }));
+      ws!.send(JSON.stringify({ t: 'browser.result', requestId, result: { ...RESULT, views: [{ ...RESULT.views[0], recording: { ...recording, bytes } }] } }));
+      const done = await outcome;
+      return done.ok ? done.recordings.map((r) => ({ ...r, video: Buffer.from(r.video).toString() })) : null;
+    };
+    const { bytes: _bytes, ...shown } = recording;
+    expect(await answer(0, 6, true)).toEqual([{ viewport: 'desktop', ...shown, video: 'abcdef' }]);
+    expect(await answer(1, 7, true), 'a part is missing').toEqual([]);
+    expect(await answer(2, 6, false)).toEqual([]);
+  });
+
+  it('checks without a recording on a device that cannot record', async () => {
+    await api('PUT', environmentUrl(), admin, { ...COMMANDS, browser: true });
+    await allow();
+    const { runId, asked } = await readyRun(RUNNER_FEATURES.filter((f) => f !== 'browser_recording'));
+    const outcome = t.services.runners.checkInBrowser(runId, { ...REQUEST, record: true });
+    const ask = await until(() => asked[0] ?? null);
+    expect(ask).not.toHaveProperty('record');
+    ws!.send(JSON.stringify({ t: 'browser.result', requestId: ask.requestId, result: RESULT }));
+    expect(await outcome).toMatchObject({ ok: true, recordings: [] });
+  });
+
   it('says why nothing was checked: consent withdrawn, an older device, no ready application', async () => {
     const { runId, asked } = await readyRun(RUNNER_FEATURES.filter((f) => f !== 'browser'));
     expect(await check(runId)).toMatchObject({ ok: false, reason: 'device_outdated' });

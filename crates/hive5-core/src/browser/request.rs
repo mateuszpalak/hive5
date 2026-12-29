@@ -115,6 +115,8 @@ impl Key {
 pub struct CheckRequest {
     pub steps: Vec<Step>,
     pub viewports: Vec<Viewport>,
+    #[serde(default)]
+    pub record: bool,
 }
 
 impl CheckRequest {

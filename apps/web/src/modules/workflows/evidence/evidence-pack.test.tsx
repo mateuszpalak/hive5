@@ -107,6 +107,7 @@ const browserCheck = (over: Partial<EvidenceBrowserCheck>): EvidenceBrowserCheck
   phase: 'after',
   viewport: 'desktop',
   reason: null,
+  recording: null,
   detail: null,
   browser: 'Test 1.0',
   commitSha: 'a'.repeat(40),
@@ -133,6 +134,14 @@ describe('browser checks of a criterion (PLQ-912, D189)', () => {
     expect(desktop.getByText('GET https://x.example/: zablokowane przez zasady sieci')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Szerokość telefonu' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '1 wcześniejsze sprawdzenie' })).toBeTruthy();
+  });
+
+  it('plays a recording and says when its end is missing', async () => {
+    const recording = { fileId: 'f1', width: 1280, height: 800, durationMs: 65_400, cut: true, url: '/api/workflows/runs/r1/evidence/files/f1' };
+    showChecks([browserCheck({ recording })]);
+    const figure = await screen.findByTestId('browser-recording');
+    expect(figure.textContent).toBe('Nagranie kroków, 1:05, bez dźwięku. Brakuje końca: nagranie osiągnęło największy rozmiar.');
+    expect(within(figure).getByLabelText('Po zmianie, Szerokość komputera: Nagranie kroków, 1:05, bez dźwięku.').hasAttribute('controls')).toBe(true);
   });
 
   it('gives the reason when the device could not open a browser', async () => {

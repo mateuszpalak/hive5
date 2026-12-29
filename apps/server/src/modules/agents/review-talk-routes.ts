@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { askReviewOpinionSchema, askReviewQuestionSchema, decideReviewRuleSchema, reviewBriefQuerySchema, type Id } from '@hive/contracts';
+import { askReviewFlowSchema, askReviewOpinionSchema, askReviewQuestionSchema, decideReviewRuleSchema, reviewBriefQuerySchema, type Id } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { notFound, parseRequest, requirePersonInApp, sm } from '../../sdk.ts';
 import type { RunAccess } from './access.ts';
+import { createReviewFlow } from './review-flow.ts';
 import { decideRule } from './review-rule-proposal.ts';
 import { createReviewTalk } from './review-talk.ts';
 import type { ResultReviews, ReviewActor, ReviseRequest } from './reviews.ts';
@@ -20,11 +21,13 @@ export function registerReviewTalkRoutes(
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const talk = createReviewTalk(ctx, reviews, access, { start });
+  const flow = createReviewFlow(ctx, reviews, access, { start });
 
   app.get('/reviews/:id/talk', member, async (req) => {
     const { id } = parseRequest(idParams, req.params);
     const { version } = parseRequest(reviewBriefQuerySchema, req.query);
-    return talk.talk(id, actorOf(req), auth.org(req).id, version);
+    const said = await talk.talk(id, actorOf(req), auth.org(req).id, version);
+    return { ...said, ...(await flow.read(id, actorOf(req), auth.org(req).id, version)) };
   });
 
   app.post('/reviews/:id/questions', member, async (req, reply) => {
@@ -37,6 +40,12 @@ export function registerReviewTalkRoutes(
     const { id } = parseRequest(idParams, req.params);
     const body = parseRequest(askReviewOpinionSchema, req.body);
     return reply.code(201).send(await talk.askAgent(id, actorOf(req), auth.org(req).id, body));
+  });
+
+  app.post('/reviews/:id/flow', member, async (req, reply) => {
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(askReviewFlowSchema, req.body);
+    return reply.code(201).send(await flow.ask(id, actorOf(req), auth.org(req).id, body));
   });
 
   app.post('/reviews/:id/rule', member, async (req) => {

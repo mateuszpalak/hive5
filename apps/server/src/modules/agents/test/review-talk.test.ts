@@ -3,11 +3,23 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { reviewBriefResponseSchema, reviewTalkResponseSchema, type AuthTokenResponse, type ResultReview, type ReviewBrief, type ReviewTalk, type Task, type TasksService } from '@hive/contracts';
+import {
+  reviewBriefResponseSchema,
+  reviewTalkResponseSchema,
+  type AuthTokenResponse,
+  type ResultReview,
+  type ReviewBrief,
+  type ReviewFlowStep,
+  type ReviewTalk,
+  type Task,
+  type TasksService,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { installFakeDevices } from '../../../../test/fake-device.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { devicesWithRepository } from './device-git.ts';
+import type { ModuleContext } from '../../../sdk.ts';
+import { recordFlow } from '../review-flow.ts';
 import type { AgentDetails } from '../types.ts';
 
 let t: TestApp;
@@ -155,6 +167,58 @@ describe('a question to the author of a change (PLQ-978)', () => {
     expect((await ask((await t.auth.createApiToken(owner.user.id, 'script')).token)).status).toBe(403);
     expect((await ask(member.token)).status).toBe(404);
     expect((await api('GET', url(review.id, 'talk?version=1'), member.token)).status).toBe(404);
+  });
+});
+
+describe('how the flow changes (PLQ-979, D230)', () => {
+  const step = (title: string, state: 'new' | 'changed' | 'removed' | 'same', links: { path: string; line?: number }[] = []) => ({ title, state, links });
+  const FLOWS = [
+    {
+      title: 'Refund',
+      stages: [
+        [step('Order page', 'same')],
+        [step('Refund button', 'new', [{ path: './src/refund.ts', line: 1 }]), step('Limit', 'changed', [{ path: 'src/refund.ts', line: 900 }])],
+        [step('Bank', 'changed', [{ path: 'src/bank.ts', line: 3 }])],
+      ],
+    },
+  ];
+  const describeFlow = async (runId: string) => {
+    const [run] = await t.db<{ orgId: string }[]>`SELECT org_id FROM agent_runs WHERE id = ${runId}`;
+    await recordFlow({ db: t.db } as unknown as ModuleContext, { runId, orgId: run!.orgId, flows: FLOWS });
+  };
+
+  it('shows what the author described, with links only to lines that are in the change', async () => {
+    const review = await resultOf(await createAgent('Author'), REFUND);
+    expect(await talkOf(review.id)).toMatchObject({ flow: null, flowAsked: null });
+    await describeFlow(review.versions[0]!.runId);
+    const { flow } = await talkOf(review.id);
+    const [[page], [button, limit], [bank]] = flow!.flows[0]!.stages as [ReviewFlowStep[], ReviewFlowStep[], ReviewFlowStep[]];
+    const inChange = { path: 'src/refund.ts', at: { side: 'new', line: 1 } };
+    expect(page).toMatchObject({ state: 'same', links: [], withoutChangedCode: false });
+    expect(button).toMatchObject({ state: 'new', links: [inChange], withoutChangedCode: false });
+    expect(limit!.links, 'a line outside the change becomes the first changed one').toEqual([inChange]);
+    expect(bank).toMatchObject({ state: 'changed', links: [], withoutChangedCode: true });
+    expect((await api('GET', url(review.id, 'talk?version=1'), member.token)).status).toBe(404);
+  });
+
+  it('asks the author in a read-only run that adds no version, and a new version starts without a drawing', async () => {
+    const review = await resultOf(await createAgent('Author'), REFUND);
+    const body = { version: 1, requestId: crypto.randomUUID() };
+    expect((await api('POST', url(review.id, 'flow'), member.token, body)).status).toBe(404);
+    expect((await api('POST', url(review.id, 'flow'), (await t.auth.createApiToken(owner.user.id, 'script')).token, body)).status).toBe(403);
+    const asked = await api<{ runId: string }>('POST', url(review.id, 'flow'), owner.token, body);
+    expect(asked.status).toBe(201);
+    expect((await api<{ runId: string }>('POST', url(review.id, 'flow'), owner.token, body)).body.runId).toBe(asked.body.runId);
+    await finish(asked.body.runId);
+    expect(fakeState().prompts.at(-1)).toContain('=== src/refund.ts (added)');
+    expect((await t.services.agents.getRun(asked.body.runId))!.context).toMatchObject({ readOnly: true });
+    expect(await talkOf(review.id)).toMatchObject({ flow: null, flowAsked: { runId: asked.body.runId, status: 'succeeded' } });
+    await describeFlow(asked.body.runId);
+    expect((await talkOf(review.id)).flow).toMatchObject({ runId: asked.body.runId, agentName: review.agentName });
+
+    const revise = await api<{ runId: string }>('POST', url(review.id, 'revise'), owner.token, { version: 1, feedback: write('src/refund.ts', 'export const refund = 2;\n') });
+    await finish(revise.body.runId);
+    expect(await talkOf(review.id, 2)).toMatchObject({ flow: null, flowAsked: null });
   });
 });
 

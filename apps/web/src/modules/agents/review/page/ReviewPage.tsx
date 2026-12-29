@@ -12,6 +12,7 @@ import { filesLabel } from '../diff-rows';
 import { reviewMessages } from '../messages';
 import { AllCode } from './AllCode';
 import { useReview, useReviewBrief } from './brief-api';
+import { FlowChanges } from './FlowChanges';
 import { KeyChanges, type ReviewActions } from './KeyChanges';
 import { SecondOpinion } from './Opinions';
 import { reviewPageMessages } from './page.messages';
@@ -79,6 +80,7 @@ function LoadedReview({ review }: { review: ResultReview }) {
               <WhatYouAskedFor review={review} comments={comments} scope={scope} />
               {latest && <ModuleSlot name="agents.run.environment" props={{ runId: latest.id, active: false, place: 'bar' }} />}
               {brief.data && <KeyChanges brief={brief.data} actions={actions} />}
+              {said && <FlowChanges review={review} talk={said} canAsk={canAsk} actions={actions} />}
               {workflowRunId && <ModuleSlot name="agents.review.evidence" props={{ workflowRunId }} />}
               <AgentWords run={latest} />
               <SecondOpinion review={review} opinions={said?.opinions ?? []} canAsk={canAsk} />

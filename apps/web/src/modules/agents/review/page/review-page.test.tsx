@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { DashboardDecision, DiffComment, KeyChange, ResultReview, ReviewBrief, ReviewQueueItem, ReviewTalk } from '@hive/contracts';
+import type { DashboardDecision, DiffComment, KeyChange, ResultReview, ReviewBrief, ReviewFlowStep, ReviewQueueItem, ReviewTalk } from '@hive/contracts';
 
 const get = vi.fn();
 const post = vi.fn();
@@ -108,7 +108,7 @@ const brief = (over: Partial<ReviewBrief> = {}): ReviewBrief => ({
 
 let state: { review: ResultReview; brief: ReviewBrief; comments: DiffComment[]; context: Record<string, unknown>; queue: ReviewQueueItem[]; talk: ReviewTalk };
 beforeEach(() => {
-  state = { review: review(), brief: brief(), comments: [], context: {}, queue: [], talk: { questions: [], opinions: [] } };
+  state = { review: review(), brief: brief(), comments: [], context: {}, queue: [], talk: { questions: [], opinions: [], flow: null, flowAsked: null } };
   get.mockImplementation(async (path: string) => {
     if (path.endsWith('/talk')) return state.talk;
     if (path === '/api/agents')
@@ -366,5 +366,61 @@ describe('the Review queue (PLQ-977)', () => {
     expect(screen.getByRole('link', { name: 'Approve the plan' }).getAttribute('href')).toBe('/workflows/runs/w1');
     expect(screen.queryByText('A tool')).toBeNull();
     expect(screen.queryByText('Result r3')).toBeNull();
+  });
+});
+
+describe('how the flow changes (PLQ-979, D230)', () => {
+  const step = (title: string, over: Partial<ReviewFlowStep> = {}): ReviewFlowStep => ({ title, note: null, state: 'same', links: [], withoutChangedCode: false, ...over });
+  const FLOW = {
+    runId: 'run1',
+    agentName: 'Bee',
+    flows: [
+      {
+        title: 'Refund',
+        stages: [
+          [step('Order page')],
+          [step('Refund button', { state: 'new', links: [{ path: 'src/a.ts', at: { side: 'new' as const, line: 1 } }] })],
+          [step('Bank', { state: 'changed', withoutChangedCode: true })],
+        ],
+      },
+    ],
+  };
+
+  it('marks what is new, says whose description it is, and a picked step leads to its code and a question', async () => {
+    state.talk = { ...state.talk, flow: FLOW };
+    show(<ReviewPage />);
+    const section = within(await screen.findByRole('region', { name: 'Jak zmienia się działanie' }));
+    expect(section.getByText(/To opis agenta Bee, żaden program go nie sprawdził/)).toBeTruthy();
+    expect(section.getAllByTestId('flow-step').map((s) => s.textContent)).toEqual(['Order page', 'Refund buttonNowe', 'BankZmienioneBrak zmienionego kodu']);
+    fireEvent.click(section.getByRole('button', { name: /Refund button/ }));
+    fireEvent.click(section.getByRole('button', { name: 'Zapytaj o to' }));
+    fireEvent.change(section.getByRole('textbox'), { target: { value: 'Who can press it?' } });
+    fireEvent.click(section.getByRole('button', { name: 'Zapytaj agenta' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/agents/reviews/rev1/questions',
+        expect.objectContaining({ path: 'src/a.ts', side: 'new', start: 1, end: 1, body: 'Who can press it?' }),
+        expect.anything(),
+      ),
+    );
+    fireEvent.click(section.getByRole('button', { name: /Bank/ }));
+    expect(section.getByText(/Do tego kroku nie prowadzi żaden zmieniony plik/)).toBeTruthy();
+    expect(section.queryByRole('button', { name: 'Zapytaj o to' })).toBeNull();
+  });
+
+  it('offers to ask the agent only when nothing is drawn, and not to a person who only reads', async () => {
+    show(<ReviewPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Poproś o rysunek' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rev1/flow', expect.objectContaining({ version: 1 }), expect.anything()));
+    cleanup();
+    state.talk = { ...state.talk, flowAsked: { runId: 'run9', status: 'running' } };
+    show(<ReviewPage />);
+    expect(await screen.findByText('Agent Bee opisuje działanie')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Poproś o rysunek' })).toBeNull();
+    cleanup();
+    state = { ...state, review: review({ canDecide: false }) };
+    show(<ReviewPage />);
+    await screen.findByTestId('review-verdict');
+    expect(screen.queryByRole('region', { name: 'Jak zmienia się działanie' })).toBeNull();
   });
 });

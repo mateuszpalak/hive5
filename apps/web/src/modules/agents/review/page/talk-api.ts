@@ -8,7 +8,8 @@ import { briefKey } from './brief-api';
 const ANSWER_CHECK_MS = 3000;
 
 const talkKey = (reviewId: Id, version: number) => [...reviewKeys.all, 'talk', reviewId, version] as const;
-const openCount = (talk: ReviewTalk | undefined): number => (talk ? [...talk.questions, ...talk.opinions].filter((x) => !isRunTerminal(x.status)).length : 0);
+const openCount = (talk: ReviewTalk | undefined): number =>
+  talk ? [...talk.questions, ...talk.opinions, ...(talk.flowAsked ? [talk.flowAsked] : [])].filter((x) => !isRunTerminal(x.status)).length : 0;
 
 export function useReviewTalk(reviewId: Id, version: number) {
   const qc = useQueryClient();
@@ -27,7 +28,7 @@ export function useReviewTalk(reviewId: Id, version: number) {
   return talk;
 }
 
-function useAsk<T extends object>(reviewId: Id, version: number, what: 'questions' | 'opinions') {
+function useAsk<T extends object>(reviewId: Id, version: number, what: 'questions' | 'opinions' | 'flow') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: T & { requestId: string }) => api.post(`/api/agents/reviews/${reviewId}/${what}`, { ...input, version }, reviewAskedResponseSchema),
@@ -36,6 +37,7 @@ function useAsk<T extends object>(reviewId: Id, version: number, what: 'question
 }
 
 export const useAskQuestion = (reviewId: Id, version: number) => useAsk<DiffLineRange & { body: string }>(reviewId, version, 'questions');
+export const useAskFlow = (reviewId: Id, version: number) => useAsk<object>(reviewId, version, 'flow');
 export const useAskOpinion = (reviewId: Id, version: number) => useAsk<{ agentId: Id }>(reviewId, version, 'opinions');
 
 export function useDecideRule(reviewId: Id, version: number) {

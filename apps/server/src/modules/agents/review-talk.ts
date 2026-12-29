@@ -2,22 +2,21 @@ import {
   clipText,
   commentLocation,
   type ResultFileDiff,
-  type AgentRunContext,
   type AskReviewOpinion,
   type AskReviewQuestion,
   type Id,
-  type ResultReview,
+  type ReviewFlowState,
   type ReviewOpinion,
   type ReviewQuestion,
   type ReviewTalk,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, notFound, requirePersonInApp, sm } from '../../sdk.ts';
-import type { RunAccess } from './access.ts';
+import { badRequest, notFound, sm } from '../../sdk.ts';
 import { quoteOf } from './diff-comments.ts';
 import * as repo from './repo.ts';
 import { diffText, findingsElsewhere, opinionPrompt, parseOpinion, type ReadOpinion } from './review-opinion.ts';
-import { followUpContext, type ResultReviews, type ReviewActor, type ReviseRequest } from './reviews.ts';
+import { openReview, readOnlyContext, requestOf, withReadableRuns, type ReadableRuns, type ReviewRunDeps } from './review-source.ts';
+import type { ResultReviews, ReviewActor } from './reviews.ts';
 import type { AgentRunDetails } from './types.ts';
 
 const MAX_SHOWN = 200;
@@ -40,22 +39,6 @@ interface QuestionRow extends TalkRow {
   authorId: Id;
 }
 
-type ReadableRow<T extends TalkRow> = T & { run: AgentRunDetails };
-type Access = Pick<RunAccess, 'filter'>;
-
-async function withReadableRuns<T extends TalkRow>(ctx: ModuleContext, access: Access, rows: readonly T[], viewer: { id: Id; orgId: Id }): Promise<ReadableRow<T>[]> {
-  if (!rows.length) return [];
-  const runs = await repo.getRuns(
-    ctx.db,
-    rows.map((r) => r.runId),
-  );
-  const readable = new Map((await access.filter(viewer.id, runs, await ctx.auth.getOrgRole(viewer.id, viewer.orgId))).map((r) => [r.id, r]));
-  return rows.flatMap((row) => {
-    const run = readable.get(row.runId);
-    return run ? [{ ...row, run }] : [];
-  });
-}
-
 const answerOf = (run: AgentRunDetails): string | null => (run.status === 'succeeded' ? run.result : null);
 
 interface StoredOpinion extends ReadOpinion {
@@ -66,7 +49,7 @@ interface StoredOpinion extends ReadOpinion {
   createdAt: string;
 }
 
-export async function readOpinions(ctx: ModuleContext, access: Access, input: { reviewId: Id; viewerId: Id; orgId: Id }): Promise<StoredOpinion[]> {
+export async function readOpinions(ctx: ModuleContext, access: ReadableRuns, input: { reviewId: Id; viewerId: Id; orgId: Id }): Promise<StoredOpinion[]> {
   const rows = await ctx.db<(TalkRow & { agentName: string })[]>`
     SELECT o.id, o.version, o.run_id, o.created_at, a.name AS agent_name
     FROM agent_review_opinions o JOIN agent_runs r ON r.id = o.run_id JOIN agents a ON a.id = r.agent_id
@@ -103,32 +86,11 @@ function questionPrompt(input: AskReviewQuestion & { quote: string; by: string; 
   ].join('\n');
 }
 
-export interface ReviewTalkDeps {
-  start(request: ReviseRequest): Promise<{ runId: Id }>;
-}
-
-export function createReviewTalk(ctx: ModuleContext, reviews: ResultReviews, access: Access, deps: ReviewTalkDeps) {
+export function createReviewTalk(ctx: ModuleContext, reviews: ResultReviews, access: ReadableRuns, deps: ReviewRunDeps) {
   const { db } = ctx;
 
-  async function openReview(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ review: ResultReview; source: AgentRunDetails }> {
-    requirePersonInApp(actor, sm('versionAcceptedApprovedPersonHive5App'));
-    const review = await reviews.get(reviewId, actor, orgId);
-    const runId = review?.versions.find((v) => v.version === version)?.runId;
-    const source = runId ? await repo.getRun(db, runId) : null;
-    if (!review || !source) throw notFound(sm('resultReviewNotFound'));
-    if (review.status === 'revising') throw conflict(sm('agentRevisingWait'));
-    if (review.status === 'merged') throw conflict(sm('versionAlreadyOnBranch'));
-    if (version !== review.latestVersion) throw conflict(sm('reviewVersionOutdated', { version, latest: review.latestVersion }));
-    return { review, source };
-  }
-
-  function readOnlyContext(source: AgentRunDetails, title: string): AgentRunContext {
-    const { workflowRunId: _workflow, acceptanceCriteria: _criteria, ...context } = followUpContext(source);
-    return { ...context, readOnly: true, runTitle: title };
-  }
-
   async function ask(reviewId: Id, actor: ReviewActor, orgId: Id, input: AskReviewQuestion): Promise<{ runId: Id }> {
-    const { review, source } = await openReview(reviewId, actor, orgId, input.version);
+    const { review, source } = await openReview(ctx, reviews, { reviewId, actor, orgId, version: input.version });
     const diff = await reviews.diff(reviewId, actor, orgId, { version: input.version });
     const file = diff.files.find((f) => f.path === input.path);
     const quote = file ? quoteOf(file.hunks, input) : null;
@@ -136,7 +98,7 @@ export function createReviewTalk(ctx: ModuleContext, reviews: ResultReviews, acc
     const { runId } = await deps.start({
       agentId: source.agentId,
       actingUserId: actor.id,
-      prompt: questionPrompt({ ...input, quote, by: actor.name, file, request: (await requestOf(review, source)).request }),
+      prompt: questionPrompt({ ...input, quote, by: actor.name, file, request: (await requestOf(ctx, review, source)).request }),
       context: readOnlyContext(source, input.body),
       idempotencyKey: `review-question:${reviewId}:${actor.id}:${input.requestId}`,
     });
@@ -147,20 +109,8 @@ export function createReviewTalk(ctx: ModuleContext, reviews: ResultReviews, acc
     return { runId };
   }
 
-  async function requestOf(review: ResultReview, source: AgentRunDetails): Promise<{ request: string; feedback: string[] }> {
-    const first = await repo.getRun(db, review.versions[0]!.runId);
-    const task = review.taskId
-      ? await ctx.services
-          .optional('agentTasks')
-          ?.getTask(review.taskId)
-          .catch(() => null)
-      : null;
-    const parts = [task ? `Task: ${task.title}\n${task.description}` : '', (first ?? source).prompt, (first ?? source).context.acceptanceCriteria];
-    return { request: parts.filter((p): p is string => typeof p === 'string' && p.trim() !== '').join('\n\n'), feedback: review.versions.flatMap((v) => v.feedback ?? []) };
-  }
-
   async function askAgent(reviewId: Id, actor: ReviewActor, orgId: Id, input: AskReviewOpinion): Promise<{ runId: Id }> {
-    const { review, source } = await openReview(reviewId, actor, orgId, input.version);
+    const { review, source } = await openReview(ctx, reviews, { reviewId, actor, orgId, version: input.version });
     const agent = await repo.getAgent(db, input.agentId);
     if (!agent || agent.orgId !== orgId || agent.archivedAt) throw notFound(sm('agentNotFound'));
     if (agent.id === review.agentId) throw badRequest(sm('secondOpinionNeedsAnotherAgent'));
@@ -169,7 +119,7 @@ export function createReviewTalk(ctx: ModuleContext, reviews: ResultReviews, acc
     const { runId } = await deps.start({
       agentId: agent.id,
       actingUserId: actor.id,
-      prompt: opinionPrompt({ authorName: review.agentName, version: input.version, ...(await requestOf(review, source)), files: diff.files }),
+      prompt: opinionPrompt({ authorName: review.agentName, version: input.version, ...(await requestOf(ctx, review, source)), files: diff.files }),
       context: { ...context, workspace: 'none' },
       idempotencyKey: `review-opinion:${reviewId}:${actor.id}:${input.requestId}`,
     });
@@ -198,7 +148,7 @@ export function createReviewTalk(ctx: ModuleContext, reviews: ResultReviews, acc
     }));
   }
 
-  async function talk(reviewId: Id, viewer: ReviewActor, orgId: Id, version: number): Promise<ReviewTalk> {
+  async function talk(reviewId: Id, viewer: ReviewActor, orgId: Id, version: number): Promise<Omit<ReviewTalk, keyof ReviewFlowState>> {
     if (!(await reviews.access(reviewId, viewer.id, orgId))) throw notFound(sm('resultReviewNotFound'));
     const [asked, stored] = await Promise.all([questions(reviewId, viewer.id, orgId), readOpinions(ctx, access, { reviewId, viewerId: viewer.id, orgId })]);
     const current = stored.filter((o) => o.version === version);

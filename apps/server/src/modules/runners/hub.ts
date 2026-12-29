@@ -470,8 +470,7 @@ export class RunnerHub {
   }
 
   checkInBrowser(deviceId: Id, runId: Id, request: BrowserCheckRequest): Promise<BrowserCheckOutcome> {
-    const requestId = `bc_${++this.#readSeq}`;
-    return this.#browser.ask(deviceId, requestId, () => this.#sendTo(deviceId, { t: 'browser.check', requestId, runId, ...request }));
+    return this.#browser.ask(deviceId, request, (requestId) => this.#sendTo(deviceId, { t: 'browser.check', requestId, runId, ...request }));
   }
 
   freeSlots(deviceId: Id): number | null {
@@ -578,6 +577,7 @@ export class RunnerHub {
     'claude.list.result': (conn, msg) => settlePending(this.#claudeLists, conn, msg.requestId, msg.error, msg.sessions, 'The device returned no conversations'),
     'claude.read.result': (conn, msg) => settlePending(this.#claudeReads, conn, msg.requestId, msg.error, msg.transcript, 'The device returned no conversations'),
     'browser.screenshot': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
+    'browser.recording': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
     'browser.result': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
     'preview.opened': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
     'preview.closed': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),

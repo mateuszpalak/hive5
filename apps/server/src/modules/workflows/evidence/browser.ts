@@ -3,7 +3,9 @@ import {
   BROWSER_CHECK_LIMITS,
   clipText,
   type BrowserCheckOutcome,
+  type BrowserViewport,
   type DeviceBrowserResult,
+  type DeviceRecording,
   type DeviceScreenshot,
   type EvidenceBrowserCheck,
   type Id,
@@ -15,7 +17,7 @@ import type { ModuleContext } from '../../../sdk.ts';
 import { TERMINAL } from '../engine/core.ts';
 import type { WorkflowEngine } from '../engine.ts';
 import * as store from '../store.ts';
-import { countAgentFiles, insertBrowserCheck, openStepOfAgentRun, removeEarlierCheck, type BrowserCheckRow, type StoredScreenshot } from './browser-store.ts';
+import { countAgentFiles, insertBrowserCheck, openStepOfAgentRun, removeEarlierCheck, type BrowserCheckRow, type StoredRecording, type StoredScreenshot } from './browser-store.ts';
 import { graphCriteriaName } from './config.ts';
 import { duplicateIds } from './criteria.ts';
 import { EVIDENCE_FILES_NS } from './files.ts';
@@ -25,6 +27,7 @@ import { insertEvidenceFile } from './store.ts';
 export const AGENT_FILES_PER_RUN_MAX = 60;
 const MAX_DETAIL = 2000;
 const IMAGE_TYPE = 'image/webp';
+const VIDEO_TYPE = 'video/webm';
 
 const clean = (text: string): string => text.replaceAll('\u0000', '').toWellFormed();
 
@@ -56,6 +59,21 @@ async function storeImages(ctx: ModuleContext, outcome: BrowserCheckOutcome): Pr
   return images;
 }
 
+interface StoredVideo {
+  film: DeviceRecording;
+  sha256: string;
+  size: number;
+}
+
+async function storeVideos(ctx: ModuleContext, outcome: BrowserCheckOutcome): Promise<Map<BrowserViewport, StoredVideo>> {
+  const videos = new Map<BrowserViewport, StoredVideo>();
+  for (const film of outcome.ok ? outcome.recordings : []) {
+    const blob = await ctx.services.files.write(EVIDENCE_FILES_NS, Readable.from([film.video]), { name: 'recording.webm', maxBytes: BROWSER_CHECK_LIMITS.recordingBytes });
+    if (blob.mimeType === VIDEO_TYPE) videos.set(film.viewport, { film, sha256: blob.sha256, size: blob.size });
+  }
+  return videos;
+}
+
 class TooManyFiles extends Error {}
 
 export async function recordBrowserCheck(ctx: ModuleContext, engine: WorkflowEngine, input: RecordBrowserCheckInput): Promise<RecordBrowserCheckResult> {
@@ -70,7 +88,7 @@ export async function recordBrowserCheck(ctx: ModuleContext, engine: WorkflowEng
   const criterion = ambiguous.has(id) ? undefined : criteria.find((c) => c.id === id);
   if (!criterion) return { recorded: false, reason: 'unknown_criterion', criteria: criteria.map((c) => c.id) };
 
-  const images = await storeImages(ctx, input.outcome);
+  const [images, videos] = await Promise.all([storeImages(ctx, input.outcome), storeVideos(ctx, input.outcome)]);
   try {
     const recorded = await ctx.db.begin(async (tx) => {
       const run = await store.getRunRow(tx, before.id, { forUpdate: true });
@@ -86,6 +104,14 @@ export async function recordBrowserCheck(ctx: ModuleContext, engine: WorkflowEng
           const fileId = await insertEvidenceFile(tx, { ...file, orgId: run.orgId, runId: run.id, uploadedBy: null, agentRunId: input.agentRunId });
           screenshots.push({ fileId, name: clean(shot.name), address: clean(shot.address), width: shot.width, height: shot.height });
         }
+        const video = videos.get(viewport);
+        let recording: StoredRecording | null = null;
+        if (video) {
+          const { sha256, size, film } = video;
+          const file = { sha256, size, name: `${input.phase}-${viewport}.webm`, mimeType: VIDEO_TYPE };
+          const fileId = await insertEvidenceFile(tx, { ...file, orgId: run.orgId, runId: run.id, uploadedBy: null, agentRunId: input.agentRunId });
+          recording = { fileId, width: film.width, height: film.height, durationMs: film.durationMs, cut: film.cut };
+        }
         const result = input.outcome.ok ? input.outcome.result : null;
         await insertBrowserCheck(tx, {
           ...place,
@@ -98,6 +124,7 @@ export async function recordBrowserCheck(ctx: ModuleContext, engine: WorkflowEng
           uncommitted: result?.uncommitted ?? null,
           page,
           screenshots,
+          recording,
           agentRunId: input.agentRunId,
           authorName: input.agentName,
         });
@@ -137,6 +164,7 @@ export function wireBrowserCheck(row: BrowserCheckRow, c: BrowserCheckContext): 
     uncommitted: row.uncommitted,
     page: row.page,
     screenshots: row.screenshots.filter((s) => c.fileIds.has(s.fileId)).map((s) => ({ ...s, url: c.fileUrl(s.fileId) })),
+    recording: row.recording && c.fileIds.has(row.recording.fileId) ? { ...row.recording, url: c.fileUrl(row.recording.fileId) } : null,
     authorName: row.authorName,
     agentRunId: row.agentRunId,
     outdated: row.phase === 'after' && (!c.latestStepIds.has(row.stepId) || showsOlderVersion(row, c.version)),

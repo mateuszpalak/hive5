@@ -12,6 +12,8 @@ export const BROWSER_CHECK_LIMITS = {
   name: 80,
   findings: 50,
   screenshotBytes: 675_000,
+  recordingBytes: 6 * 1024 * 1024,
+  recordingPartBytes: 512 * 1024,
   timeoutMs: 150_000,
 } as const;
 
@@ -39,6 +41,7 @@ export type BrowserStep = z.infer<typeof browserStepSchema>;
 export interface BrowserCheckRequest {
   steps: BrowserStep[];
   viewports: BrowserViewport[];
+  record?: boolean;
 }
 
 export const DEVICE_BROWSER_REASONS = ['invalid', 'not_ready', 'not_enabled', 'no_browser', 'could_not_start', 'unsupported', 'busy', 'ended', 'timed_out'] as const;
@@ -53,6 +56,13 @@ const failedRequestSchema = z.object({
   blocked: z.boolean(),
 });
 export type BrowserFailedRequest = z.infer<typeof failedRequestSchema>;
+
+const recordingFields = {
+  width: z.number().int().positive().max(20_000),
+  height: z.number().int().positive().max(20_000),
+  durationMs: z.number().int().positive().max(600_000),
+  cut: z.boolean(),
+};
 
 const pageFields = {
   address: z.string().max(L.path),
@@ -70,7 +80,15 @@ export const deviceBrowserResultSchema = z.object({
     .nullable(),
   uncommitted: z.boolean().nullable(),
   views: z
-    .array(z.object({ viewport: z.enum(BROWSER_VIEWPORTS), ...pageFields, text: z.string().max(20_000), controls: z.array(z.string().max(500)).max(200) }))
+    .array(
+      z.object({
+        viewport: z.enum(BROWSER_VIEWPORTS),
+        ...pageFields,
+        text: z.string().max(20_000),
+        controls: z.array(z.string().max(500)).max(200),
+        recording: z.object({ ...recordingFields, bytes: z.number().int().positive() }).nullish(),
+      }),
+    )
     .min(1)
     .max(BROWSER_VIEWPORTS.length),
 });
@@ -92,7 +110,24 @@ export const deviceScreenshotSchema = z.object({
 });
 export type DeviceScreenshot = z.infer<typeof deviceScreenshotSchema>;
 
-export type BrowserCheckOutcome = { ok: true; result: DeviceBrowserResult; screenshots: DeviceScreenshot[] } | { ok: false; reason: BrowserReason; detail: string };
+export const deviceRecordingPartSchema = z.object({
+  viewport: z.enum(BROWSER_VIEWPORTS),
+  dataBase64: z
+    .string()
+    .min(1)
+    .max(Math.ceil(L.recordingPartBytes / 3) * 4),
+});
+
+export interface DeviceRecording {
+  viewport: BrowserViewport;
+  width: number;
+  height: number;
+  durationMs: number;
+  cut: boolean;
+  video: Uint8Array;
+}
+
+export type BrowserCheckOutcome = { ok: true; result: DeviceBrowserResult; screenshots: DeviceScreenshot[]; recordings: DeviceRecording[] } | { ok: false; reason: BrowserReason; detail: string };
 
 export interface EvidenceScreenshot {
   fileId: Id;
@@ -100,6 +135,15 @@ export interface EvidenceScreenshot {
   address: string;
   width: number;
   height: number;
+  url: string;
+}
+
+export interface EvidenceRecording {
+  fileId: Id;
+  width: number;
+  height: number;
+  durationMs: number;
+  cut: boolean;
   url: string;
 }
 
@@ -116,6 +160,7 @@ export interface EvidenceBrowserCheck {
   uncommitted: boolean | null;
   page: BrowserPageFindings | null;
   screenshots: EvidenceScreenshot[];
+  recording: EvidenceRecording | null;
   authorName: string;
   agentRunId: Id;
   outdated: boolean;
@@ -134,6 +179,10 @@ export const evidenceBrowserCheckSchema = conforms<EvidenceBrowserCheck>()(
     uncommitted: z.boolean().nullable(),
     page: z.object(pageFields).nullable(),
     screenshots: z.array(z.object({ fileId: idSchema, name: z.string(), address: z.string(), width: z.number(), height: z.number(), url: z.string().startsWith('/api/') })),
+    recording: z
+      .object({ fileId: idSchema, ...recordingFields, url: z.string().startsWith('/api/') })
+      .nullable()
+      .default(null),
     authorName: z.string(),
     agentRunId: idSchema,
     outdated: z.boolean(),

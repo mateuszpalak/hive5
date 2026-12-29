@@ -1,4 +1,4 @@
-import { BROWSER_PHASES, BROWSER_VIEWPORTS, type BrowserPageFindings, type EvidenceBrowserCheck, type EvidenceScreenshot } from '@hive/contracts';
+import { BROWSER_PHASES, BROWSER_VIEWPORTS, type BrowserPageFindings, type EvidenceBrowserCheck, type EvidenceRecording, type EvidenceScreenshot } from '@hive/contracts';
 import { apiUrl, platform, useAttachmentSrc } from '@/shell';
 import { Disclosure } from '@/ui';
 import { formatDateTime } from '../meta';
@@ -22,6 +22,37 @@ function Screenshot({ shot, label }: { shot: EvidenceScreenshot; label: string }
       {error && <p className="text-small text-muted">{t('imageFailed')}</p>}
       <figcaption className="text-small break-all text-muted">
         {shot.name} · {shot.address}
+      </figcaption>
+    </figure>
+  );
+}
+
+function clock(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function Recording({ film, label }: { film: EvidenceRecording; label: string }) {
+  const { src, error } = useAttachmentSrc(film.url);
+  return (
+    <figure className="space-y-1" data-testid="browser-recording">
+      {src && (
+        <video
+          src={src}
+          controls
+          muted
+          playsInline
+          preload="metadata"
+          width={film.width}
+          height={film.height}
+          aria-label={label}
+          className="h-auto max-h-96 w-auto max-w-full rounded-md border border-line bg-panel"
+        />
+      )}
+      {error && <p className="text-small text-muted">{t('recordingFailed')}</p>}
+      <figcaption className="text-small text-muted">
+        {t('recording', { time: clock(film.durationMs) })}
+        {film.cut && ` ${t('recordingCut')}`}
       </figcaption>
     </figure>
   );
@@ -77,6 +108,9 @@ function Check({ check }: { check: EvidenceBrowserCheck }) {
           </p>
           {check.detail && <p className="text-small break-words text-muted">{check.detail}</p>}
         </div>
+      )}
+      {check.recording && (
+        <Recording film={check.recording} label={`${t(`phase.${check.phase}`)}, ${t(`viewport.${check.viewport}`)}: ${t('recording', { time: clock(check.recording.durationMs) })}`} />
       )}
       {check.screenshots.map((shot) => (
         <Screenshot key={shot.fileId} shot={shot} label={`${t(`phase.${check.phase}`)}, ${t(`viewport.${check.viewport}`)}: ${shot.name}`} />

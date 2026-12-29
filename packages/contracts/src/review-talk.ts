@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Id, IsoDate } from './primitives.ts';
 import { KEY_CHANGE_REASONS } from './review-brief.ts';
+import { reviewFlowAskedSchema, reviewFlowSchema, type ReviewFlowState } from './review-flow.ts';
 import type { DiffLineRange, ResultPerson } from './result-review.ts';
 import type { RunStatus } from './runs.ts';
 import { RUN_STATUSES } from './runs.ts';
@@ -34,7 +35,7 @@ export interface ReviewOpinion {
   createdAt: IsoDate;
 }
 
-export interface ReviewTalk {
+export interface ReviewTalk extends ReviewFlowState {
   questions: ReviewQuestion[];
   opinions: ReviewOpinion[];
 }
@@ -99,6 +100,11 @@ const opinionSchema = conforms<ReviewOpinion>()(
   }),
 );
 
-export const reviewTalkResponseSchema = z.looseObject({ questions: z.array(questionSchema), opinions: z.array(opinionSchema) });
+export const reviewTalkResponseSchema = z.looseObject({
+  questions: z.array(questionSchema),
+  opinions: z.array(opinionSchema),
+  flow: reviewFlowSchema.nullable().default(null),
+  flowAsked: reviewFlowAskedSchema.nullable().default(null),
+});
 export const reviewAskedResponseSchema = z.looseObject({ runId: idSchema });
 export const reviewRuleResponseSchema = z.looseObject({ saved: tolerantEnum(['shared', 'suggested'], 'suggested').nullable() });

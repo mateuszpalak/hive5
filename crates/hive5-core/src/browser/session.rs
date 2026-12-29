@@ -10,7 +10,7 @@ use super::network::Gate;
 use super::observe::Observer;
 use super::page::Page;
 use super::request::{CheckRequest, Viewport};
-use super::{CheckError, CheckErrorCode, CheckResult, OnScreenshot, ViewResult};
+use super::{CheckError, CheckErrorCode, CheckResult, OnMedia, ViewResult};
 use crate::daemon::Daemon;
 use crate::environment::RunningApp;
 
@@ -62,11 +62,11 @@ async fn start_any(d: &Daemon, app: &RunningApp, programs: &[PathBuf]) -> Result
     Err(CheckError::new(CheckErrorCode::CouldNotStart, why))
 }
 
-async fn view(running: Running, viewport: Viewport, request: &CheckRequest, on_screenshot: &OnScreenshot) -> Result<ViewResult, CheckError> {
+async fn view(running: Running, viewport: Viewport, request: &CheckRequest, on_media: &OnMedia) -> Result<ViewResult, CheckError> {
     let since = Instant::now();
-    let opened = Page::open(&running.cdp, viewport, running.observer.clone(), running.gate.reach.clone(), on_screenshot.clone()).await;
+    let opened = Page::open(&running.cdp, viewport, running.observer.clone(), running.gate.reach.clone(), on_media.clone()).await;
     let result = match opened {
-        Ok(page) => Ok(page.run(&request.steps).await),
+        Ok(page) => Ok(page.run(&request.steps, request.record).await),
         Err(e) => Err(CheckError::new(CheckErrorCode::CouldNotStart, e)),
     };
     let steps = since.elapsed();
@@ -88,7 +88,7 @@ async fn version_of(cwd: &Path) -> (Option<String>, Option<bool>) {
     }
 }
 
-pub async fn run(d: &Arc<Daemon>, app: &RunningApp, request: &CheckRequest, on_screenshot: &OnScreenshot) -> Result<CheckResult, CheckError> {
+pub async fn run(d: &Arc<Daemon>, app: &RunningApp, request: &CheckRequest, on_media: &OnMedia) -> Result<CheckResult, CheckError> {
     let programs = launch::installed(d).map_err(|e| CheckError::new(CheckErrorCode::NoBrowser, e))?;
     let (commit, uncommitted) = version_of(&app.cwd).await;
     let mut views = Vec::new();
@@ -96,7 +96,7 @@ pub async fn run(d: &Arc<Daemon>, app: &RunningApp, request: &CheckRequest, on_s
     for viewport in &request.viewports {
         let running = start_any(d, app, &programs).await?;
         browser.clone_from(&running.name);
-        views.push(view(running, *viewport, request, on_screenshot).await?);
+        views.push(view(running, *viewport, request, on_media).await?);
     }
     Ok(CheckResult { browser, commit, uncommitted, views })
 }
