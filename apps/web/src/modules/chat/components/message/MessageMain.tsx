@@ -52,7 +52,7 @@ export function MessageMain({ m, compact, flags, choices, tools, agentAvatar, lo
               data-chat-part="hover-time"
               dateTime={m.createdAt}
               title={fullDateLabel(m.createdAt)}
-              className="absolute top-1/2 right-full mr-2 -translate-y-1/2 text-[10px] whitespace-nowrap text-subtle opacity-0 transition-opacity group-hover:opacity-100"
+              className="absolute top-1/2 right-full mr-2 -translate-y-1/2 text-2xs whitespace-nowrap text-subtle opacity-0 transition-opacity group-hover:opacity-100"
             >
               {timeLabel(m.createdAt)}
             </time>
@@ -73,8 +73,8 @@ export function MessageMain({ m, compact, flags, choices, tools, agentAvatar, lo
       {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={me} />}
       {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
       {steer && <SteerMark mark={steer} lookup={lookup} />}
-      {m.editedAt && <span className="text-[11px] text-subtle">{tr('message.edited')}</span>}
-      {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">{tr('message.alsoSent')}</span>}
+      {m.editedAt && <span className="text-xs text-subtle">{tr('message.edited')}</span>}
+      {m.alsoSentToChannel && inThread && <span className="ml-1 text-xs text-subtle">{tr('message.alsoSent')}</span>}
       {m.failed && (
         <div className="text-xs text-danger">
           {tr('message.notSent')}{' '}

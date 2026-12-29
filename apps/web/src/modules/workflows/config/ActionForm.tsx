@@ -26,7 +26,7 @@ interface ParamFieldProps {
 function ParamField({ name, required, description, value, onChange, nodeIds }: ParamFieldProps) {
   const text = paramText(value);
   const target = useVariableTarget(text, onChange);
-  const field = { className: 'font-mono text-[13px]', value: text, onFocus: target.onFocus };
+  const field = { className: 'font-mono text-sm', value: text, onFocus: target.onFocus };
   return (
     <Field
       label={`${name}${required ? ' *' : ''}`}
@@ -76,7 +76,7 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
         help={keys.length ? tr('advancedAllParametersAtOnce') : tr('aJsonObjectValuesMay', { example: '{{…}}' })}
         action={keys.length === 0 && <InsertStepVariable nodeIds={nodeIds} onInsert={rawTarget.insert} fieldName={tr('parametersJson')} iconOnly />}
       >
-        {(p) => <Textarea {...p} rows={5} className="font-mono text-[12px]" value={raw} onFocus={rawTarget.onFocus} onChange={(e) => editRaw(e.target.value)} />}
+        {(p) => <Textarea {...p} rows={5} className="font-mono text-small" value={raw} onFocus={rawTarget.onFocus} onChange={(e) => editRaw(e.target.value)} />}
       </Field>
     </div>
   );

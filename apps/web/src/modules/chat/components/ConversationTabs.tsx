@@ -238,7 +238,7 @@ function Tab(props: {
   const unreadMark =
     showUnread &&
     (mentions > 0 ? (
-      <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-[10px] shadow-none" />
+      <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-2xs shadow-none" />
     ) : (
       <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={tr('tabs.unread', { count: unread })} />
     ));
@@ -262,7 +262,7 @@ function Tab(props: {
           onKeyDown={onKeyDown}
           onDoubleClick={onRename}
           className={cn(
-            'flex h-7 items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'flex h-7 items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
             selected ? 'max-w-[18rem]' : 'max-w-[11rem]',
             onClose && selected && 'pr-7',
             selected ? 'text-sidebar-ink' : showUnread ? 'font-medium text-sidebar-fg' : 'text-sidebar-muted group-hover:text-sidebar-fg',
@@ -375,8 +375,8 @@ function RenameInput({ initial, bar, onDone }: { initial: string; bar: boolean; 
       className={cn(
         'shrink-0 outline-none',
         bar
-          ? 'h-7 w-44 rounded-md border border-accent bg-sidebar-hover px-2 text-[13px] text-sidebar-ink placeholder:text-sidebar-muted selection:bg-accent/40 focus-visible:ring-2 focus-visible:ring-accent/40'
-          : 'h-8 w-44 rounded-lg border border-accent bg-surface px-2.5 text-[13px] font-semibold text-fg focus-visible:ring-2 focus-visible:ring-accent/40',
+          ? 'h-7 w-44 rounded-md border border-accent bg-sidebar-hover px-2 text-sm text-sidebar-ink placeholder:text-sidebar-muted selection:bg-accent/40 focus-visible:ring-2 focus-visible:ring-accent/40'
+          : 'h-8 w-44 rounded-lg border border-accent bg-surface px-2.5 text-sm font-semibold text-fg focus-visible:ring-2 focus-visible:ring-accent/40',
       )}
     />
   );

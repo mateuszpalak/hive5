@@ -22,7 +22,7 @@ export function SystemRow({ m, me, highlighted, preview }: { m: ChatMessage; me:
   return (
     <div className={cn('group px-4 py-1 md:px-5', highlighted && 'bg-accent-soft/60 dark:bg-accent/10')} data-message-id={m.id} data-chat-row="" data-system="">
       <div className="flex items-start gap-3 pl-1 text-sm text-muted">
-        <span className="w-9 shrink-0 text-right text-[11px] leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
+        <span className="w-9 shrink-0 text-right text-xs leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
           {timeLabel(m.createdAt)}
         </span>
         <div className="min-w-0 flex-1" data-chat-part="content">

@@ -251,7 +251,7 @@ export function StartRunDialog({
                         aria-label={tr('key')}
                         placeholder={tr('key2')}
                         value={r.key}
-                        className="w-2/5 font-mono text-[13px]"
+                        className="w-2/5 font-mono text-sm"
                         onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))}
                       />
                       <Input
@@ -282,7 +282,7 @@ export function StartRunDialog({
                   <Textarea
                     {...p}
                     rows={6}
-                    className="font-mono text-[13px]"
+                    className="font-mono text-sm"
                     value={json}
                     onChange={(e) => {
                       setJson(e.target.value);

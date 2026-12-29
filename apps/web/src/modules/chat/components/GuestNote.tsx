@@ -31,7 +31,7 @@ export function groupWithGuest(members: Mention[] | undefined, guestId: Id, me: 
 
 export function GuestBadge() {
   return (
-    <span className="rounded border border-border px-1 text-[10px] font-semibold tracking-wide text-muted uppercase" title={tr('guest.title')}>
+    <span className="rounded border border-border px-1 text-2xs font-semibold tracking-wide text-muted uppercase" title={tr('guest.title')}>
       {tr('guest.badge')}
     </span>
   );

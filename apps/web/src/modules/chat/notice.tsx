@@ -54,7 +54,7 @@ function AuthorAvatar({ messageId }: { messageId: Id }) {
   return (
     <span className="relative grid">
       <Avatar name={agent?.name ?? person?.name ?? ''} src={agent ? (agent.avatar ?? null) : (person?.avatarUrl ?? null)} slug={agent?.slug ?? null} kind={agent ? 'agent' : 'user'} size="sm" />
-      <StatusMark status={status} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-[10px] ring-2 ring-sidebar" />
+      <StatusMark status={status} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-2xs ring-2 ring-sidebar" />
     </span>
   );
 }

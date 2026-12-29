@@ -15,7 +15,7 @@ import { chatComponentMessages } from './messages';
 
 const { t: tr } = chatComponentMessages;
 
-const pill = 'inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface-2 px-1.5 py-px align-middle text-[13px] leading-5 no-underline';
+const pill = 'inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface-2 px-1.5 py-px align-middle text-sm leading-5 no-underline';
 
 function snippetOf(body: string): string {
   const plain = markdownToPlain(stripMarkup(body)).replace(/\s+/g, ' ').trim();

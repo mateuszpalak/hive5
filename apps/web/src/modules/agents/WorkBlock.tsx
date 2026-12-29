@@ -115,7 +115,7 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
   if (summary.steps === 0) return null;
 
   return (
-    <div className="card-quiet mt-1.5 w-full max-w-2xl overflow-hidden text-[13px]" data-testid="agent-work-block">
+    <div className="card-quiet mt-1.5 w-full max-w-2xl overflow-hidden text-sm" data-testid="agent-work-block">
       <SummaryLine summary={summary} active={active} open={open} now={now} panelId={panelId} onToggle={() => setOpen((o) => !o)} />
       <Announcer summary={summary} active={active} />
       <Collapse open={open}>
@@ -187,7 +187,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       onClick={onToggle}
       title={open ? tr('work.collapse') : tr('work.expand')}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1.5 px-3 py-2 text-left text-[13px] text-muted transition-colors duration-150 pointer-coarse:min-h-control-md',
+        'flex w-full min-w-0 items-center gap-1.5 px-3 py-2 text-left text-sm text-muted transition-colors duration-150 pointer-coarse:min-h-control-md',
         'hover:bg-hover hover:text-fg aria-expanded:text-fg',
       )}
     >
@@ -223,7 +223,7 @@ function PrivateWorkLine({ summary: s, active, now }: { summary: AgentRunWorkSum
   const time = shortDuration(spanMs(s.startedAt, active ? null : s.finishedAt, now));
   return (
     <div className="mt-1.5 w-full max-w-2xl" data-testid="agent-work-private">
-      <p className="flex min-w-0 items-center gap-1.5 card-quiet px-3 py-2 text-[13px] text-muted" title={tr('work.privateHint')}>
+      <p className="flex min-w-0 items-center gap-1.5 card-quiet px-3 py-2 text-sm text-muted" title={tr('work.privateHint')}>
         <StateIcon active={active} blocked={false} failed={failed} cancelled={cancelled} errors={0} />
         <span className="min-w-0 truncate font-medium text-fg">{active ? tr('work.working') : time ? tr('work.worked', { time }) : tr('work.workedNoTime')}</span>
         {failed && <Sep className="text-danger">{tr('work.failed')}</Sep>}
@@ -342,7 +342,7 @@ function StepMeta({ row, now }: { row: AgentActivityRow; now: number }) {
   const ms = spanMs(row.startedAt, row.finishedAt, now);
   const instant = row.finishedAt !== null && ms < 50;
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-[11px] text-subtle tabular-nums">
+    <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs text-subtle tabular-nums">
       <time dateTime={row.startedAt} className="hidden sm:inline">
         {clockTime(row.startedAt)}
       </time>
@@ -363,7 +363,7 @@ function StepText({ row }: { row: AgentActivityRow }) {
   const prose = row.verb === 'thought' || row.verb === 'asked' || row.verb === 'guarded';
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
-    <span className={cn('min-w-0 flex-1 text-[13px] leading-5', row.verb === 'thought' && 'line-clamp-2')}>
+    <span className={cn('min-w-0 flex-1 text-sm leading-5', row.verb === 'thought' && 'line-clamp-2')}>
       <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{activityVerbText(row)}</span>
       {row.object && <span className={cn('[overflow-wrap:anywhere]', prose ? 'text-fg' : 'font-mono text-xs')}> {activityObject(row)}</span>}
       {row.outcome &&
@@ -438,7 +438,7 @@ function Group({ item, runId, now }: { item: Extract<ActivityItem, { kind: 'grou
         className="flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-surface-2 aria-expanded:bg-surface-2"
       >
         {item.running ? <Spin className="mt-0.5 size-3.5 text-muted" /> : <Icon className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />}
-        <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
+        <span className="min-w-0 flex-1 truncate text-sm leading-5">
           <span className="font-medium text-fg">{item.summary}</span>
           {!open && (
             <span className="text-muted">
@@ -499,12 +499,12 @@ function Clipped({ label, text, error = false }: { label: string; text: string; 
   const long = text.length > CLIP;
   return (
     <div>
-      <p className={cn('mb-1 text-[11px] font-medium', error ? 'text-danger' : 'text-muted')}>{label}</p>
+      <p className={cn('mb-1 text-xs font-medium', error ? 'text-danger' : 'text-muted')}>{label}</p>
       <pre className="max-h-72 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-[11.5px] leading-[1.45] break-words whitespace-pre-wrap text-fg scrollbar-thin">
         {full || !long ? text : `${text.slice(0, CLIP)}…`}
       </pre>
       {long && (
-        <button type="button" onClick={() => setFull((f) => !f)} className="mt-1 text-[11px] font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
+        <button type="button" onClick={() => setFull((f) => !f)} className="mt-1 text-xs font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
           {full ? tr('collapse') : tr('work.showAll', { count: text.length })}
         </button>
       )}

@@ -27,7 +27,7 @@ function RailLink({ item, active, count }: { item: NavItem; active: boolean; cou
         aria-current={active ? 'page' : undefined}
         data-nav-item
         className={cn(
-          'relative isolate flex w-full shrink-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1.5 text-xs font-medium transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
+          'relative isolate flex w-full shrink-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1.5 text-2xs font-medium transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
           active ? 'text-ink' : 'text-muted hover:bg-selected hover:text-ink',
         )}
       >

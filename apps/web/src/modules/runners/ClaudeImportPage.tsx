@@ -148,7 +148,7 @@ export function ClaudeImportPage() {
                       <li key={s.id} className="flex min-h-15 flex-col gap-2 border-b border-line py-2.5 sm:flex-row sm:items-center sm:gap-3.5">
                         <div className="min-w-0 flex-1 leading-snug">
                           <p className="truncate font-medium text-ink">{s.title ?? tr('import.untitled')}</p>
-                          <p className="truncate font-mono text-[11px] text-muted" title={s.projectPath ?? undefined}>
+                          <p className="truncate font-mono text-xs text-muted" title={s.projectPath ?? undefined}>
                             {s.projectPath ?? tr('import.unknownFolder')}
                           </p>
                           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-subtle">

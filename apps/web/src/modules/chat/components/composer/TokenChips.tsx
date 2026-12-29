@@ -10,7 +10,7 @@ export function TokenChips({ tokens, onRemove }: { tokens: readonly ComposerToke
       {tokens.map((t) => (
         <li key={t.id} className="flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pr-0.5 pl-2 text-xs" title={t.title}>
           <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
-          <span className="min-w-0 truncate font-mono text-[12px]">{t.label}</span>
+          <span className="min-w-0 truncate font-mono text-small">{t.label}</span>
           <button
             type="button"
             onClick={() => onRemove(t)}

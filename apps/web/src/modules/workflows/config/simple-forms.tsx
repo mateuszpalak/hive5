@@ -9,7 +9,7 @@ export function ConditionForm({ config, set }: FormProps) {
   return (
     <Section title={tr('expression')}>
       <Field label={tr('condition')} help="Np. task.priority in ['high', 'urgent'] && len(steps.review.result) > 0">
-        {(p) => <Textarea {...p} rows={3} className="font-mono text-[13px]" value={str(config['expression'])} onChange={(e) => set('expression', e.target.value)} />}
+        {(p) => <Textarea {...p} rows={3} className="font-mono text-sm" value={str(config['expression'])} onChange={(e) => set('expression', e.target.value)} />}
       </Field>
       <div className="rounded-xl bg-fill p-3 text-xs leading-relaxed text-muted">
         {rich('operatorsHelp', {

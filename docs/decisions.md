@@ -3602,6 +3602,8 @@ Point 2 superseded by D174.
 <a id="d119"></a>
 ## D119 (2026-12-15) The app's primary button uses the landing page's felt honey style
 
+Superseded by D224.
+
 - **Context:** PLQ-738, owner request. The app's honey primary button (`Button` `primary`, e.g.
   "New workflow") was a flat honey fill, while the landing page's primary button is felt: a warmer
   honey with a fine noise texture, a dashed inner stitch, an inner highlight and a pressed inset.
@@ -5385,3 +5387,19 @@ Decision of the owner (2026-12-29), changes D113 for these two parts:
 Engineering choices: the response time, the versions, the agents at work and the automatic decisions moved to the tooltips; agents at work stay on the bar when no decision waits. Warnings keep their colour on the bar. The limit meters under Home show only when the bar does not show the limits, and in the phone drawer.
 
 PRs: `feat/plq-972-menu-status-bar` (PLQ-972).
+
+<a id="d224"></a>
+## D224 (2026-12-29) Larger text, more room and a smooth primary button
+
+Context: PLQ-973, the shared style of the calmer look (PLQ-970, D223). The text was small and dense, and the felt button stood out from the calm surfaces.
+
+Decision of the owner (2026-12-29), after the accepted mockup; supersedes D119 and changes the sizes of D68 and D113:
+
+- **Text** is one step larger: the interface 14 px, chat and documents 15 px, small text 12 and 13 px.
+- **Controls** are 28, 32 and 36 px with a mouse; on touch screens they stay at 44 px.
+- **Corners** are 1 to 2 px rounder. The section panel is 264 px and the top bar 48 px.
+- **Primary button:** a flat honey fill, without texture, stitch or shadow. The landing page keeps its felt button.
+
+Engineering choices: the change is in the tokens of `apps/web/src/styles.css`, so it reaches every screen at once; text sizes written in pixels in modules now use the tokens. The mockup drew the default button at 36 px. The app uses 32 px, because the same size also serves dense rows and toolbars, and 36 px is the large size.
+
+PRs: `feat/plq-973-shared-style` (PLQ-973).

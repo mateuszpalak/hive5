@@ -69,7 +69,7 @@ export function SearchChipPill({ chip, onRemove, removeFocusable, className }: {
 function SuggestionLead({ s }: { s: ChipSuggestion }) {
   const avatar: ChipAvatar | undefined = s.type === 'chip' ? s.avatar : undefined;
   if (avatar) return <Avatar name={avatar.name} src={avatar.src} slug={avatar.slug ?? null} kind={avatar.kind} size="xs" />;
-  if (s.type === 'operator') return <span className="font-mono text-[11px] font-semibold text-subtle">{s.op === 'from' || s.op === 'in' ? s.insert.slice(-1) : ':'}</span>;
+  if (s.type === 'operator') return <span className="font-mono text-xs font-semibold text-subtle">{s.op === 'from' || s.op === 'in' ? s.insert.slice(-1) : ':'}</span>;
   return <ChipLead chip={s.chip} />;
 }
 
@@ -80,7 +80,7 @@ export function SuggestionContent({ s }: { s: ChipSuggestion }) {
         <SuggestionLead s={s} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block truncate', s.type === 'operator' && 'font-mono text-[13px]')}>{s.label}</span>
+        <span className={cn('block truncate', s.type === 'operator' && 'font-mono text-sm')}>{s.label}</span>
         {s.hint && <span className="block truncate text-xs text-muted">{s.hint}</span>}
       </span>
     </>

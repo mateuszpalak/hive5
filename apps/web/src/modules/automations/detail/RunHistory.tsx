@@ -164,7 +164,7 @@ function RunDetails({ run, hold, provenance }: { run: AutomationRunRecord; hold:
       {run.output && 'message' in run.output && !guardedRunText(run) && <p className="text-sm text-muted">{String(run.output['message'])}</p>}
       <details className="text-xs">
         <summary className="cursor-pointer text-muted">{t('triggerData')}</summary>
-        <pre className="mt-2 max-h-72 overflow-auto rounded-md border border-line bg-panel p-2 font-mono text-[11px] whitespace-pre-wrap">{JSON.stringify(run.triggerPayload, null, 2)}</pre>
+        <pre className="mt-2 max-h-72 overflow-auto rounded-md border border-line bg-panel p-2 font-mono text-xs whitespace-pre-wrap">{JSON.stringify(run.triggerPayload, null, 2)}</pre>
       </details>
     </div>
   );
@@ -181,7 +181,7 @@ function StepRow({ step }: { step: RunStep }) {
   return (
     <li className="px-3 py-2.5">
       <div className="flex items-center gap-2 text-sm">
-        <span className="grid size-5 place-items-center rounded-xs bg-raised text-[11px] font-semibold text-muted tabular-nums">{step.index + 1}</span>
+        <span className="grid size-5 place-items-center rounded-xs bg-raised text-xs font-semibold text-muted tabular-nums">{step.index + 1}</span>
         <span className="flex-1 font-medium">{ACTION_LABEL[step.kind]}</span>
         <Badge tone={step.status === 'failed' ? 'danger' : step.status === 'succeeded' ? 'success' : 'neutral'}>{STEP_STATUS[step.status]}</Badge>
       </div>

@@ -215,7 +215,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
           <p className="text-xs text-muted" role="status">
             {tr('search.unresolved')}{' '}
             {s.unresolved.map((t) => (
-              <code key={t.start} className="mx-0.5 rounded bg-surface-2 px-1 py-px font-mono text-[11px] text-fg">
+              <code key={t.start} className="mx-0.5 rounded bg-surface-2 px-1 py-px font-mono text-xs text-fg">
                 {t.raw}
               </code>
             ))}
@@ -354,20 +354,20 @@ function OperatorHelp({ onPick }: { onPick: (stub: string) => void }) {
               onClick={() => onPick(o.insert)}
               className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <code className="shrink-0 font-mono text-[13px] font-medium text-fg">{o.label}</code>
+              <code className="shrink-0 font-mono text-sm font-medium text-fg">{o.label}</code>
               <span className="truncate text-xs text-muted">{o.hint}</span>
             </button>
           </li>
         ))}
         <li>
           <span className="flex items-baseline gap-2 px-2 py-1.5">
-            <code className="shrink-0 font-mono text-[13px] font-medium text-fg">{tr('search.exact')}</code>
+            <code className="shrink-0 font-mono text-sm font-medium text-fg">{tr('search.exact')}</code>
             <span className="truncate text-xs text-muted">{tr('search.exactHint')}</span>
           </span>
         </li>
         <li>
           <span className="flex items-baseline gap-2 px-2 py-1.5">
-            <code className="shrink-0 font-mono text-[13px] font-medium text-fg">{tr('search.exclude')}</code>
+            <code className="shrink-0 font-mono text-sm font-medium text-fg">{tr('search.exclude')}</code>
             <span className="truncate text-xs text-muted">{tr('search.excludeHint')}</span>
           </span>
         </li>

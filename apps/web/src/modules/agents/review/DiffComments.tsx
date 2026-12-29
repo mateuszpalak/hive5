@@ -307,7 +307,7 @@ function DraftChip({ draft: { comment, scope }, onShow }: { draft: MessageDraft;
         onClick={() => onShow(comment.id)}
       >
         <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
-        <span className="min-w-0 truncate font-mono text-[12px]">{chipLabel(comment)}</span>
+        <span className="min-w-0 truncate font-mono text-small">{chipLabel(comment)}</span>
         {comment.outdated && <span className="sr-only">{t('comments.outdatedSr')}</span>}
       </button>
       <button

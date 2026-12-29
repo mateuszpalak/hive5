@@ -248,7 +248,7 @@ export function CommandPalette({
               </Command.Group>
             ))}
           </Command.List>
-          <footer className="hidden h-[34px] shrink-0 items-center gap-3.5 border-t border-line bg-panel px-3.5 text-[11px] text-subtle sm:flex">
+          <footer className="hidden h-[34px] shrink-0 items-center gap-3.5 border-t border-line bg-panel px-3.5 text-xs text-subtle sm:flex">
             <span className="inline-flex items-center gap-1">
               <ShortcutKeys keys="arrowup" />
               <ShortcutKeys keys="arrowdown" /> {t('palette.pick')}
@@ -293,8 +293,8 @@ function PaletteRow({ item, value, onSelect }: { item: PaletteItem; value: strin
         <span className={cn('block truncate', unread > 0 && 'font-semibold')}>{item.label}</span>
         {item.hint && <span className="mt-0.5 block truncate text-xs text-muted">{item.hint}</span>}
       </span>
-      {unread > 0 && <span className="shrink-0 font-mono text-[11px] text-on-waiting tabular-nums">{unread > 99 ? '99+' : unread}</span>}
-      <span className="hidden shrink-0 text-[11px] text-subtle sm:inline">{kindLabel(item.kind)}</span>
+      {unread > 0 && <span className="shrink-0 font-mono text-xs text-on-waiting tabular-nums">{unread > 99 ? '99+' : unread}</span>}
+      <span className="hidden shrink-0 text-xs text-subtle sm:inline">{kindLabel(item.kind)}</span>
       {item.shortcut && <ShortcutKeys keys={item.shortcut} className="hidden sm:inline-flex" />}
     </Command.Item>
   );
