@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { CONTINUABLE_RUN_STATUSES, type TaskConversationContext, type TaskLink } from '@hive/contracts';
 import { ExternalLink, FileText, MessageSquare, MessageSquarePlus, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/shell';
-import { Badge, Button, cn, Markdown, Textarea } from '@/ui';
+import { Badge, Button, cn, Disclosure, Markdown, Textarea } from '@/ui';
 import { activityText, linkView, relativeTime, RUN_STATUS_LABEL, RUN_STATUS_TONE } from './format';
 import { ActorAvatar, actorDisplayName, useActorLookup } from './parts';
 import type { TaskAgentRun, TaskDetailResponse } from './types';
@@ -251,16 +251,7 @@ export function ActivitySection({ detail }: { detail: TaskDetailResponse }) {
   const items = detail.activity.slice().reverse();
   const shown = all ? items : items.slice(0, ACTIVITY_PREVIEW);
   return (
-    <DrawerSection
-      title={t('activity')}
-      action={
-        items.length > ACTIVITY_PREVIEW && (
-          <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>
-            {all ? t('activity.showLess') : t('activity.showAll', { count: items.length })}
-          </Button>
-        )
-      }
-    >
+    <Disclosure title={t('activity')} summary={t('activity.count', { count: items.length })} className="border-t border-line pt-1.5">
       {items.length === 0 ? (
         <p className="text-sm text-subtle">{t('noActivity')}</p>
       ) : (
@@ -277,8 +268,13 @@ export function ActivitySection({ detail }: { detail: TaskDetailResponse }) {
           ))}
         </ol>
       )}
+      {items.length > ACTIVITY_PREVIEW && (
+        <Button variant="ghost" size="sm" className="mt-1 -ml-2" onClick={() => setAll((v) => !v)}>
+          {all ? t('activity.showLess') : t('activity.showAll', { count: items.length })}
+        </Button>
+      )}
       {!shown.some((a) => a.kind === 'created') && <CreatedLine detail={detail} />}
-    </DrawerSection>
+    </Disclosure>
   );
 }
 

@@ -1,16 +1,17 @@
 import { useEffect } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { KanbanSquare, Layers } from 'lucide-react';
+import { FolderKanban, KanbanSquare, Layers } from 'lucide-react';
 import { ApiError, SidebarItem, SidebarNavGroup, useSession } from '@/shell';
 import { useBoard } from './api';
 import { pickView } from './logic';
 import { useRememberedBoard } from './view';
+import { allTasksMessages } from './all-tasks.messages';
 import { tasksMessages } from './messages';
 
 const { t } = tasksMessages;
 
 export function BoardsSection() {
-  const { project, projects } = useSession();
+  const { project, projects, setProject } = useSession();
   const projectId = project?.id ?? null;
   const navigate = useNavigate();
   const onBoard = useRouterState({ select: (s) => s.location.pathname === '/tasks' || s.location.pathname.startsWith('/tasks/') });
@@ -23,7 +24,19 @@ export function BoardsSection() {
   }, [stale, setView]);
 
   if (!projectId && projects.length === 0) return <p className="px-2 py-1 text-sm text-sidebar-muted">{t('noProjects')}</p>;
-  if (!projectId) return <p className="px-2 py-1 text-sm text-sidebar-muted">{t('pickAProjectInThe')}</p>;
+  if (!projectId) {
+    const openProject = (id: string) => {
+      setProject(id);
+      if (!onBoard) void navigate({ to: '/tasks' });
+    };
+    return (
+      <SidebarNavGroup label={allTasksMessages.t('projects')}>
+        {projects.map((p) => (
+          <SidebarItem key={p.id} icon={<FolderKanban />} label={p.name} onClick={() => openProject(p.id)} />
+        ))}
+      </SidebarNavGroup>
+    );
+  }
   if (!boards || boards.length === 0) return null;
 
   const view = pickView(boards, remembered);

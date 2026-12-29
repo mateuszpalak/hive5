@@ -3,7 +3,7 @@ import { defineMessages } from '@/shell';
 export const dashboardViewMessages = defineMessages(
   'dashboard.views',
   {
-    needs: 'Needs you',
+    needs: 'Waiting for you',
     inboxCount: { one: '{count} item unread or waiting for a decision', other: '{count} items unread or waiting for a decision' },
   },
   {

@@ -8,6 +8,7 @@ const push = vi.fn();
 const slot = vi.fn();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  useAgentList: () => ({ data: [{ id: 'a1', name: 'Tech Planner', slug: 'planner', avatar: null }] }),
   api: { post: (...a: unknown[]) => post(...a) },
   ModuleSlot: ({ name, props }: { name: string; props: { decision: DashboardDecision; onDecided: () => void } }) => {
     slot(name, props.decision.key);
@@ -55,16 +56,28 @@ const failedRun: DashboardActivityItem = {
 };
 
 describe('DecisionsWidget', () => {
-  it('keeps mentions out of the hero and lists them as unanswered messages in the chat', () => {
+  it('lists unanswered messages after the decisions and counts only the decisions (PLQ-974)', () => {
     wrap(<DecisionsWidget decisions={[decision('mention', 'Bartek wspomina Cię'), decision('workflow_gate', 'Akceptacja wydania', { runId: 'r', nodeId: 'n' })]} activity={[]} />);
-    const hero = screen.getByRole('region', { name: /Czeka na Ciebie/ });
-    expect(within(hero).getByText('Akceptacja wydania')).toBeTruthy();
-    expect(within(hero).queryByText('Bartek wspomina Cię')).toBeNull();
-    expect(within(hero).getByText(/1 sprawa czeka/)).toBeTruthy();
-    const toRead = screen.getByRole('region', { name: 'Wiadomości bez odpowiedzi' });
-    expect(within(toRead).getByText('Bartek wspomina Cię')).toBeTruthy();
-    fireEvent.click(within(toRead).getByText('Otwórz czat'));
+    const list = screen.getByRole('region', { name: /Czeka na Ciebie/ });
+    expect(within(list).getByText(/1 sprawa czeka/)).toBeTruthy();
+    expect(within(list).getAllByRole('listitem')[0]!.textContent).toContain('Akceptacja wydania');
+    expect(within(list).getAllByRole('listitem')[1]!.textContent).toContain('Bartek wspomina Cię');
+    fireEvent.click(within(list).getByRole('button', { name: 'Odpowiedz' }));
+    expect(push).toHaveBeenCalledWith('/x/mention');
+  });
+
+  it('shows four messages and leads to the chat for the rest', () => {
+    wrap(<DecisionsWidget decisions={Array.from({ length: 6 }, (_, i) => decision('dm', `Wiadomość ${i}`))} activity={[]} />);
+    expect(screen.getAllByRole('button', { name: 'Odpowiedz' })).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Jeszcze 2 w czacie' }));
     expect(push).toHaveBeenCalledWith('/chat');
+  });
+
+  it('shows the face of the agent that asks, but not for a person with the same name', () => {
+    const { container } = wrap(<DecisionsWidget decisions={[{ ...decision('plan', 'Plan'), from: 'Tech Planner' }]} activity={[]} />);
+    expect(container.querySelector('[data-agent-tile]')).toBeTruthy();
+    cleanup();
+    expect(wrap(<DecisionsWidget decisions={[{ ...decision('dm', 'Hej'), from: 'Tech Planner' }]} activity={[]} />).container.querySelector('[data-agent-tile]')).toBeNull();
   });
 
   it('shows a step blocked on the payer with its actions in the row, without a fold (PLQ-903)', () => {
@@ -84,10 +97,9 @@ describe('DecisionsWidget', () => {
     expect(push).toHaveBeenCalledWith('/x/workflow_blocked');
   });
 
-  it('is calm when only messages wait', () => {
-    wrap(<DecisionsWidget decisions={[decision('dm', 'Masz chwilę?')]} activity={[]} />);
+  it('is calm when nothing waits', () => {
+    wrap(<DecisionsWidget decisions={[]} activity={[]} />);
     expect(screen.getByText('Nic na Ciebie nie czeka.')).toBeTruthy();
-    expect(screen.getByText('Masz chwilę?')).toBeTruthy();
   });
 
   it('shows the risk chips of an agent approval and asks to hold on high risk (idea F2)', async () => {

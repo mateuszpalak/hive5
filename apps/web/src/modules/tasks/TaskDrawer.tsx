@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Forward, Link2, MoreHorizontal, Plus, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffDialog, ModuleSlot, platform, slotEntries } from '@/shell';
-import { Button, cn, ConfirmDialog, EmptyState, Menu, type MenuItem, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
+import { Button, cn, ConfirmDialog, Disclosure, EmptyState, Menu, type MenuItem, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
 import { ActivitySection, AgentRunsSection, ContextSection, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD, type RunsWaitingAbove } from './drawer-sections';
-import { dateFromInput, dateInputValue, SOURCE_LABEL } from './format';
+import { cardLive, dateFromInput, dateInputValue, formatDate, PRIORITY_LABEL, SOURCE_LABEL } from './format';
 import { ActorAvatar } from './parts';
 import { DueDateField } from './DueDateField';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
@@ -115,6 +115,16 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const showLabels = adding.labels || task.labels.length > 0;
   const showDue = adding.due || !!task.dueAt;
   const board = detail.boards?.find((b) => b.id === task.boardId) ?? null;
+  const isDone = columns.find((c) => c.key === task.status)?.isDone ?? false;
+  const needsSomeone = !isDone && !runShownAbove && !cardLive(task) && task.assignee?.kind !== 'user';
+  const detailsSummary = [
+    `${t('priority')}: ${PRIORITY_LABEL[task.priority].toLowerCase()}`,
+    (detail.boards?.length ?? 0) > 1 ? board?.name : null,
+    ...task.labels,
+    task.dueAt ? formatDate(task.dueAt) : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
   const actions: MenuItem[] = [
     { label: t('runWorkflow'), icon: <Workflow />, onSelect: () => setWorkflowOpen(true) },
     { label: t('handOff'), icon: <Forward />, onSelect: () => setHandoffOpen(true) },
@@ -127,15 +137,9 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col gap-3.5 p-4">
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
-          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId, onWaitingShown: setWaitingAbove, onRunShown: setRunShownAbove }} />
-          <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
-
           <dl className="flex flex-col text-sm">
             <Prop label={t('status')}>
               <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className={cn('h-control-sm', QUIET_FIELD)} />
-            </Prop>
-            <Prop label={t('priority')}>
-              <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className={cn('h-control-sm', QUIET_FIELD)} />
             </Prop>
             <Prop label={t('assignee')}>
               <div className="flex items-center gap-2">
@@ -143,72 +147,81 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                 <AssigneeSelect value={task.assignee} onChange={(assignee) => update.mutate({ assignee })} className={cn('h-control-sm', QUIET_FIELD)} />
               </div>
             </Prop>
-            {(detail.boards?.length ?? 0) > 1 && (
-              <Prop label={t('board2')}>
-                <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" className={QUIET_FIELD} aria-label={t('board2')}>
-                  {detail.boards!.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </Select>
-              </Prop>
-            )}
-            {(repos.length > 1 || (task.repoId && repos.length > 0)) && (
-              <Prop label={t('repository')}>
-                <RepoSelect
-                  repos={repos}
-                  value={task.repoId}
-                  onChange={(repoId) => update.mutate({ repoId })}
-                  emptyLabel={board && board.defaultRepoIds.length === 1 ? t('boardSDefaultRepository') : t('notSelected')}
-                  controlSize="sm"
-                  className={QUIET_FIELD}
-                  aria-label={t('repository')}
-                />
-              </Prop>
-            )}
-            {showLabels && (
-              <Prop label={t('labels')}>
-                <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} quiet autoFocus={adding.labels} />
-              </Prop>
-            )}
-            {showDue && (
-              <Prop label={t('dueDate')}>
-                <DueDateField
-                  className="-ml-2 h-control-sm w-[calc(100%+0.5rem)]"
-                  quiet
-                  defaultOpen={adding.due}
-                  aria-label={t('dueDate')}
-                  value={dateInputValue(task.dueAt)}
-                  onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })}
-                />
-              </Prop>
-            )}
           </dl>
-          {(!showLabels || !showDue) && (
-            <div className="-mt-2.5 -ml-2 flex flex-wrap">
-              {!showLabels && (
-                <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding((a) => ({ ...a, labels: true }))}>
-                  {t('addLabel')}
-                </Button>
-              )}
-              {!showDue && (
-                <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding((a) => ({ ...a, due: true }))}>
-                  {t('addDueDate')}
-                </Button>
-              )}
-            </div>
-          )}
-
-          <Button className="w-full" icon={<Bot className="size-3.5" />} onClick={() => setAgentOpen(true)}>
+          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId, onWaitingShown: setWaitingAbove, onRunShown: setRunShownAbove }} />
+          <Button className="w-full" variant={needsSomeone ? 'primary' : 'secondary'} icon={<Bot className="size-3.5" />} onClick={() => setAgentOpen(true)}>
             {t('assignToAnAgent')}
           </Button>
+
+          <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
           <AgentRunsSection runs={agentRuns} />
           <ContextSection detail={detail} waitingAbove={waitingAbove} runShownAbove={runShownAbove} slot={<ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />} />
           <DrawerSection title={detail.comments.length ? t('commentsCount', { count: detail.comments.length }) : t('comments')}>
             <Comments taskId={task.id} comments={detail.comments} />
           </DrawerSection>
+          <Disclosure title={t('details')} summary={detailsSummary} className="border-t border-line pt-1.5">
+            <dl className="flex flex-col text-sm">
+              <Prop label={t('priority')}>
+                <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className={cn('h-control-sm', QUIET_FIELD)} />
+              </Prop>
+              {(detail.boards?.length ?? 0) > 1 && (
+                <Prop label={t('board2')}>
+                  <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" className={QUIET_FIELD} aria-label={t('board2')}>
+                    {detail.boards!.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Prop>
+              )}
+              {(repos.length > 1 || (task.repoId && repos.length > 0)) && (
+                <Prop label={t('repository')}>
+                  <RepoSelect
+                    repos={repos}
+                    value={task.repoId}
+                    onChange={(repoId) => update.mutate({ repoId })}
+                    emptyLabel={board && board.defaultRepoIds.length === 1 ? t('boardSDefaultRepository') : t('notSelected')}
+                    controlSize="sm"
+                    className={QUIET_FIELD}
+                    aria-label={t('repository')}
+                  />
+                </Prop>
+              )}
+              {showLabels && (
+                <Prop label={t('labels')}>
+                  <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} quiet autoFocus={adding.labels} />
+                </Prop>
+              )}
+              {showDue && (
+                <Prop label={t('dueDate')}>
+                  <DueDateField
+                    className="-ml-2 h-control-sm w-[calc(100%+0.5rem)]"
+                    quiet
+                    defaultOpen={adding.due}
+                    aria-label={t('dueDate')}
+                    value={dateInputValue(task.dueAt)}
+                    onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })}
+                  />
+                </Prop>
+              )}
+            </dl>
+            {(!showLabels || !showDue) && (
+              <div className="-ml-2 flex flex-wrap">
+                {!showLabels && (
+                  <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding((a) => ({ ...a, labels: true }))}>
+                    {t('addLabel')}
+                  </Button>
+                )}
+                {!showDue && (
+                  <Button variant="ghost" size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding((a) => ({ ...a, due: true }))}>
+                    {t('addDueDate')}
+                  </Button>
+                )}
+              </div>
+            )}
+          </Disclosure>
           <ActivitySection detail={detail} />
         </div>
       </div>

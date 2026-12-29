@@ -15,6 +15,7 @@ vi.mock('@/shell', async () => ({
     </p>
   ),
   useMediaQuery: () => nav.wide,
+  useAgentList: () => ({ data: [] }),
 }));
 vi.mock('@tanstack/react-router', () => {
   const router = { history: { push: nav.push, replace: nav.replace } };
