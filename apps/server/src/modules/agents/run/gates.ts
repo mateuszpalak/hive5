@@ -16,7 +16,7 @@ import type { Localizable } from '../../../sdk.ts';
 import { HttpError, sm } from '../../../sdk.ts';
 import { runContentAudience } from '../access.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
-import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from '../plan-tools.ts';
+import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, READ_ONLY_RUN_REFUSAL, submitPlanTool } from '../plan-tools.ts';
 import { channelPlanFirst, createPlan, getPlan, planNoticeLink } from '../plans.ts';
 import { recordRefusal, refusalFor, takeGrant } from '../refuse-and-continue.ts';
 import * as repo from '../repo.ts';
@@ -107,6 +107,7 @@ function approvalRequester(d: RunGatesDeps, live: LiveRun, agent: AgentDetails, 
   const { approvals } = d;
   const { runId } = live;
   return async (input: ApprovalInput): Promise<ApprovalOutcome> => {
+    if (live.readOnly && input.kind === 'tool') return { approved: false, status: 'rejected', comment: READ_ONLY_RUN_REFUSAL, decidedBy: null };
     const planning = live.planPhase === 'planning' && input.kind === 'tool';
     if (planning && input.tool === 'ExitPlanMode') return exitPlanMode(live, input.toolInput);
     const stop = await stopCheck(d, live, agent, input);

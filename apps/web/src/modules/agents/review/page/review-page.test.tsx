@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { DashboardDecision, DiffComment, KeyChange, ResultReview, ReviewBrief, ReviewQueueItem } from '@hive/contracts';
+import type { DashboardDecision, DiffComment, KeyChange, ResultReview, ReviewBrief, ReviewQueueItem, ReviewTalk } from '@hive/contracts';
 
 const get = vi.fn();
 const post = vi.fn();
@@ -80,6 +80,7 @@ const key = (id: string, over: Partial<KeyChange> = {}): KeyChange => ({
   hiddenLines: 0,
   isNew: true,
   checked: false,
+  notes: [],
   file: {
     path: `src/${id}.ts`,
     oldPath: null,
@@ -99,14 +100,26 @@ const brief = (over: Partial<ReviewBrief> = {}): ReviewBrief => ({
   keyChanges: [key('a')],
   routine: [{ group: 'tests', paths: ['src/x.test.ts'] }],
   changedSince: [],
+  readingOrder: [],
+  ruleProposal: null,
   truncated: false,
   ...over,
 });
 
-let state: { review: ResultReview; brief: ReviewBrief; comments: DiffComment[]; context: Record<string, unknown>; queue: ReviewQueueItem[] };
+let state: { review: ResultReview; brief: ReviewBrief; comments: DiffComment[]; context: Record<string, unknown>; queue: ReviewQueueItem[]; talk: ReviewTalk };
 beforeEach(() => {
-  state = { review: review(), brief: brief(), comments: [], context: {}, queue: [] };
+  state = { review: review(), brief: brief(), comments: [], context: {}, queue: [], talk: { questions: [], opinions: [] } };
   get.mockImplementation(async (path: string) => {
+    if (path.endsWith('/talk')) return state.talk;
+    if (path === '/api/agents')
+      return {
+        agents: [
+          { id: 'a1', name: 'Bee', slug: 'bee' },
+          { id: 'a2', name: 'Ada', slug: 'ada' },
+          { id: 'a3', name: 'Code Reviewer', slug: 'code-reviewer' },
+        ],
+      };
+    if (path.endsWith('/diff')) return { diff: { reviewId: 'rev1', version: 1, against: null, files: [key('b').file, key('a').file], truncated: false } };
     if (path.endsWith('/queue')) return { items: state.queue };
     if (path.endsWith('/brief')) return { brief: state.brief };
     if (path.endsWith('/comments')) return { comments: state.comments };
@@ -207,6 +220,120 @@ describe('the Review page (PLQ-977)', () => {
     await screen.findByTestId('key-change');
     expect(screen.queryByTestId('review-footer')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Jest dobrze' })).toBeNull();
+  });
+});
+
+describe('talking about a result (PLQ-978)', () => {
+  const question: ReviewTalk['questions'][number] = {
+    id: 'q1',
+    version: 1,
+    path: 'src/a.ts',
+    side: 'new',
+    start: 1,
+    end: 1,
+    quote: 'refund_a();',
+    body: 'Why no limit?',
+    author: { id: 'u1', name: 'Ala' },
+    runId: 'run9',
+    status: 'succeeded',
+    answer: 'Nobody asked for one.',
+    createdAt: '2026-12-29T10:00:00Z',
+  };
+  const opinion: ReviewTalk['opinions'][number] = {
+    id: 'o1',
+    version: 1,
+    agentId: 'a2',
+    agentName: 'Ada',
+    runId: 'run8',
+    status: 'succeeded',
+    summary: 'One surprise.',
+    added: 1,
+    elsewhere: [],
+    createdAt: '2026-12-29T10:00:00Z',
+  };
+
+  it('asks the author from the card about its first changed line and shows the answer there', async () => {
+    state.talk.questions = [question];
+    show(<ReviewPage />);
+    const card = await screen.findByTestId('key-change');
+    expect(await within(card).findByText('Nobody asked for one.')).toBeTruthy();
+    expect(within(card).getAllByTestId('review-question')).toHaveLength(1);
+    fireEvent.click(within(card).getByRole('button', { name: 'Zapytaj o to' }));
+    fireEvent.change(within(card).getByRole('textbox'), { target: { value: 'And tests?' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Zapytaj agenta' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/agents/reviews/rev1/questions',
+        { path: 'src/a.ts', side: 'new', start: 1, end: 1, body: 'And tests?', version: 1, requestId: expect.any(String) },
+        expect.anything(),
+      ),
+    );
+    await waitFor(() => expect(within(card).queryByRole('textbox')).toBeNull());
+  });
+
+  it('keeps the text of a question that could not be sent', async () => {
+    post.mockRejectedValue(new Error('no limit left'));
+    show(<ReviewPage />);
+    const card = await screen.findByTestId('key-change');
+    fireEvent.click(within(card).getByRole('button', { name: 'Zapytaj o to' }));
+    fireEvent.change(within(card).getByRole('textbox'), { target: { value: 'And tests?' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Zapytaj agenta' }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Zapytaj agenta' }).hasAttribute('disabled')).toBe(false));
+    expect((within(card).getByRole('textbox') as HTMLTextAreaElement).value).toBe('And tests?');
+  });
+
+  it('offers other agents only, a reviewer first, and shows what the other agent added', async () => {
+    state.talk.opinions = [opinion];
+    state.brief = brief({ keyChanges: [key('a', { reasons: ['outside_requirements'], notes: [{ runId: 'run8', agentName: 'Ada', title: 'No limit', body: 'Not in the request.', line: 1 }] })] });
+    show(<ReviewPage />);
+    expect(await screen.findByText('One surprise.')).toBeTruthy();
+    const card = screen.getByTestId('key-change');
+    expect(within(card).getByText('Nikt o to nie prosił')).toBeTruthy();
+    expect(within(card).getByText('Uwaga od Ada, linia 1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zapytaj jeszcze jednego agenta' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(
+        within(dialog)
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Ada', 'Code Reviewer']),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zapytaj' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rev1/opinions', { agentId: 'a3', version: 1, requestId: expect.any(String) }, expect.anything()));
+  });
+
+  it('shows all the code in the reading order, and a file outside the order is not lost', async () => {
+    state.brief = brief({ readingOrder: [{ step: 'base', paths: ['src/a.ts', 'src/gone.ts'] }] });
+    show(<ReviewPage />);
+    const card = await screen.findByTestId('key-change');
+    fireEvent.click(within(card).getByRole('button', { name: /plik/i }));
+    const steps = await screen.findAllByTestId('reading-step');
+    expect(steps.map((s) => within(s).getByRole('heading', { level: 2 }).textContent)).toEqual(['1. Na czym opiera się reszta', '2. Jak to działa']);
+    expect(within(steps[0]!).getByText('Kluczowa zmiana')).toBeTruthy();
+    expect(within(steps[1]!).getByText(/refund_b/)).toBeTruthy();
+  });
+
+  it('proposes a rule in my words and saves nothing until I say so', async () => {
+    state.brief = brief({ ruleProposal: { reason: 'money', times: 2 } });
+    show(<ReviewPage />);
+    const box = await screen.findByTestId('rule-proposal');
+    expect(within(box).getByText(/wróciła od Ciebie 2 razy .* Pieniądze/)).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    post.mockResolvedValue({ saved: 'shared' });
+    fireEvent.change(within(box).getByRole('textbox'), { target: { value: 'Ask me first.' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Zapisz regułę' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rev1/rule', { decision: 'save', reason: 'money', text: 'Ask me first.' }, expect.anything()));
+  });
+
+  it('has no questions, second opinions or comments to start once the result cannot be decided', async () => {
+    state.review = review({ canDecide: false, canAccept: false });
+    state.talk.questions = [question];
+    show(<ReviewPage />);
+    expect(await screen.findByText('Nobody asked for one.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zapytaj o to' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zapytaj innego agenta' })).toBeNull();
   });
 });
 

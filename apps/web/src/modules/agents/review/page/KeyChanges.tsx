@@ -1,13 +1,16 @@
 import { useId, useState } from 'react';
-import { Check, MessageSquareCode } from 'lucide-react';
+import { Check, CircleHelp, MessageSquareCode } from 'lucide-react';
 import { errorMessage, type DiffComment, type DiffLineRange, type KeyChange, type ReviewBrief } from '@hive/contracts';
 import { Badge, Button, Tabs, Textarea, toast } from '@/ui';
 import { useCreateComment, type CommentScope } from '../comments-api';
-import { CommentableDiff } from '../DiffComments';
+import { CommentableDiff, type LineTalk } from '../DiffComments';
 import { lineAddress } from '../diff-rows';
 import { reviewMessages } from '../messages';
 import { useMarkKeyChange } from './brief-api';
+import { KeyChangeNotes } from './Opinions';
 import { reviewPageMessages } from './page.messages';
+import { AskForm } from './Questions';
+import { reviewTalkMessages } from './talk.messages';
 
 const { t } = reviewPageMessages;
 
@@ -15,6 +18,7 @@ export interface ReviewActions {
   scope: CommentScope;
   comments: readonly DiffComment[];
   readOnly: string | null;
+  talk: LineTalk;
   onOpenFile: (path: string) => void;
 }
 
@@ -23,6 +27,8 @@ function firstChangedLine(change: KeyChange): DiffLineRange | null {
   const at = line ? lineAddress(line) : null;
   return at ? { path: change.file.path, side: at.side, start: at.no, end: at.no } : null;
 }
+
+const isShown = (file: KeyChange['file'], at: Pick<DiffLineRange, 'side' | 'end'>): boolean => file.hunks.some((h) => h.lines.some((l) => (at.side === 'old' ? l.oldNo : l.newNo) === at.end));
 
 function AskForChange({ range, version, scope, onDone }: { range: DiffLineRange; version: number; scope: CommentScope; onDone: () => void }) {
   const [body, setBody] = useState('');
@@ -55,13 +61,17 @@ function AskForChange({ range, version, scope, onDone }: { range: DiffLineRange;
 }
 
 function KeyChangeCard({ change, brief, actions }: { change: KeyChange; brief: ReviewBrief; actions: ReviewActions }) {
-  const [asking, setAsking] = useState(false);
+  const [form, setForm] = useState<'change' | 'question' | null>(null);
   const mark = useMarkKeyChange(brief.reviewId, brief.version);
   const { file, reasons, checked, hiddenLines } = change;
   const showsCode = file.hunks.length > 0 && !checked;
   const range = firstChangedLine(change);
   const setChecked = (value: boolean) => mark.mutate({ keyChangeId: change.id, checked: value }, { onError: (err) => toast.error(t('key.saveFailed'), { description: errorMessage(err) }) });
   const comments = actions.comments.filter((c) => c.version === brief.version && c.path === file.path);
+  const questions = actions.talk.questions.filter((q) => q.path === file.path);
+  const inCode = new Set(showsCode ? questions.filter((q) => isShown(file, q)) : []);
+  const below = questions.filter((q) => !inCode.has(q));
+  const canAsk = actions.talk.canAsk && range !== null;
   return (
     <li className="overflow-hidden rounded-xl border border-line" data-testid="key-change" data-checked={checked || undefined}>
       <div className="space-y-1.5 px-4 py-3">
@@ -73,11 +83,26 @@ function KeyChangeCard({ change, brief, actions }: { change: KeyChange; brief: R
           ))}
           <h3 className="min-w-0 flex-1 basis-64 text-sm font-medium">{reasons.map((reason) => t(`why.${reason}`)).join(' ')}</h3>
         </div>
+        <KeyChangeNotes notes={change.notes} />
         {!showsCode && <p className="font-mono text-small break-all text-muted">{file.path}</p>}
       </div>
       {showsCode && (
         <div className="border-t border-line p-3">
-          <CommentableDiff quiet files={[file]} mode="unified" scope={actions.scope} version={brief.version} comments={comments} readOnly={actions.readOnly} />
+          <CommentableDiff
+            quiet
+            files={[file]}
+            mode="unified"
+            scope={actions.scope}
+            version={brief.version}
+            comments={comments}
+            readOnly={actions.readOnly}
+            talk={{ ...actions.talk, questions: [...inCode] }}
+          />
+        </div>
+      )}
+      {below.length > 0 && (
+        <div aria-label={reviewTalkMessages.t('ask.list')} role="group" className="space-y-2 border-t border-line p-3">
+          {below.map(actions.talk.render)}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
@@ -88,8 +113,10 @@ function KeyChangeCard({ change, brief, actions }: { change: KeyChange; brief: R
               {t('key.undo')}
             </Button>
           </>
-        ) : asking && range ? (
-          <AskForChange range={range} version={brief.version} scope={actions.scope} onDone={() => setAsking(false)} />
+        ) : form === 'change' && range ? (
+          <AskForChange range={range} version={brief.version} scope={actions.scope} onDone={() => setForm(null)} />
+        ) : form === 'question' && range ? (
+          <AskForm range={range} onAsk={actions.talk.ask} onDone={() => setForm(null)} />
         ) : (
           actions.readOnly === null && (
             <>
@@ -97,8 +124,13 @@ function KeyChangeCard({ change, brief, actions }: { change: KeyChange; brief: R
                 {t('key.good')}
               </Button>
               {range && (
-                <Button size="sm" variant="outline" icon={<MessageSquareCode className="size-4" />} onClick={() => setAsking(true)}>
+                <Button size="sm" variant="outline" icon={<MessageSquareCode className="size-4" />} onClick={() => setForm('change')}>
                   {t('key.ask')}
+                </Button>
+              )}
+              {canAsk && (
+                <Button size="sm" variant="ghost" icon={<CircleHelp className="size-4" />} onClick={() => setForm('question')}>
+                  {reviewTalkMessages.t('ask.button')}
                 </Button>
               )}
             </>

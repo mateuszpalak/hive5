@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { roleAtLeast } from '@hive/contracts';
+import { GATE_COMMENT_MAX, roleAtLeast } from '@hive/contracts';
 import { badRequest, forbidden, notFound, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
 import * as store from '../store.ts';
 import { nodeParams, uuid, type WorkflowRoutes } from './context.ts';
 
 const decisionBody = z.object({
   decision: z.enum(['approve', 'reject']),
-  comment: z.string().max(4000).optional(),
+  comment: z.string().max(GATE_COMMENT_MAX).optional(),
   checkedCriteria: z.array(z.string().max(20)).max(50).optional(),
 });
 

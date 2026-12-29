@@ -1552,3 +1552,12 @@ a decision, add or move the path here.
 - `packages/contracts/src/review-brief.ts`
 - `apps/web/src/modules/agents/review/page/`: `ReviewQueue.tsx`, `ReviewPage.tsx`, `KeyChanges.tsx`, `ReviewFooter.tsx`
 - `apps/web/src/`: `modules/workflows/evidence/ReviewEvidence.tsx`, `module-api.ts` (`phonePlacement`, slot `agents.review.evidence`), `app/shell/nav.ts`
+
+## D229: Review answers questions on the spot, and another agent may add to it but not take away
+
+- `apps/server/src/modules/agents/`: `review-talk.ts` (questions, second opinions), `review-talk-routes.ts`, `review-opinion.ts` (prompt and findings), `reading-order.ts`, `review-rule-proposal.ts`, `run/live.ts` and `run/gates.ts` (read-only runs), `migrations/226_agents_review_talk.sql`
+- `apps/server/src/modules/workflows/`: `document-review/`, `routes/document-review.ts`, `gates.ts` (`gateComment`)
+- `packages/contracts/src/`: `review-talk.ts`, `review-brief.ts`, `document-review.ts`
+- `apps/web/src/modules/agents/review/page/`: `Questions.tsx`, `Opinions.tsx`, `AllCode.tsx`, `RuleProposal.tsx`
+- `apps/web/src/modules/workflows/document-review/`
+- `catalog/workflows/feature-delivery/0.1.2/`, `catalog/skills/prd-writing/0.1.1/`

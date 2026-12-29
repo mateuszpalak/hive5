@@ -4,7 +4,7 @@ import { api, useSession, useWsEvent } from '@/shell';
 import { reviewKeys } from '../api';
 
 const queueKey = (orgId: Id) => [...reviewKeys.all, 'queue', orgId] as const;
-const briefKey = (reviewId: Id, version: number) => [...reviewKeys.all, 'brief', reviewId, version] as const;
+export const briefKey = (reviewId: Id, version: number) => [...reviewKeys.all, 'brief', reviewId, version] as const;
 
 export function useReviewQueue() {
   const { org } = useSession();

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../../sdk.ts';
-import { notFound, sm } from '../../../sdk.ts';
+import { forbidden, notFound, sm } from '../../../sdk.ts';
 import { isRunParticipant, restrictRunView } from '../participants.ts';
 import type { WorkflowsModule } from '../service.ts';
 import * as store from '../store.ts';
@@ -36,6 +36,12 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
     const role = await auth.getOrgRole(user.id, run.orgId);
     if (!role) throw notFound(sm('runNotFound'));
     return { run, role };
+  }
+
+  async function loadParticipantRun(req: FastifyRequest, runId: Id) {
+    const { run } = await loadRun(req, runId);
+    if (!(await isRunParticipant(ctx, run, auth.user(req).id))) throw forbidden(sm('runPrivateParticipantsOnly'));
+    return run;
   }
 
   async function runDetail(req: FastifyRequest, runId: Id) {
@@ -76,5 +82,5 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
     };
   }
 
-  return { ctx, mod, member, loadDefinition, loadRun, runDetail };
+  return { ctx, mod, member, loadDefinition, loadRun, loadParticipantRun, runDetail };
 }

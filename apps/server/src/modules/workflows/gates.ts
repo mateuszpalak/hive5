@@ -302,3 +302,9 @@ export function extraDeciders(approverIds: Id[], levels: GateRuleLevels, roles: 
 }
 
 export type { GateRuleSet };
+
+export function gateComment(approval: Pick<WorkflowApproval, 'status' | 'comment' | 'decisions'>): string {
+  if (approval.status !== 'approved') return approval.comment ?? '';
+  const comments = approval.decisions.flatMap((d) => (d.decision === 'approve' && d.comment ? [d.comment] : []));
+  return [...new Set(comments)].join('\n\n') || (approval.comment ?? '');
+}

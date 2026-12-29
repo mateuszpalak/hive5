@@ -5496,3 +5496,32 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: migration 225 (`agent_review_marks`), three routes under `/api/agents/reviews`, a new slot `agents.review.evidence`. The card of a result in chat opens Review instead of the run page.
 
 PRs: `feat/plq-977-review` (PLQ-977).
+
+<a id="d229"></a>
+## D229 (2026-12-29) Review answers questions on the spot, and another agent may add to it but not take away
+
+Context: PLQ-978, the second part of Review (PLQ-971), after D228.
+
+Decision of the owner (2026-12-29), in the issue and the accepted mockup; builds on D228, D185, D16, D7 and D5:
+
+- **Requirements at a gate**: first the open questions with a suggested answer, then what changed since the version the last decision was about, then the acceptance criteria. The gate is still decided only on the run page (D7).
+- **Another agent** looks for changes that go beyond the request. It may add something to look at. It cannot remove anything and does not approve (D5).
+- **A question to the author** can be asked at a key change and at a line of code.
+- **All the code** can be read in the order that is easiest to understand, starting with what the rest builds on.
+- **After the second send back for the same reason** Review offers a rule, saved through the existing lessons (D16).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **A person starts the second opinion** and picks the agent. Nothing runs by itself, because it uses that person's limit (D9, D18).
+- **Questions and second opinions are read-only runs**: no approvals, no new version, no right to accept.
+- **Added findings** reopen a key change that was already checked, because there is something new to look at.
+- **The same reason** means the reason of a key change whose file had a comment, from the same person to the same agent, within 90 days. A send back with only free text does not count.
+- **The rule** is a text the person can edit, and nothing is saved until they press the button. From anyone but the agent's owner it is a suggestion (D16).
+- **The reading order** follows path rules and the imports visible in the changed lines.
+- **Answers at a requirements gate** are plain text in the comment of the decision (its limit goes from 4,000 to 40,000 characters). A suggested answer is preselected. An open question only asks before approving, it does not block, as in D228.
+- **When several people approve a gate**, the next steps get the comments of all of them, not only the last one. This applies to every approval gate.
+- **Marks in the document** (`Q-1`, `Why:`, `(suggested)`) stay in English in every language. Older documents show the lines under an "Open questions" heading.
+
+Consequences: migration 226 (three tables), four routes under `/api/agents/reviews`, one under `/api/workflows/runs`, catalog versions `feature-delivery` 0.1.2 and `prd-writing` 0.1.1. A workflow installed before 0.1.2 shows the questions, but its planning step gets the answers only after an update.
+
+PRs: `feat/plq-978-review-deeper` (PLQ-978).
