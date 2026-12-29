@@ -5168,6 +5168,8 @@ Engineering choices for the owner to review in the pull request, not owner decis
 
 Known limit: the server clears "Needs setup" only when the marketplace settings are saved, so the mark can stay after the automation is set up in the wizard. The old form had the same limit.
 
+The known limit is fixed by PLQ-953: saving the automation clears what it fills in.
+
 Consequences: web only, no migration, no API or permission change. Uses the `Wizard` frame in `@/ui` from PLQ-950.
 
 PRs: `feat/plq-952-automation-wizard` (PLQ-952).

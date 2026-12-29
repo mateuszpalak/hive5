@@ -16,9 +16,9 @@ async function api<T = unknown>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: s
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-async function automation(): Promise<AutomationDef> {
+async function automation(slug = 'sentry-bugfix'): Promise<AutomationDef> {
   const list = await api<{ automations: AutomationDef[] }>('GET', '/api/automations');
-  const found = list.body.automations.find((a) => a.catalogSlug === 'sentry-bugfix');
+  const found = list.body.automations.find((a) => a.catalogSlug === slug);
   if (!found) throw new Error('catalog automation not created');
   return found;
 }
@@ -81,5 +81,21 @@ describe('marketplace automation settings', () => {
     expect(task, JSON.stringify(tasks.body)).toBeTruthy();
     const runs = await api<{ runs: WorkflowRun[] }>('GET', `/api/workflows/runs?taskId=${task!.id}`);
     expect(runs.body.runs.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('clears what is missing when it is filled in on the automation itself, and only then (PLQ-953)', async () => {
+    const installed = await api('POST', '/api/marketplace/installations', { kind: 'automation', slug: 'daily-digest' });
+    expect(installed.status, JSON.stringify(installed.body)).toBe(201);
+    await t.bus.idle();
+    const { id, actions, configMissing } = await automation('daily-digest');
+    expect(configMissing).toEqual(['Team channel']);
+
+    const renamed = await api<{ automation: AutomationDef }>('PATCH', `/api/automations/${id}`, { name: 'Morning digest' });
+    expect(renamed.body.automation).toMatchObject({ name: 'Morning digest', configMissing: ['Team channel'] });
+
+    const saved = await api<{ automation: AutomationDef }>('PATCH', `/api/automations/${id}`, { actions: actions.map((a) => ({ ...a, replyToOwnerDm: true })), enabled: true });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.automation).toMatchObject({ enabled: true, configMissing: [] });
+    expect((await automation('daily-digest')).configMissing).toEqual([]);
   });
 });

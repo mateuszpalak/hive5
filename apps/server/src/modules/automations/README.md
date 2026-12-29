@@ -27,7 +27,8 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
   `filter.ts` (`$regex` runs in the shared regex worker, never on the event loop: 100 ms per match, 250 ms per filter, then it does not match) / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
   `apps` summary plus the delivery part, webhook activity and pollers; `setPolling`),
-  `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
+  `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `catalog-file.ts` (reads and fills in such a file;
+  `settingsStillMissing` shortens `configMissing` when the automation itself is saved, PLQ-953), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
   `runNow`.
 - **Apps runtime (D100):** app plugins (settings, secrets, tools, actions, project mapping, the webhook route

@@ -31,8 +31,8 @@ Editor (PLQ-952, D211): `AutomationEditor.tsx` only chooses. A new automation, a
 `editor/AutomationWizard.tsx` (When, What, Check); so does Edit on a marketplace automation that still needs setup, is
 off and has never run. Any other Edit opens `editor/AutomationForm.tsx`: one page, two columns from 1280 px. Both use
 `editor/use-draft.ts` (one draft, so a step never loses input) and the same parts; `editor/steps.ts` maps each
-validation error to its step, suggests the name and lists what the closed "Advanced" row names. Saving in the wizard does
-not clear `configMissing`: the server clears it only when the marketplace settings are saved.
+validation error to its step, suggests the name and lists what the closed "Advanced" row names. Saving fills in
+`configMissing` on the server: a setting that got a value leaves the list, the rest stay named (PLQ-953).
 
 Connecting GitHub or Sentry (PLQ-949, D213): `connect/IntegrationWizard.tsx` (Token, Test, Projects, Events, Done), opened by
 `useIntegrationWizard` from a "Not set up" row, a "Connect" button for an app that is not installed, and the form

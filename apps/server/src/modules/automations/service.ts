@@ -1,6 +1,7 @@
 import type { AppsService, AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast, isUuid } from '@hive/contracts';
 import { badRequest, forbidden, notFound, projectArchived, type ModuleContext, sm } from '../../sdk.ts';
+import { missingAfterEdit } from './catalog-file.ts';
 import type { AutomationEngine } from './engine.ts';
 import { isAvailableApp } from './integrations.ts';
 import type { PollManager } from './polling.ts';
@@ -160,7 +161,7 @@ export function createAutomationsService(deps: {
         ...(trigger ? { trigger } : {}),
       });
       if (writes.enabled || writes.actions || writes.ownerId) await assertOwnersWorkflows(ctx, { orgId: current.orgId, ownerId: writes.ownerId ?? current.ownerId }, merged.actions);
-      const updated = await repo.update(id, writes);
+      const updated = await repo.update(id, { ...writes, ...(await missingAfterEdit(ctx, current, { ...merged, projectId: merged.projectId ?? null })) });
       if (!updated) throw notFound(sm('automationNotFound'));
       await sync(updated);
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.updated', target: id, data: { fields: Object.keys(patch) } });

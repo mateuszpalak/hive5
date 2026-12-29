@@ -98,7 +98,7 @@ export class AutomationsRepo {
     return toAutomation(row!, this.#log);
   }
 
-  async update(id: Id, patch: Partial<Omit<AutomationWrite, 'orgId' | 'createdBy' | 'catalogSlug'>>): Promise<AutomationDef | null> {
+  async update(id: Id, patch: Partial<Omit<AutomationWrite, 'orgId' | 'createdBy' | 'catalogSlug'>> & { configMissing?: string[] }): Promise<AutomationDef | null> {
     const db = this.#db;
     const set: Record<string, unknown> = {};
     if (patch.name !== undefined) set['name'] = patch.name;
@@ -109,6 +109,7 @@ export class AutomationsRepo {
     if (patch.ownerId !== undefined) set['ownerId'] = patch.ownerId;
     if (patch.runWhere !== undefined) set['runWhere'] = patch.runWhere;
     if (patch.actions !== undefined) set['actions'] = db.json(patch.actions as never);
+    if (patch.configMissing !== undefined) set['configMissing'] = db.json(patch.configMissing as never);
     if (patch.trigger !== undefined) {
       set['trigger'] = db.json(patch.trigger as never);
       Object.assign(set, triggerColumns(patch.trigger));
