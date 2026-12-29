@@ -22,6 +22,7 @@ import {
 } from '@hive/contracts';
 import type { ExecContext } from './executors/context.ts';
 import { artifactSpec, describeEvent, extractJsonBlock } from './executors/output.ts';
+import { stepRunContext } from './executors/step-setup.ts';
 import { readCarry, type ReviewCarry } from './stored-json.ts';
 import type { StepOutcome } from './types.ts';
 
@@ -75,10 +76,7 @@ export async function multiReviewStep(ec: ExecContext, input: MultiReviewInput):
       idempotencyKey: key,
       context: {
         idempotencyKey: key,
-        ...(ec.run.projectId ? { projectId: ec.run.projectId } : {}),
-        ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
-        workflowRunId: ec.run.id,
-        workflowNodeId: ec.node.id,
+        ...stepRunContext(ec),
         provenance: input.authority,
         ...(authorModels.length ? { authorModels } : {}),
         ...(taken.length ? { otherReviewers: [...taken] } : {}),

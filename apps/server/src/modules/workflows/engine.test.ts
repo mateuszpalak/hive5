@@ -202,7 +202,7 @@ describe('engine', () => {
     const calls = agents.callsFor('writer').slice(-2);
     expect(calls[0]!.options.prompt.startsWith('PRD for Google login (urgent)')).toBe(true);
     expect(calls[0]!.options.actingUserId).toBe(owner.id);
-    expect(calls[0]!.options.context).toMatchObject({ workflowRunId: run.id, workflowNodeId: 'prd', taskId: task.id, projectId });
+    expect(calls[0]!.options.context).toMatchObject({ workflowRunId: run.id, workflowNodeId: 'prd', taskId: task.id, projectId, runTitle: 'prd: Google login' });
     expect(calls[1]!.options.prompt).toContain('Summary: Document for: PRD for Google login');
     expect(calls[1]!.options.prompt).toContain('prev=Document for');
     const prd = current(run)['prd']!;

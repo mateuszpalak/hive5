@@ -20,6 +20,7 @@ const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new Qu
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   get.mockReset();
   post.mockReset();
   push.mockReset();
@@ -55,7 +56,8 @@ describe('UsageWidget', () => {
     };
     get.mockResolvedValue(res);
     wrap(<UsageWidget />);
-    expect(await screen.findByText('Cała organizacja')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Koszt agentów' }));
+    expect(screen.getByText('Cała organizacja')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/dashboard/usage', dashboardUsageResponseSchema, { query: { tzOffset: new Date().getTimezoneOffset() } });
     expect(screen.getByText('Pisarz')).toBeTruthy();
     expect(screen.getByText('Pisarz').closest('tr')!.textContent).toContain('–');
@@ -86,7 +88,8 @@ describe('UsageWidget without work', () => {
   it('stays when agents worked at no known cost', async () => {
     get.mockResolvedValue(usage({ turns: 2, costPartial: true }));
     wrap(<UsageWidget />);
-    expect(await screen.findByText('Cała organizacja')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Koszt agentów' }));
+    expect(screen.getByText('Cała organizacja')).toBeTruthy();
   });
 
   it('says so when the cost could not be loaded', async () => {
@@ -97,6 +100,13 @@ describe('UsageWidget without work', () => {
 });
 
 describe('RemindersWidget', () => {
+  it('takes no room without reminders (PLQ-974)', async () => {
+    get.mockResolvedValue({ source: 'service', due: [], upcoming: [] });
+    const { container } = wrap(<RemindersWidget />);
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(container.innerHTML).toBe('');
+  });
+
   it('lists due reminders with „Gotowe” and upcoming ones with their time', async () => {
     const r = (id: string, extra: Partial<Reminder>): Reminder => ({
       id,

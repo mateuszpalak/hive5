@@ -18,7 +18,7 @@ import type { StepOutcome } from '../types.ts';
 import type { ExecContext, Executor } from './context.ts';
 import { artifactSpec, describeEvent, extractJsonBlock } from './output.ts';
 import { parkForRunner, stepRunner } from './runner-hold.ts';
-import { agentStepAuthority, buildAgentPrompt, stepAuthors, stepLongFlow, stepReviewers } from './step-setup.ts';
+import { agentStepAuthority, buildAgentPrompt, stepAuthors, stepLongFlow, stepReviewers, stepRunContext } from './step-setup.ts';
 import { num, s, sleep } from './util.ts';
 
 async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string }): Promise<StepOutcome> {
@@ -158,10 +158,7 @@ export const agentExecutor: Executor = async (ec) => {
       idempotencyKey: agentKey,
       context: {
         idempotencyKey: agentKey,
-        ...(ec.run.projectId ? { projectId: ec.run.projectId } : {}),
-        ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
-        workflowRunId: ec.run.id,
-        workflowNodeId: ec.node.id,
+        ...stepRunContext(ec),
         provenance: authority,
         ...(authorModels.length ? { authorModels } : {}),
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),

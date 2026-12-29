@@ -1,30 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { DASHBOARD_WIDGETS } from '@hive/contracts';
 import { homeLayout } from './home-layout';
 import { dayPart } from './HomeGreeting';
 import { recapRows, type RecapGroup } from './recap';
 
-describe('Home layout (PLQ-697)', () => {
-  const ids = ['ask', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits', 'activity', 'reminders'] as const;
-
-  it('puts the composer on top, decisions and news in the main column and Live, cost and limits beside it', () => {
-    expect(homeLayout(ids, true)).toEqual({
-      top: ['ask'],
-      main: ['decisions', 'recap', 'counters', 'activity', 'reminders'],
-      side: ['agents', 'usage', 'limits'],
-    });
+describe('Home layout (PLQ-974)', () => {
+  it('is one column in the saved order, with the composer on top', () => {
+    expect(homeLayout(['decisions', 'usage', 'ask', 'agents'])).toEqual({ top: ['ask'], main: ['decisions', 'usage', 'agents'] });
   });
 
-  it('on a phone shows one column: Needs you, Live, then the rest', () => {
-    expect(homeLayout(ids, false)).toEqual({
-      top: ['ask'],
-      main: ['decisions', 'agents', 'recap', 'counters', 'activity', 'reminders', 'usage', 'limits'],
-      side: [],
-    });
-  });
-
-  it('keeps the saved order inside a column and skips hidden widgets', () => {
-    expect(homeLayout(['usage', 'activity', 'agents'], true)).toEqual({ top: [], main: ['activity'], side: ['usage', 'agents'] });
-    expect(homeLayout(['usage', 'activity', 'agents'], false).main).toEqual(['activity', 'usage', 'agents']);
+  it('starts with what waits, then who works, and folds the rest below', () => {
+    expect(DASHBOARD_WIDGETS.map((w) => w.id)).toEqual(['ask', 'decisions', 'agents', 'reminders', 'recap', 'counters', 'activity', 'usage', 'limits']);
   });
 });
 
