@@ -191,7 +191,7 @@ export class RunManager {
       model: options.model ?? chosen?.model ?? undefined,
       providers: () => this.#d.providers.info(),
     });
-    const agent = withRunModel(stored, runModel);
+    const agent = withRunModel(stored, { ...runModel, context });
     const reviewer = chosen ? { ...chosen, provider: runModel.provider, model: runModel.model } : null;
     if (reviewer) context.reviewer = reviewer;
     const chatTrigger = await this.#invocation.chatTrigger(context);
@@ -286,7 +286,7 @@ export class RunManager {
     }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId, provider: runModel.provider, model: runModel.model });
     if (reviewer) live.reviewer = reviewer;
-    live.planPhase = planFirst ? 'planning' : null;
+    Object.assign(live, { planPhase: planFirst ? 'planning' : null, readOnly: context.readOnly === true });
     this.#live.set(run.id, live);
     if (options.signal) {
       if (options.signal.aborted) void live.cancel('Cancelled');
@@ -496,7 +496,7 @@ export class RunManager {
       live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null, provider: run.provider, model: run.model });
       live.status = run.status;
       live.startedAt = new Date(run.startedAt).getTime() || Date.now();
-      live.planPhase = run.planPhase ?? null;
+      Object.assign(live, { planPhase: run.planPhase ?? null, readOnly: run.context.readOnly === true });
       if (run.context.reviewer) live.reviewer = run.context.reviewer;
       this.#live.set(runId, live);
     }

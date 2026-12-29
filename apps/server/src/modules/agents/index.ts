@@ -136,7 +136,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
   registerPlanRoutes(ctx, { runs });
   registerContextOnlyRoutes(ctx);
   registerToolRefusalRoutes(ctx, { start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }) });
-  const resultDecisions = registerReviewRoutes(ctx, reviews, comments);
+  const resultDecisions = registerReviewRoutes(ctx, reviews, comments, startTurn);
   registerDecisionChangeRoutes(ctx, decisionChanges);
   registerContinueRunRoutes(ctx, createRunContinuation(ctx, { start: startTurn, reviews }));
 

@@ -6,16 +6,18 @@ import { ModuleSlot, useBreadcrumbTail, useSession } from '@/shell';
 import { Badge, Button, Disclosure, ErrorState, Markdown, Skeleton, type BadgeTone } from '@/ui';
 import { useRun } from '../../api';
 import { runTitle } from '../../format';
-import { useReviewDiff } from '../api';
-import { VersionModels } from '../CodeReview';
 import { useDiffComments, type CommentScope } from '../comments-api';
-import { CommentableDiff, CommentCard, PageFileList } from '../DiffComments';
-import { fileAnchor, filesLabel } from '../diff-rows';
+import { CommentCard } from '../DiffComments';
+import { filesLabel } from '../diff-rows';
 import { reviewMessages } from '../messages';
-import { useDiffMode } from '../use-diff-mode';
+import { AllCode } from './AllCode';
 import { useReview, useReviewBrief } from './brief-api';
 import { KeyChanges, type ReviewActions } from './KeyChanges';
+import { SecondOpinion } from './Opinions';
 import { reviewPageMessages } from './page.messages';
+import { useLineTalk } from './Questions';
+import { RuleProposal } from './RuleProposal';
+import { useReviewTalk } from './talk-api';
 import { ReviewFooter } from './ReviewFooter';
 
 const { t } = reviewPageMessages;
@@ -52,11 +54,14 @@ function LoadedReview({ review }: { review: ResultReview }) {
   const brief = useReviewBrief(review.id, review.latestVersion);
   const scope = useMemo<CommentScope>(() => ({ kind: 'review', reviewId: review.id }), [review.id]);
   const comments = useDiffComments(scope).data ?? [];
+  const said = useReviewTalk(review.id, review.latestVersion).data;
+  const canAsk = review.canDecide && review.status !== 'revising' && review.status !== 'merged';
+  const talk = useLineTalk({ reviewId: review.id, version: review.latestVersion, questions: said?.questions ?? [], agentName: review.agentName, open: canAsk });
   const title = first ? runTitle(first) : t('untitled', { agent: review.agentName });
   const workflowRunId = workflowRunOf(latest) ?? workflowRunOf(first);
   useBreadcrumbTail(title);
   const readOnly = review.merge ? reviewMessages.t('panel.mergedNoComments') : review.canDecide ? null : reviewMessages.t('panel.humanComments');
-  const actions: ReviewActions = { scope, comments, readOnly, onOpenFile: setOpenFile };
+  const actions: ReviewActions = { scope, comments, readOnly, talk, onOpenFile: setOpenFile };
   const drafts = comments.filter((c) => c.state === 'draft' && c.author.id === user.id);
 
   return (
@@ -65,7 +70,7 @@ function LoadedReview({ review }: { review: ResultReview }) {
         <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-5 sm:px-6">
           <Header review={review} title={title} />
           {openFile !== null ? (
-            <AllCode review={review} actions={actions} startAt={openFile} onBack={() => setOpenFile(null)} />
+            <AllCode review={review} brief={brief.data} actions={actions} startAt={openFile} onBack={() => setOpenFile(null)} />
           ) : (
             <>
               <Verdict review={review} brief={brief.data} workflowRunId={workflowRunId} />
@@ -76,7 +81,8 @@ function LoadedReview({ review }: { review: ResultReview }) {
               {brief.data && <KeyChanges brief={brief.data} actions={actions} />}
               {workflowRunId && <ModuleSlot name="agents.review.evidence" props={{ workflowRunId }} />}
               <AgentWords run={latest} />
-              <SecondOpinion review={review} />
+              <SecondOpinion review={review} opinions={said?.opinions ?? []} canAsk={canAsk} />
+              {brief.data?.ruleProposal && <RuleProposal review={review} proposal={brief.data.ruleProposal} />}
               {brief.data && <Rest brief={brief.data} onOpenFile={setOpenFile} />}
             </>
           )}
@@ -190,17 +196,6 @@ function AgentWords({ run }: { run: AgentRunDetails | undefined }) {
   );
 }
 
-function SecondOpinion({ review }: { review: ResultReview }) {
-  const latest = review.versions.at(-1);
-  if (!latest) return null;
-  return (
-    <section aria-label={t('opinion.title')} className="space-y-1.5">
-      <h2 className="text-sm font-semibold">{t('opinion.title')}</h2>
-      {latest.reviewers?.length ? <VersionModels version={latest} /> : <p className="text-sm text-muted">{t('opinion.none')}</p>}
-    </section>
-  );
-}
-
 function Rest({ brief, onOpenFile }: { brief: ReviewBrief; onOpenFile: (path: string) => void }) {
   const changed = new Set(brief.changedSince);
   return (
@@ -229,39 +224,6 @@ function Rest({ brief, onOpenFile }: { brief: ReviewBrief; onOpenFile: (path: st
           </ul>
         </Disclosure>
       ))}
-    </section>
-  );
-}
-
-function AllCode({ review, actions, startAt, onBack }: { review: ResultReview; actions: ReviewActions; startAt: string; onBack: () => void }) {
-  const diff = useReviewDiff(review.id, review.latestVersion, null);
-  const { mode, picker } = useDiffMode();
-  const showStart = (node: HTMLElement | null) => {
-    if (node && startAt) document.getElementById(fileAnchor(startAt))?.scrollIntoView({ block: 'start' });
-  };
-  return (
-    <section aria-label={t('code.title')} className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" variant="outline" icon={<ArrowLeft className="size-4" />} onClick={onBack}>
-          {t('code.back')}
-        </Button>
-        {picker && <span className="ml-auto">{picker}</span>}
-      </div>
-      {diff.isPending && <Skeleton className="h-64" />}
-      {diff.isError && <ErrorState title={reviewMessages.t('loadFailed')} error={diff.error} onRetry={() => void diff.refetch()} />}
-      {diff.data && (
-        <div ref={showStart} className="grid gap-4 lg:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
-          <PageFileList files={diff.data.files} truncated={diff.data.truncated} note={reviewMessages.t('panel.againstStart')} />
-          <CommentableDiff
-            files={diff.data.files}
-            mode={mode}
-            scope={actions.scope}
-            version={review.latestVersion}
-            comments={actions.comments.filter((c) => c.version === review.latestVersion)}
-            readOnly={actions.readOnly}
-          />
-        </div>
-      )}
     </section>
   );
 }

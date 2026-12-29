@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { History, MessageSquareCode, Pencil, Trash2, X } from 'lucide-react';
-import { commentLocation, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff, errorMessage } from '@hive/contracts';
+import { commentLocation, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff, type ReviewQuestion, errorMessage } from '@hive/contracts';
 import { composerTokens, useSession, type ComposerTarget, type ComposerToken } from '@/shell';
 import { Badge, Button, cn, Textarea, toast } from '@/ui';
 import { relativeTime } from '../format';
@@ -29,6 +29,15 @@ export function chatToken(c: DiffComment, onRemove?: () => void): ComposerToken 
   };
 }
 
+export interface LineTalk {
+  questions: readonly ReviewQuestion[];
+  askLabel: string;
+  askHint: string;
+  canAsk: boolean;
+  render: (question: ReviewQuestion) => ReactNode;
+  ask: (range: DiffLineRange, body: string) => Promise<boolean>;
+}
+
 export interface CommentableDiffProps {
   files: readonly ResultFileDiff[];
   mode: DiffMode;
@@ -37,10 +46,11 @@ export interface CommentableDiffProps {
   comments: readonly DiffComment[];
   readOnly: string | null;
   quiet?: boolean;
+  talk?: LineTalk;
   className?: string;
 }
 
-export function CommentableDiff({ files, mode, scope, version, comments, readOnly, quiet = false, className }: CommentableDiffProps) {
+export function CommentableDiff({ files, mode, scope, version, comments, readOnly, quiet = false, talk, className }: CommentableDiffProps) {
   const [selection, setSelection] = useState<DiffLineRange | null>(null);
   const [focusBox, setFocusBox] = useState(true);
   const shown = lineKeys(files);
@@ -54,12 +64,14 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
   const renderAfter = (at: DiffLineAt): ReactNode => {
     const here = anchored.get(`${at.path}\0${at.side}\0${at.no}`) ?? [];
     const boxHere = selection && selection.path === at.path && selection.side === at.side && selection.end === at.no;
-    if (!here.length && !boxHere) return null;
+    const asked = (talk?.questions ?? []).filter((q) => q.path === at.path && q.side === at.side && q.end === at.no);
+    if (!here.length && !asked.length && !boxHere) return null;
     return (
       <div key={`${at.side}${at.no}`} className="space-y-2">
         {here.map((c) => (
           <CommentCard key={c.id} comment={c} scope={scope} />
         ))}
+        {talk && asked.map(talk.render)}
         {boxHere && (
           <InlineCommentBox
             key={`${selection.path}${selection.side}${selection.start}`}
@@ -67,6 +79,7 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
             scope={scope}
             version={version}
             autoFocus={focusBox}
+            talk={talk?.canAsk ? talk : undefined}
             onCancel={() => setSelection(null)}
             onDrafted={() => setSelection(null)}
           />
@@ -125,6 +138,7 @@ function InlineCommentBox({
   scope,
   version,
   autoFocus,
+  talk,
   onCancel,
   onDrafted,
 }: {
@@ -132,16 +146,23 @@ function InlineCommentBox({
   scope: CommentScope;
   version: number | undefined;
   autoFocus: boolean;
+  talk: LineTalk | undefined;
   onCancel: () => void;
   onDrafted: () => void;
 }) {
   const [body, setBody] = useState('');
+  const [asking, setAsking] = useState(false);
   const create = useCreateComment(scope);
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (autoFocus) ref.current?.focus({ preventScroll: true });
   }, [autoFocus, range.start, range.end]);
+  const askNow = async () => {
+    setAsking(true);
+    if (await talk?.ask(range, body.trim())) onDrafted();
+    else setAsking(false);
+  };
   const submit = () => {
     if (!body.trim() || create.isPending) return;
     create.mutate(
@@ -185,6 +206,11 @@ function InlineCommentBox({
         <Button type="submit" variant="primary" size="sm" icon={<MessageSquareCode className="size-4" />} loading={create.isPending} disabled={!body.trim()}>
           {t('comments.send')}
         </Button>
+        {talk && (
+          <Button variant="outline" size="sm" loading={asking} disabled={!body.trim()} title={talk.askHint} onClick={() => void askNow()}>
+            {talk.askLabel}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('cancel')}
         </Button>

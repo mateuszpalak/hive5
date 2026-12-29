@@ -56,6 +56,10 @@ export function routineGroup(path: string): RoutineGroup {
   return 'code';
 }
 
+export const isDatabasePath = (path: string): boolean => PATH_RULES.some(([reason, rule]) => reason === 'database' && rule.test(plainWords(path)));
+
+export const isNoisePath = (path: string): boolean => GENERATED_PATH.test(path) || STYLE_PATH.test(path);
+
 const changedLines = (hunk: DiffHunk): DiffLine[] => hunk.lines.filter((l) => l.kind !== 'context');
 
 function reasonsOfLine(line: DiffLine): KeyChangeReason[] {
@@ -122,6 +126,8 @@ function changeId(file: ResultFileDiff, versionCommit: string): string {
   for (const hunk of file.hunks) for (const line of changedLines(hunk)) hash.update(`\n${line.kind} ${line.text}`);
   return hash.digest('hex').slice(0, 24);
 }
+
+export const findingChangeId = (file: ResultFileDiff): string => changeId(file, '');
 
 export interface FoundKeyChange {
   id: string;

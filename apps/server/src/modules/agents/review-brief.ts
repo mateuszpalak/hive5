@@ -3,7 +3,11 @@ import type { ModuleContext } from '../../sdk.ts';
 import { notFound, requirePersonInApp, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
+import { readingOrder } from './reading-order.ts';
+import { addOpinions } from './review-opinion.ts';
 import { findKeyChanges, routineFiles } from './review-rules.ts';
+import { proposedRule } from './review-rule-proposal.ts';
+import { readOpinions } from './review-talk.ts';
 import type { ResultReviews, ReviewActor } from './reviews.ts';
 import { titleOf } from './work.ts';
 
@@ -41,13 +45,19 @@ export function createReviewBriefs(ctx: ModuleContext, reviews: ResultReviews): 
     const commitOf = (v: number) => target?.versions.find((x) => x.version === v)?.commitSha ?? '';
     if (!target) throw notFound(sm('resultReviewNotFound'));
     const since = await lastSentBack(reviewId, version);
-    const [whole, before, fresh, marks] = await Promise.all([
+    const [whole, before, fresh, marks, opinions, ruleProposal] = await Promise.all([
       reviews.diff(reviewId, viewer, orgId, { version }),
       since === null ? null : reviews.diff(reviewId, viewer, orgId, { version: since }),
       since === null ? null : reviews.diff(reviewId, viewer, orgId, { version, against: since }),
       markedBy(reviewId, viewer.id),
+      readOpinions(ctx, access, { reviewId, viewerId: viewer.id, orgId }),
+      proposedRule(db, { reviewId, userId: viewer.id }),
     ]);
-    const found = findKeyChanges(whole.files, commitOf(version));
+    const found = addOpinions(
+      whole.files,
+      findKeyChanges(whole.files, commitOf(version)),
+      opinions.filter((o) => o.version === version),
+    );
     const seen = new Set(before ? findKeyChanges(before.files, commitOf(since!)).map((k) => k.id) : []);
     return {
       reviewId,
@@ -56,6 +66,8 @@ export function createReviewBriefs(ctx: ModuleContext, reviews: ResultReviews): 
       keyChanges: found.map((k) => ({ ...k, isNew: !seen.has(k.id), checked: marks.has(k.id) })),
       routine: routineFiles(whole.files, found),
       changedSince: fresh ? fresh.files.map((f) => f.path) : [],
+      readingOrder: readingOrder(whole.files),
+      ruleProposal,
       truncated: whole.truncated,
     };
   }
