@@ -5222,3 +5222,34 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: web only, no migration, no new route, no change of permissions. Uses the `Wizard` frame in `@/ui` (D210).
 
 PRs: `feat/plq-949-integration-wizard` (PLQ-949).
+
+<a id="d214"></a>
+## D214 (2026-12-29) A wizard sets agent safety for the organization: Careful, Balanced or Custom
+
+Context: PLQ-951. The autonomy level, the agent chain brake, the agent network and the gate rules are in separate panels, and an admin had to know all of them.
+
+Decision of the owner (2026-12-29): a wizard for agent safety with presets (one of four wizards chosen together with fewer, folding settings panels). It changes nothing by itself, never offers Full for the whole organization, and never loosens anything silently.
+
+Engineering proposal for the owner to review in the pull request, not an owner decision. The values are in one constant, `SAFETY_PRESETS`:
+
+| | Careful | Balanced | Hive5 default |
+|---|---|---|---|
+| Autonomy for everyone | Ask | **Auto** | Ask |
+| Chain brake | 3 runs or 10 % | 6 runs or 15 % | 6 runs or 15 % (D19) |
+| Network restriction | allowlist, binding | allowlist, left as a default if nobody saved it | allowlist, only a default |
+| Extra domains / full access of a single agent | not permitted | not permitted | not permitted |
+| Approval by someone other than the author | required | left as it is | not required |
+
+- **Auto is the one difference between Balanced and the defaults.** Without it Balanced would change nothing in a new organization. The review marks it "Looser than now", and "Keep as it is" leaves Ask.
+- **A preset only raises** the network restriction and the gate rules. Other gate rules (roles, people, checks, artifacts, number of approvals), the organization's own domains and the switch of the default list stay. The level, the brake and the two network permissions are set to the preset's values, and a looser one is marked.
+- **Custom** starts from today's values, one step per part. A preset has one step with all parts.
+- **The review** lists every value as now and after, or "Unchanged", what is binding, and the exceptions that keep their own values: the viewer's own level, levels of projects, agents and channels (up to 50 of each are checked), brake exceptions, network overrides, agents with their own network access, gate rules of projects.
+- **Saving** goes part by part and stops at the first error. The review then says what was saved, and a retry repeats only the rest.
+- **Changes of others.** Every part is read again just before it is written. A value somebody else changed stops the save, and the review shows it; a value the admin did not touch follows the other person's change.
+- **Full for the organization** cannot be stored today (a database constraint). If it is ever read, the wizard says so and replaces it with Auto, which is how Hive5 already treats it.
+
+Known limits: the API has no version to compare, so a change made in the moment between the last read and the write can still be overwritten. Personal levels of other people and levels of automations are not listed, because no single request returns them.
+
+Consequences: web only, no migration, no new route, no change of permissions or defaults.
+
+PRs: `feat/plq-951-safety-presets` (PLQ-951).

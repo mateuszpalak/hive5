@@ -1,44 +1,20 @@
 import { useId, useState } from 'react';
 import { Hash, Plus, X } from 'lucide-react';
-import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type Id } from '@hive/contracts';
-import { Button, Dialog, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner } from '@/ui';
+import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type Id } from '@hive/contracts';
+import { Button, Dialog, Field, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner } from '@/ui';
 import { OrgAutonomyCard } from './autonomy';
+import { fromForm, LimitsFields, toForm, type LimitsForm } from './chain-limits-fields';
 import { guardMessages } from './guard.messages';
 import { useChainSettings, useSaveChainSettings } from './limit-guard';
+import { SafetyWizardEntry } from './safety/SafetyWizardEntry';
 import { useChainChannels } from './use-limit-cards';
 
 const { t } = guardMessages;
 
-type LimitsForm = { runs: string; percent: string };
-
-const clampInt = (v: string, min: number, max: number): number | null => {
-  const n = Number(v);
-  return Number.isInteger(n) && n >= min && n <= max ? n : null;
-};
-
-function LimitsFields({ value, onChange, idPrefix }: { value: LimitsForm; onChange: (v: LimitsForm) => void; idPrefix: string }) {
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <Field label={t('settings.runs')} help={t('settings.runsHelp')}>
-        {(p) => <Input {...p} id={`${idPrefix}-runs`} type="number" inputMode="numeric" min={1} max={100} value={value.runs} onChange={(e) => onChange({ ...value, runs: e.target.value })} />}
-      </Field>
-      <Field label={t('settings.percent')} help={t('settings.percentHelp')}>
-        {(p) => <Input {...p} id={`${idPrefix}-pct`} type="number" inputMode="numeric" min={1} max={100} value={value.percent} onChange={(e) => onChange({ ...value, percent: e.target.value })} />}
-      </Field>
-    </div>
-  );
-}
-
-const toForm = (l: AgentChainLimits) => ({ runs: String(l.maxRuns), percent: String(l.maxFiveHourPercent) });
-const fromForm = (f: LimitsForm): AgentChainLimits | null => {
-  const maxRuns = clampInt(f.runs, 1, 100);
-  const maxFiveHourPercent = clampInt(f.percent, 1, 100);
-  return maxRuns !== null && maxFiveHourPercent !== null ? { maxRuns, maxFiveHourPercent } : null;
-};
-
 export function AgentAutonomyPanel() {
   return (
     <div className="space-y-5">
+      <SafetyWizardEntry />
       <OrgAutonomyCard />
       <ChainBrakePanel />
     </div>
@@ -91,7 +67,7 @@ export function ChainBrakePanel() {
             </Button>
           }
         >
-          <LimitsFields idPrefix="chain-org" value={current} onChange={setForm} />
+          <LimitsFields value={current} onChange={setForm} />
         </SettingsWell>
       </ListSection>
 
@@ -157,7 +133,7 @@ export function ChainBrakePanel() {
               </Select>
             )}
           </Field>
-          <LimitsFields idPrefix="chain-new" value={newLimits} onChange={setNewLimits} />
+          <LimitsFields value={newLimits} onChange={setNewLimits} />
         </form>
       </Dialog>
     </div>

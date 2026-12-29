@@ -11,6 +11,7 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 - Query keys start with `['agents', …]`. UI copy follows the language rule in `AGENTS.md` §2. Must work at phone width.
 - Scope & server contract: `apps/server/src/modules/agents/README.md`.
 - PLQ-635 (`provides.ts`): moved here from the shell and provided through `@/shell` (`WebModule.provides`): `useAgentList`, `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`; the onboarding facts "Claude connected" and "agents" (`onboardingFacts`). The catalog agent install uses the marketplace's `InstallDialog` from `@/shell`.
+- PLQ-951 (`safety/`, D214): the agent safety wizard. It writes the organization's gate rules through the workflows API (`@hive/contracts` schemas), sends back the rules it does not show, and refreshes the query key `['workflows', 'gate-rules', orgId]`.
 
 v3 (PLAN §15.1): agent form section "Safeguards" (who can call me + allowlist, guard hooks),
 agent page: "Turn off / Turn on" (`!off` / `!on`), card "Usage and cost" (per day, per run; owner and
