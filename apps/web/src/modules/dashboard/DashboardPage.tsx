@@ -60,7 +60,7 @@ export function DashboardPage() {
       case 'ask':
         return <AskAgentWidget key={id} settings={dash} onSave={saveDash} />;
       case 'recap':
-        return <RecapWidget key={id} data={data} settings={dash} waitingShownElsewhere={heroOn} onSave={saveDash} />;
+        return <RecapWidget key={id} data={data} settings={dash} decisionsShownElsewhere={heroOn} onSave={saveDash} />;
       case 'reminders':
         return <RemindersWidget key={id} />;
       case 'usage':

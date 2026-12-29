@@ -44,7 +44,7 @@ export function TokensPanel() {
   };
   const list = tokens.data?.tokens ?? [];
   return (
-    <ListSection title={t('tokens.title')} description={t('tokens.description')}>
+    <ListSection description={t('tokens.description')}>
       <SettingsPageAction>
         <Button variant="primary" icon={<Plus className="size-4" />} onClick={openCreate}>
           {t('tokens.create')}

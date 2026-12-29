@@ -438,11 +438,17 @@ describe('a panel made of sections (PLQ-948)', () => {
     expect(nav.search).toEqual({ tab: 'automations-integrations' });
   });
 
-  it('titles a panel of one section with its name and hint, and boxes its content (D113)', () => {
+  it('says the name of a panel once, and boxes its content (D113, D220)', () => {
     nav.search = { tab: 'tokens' };
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Tokeny API' })).toBeTruthy();
     expect(screen.getByText('Dostęp dla Claude Code i własnych skryptów')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 2, name: 'Tokeny API' }).closest('section')?.getAttribute('data-list-section')).toBe('boxed');
+    expect(screen.queryByRole('heading', { level: 2, name: 'Tokeny API' })).toBeNull();
+    expect(
+      screen
+        .getByText(/^Osobiste tokeny/)
+        .closest('section')
+        ?.getAttribute('data-list-section'),
+    ).toBe('boxed');
   });
 });

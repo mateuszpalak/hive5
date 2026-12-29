@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Forward, Link2, MoreHorizontal, Plus, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffDialog, ModuleSlot, platform, slotEntries } from '@/shell';
-import { Button, cn, ConfirmDialog, EmptyState, Menu, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
+import { Button, cn, ConfirmDialog, EmptyState, Menu, type MenuItem, Select, Spinner, toast, type PresenceState, copyWithToast } from '@/ui';
 import { useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
-import { ActivitySection, AgentRunsSection, ContextSection, CreatedLine, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD, type RunsWaitingAbove } from './drawer-sections';
+import { ActivitySection, AgentRunsSection, ContextSection, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD, type RunsWaitingAbove } from './drawer-sections';
 import { dateFromInput, dateInputValue, SOURCE_LABEL } from './format';
 import { ActorAvatar } from './parts';
 import { DueDateField } from './DueDateField';
@@ -62,25 +62,32 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, state = 'open' }
   );
 }
 
-function DrawerHeader({ detail, onClose, onDelete }: { detail: TaskDetailResponse; onClose: () => void; onDelete: () => void }) {
+function DrawerHeader({ detail, actions, onClose, onDelete }: { detail: TaskDetailResponse; actions: MenuItem[]; onClose: () => void; onDelete: () => void }) {
   const { task, key } = detail;
   const linearIdentifier = (task.context['linear'] as { identifier?: string } | undefined)?.identifier;
+  const sourceLabel = [SOURCE_LABEL[task.source.kind], linearIdentifier].filter(Boolean).join(' ');
   const copyLink = () => copyWithToast(platform.absoluteUrl(`/tasks/${task.id}`), { copied: t('linkCopied') });
   return (
     <header className="flex h-topbar shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
       <span className="font-mono text-xs text-muted">{key}</span>
-      {task.source.kind !== 'hive' && <span className="truncate text-xs text-subtle">{t('fromSource', { source: SOURCE_LABEL[task.source.kind] })}</span>}
+      {task.source.kind !== 'hive' && !task.source.url && <span className="truncate text-xs text-subtle">{t('fromSource', { source: sourceLabel })}</span>}
       {task.source.url && (
-        <Button variant="ghost" size="sm" className="px-1.5 text-xs" icon={<ExternalLink className="size-3.5" />} onClick={() => void platform.openExternal(task.source.url!)}>
-          {linearIdentifier ?? t('openSource')}
+        <Button variant="ghost" size="sm" className="px-1.5 text-xs" title={t('openSource')} icon={<ExternalLink className="size-3.5" />} onClick={() => void platform.openExternal(task.source.url!)}>
+          {sourceLabel}
         </Button>
       )}
       <span className="flex-1" />
       <Menu
         align="end"
-        items={[{ label: t('copyLink'), icon: <Link2 />, onSelect: () => void copyLink() }, { type: 'separator' }, { label: t('deleteTask'), icon: <Trash2 />, danger: true, onSelect: onDelete }]}
+        items={[
+          ...actions,
+          { type: 'separator' },
+          { label: t('copyLink'), icon: <Link2 />, onSelect: () => void copyLink() },
+          { type: 'separator' },
+          { label: t('deleteTask'), icon: <Trash2 />, danger: true, onSelect: onDelete },
+        ]}
         trigger={(p) => (
-          <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={t('more')}>
+          <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={t('moreActions')} title={t('moreActions')}>
             <MoreHorizontal className="size-4" />
           </Button>
         )}
@@ -102,20 +109,25 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const [adding, setAdding] = useState({ labels: false, due: false });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [waitingAbove, setWaitingAbove] = useState<RunsWaitingAbove>(() => (slotEntries('task.top').length > 0 ? 'unknown' : []));
+  const [runShownAbove, setRunShownAbove] = useState<string | null>(null);
   const agentRuns = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).slice().reverse();
   const repos = useTaskRepos(task.projectId);
   const showLabels = adding.labels || task.labels.length > 0;
   const showDue = adding.due || !!task.dueAt;
   const board = detail.boards?.find((b) => b.id === task.boardId) ?? null;
+  const actions: MenuItem[] = [
+    { label: t('runWorkflow'), icon: <Workflow />, onSelect: () => setWorkflowOpen(true) },
+    { label: t('handOff'), icon: <Forward />, onSelect: () => setHandoffOpen(true) },
+  ];
 
   return (
     <>
-      <DrawerHeader detail={detail} onClose={onClose} onDelete={() => setConfirmDelete(true)} />
+      <DrawerHeader detail={detail} actions={actions} onClose={onClose} onDelete={() => setConfirmDelete(true)} />
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col gap-3.5 p-4">
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
-          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId, onWaitingShown: setWaitingAbove }} />
+          <ModuleSlot name="task.top" props={{ taskId: task.id, projectId: task.projectId, onWaitingShown: setWaitingAbove, onRunShown: setRunShownAbove }} />
           <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
           <dl className="flex flex-col text-sm">
@@ -188,31 +200,16 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
             </div>
           )}
 
-          <div className="flex items-center gap-1.5">
-            <Button className="flex-1" icon={<Bot className="size-3.5" />} onClick={() => setAgentOpen(true)}>
-              {t('assignToAnAgent')}
-            </Button>
-            <Menu
-              align="end"
-              items={[
-                { label: t('runWorkflow'), icon: <Workflow />, onSelect: () => setWorkflowOpen(true) },
-                { label: t('handOff'), icon: <Forward />, onSelect: () => setHandoffOpen(true) },
-              ]}
-              trigger={(p) => (
-                <Button {...p} ref={p.ref as never} variant="outline" size="icon" aria-label={t('moreActions')} title={t('moreActions')}>
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              )}
-            />
-          </div>
+          <Button className="w-full" icon={<Bot className="size-3.5" />} onClick={() => setAgentOpen(true)}>
+            {t('assignToAnAgent')}
+          </Button>
 
           <AgentRunsSection runs={agentRuns} />
-          <ContextSection detail={detail} waitingAbove={waitingAbove} slot={<ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />} />
+          <ContextSection detail={detail} waitingAbove={waitingAbove} runShownAbove={runShownAbove} slot={<ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />} />
           <DrawerSection title={detail.comments.length ? t('commentsCount', { count: detail.comments.length }) : t('comments')}>
             <Comments taskId={task.id} comments={detail.comments} />
           </DrawerSection>
           <ActivitySection detail={detail} />
-          <CreatedLine detail={detail} />
         </div>
       </div>
 

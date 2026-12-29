@@ -5317,3 +5317,24 @@ Engineering choices: on an automation's page On / Off, Edit, Publish and Delete 
 Consequences: web only. `PublishButton` is gone; a screen offers publishing with `usePublishMenu` from `@/shell`.
 
 PRs: `feat/plq-962-top-bar-menus-rest` (PLQ-962).
+
+<a id="d220"></a>
+## D220 (2026-12-29) A link, value or action is on a screen once
+
+Context: PLQ-964. An open task showed the link to its Linear issue twice, and the owner asked to look for such repeats in the whole app. All screens and settings were checked for the same text, link and button shown twice.
+
+Decision of the owner (2026-12-29): remove what repeats and is not needed.
+
+- **Task.** The source is one link in the header ("Linear PLQ-531"). Context does not list the source again, nor the message the conversation starts from, nor the workflow run whose stages are at the top. The two "…" menus are one, in the header. Who created the task is said in the history, and under it only when the history shown does not reach that far.
+- **Knowledge document.** Type, scope, tags, author and marketplace version are above the title only, not in the side panel too.
+- **Automation.** The last run and the project left the status line: the run history and the definition say them.
+- **Home.** "Since you left" leaves out the messages that "Unanswered messages" lists.
+- **Chat.** The card under a decided gate has no second "Open the run".
+- **Team and limits.** Unknown limits are said in the two windows only.
+- **Settings.** The first box of AI accounts, API tokens, Projects and App does not repeat the page title.
+
+Engineering choices: a run under Context stays when it is on hold, failed or stopped, or waits and the top does not say so (D209). What repeats on purpose stays: values that can be changed next to where they are shown, the same state on different rows of a list, and the schedule of an automation (D209).
+
+Consequences: web only. The `task.top` slot reports the run it shows (`onRunShown`), and `ListSection` works without a title.
+
+PRs: `fix/plq-964-shown-twice` (PLQ-964).

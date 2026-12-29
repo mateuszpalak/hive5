@@ -33,9 +33,6 @@ function GateSummary({ runId, nodeId, approvalId }: { runId: string; nodeId: str
       <p className="card-quiet mt-1.5 flex max-w-2xl items-center gap-2 px-3 py-1.5 text-sm text-muted">
         <ShieldCheck className="size-4 shrink-0 text-subtle" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{t('theGateIsNoLonger')}</span>
-        <button type="button" onClick={open} className="shrink-0 text-xs font-medium text-link underline-offset-2 hover:underline">
-          {t('openTheRun')}
-        </button>
       </p>
     );
   return (

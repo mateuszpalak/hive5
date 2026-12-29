@@ -3,8 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight, Bot } from 'lucide-react';
 import { Button, Spinner } from '@/ui';
 import { useVersions } from './api';
-import { useScopeLabel } from './components';
-import { formatDateTime, timeAgo, TYPE_LABEL, TYPE_SHORT } from './labels';
+import { formatDateTime, timeAgo, TYPE_SHORT } from './labels';
 import type { DocDetail, DocSummary } from './types';
 import { knowledgeMessages } from './messages';
 import { docMessages } from './doc.messages';
@@ -74,26 +73,13 @@ function Versions({ docId, onHistory }: { docId: string; onHistory: () => void }
 
 export function DocInspector({ detail, onHistory }: { detail: DocDetail; onHistory: () => void }) {
   const navigate = useNavigate();
-  const scopeLabel = useScopeLabel();
   const open = (id: string) => void navigate({ to: '/knowledge/doc/$docId', params: { docId: id } as never });
   const { doc } = detail;
-  const scope = doc.scope.kind === 'project' ? `${tr('scope.project')} · ${scopeLabel(doc.scope)}` : scopeLabel(doc.scope);
   const noLinks = detail.links.length === 0 && detail.backlinks.length === 0;
   return (
     <div className="flex flex-col gap-4 text-sm">
       <dl className="flex flex-col gap-2">
-        <Prop label={t('prop.type')}>{TYPE_LABEL[doc.type]}</Prop>
-        <Prop label={t('prop.scope')}>{scope}</Prop>
-        {doc.tags.length > 0 && <Prop label={t('prop.tags')}>{doc.tags.join(', ')}</Prop>}
-        <Prop label={t('prop.author')}>{detail.authorName}</Prop>
         <Prop label={t('prop.created')}>{formatDateTime(doc.createdAt)}</Prop>
-        {detail.source === 'marketplace' && (
-          <Prop label={t('prop.source')}>
-            <span className="font-mono text-xs">
-              {detail.sourceSlug}@{detail.sourceVersion}
-            </span>
-          </Prop>
-        )}
       </dl>
       <section className={SECTION} aria-label={t('linksTitle')}>
         <h2 className={HEADING}>{t('linksTitle')}</h2>

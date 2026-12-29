@@ -212,7 +212,6 @@ export const profileMessages = defineMessages(
     'accounts.adminRemoveTitle': 'Remove the server logins of every member?',
     'accounts.adminRemoveDescription': 'Every login members of this organization stored on the server is deleted. No run uses them. Logins on devices stay.',
     'accounts.adminRemoved': { one: 'Removed {count} server login', other: 'Removed {count} server logins' },
-    'accounts.title': 'AI accounts',
     'accounts.description': 'Agents you start (in the chat, in workflows and automations you own) work on your account and use your limits. They run on your own devices, on the login of that device.',
     'publish.traits': 'Traits: {traits}',
   },
@@ -457,7 +456,6 @@ export const profileMessages = defineMessages(
       many: 'Usunięto {count} loginów z serwera',
       other: 'Usunięto {count} loginu z serwera',
     },
-    'accounts.title': 'Konta AI',
     'accounts.description':
       'Agenty uruchamiane przez Ciebie (na czacie, w workflow i automatyzacjach, których jesteś właścicielem) działają na Twoim koncie i zużywają Twoje limity. Działają na Twoich urządzeniach, na loginie danego urządzenia.',
     'publish.traits': 'Cechy: {traits}',

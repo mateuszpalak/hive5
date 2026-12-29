@@ -20,7 +20,6 @@ export function AppPanel() {
   return (
     <div className="space-y-5">
       <ListSection
-        title={t('app.title')}
         description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')}
         actions={
           updatesInApp && (

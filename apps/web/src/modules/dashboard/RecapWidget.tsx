@@ -8,7 +8,7 @@ import { HomeDot, HomeEmpty, HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
 import { dashboardMessages } from './messages';
 import { useSpaLinks } from './spa-links';
-import { buildRecap, recapCount, recapRows, recapSince, withoutWaiting, type RecapGroupId } from './recap';
+import { buildRecap, recapCount, recapRows, recapSince, type RecapGroupId } from './recap';
 
 const GROUP_DOT: Record<RecapGroupId, string> = {
   failed: 'bg-danger',
@@ -24,11 +24,11 @@ export const RECAP_STEP = 6;
 export interface RecapWidgetProps {
   data: DashboardData;
   settings: DashboardSettings;
-  waitingShownElsewhere?: boolean;
+  decisionsShownElsewhere?: boolean;
   onSave: (patch: Partial<DashboardSettings>) => void;
 }
 
-export function RecapWidget({ data, settings, waitingShownElsewhere = false, onSave }: RecapWidgetProps) {
+export function RecapWidget({ data, settings, decisionsShownElsewhere = false, onSave }: RecapWidgetProps) {
   const { t } = dashboardMessages.useT();
   const home = homeMessages.useT();
   const { org } = useSession();
@@ -41,7 +41,7 @@ export function RecapWidget({ data, settings, waitingShownElsewhere = false, onS
     .pop();
   const { since, marked } = recapSince(seenAt, new Date(data.generatedAt));
   const everything = useMemo(() => buildRecap(data, since, Number.POSITIVE_INFINITY), [data, since]);
-  const groups = useMemo(() => (waitingShownElsewhere ? buildRecap(withoutWaiting(data), since, Number.POSITIVE_INFINITY) : everything), [waitingShownElsewhere, data, since, everything]);
+  const groups = useMemo(() => (decisionsShownElsewhere ? buildRecap({ ...data, decisions: [] }, since, Number.POSITIVE_INFINITY) : everything), [decisionsShownElsewhere, data, since, everything]);
   const rows = useMemo(() => recapRows(groups), [groups]);
   const labels = new Map(groups.map((g) => [g.id, g.label]));
   const total = recapCount(groups);

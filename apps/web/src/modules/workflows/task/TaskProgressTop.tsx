@@ -48,13 +48,14 @@ function WaitingRow({ item }: { item: TaskWaitingItem }) {
 
 const shownRows = (progress: TaskProgress | null | undefined) => (progress?.waiting ?? []).slice(0, MAX_ROWS);
 
-export function TaskProgressTop({ taskId, onWaitingShown }: TaskTopSlotProps) {
+export function TaskProgressTop({ taskId, onWaitingShown, onRunShown }: TaskTopSlotProps) {
   const q = useTaskProgress(taskId);
   const progress = q.data;
   useEffect(() => {
     if (q.isPending) return;
     onWaitingShown?.(shownRows(progress).flatMap((item) => item.workflowRunId ?? []));
-  }, [q.isPending, progress, onWaitingShown]);
+    onRunShown?.(progress?.stages.length ? progress.run.id : null);
+  }, [q.isPending, progress, onWaitingShown, onRunShown]);
   if (q.isError && !progress) {
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted">

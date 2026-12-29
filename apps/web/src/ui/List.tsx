@@ -44,18 +44,21 @@ const BOXED_BODY = cn(
   '[&>:not([data-list-group]):not([data-settings-well]):not([data-list-empty])]:p-4',
 );
 
-export function ListSection({ title, description, actions, children, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function ListSection({ title, description, actions, children, className }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   const boxed = useContext(BoxedSections);
+  const hasHeader = Boolean(title || description || actions);
   if (boxed) {
     return (
       <section data-list-section="boxed" className={cn('overflow-hidden rounded-xl border border-line-strong', className)}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
-          <div className="min-w-0 flex-1 basis-60">
-            <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
-            {description && <p className="mt-0.5 text-small text-pretty text-muted">{description}</p>}
+        {hasHeader && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
+            <div className="min-w-0 flex-1 basis-60">
+              {title && <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>}
+              {description && <p className="mt-0.5 text-small text-pretty text-muted">{description}</p>}
+            </div>
+            {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
           </div>
-          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
-        </div>
+        )}
         <div data-list-section-body className={BOXED_BODY}>
           {children}
         </div>
@@ -64,13 +67,15 @@ export function ListSection({ title, description, actions, children, className }
   }
   return (
     <section className={cn('space-y-3', className)}>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+      {hasHeader && (
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1">
+            {title && <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>}
+            {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-      </div>
+      )}
       {children}
     </section>
   );

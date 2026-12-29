@@ -1502,3 +1502,8 @@ a decision, add or move the path here.
 ## D218: Work streams, agent runs and automations have their "…" menu in the top bar too
 
 - `apps/web/src/modules/`: `workflows/streams/StreamPage.tsx`, `agents/run/RunHeader.tsx`, `automations/AutomationDetail.tsx`
+
+## D220: A link, value or action is on a screen once
+
+- `apps/web/src/modules/`: `tasks/TaskDrawer.tsx`, `tasks/drawer-sections.tsx`, `workflows/task/TaskProgressTop.tsx`, `workflows/ChatGateCard.tsx`, `knowledge/DocInspector.tsx`, `automations/AutomationDetail.tsx`, `dashboard/RecapWidget.tsx`, `team/MemberTable.tsx`
+- `apps/web/src/`: `ui/List.tsx` (`ListSection` without a title), `app/settings/`
