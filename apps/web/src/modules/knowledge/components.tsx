@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Dialog, Input, NavTabs, PageHeader, Spinner, type NavTabItem, type PageWidth } from '@/ui';
+import { Badge, Dialog, Input, LIST_BOX, NavTabs, PageHeader, Spinner, type NavTabItem, type PageWidth } from '@/ui';
 import { useSearch } from './api';
 import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
@@ -170,7 +170,7 @@ export function DocPickerDialog({
           <Input autoFocus data-autofocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('searchByTitleOrContent')} className="pl-8" />
         </div>
         {search.isFetching && <Spinner className="mx-auto size-4" />}
-        <ul className="divide-y divide-border-faint overflow-hidden rounded-xl bg-fill">
+        <ul className={LIST_BOX}>
           {hits.map((h) => (
             <li key={h.doc.id}>
               <button

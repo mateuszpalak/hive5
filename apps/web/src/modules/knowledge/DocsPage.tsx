@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { Code2, Library, ListFilter, Plus, Search } from 'lucide-react';
 import { formatDateTime, usePanelCollapsed, useSession } from '@/shell';
-import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, SectionToolbar, Spinner } from '@/ui';
+import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, ListTile, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
 import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, useScopeLabel, useSearchParams } from './components';
@@ -239,9 +239,9 @@ function CodeTeaser({ q }: { q: string }) {
 function TypeMark({ type }: { type: KnowledgeDocType }) {
   const Icon = TYPE_ICON[type];
   return (
-    <span role="img" aria-label={TYPE_LABEL[type]} title={TYPE_LABEL[type]} className="text-subtle">
-      <Icon className="size-4" aria-hidden />
-    </span>
+    <ListTile role="img" aria-label={TYPE_LABEL[type]} title={TYPE_LABEL[type]}>
+      <Icon aria-hidden />
+    </ListTile>
   );
 }
 

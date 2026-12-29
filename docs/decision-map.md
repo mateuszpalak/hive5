@@ -1520,3 +1520,8 @@ a decision, add or move the path here.
 ## D222: The mark puts itself together in the swarm splash too
 
 - `apps/web/public/splash/splash.js` (`assemble`)
+
+## D227: One look of lists and page headers
+
+- `apps/web/src/ui/`: `List.tsx`, `Card.tsx` (`PageHeader`)
+- `apps/web/src/modules/`: `workflows/WorkflowsPage.tsx` (`RunningNow`), `workflows/RunsList.tsx`, `workflows/WorkflowRow.tsx`, `automations/AutomationList.tsx`, `automations/flow-sentence.ts`, `files/FileParts.tsx`, `chat/people/PeoplePage.tsx`, `dashboard/InboxView.tsx`

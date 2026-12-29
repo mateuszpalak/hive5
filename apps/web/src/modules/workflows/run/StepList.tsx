@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import type { WorkflowNode } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Avatar, Badge, cn, ListGroup } from '@/ui';
+import { Avatar, Badge, cn, ListGroup, ListTile } from '@/ui';
 import { deviceHoldOf, latestSteps, nodeSubtitle } from '../graph-utils';
 import { formatDuration, NODE_KIND_META, STEP_STATUS_META, stepStatusMeta } from '../meta';
 import type { Catalog, RunDetail, RunStep } from '../types';
@@ -24,13 +24,13 @@ function whoOf(node: WorkflowNode, step: RunStep | undefined, agentNames: Map<st
 function StepIcon({ node, who }: { node: WorkflowNode; who: string }) {
   if (node.kind === 'agent') {
     const slug = node.config['agentSlug'];
-    return <Avatar kind="agent" name={who} slug={typeof slug === 'string' ? slug : null} size="sm" />;
+    return <Avatar kind="agent" name={who} slug={typeof slug === 'string' ? slug : null} size="lg" />;
   }
   const Icon = NODE_KIND_META[node.kind].icon;
   return (
-    <span className="grid size-6.5 place-items-center rounded-sm bg-raised text-ink [&>svg]:size-3.5" aria-hidden>
+    <ListTile aria-hidden>
       <Icon />
-    </span>
+    </ListTile>
   );
 }
 
@@ -64,7 +64,7 @@ function StepRow({ detail, node, step, who, catalog, open, shownAbove, waitingFo
         aria-expanded={shownAbove ? undefined : open}
         title={shownAbove ? t('stepShownAbove') : undefined}
         onClick={onOpen}
-        className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-honey sm:px-4"
+        className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-honey"
       >
         <span className="shrink-0">
           <StepIcon node={node} who={who} />
@@ -85,12 +85,12 @@ function StepRow({ detail, node, step, who, catalog, open, shownAbove, waitingFo
         <ChevronRight className={cn('size-4 shrink-0 text-subtle transition-transform motion-reduce:transition-none', open && 'rotate-90', shownAbove && 'invisible')} aria-hidden />
       </button>
       {step?.error && !shownAbove && !open && (
-        <div className="px-3 pb-2.5 sm:px-4 sm:pl-13.5">
+        <div className="px-4 pb-3 sm:pl-17">
           <StepError error={step.error} />
         </div>
       )}
       {open && (
-        <div className="border-t border-line bg-bg px-3 py-3 sm:px-4 sm:pl-13.5">
+        <div className="border-t border-line bg-bg px-4 py-3 sm:pl-17">
           <StepDetails detail={detail} nodeId={node.id} catalog={catalog} heading={false} />
         </div>
       )}

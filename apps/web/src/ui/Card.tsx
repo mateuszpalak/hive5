@@ -12,12 +12,10 @@ export interface PageHeaderProps {
   actions?: ReactNode;
   back?: ReactNode;
   width?: PageWidth;
-  size?: 'md' | 'lg';
   className?: string;
 }
 
-export function PageHeader({ title, description, actions, back, width = 'wide', size = 'md', className }: PageHeaderProps) {
-  const onOneLine = !!description && (width === 'wide' || width === 'full');
+export function PageHeader({ title, description, actions, back, width = 'wide', className }: PageHeaderProps) {
   return (
     <div data-page-header className={cn('w-full shrink-0', className)}>
       <div className={cn('mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 pb-2 sm:px-6 sm:pt-5', PAGE_WIDTH[width])}>
@@ -27,9 +25,9 @@ export function PageHeader({ title, description, actions, back, width = 'wide', 
               {back}
             </span>
           )}
-          <div className={cn('min-w-0 flex-1', onOneLine && 'lg:flex lg:items-baseline lg:gap-3')}>
-            <h1 className={cn('truncate', onOneLine && 'lg:max-w-2/3 lg:shrink-0', size === 'lg' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl')}>{title}</h1>
-            {description && <p className={cn('mt-0.5 truncate text-sm text-muted', onOneLine && 'lg:mt-0 lg:min-w-0')}>{description}</p>}
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl sm:text-2xl">{title}</h1>
+            {description && <p className="mt-0.5 line-clamp-2 text-sm text-pretty text-muted">{description}</p>}
           </div>
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ml-auto">{actions}</div>}

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
 import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
-import { Badge, Button, Collapse, EmptyState, ListEmpty, Markdown, Spinner, Switch, cn, toast } from '@/ui';
+import { Badge, Button, Collapse, EmptyState, ListEmpty, ListGroup, ListRow, Markdown, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { timeAgo } from './labels';
 import type { DocSummary } from './types';
@@ -86,41 +86,35 @@ export function RuleActions({ onMarketplace, onNew }: { onMarketplace: () => voi
 function RuleList({ docs, empty, label }: { docs: DocSummary[]; empty: string; label: string }) {
   if (docs.length === 0) return <ListEmpty className="mt-2">{empty}</ListEmpty>;
   return (
-    <ul role="list" aria-label={label}>
+    <ListGroup aria-label={label}>
       {docs.map((d) => (
         <RuleRow key={d.id} doc={d} />
       ))}
-    </ul>
+    </ListGroup>
   );
 }
 
 function RuleRow({ doc, trailing, muted }: { doc: DocSummary; trailing?: ReactNode; muted?: boolean }) {
   return (
-    <li className="relative flex min-h-14 items-center gap-3 border-b border-line py-2 transition-colors hover:bg-selected/50">
-      <span className={cn('grid size-7 shrink-0 place-items-center rounded-[7px] bg-raised text-muted', muted && 'opacity-60')} aria-hidden>
-        <ScrollText className="size-3.5" />
-      </span>
-      <span className={cn('min-w-0 flex-1 leading-snug', muted && 'opacity-60')}>
-        <span className="flex min-w-0 items-center gap-2">
-          <Link
-            to="/knowledge/doc/$docId"
-            params={{ docId: doc.id }}
-            className="truncate font-medium text-ink after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:ring-2 focus-visible:after:ring-ring"
-          >
-            {doc.title}
-          </Link>
-          {(doc.source === 'marketplace' || copiedSlugs([doc]).size > 0) && (
-            <Badge tone="tag" className="shrink-0">
-              <Store className="size-3" aria-hidden /> {tr('marketplace')}
-            </Badge>
-          )}
-        </span>
-        <span className="block truncate text-small text-muted">
+    <ListRow
+      to="/knowledge/doc/$docId"
+      params={{ docId: doc.id }}
+      leading={<ScrollText className={cn(muted && 'opacity-60')} aria-hidden />}
+      title={<span className={cn(muted && 'opacity-60')}>{doc.title}</span>}
+      titleExtra={
+        (doc.source === 'marketplace' || copiedSlugs([doc]).size > 0) && (
+          <Badge tone="tag">
+            <Store className="size-3" aria-hidden /> {tr('marketplace')}
+          </Badge>
+        )
+      }
+      description={
+        <span className={cn(muted && 'opacity-60')}>
           {doc.authorName} · {timeAgo(doc.updatedAt)} · {doc.excerpt || tr('noContent')}
         </span>
-      </span>
-      {trailing && <span className="relative z-10 shrink-0">{trailing}</span>}
-    </li>
+      }
+      {...(trailing ? { actions: trailing, actionsVisible: true } : {})}
+    />
   );
 }
 
@@ -152,7 +146,7 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
           {tr('noOrganizationRulesInstallRules')}
         </ListEmpty>
       ) : (
-        <ul role="list" aria-label={tr('organizationRules')}>
+        <ListGroup aria-label={tr('organizationRules')}>
           {rules.map((r) => (
             <RuleRow
               key={r.id}
@@ -166,7 +160,7 @@ function OrgGuidelines({ projectId, projectName, rules, canManage }: { projectId
               }
             />
           ))}
-        </ul>
+        </ListGroup>
       )}
       {isAdmin && <MarketplaceRulesDialog open={picking} onClose={() => setPicking(false)} target={{ kind: 'org' }} />}
     </TabSection>

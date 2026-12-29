@@ -88,7 +88,7 @@ describe('FilesPage', () => {
     renderPage();
     expect(await screen.findByText('raport.pdf')).toBeTruthy();
     expect(await screen.findByText('Ala Kowalska w wiadomość prywatna')).toBeTruthy();
-    expect(screen.getByText('PDF')).toBeTruthy();
+    expect(screen.getAllByText(/^2 KB · /)).toHaveLength(2);
     expect((screen.getByAltText('ekran.png') as HTMLImageElement).src).toBe('http://hive.test/api/chat/attachments/i1/ekran.png?thumb=1');
     fireEvent.click(screen.getByRole('button', { name: 'Pokaż szczegóły: raport.pdf' }));
     const link = (await screen.findByText('Pokaż w rozmowie')).closest('a');
@@ -97,6 +97,7 @@ describe('FilesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zamknij' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Obrazy' }));
     await vi.waitFor(() => expect(screen.queryByText('raport.pdf')).toBeNull());
+    expect(screen.queryByText(/^2 KB · /)).toBeNull();
     expect(get).toHaveBeenCalledWith('/api/chat/attachments', expect.anything(), { query: { q: undefined, kind: 'image', before: undefined, limit: 40 } });
   });
 

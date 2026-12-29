@@ -16,7 +16,7 @@ import { Tabs } from './Tabs';
 afterEach(cleanup);
 
 describe('<ListGroup> / <ListRow> (D69)', () => {
-  it('renders one faint, rounded list with hairlines between rows, no shadow', () => {
+  it('renders one bordered, rounded list with hairlines between rows, no shadow', () => {
     render(
       <ListGroup aria-label="Workflows">
         <ListRow title="Feature delivery" description="Plan, build, review" />
@@ -25,8 +25,9 @@ describe('<ListGroup> / <ListRow> (D69)', () => {
     );
     const list = screen.getByRole('list', { name: 'Workflows' });
     expect(list.className).toContain('rounded-xl');
-    expect(list.className).toContain('bg-fill');
-    expect(list.className).toContain('divide-border-faint');
+    expect(list.className).toContain('border-line');
+    expect(list.className).toContain('divide-line');
+    expect(list.className).not.toContain('bg-fill');
     expect(list.className).not.toMatch(/shadow/);
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('Plan, build, review').className).toContain('text-muted');
@@ -67,6 +68,18 @@ describe('<ListGroup> / <ListRow> (D69)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Laptop' }));
     expect(onClick).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Run' }).parentElement!.className).not.toContain('opacity-0');
+  });
+
+  it('gives an icon the 40 px tile and puts the state under the text on a phone when asked (D227)', () => {
+    const { container } = render(
+      <ListGroup>
+        <ListRow leading={<svg />} title="Bug fix" meta={<span>Not run yet</span>} metaBelowOnPhone />
+      </ListGroup>,
+    );
+    const tile = container.querySelector('svg')!.parentElement!;
+    expect(tile.className).toContain('size-10');
+    expect(tile.className).toContain('has-[>svg]:bg-raised');
+    expect(screen.getByText('Not run yet').parentElement!.parentElement!.className).toContain('max-sm:flex-col');
   });
 
   it('marks the selected row', () => {
