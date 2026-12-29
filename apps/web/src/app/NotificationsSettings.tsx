@@ -41,6 +41,7 @@ export function NotificationKindsCard() {
         {KINDS.map((k) => (
           <SettingRow
             key={k}
+            inline
             title={t(`notif.kind.${k}`)}
             description={t(`notif.kind.${k}.description`)}
             control={
@@ -130,6 +131,7 @@ export function NotificationSoundCard() {
           return (
             <SettingRow
               key={event}
+              inline
               dimmed={off}
               leading={
                 <Button
@@ -160,6 +162,7 @@ export function NotificationSoundCard() {
       {platform.kind === 'desktop' && (
         <ListGroup>
           <SettingRow
+            inline
             title={t('sound.splash')}
             description={t('sound.splashBody')}
             control={<Switch checked={splashSound} label={t('sound.splashToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />}

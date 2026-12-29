@@ -155,4 +155,19 @@ describe('Settings → Integrations', () => {
     screen.getByText('Test nieudany');
     expect(screen.queryByText('Jeszcze nie zapisano: kliknij Zapisz.')).toBeNull();
   });
+
+  it('PLQ-945: an integration that is not set up has no switch and says that saving turns it on', () => {
+    const github = { webhookUrl: 'https://hive.example/hook', webhookEvents: ['pull_request.opened'] };
+    data = [summary({ ...github, configured: false, enabled: true })];
+    const { rerender } = render(<IntegrationsPanel />);
+    screen.getByText('Nie skonfigurowano');
+    screen.getByText('Zapisanie ją włączy.');
+    expect(screen.queryByRole('switch', { name: /integrację/ })).toBeNull();
+    screen.getByText(/adres powyżej/);
+    data = [summary({ ...github, enabled: true })];
+    rerender(<IntegrationsPanel />);
+    screen.getByText('Połączono');
+    expect(screen.queryByText('Zapisanie ją włączy.')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Wyłącz integrację' }).getAttribute('aria-checked')).toBe('true');
+  });
 });

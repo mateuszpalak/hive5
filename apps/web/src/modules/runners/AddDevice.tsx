@@ -35,6 +35,20 @@ export function useMyDevices(): Device[] | null {
   return useMyDevicesQuery().devices;
 }
 
+export function DownloadDesktopButton({ size = 'md', primary = true }: { size?: 'sm' | 'md'; primary?: boolean }) {
+  return (
+    <Button
+      size={size}
+      variant={primary ? 'primary' : 'outline'}
+      title={t('option.desktopHelp')}
+      icon={<Download className="size-4" />}
+      onClick={() => void platform.openExternal(DESKTOP_DOWNLOAD_URL)}
+    >
+      {t('option.desktop')}
+    </Button>
+  );
+}
+
 export function AddDeviceActions({ size = 'sm', primary = true, children }: { size?: 'sm' | 'md'; primary?: boolean; children?: ReactNode }) {
   const navigate = useNavigate();
   const desktop = platform.kind === 'desktop';
@@ -46,15 +60,7 @@ export function AddDeviceActions({ size = 'sm', primary = true, children }: { si
           {t('option.thisComputer')}
         </Button>
       ) : (
-        <Button
-          size={size}
-          variant={primary ? 'primary' : 'outline'}
-          title={t('option.desktopHelp')}
-          icon={<Download className="size-4" />}
-          onClick={() => void platform.openExternal(DESKTOP_DOWNLOAD_URL)}
-        >
-          {t('option.desktop')}
-        </Button>
+        <DownloadDesktopButton size={size} primary={primary} />
       )}
       <Button
         size={size}

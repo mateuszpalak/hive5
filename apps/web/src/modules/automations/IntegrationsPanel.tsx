@@ -125,13 +125,8 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
           </div>
           {i.description && <p className="text-xs text-pretty text-muted">{i.description}</p>}
         </div>
-        {canEdit && i.available && (
-          <Switch
-            checked={i.enabled}
-            disabled={save.isPending || (!i.configured && !dirty)}
-            label={i.enabled ? tr('turnTheIntegrationOff') : tr('turnTheIntegrationOn')}
-            onChange={(enabled) => submit(enabled)}
-          />
+        {canEdit && i.available && i.configured && (
+          <Switch checked={i.enabled} disabled={save.isPending} label={i.enabled ? tr('turnTheIntegrationOff') : tr('turnTheIntegrationOn')} onChange={(enabled) => submit(enabled)} />
         )}
       </div>
 
@@ -170,10 +165,12 @@ function IntegrationSection({ integration: i, canEdit }: { integration: Integrat
             submit(i.configured ? undefined : true);
           }}
           actionsStart={
-            (i.configured || i.enabled) && (
+            i.configured ? (
               <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
                 {tr('disconnect')}
               </Button>
+            ) : (
+              integrationsMessages.t('savingTurnsOn')
             )
           }
           actions={
