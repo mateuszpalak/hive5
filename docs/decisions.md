@@ -5318,6 +5318,15 @@ Consequences: web only. `PublishButton` is gone; a screen offers publishing with
 
 PRs: `feat/plq-962-top-bar-menus-rest` (PLQ-962).
 
+<a id="d219"></a>
+## D219 (2026-12-29) Tasks come before Agents in the main menu
+
+Context: PLQ-963. Decision of the owner (2026-12-29): in the main menu Tasks is above Agents. The rest of the order stays: Home, Chat, Tasks, Agents, Workflows, Automations, Knowledge, Files.
+
+Consequences: web only (`order` of the two navigation items). The bottom bar on a phone and "More" follow the same order.
+
+PRs: `feat/plq-963-tasks-above-agents` (PLQ-963).
+
 <a id="d220"></a>
 ## D220 (2026-12-29) A link, value or action is on a screen once
 
