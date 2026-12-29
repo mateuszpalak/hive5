@@ -5199,3 +5199,26 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: no migration, no new route, no change of permissions or of what an agent may do. The flag that turned off the channel document for an organization, apart from its module, has no switch of its own any more: where it is off, the organization switch shows off, and turning it on clears the flag. The Guide's product skill has version 0.1.1 with the new paths. Closing a section drops text typed in it and not saved.
 
 PRs: `feat/plq-948-fewer-settings-panels` (PLQ-948).
+
+<a id="d213"></a>
+## D213 (2026-12-29) GitHub and Sentry are connected in five steps: Token, Test, Projects, Events, Done
+
+Context: PLQ-949. The form of an integration showed the token, the webhook secret, the API address, the webhook and polling at once, and sent people to the documentation for the permissions.
+
+Decision of the owner (2026-12-29): a wizard that connects GitHub or Sentry step by step (one of four wizards chosen together with fewer, folding settings panels).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Where it starts.** A GitHub or Sentry row that says "Not set up" opens the wizard. An app that is not installed has a "Connect" button; saving installs it, as the form always did. The form stays for editing and has the button "Set up step by step".
+- **Permissions come from the calls the server makes.** GitHub: Pull requests and Contents read and write (agents push branches and workflows merge), Actions and Commit statuses read, Metadata read. Sentry: Issue & Event read and write, Organization read (the connection test and release health), Project read (releases and deploys). The GitHub link fills them in.
+- **The test runs before anything is saved**, with the values just typed. A failed test says why and leads back. Going on without a passed test is possible, and the last step then says "Saved, test failed". "Tested" is shown only for a test that passed in this wizard; the result is not stored.
+- **Saving per step.** The token is saved, and the integration turned on, when leaving the test. An empty token or secret keeps the saved one.
+- **Repositories and projects are typed.** No API lists them. A GitHub repository is added to the project and the test runs again, because it checks the access to it. The Sentry test does not check project names, and the step says so.
+- **Webhook or polling.** One choice with a sentence on when to pick which. Polling is proposed when the address of Hive5 looks private. The wizard makes a GitHub webhook secret and shows it only until it is saved.
+- **"Event received"** counts real events. The server does not record GitHub's ping, so the step says that the ping does not count.
+- **"Advanced"** holds the API address; the closed row names it when it is not the default (D174).
+- **Closing early** asks when something typed would be lost, and says what is saved and what is not set up.
+
+Consequences: web only, no migration, no new route, no change of permissions. Uses the `Wizard` frame in `@/ui` (D210).
+
+PRs: `feat/plq-949-integration-wizard` (PLQ-949).

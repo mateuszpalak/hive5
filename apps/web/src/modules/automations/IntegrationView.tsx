@@ -5,6 +5,8 @@ import { errorMessage, type Json, type JsonObject } from '@hive/contracts';
 import { SettingsHeading, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, Field, Input, ListEmpty, Select, SettingsWell, SkeletonList, Spinner, Switch, toast, useCopy } from '@/ui';
 import { useIntegrations, useOrgRepos, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
+import { connectMessages } from './connect/connect.messages';
+import { useIntegrationWizard } from './connect/use-integration-wizard';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
 import { IntegrationMark, IntegrationStateBadge } from './IntegrationState';
 import { buildSettingsPatch, githubRepoRows, legacySentryRows, sentryMappingRows } from './integration-logic';
@@ -41,6 +43,8 @@ function IntegrationForm({ integration: i, canEdit }: { integration: Integration
   const [values, setValues] = useState<Record<string, Json>>({});
   const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const { canConnect, start, wizard } = useIntegrationWizard();
+  const { slug } = i;
   useEffect(() => {
     setValues({});
     setCleared(new Set());
@@ -72,6 +76,11 @@ function IntegrationForm({ integration: i, canEdit }: { integration: Integration
         scope="org"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {i.available && canConnect(slug) && (
+              <Button variant="outline" onClick={() => start(slug)}>
+                {connectMessages.t('start')}
+              </Button>
+            )}
             <IntegrationStateBadge integration={i} />
             {i.available && i.configured && <DeliveryBadge delivery={i.delivery} />}
             {canEdit && i.available && i.configured && (
@@ -185,6 +194,7 @@ function IntegrationForm({ integration: i, canEdit }: { integration: Integration
           {test.data && <TestResult result={test.data} unsaved={dirty} webhookUrl={i.webhookEvents.length > 0 ? i.webhookUrl : ''} />}
         </SettingsWell>
       )}
+      {wizard}
       <ConfirmDialog
         open={confirmRemove}
         onClose={() => setConfirmRemove(false)}

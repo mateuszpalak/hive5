@@ -926,6 +926,11 @@ key and the description are under one "Advanced" fold whose closed row names eve
 Variables are behind an "Insert variable" button at the field that takes them and go in at the cursor; the menu offers
 only the ones that exist at that action.
 
+**Connecting GitHub or Sentry is a wizard** (D213, `automations/connect/IntegrationWizard.tsx`) in a `WizardDialog`:
+Token, Test, Repositories / Projects, Events, Done. A "Not set up" row opens it; the full form stays for editing. The
+test runs before anything is saved, and "Tested" is shown only for a test that passed in this wizard. A secret is
+visible only until it is saved.
+
 **Dialog forms** use the `Dialog` footer: `[Cancel]` (ghost) `[Primary]`, right-aligned. A
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
 far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.

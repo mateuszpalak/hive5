@@ -13,6 +13,7 @@ const projects = [
   { id: P2, name: 'Admin', createdAt: '2026-02-01T00:00:00.000Z', settings: {} },
 ];
 const mutation = { mutate: vi.fn(), isPending: false, data: undefined };
+let modulesOff = new Set<string>();
 let testResult: { ok: boolean; message: string } | undefined;
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
@@ -25,6 +26,7 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/app/settings/header-actions')),
   ...(await vi.importActual<object>('@/app/settings/SettingsHeading')),
   useSession: () => ({ hasRole: () => true, projects }),
+  useModulesOff: () => modulesOff,
   slotEntries: (name: string) =>
     name === 'catalog.icon'
       ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ kind, slug }: { kind: string; slug: string }) => <span data-testid="catalog-icon">{`${kind}:${slug}`}</span> }]
@@ -39,6 +41,7 @@ vi.mock('./api', () => ({
   useSetPolling: () => mutation,
   usePollIntegrationNow: () => mutation,
 }));
+vi.mock('./connect/IntegrationWizard', () => ({ IntegrationWizard: ({ slug, open }: { slug: string; open: boolean }) => (open ? <p>{`wizard:${slug}`}</p> : null) }));
 const { IntegrationsPanel } = await import('./IntegrationsPanel');
 const { IntegrationView } = await import('./IntegrationView');
 
@@ -48,6 +51,7 @@ afterEach(() => {
   mutation.mutate.mockClear();
   repos = [];
   testResult = undefined;
+  modulesOff = new Set();
 });
 
 const summary = (over: Partial<IntegrationSummary>): IntegrationSummary => ({
@@ -95,6 +99,32 @@ describe('Settings → Integrations', () => {
     screen.getByText('Niedostępna');
     expect(screen.queryByRole('button', { name: 'Zapisz' })).toBeNull();
     expect(screen.getAllByTestId('catalog-icon').map((e) => e.textContent)).toEqual(['app:sentry', 'app:jira']);
+  });
+
+  it('PLQ-949: the wizard opens from a row that is not set up, from the form and when nothing is installed', () => {
+    data = [summary({ configured: false })];
+    const list = render(<IntegrationsPanel />);
+    screen.getByRole('button', { name: 'Połącz Sentry' });
+    fireEvent.click(screen.getByRole('button', { name: 'Połącz GitHub' }));
+    screen.getByText('wizard:github');
+    list.unmount();
+    data = [];
+    const empty = render(<IntegrationsPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Połącz Sentry' }));
+    screen.getByText('wizard:sentry');
+    empty.unmount();
+    data = [summary({})];
+    render(<IntegrationView id="github" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Skonfiguruj krok po kroku' }));
+    screen.getByText('wizard:github');
+  });
+
+  it('PLQ-949: no wizard while the module of the integration is off', () => {
+    modulesOff = new Set(['integrations-github', 'integrations-sentry']);
+    data = [summary({ configured: false })];
+    render(<IntegrationsPanel />);
+    expect(screen.queryByRole('button', { name: /Połącz/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'GitHub' }).getAttribute('href')).toBe('/settings?tab=automations-integrations&integration=github');
   });
 
   it('says that an integration is set up and on, not that it is connected: the token was not tested (PLQ-948)', () => {

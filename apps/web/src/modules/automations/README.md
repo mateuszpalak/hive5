@@ -33,3 +33,9 @@ off and has never run. Any other Edit opens `editor/AutomationForm.tsx`: one pag
 `editor/use-draft.ts` (one draft, so a step never loses input) and the same parts; `editor/steps.ts` maps each
 validation error to its step, suggests the name and lists what the closed "Advanced" row names. Saving in the wizard does
 not clear `configMissing`: the server clears it only when the marketplace settings are saved.
+
+Connecting GitHub or Sentry (PLQ-949, D213): `connect/IntegrationWizard.tsx` (Token, Test, Projects, Events, Done), opened by
+`useIntegrationWizard` from a "Not set up" row, a "Connect" button for an app that is not installed, and the form
+(`IntegrationView`). `connect/services.ts` holds what differs between the two (keys, permissions, links); its permission
+lists follow the calls in `plugins/<slug>` and `integrations-<slug>`, so change both together. `connect/use-connect.ts`
+keeps the draft and saves per step.
