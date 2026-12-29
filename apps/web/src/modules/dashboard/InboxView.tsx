@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { ArrowLeft, CheckCheck, CheckCircle2, CircleAlert, Clock, ExternalLink, Hourglass, Keyboard, Mail, MailOpen, Send, ShieldAlert } from 'lucide-react';
@@ -68,7 +68,7 @@ function useInboxState() {
   });
 }
 
-export function InboxView({ lead }: { lead?: ReactNode } = {}) {
+export function InboxView() {
   const { t } = dashboardMessages.useT();
   const { org, project } = useSession();
   const projectId = project?.id ?? null;
@@ -205,8 +205,6 @@ export function InboxView({ lead }: { lead?: ReactNode } = {}) {
       />
       <div className="min-h-0 flex-1 overflow-y-auto [container-type:size]">
         <div className={DASHBOARD_CONTENT}>
-          {lead}
-
           {query.isLoading ? (
             <div className="flex justify-center p-10">
               <Spinner />

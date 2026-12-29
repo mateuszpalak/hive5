@@ -128,6 +128,10 @@ export function buildRecap(data: Pick<DashboardData, 'decisions' | 'activity'>, 
   return out;
 }
 
+export function withoutWaiting<D extends Pick<DashboardData, 'decisions'>>(data: D): D {
+  return { ...data, decisions: data.decisions.filter((d) => !isWaitingDecision(d)) };
+}
+
 export function recapCount(groups: RecapGroup[]): number {
   return groups.reduce((n, g) => n + g.events, 0);
 }

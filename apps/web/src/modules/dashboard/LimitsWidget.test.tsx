@@ -56,6 +56,14 @@ describe('LimitsWidget', () => {
     expect(screen.getByText(/^Z Twojego urządzenia Ala MacBook, /)).toBeTruthy();
   });
 
+  it('without data is one line with its action, not a card with an explanation (PLQ-946)', () => {
+    const { container } = render(<LimitsWidget now={NOW} team={{ visible: 1, available: null }} limits={null} />);
+    expect(screen.getByText('Limity nieznane').querySelector('button')).toBeTruthy();
+    expect(container.textContent).not.toContain('Twoje urządzenie');
+    expect(container.querySelector('.border-line.rounded-lg')).toBeNull();
+    expect(screen.getByText(/udostępnia/)).toBeTruthy();
+  });
+
   it('keeps an empty state that leads to AI accounts', () => {
     render(<LimitsWidget now={NOW} team={null} limits={null} />);
     expect(screen.getByText('Limity nieznane')).toBeTruthy();

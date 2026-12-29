@@ -99,7 +99,7 @@ describe('dashboard widgets', () => {
   it('drops from the counters what the decision hero already lists', () => {
     const c = { workflows: { running: 0, blocked: 2, failed: 1 } };
     expect(countersHealth(c).issues.map((i) => i.key)).toEqual(['wf-blocked', 'wf-failed']);
-    expect(countersHealth(c, { failedRuns: true, workflowDecisions: true })).toEqual({ tone: 'ok', issues: [] });
+    expect(countersHealth(c, { failedRuns: true, workflowRuns: 2 })).toEqual({ tone: 'ok', issues: [] });
   });
 
   it('keeps messages out of the decision hero', () => {
