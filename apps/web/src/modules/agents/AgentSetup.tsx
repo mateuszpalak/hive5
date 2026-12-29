@@ -152,7 +152,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
         <Textarea
           value={v.instructions}
           onChange={(e) => setV({ ...v, instructions: e.target.value })}
-          className="min-h-64 font-mono text-[13px]"
+          className="min-h-64 font-mono text-sm"
           placeholder={tr('field.instructionsPlaceholder')}
           aria-label={tr('setup.instructions')}
           data-autofocus

@@ -68,7 +68,7 @@ function viewGroups(views: readonly NavView[]): ViewGroup[] {
 }
 
 const VIEW_ROW =
-  'relative isolate flex min-h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch';
+  'relative isolate flex min-h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch';
 
 function ViewRow({ view, active, markGroup }: { view: NavView; active: boolean; markGroup: string }) {
   const Icon = view.icon;

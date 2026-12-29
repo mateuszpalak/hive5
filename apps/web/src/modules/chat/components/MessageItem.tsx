@@ -157,7 +157,7 @@ export const MessageItem = memo(function MessageItem({
       <div className="flex gap-3" data-chat-part="layout">
         <div className="relative w-[1.625rem] shrink-0" data-chat-part="avatar">
           {compact ? (
-            <span className="absolute top-1 right-0 text-[10px] whitespace-nowrap text-subtle tabular-nums opacity-0 group-hover:opacity-100" title={fullDateLabel(m.createdAt)}>
+            <span className="absolute top-1 right-0 text-2xs whitespace-nowrap text-subtle tabular-nums opacity-0 group-hover:opacity-100" title={fullDateLabel(m.createdAt)}>
               {timeLabel(m.createdAt)}
             </span>
           ) : (

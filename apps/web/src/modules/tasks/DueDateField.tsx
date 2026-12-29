@@ -170,7 +170,7 @@ export function DueDateField({
           </div>
           <div ref={grid} role="group" aria-label={MONTH().format(month)} className="grid grid-cols-7 gap-0.5 text-center" onKeyDown={onGridKey}>
             {WEEKDAYS().map((w) => (
-              <span key={w} aria-hidden className="py-1 text-[11px] font-medium text-subtle">
+              <span key={w} aria-hidden className="py-1 text-xs font-medium text-subtle">
                 {w}
               </span>
             ))}

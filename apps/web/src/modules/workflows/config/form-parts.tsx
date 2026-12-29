@@ -58,7 +58,7 @@ export function TemplateArea({
   const target = useVariableTarget(value, onChange);
   return (
     <Field label={label} action={<InsertStepVariable nodeIds={nodeIds} onInsert={target.insert} fieldName={label} />}>
-      {(p) => <Textarea {...p} rows={rows} value={value} placeholder={placeholder} onFocus={target.onFocus} onChange={(e) => onChange(e.target.value)} className="font-mono text-[13px]" />}
+      {(p) => <Textarea {...p} rows={rows} value={value} placeholder={placeholder} onFocus={target.onFocus} onChange={(e) => onChange(e.target.value)} className="font-mono text-sm" />}
     </Field>
   );
 }

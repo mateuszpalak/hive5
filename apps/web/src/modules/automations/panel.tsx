@@ -32,7 +32,7 @@ function AutomationList({ openId, shown }: { openId: string; shown: AutomationDe
                 params={{ automationId: a.id }}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-7 items-center gap-2 rounded-sm px-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
+                  'flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
                   active ? 'bg-selected font-medium text-ink' : 'text-muted hover:bg-selected hover:text-ink',
                 )}
               >

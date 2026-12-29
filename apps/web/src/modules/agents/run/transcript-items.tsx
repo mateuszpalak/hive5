@@ -15,7 +15,7 @@ function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> })
     <div className="card-quiet text-sm">
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
         {item.done ? item.isError ? <AlertTriangle className="size-4 shrink-0 text-danger" /> : <Wrench className="size-4 shrink-0 text-muted" /> : <Spinner className="size-4 shrink-0" />}
-        <span className="font-mono text-[13px] font-medium">{name}</span>
+        <span className="font-mono text-sm font-medium">{name}</span>
         {server && <Badge>{server}</Badge>}
         {item.done && item.isError && <Badge tone="danger">{t('error')}</Badge>}
         <span className="min-w-0 flex-1 truncate text-xs text-muted">{preview(item.input, 100)}</span>
@@ -91,7 +91,7 @@ export function Item({ item, pending }: { item: TranscriptItem; pending: Map<str
         <p className="flex min-w-0 items-start gap-2 px-1 text-sm text-muted">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {rich('page.allowedByRule', { title: <span className="font-medium text-fg">{item.title}</span>, rule: <span className="font-mono text-[13px]">{item.rule}</span> })}
+            {rich('page.allowedByRule', { title: <span className="font-medium text-fg">{item.title}</span>, rule: <span className="font-mono text-sm">{item.rule}</span> })}
           </span>
         </p>
       );

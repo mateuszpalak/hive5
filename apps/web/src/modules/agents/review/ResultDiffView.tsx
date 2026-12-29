@@ -108,7 +108,7 @@ function FileSection({
           className="flex min-h-control-sm w-full items-center gap-2 border-b border-border bg-surface-2 px-3 py-1.5 text-left text-xs pointer-coarse:min-h-control-md"
         >
           <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform motion-reduce:transition-none', !open && '-rotate-90')} aria-hidden />
-          <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg" title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}>
+          <span className="min-w-0 flex-1 truncate font-mono text-sm text-fg" title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}>
             {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
           </span>
           <Badge>{FILE_CHANGE_LABELS[file.change]}</Badge>

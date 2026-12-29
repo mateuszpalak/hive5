@@ -13,7 +13,7 @@ Principles (from the design system):
 3. **State is a word.** A chip with a dot or an icon and a word, never a coloured card or row.
 4. **Honey is the brand, not a state.** It marks the primary action, focus, unread dots, the logo and
    a selected card. It never fills a chat bubble or signals an error.
-5. **Quiet by default.** Hairlines over boxes, no resting shadows (except the felt honey primary button, D119), one primary button per surface.
+5. **Quiet by default.** Hairlines over boxes, no resting shadows, one primary button per surface.
 
 ## Tokens
 
@@ -65,16 +65,16 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
   `@fontsource-variable/jetbrains-mono`, OFL-1.1, licence texts in `apps/web/public/fonts/`); nothing
   loads from a font CDN at runtime. `font-display` is the same Inter with title tracking (brand
   moments keep their size, not a different face).
-- The scale (set in `styles.css`, so the Tailwind classes already use it):
+- The scale (D224; set in `styles.css`, so the Tailwind classes already use it):
 
   | Class | Size / line | v2 style | Use |
   | --- | --- | --- | --- |
-  | `text-2xs` | 10 / 12 | | tiny counters |
-  | `text-xs` | 11 / 14 | `label` | chip text, panel section labels (sentence case) |
-  | `text-small` | 12 / 17 | `small` | meta lines and descriptions under a row title, button labels |
-  | `text-sm` | 13 / 19 | `ui` | **interface text** (the page default): rows, fields |
-  | `text-base` | 14 / 21 | `chat` | chat messages and document body |
-  | `text-lg` | 17 / 24 | `title-sm` | drawer, inspector and dialog titles |
+  | `text-2xs` | 11 / 14 | | tiny counters |
+  | `text-xs` | 12 / 16 | `label` | chip text, panel section labels (sentence case) |
+  | `text-small` | 13 / 19 | `small` | meta lines and descriptions under a row title, button labels |
+  | `text-sm` | 14 / 21 | `ui` | **interface text** (the page default): rows, fields |
+  | `text-base` | 15 / 24 | `chat` | chat messages and document body |
+  | `text-lg` | 18 / 26 | `title-sm` | drawer, inspector and dialog titles |
   | `text-xl` | 20 / 28 | `title` | page and run titles |
   | `text-2xl` | 24 / 32 | `title-lg` | Home greeting, agent name, marketplace heading |
   | `text-3xl` | 30 / 38 | `title-xl` | brand moments only: first run, onboarding, sign-in |
@@ -91,9 +91,9 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
   never a shadow.
 - **Hover and selection** are the `selected` overlay. A clickable card answers with a stronger stroke
   and the overlay; it does not lift.
-- **Radii:** `rounded-xs` 4 (chips, kbd, tags), `rounded-sm` 6 (buttons, inputs, nav rows),
-  `rounded-md` 8 (logo tile, task cards, small fields), `rounded-lg` 10 (cards in chat and panels),
-  `rounded-xl` 12 (composer, large cards, empty-state boxes), `rounded-2xl` 14 (dialogs, the floating
+- **Radii:** `rounded-xs` 5 (chips, kbd, tags), `rounded-sm` 8 (buttons, inputs, nav rows),
+  `rounded-md` 10 (logo tile, task cards, small fields), `rounded-lg` 12 (cards in chat and panels),
+  `rounded-xl` 14 (composer, large cards, empty-state boxes), `rounded-2xl` 16 (dialogs, the floating
   chat window), `rounded-full` (Notice Island, toggles, dots, pills).
 - **Spacing** steps are 4 / 6 / 8 / 12 / 16 / 20 / 28 / 40 px (Tailwind `1`, `1.5`, `2`, `3`, `4`,
   `5`, `7`, `10`).
@@ -114,7 +114,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   the rail, `Menu align="beside"`, and sign out is an ink row with an icon, not danger). The current
   section is on `selected` with `aria-current="page"`; a section with something unread (`useBadge`)
   gets the count on honey (up to 99+), and its label and tooltip say with what it counts (`NavItem.badgeLabel`, D177: "Workflows: 2 gates to approve"). ↑/↓, Home and End move between the buttons.
-- **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
+- **Section panel** 264 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
   with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
   `NavItem.panelAction`: new message, agent, workflow, automation,
   document; Home: the organization and project switcher instead), the section's **views**
@@ -131,7 +131,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
   on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
   (remembered per person on this device); routes without a section have no panel.
-- **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
+- **Top bar** 48 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
   when the section panel is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
   `center` slot (conversation tabs), the `shell.topbar.before-search` slot (the open live preview
@@ -141,7 +141,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   a neutral "New" menu (new message, new agent, new project). The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
-- **Status bar** 32 px, desktop only, 12 px `muted` on `panel` with a hairline above (D223): limits and
+- **Status bar** 32 px, desktop only, 13 px `muted` on `panel` with a hairline above (D223): limits and
   device load as small meters, the decisions waiting for you (`on-waiting`; the same
   number as "Needs you" on Home, D177; when there are none, the agents working), and at the right connection and sync.
   Agents at work, automatic decisions today, the response time and versions are in the tooltips. A warning colours its number and meter.
@@ -167,9 +167,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 
 ## Sidebar lists and counters
 
-- Section labels in the panel are sentence case, 11 px medium (`text-xs`), `text-subtle`, never
+- Section labels in the panel are sentence case, 12 px medium (`text-xs`), `text-subtle`, never
   uppercase.
-- Nav rows: 26 px minimum (touch: 44), `rounded-sm`, `text-muted`; hover and the current row on
+- Nav rows: 32 px minimum (touch: 44), `rounded-sm`, `text-muted`; hover and the current row on
   `selected`, the current row's text `ink`.
 - **Counters** are quiet (`<CountBadge tone="quiet">`, honey tint, mono). Solid honey only where
   something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
@@ -187,7 +187,7 @@ agent page with its live avatar) follow the same rules:
 - **A title and one short line** (beside the title from 1024 px on `wide` and `full` pages, under it
   elsewhere): the title is 17 px on phones, 20 px from `sm` (`text-lg sm:text-xl`),
   semibold Inter (`size="lg"`: 20 / 24 px, the Marketplace heading); the description is one muted
-  13 px line that truncates. No icon tile next
+  14 px line that truncates. No icon tile next
   to the title: the sidebar already shows the section's icon. A detail page may put a back link
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
@@ -241,7 +241,7 @@ agent page with its live avatar) follow the same rules:
   No state-tinted backgrounds and no state-coloured borders on a card. A selected card (onboarding, a
   choice) may take a honey edge with `shadow-ring-honey`.
 - A state is a **chip with a dot or an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
-  20 px high, `rounded-xs`, 11 px medium text.
+  20 px high, `rounded-xs`, 12 px medium text.
   - **Status chip** (`success`, `danger`, `info`, `warning`, `working`, `review`, `idle`): a
     `line-strong` outline, `ink` text and a 6 px dot or a 12 px icon in the status colour (a check for
     done, ! for an error, a caution icon for a warning, a dot for working, review and idle).
@@ -257,21 +257,20 @@ agent page with its live avatar) follow the same rules:
 
 ## Components (`@/ui`)
 
-- **Button** (`ui/Button.tsx`): `primary` (the landing page's felt honey: `honey-felt` fill with the
-  `felt-nap` texture, a dashed inner stitch, the `shadow-honey-felt` inner highlight and a pressed
-  inset on active, `on-honey` text, D119; the one action that moves work
+- **Button** (`ui/Button.tsx`): `primary` (a flat `honey` fill, a little lighter on hover, `on-honey` text,
+  D224; the one action that moves work
   forward, at most one per card or dialog, and the page-level create action such as New, Invite
   people, Sign in, D127; approvals hold for about 600 ms with `HoldButton`), `secondary`
   (the default: `line-strong` outline, every other action), `ghost` (`muted` text: Later, Cancel in
-  dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 6,
-  12 px medium label (13 at `lg`, 14 at `xl`). Destructive actions live in the "…" menu with a
+  dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 8,
+  13 px medium label (14 at `lg`, 15 at `xl`). Destructive actions live in the "…" menu with a
   confirmation. A link that looks like a button uses `buttonClass({ variant, size })` on the `Link`.
 - **Input / Textarea / Select / Field** (`ui/Input.tsx`): on `panel` with a `line-strong` edge;
   focus turns the edge honey with `shadow-ring-honey`; an error is a `danger` edge and one line of
   `danger` text saying what to do (`Field error`, which sets `aria-invalid`). The label sits above in
-  12 px `ink` at weight 500 (the help line under the control stays `muted`). A textarea grows from
+  13 px `ink` at weight 500 (the help line under the control stays `muted`). A textarea grows from
   52 px. A `Select` drops the browser's own arrow (`appearance-none`, the `select-chevron` utility)
-  and draws a 13 px `subtle` chevron at the right, like the board's `h5-input`. A secret field
+  and draws a 14 px `subtle` chevron at the right, like the board's `h5-input`. A secret field
   (`first-run/SecretInput`) keeps its show / hide eye inside the field. Values that are code, URLs or
   IDs use `font-mono`.
 - **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
@@ -285,7 +284,7 @@ agent page with its live avatar) follow the same rules:
   `aria-checked` drives the look: `line-strong` edge, picked = honey edge on `panel` with
   `shadow-ring-honey`; `layout="row"` is the 40 px one-line version whose picked state takes the
   `waiting` ground; `unavailable` dims it (say why on the row).
-- **CopyField** (`ui/CopyField.tsx`): a command, token or snippet to copy: the text in 11 px mono on
+- **CopyField** (`ui/CopyField.tsx`): a command, token or snippet to copy: the text in 12 px mono on
   `panel` with a `line` edge, wrapped (never cut), and a ghost "Copy" button that reads "Copied" for
   a moment. Every other copy action goes through `copyWithToast` or `useCopy` (`ui/copy.ts`), so a
   copy that fails always shows the same "Could not copy" toast.
@@ -303,7 +302,7 @@ agent page with its live avatar) follow the same rules:
   illustrations of people. Plush art (`illustration`) only for the D114 brand moments (sign-in, first
   run, onboarding, the desktop pet); an ordinary empty list, board, column or page uses
   the icon. `ListEmpty` is the same pattern in a `line` box for a list that has no rows: an optional
-  `title` (15 px semibold `ink`), the sentence (`children`, 13 px `muted`), an icon and at most one
+  `title` (15 px semibold `ink`), the sentence (`children`, 14 px `muted`), an icon and at most one
   action.
 - **ErrorState** (`ui/ErrorState.tsx`): the empty pattern with a `danger` icon. It says what failed
   ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
@@ -345,7 +344,7 @@ agent page with its live avatar) follow the same rules:
   (the status bar's right-click menu). The account menu marks the current organization and theme
   with a check at the right, not an icon swap.
 - **Command palette** (`app/CommandPalette.tsx`): 600 px on `bg` over the `scrim`, 12 vh from the
-  top: a 52 px search row, groups with 11 px `subtle` headings, rows with a 24 px `raised` icon tile
+  top: a 52 px search row, groups with 12 px `subtle` headings, rows with a 24 px `raised` icon tile
   (or the avatar), a muted second line, an unread count in `on-waiting` mono and the kind
   ("Channel", "Task") at the right, and a 34 px footer on `panel` with the keys. On a phone it fills
   the screen with a 56 px search row, a 44 px close button and 48 / 56 px rows, without the kind and
@@ -359,9 +358,9 @@ so nothing tappable is under 44 px there (D113).
 
 | Token | Mouse | Touch | Use |
 | --- | --- | --- | --- |
-| `--control-sm` (`h-control-sm`) | 24 px | 44 px | pills, segmented tabs, inline chips, dense toolbars |
-| `--control-md` (`h-control-md`) | 28 px | 44 px | the default: buttons, inputs, selects, pill tabs and filters |
-| `--control-lg` (`h-control-lg`) | 32 px | 44 px | dialog footers and the screen's main action, underline tabs |
+| `--control-sm` (`h-control-sm`) | 28 px | 44 px | pills, segmented tabs, inline chips, dense toolbars |
+| `--control-md` (`h-control-md`) | 32 px | 44 px | the default: buttons, inputs, selects, pill tabs and filters |
+| `--control-lg` (`h-control-lg`) | 36 px | 44 px | dialog footers and the screen's main action, underline tabs |
 | `--control-xl` (`h-control-xl`) | 40 px | 44 px | brand forms only: sign-in and first run fields and buttons (14 px text) |
 | `--control-field` (`min-h-control-field`) | 44 px | 48 px | the big input boxes: the chat composer, the command palette |
 
@@ -379,7 +378,7 @@ so nothing tappable is under 44 px there (D113).
 One pill style for everything you pick from a small row (D69): `pillClass(selected)` from `@/ui`, used
 by `NavTabs` (both variants) and the pill `Tabs`.
 
-- 28 px high (`h-control-md`, 44 on touch), fully rounded, a 13 px medium label, 10 px side padding,
+- 32 px high (`h-control-md`, 44 on touch), fully rounded, a 14 px medium label, 10 px side padding,
   6 px between pills, 14 px icons.
 - **Inactive:** `text-muted`, no fill, the `line` hairline; hover adds `selected` and `ink` text.
 - **Active:** the `selected` fill, `ink` text and the `line-strong` stroke. No honey fill: honey stays
@@ -401,7 +400,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   width matches the list below it and the page header (`width`: `narrow` 3xl, `medium` 5xl, `wide`
   6xl by default, `full`), with `px-4 sm:px-6` inside it (see "Page header").
 - **Search on the left:** `search={{ value, onChange, placeholder, label, hint? }}` renders
-  `SearchField`: `h-control-md` (28 px, 40 on touch) with a faint fill (`bg-fill`) and a hairline
+  `SearchField`: `h-control-md` (32 px, 44 on touch) with a faint fill (`bg-fill`) and a hairline
   (`border-border`; the stronger stroke on hover, the surface and a honey ring on focus), a magnifier, the placeholder **"Search
   &lt;things&gt;…"** (`Search agents…`, PL `Szukaj agentów…`), a clear button while there is text, and
   Esc clears it (a second Esc on the empty field goes on to the dialog or page). A longer explanation
@@ -409,7 +408,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   at most on sm+ and takes the row on a phone.
 - **Filters after it, actions on the right:** `filters` (a default `Select`, pill `Tabs` for a small
   set of choices, a search mode) and `actions` (a default `Button` / `size="icon"`, a "…" `Menu`, a
-  result count). The whole row is one height, `h-control-md` (28 px, 40 on touch). From `sm` up it
+  result count). The whole row is one height, `h-control-md` (32 px, 44 on touch). From `sm` up it
   wraps; nothing scrolls sideways.
 - **On a phone the filters are one line** (below `sm`), like the section tabs: however many pills or
   selects a view has, they stay in one line that scrolls sideways inside the toolbar (never the
@@ -446,7 +445,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   `<ListSection title description actions>` (no title when the page title already says it, D220): the heading starts at the list's left edge, no card
   header around it.
 - **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
-  avatar, a still mascot), the title (13 px, medium) with small extras after it (`titleExtra`: a
+  avatar, a still mascot), the title (14 px, medium) with small extras after it (`titleExtra`: a
   version, a chip), one muted second line (`description`, truncated), then trailing `meta` (chips,
   a time) and `actions`. Hover is `bg-hover`, the selected row `bg-selected`.
 - **Row actions** ("…", Edit) appear on hover or focus with a mouse and stay visible on touch;
@@ -783,7 +782,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   bubbles. On a wallpaper every message gets an opaque paper bubble. Up to 85 % of the row wide (the
   phone too).
 - **Flat.** Every message, mine too, is text under a 26 px avatar and the meta line (the desktop board).
-- **Meta line.** 12 px `muted`: the name in `ink` 500, then "· 10:05" and, when someone else pays,
+- **Meta line.** 13 px `muted`: the name in `ink` 500, then "· 10:05" and, when someone else pays,
   "· on Mati's limit". An agent is told apart by its square bee tile, not by a tag.
 - **Text.** Message prose is the `chat` style: 14 px on a 21 px line on desktop, 15 / 22 on phones
   (S 13 / 19 and 14 / 21, L 16 / 24 and 17 / 25; compact density takes 2 px off the line). Text size scales
@@ -801,7 +800,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   that corner. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
 - **Header.** A 44 px row under the top bar with a `line` hairline, left-aligned: the 26 px avatar (the
-  profile) or # on a `raised` tile, the name (13 px, 500) and the status, topic or role in 12 px `muted`
+  profile) or # on a `raised` tile, the name (14 px, 500) and the status, topic or role in 13 px `muted`
   (under the name on phones); the name opens the channel's details dialog (D61), a 1:1 DM's profile or a
   group DM's members (D75). On the right: the module buttons (pinned workflows; the channel document is in the "…", D216), "Hand off…"
   (secondary, a DM with an agent), Notifications (the bell), Members (users icon and the count; channels
@@ -855,7 +854,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   in `subtle`, the tool and the time; a shell command in a mono well on `panel` ("$ git push…"); the
   risk chips; then "Reject…" and "Always allow…" (secondary) on the left and the primary (Approve, or
   "Hold to approve" for high risk) on the right.
-- **The decision card** (`ChoiceCard`): the question (13 px, 500), the hint, then one row per option: the
+- **The decision card** (`ChoiceCard`): the question (14 px, 500), the hint, then one row per option: the
   key as a mono kbd, the label, "Recommended" in `muted` on the right; the picked row is on `selected`
   with a honey key.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check

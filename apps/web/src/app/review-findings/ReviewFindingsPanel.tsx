@@ -99,7 +99,7 @@ function FindingRow({ finding, names }: { finding: MergedFinding; names: Record<
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {where && (
-          <span className="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] break-all text-muted">
+          <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs break-all text-muted">
             <FileCode2 className="size-3 shrink-0" aria-hidden />
             {where}
           </span>
@@ -199,7 +199,7 @@ export function ReviewFindingsPanel({ review, names: given, runLinks = true, cla
               <FindingRow key={`${i}-${f.title}`} finding={f} names={names} />
             ))}
           </ol>
-          {review.reviewers.length > 1 && <p className="border-t border-border px-3 py-1.5 text-[11px] text-subtle">{t('ranking')}</p>}
+          {review.reviewers.length > 1 && <p className="border-t border-border px-3 py-1.5 text-xs text-subtle">{t('ranking')}</p>}
         </>
       ) : (
         <p className="px-3 py-2.5 text-sm text-muted">{t('noFindings')}</p>

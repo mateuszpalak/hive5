@@ -73,7 +73,7 @@ function BellButton({ variant }: ShellTopBarSlotProps) {
   const icon = (
     <span className="relative grid place-items-center">
       <Bell className={variant === 'mobile' ? 'size-5' : 'size-4'} />
-      {count > 0 && <CountBadge count={count} className="absolute -top-1.5 -right-2 h-4 min-w-4 px-1 text-[10px]" />}
+      {count > 0 && <CountBadge count={count} className="absolute -top-1.5 -right-2 h-4 min-w-4 px-1 text-2xs" />}
     </span>
   );
   const toggle = () => setOpen((o) => !o);

@@ -172,7 +172,7 @@ export function AgentForm({
         <Textarea
           value={v.instructions}
           onChange={(e) => set('instructions', e.target.value)}
-          className="min-h-56 font-mono text-[13px]"
+          className="min-h-56 font-mono text-sm"
           placeholder={tr('field.instructionsPlaceholder')}
           aria-label={tr('section.instructions')}
         />

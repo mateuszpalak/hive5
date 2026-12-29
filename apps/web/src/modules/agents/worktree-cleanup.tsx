@@ -79,7 +79,7 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
         <FolderGit2 className="size-4" />
       </span>
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{cleanup.branch}</p>
+        <p className="font-mono text-sm [overflow-wrap:anywhere] text-fg">{cleanup.branch}</p>
         <p className="text-xs text-muted">
           {cleanup.taskTitle ? `${cleanup.taskTitle} · ` : ''}
           {cleanup.projectName ? `${cleanup.projectName} · ` : ''}

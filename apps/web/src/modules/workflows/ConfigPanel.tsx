@@ -193,7 +193,7 @@ export function EdgeConfigPanel({
               </div>
               {!isPreset && (
                 <Field label={tr('expression')} help={tr('availableOutputDecisionResultComment')}>
-                  {(p) => <Input {...p} className="font-mono text-[13px]" value={condition} onChange={(e) => onChange({ condition: e.target.value })} />}
+                  {(p) => <Input {...p} className="font-mono text-sm" value={condition} onChange={(e) => onChange({ condition: e.target.value })} />}
                 </Field>
               )}
             </Section>

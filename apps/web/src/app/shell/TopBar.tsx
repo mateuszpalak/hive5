@@ -82,7 +82,7 @@ function SearchButton() {
       type="button"
       aria-label={shellMessages.t('sidebar.search')}
       onClick={() => openCommandPalette('search')}
-      className="flex h-7 shrink-0 items-center gap-2 rounded-sm border border-line bg-panel px-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:w-[220px]"
+      className="flex h-control-md shrink-0 items-center gap-2 rounded-sm border border-line bg-panel px-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:w-60"
     >
       <Search className="size-3.5 shrink-0" aria-hidden />
       <span className="hidden min-w-0 flex-1 truncate lg:inline">{shellMessages.t('topbar.search')}</span>

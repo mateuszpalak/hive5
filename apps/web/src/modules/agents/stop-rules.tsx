@@ -59,7 +59,7 @@ function BuiltinRow({ rule }: { rule: StopRuleInfo }) {
               {rule.examples.slice(0, 3).map((ex, i) => (
                 <span key={ex}>
                   {i > 0 ? ', ' : ''}
-                  <code className="font-mono text-[12px] [overflow-wrap:anywhere] text-muted">{ex}</code>
+                  <code className="font-mono text-small [overflow-wrap:anywhere] text-muted">{ex}</code>
                 </span>
               ))}
             </p>
@@ -77,7 +77,7 @@ function CustomRow({ rule, canManage }: { rule: AgentStopRule; canManage: boolea
       <OctagonPause className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm font-medium text-fg">{rule.label}</p>
-        <p className="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{rule.pattern}</p>
+        <p className="font-mono text-sm [overflow-wrap:anywhere] text-fg">{rule.pattern}</p>
         {rule.description && <p className="text-xs text-muted">{rule.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
           <Badge tone="neutral">{rule.projectId ? t('stop.project', { name: rule.projectName ?? '–' }) : t('stop.org')}</Badge>

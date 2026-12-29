@@ -184,7 +184,7 @@ function IntegrationForm({ integration: i, canEdit }: { integration: Integration
             <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
               <Wrench className="size-3.5" aria-hidden />
               {[...i.tools, ...i.actions].map((t) => (
-                <code key={t} className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px]">
+                <code key={t} className="rounded bg-surface-2 px-1 py-0.5 font-mono text-xs">
                   {t}
                 </code>
               ))}

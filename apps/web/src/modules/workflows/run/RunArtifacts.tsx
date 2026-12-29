@@ -96,7 +96,7 @@ function AddArtifactDialog({ runId, open, onClose }: { runId: Id; open: boolean;
           </Field>
           <Field label={tr('title')}>{(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
         </div>
-        <Field label={tr('contentMarkdown')}>{(p) => <Textarea {...p} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className="font-mono text-[13px]" />}</Field>
+        <Field label={tr('contentMarkdown')}>{(p) => <Textarea {...p} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className="font-mono text-sm" />}</Field>
       </div>
     </Dialog>
   );

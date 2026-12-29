@@ -26,7 +26,7 @@ export function SteerMark({ mark, lookup }: { mark: SteerMarkData; lookup: NameL
   const agent = lookup.agentName(mark.agentId);
   const steered = mark.state === 'steered';
   return (
-    <span className="mt-0.5 flex w-fit max-w-full items-center gap-1 text-[11px] text-subtle" title={steered ? tr('steer.steeredTitle', { agent }) : tr('steer.queuedTitle', { agent })}>
+    <span className="mt-0.5 flex w-fit max-w-full items-center gap-1 text-xs text-subtle" title={steered ? tr('steer.steeredTitle', { agent }) : tr('steer.queuedTitle', { agent })}>
       {steered ? <CornerDownRight className="size-3 shrink-0" aria-hidden /> : <ListEnd className="size-3 shrink-0" aria-hidden />}
       <span className="truncate">{steered ? tr('steer.steered') : tr('steer.queued')}</span>
     </span>
