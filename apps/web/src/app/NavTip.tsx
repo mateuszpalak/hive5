@@ -1,13 +1,12 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { usePresence } from '@/ui';
+import { cn, usePresence } from '@/ui';
 
-export function NavTip({ tip, children }: { tip: ReactNode; children: ReactElement }) {
+export function NavTip({ tip, className, children }: { tip: ReactNode; className?: string; children: ReactElement }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [at, setAt] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const [shown, setShown] = useState(false);
   const presence = usePresence<HTMLSpanElement>(shown && tip !== null);
-  if (tip === null) return children;
   const show = () => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
@@ -16,7 +15,7 @@ export function NavTip({ tip, children }: { tip: ReactNode; children: ReactEleme
   };
   const hide = () => setShown(false);
   return (
-    <span ref={ref} className="relative flex" onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide} onClick={hide}>
+    <span ref={ref} className={cn('relative flex', className)} onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide} onClick={hide}>
       {children}
       {presence.mounted &&
         createPortal(

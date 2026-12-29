@@ -5371,3 +5371,17 @@ Context: PLQ-969. In the splash with the swarm (D221) the mark already stood the
 Decision of the owner (2026-12-29): the mark puts itself together there as on every other start. It begins once the bees have left the middle, and the splash does not get longer.
 
 PRs: `fix/plq-969-swarm-mark` (PLQ-969).
+
+<a id="d223"></a>
+## D223 (2026-12-29) The rail shows names, and the status bar is calmer
+
+Context: PLQ-972, the first part of the calmer look (PLQ-970). The owner asked for a friendlier, more intuitive and modern interface and accepted a mockup of the screens. The rail had icons without names, and the status bar was small technical text.
+
+Decision of the owner (2026-12-29), changes D113 for these two parts:
+
+- **Rail.** Every section has its name under the icon, and the count of what is unread is a number, not a dot.
+- **Status bar.** It stays on by default with the limits, the load of the computer and the machines, what waits for the person, and the connection. The text is larger and the values have small meters.
+
+Engineering choices: the response time, the versions, the agents at work and the automatic decisions moved to the tooltips; agents at work stay on the bar when no decision waits. Warnings keep their colour on the bar. The limit meters under Home show only when the bar does not show the limits, and in the phone drawer.
+
+PRs: `feat/plq-972-menu-status-bar` (PLQ-972).

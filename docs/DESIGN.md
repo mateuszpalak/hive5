@@ -107,14 +107,13 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; sizes are tokens:
 `w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
 
-- **Rail** 52 px on `bg` (`shell/Rail.tsx`): one 36 px
-  icon button per section from the module registry (`navItems`; a module that is off drops out),
+- **Rail** 92 px on `bg` (`shell/Rail.tsx`, D223): one
+  button per section, an icon with its name under it, from the module registry (`navItems`; a module that is off drops out),
   then at the bottom Marketplace, Help and Settings (`placement: 'footer'`, by `order`) and the
   account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out; it opens beside
   the rail, `Menu align="beside"`, and sign out is an ink row with an icon, not danger). The current
-  section is on `selected` with `aria-current="page"`; the name is the accessible label and a
-  tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
-  label, with what it counts (`NavItem.badgeLabel`, D177: "Workflows: 2 gates to approve"). ↑/↓, Home and End move between the buttons.
+  section is on `selected` with `aria-current="page"`; a section with something unread (`useBadge`)
+  gets the count on honey (up to 99+), and its label and tooltip say with what it counts (`NavItem.badgeLabel`, D177: "Workflows: 2 gates to approve"). ↑/↓, Home and End move between the buttons.
 - **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
   with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
   `NavItem.panelAction`: new message, agent, workflow, automation,
@@ -128,7 +127,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
   then Live (absent when there are none, D174) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
   the Home page no longer repeats it), then due reminders, and ends with the
-  5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the
+  5-hour and week limit meters only when the status bar does not show them, and in the phone drawer (D223). A block may follow the route: a workflow run lists recent runs, the
   workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
   on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
   (remembered per person on this device); routes without a section have no panel.
@@ -142,9 +141,10 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   a neutral "New" menu (new message, new agent, new project). The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
-- **Status bar** 26 px, desktop only, mono 11 px, `subtle` on `bg` with a hairline above: limits,
-  agents working and waiting for a person, the decisions waiting for you (`on-waiting`; the same
-  number as "Needs you" on Home, D177), automatic decisions today, device load, connection and sync.
+- **Status bar** 32 px, desktop only, 12 px `muted` on `panel` with a hairline above (D223): limits and
+  device load as small meters, the decisions waiting for you (`on-waiting`; the same
+  number as "Needs you" on Home, D177; when there are none, the agents working), and at the right connection and sync.
+  Agents at work, automatic decisions today, the response time and versions are in the tooltips. A warning colours its number and meter.
   Every number names what it counts. Right-click
   chooses the items (Settings → App).
 - Planes are separated by `line` hairlines only.

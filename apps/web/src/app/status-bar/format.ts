@@ -41,11 +41,6 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
   });
 }
 
-export function worstLevel(levels: LimitLevel[]): LimitLevel {
-  for (const l of ['critical', 'low', 'plenty'] as const) if (levels.includes(l)) return l;
-  return 'unknown';
-}
-
 export interface AgentsSummary {
   working: number;
   blocked: number;

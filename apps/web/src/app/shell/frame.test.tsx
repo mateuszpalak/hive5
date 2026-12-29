@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import type { NavItem, NavView, SidebarSection } from '@/module-api';
 import { setLocalePreference } from '@/lib/i18n';
 
-const h = vi.hoisted(() => ({ navigate: vi.fn(), pathname: '/dashboard', search: {} as Record<string, unknown> }));
+const h = vi.hoisted(() => ({ navigate: vi.fn(), pathname: '/dashboard', search: {} as Record<string, unknown>, settings: {} as Record<string, unknown> }));
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, search, children, ...rest }: { to: string; search?: Record<string, string>; children: ReactNode }) => (
@@ -26,7 +26,7 @@ vi.mock('../session', () => ({
     setOrg: vi.fn(),
     setProject: vi.fn(),
     hasRole: () => true,
-    settings: {},
+    settings: h.settings,
     updateSettings: vi.fn(),
   }),
 }));
@@ -100,18 +100,19 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
 }
 
-describe('icon rail (D113)', () => {
+describe('section rail (D113, D223)', () => {
   beforeEach(() => h.navigate.mockClear());
   afterEach(cleanup);
 
-  it('lists the sections as icons with names as labels, the current one marked, a honey dot for unread', () => {
+  it('lists the sections as icons with visible names, the current one marked, a count for unread', () => {
     wrap(<Rail active={HOME} />);
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
     const chat = within(nav).getByRole('link', { name: 'Chat: 3 unread' });
-    expect(chat.querySelector('[data-rail-dot]')).not.toBeNull();
-    fireEvent.pointerEnter(within(nav).getByRole('link', { name: 'Home' }).parentElement!);
-    expect(screen.getByRole('presentation').textContent).toBe('Home');
+    expect(chat.textContent).toBe('Chat3');
+    expect(chat.querySelector('[data-rail-count]')?.textContent).toBe('3');
+    fireEvent.pointerEnter(chat.parentElement!);
+    expect(screen.getByRole('presentation').textContent).toBe('Chat: 3 unread');
   });
 
   it('ends with Marketplace, Help, Settings, then the account menu', () => {
@@ -151,9 +152,10 @@ describe('section panel (D113)', () => {
     resetPanelGroupsCache();
     h.pathname = '/dashboard';
     h.search = {};
+    h.settings = {};
   });
 
-  it('Home: the app icon and Hive5 with the project switcher on the top row, the section heading, the views with counts, the module blocks and the limit meters', () => {
+  it('Home: the app icon and Hive5 with the project switcher on the top row, the section heading, the views with counts, the module blocks', () => {
     h.search = { tab: 'inbox' };
     const { container } = wrap(<SectionPanel item={HOME} />);
     const top = container.querySelector('[data-panel-top]')!;
@@ -165,7 +167,16 @@ describe('section panel (D113)', () => {
     expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
     expect(within(nav).getByRole('link', { name: 'Needs you 4 items waiting for you' }).textContent).toContain('4');
     expect(within(nav).getByRole('link', { name: 'Code Reviewer' })).toBeTruthy();
+    expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('Home shows the limits when the status bar does not, and always in the phone drawer (D223)', () => {
+    wrap(<SectionPanel item={HOME} drawer />);
     expect(screen.getByRole('meter', { name: /5-hour window/ }).getAttribute('aria-valuenow')).toBe('62');
+    cleanup();
+    h.settings = { statusBar: { hidden: true } };
+    wrap(<SectionPanel item={HOME} />);
+    expect(screen.getByRole('meter', { name: /5-hour window/ })).toBeTruthy();
   });
 
   it('another section: its name as the heading and only its own blocks', () => {
@@ -249,6 +260,7 @@ describe('breadcrumb in the top bar', () => {
     cleanup();
     h.pathname = '/dashboard';
     h.search = {};
+    h.settings = {};
   });
   const crumb = (collapsed: boolean) => {
     wrap(<TopBar item={WORKFLOWS} collapsed={collapsed} onTogglePanel={() => {}} />);

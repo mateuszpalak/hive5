@@ -8,6 +8,7 @@ import { SIDEBAR_PANEL_ID, SIDEBAR_FILTER_TRIGGER_ID, SidebarFilters } from '../
 import { shellMessages } from '../messages';
 import { activeView, HOME_PATH, sectionBlocks, useNoViews } from './nav';
 import { OrgProjectSwitcher } from './OrgSwitcher';
+import { useLimitsOnBar } from '../status-bar/limits-on-bar';
 import { usePanelGroups } from './panel-groups';
 import { LimitMeters } from './LimitMeters';
 import { SECTION_PANEL_ID } from './layout';
@@ -173,7 +174,8 @@ function PanelHeading({ item }: { item: NavItem }) {
   );
 }
 
-function PanelBody({ item }: { item: NavItem }) {
+function PanelBody({ item, drawer }: { item: NavItem; drawer: boolean }) {
+  const limitsOnBar = useLimitsOnBar();
   const useViews = item.useViews ?? useNoViews;
   const views = useViews();
   const home = item.to === HOME_PATH;
@@ -190,7 +192,7 @@ function PanelBody({ item }: { item: NavItem }) {
         {views.length > 0 && (item.foldableGroups ? <FoldableViews views={views} openByDefault={item.foldableGroups.openByDefault} /> : <PanelViews views={views} />)}
         {after.length > 0 && <SectionBlocks blocks={after} />}
       </nav>
-      {home && <LimitMeters className="shrink-0 border-t border-line px-4 py-2.5" />}
+      {home && (drawer || !limitsOnBar) && <LimitMeters className="shrink-0 border-t border-line px-4 py-2.5" />}
     </>
   );
 }
@@ -203,7 +205,7 @@ export function SectionPanel({ item, className, drawer = false }: { item: NavIte
           <OrgProjectSwitcher />
         </div>
       </div>
-      <PanelBody key={item.to} item={item} />
+      <PanelBody key={item.to} item={item} drawer={drawer} />
     </aside>
   );
 }
