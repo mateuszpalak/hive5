@@ -168,6 +168,18 @@ describe('splash.js', () => {
     expect(splash()!.querySelectorAll('.bee').length).toBeGreaterThan(60);
   });
 
+  it('puts the mark together in the swarm too, once the bees have left the middle (PLQ-969)', async () => {
+    const delays = async (kind: '' | 'swarm') => {
+      boot(kind);
+      await runFrames(1000);
+      const animate = vi.mocked(Element.prototype.animate);
+      return animate.mock.calls.filter((_, i) => (animate.mock.contexts[i] as Element).matches('.side, .word')).map(([, options]) => (options as KeyframeAnimationOptions).delay);
+    };
+    const calm = await delays('');
+    expect(calm).toHaveLength(6);
+    expect(await delays('swarm')).toEqual(calm.map((delay) => Number(delay) + 680));
+  });
+
   it('leaves within a second and a half once the app is ready', async () => {
     boot('');
     document.dispatchEvent(new Event('hive:app-ready'));

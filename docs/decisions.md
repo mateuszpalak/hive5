@@ -5362,3 +5362,12 @@ Decision of the owner (2026-12-29), supersedes D114 point 2 for the splash:
 Engineering choices: the version of the desktop app last started is kept on the device (`hive.splash.version`). The splash stays while the app connects and says so under the mark after 0.7 s; after 9 s it leaves in any case. The buzzing belongs to the swarm and keeps its switch in Settings. With reduced motion there is only the still mark. `?splash=1` and `?splash=swarm` show the two in a browser.
 
 PRs: `feat/plq-968-splash` (PLQ-968).
+
+<a id="d222"></a>
+## D222 (2026-12-29) The mark puts itself together in the swarm splash too
+
+Context: PLQ-969. In the splash with the swarm (D221) the mark already stood there when the bees flew apart.
+
+Decision of the owner (2026-12-29): the mark puts itself together there as on every other start. It begins once the bees have left the middle, and the splash does not get longer.
+
+PRs: `fix/plq-969-swarm-mark` (PLQ-969).

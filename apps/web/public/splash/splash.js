@@ -18,6 +18,7 @@
   var CROWD_MS = 420;
   var FLIGHT_MS = 620;
   var FLIGHT_SPREAD_MS = 320;
+  var MIDDLE_CLEAR_MS = CROWD_MS + 260;
   var SWARM_MS = CROWD_MS + FLIGHT_SPREAD_MS + FLIGHT_MS;
   var BUZZING_BEES = 4;
   var NAME_IN_INTER =
@@ -83,7 +84,7 @@
   var decoded = bees.map(function (bee) {
     return bee.img.decode ? bee.img.decode().catch(function () {}) : null;
   });
-  if (moving && !swarming) root.classList.add('waiting');
+  if (moving) root.classList.add('waiting');
 
   capped(Promise.all(decoded), 500)
     .then(function () {
@@ -102,11 +103,13 @@
     root.classList.remove('waiting');
     if (!moving) finishAfter(STILL_MS);
     else if (swarming) scatter();
-    else assemble();
+    else {
+      finishAfter(MARK_MS);
+      assemble(0);
+    }
   }
 
-  function assemble() {
-    finishAfter(MARK_MS);
+  function assemble(wait) {
     Array.prototype.forEach.call(root.querySelectorAll('.side'), function (side, i) {
       var angle = ((-54 + i * 72) * Math.PI) / 180;
       side.animate(
@@ -114,7 +117,7 @@
           { opacity: 0, transform: 'translate(' + Math.cos(angle) * 9 + 'px,' + Math.sin(angle) * 9 + 'px)' },
           { opacity: 1, transform: 'none' },
         ],
-        { duration: 380, delay: i * 45, easing: EASE, fill: 'backwards' },
+        { duration: 380, delay: wait + i * 45, easing: EASE, fill: 'backwards' },
       );
     });
     root.querySelector('.word').animate(
@@ -122,7 +125,7 @@
         { opacity: 0, transform: 'translateY(6px)' },
         { opacity: 1, transform: 'none' },
       ],
-      { duration: 380, delay: 220, easing: EASE, fill: 'backwards' },
+      { duration: 380, delay: wait + 220, easing: EASE, fill: 'backwards' },
     );
   }
 
@@ -165,6 +168,7 @@
       midY = window.innerHeight / 2;
     var reach = Math.hypot(midX, midY);
     finishAfter(SWARM_MS);
+    assemble(MIDDLE_CLEAR_MS);
     bees.forEach(function (bee) {
       var dx = bee.x - midX,
         dy = bee.y - midY;
