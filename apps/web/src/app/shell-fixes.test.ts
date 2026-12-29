@@ -3,7 +3,7 @@ import { MessageSquare } from 'lucide-react';
 import type { Project } from '@hive/contracts';
 import type { NavItem, SidebarSection } from '@/module-api';
 import { matchesShortcut, SHELL_SHORTCUTS } from '@/lib/shortcuts';
-import { draftOf, projectPatch } from './EditProjectDialog';
+import { draftOf, projectPatch } from './project-draft';
 import { sidebarSections } from './modules';
 import { resetPanelCollapsedCache, togglePanelCollapsed } from './shell/layout';
 import { activeNavItem, activeView, allNavItems, footerNavItems, HELP_NAV_ITEM, mainNavItems, moreEntries, sectionBlocks, splitBottomNav, withSectionRoutes } from './shell/nav';

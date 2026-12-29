@@ -28,7 +28,7 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
 - `pull-request/` (D188): `PullRequests` (`source`: a run or a task) is on the run page and, as `TaskPullRequests`, in the
   `task.panel` slot. It brings its own data and dialog, so it can move as one piece.
 - `deploy-check/` (D193): `DeployChecks` (`source`: a run or a task) below it, `TaskDeployChecks` in `task.panel` and
-  `ProjectDeployCheck` (the switch) in `project.settings`. `DeployRegressionDetailsSlot` is the same card without buttons in
+  `ProjectDeployCheck` (the switch) in `project.settings.integrations`. `DeployRegressionDetailsSlot` is the same card without buttons in
   `dashboard.decision.details` (D190).
 - `task/` (D192): `TaskProgressTop` (slot `task.top`), `TaskStageChip` (slot `task.card`) and `TaskStageBar` (slot `task.card.edge`, D207; one shared request per project for both) and `TaskResult`
   (slot `task.panel`). The server decides the stage; the web only names it.

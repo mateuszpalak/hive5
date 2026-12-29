@@ -18,7 +18,7 @@ export default defineWebModule({
   provides: runnersProvides,
   onboardingFacts: runnersOnboardingFacts,
   slots: {
-    'project.settings': [{ id: 'runners.environments', order: 50, component: ProjectEnvironments }],
+    'project.settings.repositories': [{ id: 'runners.environments', order: 50, component: ProjectEnvironments }],
     'shell.topbar.before-search': [{ id: 'runners.open-previews', order: 10, component: OpenPreviewsIndicator }],
     'task.top': [{ id: 'runners.previews', order: 20, component: TaskPreviews }],
     'agents.run.environment': [{ id: 'runners.run-environment', order: 10, component: RunEnvironmentCard }],

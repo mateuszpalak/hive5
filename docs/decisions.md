@@ -5074,3 +5074,24 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: no migration, no new route and no new query. `GET /api/workflows/projects/:projectId/task-stages` also returns `allStages`, only stages and their states, to the same people as before (D9, D11, D66). The field is optional: an older client ignores it, and with an older server the card has the chip alone. New web slot `task.card.edge`: the tasks module decides where it is shown, because only it knows the done columns.
 
 PRs: `feat/plq-942-task-card-progress` (PLQ-942).
+
+<a id="d210"></a>
+## D210 (2026-12-29) A wizard for a new project, and the project settings in tabs
+
+Context: PLQ-950, part of PLQ-944. "New project" asked only for a name and a description. The repository, Linear, Sentry and autonomy had to be found later in one long dialog.
+
+Decision of the owner (2026-12-29): a wizard for a new project: name and description, repository, integrations, autonomy, done. Only the name is needed. The project settings show the same parts as tabs instead of one long scroll.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The project is created right after the name.** Each later step saves its own part. A failed step says that the project exists and keeps what was typed; a retry repeats only that step. Going back changes the project and does not create another. Closing early keeps the project and says where to finish.
+- **A member sees the name, autonomy and the end** (D76). Autonomy is there because every member may set their own level for a project. After the project exists, only an admin may change its name.
+- **Autonomy is the existing picker.** Without a change the project follows the usual level.
+- **Linear and Sentry stay text fields.** No API lists their projects, so the field says where to find the value. An integration that is not connected says so, with a link to Settings.
+- **Tabs: General, Repositories, Integrations, Agents.** Readiness and environments are with the repositories, the check after a deployment with the integrations, because it reads Sentry. Everything else from the modules is under Agents. Archive is in the footer of every tab.
+- **Nothing is lost silently.** A tab with unsaved changes is marked, Save covers all tabs and opens the one with an error, and closing or leaving asks first.
+- **One frame for wizards** (`Wizard`, `WizardDialog` in `@/ui`), for the next ones too.
+
+Consequences: no migration, no new route, no change of permissions. New web slots `project.settings.repositories`, `project.settings.integrations` and `project.autonomy`; `project.settings` is now the Agents tab.
+
+PRs: `feat/plq-950-project-wizard` (PLQ-950).

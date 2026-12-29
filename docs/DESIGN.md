@@ -893,6 +893,18 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
 far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.
 
+**Wizards** (`Wizard`, `WizardDialog` from `@/ui`, D210) set up something in steps: numbered steps with
+labels (on a phone "Step 2 of 5" and a bar), the step's heading and one line under it, then the fields.
+The footer is `[Back]` (ghost) at the left and `[Skip]` (ghost, only for an optional step) `[Next]`
+(primary) at the right. Focus goes to the heading of the new step, Enter in a field continues, a done
+step can be pressed to go back. The page owns the state and saves in `onNext`; an error stays in the
+step. The real thing is created as early as possible, and a later failure says that it exists.
+
+**Tabs in a dialog** (project settings) keep every opened tab mounted. A tab with unsaved changes has a
+dot, one with an error a caution icon, both with words for a screen reader. Save covers all tabs and
+opens the tab with an error; a form with its own Save reports itself with `useUnsavedPart(dirty)` from
+`@/shell`, and closing asks first and names the tabs.
+
 **Settings sections** (profile, integrations, agent network, chain brake, gate rules, team limits,
 Tailscale) keep their actions in the footer row of their `SettingsWell` (see "Settings sections"
 under "Grouped lists"), right-aligned: `[Undo / Reset / Cancel]` (ghost) `[other]` (outline)
