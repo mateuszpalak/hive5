@@ -2,225 +2,90 @@
   display: none;
 }
 :root[data-splash] #hive-splash {
-  display: block;
+  --hs-bg: #ffffff;
+  --hs-ink: #18181b;
+  --hs-muted: #62626a;
+  --hs-honey: #f5a524;
+  display: grid;
+  place-items: center;
   position: fixed;
   inset: 0;
   z-index: 2147483000;
   overflow: hidden;
-  cursor: pointer;
-  background: #e9dcc0
-    url('data:image/webp;base64,UklGRqwAAABXRUJQVlA4IKAAAACwBACdASoYABAAPrVInkmnJCKhMAgA4BaJbACdMoR3JoADqUR7d4GfCdggeYykAP7zqlDnpdtbMBkoROYs7Y/0WOj4eEYteqFJpKNIsArhQPMVSBk42B/hMpTEx0XjDlqGMKTmAu9bTKxoXNGeJFeIt+NKSnh2SeNZOUZC64UNOheaLkHXEAiP3d6LnaGIavVT30xF6WVv0WYlNZFrwoAA')
-    50% 50% / cover no-repeat;
-  transition: opacity 0.48s cubic-bezier(0.4, 0, 1, 1);
+  background: var(--hs-bg);
+  transition: opacity 0.26s ease-out;
   -webkit-user-select: none;
   user-select: none;
-  --hs-word: #5a3206;
-  --hs-word-shadow: rgba(255, 246, 220, 0.75);
-  --hs-glow: rgba(255, 214, 102, 0.55);
-  --hs-mote: #fff6d6;
 }
 :root.dark[data-splash] #hive-splash {
-  background: #15142a
-    url('data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAwBACdASoYABAAPrVKnkonJCKhsAgA4BaJagCdHX+gcXHn7u8Rbw5m9gAA/u7uJXK0NftonEz0uqlnpfzOehSu24eBUg/bbxyPtUvtTNKAcXgtiYLOmZFVrKDDxmpbJG1S3U0g6RMyb0dHP6dgqQ3IzvuBzGkfmAie1ey+zqNOtk0AAAA=')
-    50% 50% / cover no-repeat;
-  --hs-word: #ffc93c;
-  --hs-word-shadow: rgba(12, 8, 30, 0.7);
-  --hs-glow: rgba(255, 201, 60, 0.5);
+  --hs-bg: #0b0b0c;
+  --hs-ink: #ededef;
+  --hs-muted: #8e8e96;
 }
 #hive-splash.out {
   opacity: 0;
   pointer-events: none;
 }
 
-#hive-splash .bg {
-  position: absolute;
-  inset: 0;
-  background: url('day.webp') 50% 50% / cover no-repeat;
-  transform: scale(1.04);
-}
-:root.dark #hive-splash .bg {
-  background-image: url('dusk.webp');
-}
-#hive-splash.run .bg {
-  animation: hs-push 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes hs-push {
-  to {
-    transform: none;
-  }
-}
-
-#hive-splash .stage {
-  position: absolute;
-  inset: 0;
-  transition: transform 0.48s cubic-bezier(0.4, 0, 1, 1);
-}
-#hive-splash.out .stage {
-  transform: scale(1.04);
-}
-
-#hive-splash .mote {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--hs-mote);
-  box-shadow: 0 0 6px 2px rgba(255, 220, 140, 0.55);
-  opacity: 0;
-}
-#hive-splash.run .mote {
-  animation: hs-mote 8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-@keyframes hs-mote {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0);
-  }
-  30% {
-    opacity: 0.85;
-  }
-  70% {
-    opacity: 0.6;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(22px, -40px, 0);
-  }
-}
-
-#hive-splash .hive {
-  position: absolute;
-}
-#hive-splash .hive .whole {
+#hive-splash .brand {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+#hive-splash .mark {
   display: block;
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 10px 16px rgba(40, 20, 0, 0.35));
+  width: 84px;
+  overflow: visible;
 }
-#hive-splash .hive.building .whole {
-  opacity: 0;
+#hive-splash .side {
+  fill: var(--hs-honey);
+  stroke: var(--hs-honey);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
 }
-#hive-splash .hive .glow {
-  position: absolute;
-  inset: -45%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--hs-glow), transparent);
-}
-#hive-splash.run .hive .glow {
-  animation: hs-breathe 3.6s cubic-bezier(0.45, 0, 0.55, 1) 1.6s infinite alternate;
-}
-#hive-splash.still .hive .glow {
-  animation: none;
-}
-@keyframes hs-breathe {
-  to {
-    opacity: 0.6;
-  }
-}
-#hive-splash .cell {
-  position: absolute;
-  background-image: url('pentagon.webp');
-  background-repeat: no-repeat;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-#hive-splash .bee {
-  position: absolute;
-  left: 0;
-  top: 0;
-  will-change: transform;
-}
-#hive-splash .bee .bob,
-#hive-splash .bee .flip {
-  position: absolute;
-  inset: 0;
-}
-#hive-splash.run .bee .bob {
-  animation: hs-bob 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-}
-@keyframes hs-bob {
-  from {
-    transform: translateY(-3px) rotate(-1.5deg);
-  }
-  to {
-    transform: translateY(4px) rotate(1.5deg);
-  }
-}
-#hive-splash .bee .mirrored {
-  transform: scaleX(-1);
-}
-#hive-splash .bee .body {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 8px 10px rgba(40, 20, 0, 0.3));
-}
-#hive-splash .bee .wings {
-  position: absolute;
-  height: auto;
-  transform-origin: 38% 34%;
-  opacity: 0.92;
-}
-#hive-splash.run .bee .wings {
-  animation: hs-flap 0.08s linear infinite alternate;
-}
-@keyframes hs-flap {
-  to {
-    transform: scaleY(0.35) skewX(-6deg);
-  }
-}
-
-#hive-splash .ring {
-  position: absolute;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  border: 3px solid rgba(255, 222, 130, 0.9);
-  box-shadow: 0 0 18px rgba(255, 214, 102, 0.6);
-  opacity: 0;
-}
-#hive-splash .spark {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #fff3c4;
-  box-shadow: 0 0 10px 3px rgba(255, 214, 102, 0.85);
-  opacity: 0;
-}
-
 #hive-splash .word {
-  position: absolute;
+  display: block;
+  width: 92px;
+  overflow: visible;
+  fill: var(--hs-ink);
+}
+#hive-splash.waiting .side,
+#hive-splash.waiting .word {
   opacity: 0;
 }
-#hive-splash .word.in {
+#hive-splash .status {
+  position: absolute;
+  top: calc(100% + 20px);
+  margin: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--hs-muted);
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+}
+#hive-splash .status.in {
   opacity: 1;
 }
-#hive-splash .word svg {
+
+#hive-splash .swarm {
+  position: absolute;
+  inset: 0;
+}
+#hive-splash .bee {
+  position: absolute;
+  will-change: transform;
+}
+#hive-splash .bee img {
   display: block;
   width: 100%;
   height: auto;
-  overflow: visible;
-  fill: var(--hs-word);
-  filter: drop-shadow(0 2px 6px var(--hs-word-shadow));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #hive-splash.run .bg,
-  #hive-splash.run .mote,
-  #hive-splash.run .bee .bob,
-  #hive-splash.run .bee .wings,
-  #hive-splash.run .hive .glow {
-    animation: none;
-  }
-  #hive-splash .bg {
-    transform: none;
-  }
-  #hive-splash .stage,
-  #hive-splash.out .stage {
+  :root[data-splash] #hive-splash,
+  #hive-splash .status {
     transition: none;
-    transform: none;
   }
 }

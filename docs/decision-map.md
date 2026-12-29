@@ -1511,3 +1511,8 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/`: `tasks/TaskDrawer.tsx`, `tasks/drawer-sections.tsx`, `workflows/task/TaskProgressTop.tsx`, `workflows/ChatGateCard.tsx`, `knowledge/DocInspector.tsx`, `automations/AutomationDetail.tsx`, `dashboard/RecapWidget.tsx`, `team/MemberTable.tsx`
 - `apps/web/src/`: `ui/List.tsx` (`ListSection` without a title), `app/settings/`
+
+## D221: The splash is a calm mark, and a swarm of bees on the first start and after an update
+
+- `apps/web/index.html` (which splash), `apps/web/public/splash/`, `apps/web/vite.config.ts` (the version in the page)
+- `apps/web/src/`: `lib/boot.ts` (`announceConnecting`), `app/App.tsx`
