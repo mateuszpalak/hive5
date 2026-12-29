@@ -235,20 +235,20 @@ const diffLineSchema = conforms<DiffLine>()(
   }),
 );
 
+export const resultFileDiffSchema = conforms<ResultFileDiff>()(
+  z.looseObject({
+    ...fileChangeFields,
+    hunks: z.array(z.looseObject({ header: z.string().max(4096), oldStart: z.number().int(), newStart: z.number().int(), lines: z.array(diffLineSchema) })),
+    tooLarge: z.boolean(),
+  }),
+);
+
 export const resultDiffSchema = conforms<ResultDiff>()(
   z.looseObject({
     reviewId: idSchema,
     from: z.number().int().nullable(),
     to: z.number().int(),
-    files: z
-      .array(
-        z.looseObject({
-          ...fileChangeFields,
-          hunks: z.array(z.looseObject({ header: z.string().max(4096), oldStart: z.number().int(), newStart: z.number().int(), lines: z.array(diffLineSchema) })),
-          tooLarge: z.boolean(),
-        }),
-      )
-      .max(1000),
+    files: z.array(resultFileDiffSchema).max(1000),
     truncated: z.boolean(),
   }),
 );

@@ -7,12 +7,17 @@ import {
   makeProvenance,
   resolveRunPayer,
   reviewDiffResponseSchema,
+  reviewBriefResponseSchema,
+  reviewQueueResponseSchema,
   reviewResponseSchema,
   reviewsByRunsResponseSchema,
   type AgentRunWorkSummary,
   type AuthTokenResponse,
   type ResultDiff,
+  type DashboardData,
   type ResultReview,
+  type ReviewBrief,
+  type ReviewQueueItem,
   type Task,
   type TasksService,
   runMessage,
@@ -109,7 +114,7 @@ beforeAll(async () => {
   git(['add', '.'], repo);
   git(['commit', '-q', '-m', 'init'], repo);
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   installFakeDevices(t, devicesWithRepository({ root, repo, branchOf: (taskId) => `hive/task-${tasks.get(taskId)!.number}` }));
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
@@ -157,6 +162,93 @@ describe('the latest result version of a workflow run', () => {
     expect(await latest([crypto.randomUUID()])).toBeNull();
     expect(await latest([workflowRunId], crypto.randomUUID())).toBeNull();
     expect(await latest([])).toBeNull();
+  });
+});
+
+describe('the Review section (PLQ-977)', () => {
+  const queueOf = async (who: AuthTokenResponse) => {
+    const res = await api<{ items: ReviewQueueItem[] }>('GET', '/api/agents/reviews/queue', who.token);
+    expect(reviewQueueResponseSchema.safeParse(res.body).success).toBe(true);
+    return res.body.items;
+  };
+  const briefOf = async (id: string, version: number, who = owner) => {
+    const res = await api<{ brief: ReviewBrief }>('GET', `/api/agents/reviews/${id}/brief?version=${version}`, who.token);
+    if (res.status === 200) expect(reviewBriefResponseSchema.safeParse(res.body).success).toBe(true);
+    return res;
+  };
+  const reviewOf = async (runId: string) => (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review;
+  const mark = (id: string, keyChangeId: string, checked: boolean, token = owner.token) => api('PUT', `/api/agents/reviews/${id}/marks`, token, { keyChangeId, checked });
+
+  it('names the key changes, remembers what I checked and shows only what is new after a revision', async () => {
+    const agent = await createAgent();
+    const refund = write('src/refund.ts', 'export const refund = (order: string) => order;\n');
+    const run = await runOnTask(
+      agent,
+      newTask(91),
+      [refund, write('src/login.ts', 'export const login = (password: string) => password;\n'), write('src/plain.ts', 'export const x = 1;\n')].join('\n'),
+    );
+    const review = await reviewOf(run);
+
+    const first = (await briefOf(review.id, 1)).body.brief;
+    expect(first.keyChanges.map((k) => [k.file.path, k.reasons, k.isNew, k.checked])).toEqual([
+      ['src/refund.ts', ['money'], true, false],
+      ['src/login.ts', ['sign_in'], true, false],
+    ]);
+    expect(first).toMatchObject({ since: null, changedSince: [], routine: [{ group: 'code', paths: ['src/plain.ts'] }] });
+
+    for (const k of first.keyChanges) expect((await mark(review.id, k.id, true)).status).toBe(200);
+    expect((await briefOf(review.id, 1)).body.brief.keyChanges.every((k) => k.checked)).toBe(true);
+
+    const revise = await api<{ runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, {
+      version: 1,
+      feedback: write('src/login.ts', 'export const login = (password: string) => password.trim();\n'),
+    });
+    expect((await queueOf(owner)).find((i) => i.id === review.id)?.status).toBe('revising');
+    await finish(revise.body.runId);
+
+    const second = (await briefOf(review.id, 2)).body.brief;
+    expect(second).toMatchObject({ since: 1, changedSince: ['src/login.ts'] });
+    expect(second.keyChanges.map((k) => [k.file.path, k.isNew, k.checked])).toEqual([
+      ['src/refund.ts', false, true],
+      ['src/login.ts', true, false],
+    ]);
+    expect((await mark(review.id, second.keyChanges[0]!.id, false)).status).toBe(200);
+    expect((await briefOf(review.id, 2)).body.brief.keyChanges[0]!.checked).toBe(false);
+  });
+
+  it('has only results I may accept, outside workflows, from the last two weeks', async () => {
+    const agent = await createAgent();
+    const mine = await reviewOf(await runOnTask(agent, newTask(92), write('src/m.ts', 'export {};\n')));
+    const inWorkflow = await reviewOf(await runOnTask(agent, newTask(93), write('src/w.ts', 'export {};\n'), owner, undefined, crypto.randomUUID()));
+    const old = await reviewOf(await runOnTask(agent, newTask(94), write('src/o.ts', 'export {};\n')));
+    await t.db`UPDATE agent_result_reviews SET updated_at = now() - interval '20 days' WHERE id = ${old.id}`;
+
+    const ids = (await queueOf(owner)).map((i) => i.id);
+    expect(ids).toContain(mine.id);
+    expect(ids).not.toContain(inWorkflow.id);
+    expect(ids).not.toContain(old.id);
+    expect(await queueOf(member)).toEqual([]);
+    const waitingOnHome = async () => {
+      const { decisions } = (await api<DashboardData>('GET', '/api/dashboard', owner.token)).body;
+      return decisions.filter((d) => d.kind === 'result_review').map((d) => d.link);
+    };
+    const pending = (await queueOf(owner)).filter((i) => i.status === 'pending').map((i) => `/review/${i.id}`);
+    expect((await waitingOnHome()).sort()).toEqual(pending.sort());
+    expect(pending).toContain(`/review/${mine.id}`);
+
+    expect((await api('POST', `/api/agents/reviews/${mine.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    expect((await queueOf(owner)).find((i) => i.id === mine.id)?.status).toBe('accepted');
+    expect(await waitingOnHome()).not.toContain(`/review/${mine.id}`);
+  });
+
+  it('hides the brief of a private conversation, and only a person in the app can check a change (D11, D28)', async () => {
+    const agent = await createAgent();
+    const review = await reviewOf(await runOnTask(agent, newTask(95), write('src/refund2.ts', 'export const refund = 1;\n'), owner, fakeChannel('dm', [owner.user.id])));
+    const [key] = (await briefOf(review.id, 1)).body.brief.keyChanges;
+    expect((await briefOf(review.id, 1, member)).status).toBe(404);
+    expect((await mark(review.id, key!.id, true, member.token)).status).toBe(404);
+    const script = await t.auth.createApiToken(owner.user.id, 'script');
+    expect((await mark(review.id, key!.id, true, script.token)).status).toBe(403);
   });
 });
 

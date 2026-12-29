@@ -40,6 +40,7 @@ const empty = (): Registry => ({
   'onboarding.agents': [],
   'agents.device.sessions': [],
   'agents.run.environment': [],
+  'agents.review.evidence': [],
   'devices.device.tools': [],
 });
 let registry: Registry = empty();

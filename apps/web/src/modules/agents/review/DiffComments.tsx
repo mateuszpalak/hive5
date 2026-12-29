@@ -36,10 +36,11 @@ export interface CommentableDiffProps {
   version?: number;
   comments: readonly DiffComment[];
   readOnly: string | null;
+  quiet?: boolean;
   className?: string;
 }
 
-export function CommentableDiff({ files, mode, scope, version, comments, readOnly, className }: CommentableDiffProps) {
+export function CommentableDiff({ files, mode, scope, version, comments, readOnly, quiet = false, className }: CommentableDiffProps) {
   const [selection, setSelection] = useState<DiffLineRange | null>(null);
   const [focusBox, setFocusBox] = useState(true);
   const shown = lineKeys(files);
@@ -75,9 +76,8 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
   };
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
-      {readOnly ? (
-        <p className="text-xs text-muted">{readOnly}</p>
-      ) : (
+      {!quiet && readOnly && <p className="text-xs text-muted">{readOnly}</p>}
+      {!quiet && !readOnly && (
         <p className="hidden text-xs text-muted sm:block" title={t('comments.howTo')}>
           {t('comments.howToShort')}
           <span className="sr-only"> {t('comments.howTo')}</span>

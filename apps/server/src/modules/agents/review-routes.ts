@@ -4,8 +4,10 @@ import {
   createReviewCommentSchema,
   createRunCommentSchema,
   markCommentsSentSchema,
+  markKeyChangeSchema,
   mergeResultSchema,
   resultDiffQuerySchema,
+  reviewBriefQuerySchema,
   reviseResultSchema,
   sendRunCommentsSchema,
   updateDiffCommentSchema,
@@ -16,13 +18,15 @@ import { notFound, sm, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { promptOf, type DiffComments } from './diff-comments.ts';
+import { createReviewBriefs, type ReviewBriefs } from './review-brief.ts';
 import type { ResultReviews, ReviewActor } from './reviews.ts';
 
 const uuid = z.string().uuid('Invalid identifier');
 const idParams = z.object({ id: uuid });
 const MAX_BATCH = 50;
 
-export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments): void {
+export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments): ReviewBriefs['decisionsFor'] {
+  const briefs = createReviewBriefs(ctx, reviews);
   const { app, auth, db } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const access = createRunAccess(ctx);
@@ -44,6 +48,21 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const { ids } = parseRequest(z.object({ ids: z.string().max(40 * MAX_BATCH) }), req.query);
     const runIds = parseRequest(z.array(uuid).max(MAX_BATCH), ids.split(',').filter(Boolean));
     return reviews.forRuns([...new Set(runIds)], actorOf(req), auth.org(req).id);
+  });
+
+  app.get('/reviews/queue', member, async (req) => ({ items: await briefs.queue(auth.org(req).id, auth.user(req).id) }));
+
+  app.get('/reviews/:id/brief', member, async (req) => {
+    const { id } = parseRequest(idParams, req.params);
+    const { version } = parseRequest(reviewBriefQuerySchema, req.query);
+    return { brief: await briefs.brief(id, actorOf(req), auth.org(req).id, version) };
+  });
+
+  app.put('/reviews/:id/marks', member, async (req) => {
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(markKeyChangeSchema, req.body);
+    await briefs.mark(id, actorOf(req), auth.org(req).id, body);
+    return body;
   });
 
   app.get('/reviews/:id', member, async (req) => {
@@ -137,4 +156,6 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const body = parseRequest(mergeResultSchema, req.body);
     return { review: await reviews.merge(id, actorOf(req), auth.org(req).id, body.version) };
   });
+
+  return briefs.decisionsFor;
 }

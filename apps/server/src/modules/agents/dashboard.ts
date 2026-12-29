@@ -12,6 +12,7 @@ export function agentsDashboard(
     chainBrakes?: DecisionSource;
     flowBudgets?: DecisionSource;
     plans?: DecisionSource;
+    results?: DecisionSource;
     autoDecided?: (orgId: Id, userId: Id) => Promise<{ today: number; since: string }>;
     agentDecisions?: (orgId: Id, userId: Id) => Promise<{ unreviewed: number; today: number; latestRunId: Id | null }>;
   } = {},
@@ -44,6 +45,7 @@ export function agentsDashboard(
       if (extra.chainBrakes) decisions.push(...(await extra.chainBrakes(q.orgId, q.userId, locale)));
       if (extra.flowBudgets) decisions.push(...(await extra.flowBudgets(q.orgId, q.userId, locale)));
       if (extra.plans) decisions.push(...(await extra.plans(q.orgId, q.userId, locale)));
+      if (extra.results) decisions.push(...(await extra.results(q.orgId, q.userId, locale)));
       return decisions;
     },
     async overview(q) {

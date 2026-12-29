@@ -1,6 +1,6 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { ChatActionProposal } from './ActionProposalCard';
-import { Bot, Compass, Gauge, LayoutTemplate, Users } from 'lucide-react';
+import { Bot, Compass, Gauge, LayoutTemplate, SearchCheck, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { useRunEndValue, useAutonomyValue, useNetworkValue, usePermissionRulesValue, useStopRulesValue, useWorktreesValue } from './settings-values';
 import { agentCountMessages } from './counts.messages';
@@ -16,6 +16,8 @@ import { AgentAutonomyPanel } from './chain-brake-settings';
 import { AgentWorkBlock } from './WorkBlock';
 import { AgentDecisionDetailsSlot } from './DecisionDetails';
 import { ChatReviewCard, ReviewRealtime, WorkflowRunChanges } from './review/ReviewCards';
+import { reviewPageMessages } from './review/page/page.messages';
+import { ReviewQueueSection, useResultsToCheck } from './review/page/ReviewQueue';
 import { RunDiff } from './review/RunDiff';
 import { ChatCodeReviewCard } from './review/CodeReview';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
@@ -52,6 +54,8 @@ export default defineWebModule({
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/agents', component: lazyRouteComponent(() => import('./AgentsPage'), 'AgentsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/guide-chat', component: lazyRouteComponent(() => import('./GuideChatEntry'), 'GuideChatEntry') }),
+    createRoute({ getParentRoute: () => parent, path: '/review', component: lazyRouteComponent(() => import('./review/page/ReviewQueue'), 'ReviewQueuePage') }),
+    createRoute({ getParentRoute: () => parent, path: '/review/$reviewId', component: lazyRouteComponent(() => import('./review/page/ReviewPage'), 'ReviewPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentRoute'), validateSearch: validateNewAgentSearch }),
     createRoute({ getParentRoute: () => parent, path: '/agents/runs/$runId', component: lazyRouteComponent(() => import('./RunPage'), 'RunPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/decided', component: lazyRouteComponent(() => import('./autonomy'), 'AutoDecisionsPage') }),
@@ -60,6 +64,18 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
   ],
   navItems: [
+    {
+      to: '/review',
+      get label() {
+        return reviewPageMessages.t('nav');
+      },
+      icon: SearchCheck,
+      order: 17,
+      phonePlacement: 'more',
+      useBadge: useResultsToCheck,
+      badgeTone: 'waiting',
+      badgeLabel: (count) => reviewPageMessages.t('toCheck', { count }),
+    },
     {
       to: '/agents',
       get label() {
@@ -75,7 +91,10 @@ export default defineWebModule({
       pageHasPanelAction: true,
     },
   ],
-  sidebarSections: [{ id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection }],
+  sidebarSections: [
+    { id: 'agents.review-queue', nav: '/review', order: 10, component: ReviewQueueSection },
+    { id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection },
+  ],
   settingsSections: [
     {
       id: 'ai-accounts',

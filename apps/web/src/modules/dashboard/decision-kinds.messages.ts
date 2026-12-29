@@ -20,6 +20,7 @@ export const decisionKindMessages = defineMessages(
     plan: 'Plan to approve',
     pr_fix: 'Pull request fixes',
     work_stream: 'Work stream',
+    result_review: 'Result to review',
   },
   {
     workflow_gate: 'Bramka akceptacji',
@@ -39,5 +40,6 @@ export const decisionKindMessages = defineMessages(
     plan: 'Plan do akceptacji',
     pr_fix: 'Poprawki pull requesta',
     work_stream: 'Strumień pracy',
+    result_review: 'Wynik do sprawdzenia',
   },
 );

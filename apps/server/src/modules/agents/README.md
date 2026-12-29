@@ -630,6 +630,12 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   first version opens the worktree's review with the start snapshot as its base, so files that were
   already dirty are not attributed to the agent. A run continued after a limit pause keeps its
   first start snapshot. The git work happens on the device: see below (PLQ-572).
+- **Review section** (PLQ-977, D228): `GET /reviews/queue` (results the caller may accept and fully read, changed in the
+  last 14 days, without workflow results), `GET /reviews/:id/brief?version=` (key changes found by the fixed rules of
+  `review-rules.ts`, the other files as routine groups, and what is new since the version that was sent back) and
+  `PUT /reviews/:id/marks` (what this person checked, by the content of the change; app session only, migration 225). The rules
+  match words in changed lines and paths, so they can miss a change or raise a false alarm: they never accept or block
+  anything. Known gap: a diff over 300 files is cut, and the brief says so (`truncated`).
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Every decision needs an app session (`client !== 'api'`: personal API
   tokens are refused) and read access to every run of the review. Accepting and `merge` write to

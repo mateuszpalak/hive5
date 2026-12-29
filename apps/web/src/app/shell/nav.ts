@@ -143,7 +143,8 @@ export const BOTTOM_NAV_PRIMARY = 4;
 
 export function splitBottomNav(items: NavItem[], primary = BOTTOM_NAV_PRIMARY): { primary: NavItem[]; more: NavItem[] } {
   if (items.length <= primary + 1) return { primary: items, more: [] };
-  return { primary: items.slice(0, primary), more: items.slice(primary) };
+  const inBar = new Set(items.filter((i) => i.phonePlacement !== 'more').slice(0, primary));
+  return { primary: items.filter((i) => inBar.has(i)), more: items.filter((i) => !inBar.has(i)) };
 }
 
 export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {

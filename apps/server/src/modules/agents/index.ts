@@ -135,10 +135,8 @@ export async function register(ctx: AgentsContext): Promise<void> {
   registerLimitRoutes(ctx, { runs, chains, flows: flowBudgets });
   registerPlanRoutes(ctx, { runs });
   registerContextOnlyRoutes(ctx);
-  registerToolRefusalRoutes(ctx, {
-    start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }),
-  });
-  registerReviewRoutes(ctx, reviews, comments);
+  registerToolRefusalRoutes(ctx, { start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }) });
+  const resultDecisions = registerReviewRoutes(ctx, reviews, comments);
   registerDecisionChangeRoutes(ctx, decisionChanges);
   registerContinueRunRoutes(ctx, createRunContinuation(ctx, { start: startTurn, reviews }));
 
@@ -158,6 +156,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
         chainBrakes: (orgId, userId, locale) => chains.decisionsFor(orgId, userId, locale),
         flowBudgets: (orgId, userId, locale) => flowBudgets.decisionsFor(orgId, userId, locale),
         plans: (orgId, userId, locale) => planDecisions(ctx.db, orgId, userId, locale),
+        results: resultDecisions,
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
         agentDecisions: (orgId, userId) => decisionReport.counter(orgId, userId),
       }),

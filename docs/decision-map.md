@@ -1520,3 +1520,10 @@ a decision, add or move the path here.
 ## D222: The mark puts itself together in the swarm splash too
 
 - `apps/web/public/splash/splash.js` (`assemble`)
+
+## D228: Review is a section of its own, and fixed rules choose what a person looks at first
+
+- `apps/server/src/modules/agents/`: `review-rules.ts` (the rules), `review-brief.ts` (brief, marks, queue, Home decisions), `review-routes.ts`, `migrations/225_agents_review_marks.sql`
+- `packages/contracts/src/review-brief.ts`
+- `apps/web/src/modules/agents/review/page/`: `ReviewQueue.tsx`, `ReviewPage.tsx`, `KeyChanges.tsx`, `ReviewFooter.tsx`
+- `apps/web/src/`: `modules/workflows/evidence/ReviewEvidence.tsx`, `module-api.ts` (`phonePlacement`, slot `agents.review.evidence`), `app/shell/nav.ts`
