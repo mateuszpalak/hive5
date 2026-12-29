@@ -37,6 +37,9 @@ export const wizardMessages = defineMessages(
     needsSetup: 'Needs setup',
     onHint: 'Starts working right after it is created.',
     offHint: 'Stays off until somebody turns it on.',
+    'close.title': 'Close without creating the automation?',
+    'close.description': 'What you have filled in will be lost.',
+    'close.confirm': 'Close',
   },
   {
     'step.when': 'Kiedy',
@@ -73,5 +76,8 @@ export const wizardMessages = defineMessages(
     needsSetup: 'Wymaga konfiguracji',
     onHint: 'Zacznie działać od razu po utworzeniu.',
     offHint: 'Pozostanie wyłączona, dopóki ktoś jej nie włączy.',
+    'close.title': 'Zamknąć bez tworzenia automatyzacji?',
+    'close.description': 'To, co jest już wypełnione, przepadnie.',
+    'close.confirm': 'Zamknij',
   },
 );

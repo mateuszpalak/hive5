@@ -5291,3 +5291,16 @@ Engineering choices: a phone has no such bar, so there the same menu stays in th
 Consequences: web only. A screen uses `PageMenu` from `@/shell` for its menu.
 
 PRs: `feat/plq-960-top-bar-menus` (PLQ-960).
+
+<a id="d217"></a>
+## D217 (2026-12-29) A new automation opens in a dialog
+
+Context: PLQ-961. A new agent, workflow and task open in a dialog, only a new automation opened its own page.
+
+Decision of the owner (2026-12-29): a new automation opens in a dialog too. The three steps of D211 stay.
+
+Engineering choices: every place that starts one opens the same dialog, and `/automations/new` goes to the list with the dialog open. Closing asks first when something was filled in. Editing, and setting up an automation from the marketplace, stay on a page.
+
+Consequences: web only.
+
+PRs: `feat/plq-961-automation-dialog` (PLQ-961).

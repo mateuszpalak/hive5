@@ -8,6 +8,7 @@ import { AutomationListHeader, AutomationRow } from './AutomationList';
 import { AutomationInspector, InspectorFrame } from './AutomationInspector';
 import { TemplateCards } from './Templates';
 import { describeAction, describeTrigger } from './logic';
+import { openNewAutomation } from './new-automation';
 import { matchesFilter, type AutomationsFilter, type AutomationsSearch } from './views';
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
@@ -72,7 +73,7 @@ export function AutomationsPage() {
   const [overlayItem, setOverlayItem] = useState<AutomationDef | undefined>(inspected);
   if (!wide && inspected && inspected !== overlayItem) setOverlayItem(inspected);
 
-  const newAutomation = () => void navigate({ to: '/automations/new' });
+  const newAutomation = () => openNewAutomation();
 
   return (
     <div className="flex h-full min-h-0">
