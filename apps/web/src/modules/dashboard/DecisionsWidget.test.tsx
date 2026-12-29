@@ -159,6 +159,65 @@ const counters = (patch: Partial<DashboardCounters>): DashboardData => ({
 });
 
 describe('CountersWidget', () => {
+  const fold = () => screen.getByRole('button', { name: 'Liczniki i stan' });
+
+  it('is one closed line when nothing is wrong, stuck or waiting, and unfolds on a click (PLQ-946)', () => {
+    wrap(<CountersWidget data={counters({})} />);
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Automatyzacje')).toBeNull();
+    fireEvent.click(fold());
+    expect(fold().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText(/nic nie utknęło/)).toBeTruthy();
+  });
+
+  it('names what is not zero on the closed line (PLQ-946)', () => {
+    const data = counters({
+      tasks: { columns: [], mine: { todo: 3 }, team: { todo: 4 } },
+      workflows: { running: 2, blocked: 0, failed: 0 },
+      reviews: { pullRequests: 1, tasksInReview: 1 },
+      devices: { online: 0, total: 2 },
+    });
+    const { container } = wrap(<CountersWidget data={data} />);
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
+    for (const fact of ['3 otwarte zadania', '2 przebiegi w toku', '2 do przejrzenia', 'Urządzenia online: 0 / 2']) expect(container.textContent).toContain(fact);
+  });
+
+  it.each([
+    ['an open error', { errors: { open: 1, perDay: [1] } }, {}],
+    ['a failing automation', { automations: { failing: 1, items: [] } }, {}],
+    ['a blocked workflow', { workflows: { running: 0, blocked: 1, failed: 0 } }, {}],
+    ['an agent waiting for a person', { agents: { working: 0, blocked: 1, items: [] } }, {}],
+    ['a blocked step already listed in Needs you', { workflows: { running: 0, blocked: 1, failed: 0 } }, { workflowDecisions: true, waiting: true }],
+    ['a handoff listed in Needs you', {}, { waiting: true }],
+  ] as [string, Partial<DashboardData['counters']>, { workflowDecisions?: boolean; waiting?: boolean }][])('is open by itself with %s, and never says all is fine (PLQ-946)', (_name, c, elsewhere) => {
+    wrap(<CountersWidget data={counters(c)} shownElsewhere={elsewhere} />);
+    expect(fold().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByText('Wszystko w porządku')).toBeNull();
+  });
+
+  it('does not say that nothing is stuck while Needs you lists a blocked step (PLQ-946)', () => {
+    wrap(<CountersWidget data={counters({ workflows: { running: 0, blocked: 1, failed: 0 } })} shownElsewhere={{ workflowDecisions: true, waiting: true }} />);
+    expect(screen.getByText('Poza tym, co czeka na Ciebie, wszystko w porządku')).toBeTruthy();
+    expect(screen.queryByText(/nic nie utknęło/)).toBeNull();
+  });
+
+  it('keeps the problem on the line when somebody folds it, and opens again for a new one (PLQ-946)', () => {
+    const client = new QueryClient();
+    const ui = (c: Partial<DashboardData['counters']>) => (
+      <QueryClientProvider client={client}>
+        <CountersWidget data={counters(c)} />
+      </QueryClientProvider>
+    );
+    const broken = { automations: { failing: 1, items: [] } };
+    const { rerender } = render(ui(broken));
+    fireEvent.click(fold());
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('1 automatyzacja z błędem')).toBeTruthy();
+    rerender(ui({}));
+    rerender(ui(broken));
+    expect(fold().getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('collapses „nothing here” tiles into one calm line', () => {
     wrap(<CountersWidget data={counters({})} />);
     expect(screen.getByText('Wszystko w porządku')).toBeTruthy();

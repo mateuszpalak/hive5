@@ -17,6 +17,7 @@ export const homeMessages = defineMessages(
     'needs.nothing': 'Nothing is waiting for you.',
     'needs.moreActions': 'More actions for {title}',
     'since.title': 'Since you left',
+    'since.onlyWaiting': 'Nothing new apart from what needs you.',
     'since.showMore': { one: 'Show {count} more', other: 'Show {count} more' },
     'live.title': 'Live',
     'live.count': { one: '{count} agent', other: '{count} agents' },
@@ -25,6 +26,7 @@ export const homeMessages = defineMessages(
     'cost.summary': '7 days · {cost}',
     'cost.today': 'Today {cost}',
     'cost.day': '{day}: {cost}',
+    'counters.restIsFine': 'Apart from what needs you, everything is fine',
   },
   {
     'greeting.morning': 'Dzień dobry, {name}',
@@ -46,6 +48,7 @@ export const homeMessages = defineMessages(
     'needs.nothing': 'Nic na Ciebie nie czeka.',
     'needs.moreActions': 'Więcej działań: {title}',
     'since.title': 'Gdy Cię nie było',
+    'since.onlyWaiting': 'Nic nowego poza tym, co czeka na Ciebie.',
     'since.showMore': { one: 'Pokaż {count} więcej', few: 'Pokaż {count} więcej', many: 'Pokaż {count} więcej', other: 'Pokaż {count} więcej' },
     'live.title': 'Na żywo',
     'live.count': { one: '{count} agent', few: '{count} agenty', many: '{count} agentów', other: '{count} agenta' },
@@ -54,5 +57,6 @@ export const homeMessages = defineMessages(
     'cost.summary': '7 dni · {cost}',
     'cost.today': 'Dziś {cost}',
     'cost.day': '{day}: {cost}',
+    'counters.restIsFine': 'Poza tym, co czeka na Ciebie, wszystko w porządku',
   },
 );

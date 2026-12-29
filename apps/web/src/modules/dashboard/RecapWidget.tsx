@@ -8,7 +8,7 @@ import { HomeDot, HomeEmpty, HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
 import { dashboardMessages } from './messages';
 import { useSpaLinks } from './spa-links';
-import { buildRecap, recapCount, recapRows, recapSince, type RecapGroupId } from './recap';
+import { buildRecap, recapCount, recapRows, recapSince, withoutWaiting, type RecapGroupId } from './recap';
 
 const GROUP_DOT: Record<RecapGroupId, string> = {
   failed: 'bg-danger',
@@ -21,7 +21,14 @@ const GROUP_DOT: Record<RecapGroupId, string> = {
 
 export const RECAP_STEP = 6;
 
-export function RecapWidget({ data, settings, onSave }: { data: DashboardData; settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void }) {
+export interface RecapWidgetProps {
+  data: DashboardData;
+  settings: DashboardSettings;
+  waitingShownElsewhere?: boolean;
+  onSave: (patch: Partial<DashboardSettings>) => void;
+}
+
+export function RecapWidget({ data, settings, waitingShownElsewhere = false, onSave }: RecapWidgetProps) {
   const { t } = dashboardMessages.useT();
   const home = homeMessages.useT();
   const { org } = useSession();
@@ -33,7 +40,8 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
     .sort()
     .pop();
   const { since, marked } = recapSince(seenAt, new Date(data.generatedAt));
-  const groups = useMemo(() => buildRecap(data, since, Number.POSITIVE_INFINITY), [data, since]);
+  const everything = useMemo(() => buildRecap(data, since, Number.POSITIVE_INFINITY), [data, since]);
+  const groups = useMemo(() => (waitingShownElsewhere ? buildRecap(withoutWaiting(data), since, Number.POSITIVE_INFINITY) : everything), [waitingShownElsewhere, data, since, everything]);
   const rows = useMemo(() => recapRows(groups), [groups]);
   const labels = new Map(groups.map((g) => [g.id, g.label]));
   const total = recapCount(groups);
@@ -56,7 +64,7 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
       }
     >
       {rows.length === 0 ? (
-        <HomeEmpty>{t('recap.nothing')}</HomeEmpty>
+        <HomeEmpty>{everything.length > 0 ? home.t('since.onlyWaiting') : t('recap.nothing')}</HomeEmpty>
       ) : (
         <ul onClick={spa}>
           {rows.slice(0, shown).map((it) => (

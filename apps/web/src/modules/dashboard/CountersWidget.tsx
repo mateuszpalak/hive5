@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Signpost, Sparkles, Workflow, Zap } from 'lucide-react';
 import type { DashboardData } from '@hive/contracts';
 import { Badge, cn, ListGroup, ListRow, type BadgeTone } from '@/ui';
-import { countersHealth, type HealthIssue } from './logic';
+import { HomeFold } from './HomeFold';
+import { homeMessages } from './home.messages';
+import { countersHealth, countersNeedAttention, type HealthIssue, type ShownElsewhere } from './logic';
 import { dashboardMessages } from './messages';
 
 type Tone = 'neutral' | 'warning' | 'danger';
@@ -61,7 +63,7 @@ const WAITING_ISSUES = new Set(['agents', 'wf-blocked']);
 
 function HealthIssues({ issues }: { issues: HealthIssue[] }) {
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+    <span className="relative flex min-w-0 flex-wrap items-center gap-1.5">
       {issues.map((i) => {
         const tone: BadgeTone = i.tone === 'danger' ? 'danger' : WAITING_ISSUES.has(i.key) ? 'waiting' : 'warning';
         return (
@@ -94,18 +96,27 @@ function SecondaryItem({ icon, label, children, to, tone }: { icon: ReactNode; l
   );
 }
 
-export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: { data: DashboardData; shownElsewhere?: { failedRuns?: boolean; workflowDecisions?: boolean }; inboxOn?: boolean }) {
-  const { t } = dashboardMessages.useT();
-  const c = data.counters;
-  const [more, setMore] = useState(false);
-  const health = countersHealth(c, shownElsewhere);
+interface CounterTiles {
+  tiles: ReactNode[];
+  facts: string[];
+  calm: string[];
+}
+
+function counterTiles(c: DashboardData['counters'], shownElsewhere: ShownElsewhere, inboxOn: boolean): CounterTiles {
+  const { t } = dashboardMessages;
   const tiles: ReactNode[] = [];
+  const facts: string[] = [];
   const calm: string[] = [];
+  const add = (fact: string | null, tile: ReactNode) => {
+    if (fact) facts.push(fact);
+    tiles.push(tile);
+  };
 
   if (c.errors) {
     const open = c.errors.open;
     if (open)
-      tiles.push(
+      add(
+        null,
         <PrimaryTile
           key="errors"
           icon={<AlertTriangle />}
@@ -122,7 +133,8 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
     const w = c.workflows;
     const blocked = shownElsewhere.workflowDecisions ? 0 : w.blocked;
     if (blocked || w.running)
-      tiles.push(
+      add(
+        blocked ? null : `${w.running} ${t('counters.runningRuns', { count: w.running })}`,
         <PrimaryTile
           key="workflows"
           icon={<Workflow />}
@@ -133,13 +145,14 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
           footer={<span className="tabular-nums">{t('counters.workflowFooter', { running: w.running, blocked: w.blocked })}</span>}
         />,
       );
-    else calm.push(t('counters.nothingStuck'));
+    else if (!w.blocked) calm.push(t('counters.nothingStuck'));
   }
   if (c.tasks) {
     const mine = openCount(c.tasks.mine);
     const team = openCount(c.tasks.team);
     if (mine)
-      tiles.push(
+      add(
+        `${mine} ${t('counters.openTasks', { count: mine })}`,
         <PrimaryTile
           key="tasks"
           icon={<KanbanSquare />}
@@ -154,7 +167,8 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
   if (c.reviews) {
     const total = c.reviews.pullRequests + c.reviews.tasksInReview;
     if (total)
-      tiles.push(
+      add(
+        `${total} ${t('counters.toReview')}`,
         <PrimaryTile
           key="reviews"
           icon={<GitPullRequest />}
@@ -168,7 +182,8 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
   }
 
   if (c.autoDecided?.today)
-    tiles.push(
+    add(
+      `${t('counters.autoDecided')}: ${c.autoDecided.today}`,
       <PrimaryTile
         key="auto-decided"
         icon={<Sparkles />}
@@ -181,7 +196,8 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
 
   const agentDecisionsLink = agentDecisionsTarget(c.agentDecisions ?? null, inboxOn);
   if (c.agentDecisions?.unreviewed && agentDecisionsLink)
-    tiles.push(
+    add(
+      `${t('counters.agentDecisions')}: ${c.agentDecisions.unreviewed}`,
       <PrimaryTile
         key="agent-decisions"
         icon={<Signpost />}
@@ -191,7 +207,14 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
         footer={<span>{t('counters.agentDecisionsFooter')}</span>}
       />,
     );
+  return { tiles, facts, calm };
+}
 
+function secondaryCounters(c: DashboardData['counters']): { secondary: ReactNode[]; facts: string[] } {
+  const { t } = dashboardMessages;
+  const facts: string[] = [];
+  if (c.agents?.working) facts.push(`${t('counters.agentsNow')}: ${t('counters.agentsWorking', { working: c.agents.working })}`);
+  if (c.devices?.total && !c.devices.online) facts.push(`${t('counters.devices')}: 0 / ${c.devices.total}`);
   const secondary: ReactNode[] = [];
   if (c.autoDecided && !c.autoDecided.today)
     secondary.push(
@@ -223,61 +246,86 @@ export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: {
         {c.devices.total ? `${c.devices.online} / ${c.devices.total}` : <span className="font-normal text-muted">{t('counters.noDevices')}</span>}
       </SecondaryItem>,
     );
+  return { secondary, facts };
+}
 
-  const tasks = c.tasks;
-  const allCalm = tiles.length === 0 && health.issues.length === 0;
+function CountersSummary({ issues, facts, status, calm }: { issues: HealthIssue[]; facts: string[]; status: string; calm: boolean }) {
+  if (issues.length > 0)
+    return (
+      <>
+        <HealthIssues issues={issues} />
+        {facts.length > 0 && <span className="text-small text-muted">{facts.join(' · ')}</span>}
+      </>
+    );
   return (
-    <section aria-labelledby="dash-counters" className="min-w-0">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 id="dash-counters" className="text-sm font-semibold">
-          {t('counters.title')}
-        </h2>
-        {health.issues.length > 0 && <HealthIssues issues={health.issues} />}
-      </div>
-      {allCalm && (
-        <p className="mb-1 flex items-start gap-2 text-sm">
-          <CheckCircle2 className={cn('mt-0.5 size-4 shrink-0', shownElsewhere.failedRuns ? 'text-muted' : 'text-success')} />
-          <span>
-            <span className="font-medium">{shownElsewhere.failedRuns ? t('counters.allGoodExceptFailed') : t('counters.allGood')}</span>
-            {calm.length > 0 && <span className="text-muted">: {calm.join(', ')}.</span>}
-          </span>
-        </p>
-      )}
-      {tiles.length > 0 && <ListGroup>{tiles}</ListGroup>}
-      {(secondary.length > 0 || tasks) && (
-        <div className={cn('border-t border-border-faint pt-1.5', tiles.length > 0 || allCalm ? 'mt-3' : '')}>
-          <div className="-mx-2 flex flex-col gap-x-4 sm:flex-row sm:flex-wrap sm:items-center">
-            {secondary}
-            {tasks && (
-              <button
-                type="button"
-                aria-expanded={more}
-                onClick={() => setMore((v) => !v)}
-                className="flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-hover hover:text-fg sm:ml-auto sm:self-auto"
-              >
-                {t('counters.tasksByColumn')}
-                <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', more && 'rotate-180')} />
-              </button>
-            )}
+    <span className="flex min-w-0 items-start gap-1.5 text-small text-muted">
+      <CheckCircle2 aria-hidden className={cn('mt-0.5 size-4 shrink-0', calm && 'text-success')} />
+      <span>
+        <span className="text-ink">{status}</span>
+        {facts.map((fact) => (
+          <Fragment key={fact}> · {fact}</Fragment>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function TasksByColumn({ tasks }: { tasks: NonNullable<DashboardData['counters']['tasks']> }) {
+  const { t } = dashboardMessages.useT();
+  return (
+    <div className="mt-1.5 rounded-xl bg-fill px-4 pt-2.5 pb-2">
+      <p className="mb-1.5 text-xs font-medium text-muted">{t('counters.mineTeam')}</p>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6">
+        {tasks.columns.map((col) => (
+          <div key={col.key} className="flex min-w-0 items-baseline justify-between gap-2">
+            <dt className="truncate text-muted">{col.label}</dt>
+            <dd className="font-medium tabular-nums">
+              {tasks.mine[col.key] ?? 0}
+              <span className="text-subtle"> / {tasks.team[col.key] ?? 0}</span>
+            </dd>
           </div>
-          {more && tasks && (
-            <div className="mt-1.5 rounded-xl bg-fill px-4 pt-2.5 pb-2">
-              <p className="mb-1.5 text-xs font-medium text-muted">{t('counters.mineTeam')}</p>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6">
-                {tasks.columns.map((col) => (
-                  <div key={col.key} className="flex min-w-0 items-baseline justify-between gap-2">
-                    <dt className="truncate text-muted">{col.label}</dt>
-                    <dd className="font-medium tabular-nums">
-                      {tasks.mine[col.key] ?? 0}
-                      <span className="text-subtle"> / {tasks.team[col.key] ?? 0}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+export function CountersWidget({ data, shownElsewhere = {}, inboxOn = false }: { data: DashboardData; shownElsewhere?: ShownElsewhere; inboxOn?: boolean }) {
+  const { t } = dashboardMessages.useT();
+  const home = homeMessages.useT();
+  const [more, setMore] = useState(false);
+  const c = data.counters;
+  const { issues } = countersHealth(c, shownElsewhere);
+  const attention = countersNeedAttention(c, shownElsewhere);
+  const { tiles, facts, calm } = counterTiles(c, shownElsewhere, inboxOn);
+  const { secondary, facts: secondaryFacts } = secondaryCounters(c);
+  const tasks = c.tasks;
+  const status = !attention ? t('counters.allGood') : shownElsewhere.failedRuns && !shownElsewhere.waiting ? t('counters.allGoodExceptFailed') : home.t('counters.restIsFine');
+  return (
+    <HomeFold
+      title={t('counters.title')}
+      openByDefault={attention}
+      summary={(open) => <CountersSummary issues={issues} facts={open ? [] : [...facts, ...secondaryFacts]} status={status} calm={!attention} />}
+    >
+      {tiles.length > 0 && <ListGroup className="mt-3">{tiles}</ListGroup>}
+      {tiles.length === 0 && issues.length === 0 && calm.length > 0 && <p className="pt-2.5 text-small text-muted first-letter:uppercase">{calm.join(', ')}.</p>}
+      {(secondary.length > 0 || tasks) && (
+        <div className="-mx-2 mt-1.5 flex flex-col gap-x-4 sm:flex-row sm:flex-wrap sm:items-center">
+          {secondary}
+          {tasks && (
+            <button
+              type="button"
+              aria-expanded={more}
+              onClick={() => setMore((v) => !v)}
+              className="flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-hover hover:text-fg sm:ml-auto sm:self-auto"
+            >
+              {t('counters.tasksByColumn')}
+              <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', more && 'rotate-180')} />
+            </button>
           )}
         </div>
       )}
-    </section>
+      {more && tasks && <TasksByColumn tasks={tasks} />}
+    </HomeFold>
   );
 }

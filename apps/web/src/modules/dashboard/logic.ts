@@ -227,7 +227,17 @@ export const DASHBOARD_EVENTS = [
 export type HealthTone = 'ok' | 'warning' | 'danger';
 export type HealthIssue = { key: string; label: string; to: string; tone: Exclude<HealthTone, 'ok'> };
 
-export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { failedRuns?: boolean; workflowDecisions?: boolean } = {}): { tone: HealthTone; issues: HealthIssue[] } {
+export interface ShownElsewhere {
+  failedRuns?: boolean;
+  workflowDecisions?: boolean;
+  waiting?: boolean;
+}
+
+export function countersNeedAttention(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere = {}): boolean {
+  return countersHealth(c).issues.length > 0 || Boolean(shownElsewhere.failedRuns || shownElsewhere.workflowDecisions || shownElsewhere.waiting);
+}
+
+export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere = {}): { tone: HealthTone; issues: HealthIssue[] } {
   const issues: HealthIssue[] = [];
   if (c.errors?.open) issues.push({ key: 'errors', label: t('health.errors', { count: c.errors.open }), to: '/tasks', tone: 'danger' });
   if (c.automations?.failing) issues.push({ key: 'automations', label: t('health.automations', { count: c.automations.failing }), to: '/automations', tone: 'danger' });

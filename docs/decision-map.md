@@ -1436,3 +1436,8 @@ a decision, add or move the path here.
 - `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slot `task.card.edge`)
 - `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
 - `packages/contracts/src/`: `task-stages.ts`
+
+## D208: Calmer Home, Inbox and Marketplace: one line while all is fine, three items per category
+
+- `apps/web/src/modules/dashboard/`: `HomeFold.tsx`, `CountersWidget.tsx`, `DashboardPage.tsx`, `LimitsWidget.tsx`, `RecapWidget.tsx`, `InboxView.tsx`, `logic.ts`, `recap.ts`
+- `apps/web/src/modules/marketplace/`: `MarketplacePage.tsx`, `ItemCard.tsx`
