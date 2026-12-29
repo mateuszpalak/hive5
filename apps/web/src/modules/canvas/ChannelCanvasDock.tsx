@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
-import { FileText, FlaskConical } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
-import { useChatChannels, useFeature, useFeatureState } from '@/shell';
-import { Button, buttonClass, EmptyState, cn } from '@/ui';
+import { useChatChannels, useFeature, useFeatureState, type ChannelDocumentToggle } from '@/shell';
+import { buttonClass, EmptyState } from '@/ui';
 import { useCanvas } from './api';
 import { ChannelCanvas } from './ChannelCanvas';
 import { canvasPanel, useCanvasPanelOpen } from './store';
@@ -11,26 +11,16 @@ import { canvasMessages } from './messages';
 
 const { t } = canvasMessages;
 
-export function ChannelCanvasButton({ channelId, className }: { channelId: Id; className?: string }) {
+export function useChannelDocument(channelId: Id): ChannelDocumentToggle | null {
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const open = useCanvasPanelOpen(channelId);
   const q = useCanvas(channelId, enabled);
   if (!enabled) return null;
-  const hasContent = (q.data?.canvas.body.trim() ?? '') !== '';
-  return (
-    <Button
-      variant={open ? 'secondary' : 'ghost'}
-      size="icon"
-      aria-label={open ? t('closeChannelDocument') : t('openChannelDocument')}
-      aria-pressed={open}
-      title={t('channelDocument')}
-      className={cn('relative', !open && 'text-muted', className)}
-      onClick={() => canvasPanel.toggle(channelId)}
-    >
-      <FileText className="size-4" />
-      {hasContent && !open && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" aria-hidden />}
-    </Button>
-  );
+  return {
+    label: open ? t('closeChannelDocument') : t('openChannelDocument'),
+    hasContent: (q.data?.canvas.body.trim() ?? '') !== '',
+    toggle: () => canvasPanel.toggle(channelId),
+  };
 }
 
 export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; channelName?: string }) {

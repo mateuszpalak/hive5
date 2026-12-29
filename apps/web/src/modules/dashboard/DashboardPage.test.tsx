@@ -12,6 +12,7 @@ let tabParam: string | undefined;
 const wsHandlers = new Map<string, () => void>();
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
   api: { get: (...a: unknown[]) => get(...a) },
   ModuleSlot: () => null,
   useSession: () => ({

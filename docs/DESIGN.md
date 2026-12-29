@@ -136,8 +136,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   when the section panel is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
   `center` slot (conversation tabs), the `shell.topbar.before-search` slot (the open live preview
-  button, D199; the search and the bell keep their place when it appears), "Search or jump to… ⌘K"
-  (opens the command palette), the `shell.topbar.end` slot (the Inbox bell), the `actions` slot and
+  button, D199; the search and the bell keep their place when it appears), the `actions` slot right before it (the "…" menu
+  of the screen, D216), "Search or jump to… ⌘K"
+  (opens the command palette), the `shell.topbar.end` slot (the Inbox bell) and
   a neutral "New" menu (new message, new agent, new project). The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
@@ -191,7 +192,8 @@ agent page with its live avatar) follow the same rules:
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
 - **The screen's main action on the right** (`actions`): the honey primary `Button` (default size),
-  plus at most a secondary and the "…" menu (D61). On a phone the actions wrap under the title.
+  plus at most a secondary (D61). The screen's "…" menu is `<PageMenu>` from `@/shell`: in the top bar, left of the
+  search, and next to the content on a phone (D216). On a phone the actions wrap under the title.
 - **Flat, on the content plane**: no band, no surface fill, no bottom border. 16 px top padding on
   phones, 24 px from `sm`; 12 / 16 px down to the tabs.
 - **One left edge**: the header, `NavTabs`, `SectionToolbar` and the content share one max width
@@ -429,7 +431,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   `?mode=`). The toolbar only reports the text. A view that only filters (no search) leaves out
   `search`.
 - The page header keeps the screen's main action ("New agent"); the toolbar holds the list's own
-  actions in one "…" (new group, layout).
+  actions in one "…" in the top bar (new group, layout; D216).
 
 ## Grouped lists for row-shaped data
 
@@ -799,7 +801,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 - **Header.** A 44 px row under the top bar with a `line` hairline, left-aligned: the 26 px avatar (the
   profile) or # on a `raised` tile, the name (13 px, 500) and the status, topic or role in 12 px `muted`
   (under the name on phones); the name opens the channel's details dialog (D61), a 1:1 DM's profile or a
-  group DM's members (D75). On the right: the module buttons (the channel document), "Hand off…"
+  group DM's members (D75). On the right: the module buttons (pinned workflows; the channel document is in the "…", D216), "Hand off…"
   (secondary, a DM with an agent), Notifications (the bell), Members (users icon and the count; channels
   and group DMs, D75), Search and "…" as quiet 28 px buttons; "Plan" and the autonomy chip live in the
   composer bar (D82). On phones Members, Search and "Hand off…" move into the "…"; an empty "…" is not

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -135,5 +135,21 @@ describe('WorkflowEditorPage on a saved workflow (PLQ-675)', () => {
     expect(pageCopy?.parentElement?.className).toContain('md:hidden');
     act(() => register(null));
     slot.remove();
+  });
+
+  it('keeps versions and publishing in the "…" menu, and restores an earlier version from a list (PLQ-960)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <WorkflowEditorPage />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Więcej akcji' }));
+    expect(screen.queryByRole('button', { name: 'Wersje' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Opublikuj…' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Wersje/ }));
+    expect(screen.getByRole('dialog', { name: 'Wersje' }).textContent).toContain('Bieżąca');
+    fireEvent.click(screen.getByRole('button', { name: 'Przywróć wersję 3' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/workflows/wf-1/versions/3')).toBe(true));
   });
 });
