@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import type { Id, Task, TaskSourceKind } from '@hive/contracts';
+import type { Id, Project, Task, TaskSourceKind } from '@hive/contracts';
 import { useSession, type NavView } from '@/shell';
-import { useBoard } from './api';
+import { useAllBoards, useBoard } from './api';
 import { SOURCE_LABEL } from './format';
 import { useRememberedBoard } from './view';
 import { tasksMessages } from './messages';
@@ -44,12 +44,15 @@ export function taskViewCounts(tasks: readonly Task[], meId: Id): Record<TaskVie
   };
 }
 
+const NO_PROJECTS: Project[] = [];
+
 export function useTasksViews(): NavView[] {
-  const { project, user } = useSession();
+  const { project, projects, user } = useSession();
   const projectId = project?.id ?? null;
   const { remembered } = useRememberedBoard(projectId);
   const board = useBoard(projectId, remembered ?? null);
-  const tasks = board.data?.tasks;
+  const everywhere = useAllBoards(projectId ? NO_PROJECTS : projects);
+  const tasks = useMemo(() => (projectId ? board.data?.tasks : everywhere.flatMap(({ query }) => query.data?.tasks ?? [])), [projectId, board.data, everywhere]);
   return useMemo(() => {
     const counts = taskViewCounts(tasks ?? [], user.id);
     const viewsGroup = t('views.group');

@@ -5406,6 +5406,21 @@ Engineering choices: the change is in the tokens of `apps/web/src/styles.css`, s
 
 PRs: `feat/plq-973-shared-style` (PLQ-973).
 
+<a id="d225"></a>
+## D225 (2026-12-29) Home has one list of what waits, and All tasks works without a project
+
+Context: PLQ-974, part of the calmer look (PLQ-970, D223, D224). Home showed the same matters in several places (decisions, messages, live agents, limits, events), and Tasks opened with a request to pick a project.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes D130 and D208 for these parts:
+
+- **Home** is one column: what waits for me in one list, then who works now, then one line about what happened. Details unfold.
+- **All tasks** shows the tasks of every project at once.
+- **A task** has its state and the next step at the top; details and history are folded.
+
+Engineering choices: unanswered messages are at the end of the list, but the amber count stays the number of decisions, the same as on the status bar (D177). The Live block left the Home panel, because the page shows it. The limits are on Home only when the status bar does not show them, and on a phone, which has no bar. In All tasks a card opens the task and is moved on the board of its project. A linked task opened with no project picked no longer switches the project. English says "Waiting for you" instead of "Needs you", as the status bar does. Saved widget orders and hidden widgets stay as they are.
+
+PRs: `feat/plq-974-home-tasks` (PLQ-974).
+
 <a id="d226"></a>
 ## D226 (2026-12-29) Agents are calm cards, a run has a human title, and system messages line up
 

@@ -1521,6 +1521,19 @@ a decision, add or move the path here.
 
 - `apps/web/public/splash/splash.js` (`assemble`)
 
+## D223: The rail shows names, and the status bar is calmer
+
+- `apps/web/src/app/`: `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `status-bar/`
+
+## D224: Larger text, more room and a smooth primary button
+
+- `apps/web/src/styles.css` (tokens, `btn-primary`)
+
+## D225: Home has one list of what waits, and All tasks works without a project
+
+- `apps/web/src/modules/dashboard/`: `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `WorkingNow.tsx`, `RecapWidget.tsx`, `HomeFold.tsx`
+- `apps/web/src/modules/tasks/`: `AllTasks.tsx`, `TasksPage.tsx`, `TaskDrawer.tsx`, `use-task-route.ts`
+
 ## D226: Agents are calm cards, a run has a human title, and system messages line up
 
 - `packages/contracts/src/run-prompt.ts` (`runDisplayTitle`, `workflowStepTitle`)

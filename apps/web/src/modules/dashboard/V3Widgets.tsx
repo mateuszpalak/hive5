@@ -3,12 +3,13 @@ import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, CheckCircle2, StickyNote } from 'lucide-react';
 import { remindersWidgetResponseSchema, dashboardUsageResponseSchema, type DashboardUsageResponse, type Reminder, errorMessage } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
-import { Button, cn, ListGroup, ListRow, Spinner, toast } from '@/ui';
+import { Button, cn, ListGroup, ListRow, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
 import { dueLabel, formatCost, formatTokens, turnsLabel } from './inbox-logic';
 import { dashboardMessages } from './messages';
 import { homeMessages } from './home.messages';
-import { HOME_LIST, HOME_ROW, HomeEmpty, HomeSection } from './HomeSection';
+import { HomeFold } from './HomeFold';
+import { HOME_LIST, HomeEmpty, HomeSection } from './HomeSection';
 
 function reminderTitle(r: Reminder): string {
   if (r.target.kind === 'note') return r.note.split('\n')[0] || dashboardMessages.t('reminders.reminder');
@@ -51,22 +52,16 @@ export function RemindersWidget() {
 
   const due = q.data?.due ?? [];
   const upcoming = q.data?.upcoming ?? [];
+  if (!q.error && due.length + upcoming.length === 0) return null;
   return (
     <HomeSection title={due.length ? t('reminders.titleCount', { count: due.length }) : t('reminders.title')} extra={<span className="truncate text-xs text-muted">{t('reminders.private')}</span>}>
-      {q.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Spinner />
-        </div>
-      ) : q.error ? (
+      {q.error ? (
         <HomeEmpty>{t('reminders.loadFailed')}</HomeEmpty>
-      ) : due.length + upcoming.length === 0 ? (
-        <HomeEmpty>{t('reminders.empty')}</HomeEmpty>
       ) : (
         <ListGroup className={HOME_LIST}>
           {due.map((r) => {
             const link = reminderLink(r);
             const row = {
-              className: HOME_ROW,
               leading: <span className="text-muted [&>svg]:size-4">{r.target.kind === 'note' ? <StickyNote /> : <AlarmClock />}</span>,
               title: reminderTitle(r),
               description: t('reminders.dueNow', { when: dueLabel(r.remindAt) }),
@@ -85,7 +80,7 @@ export function RemindersWidget() {
           {upcoming.slice(0, 5).map((r) => (
             <ListRow
               key={r.id}
-              className={cn(HOME_ROW, 'min-h-10 py-1.5')}
+              className="min-h-10 py-1.5"
               leading={<AlarmClock className="text-subtle" />}
               title={<span className="font-normal text-muted">{reminderTitle(r)}</span>}
               meta={<span className="tabular-nums">{dueLabel(r.remindAt)}</span>}
@@ -123,9 +118,10 @@ export function UsageWidget() {
   const maxDay = Math.max(0.000001, ...days.map((x) => x.totals.costUsd));
   const week = d?.last7Days.totals;
   return (
-    <HomeSection
+    <HomeFold
       title={t('usage.title')}
-      extra={week ? <span className="ml-auto font-mono text-xs text-muted">{home.t('cost.summary', { cost: formatCost(week.costUsd, week.costPartial) })}</span> : undefined}
+      rememberAs="usage"
+      summary={() => week && <span className="text-small text-muted tabular-nums">{home.t('cost.summary', { cost: formatCost(week.costUsd, week.costPartial) })}</span>}
     >
       {!d ? (
         <HomeEmpty>{t('usage.loadFailed')}</HomeEmpty>
@@ -179,6 +175,6 @@ export function UsageWidget() {
           {d.last7Days.totals.costPartial && <p className="text-xs text-muted">{t('usage.partial')}</p>}
         </div>
       )}
-    </HomeSection>
+    </HomeFold>
   );
 }

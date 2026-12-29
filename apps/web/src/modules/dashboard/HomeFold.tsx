@@ -44,8 +44,8 @@ export function HomeFold({ title, summary, openByDefault = false, rememberAs, ch
     if (rememberAs) storeChoice(rememberAs, !open);
   };
   return (
-    <section aria-labelledby={headingId} className="min-w-0">
-      <div className="relative flex min-h-control-md flex-wrap items-center gap-x-3 gap-y-1 border-b border-line pb-2">
+    <section aria-labelledby={headingId} className="-my-2.5 min-w-0 border-t border-line pt-2.5">
+      <div className="relative flex min-h-control-lg flex-wrap items-center gap-x-3 gap-y-1">
         <h2 id={headingId} className="text-sm font-semibold text-ink">
           <button
             type="button"
@@ -60,7 +60,7 @@ export function HomeFold({ title, summary, openByDefault = false, rememberAs, ch
         </h2>
         {summary(open)}
       </div>
-      <Collapse id={bodyId} open={open} className="min-w-0">
+      <Collapse id={bodyId} open={open} className="min-w-0 pb-2.5">
         {children}
       </Collapse>
     </section>

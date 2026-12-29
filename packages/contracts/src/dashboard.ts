@@ -173,14 +173,14 @@ export type DashboardWidgetId = 'ask' | 'decisions' | 'counters' | 'recap' | 'li
 
 export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
   { id: 'ask', label: 'Ask an agent' },
-  { id: 'decisions', label: 'Needs you' },
-  { id: 'recap', label: 'Since you left' },
+  { id: 'decisions', label: 'Waiting for you' },
   { id: 'agents', label: 'Agents working now' },
-  { id: 'usage', label: 'Agent cost' },
-  { id: 'counters', label: 'Counters and status' },
-  { id: 'limits', label: 'My Claude limits' },
-  { id: 'activity', label: 'Recent activity' },
   { id: 'reminders', label: 'Reminders' },
+  { id: 'recap', label: 'Since you left' },
+  { id: 'counters', label: 'Counters and status' },
+  { id: 'activity', label: 'Recent activity' },
+  { id: 'usage', label: 'Agent cost' },
+  { id: 'limits', label: 'My Claude limits' },
 ];
 
 export interface DashboardSettings {

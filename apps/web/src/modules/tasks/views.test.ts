@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Task } from '@hive/contracts';
 
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({}) }));
-vi.mock('./api', () => ({ useBoard: () => ({}) }));
+vi.mock('./api', () => ({ useBoard: () => ({}), useAllBoards: () => [] }));
 const { matchesView, taskViewCounts, validateTasksSearch } = await import('./views');
 const { cardLive } = await import('./format');
 const { columnColor } = await import('./Board');
