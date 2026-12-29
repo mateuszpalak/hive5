@@ -22,6 +22,8 @@ export function CreateTaskDialog({
   initialStatus,
   labelSuggestions,
   onCreated,
+  projects = [],
+  onProject,
   boards = [],
   boardColumns,
   initialBoardId,
@@ -31,6 +33,8 @@ export function CreateTaskDialog({
   projectId: Id;
   columns: TaskColumn[];
   initialStatus?: string | undefined;
+  projects?: { id: Id; name: string }[];
+  onProject?: (id: Id) => void;
   boards?: TaskBoard[];
   boardColumns?: Record<Id, TaskColumn[]> | undefined;
   initialBoardId?: Id | null | undefined;
@@ -59,6 +63,8 @@ export function CreateTaskDialog({
     setBoardId(board);
     setStatus(statusFor((board && boardColumns?.[board]) || columns, initialStatus));
   }, [open, initialStatus, columns, initialBoardId, boardColumns]);
+
+  useEffect(() => setRepoId(null), [projectId]);
 
   const pickBoard = (id: Id) => {
     setBoardId(id);
@@ -132,6 +138,19 @@ export function CreateTaskDialog({
           {(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} rows={5} placeholder={tr('contextAcceptanceCriteriaLinks')} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
+          {projects.length > 1 && (
+            <Field label={tr('project')} className="sm:col-span-2">
+              {(p) => (
+                <Select {...p} value={projectId} onChange={(e) => onProject?.(e.target.value)}>
+                  {projects.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
           {boards.length > 1 && (
             <Field label={tr('board2')} className="sm:col-span-2">
               {(p) => (

@@ -53,14 +53,6 @@ vi.mock('@/shell', async () => {
     TopBarActions: () => null,
     useMediaQuery: () => false,
     usePanelCollapsed: () => [false, () => undefined],
-    PickProjectState: ({ title }: { title: string }) => (
-      <div>
-        <p>{title}</p>
-        <button type="button" onClick={() => setProject('p1')}>
-          Platforma
-        </button>
-      </div>
-    ),
     SidebarItem: ({ label, active, onClick }: { label: string; active?: boolean; onClick?: () => void }) => (
       <button type="button" aria-current={active ? 'page' : undefined} onClick={onClick}>
         {label}
@@ -94,6 +86,7 @@ vi.mock('./api', () => ({
 vi.mock('./Board', () => ({ Board: () => <div data-testid="board" /> }));
 vi.mock('./boards', () => ({ BoardsDialog: () => null, BoardSwitcher: () => null }));
 vi.mock('./dialogs', () => ({ ColumnsDialog: () => null, CreateTaskDialog: () => null }));
+vi.mock('./AllTasks', () => ({ AllTasks: () => <p>wszystkie zadania</p> }));
 vi.mock('./TaskDrawer', () => ({ TaskDrawer: () => null }));
 vi.mock('./parts', () => ({ LinearGlyph: () => null, useActorLookup: () => ({ options: undefined }) }));
 
@@ -123,13 +116,10 @@ describe('TasksPage project context (PLQ-460)', () => {
     expect(useBoard).toHaveBeenCalledWith('p1', null);
   });
 
-  it('asks to pick a project in the top bar instead of showing the first project', () => {
+  it('shows the tasks of all projects when none is picked (PLQ-974)', () => {
     render(<TasksPage />);
-    expect(screen.getByText('Wybierz projekt')).toBeTruthy();
+    expect(screen.getByText('wszystkie zadania')).toBeTruthy();
     expect(screen.queryByTestId('board')).toBeNull();
-    expect(useBoard).not.toHaveBeenCalledWith('p1', expect.anything());
-    fireEvent.click(screen.getByRole('button', { name: 'Platforma' }));
-    expect(setProject).toHaveBeenCalledWith('p1');
   });
 });
 
@@ -155,10 +145,12 @@ describe('Zadania section sidebar (PLQ-460)', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/tasks' });
   });
 
-  it('points to the top bar while it says „Wszystkie projekty”', () => {
+  it('lists the projects while the top bar says „Wszystkie projekty”, and opens the one that is picked (PLQ-974)', () => {
+    pathname = '/dashboard';
     render(<BoardsSection />);
-    expect(screen.getByText(/Wybierz projekt w górnym pasku/)).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sklep' }));
+    expect(setProject).toHaveBeenCalledWith('p2');
+    expect(navigate).toHaveBeenCalledWith({ to: '/tasks' });
   });
 
   it('says there are no projects when the org has none', () => {

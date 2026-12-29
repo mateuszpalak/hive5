@@ -20,7 +20,7 @@ export const bellMessages = defineMessages(
     empty: 'Nothing new. Everything is handled.',
     more: 'Load more',
     openInbox: 'Open Inbox',
-    needsAction: 'Needs you',
+    needsAction: 'Waiting for you',
     failed: 'Could not load notifications',
   },
   {

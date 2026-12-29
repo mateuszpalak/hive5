@@ -1520,3 +1520,16 @@ a decision, add or move the path here.
 ## D222: The mark puts itself together in the swarm splash too
 
 - `apps/web/public/splash/splash.js` (`assemble`)
+
+## D223: The rail shows names, and the status bar is calmer
+
+- `apps/web/src/app/`: `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `status-bar/`
+
+## D224: Larger text, more room and a smooth primary button
+
+- `apps/web/src/styles.css` (tokens, `btn-primary`)
+
+## D225: Home has one list of what waits, and All tasks works without a project
+
+- `apps/web/src/modules/dashboard/`: `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `WorkingNow.tsx`, `RecapWidget.tsx`, `HomeFold.tsx`
+- `apps/web/src/modules/tasks/`: `AllTasks.tsx`, `TasksPage.tsx`, `TaskDrawer.tsx`, `use-task-route.ts`

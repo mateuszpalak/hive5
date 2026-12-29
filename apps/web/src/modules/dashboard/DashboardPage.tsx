@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Bot, Hand, CheckCircle2, Inbox, LayoutDashboard, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardSettings, errorMessage, waitingDecisions } from '@hive/contracts';
-import { PageMenu, useFeature, useSession } from '@/shell';
+import { PageMenu, useFeature, useLimitsOnBar, useMediaQuery, useSession } from '@/shell';
 import { Badge, Button, cn, Dialog, EmptyState, ListGroup, ListRow, NavTabs, PageHeader, Spinner, toast } from '@/ui';
 import { DashboardCustomizePanel } from './CustomizePanel';
 import { InboxView } from './InboxView';
@@ -26,10 +26,12 @@ import { SetupCard } from './SetupCard';
 import { dashboardTab, type DashboardTab } from './tab';
 import { useDashboard } from './dashboard-query';
 import { NeedsView } from './NeedsView';
-import { HOME_CONTENT } from './layout';
+import { HOME_COLUMN, HOME_CONTENT } from './layout';
 import { HomeGreeting } from './HomeGreeting';
 import { HomeFold } from './HomeFold';
-import { HOME_LIST, HOME_ROW, HomeEmpty, HomeSection } from './HomeSection';
+import { HOME_LIST } from './HomeSection';
+
+const NO_STATUS_BAR_QUERY = '(max-width: 767.98px)';
 
 const when = (iso: string) => relativeTime(iso);
 
@@ -47,6 +49,8 @@ export function DashboardPage() {
   const inboxCount = useInboxCount(projectId, inboxOn);
   const tabParam = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
   const tab: DashboardTab = dashboardTab(tabParam, inboxOn);
+  const limitsOnBar = useLimitsOnBar();
+  const phone = useMediaQuery(NO_STATUS_BAR_QUERY);
   const data = q.data;
   const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
   const heroShows = useMemo(() => (heroOn && data ? listedInNeedsYou(data) : {}), [heroOn, data]);
@@ -70,9 +74,9 @@ export function DashboardPage() {
       case 'counters':
         return <CountersWidget key={id} data={data} shownElsewhere={heroShows} waitingUnlisted={heroOn ? 0 : waitingDecisions(data.decisions).length} inboxOn={inboxOn} />;
       case 'agents':
-        return <AgentsWidget key={id} />;
+        return <AgentsWidget key={id} agents={data.counters.agents?.items ?? []} />;
       case 'limits':
-        return <LimitsWidget key={id} limits={data.limits} team={data.teamLimits} />;
+        return limitsOnBar && !phone ? null : <LimitsWidget key={id} limits={data.limits} team={data.teamLimits} />;
       case 'activity':
         return <ActivityWidget key={id} items={data.activity} />;
     }
@@ -107,7 +111,7 @@ export function DashboardPage() {
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className={HOME_CONTENT}>
             <HomeGreeting name={firstName} actions={moreMenu} />
-            {!data && <div className="mx-auto w-full max-w-5xl empty:hidden">{lead}</div>}
+            {!data && <div className={cn(HOME_COLUMN, 'empty:hidden')}>{lead}</div>}
             {q.isLoading ? (
               <div className="flex justify-center p-10">
                 <Spinner />
@@ -161,19 +165,14 @@ export function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
   const { t } = dashboardMessages.useT();
   const spa = useSpaLinks();
   const [shown, setShown] = useState(ACTIVITY_STEP);
-  if (items.length === 0)
-    return (
-      <HomeSection title={t('widget.activity')}>
-        <HomeEmpty>{t('activity.empty')}</HomeEmpty>
-      </HomeSection>
-    );
+  if (items.length === 0) return null;
   const failed = items.filter((a) => a.status === 'failed').length;
   return (
     <HomeFold
       title={t('widget.activity')}
       rememberAs="activity"
       summary={() => (
-        <span className="flex items-center gap-2 text-xs text-muted">
+        <span className="flex items-center gap-2 text-small text-muted">
           {t('recap.events', { count: items.length })}
           {failed > 0 && <Badge tone="danger">{activityMessages.t('failed', { count: failed })}</Badge>}
         </span>
@@ -183,7 +182,6 @@ export function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
         {items.slice(0, shown).map((a) => (
           <ListRow
             key={a.key}
-            className={HOME_ROW}
             href={a.link}
             leading={<span className={cn('[&>svg]:size-4', a.status === 'failed' ? 'text-danger' : 'text-muted')}>{a.status === 'failed' ? <XCircle /> : ACTIVITY_ICON[a.kind]}</span>}
             title={a.title}

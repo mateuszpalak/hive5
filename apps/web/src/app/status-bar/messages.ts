@@ -67,8 +67,9 @@ export const statusBarMessages = defineMessages(
     'agents.label': 'Agents: {summary}',
     'agents.tip': '{summary}.\nClick to open the Dashboard.',
     'decisions.label': { one: '{count} decision waiting for you', other: '{count} decisions waiting for you' },
-    'decisions.tip': 'Approvals, gates, handoffs and steps waiting for you: the same number as “Needs you” on Home. Unread messages are not counted.\nClick to open the list.',
-    'decisions.tipProject': 'Approvals, gates, handoffs and steps in {project} waiting for you: the same number as “Needs you” on Home. Unread messages are not counted.\nClick to open the list.',
+    'decisions.tip': 'Approvals, gates, handoffs and steps waiting for you: the same number as “Waiting for you” on Home. Unread messages are not counted.\nClick to open the list.',
+    'decisions.tipProject':
+      'Approvals, gates, handoffs and steps in {project} waiting for you: the same number as “Waiting for you” on Home. Unread messages are not counted.\nClick to open the list.',
     'auto.label': { one: 'Hive5 decided for you {count} time today', other: 'Hive5 decided for you {count} times today' },
     'auto.tip': '{label}: an autonomy level or an “Always allow” rule.\nClick to see what and why.',
     'host.noReading': 'Computer load: no reading',

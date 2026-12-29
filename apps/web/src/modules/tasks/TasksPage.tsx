@@ -1,29 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useEffect, useMemo, useState } from 'react';
 import { FolderKanban } from 'lucide-react';
-import type { Id, Task, TaskSourceKind } from '@hive/contracts';
-import { ApiError, PickProjectState, useBreadcrumbTail, useSession } from '@/shell';
-import { EmptyState, EmptyStateIcon, ErrorState, Spinner, celebrate, toast, usePresence } from '@/ui';
+import type { Id, Task } from '@hive/contracts';
+import { ApiError, useBreadcrumbTail, useSession } from '@/shell';
+import { EmptyState, EmptyStateIcon, ErrorState, Spinner, celebrate, toast } from '@/ui';
 import { useBoard, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { BoardsDialog, BoardSwitcher } from './boards';
 import { ColumnsDialog, CreateTaskDialog } from './dialogs';
 import { collectLabels, EMPTY_FILTERS, matchesFilters, pickView, taskKeyPrefix, type TaskFilters } from './logic';
-import { TaskDrawer } from './TaskDrawer';
+import { AllTasks } from './AllTasks';
+import { TaskDrawerHost } from './TaskDrawerHost';
 import { BoardHeader, FilterBar } from './TasksToolbar';
 import type { BoardView } from './types';
 import { useRememberedBoard } from './view';
 import { clearNewTaskRequest, useNewTaskRequest } from './new-task';
-import { matchesView, type TasksSearch } from './views';
+import { matchesView } from './views';
+import { useTaskRoute } from './use-task-route';
 import { SOURCE_LABEL } from './format';
 import { tasksMessages } from './messages';
 
 const { t: tr } = tasksMessages;
 
 export function TasksPage() {
-  const { taskId } = useParams({ strict: false }) as { taskId?: string };
-  const search = useSearch({ strict: false }) as TasksSearch;
-  const navigate = useNavigate();
+  const { project, projects } = useSession();
+  if (projects.length === 0) return <EmptyState className="h-full" icon={<FolderKanban />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;
+  return project ? <ProjectTasks /> : <AllTasks />;
+}
+
+function ProjectTasks() {
+  const route = useTaskRoute();
+  const { taskId, search, open, setSource } = route;
   const { project, projects, setProject, user } = useSession();
   const detail = useTaskDetail(taskId ?? null);
   const linkedProjectId = taskId ? detail.data?.task.projectId : undefined;
@@ -92,38 +98,10 @@ export function TasksPage() {
   const createBoardId = shownBoard?.id ?? boards?.find((b) => b.isDefault)?.id ?? null;
   const createColumns = (createBoardId && boardColumns?.[createBoardId]) || board.data?.columns || [];
 
-  const keep = useMemo(() => ({ ...(search.view ? { view: search.view } : {}), ...(search.source ? { source: search.source } : {}) }), [search.view, search.source]);
-  const open = useCallback((task: Task) => void navigate({ to: '/tasks/$taskId', params: { taskId: task.id }, search: keep as never }), [navigate, keep]);
-  const close = useCallback(() => void navigate({ to: '/tasks', search: keep as never }), [navigate, keep]);
-  const setSource = useCallback(
-    (next: 'all' | TaskSourceKind) =>
-      void navigate({
-        to: taskId ? '/tasks/$taskId' : '/tasks',
-        params: taskId ? { taskId } : {},
-        search: { ...(search.view ? { view: search.view } : {}), ...(next === 'all' ? {} : { source: next }) } as never,
-      }),
-    [navigate, taskId, search.view],
-  );
-  const [drawerTaskId, setDrawerTaskId] = useState(taskId);
-  if (taskId && taskId !== drawerTaskId) setDrawerTaskId(taskId);
-  const drawer = usePresence(!!taskId);
   const boardTitle = board.data ? (allBoards ? tr('allBoards') : (shownBoard?.name ?? board.data.project.name)) : null;
   const filterLabel = search.view ? tr(`views.${search.view}`) : search.source ? SOURCE_LABEL[search.source] : null;
   useBreadcrumbTail(boardTitle, ...(filterLabel ? [filterLabel] : []));
 
-  if (projects.length === 0) {
-    return <EmptyState className="h-full" icon={<FolderKanban />} title={tr('startWithAProject')} description={tr('aTaskBoardBelongsTo')} />;
-  }
-  if (!projectId) {
-    if (taskId && detail.isLoading) {
-      return (
-        <div className="flex h-full items-center justify-center">
-          <Spinner />
-        </div>
-      );
-    }
-    return <PickProjectState className="h-full" title={tr('pickAProject')} description={tr('taskBoardsBelongToA')} />;
-  }
   const projectName = board.data?.project.name ?? projects.find((p) => p.id === projectId)?.name ?? '';
 
   const title = allBoards ? tr('allBoards') : (shownBoard?.name ?? projectName);
@@ -194,11 +172,7 @@ export function TasksPage() {
             ) : null}
           </div>
         </div>
-        {drawer.mounted && drawerTaskId && (
-          <div ref={drawer.ref} className="contents">
-            <TaskDrawer taskId={drawerTaskId} state={drawer.state} onClose={close} labelSuggestions={labels} />
-          </div>
-        )}
+        <TaskDrawerHost route={route} labels={labels} />
       </div>
 
       {board.data && projectId && (

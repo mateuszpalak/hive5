@@ -4,7 +4,7 @@ import { waitingByGroup, type DashboardData, type DashboardDecision } from '@hiv
 import { isModalOpen, needsPath, openFromNeeds, queueAfter, useMediaQuery } from '@/shell';
 import { cn, ErrorState, PageHeader, Spinner } from '@/ui';
 import { DecisionRow, FailedRunRow, needsSummary, ToRead } from './DecisionsWidget';
-import { HomeEmpty } from './HomeSection';
+import { HOME_LIST, HomeEmpty } from './HomeSection';
 import { homeMessages } from './home.messages';
 import { failedRuns, gateDecisionLink, splitDecisions } from './logic';
 import { dashboardMessages } from './messages';
@@ -83,11 +83,11 @@ function useNeedsKeys({ keys, selected, show, open }: Selection, sideBySide: boo
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="flex items-center gap-2 border-b border-line pb-1.5 text-small font-medium text-muted">
+      <h2 className="flex items-center gap-2 pb-2 text-small font-medium text-muted">
         {title}
         <span className="font-mono text-xs text-subtle">{count}</span>
       </h2>
-      <ul>{children}</ul>
+      <ul className={HOME_LIST}>{children}</ul>
     </section>
   );
 }
