@@ -1,19 +1,20 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Check, ExternalLink, GitPullRequest, PencilLine } from 'lucide-react';
+import { Check, ExternalLink, GitPullRequest, MoreHorizontal, PencilLine } from 'lucide-react';
 import { canMergeResult, type DiffComment, type ResultMerge, type ResultReview, type ResultReviewStatus, type ResultVersion, errorMessage, optionalErrorMessage } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
-import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone, ExternalAnchor } from '@/ui';
+import { Badge, Button, cn, Menu, Spinner, Tabs, toast, type BadgeTone, ExternalAnchor, type MenuItem } from '@/ui';
 import { relativeTime } from '../format';
 import { useAcceptResult, useMergeResult, useReviewDiff } from './api';
 import { useDiffComments, type CommentScope } from './comments-api';
 import { filesLabel } from './diff-rows';
-import { CommentableDiff, DiffFileList, EarlierComments } from './DiffComments';
+import { CommentableDiff, PageFileList, EarlierComments } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
 import { pageMessages } from '../run/page.messages';
 import { reviewMessages } from './messages';
 import { useDiffMode } from './use-diff-mode';
-import { VersionModels } from './CodeReview';
+import { usePhone } from './use-phone';
+import { AuthorModel, VersionModels } from './CodeReview';
 
 const { t, rich } = reviewMessages;
 
@@ -33,6 +34,7 @@ export function ResultReviewPanel({ review, onRevise, className }: { review: Res
   const [selected, setSelected] = useState(review.latestVersion);
   const [compare, setCompare] = useState(false);
   const { mode, picker } = useDiffMode();
+  const phone = usePhone();
   const scope: CommentScope = { kind: 'review', reviewId: review.id };
   const comments = useDiffComments(scope).data ?? [];
 
@@ -46,7 +48,7 @@ export function ResultReviewPanel({ review, onRevise, className }: { review: Res
     <section aria-label={pageMessages.t('tab.changes')} className={cn('space-y-3', className)} data-testid="result-review">
       <DecisionBar review={review} version={version} onRevise={onRevise} onShowLatest={() => setSelected(review.latestVersion)} />
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         {review.versions.length > 1 && (
           <Tabs<string>
             variant="pill"
@@ -65,8 +67,8 @@ export function ResultReviewPanel({ review, onRevise, className }: { review: Res
             {t('panel.compare', { version: version.version - 1 })}
           </label>
         )}
-        <VersionModels version={version} />
-        <span className="ml-auto">{picker}</span>
+        <VersionModels version={version} showAuthor={!phone} />
+        {picker && <span className="ml-auto">{picker}</span>}
       </div>
 
       {version.feedback && (
@@ -106,7 +108,12 @@ function VersionDiff({ review, version, against, mode, comments }: { review: Res
     );
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
-      <DiffFileList files={diff.data.files} truncated={diff.data.truncated} note={diff.data.from !== null ? t('panel.againstVersion', { version: diff.data.from }) : t('panel.againstStart')} />
+      <PageFileList
+        files={diff.data.files}
+        truncated={diff.data.truncated}
+        note={diff.data.from !== null ? t('panel.againstVersion', { version: diff.data.from }) : t('panel.againstStart')}
+        foldedExtra={<AuthorModel version={version} />}
+      />
       <CommentableDiff
         files={diff.data.files}
         mode={mode}
@@ -175,7 +182,7 @@ function DecisionState({ review, version, onShowLatest }: { review: ResultReview
           {review.acceptedAt && <span className="text-muted"> · {relativeTime(review.acceptedAt)}</span>}
         </span>
       ) : (
-        <span>
+        <span className="max-sm:hidden">
           v{version.version} · {filesLabel(version.files.length)} · <span className="text-done">+{version.additions}</span> <span className="text-danger">−{version.deletions}</span>
         </span>
       )}
@@ -183,63 +190,133 @@ function DecisionState({ review, version, onShowLatest }: { review: ResultReview
   );
 }
 
-function DecisionBar({ review, version, onRevise, onShowLatest }: { review: ResultReview; version: ResultVersion; onRevise: () => void; onShowLatest: () => void }) {
+interface VersionActions {
+  mergeable: boolean;
+  accepting: boolean;
+  merging: boolean;
+  accept: () => void;
+  commit: () => void;
+  revise: () => void;
+}
+
+function useVersionActions(review: ResultReview, version: ResultVersion, onRevise: () => void): VersionActions {
   const accept = useAcceptResult();
   const merge = useMergeResult();
+  const target = { reviewId: review.id, version: version.version };
+  const fail = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
+  return {
+    mergeable: canMergeResult(review),
+    accepting: accept.isPending,
+    merging: merge.isPending,
+    accept: () => accept.mutate(target, { onError: fail(t('panel.acceptFailed')) }),
+    commit: () => merge.mutate(target, { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) }),
+    revise: onRevise,
+  };
+}
+
+interface ActionButtonsProps {
+  review: ResultReview;
+  actions: VersionActions;
+}
+
+function AcceptButton({ actions }: { actions: VersionActions }) {
+  return (
+    <Button variant="primary" size="sm" icon={<Check className="size-4" />} loading={actions.accepting} onClick={actions.accept}>
+      {t('panel.accept')}
+    </Button>
+  );
+}
+
+function ReviseButton({ actions }: { actions: VersionActions }) {
+  return (
+    <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} onClick={actions.revise}>
+      {t('panel.revise')}
+    </Button>
+  );
+}
+
+function CommitButton({ actions }: { actions: VersionActions }) {
   const afterAcceptId = useId();
+  const { mergeable } = actions;
+  return (
+    <>
+      <Button
+        variant={mergeable ? 'primary' : 'outline'}
+        size="sm"
+        icon={<GitPullRequest className="size-4" />}
+        disabled={!mergeable}
+        title={mergeable ? undefined : t('panel.afterAccept')}
+        aria-describedby={mergeable ? undefined : afterAcceptId}
+        loading={actions.merging}
+        onClick={actions.commit}
+      >
+        {t('panel.commitPr')}
+      </Button>
+      {!mergeable && (
+        <span id={afterAcceptId} className="sr-only">
+          {t('panel.afterAccept')}
+        </span>
+      )}
+    </>
+  );
+}
+
+function AllActions({ review, actions }: ActionButtonsProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <ReviseButton actions={actions} />
+      {review.canAccept && <CommitButton actions={actions} />}
+      {review.canAccept && review.status === 'pending' && <AcceptButton actions={actions} />}
+    </div>
+  );
+}
+
+function MainActionAndMenu({ review, actions }: ActionButtonsProps) {
+  const main = !review.canAccept ? null : review.status === 'pending' ? <AcceptButton actions={actions} /> : actions.mergeable ? <CommitButton actions={actions} /> : null;
+  if (!main) return <AllActions review={review} actions={actions} />;
+  const commitLater: MenuItem = {
+    icon: <GitPullRequest />,
+    label: (
+      <>
+        {t('panel.commitPr')}
+        <span className="block text-xs text-muted">{t('panel.afterAccept')}</span>
+      </>
+    ),
+    disabled: true,
+    onSelect: actions.commit,
+  };
+  const items: MenuItem[] = [{ icon: <PencilLine />, label: t('panel.revise'), onSelect: actions.revise }, ...(actions.mergeable ? [] : [commitLater])];
+  return (
+    <div className="flex items-center gap-2">
+      {main}
+      <Menu
+        align="end"
+        items={items}
+        trigger={(p) => (
+          <Button {...p} variant="outline" size="icon-sm" aria-label={t('panel.more')} title={t('panel.more')}>
+            <MoreHorizontal className="size-4" />
+          </Button>
+        )}
+      />
+    </div>
+  );
+}
+
+function DecisionBar({ review, version, onRevise, onShowLatest }: { review: ResultReview; version: ResultVersion; onRevise: () => void; onShowLatest: () => void }) {
+  const actions = useVersionActions(review, version, onRevise);
+  const phone = usePhone();
   if (review.merge) return <MergedLine merge={review.merge} />;
   const latest = version.version === review.latestVersion;
-  const mergeable = canMergeResult(review);
-  const fail = (title: string) => (err: unknown) => toast.error(title, { description: errorMessage(err) });
+  const badgeOnly = latest && review.status === 'pending';
+  const Actions = phone ? MainActionAndMenu : AllActions;
 
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 text-sm max-sm:basis-full" role="status">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-sm:gap-x-2">
+        <div className={cn('min-w-0 flex-1 text-sm', badgeOnly ? 'max-sm:min-w-max max-sm:basis-auto' : 'max-sm:basis-full')} role="status">
           <DecisionState review={review} version={version} onShowLatest={onShowLatest} />
         </div>
-        {latest && review.canDecide && review.status !== 'revising' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} onClick={onRevise}>
-              {t('panel.revise')}
-            </Button>
-            {review.canAccept && (
-              <Button
-                variant={mergeable ? 'primary' : 'outline'}
-                size="sm"
-                icon={<GitPullRequest className="size-4" />}
-                disabled={!mergeable}
-                title={mergeable ? undefined : t('panel.afterAccept')}
-                aria-describedby={mergeable ? undefined : afterAcceptId}
-                loading={merge.isPending}
-                onClick={() =>
-                  merge.mutate(
-                    { reviewId: review.id, version: version.version },
-                    { onSuccess: (r) => toast.success(r.merge?.pushed ? t('panel.pushed') : t('panel.committed')), onError: fail(t('panel.mergeFailed')) },
-                  )
-                }
-              >
-                {t('panel.commitPr')}
-              </Button>
-            )}
-            {review.canAccept && !mergeable && (
-              <span id={afterAcceptId} className="sr-only">
-                {t('panel.afterAccept')}
-              </span>
-            )}
-            {review.canAccept && review.status === 'pending' && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Check className="size-4" />}
-                loading={accept.isPending}
-                onClick={() => accept.mutate({ reviewId: review.id, version: version.version }, { onError: fail(t('panel.acceptFailed')) })}
-              >
-                {t('panel.accept')}
-              </Button>
-            )}
-          </div>
-        )}
+        {latest && review.canDecide && review.status !== 'revising' && <Actions review={review} actions={actions} />}
       </div>
       {!review.canDecide && latest && <p className="text-xs text-muted">{t('panel.humanDecides')}</p>}
       {review.canDecide && !review.canAccept && latest && <p className="text-xs text-muted">{t('panel.starterAccepts')}</p>}

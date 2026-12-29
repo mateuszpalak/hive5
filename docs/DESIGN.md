@@ -618,11 +618,13 @@ project step alone when their org has no project left.
 - **Agent run (D200)**, from top to bottom, all on one left edge at full width:
   1. Header: the title (the task's title) with the status chip, who pays, "Stop" while it works and a "..." menu; below it one
      muted line with the live avatar, the agent, the time and the cost. No other chips.
-  2. The next step (`run/NextStep.tsx`): one neutral `card-quiet` with a thin row per thing that needs a person (a chip, one
-     sentence, the button at the right). Nothing to do: nothing is drawn. A new thing that needs a person is a row here, not a card.
-  3. `Tabs` (`underline`) "Work" and "Changes", only when the run has changes to show. Each is one scroll area; nothing inside it
+  2. `Tabs` (`underline`) "Work" and "Changes", only when the run has changes to show. Right under the header, so they never move
+     when a person switches or a next step comes and goes (D206). Each is one scroll area; nothing inside it
      scrolls on its own except long code. "Work" is a `max-w-4xl` column; "Changes" uses the full width.
+  3. The next step (`run/NextStep.tsx`): one neutral `card-quiet` with a thin row per thing that needs a person (a chip, one
+     sentence, the button at the right). Nothing to do: nothing is drawn. A new thing that needs a person is a row here, not a card.
   4. One message field, outside the tabs, so its text survives a change of the tab. Never add a second one.
+- On a phone "Changes" shows code on the first screen (D206): one main button and a "..." menu, the file list folded to one line.
 - What is only good to know goes to "Details" at the end of "Work" (`run/RunDetails.tsx`). Its closed line names what differs from
   the default. Who pays, errors, blocked states and requests to a person never go there.
 - An error is text with a red icon next to the status chip (D15), never a red band or a tinted box.

@@ -16,7 +16,7 @@ v3 (PLAN §15.1): agent form section "Safeguards" (who can call me + allowlist, 
 agent page: "Turn off / Turn on" (`!off` / `!on`), card "Usage and cost" (per day, per run; owner and
 admins).
 
-Run page (PLQ-940, D200): `run/RunHeader.tsx`, `run/NextStep.tsx` (what needs a person now), the tabs
+Run page (PLQ-940, D200, D206): `run/RunHeader.tsx`, the tabs, `run/NextStep.tsx` (what needs a person now); the tabs are
 "Work" (`run/RunWork.tsx`: the first message, activity rows with live `agent.activity.row`, plans,
 the answer, approvals) and "Changes" (`review/`), `run/RunMessage.tsx` (the only message field) and
 `run/RunDetails.tsx` (folded: device, sandbox, network, autonomy, usage, "Started by", the raw log,

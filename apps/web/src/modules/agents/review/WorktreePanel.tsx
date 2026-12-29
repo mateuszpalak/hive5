@@ -4,7 +4,7 @@ import { Button, cn, Spinner } from '@/ui';
 import { clockTime } from '../format';
 import { pageMessages } from '../run/page.messages';
 import { useDiffComments, useRunWorktree, type CommentScope } from './comments-api';
-import { CommentableDiff, DiffFileList } from './DiffComments';
+import { CommentableDiff, PageFileList } from './DiffComments';
 import { reviewMessages } from './messages';
 import { useDiffMode } from './use-diff-mode';
 
@@ -50,7 +50,7 @@ export function WorktreePanel({ run, className }: { run: { id: Id; status: RunSt
         <p className="text-sm text-muted">{active ? t('wt.noChanges', { base }) : pageMessages.t('changes.none', { base })}</p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
-          <DiffFileList files={data.files} truncated={data.truncated} note={data.base ? baseNote(data.base) : ''} />
+          <PageFileList files={data.files} truncated={data.truncated} note={data.base ? baseNote(data.base) : ''} />
           <CommentableDiff files={data.files} mode={mode} scope={scope} comments={comments.data ?? []} readOnly={null} />
         </div>
       )}

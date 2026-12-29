@@ -392,6 +392,61 @@ describe('ResultReviewPanel', () => {
   });
 });
 
+describe('ResultReviewPanel on a phone (PLQ-941)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Więcej działań dla tej wersji' }));
+
+  it('shows the acceptance as the one button and keeps the rest in the menu', async () => {
+    post.mockResolvedValue({ review: reviewOf({ status: 'accepted', acceptedVersion: 2 }) });
+    render(wrap(<ResultReviewPanel review={reviewOf()} onRevise={onRevise} />));
+    expect(screen.queryByRole('button', { name: 'Popraw' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Utwórz commit i PR' })).toBeNull();
+    openMenu();
+    const commit = screen.getByRole('menuitem', { name: /Utwórz commit i PR/ }) as HTMLButtonElement;
+    expect(commit.disabled).toBe(true);
+    expect(commit.textContent).toContain('Dostępne po przyjęciu najnowszej wersji.');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Popraw' }));
+    expect(onRevise).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Przyjmij tę wersję' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/accept', { version: 2 }, expect.anything()));
+  });
+
+  it('makes the commit the one button after acceptance', async () => {
+    post.mockResolvedValue({ review: reviewOf({ status: 'merged' }) });
+    render(wrap(<ResultReviewPanel review={reviewOf({ status: 'accepted', acceptedVersion: 2 })} onRevise={onRevise} />));
+    openMenu();
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Popraw']);
+    fireEvent.click(screen.getByRole('button', { name: 'Utwórz commit i PR' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/merge', { version: 2 }, expect.anything()));
+  });
+
+  it('needs no menu when the reader can only revise', () => {
+    render(wrap(<ResultReviewPanel review={reviewOf({ canAccept: false })} onRevise={onRevise} />));
+    expect(screen.getByRole('button', { name: 'Popraw' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Więcej działań dla tej wersji' })).toBeNull();
+  });
+
+  it('folds the file list above the diff', async () => {
+    render(wrap(<ResultReviewPanel review={reviewOf()} onRevise={onRevise} />));
+    expect(await screen.findByRole('region', { name: 'src/new.ts' })).toBeTruthy();
+    const list = screen.getByRole('navigation', { name: 'Zmienione pliki' });
+    const fold = within(list).getByRole('button', { expanded: false });
+    expect(fold.textContent).toContain('2 pliki');
+    expect(within(list).queryByRole('link')).toBeNull();
+    fireEvent.click(fold);
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['src/pay.ts+1 −0', 'src/new.ts+1 −0']);
+  });
+});
+
 describe('ChatReviewCard', () => {
   it('summarises the turn’s result under the reply and links to the review', async () => {
     render(wrap(<ChatReviewCard runId="run2" streaming={false} messageId="m1" channelId="c1" agentId="a1" />));

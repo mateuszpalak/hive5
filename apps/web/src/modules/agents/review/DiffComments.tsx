@@ -6,8 +6,10 @@ import { Badge, Button, cn, Textarea, toast } from '@/ui';
 import { relativeTime } from '../format';
 import { fileAnchor, filesLabel } from './diff-rows';
 import { markSentInChat, useCreateComment, useDeleteComment, useUpdateComment, type CommentScope } from './comments-api';
+import { Fold } from '../run/Fold';
 import { ResultDiffView, type DiffLineAt, type DiffMode, type SelectVia } from './ResultDiffView';
 import { reviewMessages } from './messages';
+import { usePhone } from './use-phone';
 
 const { t, rich } = reviewMessages;
 
@@ -347,32 +349,83 @@ export function ChatComposerBridge({ drafts, target, onOpen }: { drafts: readonl
 
 const MAX_STICKY_FILES = 15;
 
-export function DiffFileList({ files, note, truncated }: { files: readonly ResultFileDiff[]; note: string; truncated: boolean }) {
+interface DiffFileListProps {
+  files: readonly ResultFileDiff[];
+  note: string;
+  truncated: boolean;
+}
+
+export function PageFileList({ foldedExtra, ...list }: DiffFileListProps & { foldedExtra?: ReactNode }) {
+  const phone = usePhone();
+  return phone ? <FoldedFileList {...list} extra={foldedExtra} /> : <DiffFileList {...list} />;
+}
+
+function FoldedFileList({ files, note, truncated, extra }: DiffFileListProps & { extra: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <nav aria-label={t('files.changed')} className="min-w-0">
+      <Fold
+        title={filesLabel(files.length)}
+        summary={
+          <>
+            <LineTotals files={files} />
+            {note}
+          </>
+        }
+        open={open}
+        onToggle={() => setOpen(!open)}
+      >
+        <FileLinks files={files} />
+        {extra}
+      </Fold>
+      {truncated && <TruncatedNote />}
+    </nav>
+  );
+}
+
+function LineTotals({ files }: { files: readonly ResultFileDiff[] }) {
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
   return (
+    <>
+      <span className="text-done">+{additions}</span> <span className="text-danger">−{deletions}</span>
+    </>
+  );
+}
+
+function TruncatedNote() {
+  return <p className="mt-1 text-xs text-muted">{t('files.truncated')}</p>;
+}
+
+function FileLinks({ files }: { files: readonly ResultFileDiff[] }) {
+  if (!files.length) return null;
+  return (
+    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface text-xs">
+      {files.map((f) => (
+        <li key={f.path}>
+          <a href={`#${fileAnchor(f.path)}`} className="flex min-h-control-sm items-center gap-2 px-2.5 py-1 hover:bg-surface-2 pointer-coarse:min-h-control-md">
+            <span className="min-w-0 flex-1 truncate font-mono" title={f.path}>
+              {f.path}
+            </span>
+            <span className="shrink-0 tabular-nums">
+              <span className="text-done">+{f.additions}</span> <span className="text-danger">−{f.deletions}</span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DiffFileList({ files, note, truncated }: DiffFileListProps) {
+  return (
     <nav aria-label={t('files.changed')} className={cn('min-w-0 lg:self-start', files.length <= MAX_STICKY_FILES && 'lg:sticky lg:top-4')}>
       <p className="mb-1 text-xs text-muted">
-        {filesLabel(files.length)} · <span className="text-done">+{additions}</span> <span className="text-danger">−{deletions}</span>
+        {filesLabel(files.length)} · <LineTotals files={files} />
         {note}
       </p>
-      {files.length > 0 && (
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface text-xs">
-          {files.map((f) => (
-            <li key={f.path}>
-              <a href={`#${fileAnchor(f.path)}`} className="flex min-h-control-sm items-center gap-2 px-2.5 py-1 hover:bg-surface-2 pointer-coarse:min-h-control-md">
-                <span className="min-w-0 flex-1 truncate font-mono" title={f.path}>
-                  {f.path}
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  <span className="text-done">+{f.additions}</span> <span className="text-danger">−{f.deletions}</span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {truncated && <p className="mt-1 text-xs text-muted">{t('files.truncated')}</p>}
+      <FileLinks files={files} />
+      {truncated && <TruncatedNote />}
     </nav>
   );
 }
