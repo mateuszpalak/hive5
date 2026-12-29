@@ -1444,3 +1444,8 @@ a decision, add or move the path here.
 - `apps/web/src/app/project-wizard/`: `ProjectWizard.tsx`, `RepositoryStep.tsx`, `DoneStep.tsx`, `use-project-setup.ts`
 - `apps/web/src/modules/agents/`: `ProjectAutonomyStep.tsx`
 - `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slots `project.settings.repositories`, `project.settings.integrations`, `project.autonomy`)
+
+## D211: A new automation is made in three steps: When, What, Check
+
+- `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`
+- `apps/web/src/modules/automations/editor/`: `AutomationWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Laptop, Loader2, MinusCircle, RefreshCw, TriangleAlert, Webhook, XCircle } from 'lucide-react';
 import { formatDateParts } from '@/shell';
-import { Badge, Input, Select, cn, copyWithToast } from '@/ui';
+import { Badge, Input, Select, cn } from '@/ui';
 import { RUN_STATUS } from './logic';
 import type { RunStatus, TriggerKind } from './types';
 import { automationsMessages } from './messages';
@@ -43,28 +43,6 @@ export function NextRun({ iso }: { iso: string | null | undefined }) {
       <Clock className="size-3" aria-hidden />
       {tr('nextRun', { when: formatDateParts(iso, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}
     </span>
-  );
-}
-
-export function VariableChips({ variables, onInsert }: { variables: string[]; onInsert?: (token: string) => void }) {
-  if (variables.length === 0) return null;
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {variables.map((v) => (
-        <button
-          key={v}
-          type="button"
-          className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted transition-colors hover:border-accent hover:text-fg"
-          onClick={() => {
-            const token = `{{${v}}}`;
-            if (onInsert) onInsert(token);
-            else void copyWithToast(token, { copied: tr('copied', { token }) });
-          }}
-        >
-          {`{{${v}}}`}
-        </button>
-      ))}
-    </div>
   );
 }
 

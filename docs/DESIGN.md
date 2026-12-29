@@ -868,7 +868,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 
 Every create / edit form puts the same actions in the same places.
 
-**Full-page forms** (new / edit agent, new / edit automation, knowledge document, marketplace item,
+**Full-page forms** (new / edit agent, edit automation, knowledge document, marketplace item,
 new channel from a template) use `<FormHeader>` from `@/ui`:
 
 - Left: a back arrow, then the title (and a status chip, e.g. "Draft").
@@ -888,6 +888,14 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
   closing the window). Call `allowLeave()` right before navigating away after a successful save.
 - A form whose actions change with its step (the channel template picker, then its form) draws
   them itself and portals them into `FormHeader`'s `actionsSlot` (or the dialog footer).
+
+**A new automation is a wizard** (D211, `automations/editor/AutomationWizard.tsx`) in the `Wizard` frame of `@/ui`:
+When, What, Check. "Next" stays on; pressing it marks what is missing in that step. Check sums the automation up in
+plain words with a "Change" button per step, suggests a name, and always shows who pays (D9). Editing keeps the full
+form on one page, built from the same parts. In both, the time zone, server downtime, where to run, the deduplication
+key and the description are under one "Advanced" fold whose closed row names every value that is not the default.
+Variables are behind an "Insert variable" button at the field that takes them and go in at the cursor; the menu offers
+only the ones that exist at that action.
 
 **Dialog forms** use the `Dialog` footer: `[Cancel]` (ghost) `[Primary]`, right-aligned. A
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
