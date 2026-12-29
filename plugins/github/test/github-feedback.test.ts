@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, WebhookEvent } from '@hive/plugin-sdk';
-import { createGitHubPlugin, settingsSchema, type GitHubSettings } from '../0.2.0/index.ts';
-import { hiddenMarker, isHiveAuthored, signedByAgent } from '../0.2.0/extensions.ts';
+import { createGitHubPlugin, settingsSchema, type GitHubSettings } from '../0.2.1/index.ts';
+import { hiddenMarker, isHiveAuthored, signedByAgent } from '../0.2.1/extensions.ts';
 
 const settings: GitHubSettings = settingsSchema.parse({ token: 'ghp_test', webhookSecret: 's', repos: [{ projectId: 'proj-1', repo: 'acme/web' }] });
 const SHA = 'a'.repeat(40);

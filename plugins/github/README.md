@@ -29,3 +29,5 @@ Compute `sha256` with `hashPluginDir()` from `@hive/plugin-sdk/node`.
 - Every payload has `repo`, `pr` (`number`, `head`, `headSha`, `headRepo`, `fork`, `base`, `author`, `url`), `feedback` (for the loop guard) and one of `checks` (`conclusion`, `total`, `failedCount`, `failed[]` with `name`, `conclusion`, `url`; at most 20), `review` (`id`, `state`, `author`, `body`, `commitSha`), `comment` (`id`, `reviewId`, `path`, `line`, `body`) or `conflict` (`base`, `baseSha`). `fork` is true when the head repository is unknown.
 - Checks and conflicts are read after the webhook was answered (`followups.ts`: 4 reads at a time, one job per commit or branch). A server restart in that time drops them; the next delivery about the commit or branch reads again.
 - `requirements.ts` remembers which webhook events were selected (`ping`) or arrived, and which permission GitHub refused; `webhook.problems` reports them.
+
+**0.2.1** corrects the help of the token field (PLQ-954): Contents is read/write, not read, because agents push branches and workflows merge with this token. No change in behaviour.
