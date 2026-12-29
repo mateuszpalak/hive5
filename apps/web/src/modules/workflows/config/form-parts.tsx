@@ -37,7 +37,7 @@ export function InsertStepVariable({ nodeIds, ...rest }: { nodeIds: string[] } &
     defaultFilter: <code className="font-mono">| default: "…"</code>,
     jsonFilter: <code className="font-mono">| json</code>,
   });
-  return <InsertVariable variables={stepVariables(nodeIds)} hint={hint} {...rest} />;
+  return <InsertVariable groups={[{ names: stepVariables(nodeIds) }]} hint={hint} {...rest} />;
 }
 
 export function TemplateArea({
