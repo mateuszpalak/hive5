@@ -5395,6 +5395,8 @@ PRs: `feat/plq-972-menu-status-bar` (PLQ-972).
 <a id="d224"></a>
 ## D224 (2026-12-29) Larger text, more room and a smooth primary button
 
+Superseded in part by D232 (the primary button).
+
 Context: PLQ-973, the shared style of the calmer look (PLQ-970, D223). The text was small and dense, and the felt button stood out from the calm surfaces.
 
 Decision of the owner (2026-12-29), after the accepted mockup; supersedes D119 and changes the sizes of D68 and D113:
@@ -5572,3 +5574,16 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: web only. `FormBar` from `@/shell` puts `more` into the top bar.
 
 PRs: `fix/plq-981-calmer-details` (PLQ-981).
+
+<a id="d232"></a>
+## D232 (2026-12-30) The primary button is felt again
+
+Context: PLQ-987. D224 had replaced the felt button of D119 with a flat fill.
+
+Decision of the owner (2026-12-30), after using the flat button; supersedes D224 for the primary button only:
+
+- **The honey primary button** looks as before and as on the landing page: the felt fill with its texture, the dashed inner stitch, the inner highlight and the pressed inset of D119.
+
+Consequences: `btn-primary` in `apps/web/src/styles.css`, so every honey button changes together. Text sizes, control heights and corners of D224 stay.
+
+PRs: `feat/felt-button-sentry-logo` (PLQ-987).
