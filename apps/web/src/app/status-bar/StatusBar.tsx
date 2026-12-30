@@ -6,23 +6,23 @@ import { errorMessage } from '@hive/contracts';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform } from '@/platform';
-import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
+import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type Presence } from '@/ui';
 import { useSession } from '../session';
 import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useLocalDeviceId, useMachinesLoad, useServerHealth, useStatusDashboard } from './data';
-import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, worthShowing, type ConnectionState, type LoadTone, type Watched } from './format';
+import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, LIMIT_TONE, worthShowing, type ConnectionState, type Watched } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
 import { BarItem, BarMeter, BarTitle, WARN_INK } from './BarItem';
+import { LimitsCard } from './LimitsCard';
 import { LoadItem } from './LoadItem';
 
-const LIMIT_TONE: Record<LimitLevel, LoadTone> = { plenty: 'ok', low: 'high', critical: 'critical', unknown: 'ok' };
 const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting: 'bg-status-blocked', offline: 'bg-danger' };
 
 export const SETTINGS_LINK = '/settings?tab=app';
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const { t } = statusBarMessages;
-  const tip = limits.length ? t('limits.tip', { lines: limits.map((l) => l.description).join('\n') }) : t('limits.tipUnknown');
+  const tip = limits.length ? <LimitsCard limits={limits} /> : t('limits.tipUnknown');
   const label = limits.length ? t('limits.label', { lines: limits.map((l) => l.description).join('. ') }) : t('limits.labelUnknown');
   const measured = worthShowing(limits.flatMap((l) => (l.used === null ? [] : [{ ...l, percent: l.used, tone: LIMIT_TONE[l.level] }])));
   return (

@@ -144,6 +144,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   device load as one small meter each (the fullest value, or every value with a warning, D231), the decisions waiting for you
   (`on-waiting`; the same number as "Waiting for you" on Home, D177; when there are none, the agents working, if any), and at
   the right connection and sync. The other values, the battery, the other machines and the devices online are in the tooltips.
+  Limits and load have a card with bars instead of a text tooltip (PLQ-983).
   Agents at work, automatic decisions today, the response time and versions are in the tooltips. A warning colours its number and meter.
   Every number names what it counts. Right-click
   chooses the items (Settings → App).

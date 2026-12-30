@@ -254,6 +254,10 @@ describe('<StatusBar>', () => {
     const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: wykorzystano 28%/ });
     expect(limitsLink.getAttribute('href')).toBe('/settings?tab=ai-accounts');
     expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('85%');
+    const card = within(limitsLink).getByTestId('limits-card');
+    expect(within(card).getByTestId('limit-row-five_hour').textContent).toMatch(/^Sesja 5 h28%odnowi się za 2 h 30 mindziś /);
+    expect(within(card).getByTestId('limit-row-seven_day').textContent).toMatch(/^TydzieńPrawie wyczerpany85%/);
+    expect(card.textContent?.match(/Odczyt z/g)).toHaveLength(1);
     expect(bar.querySelector('[data-status-item="agents"]')).toBeNull();
     const decisions = within(bar).getByRole('link', { name: '1 decyzja czeka na Ciebie' });
     expect(decisions.getAttribute('href')).toBe('/dashboard?tab=needs');
@@ -293,7 +297,7 @@ describe('<StatusBar>', () => {
     expect(within(item).getByRole('tooltip').textContent).toContain('Hive5 zdecydował dziś za Ciebie 2 razy');
   });
 
-  it('connection item: the contract revision, and a warning when the server is older (PLQ-421)', async () => {
+  it('connection item: a warning when the server is older, and nothing about the contract when it fits (PLQ-421, PLQ-983)', async () => {
     const { serverContract } = await import('@/lib/server-contract');
     renderWith(<StatusBar />);
     const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
@@ -302,7 +306,7 @@ describe('<StatusBar>', () => {
     expect(conn.getAttribute('aria-label')).toContain('Serwer wymaga aktualizacji (wersja 0, potrzebna 1)');
     act(() => serverContract.announce({ contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] }));
     expect(within(bar).queryByTestId('contract-mismatch')).toBeNull();
-    expect(conn.getAttribute('aria-label')).toContain(`Kontrakt API: wersja ${API_CONTRACT_REVISION}`);
+    expect(conn.textContent).not.toMatch(/Kontrakt|wymaga aktualizacji/);
     serverContract.reset();
   });
 
