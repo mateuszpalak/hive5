@@ -29,7 +29,7 @@ import type { RunTools } from './tools.ts';
 
 const KEEP_FINISHED_MS = 10 * 60_000;
 
-export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'tokens' | 'reviews'> {
+export interface RunFinalizeDeps extends Pick<RunManagerDeps, 'ctx' | 'providers' | 'approvals' | 'tokens' | 'reviews'> {
   live: Map<Id, LiveRun>;
   ios: Map<Id, RunIO>;
   deviceRuns: Set<Id>;
@@ -45,25 +45,40 @@ interface FinalizeCtx extends RunFinalizeDeps {
   statusLocks: Map<Id, Promise<unknown>>;
 }
 
-async function finalize(
-  d: FinalizeCtx,
-  live: LiveRun,
-  agent: AgentDetails,
-  io: RunIO,
-  out: { status: RunStatus; result: string | null; error: string | null; usage: TokenUsage | null; providerSessionId?: string | null; interrupted?: 'restart' },
-  options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
-): Promise<void> {
-  const { ctx } = d;
-  const { runId } = live;
+interface RunOutcome {
+  status: RunStatus;
+  result: string | null;
+  error: string | null;
+  usage: TokenUsage | null;
+  providerSessionId?: string | null;
+  interrupted?: 'restart';
+}
+
+type FinalizeOptions = Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext };
+
+async function finalize(d: FinalizeCtx, live: LiveRun, agent: AgentDetails, io: RunIO, out: RunOutcome, options: FinalizeOptions): Promise<void> {
   if (live.finished) return;
+  if (live.ending) return live.ending;
   if (live.planSubmitted && !live.abort.signal.aborted) return d.gates.parkForPlan(live, agent, io, out);
   if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return d.parking.park(live, agent, io, out);
   if (live.flowPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return d.parking.park(live, agent, io, out, 'flow_budget');
   live.flowPausing = null;
   if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return d.parking.park(live, agent, io, out, 'restart');
   live.limitPausing = null;
+  live.ending = endRun(d, live, agent, io, out, options).catch((err: unknown) => {
+    if (!live.finished) live.ending = null;
+    throw err;
+  });
+  return live.ending;
+}
+
+async function endRun(d: FinalizeCtx, live: LiveRun, agent: AgentDetails, io: RunIO, out: RunOutcome, options: FinalizeOptions): Promise<void> {
+  const { ctx } = d;
+  const { runId } = live;
   const { status, result, error, usage } = out;
   io.emit({ type: 'done', result, status });
+  await d.approvals.cancelRun(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'cancelling the open approvals of an ended run failed'));
+  await live.statusWrites;
   await io.flush();
   await d.usageMeta.get(runId)?.catch(() => null);
   await d.usage.finish(runId);
@@ -186,16 +201,25 @@ function openIO(d: FinalizeCtx, live: LiveRun, agent: Pick<AgentDetails, 'id' | 
         void d.parking.flowAtStepBoundary(live, agent);
       }
     },
-    setStatus: async (status: RunStatus, alongside?: (tx: Tx) => Promise<void>) => {
-      live.status = status;
-      if (alongside)
-        await ctx.db.begin(async (tx) => {
-          await repo.updateRun(tx, runId, { status });
-          await alongside(tx);
-        });
-      else await repo.updateRun(ctx.db, runId, { status });
-      io.emit({ type: 'status', status });
-      await refreshAgentStatus(d, agent.id, { runId });
+    setStatus: (status: RunStatus, alongside?: (tx: Tx) => Promise<void>) => {
+      const write = live.statusWrites.then(async () => {
+        if (!live.acceptsStatus(status)) return false;
+        live.status = status;
+        if (alongside)
+          await ctx.db.begin(async (tx) => {
+            await repo.updateRun(tx, runId, { status });
+            await alongside(tx);
+          });
+        else await repo.updateRun(ctx.db, runId, { status });
+        io.emit({ type: 'status', status });
+        await refreshAgentStatus(d, agent.id, { runId });
+        return true;
+      });
+      live.statusWrites = write.then(
+        () => undefined,
+        () => undefined,
+      );
+      return write;
     },
     flush: () => persistChain,
     seq: () => seq,
@@ -266,8 +290,7 @@ function activityEntry(d: FinalizeCtx, runId: Id, startSeq: number): { tracker: 
 export function createRunFinalize(deps: RunFinalizeDeps) {
   const d: FinalizeCtx = { ...deps, usage: new UsageRecorder(deps.ctx), usageMeta: new Map(), activity: new Map(), statusLocks: new Map() };
   return {
-    finalize: (live: LiveRun, agent: AgentDetails, io: RunIO, out: Parameters<typeof finalize>[4], options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }) =>
-      finalize(d, live, agent, io, out, options),
+    finalize: (live: LiveRun, agent: AgentDetails, io: RunIO, out: RunOutcome, options: FinalizeOptions) => finalize(d, live, agent, io, out, options),
     notify: (userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }) => notifyUsers(d.ctx, [userId], n),
     refreshAgentStatus: (agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }) => refreshAgentStatus(d, agentId, input),
     openIO: (live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>, startSeq?: number) => openIO(d, live, agent, startSeq),

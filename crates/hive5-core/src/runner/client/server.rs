@@ -107,6 +107,8 @@ impl Runner {
             "provider.login.start" | "provider.login.complete" | "provider.login.cancel" => self.on_provider_login(t, v),
             "orca.handoff" => self.on_orca_handoff(v),
             "review.git" => self.on_review_git(v),
+            "preview.open" | "preview.connect" | "preview.close" => self.on_preview(t, &run_id, v),
+            "browser.check" => self.on_browser_check(run_id, v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, v),
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
             _ => {}

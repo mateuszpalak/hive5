@@ -33,7 +33,7 @@ function RunAgentAvatar({ runId }: { runId: Id }) {
   return (
     <span className="relative grid">
       <AgentAvatar agent={agent} size="sm" />
-      <StatusMark status={agentStatus(agent)} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-[10px] ring-2 ring-sidebar" />
+      <StatusMark status={agentStatus(agent)} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-2xs ring-2 ring-sidebar" />
     </span>
   );
 }

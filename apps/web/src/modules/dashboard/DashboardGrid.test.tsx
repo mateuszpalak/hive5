@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DashboardSettings } from '@hive/contracts';
 import { DashboardGrid } from './DashboardGrid';
 import type { ResolvedWidget } from './logic';
 
-const session = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}), wide: false }));
+const session = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}) }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ settings: session.settings, updateSettings: session.updateSettings }),
-  useMediaQuery: () => session.wide,
 }));
 
 import { DashboardCustomizePanel } from './CustomizePanel';
@@ -24,7 +24,6 @@ afterEach(() => {
   cleanup();
   session.settings = {};
   session.updateSettings.mockClear();
-  session.wide = false;
 });
 
 describe('DashboardGrid', () => {
@@ -37,14 +36,22 @@ describe('DashboardGrid', () => {
     expect(screen.queryByRole('button', { name: /Przenieś/ })).toBeNull();
   });
 
-  it('on a wide screen puts Live beside the main column (PLQ-697)', () => {
-    session.wide = true;
-    renderGrid();
-    expect(order()).toEqual(['decisions', 'activity', 'agents']);
-    expect(screen.getByTestId('w-agents').closest('[data-widget]')!.parentElement!.className).toContain('lg:w-75');
+  it('puts the setup card under Needs you only when something waits, without remounting it (PLQ-905)', () => {
+    const mounted = vi.fn();
+    const Setup = () => {
+      useEffect(() => mounted(), []);
+      return <p>setup</p>;
+    };
+    const grid = (waits: boolean) => <DashboardGrid widgets={START} render={(id) => <div>{id}</div>} lead={<Setup />} leadAfterNeeds={waits} />;
+    const texts = () => [...document.querySelectorAll('[data-widget], [data-home-lead]')].map((el) => el.textContent);
+    const { rerender } = render(grid(false));
+    expect(texts()).toEqual(['setup', 'decisions', 'agents', 'activity']);
+    rerender(grid(true));
+    expect(texts()).toEqual(['decisions', 'setup', 'agents', 'activity']);
+    expect(mounted).toHaveBeenCalledTimes(1);
   });
 
-  it('on a phone shows Needs you, then Live, then the rest (PLQ-697)', () => {
+  it('is one column in the saved order (PLQ-974)', () => {
     renderGrid();
     expect(order()).toEqual(['decisions', 'agents', 'activity']);
   });
@@ -106,10 +113,10 @@ describe('„Dostosuj pulpit” dialog body (PLQ-443, D61)', () => {
     setup();
     const decisions = 'Czeka na Ciebie';
     fireEvent.click(screen.getByRole('button', { name: `Przesuń niżej: ${decisions}` }));
-    expect(before('recap', 'decisions')).toBe(true);
+    expect(before('agents', 'decisions')).toBe(true);
     expect(screen.getByText(new RegExp(`^${decisions}: pozycja \\d+ z \\d+\\.$`))).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('button', { name: `Przenieś widżet ${decisions}` }), { key: 'ArrowUp' });
-    expect(before('decisions', 'recap')).toBe(true);
+    expect(before('decisions', 'agents')).toBe(true);
   });
 
   it('„Domyślny układ” saves the default layout', () => {

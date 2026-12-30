@@ -3,12 +3,16 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { Task } from '@hive/contracts';
 import { Board } from './Board';
 import type { TaskColumn } from './types';
+import { registerModuleSlots } from '@/lib/slots';
 
 vi.mock('./api', () => ({
   useAssignees: () => ({ data: { users: [{ kind: 'user', id: 'u1', name: 'Ala Nowak', avatar: null }], agents: [], agentsAvailable: true } }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  registerModuleSlots([]);
+});
 
 const columns: TaskColumn[] = [
   { id: '1', projectId: 'p', boardId: 'b', key: 'todo', name: 'Do zrobienia', color: '#2563eb', position: 0, isDone: false },
@@ -100,7 +104,7 @@ describe('Board', () => {
       mk(3, {
         priority: 'none',
         links: [{ kind: 'workflow_run', runId: 'w' }],
-        context: { conversation: { channelId: 'c', messageId: 'm', threadId: null, transcript: '' }, agentRuns: [run] },
+        context: { conversation: { channelId: 'c', messageId: 'm', threadId: null }, agentRuns: [run] },
       }),
     ];
     render(<Board columns={columns} tasks={tasks} allTasks={tasks} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={vi.fn()} />);
@@ -111,5 +115,22 @@ describe('Board', () => {
     expect(third.querySelector('[role="img"][aria-label="Z rozmowy"]')).not.toBeNull();
     expect(third.querySelector('[role="img"][aria-label="Ma przebieg workflow"]')).not.toBeNull();
     expect(within(third).getByText('Bug Triager pracuje')).toBeTruthy();
+  });
+
+  it('gives other modules the bottom edge of a card, except in a done column', () => {
+    registerModuleSlots([{ id: 'x', slots: { 'task.card.edge': [{ id: 'e', order: 1, component: ({ taskId }) => <span role="img" aria-label={`Progress of ${taskId}`} /> }] } }]);
+    const tasks = [mk(1), mk(2, { status: 'done' })];
+    render(<Board columns={columns} tasks={tasks} allTasks={tasks} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={vi.fn()} />);
+    const describing = (name: string) =>
+      screen
+        .getByRole('button', { name })
+        .getAttribute('aria-describedby')!
+        .split(' ')
+        .map((id) => document.getElementById(id));
+    const [edge, dragHelp] = describing('WEB-1: Zadanie 1');
+    expect(edge!.firstElementChild!.getAttribute('aria-label')).toBe('Progress of t1');
+    expect(dragHelp!.textContent).not.toBe('');
+    expect(describing('WEB-2: Zadanie 2')).toEqual([dragHelp]);
+    expect(document.querySelectorAll('[aria-label^="Progress of"]')).toHaveLength(1);
   });
 });

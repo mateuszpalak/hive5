@@ -17,6 +17,7 @@ fn status_name(s: SessionStatus) -> &'static str {
 
 impl Daemon {
     pub async fn load_sessions(self: &Arc<Self>) {
+        crate::browser::remove_leftover_profiles(&self.paths);
         let Ok(entries) = std::fs::read_dir(self.paths.sessions()) else { return };
         let mut recover: Vec<(Arc<Session>, String)> = Vec::new();
         for entry in entries.flatten() {
@@ -32,9 +33,18 @@ impl Daemon {
             let Some(s) = self.load_session_dir(&dir) else { continue };
             let kind = s.lock().info.kind;
             match kind {
-                SessionKind::Terminal => self.end_restored_terminal(&s),
+                SessionKind::Terminal => {
+                    self.end_restored_terminal(&s);
+                    if s.lock().info.labels.contains_key(crate::environment::ENVIRONMENT_LABEL) {
+                        crate::environment::leftovers::end_processes_of(&s.id);
+                        self.remove_session(&s);
+                    }
+                }
                 SessionKind::Agent => {
                     let recovery = self.suspend_restored_agent(&s);
+                    if s.lock().private.environment_active {
+                        self.report_environment(&s.id, &crate::environment::EnvironmentReport::restarted());
+                    }
                     if let Some(recovery) = recovery {
                         if let Err(e) = self.start_egress(&s) {
                             tracing::warn!(session = %s.id, error = %e, "egress proxy could not be restarted");
@@ -80,6 +90,10 @@ impl Daemon {
         #[cfg(unix)]
         let lifecycle = info.lifecycle;
         private.env.retain(|k, _| !isolation::is_denied_env(k));
+        if kind == SessionKind::Agent {
+            let (name, value) = agent::policy::NO_FILE_MENTIONS;
+            private.env.insert(name.into(), value.into());
+        }
         let codex = private.agent_spec.as_ref().and_then(|a| a.provider.as_deref()) == Some(agent::PROVIDER_CODEX);
         let planned = isolation::plan(&self.caps, &self.cfg, private.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))
             .and_then(|mut plan| {

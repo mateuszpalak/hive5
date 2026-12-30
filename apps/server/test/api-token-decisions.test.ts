@@ -28,6 +28,9 @@ const humanDecisions: Call[] = [
   { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/review`, payload: { decision: 'accept' } },
   { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/choose`, payload: { key: 'A' } },
   { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/skip-reviewer`, payload: { index: 0 } },
+  { method: 'POST', url: `/api/workflows/runs/${id}/steps/step/retry-payer`, payload: {} },
+  { method: 'POST', url: `/api/workflows/deploy-checks/${id}/fix-task` },
+  { method: 'POST', url: `/api/workflows/deploy-checks/${id}/dismiss` },
   { method: 'POST', url: `/api/chat/messages/${id}/choice`, payload: { keys: ['A'] } },
   { method: 'POST', url: `/api/team/handoffs/${id}/decide`, payload: { decision: 'accept' } },
   { method: 'POST', url: `/api/knowledge/memories/${id}/resolve`, payload: { choice: 'team' } },
@@ -89,6 +92,12 @@ describe('a personal API token cannot decide for a person (D151)', () => {
       expect(refused.statusCode, `${call.method} ${call.url}: ${refused.body}`).toBe(403);
       expect(keyOf(refused.body), call.url).toBe(AUTONOMY);
     }
+  });
+
+  it('merging a pull request, before anything else is checked', async () => {
+    const call: Call = { method: 'POST', url: `/api/workflows/runs/${id}/pull-requests/${id}/merge`, payload: { headSha: 'a'.repeat(40), method: 'squash' } };
+    expect(keyOf((await send(apiToken, call)).body)).toBe('mergePersonInAppOnly');
+    expect((await send(owner.token, call)).statusCode).toBe(404);
   });
 
   it('chain brakes', async () => {

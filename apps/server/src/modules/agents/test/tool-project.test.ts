@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Actor, AuthTokenResponse, CreateTaskInput, Id, Task, TasksService, UpdateTaskInput } from '@hive/contracts';
+import type { Actor, AuthTokenResponse, CreateTaskInput, Id, Task, TaskConversationReader, TasksService, UpdateTaskInput } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { installFakeDevices } from '../../../../test/fake-device.ts';
 import type { AgentRun } from '@hive/contracts';
@@ -30,8 +30,14 @@ function task(projectId: Id, title: string): Task {
   return row;
 }
 
+const readers: TaskConversationReader[] = [];
+
 const fakeTasks = {
   getTask: async (id: Id) => tasks.get(id) ?? null,
+  readConversation: async (_id: Id, reader: TaskConversationReader) => {
+    readers.push(reader);
+    return reader.kind === 'person' ? { readable: true, transcript: 'Said in private' } : { readable: false };
+  },
   async createTask(input: CreateTaskInput, _actor: Actor) {
     created.push(input);
     return task(input.projectId, input.title);
@@ -97,6 +103,16 @@ describe('PLQ-614: agent tools stay inside the run project', () => {
     expect(other.error).toBe(true);
     expect(other.text).toContain('works in the project \\"Shop\\"');
     expect(other.text).not.toContain('API docs');
+  });
+
+  it('get_task gives the conversation as the person who started the run, and as nobody in an unattended run (D197)', async () => {
+    const fromChat = task(shopId, 'From a chat');
+    fromChat.context = { conversation: { channelId: shopChannel, messageId: crypto.randomUUID(), threadId: null } };
+    const own = await callTool({ projectId: shopId }, 'get_task', { taskId: fromChat.id });
+    expect(own.text).toContain('Said in private');
+    const event = await callTool({ projectId: shopId, provenance: { kind: 'event', onBehalfOfOwner: false } }, 'get_task', { taskId: fromChat.id });
+    expect(event.text).not.toContain('Said in private');
+    expect(readers).toEqual([{ kind: 'person', userId: ala.user.id }, { kind: 'unattended' }]);
   });
 
   it('update_task changes only tasks of the run project', async () => {

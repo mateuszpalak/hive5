@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fromCatalogFile, parseCatalogAutomationFile, readCatalogAutomationManifest, type CatalogAutomationFile } from './catalog-bridge.ts';
+import { fromCatalogFile, parseCatalogAutomationFile, readCatalogAutomationManifest, settingsStillMissing, type CatalogAutomationFile } from './catalog-file.ts';
 import { automationInputSchema } from './schemas.ts';
 
 const CATALOG = resolve(import.meta.dirname, '../../../../../catalog/automations');
@@ -133,5 +133,44 @@ describe('readCatalogAutomationManifest', () => {
       expect(read.ok, JSON.stringify(manifest)).toBe(false);
       if (!read.ok) expect(read.message).toMatch(/^manifest has an unexpected shape/);
     }
+  });
+});
+
+describe('settings that are still missing after an edit', () => {
+  const load = (slug: string): CatalogAutomationFile => {
+    const read = parseCatalogAutomationFile(readFileSync(join(CATALOG, slug, '0.1.0/automation.json'), 'utf8'));
+    if (!read.ok) throw new Error(read.message);
+    return read.file;
+  };
+  const installed = (file: CatalogAutomationFile) => {
+    const { input, missing } = fromCatalogFile(file, {}, { name: 'x', description: '', slug: 'x' });
+    return { missing, definition: { projectId: null, trigger: input.trigger, actions: input.actions } };
+  };
+  const project = '11111111-1111-4111-8111-111111111111';
+
+  it('names the project until the action or the automation has one', () => {
+    const file = load('sentry-bugfix');
+    const { missing, definition } = installed(file);
+    expect(missing).toHaveLength(1);
+    expect(settingsStillMissing(file, missing, definition)).toEqual(missing);
+    expect(settingsStillMissing(file, missing, { ...definition, projectId: project })).toEqual([]);
+    const actions = definition.actions.map((a) => (a.kind === 'create_task' ? { ...a, projectId: project } : a));
+    expect(settingsStillMissing(file, missing, { ...definition, actions })).toEqual([]);
+  });
+
+  it('names the channel until the reply goes to a channel or to the owner', () => {
+    const file = load('daily-digest');
+    const { missing, definition } = installed(file);
+    const change = (over: object) => ({ ...definition, actions: definition.actions.map((a) => ({ ...a, ...over })) as typeof definition.actions });
+    expect(settingsStillMissing(file, missing, change({ agentId: project, instruction: 'Other' }))).toEqual(missing);
+    expect(settingsStillMissing(file, missing, change({ postToChannelId: project }))).toEqual([]);
+    expect(settingsStillMissing(file, missing, change({ replyToOwnerDm: true }))).toEqual([]);
+  });
+
+  it('forgets a setting whose action was removed and keeps a filled one filled', () => {
+    const file = load('sentry-bugfix');
+    const { missing, definition } = installed(file);
+    expect(settingsStillMissing(file, missing, { ...definition, actions: definition.actions.slice(1) })).toEqual([]);
+    expect(settingsStillMissing(file, [], definition)).toEqual([]);
   });
 });

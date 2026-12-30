@@ -20,8 +20,11 @@ import type {
   KnowledgeService,
   MarketplaceService,
   Message,
+  ResultVersionRef,
   RunAgentOptions,
   Task,
+  TaskConversation,
+  TaskConversationReader,
   TasksService,
   UpdateTaskInput,
 } from '@hive/contracts';
@@ -74,7 +77,7 @@ function fakeRunModel(options: RunAgentOptions, agent: Agent | undefined): Pick<
   return { provider, model, reviewer: { spec, provider, model, reason: spec.kind === 'model' ? 'model' : 'other_provider', authors: options.context?.authorModels ?? [], skipped: [] } };
 }
 
-export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun' | 'recordDecision' | 'checkFlowBudget'> {
+export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun' | 'recordDecision' | 'checkFlowBudget' | 'latestResultVersion'> {
   agents: Agent[] = [];
   calls: { agentId: Id; options: RunAgentOptions; runId: Id }[] = [];
   runs = new Map<Id, AgentRun>();
@@ -82,6 +85,11 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   reattached: Id[] = [];
   behaviour: Record<string, AgentBehaviour> = {};
   quickJudge?: AgentsService['quickJudge'];
+  resultVersion: ResultVersionRef | null = null;
+
+  async latestResultVersion(): Promise<ResultVersionRef | null> {
+    return this.resultVersion;
+  }
 
   add(agent: Agent, behaviour: AgentBehaviour): Agent {
     this.agents.push(agent);
@@ -320,6 +328,10 @@ export class FakeTasks implements Pick<TasksService, 'createTask' | 'updateTask'
   }
   async getTask(taskId: Id) {
     return this.tasks.get(taskId) ?? null;
+  }
+  conversation: (reader: TaskConversationReader) => TaskConversation | null = () => null;
+  async readConversation(_taskId: Id, reader: TaskConversationReader): Promise<TaskConversation | null> {
+    return this.conversation(reader);
   }
   async listTasks(filter: { projectId?: Id }) {
     return [...this.tasks.values()].filter((t) => t.projectId === filter.projectId);

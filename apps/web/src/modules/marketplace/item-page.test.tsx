@@ -159,16 +159,16 @@ describe('Marketplace item page permissions (D74)', () => {
   it('an admin of an org with the tailscale module on gets a link to the Tailscale settings tab (D98)', () => {
     role = 'admin';
     show(item({ kind: 'app', slug: 'tailscale', name: 'Tailscale', installed: installation({ kind: 'app', slug: 'tailscale' }) }));
-    const link = screen.getByText('Skonfiguruj w Ustawienia → Tailscale').closest('a');
+    const link = screen.getByText('Skonfiguruj w Ustawienia → Integracje → Tailscale').closest('a');
     expect(link?.dataset.tab).toBe('tailscale');
     expect(screen.queryByText(/Włącz moduł/)).toBeNull();
   });
 
-  it('an admin of an org with the tailscale module off is sent to Settings → Modules, not to the Tailscale tab (D98)', () => {
+  it('an admin of an org with the tailscale module off is sent to Settings → Features, not to the Tailscale tab (D98)', () => {
     role = 'admin';
     modulesOff = new Set(['tailscale']);
     show(item({ kind: 'app', slug: 'tailscale', name: 'Tailscale', installed: installation({ kind: 'app', slug: 'tailscale' }) }));
-    const link = screen.getByText('Włącz moduł Tailscale w Ustawienia → Moduły').closest('a');
+    const link = screen.getByText('Włącz moduł Tailscale w Ustawienia → Funkcje').closest('a');
     expect(link?.dataset.tab).toBe('modules');
     expect(screen.queryByText(/Skonfiguruj w Ustawienia/)).toBeNull();
     expect(document.querySelector('a[data-tab="tailscale"]')).toBeNull();

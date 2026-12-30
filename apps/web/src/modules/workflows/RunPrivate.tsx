@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft, Ban, Lock, XCircle } from 'lucide-react';
 import { roleAtLeast } from '@hive/contracts';
 import { useBreadcrumbTail, useSession } from '@/shell';
-import { Badge, Button, cn, ConfirmDialog, ListGroup, ListRow, PageHeader, toast } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, ListGroup, ListRow, ListTile, PageHeader, toast } from '@/ui';
 import { useCancelRun } from './api';
 import { latestSteps } from './graph-utils';
 import { formatDateTime, formatDuration, NODE_KIND_META, stepStatusMeta } from './meta';
@@ -58,7 +58,7 @@ export function RestrictedRunView({ detail, catalog }: { detail: RunDetail; cata
               </span>
               <span>{t('start', { dateTime: formatDateTime(run.startedAt) })}</span>
               <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
-              {pays && <span title={pays.title}>{runMessages.t('paysInline', { name: pays.text })}</span>}
+              {pays && !pays.mine && <span title={pays.title}>{runMessages.t('paysInline', { name: pays.text })}</span>}
               {task?.title && <span className="truncate">{t('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
             </div>
             {run.error && (
@@ -86,9 +86,9 @@ export function RestrictedRunView({ detail, catalog }: { detail: RunDetail; cata
                 <ListRow
                   key={n.id}
                   leading={
-                    <span className="relative grid size-8 place-items-center text-subtle">
-                      {Kind && <Kind className="size-4" aria-hidden />}
-                      <span className={cn('absolute right-1 bottom-1 size-2 rounded-full ring-2 ring-bg', meta ? meta.dot : 'bg-surface-3')} aria-hidden />
+                    <span className="relative">
+                      <ListTile aria-hidden>{Kind && <Kind />}</ListTile>
+                      <span className={cn('absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-bg', meta ? meta.dot : 'bg-surface-3')} aria-hidden />
                     </span>
                   }
                   title={n.label || n.id}

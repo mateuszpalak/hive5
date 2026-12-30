@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import type { NavItem, NavView, SidebarSection } from '@/module-api';
 import { setLocalePreference } from '@/lib/i18n';
 
-const h = vi.hoisted(() => ({ navigate: vi.fn(), pathname: '/dashboard', search: {} as Record<string, unknown> }));
+const h = vi.hoisted(() => ({ navigate: vi.fn(), pathname: '/dashboard', search: {} as Record<string, unknown>, settings: {} as Record<string, unknown> }));
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, search, children, ...rest }: { to: string; search?: Record<string, string>; children: ReactNode }) => (
@@ -26,14 +26,18 @@ vi.mock('../session', () => ({
     setOrg: vi.fn(),
     setProject: vi.fn(),
     hasRole: () => true,
-    settings: {},
+    settings: h.settings,
     updateSettings: vi.fn(),
   }),
 }));
 vi.mock('../modules', () => ({
   navItems: [],
   sectionRoutes: [],
-  settingsPanels: [{ id: 'gate-rules', label: 'Gate rules', hint: 'Who approves gates', group: 'safety', scope: 'org', order: 1, minRole: 'admin', component: () => null }],
+  settingsSections: [
+    { id: 'workflows-gate-rules', panel: 'workflows-gate-rules', label: 'Gate rules', hint: 'Who approves gates', scope: 'org', order: 1, minRole: 'admin', component: () => null },
+    { id: 'agents-stop-rules', panel: 'agent-safety', label: 'Stop rules', hint: 'What always stops', scope: 'org', order: 2, component: () => null },
+    { id: 'a2a', panel: 'integrations', label: 'A2A agents', hint: 'Remote agents', scope: 'org', order: 3, component: () => null },
+  ],
   sidebarSections: [
     { id: 'chat.channels', nav: '/chat', order: 10, component: () => <a href="/chat/c1">general</a> },
     { id: 'chat.agents.home', nav: '/dashboard', order: 10, component: () => <a href="/chat/d1">Code Reviewer</a> },
@@ -65,10 +69,10 @@ const HOME: NavItem = {
   useViews: (): NavView[] => [
     { id: 'overview', label: 'Overview', to: '/dashboard' },
     { id: 'inbox', label: 'Inbox', to: '/dashboard', search: { tab: 'inbox' }, count: 12 },
-    { id: 'needs', label: 'Needs you', to: '/dashboard', search: { tab: 'needs' }, count: 4, waiting: true },
+    { id: 'needs', label: 'Needs you', to: '/dashboard', search: { tab: 'needs' }, count: 4, countLabel: '4 items waiting for you', waiting: true },
   ],
 };
-const CHAT: NavItem = { to: '/chat', label: 'Chat', icon: MessageSquare, order: 10, useBadge: () => 3 };
+const CHAT: NavItem = { to: '/chat', label: 'Chat', icon: MessageSquare, order: 10, useBadge: () => 3, badgeLabel: (n) => `${n} unread` };
 const WORKFLOWS: NavItem = {
   to: '/workflows',
   label: 'Workflows',
@@ -96,18 +100,19 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
 }
 
-describe('icon rail (D113)', () => {
+describe('section rail (D113, D223)', () => {
   beforeEach(() => h.navigate.mockClear());
   afterEach(cleanup);
 
-  it('lists the sections as icons with names as labels, the current one marked, a honey dot for unread', () => {
+  it('lists the sections as icons with visible names, the current one marked, a count for unread', () => {
     wrap(<Rail active={HOME} />);
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
-    const chat = within(nav).getByRole('link', { name: 'Chat (3)' });
-    expect(chat.querySelector('[data-rail-dot]')).not.toBeNull();
-    fireEvent.pointerEnter(within(nav).getByRole('link', { name: 'Home' }).parentElement!);
-    expect(screen.getByRole('presentation').textContent).toBe('Home');
+    const chat = within(nav).getByRole('link', { name: 'Chat: 3 unread' });
+    expect(chat.textContent).toBe('Chat3');
+    expect(chat.querySelector('[data-rail-count]')?.textContent).toBe('3');
+    fireEvent.pointerEnter(chat.parentElement!);
+    expect(screen.getByRole('presentation').textContent).toBe('Chat: 3 unread');
   });
 
   it('ends with Marketplace, Help, Settings, then the account menu', () => {
@@ -127,7 +132,7 @@ describe('icon rail (D113)', () => {
     const home = screen.getByRole('link', { name: 'Home' });
     home.focus();
     fireEvent.keyDown(home, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Chat (3)' }));
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Chat: 3 unread' }));
   });
 
   it('the account menu opens with my profile, which leads to /people/:id', () => {
@@ -147,9 +152,10 @@ describe('section panel (D113)', () => {
     resetPanelGroupsCache();
     h.pathname = '/dashboard';
     h.search = {};
+    h.settings = {};
   });
 
-  it('Home: the app icon and Hive5 with the project switcher on the top row, the section heading, the views with counts, the module blocks and the limit meters', () => {
+  it('Home: the app icon and Hive5 with the project switcher on the top row, the section heading, the views with counts, the module blocks', () => {
     h.search = { tab: 'inbox' };
     const { container } = wrap(<SectionPanel item={HOME} />);
     const top = container.querySelector('[data-panel-top]')!;
@@ -159,9 +165,18 @@ describe('section panel (D113)', () => {
     const nav = screen.getByRole('navigation', { name: 'Home' });
     expect(within(nav).getByRole('link', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
-    expect(within(nav).getByRole('link', { name: /Needs you/ }).textContent).toContain('4');
+    expect(within(nav).getByRole('link', { name: 'Needs you 4 items waiting for you' }).textContent).toContain('4');
     expect(within(nav).getByRole('link', { name: 'Code Reviewer' })).toBeTruthy();
+    expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('Home shows the limits when the status bar does not, and always in the phone drawer (D223)', () => {
+    wrap(<SectionPanel item={HOME} drawer />);
     expect(screen.getByRole('meter', { name: /5-hour window/ }).getAttribute('aria-valuenow')).toBe('62');
+    cleanup();
+    h.settings = { statusBar: { hidden: true } };
+    wrap(<SectionPanel item={HOME} />);
+    expect(screen.getByRole('meter', { name: /5-hour window/ })).toBeTruthy();
   });
 
   it('another section: its name as the heading and only its own blocks', () => {
@@ -187,36 +202,44 @@ describe('section panel (D113)', () => {
     wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
     expect(screen.getByText('Your account')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Appearance' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: 'Overview and profile' }).getAttribute('href')).toBe('/settings');
+    expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/settings');
   });
 
   it('marks the Settings panels only an admin can open', () => {
     h.pathname = '/settings';
-    h.search = { tab: 'gate-rules' };
+    h.search = { tab: 'workflows-gate-rules' };
     wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
     expect(screen.getByRole('link', { name: 'Gate rules admin' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Appearance' }).textContent).toBe('Appearance');
   });
 
-  it('Settings opens Your account and Team, folds the other groups and remembers a choice', () => {
+  it('marks the panel of a section a link points at', () => {
+    h.pathname = '/settings';
+    h.search = { tab: 'agents-stop-rules' };
+    wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
+    expect(screen.getByRole('link', { name: 'Autonomy and approvals' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('link', { name: 'Stop rules' })).toBeNull();
+  });
+
+  it('Settings opens Your account, Agents and Team, folds the other groups and remembers a choice', () => {
     h.pathname = '/settings';
     const { unmount } = wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
     expect(screen.getByRole('button', { name: 'Team' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByRole('link', { name: /Gate rules/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Safety' }));
-    expect(screen.getByRole('link', { name: /Gate rules/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Integrations' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
+    expect(screen.getByRole('link', { name: 'Integrations' })).toBeTruthy();
     unmount();
     resetPanelGroupsCache();
     wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
-    expect(screen.getByRole('button', { name: 'Safety' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Connections' }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('keeps the group of the open Settings panel open with nothing to fold', () => {
     h.pathname = '/settings';
-    h.search = { tab: 'gate-rules' };
-    localStorage.setItem('hive.panel.groups.me', JSON.stringify({ safety: false }));
+    h.search = { tab: 'workflows-gate-rules' };
+    localStorage.setItem('hive.panel.groups.me', JSON.stringify({ agents: false }));
     wrap(<SectionPanel item={SETTINGS_NAV_ITEM} />);
-    expect(screen.queryByRole('button', { name: 'Safety' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Agents' })).toBeNull();
     expect(screen.getByRole('link', { name: /Gate rules/ })).toBeTruthy();
   });
 
@@ -237,6 +260,7 @@ describe('breadcrumb in the top bar', () => {
     cleanup();
     h.pathname = '/dashboard';
     h.search = {};
+    h.settings = {};
   });
   const crumb = (collapsed: boolean) => {
     wrap(<TopBar item={WORKFLOWS} collapsed={collapsed} onTogglePanel={() => {}} />);

@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
   taskAssignAgentResponseSchema,
   taskAssigneesResponseSchema,
@@ -41,12 +42,21 @@ export type BoardBody = Omit<UpdateTaskBoardBody, 'isDefault' | 'slug'>;
 
 const errorToast = (title: string) => (err: unknown) => toast.error(title, { description: err instanceof Error ? err.message : String(err) });
 
+const boardQuery = (projectId: Id | null, view: BoardView | null) => ({
+  queryKey: tasksKeys.board(projectId ?? 'none', view),
+  queryFn: () => api.get(`/api/tasks/projects/${projectId}/board`, taskBoardResponseSchema, view ? { query: { board: view } } : undefined),
+  enabled: !!projectId,
+});
+
 export function useBoard(projectId: Id | null, view: BoardView | null) {
-  return useQuery({
-    queryKey: tasksKeys.board(projectId ?? 'none', view),
-    queryFn: () => api.get(`/api/tasks/projects/${projectId}/board`, taskBoardResponseSchema, view ? { query: { board: view } } : undefined),
-    enabled: !!projectId,
-  });
+  return useQuery(boardQuery(projectId, view));
+}
+
+const boardStates = (results: UseQueryResult<BoardResponse>[]) => results.map(({ data, error, isLoading, isRefetching, refetch }) => ({ data, error, isLoading, isRefetching, refetch }));
+
+export function useAllBoards<P extends { id: Id }>(projects: readonly P[]) {
+  const queries = useQueries({ queries: projects.map((p) => boardQuery(p.id, 'all')), combine: boardStates });
+  return useMemo(() => projects.flatMap((project, i) => (queries[i] ? [{ project, query: queries[i] }] : [])), [projects, queries]);
 }
 
 export function useTaskDetail(taskId: Id | null) {
@@ -282,7 +292,7 @@ export function useLinearSync() {
 export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
   const qc = useQueryClient();
   const { org } = useSession();
-  const forProject = (pid: Id) => projectId !== null && pid === projectId;
+  const forProject = (pid: Id) => projectId === null || pid === projectId;
 
   useWsEvent('task.created', ({ task }) => {
     if (forProject(task.projectId)) patchBoard(qc, task.projectId, (tasks, view) => (inView(view, task) ? upsertTask(tasks, task) : tasks));
@@ -312,6 +322,9 @@ export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
   });
   useWsEvent('task.activity.created', ({ taskId: id }) => {
     if (id === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(id) });
+  });
+  useWsEvent('workflow.run.updated', ({ run }) => {
+    if (taskId && run.taskId === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(taskId) });
   });
   useWsEvent('task.linear.synced', ({ orgId }) => {
     if (orgId === org.id) void qc.invalidateQueries({ queryKey: tasksKeys.linear(orgId) });

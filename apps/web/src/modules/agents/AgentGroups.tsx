@@ -18,22 +18,21 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Bot, ChevronRight, Ellipsis } from 'lucide-react';
+import { Bot, ChevronRight } from 'lucide-react';
 import type { SidebarGroup } from '@hive/contracts';
-import { REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
-import { Button, Collapse, CountBadge, Menu, RenameInput, RowMenu, SectionToolbar, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
+import { PageMenu, REST_GROUP, arrangeGroups, compareText, moveGroup, moveItem, nudgeItem, pinAgentMenuItem, useGroupActions, usePinnedAgents, useSidebarGroups, type GroupCopy } from '@/shell';
+import { Collapse, RenameInput, RowMenu, SectionToolbar, cn, handleRowKey, useRowMenu, type MenuItem } from '@/ui';
 import { AgentCard } from './AgentCard';
+import { matchesAgent } from './at-work';
 import type { AgentDetails } from './types';
 import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
 
-export const WORKING_GROUP = '__working';
-
 const ITEM = 'i:';
 const GROUP = 'g:';
 
-type Kind = 'custom' | 'rest' | 'auto';
+type Kind = 'custom' | 'rest';
 
 interface DragData {
   type: 'item' | 'group';
@@ -43,8 +42,6 @@ interface DragData {
   collapsed?: boolean;
   empty?: boolean;
 }
-
-const ORDER: Record<AgentDetails['status'], number> = { blocked: 0, working: 1, done: 2, idle: 3 };
 
 export const GROUP_COPY: GroupCopy = {
   get moveTo() {
@@ -84,32 +81,20 @@ interface Block {
   group: SidebarGroup | null;
   members: AgentDetails[];
   collapsed: boolean;
-  waiting: number;
   untitled: boolean;
 }
 
-export function agentBlocks(
-  agents: readonly AgentDetails[],
-  groups: readonly SidebarGroup[],
-  opts: { pending: ReadonlyMap<string, number>; isCollapsed: (id: string) => boolean; query?: string },
-): Block[] {
-  const q = opts.query?.trim().toLowerCase() ?? '';
-  const match = (a: AgentDetails) => !q || [a.name, a.role, a.description, ...a.traits].some((s) => s.toLowerCase().includes(q));
-  const sorted = [...agents].sort((a, b) => ORDER[a.status] - ORDER[b.status] || compareText(a.name, b.name));
+export function agentBlocks(agents: readonly AgentDetails[], groups: readonly SidebarGroup[], opts: { isCollapsed: (id: string) => boolean; query?: string; belowWork?: boolean }): Block[] {
+  const query = opts.query?.trim() ?? '';
+  const sorted = agents.filter((a) => matchesAgent(a, query)).sort((a, b) => compareText(a.name, b.name));
   const arranged = arrangeGroups(sorted, groups, (a) => a.id);
-  const isWaiting = (a: AgentDetails) => a.status === 'blocked' || (opts.pending.get(a.id) ?? 0) > 0;
-  const isBusy = (a: AgentDetails) => a.status === 'working' || isWaiting(a);
-  const idle = (list: AgentDetails[]) => list.filter((a) => !isBusy(a) && match(a));
-  const working = sorted.filter((a) => isBusy(a) && match(a));
-  const waiting = (list: AgentDetails[]) => list.filter(isWaiting).length;
   const blocks = [
-    ...(working.length ? [{ id: WORKING_GROUP, kind: 'auto' as const, name: t('sidebar.workingNow'), group: null, members: working }] : []),
-    ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, name: group.name, group, members: idle(members) })),
-    { id: REST_GROUP, kind: 'rest' as const, name: groups.length ? t('sidebar.otherAgents') : t('sidebar.allAgents'), group: null, members: idle(arranged.rest) },
+    ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, name: group.name, group, members })),
+    { id: REST_GROUP, kind: 'rest' as const, name: groups.length || opts.belowWork ? t('sidebar.otherAgents') : t('sidebar.allAgents'), group: null, members: arranged.rest },
   ];
-  const shown = blocks.filter((b) => !q || b.members.length > 0);
-  const untitled = groups.length === 0 && shown.length === 1 && shown[0]?.kind === 'rest';
-  return shown.map((b) => ({ ...b, collapsed: !untitled && opts.isCollapsed(b.id), waiting: waiting(b.members), untitled }));
+  const shown = blocks.filter((b) => !query || b.members.length > 0);
+  const untitled = groups.length === 0 && !opts.belowWork;
+  return shown.map((b) => ({ ...b, collapsed: !untitled && opts.isCollapsed(b.id), untitled }));
 }
 
 type Lists = Record<string, string[]>;
@@ -117,14 +102,14 @@ type ItemPlace = NonNullable<Parameters<typeof moveItem>[3]>;
 
 export interface AgentGroupsProps {
   agents: AgentDetails[];
-  pending: ReadonlyMap<string, number>;
+  belowWork?: boolean;
   query: string;
   onQueryChange?: (query: string) => void;
   lead?: ReactNode;
   noMatch?: ReactNode;
 }
 
-export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMatch }: AgentGroupsProps) {
+export function AgentGroups({ agents, belowWork = false, query, onQueryChange, lead, noMatch }: AgentGroupsProps) {
   const navigate = useNavigate();
   const sg = useSidebarGroups('agents');
   const actions = useGroupActions(sg, GROUP_COPY);
@@ -135,7 +120,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
   const [active, setActive] = useState<{ type: 'item' | 'group'; id: string } | null>(null);
 
   const byId = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
-  const blocks = useMemo(() => agentBlocks(agents, groups, { pending, isCollapsed: sg.isCollapsed, query }), [agents, groups, pending, sg.isCollapsed, query]);
+  const blocks = useMemo(() => agentBlocks(agents, groups, { isCollapsed: sg.isCollapsed, query, belowWork }), [agents, groups, sg.isCollapsed, query, belowWork]);
   const containers = new Map(blocks.map((b) => [b.id, b]));
   const base = (): Lists => Object.fromEntries(blocks.map((b) => [b.id, b.collapsed ? [] : b.members.map((a) => a.id)]));
   const order = (id: string) => lists?.[id] ?? (containers.get(id)?.collapsed ? [] : (containers.get(id)?.members.map((a) => a.id) ?? []));
@@ -150,8 +135,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
       const d = c.data.current as DragData | undefined;
       if (!d) return false;
       if (data?.type === 'group') return d.type === 'group' && d.kind === 'custom';
-      if (d.type === 'group' && !d.empty) return false;
-      return d.kind !== 'auto';
+      return d.type !== 'group' || !!d.empty;
     });
     const within = pointerWithin({ ...args, droppableContainers });
     return within.length ? within : closestCenter({ ...args, droppableContainers });
@@ -166,7 +150,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
   const onDragOver = ({ active: a, over }: DragOverEvent) => {
     const d = a.data.current as DragData | undefined;
     const o = over?.data.current as DragData | undefined;
-    if (!d || d.type !== 'item' || !o || o.kind === 'auto') return;
+    if (!d || d.type !== 'item' || !o) return;
     setLists((prev) => {
       const cur = prev ?? base();
       const from = containerOf(d.itemId!, cur);
@@ -197,7 +181,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
       return;
     }
     const itemId = d.itemId!;
-    if (o.kind === 'auto') return;
     let to = o.groupId;
     let place: ItemPlace = 'end';
     if (!(o.type === 'group' && o.collapsed)) {
@@ -210,7 +193,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
       place = next ? { before: next } : prev ? { after: prev } : place;
     }
     const kind = containers.get(to)?.kind;
-    if (kind === 'auto' || kind === undefined) return;
+    if (kind === undefined) return;
     const target = kind === 'rest' ? null : to;
     if (target === null && !groups.some((g) => g.items.includes(itemId))) return;
     sg.setGroups(moveItem(groups, itemId, target, place));
@@ -246,17 +229,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
     <>
       <SectionToolbar
         {...(onQueryChange ? { search: { value: query, onChange: onQueryChange, placeholder: t('list.search'), label: t('list.searchLabel') } } : {})}
-        actions={
-          <Menu
-            align="end"
-            items={layoutMenu}
-            trigger={(p) => (
-              <Button {...p} size="icon" variant="ghost" aria-label={t('group.layout')} title={t('group.layout')}>
-                <Ellipsis className="size-4" />
-              </Button>
-            )}
-          />
-        }
+        actions={<PageMenu label={t('group.layout')} items={layoutMenu} />}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
@@ -278,7 +251,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                 <div className="space-y-5" data-dragging={active ? active.type : undefined}>
                   <SortableContext items={groups.map((g) => GROUP + g.id)} strategy={verticalListSortingStrategy}>
                     {blocks.map((b) => {
-                      if (b.kind === 'rest' && b.members.length === 0 && blocks.length > 1 && !active) return null;
+                      if (b.kind === 'rest' && b.members.length === 0 && (blocks.length > 1 || belowWork) && !active) return null;
                       const ids = order(b.id);
                       const items = ids.map((id) => byId.get(id)).filter((a): a is AgentDetails => !!a);
                       return (
@@ -301,7 +274,7 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                           {b.collapsed
                             ? b.members.map((agent) => (
                                 <li key={agent.id} className="min-w-0">
-                                  <AgentCard agent={agent} pending={pending.get(agent.id) ?? 0} />
+                                  <AgentCard agent={agent} />
                                 </li>
                               ))
                             : items.map((agent) => (
@@ -310,7 +283,6 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                                   agent={agent}
                                   groupId={b.id}
                                   kind={b.kind}
-                                  pending={pending.get(agent.id) ?? 0}
                                   onOpen={() => open(agent.id)}
                                   menu={actions.itemMenu(agent.id, [{ label: t('open'), icon: <Bot />, onSelect: () => open(agent.id) }, pinAgentMenuItem(pins, agent.id)])}
                                   {...(b.kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
@@ -323,8 +295,8 @@ export function AgentGroups({ agents, pending, query, onQueryChange, lead, noMat
                 </div>
                 <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
                   {draggedAgent ? (
-                    <div className="w-72 cursor-grabbing rounded-xl shadow-pop">
-                      <AgentCard agent={draggedAgent} pending={pending.get(draggedAgent.id) ?? 0} />
+                    <div className="w-72 cursor-grabbing rounded-xl bg-panel shadow-pop">
+                      <AgentCard agent={draggedAgent} />
                     </div>
                   ) : active?.type === 'group' ? (
                     <div className="flex h-control-sm w-60 cursor-grabbing items-center gap-1.5 rounded-lg border border-border bg-surface px-2 text-sm font-semibold text-fg shadow-pop">
@@ -356,7 +328,7 @@ interface GroupSectionProps {
 }
 
 function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming, onRename, onStartRename, onMove, children }: GroupSectionProps) {
-  const { id, kind, name, collapsed, waiting, members, untitled } = block;
+  const { id, kind, name, collapsed, members, untitled } = block;
   const bodyId = useId();
   const rowMenu = useRowMenu(menu);
   const empty = collapsed || ids.length === 0;
@@ -367,8 +339,8 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
     disabled: { draggable: kind !== 'custom' || !!renaming, droppable: false },
   });
   const cardDrag = (active?.data.current as DragData | undefined)?.type === 'item';
-  const count = kind === 'auto' ? t('sidebar.workingCount', { count: members.length }) : t('group.agents', { count: members.length });
-  const label = [name, count, collapsed && waiting > 0 ? t('sidebar.waiting', { count: waiting }) : null].filter(Boolean).join(', ');
+  const count = t('group.agents', { count: members.length });
+  const label = [name, count].join(', ');
 
   const keys = { onMenu: rowMenu.open, ...(onStartRename ? { onRename: onStartRename } : {}), ...(onMove ? { onMove } : {}) };
 
@@ -382,7 +354,7 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
           onContextMenu={rowMenu.onContextMenu}
           className={cn(
             'group/head flex min-h-control-sm items-center gap-1 rounded-t-lg border-b border-line pr-1 pb-1.5 transition-colors select-none pointer-coarse:min-h-control-md',
-            cardDrag && isOver && kind !== 'auto' && 'bg-surface-2 ring-1 ring-accent/60',
+            cardDrag && isOver && 'bg-surface-2 ring-1 ring-accent/60',
             kind === 'custom' && !renaming && 'cursor-grab active:cursor-grabbing',
           )}
         >
@@ -409,11 +381,6 @@ function GroupSection({ block, ids, dragging, onCollapsedChange, menu, renaming,
                 <span aria-hidden className="shrink-0 text-small font-normal text-subtle tabular-nums">
                   {count}
                 </span>
-                {collapsed && waiting > 0 && (
-                  <span aria-hidden>
-                    <CountBadge count={waiting} />
-                  </span>
-                )}
               </button>
             </h2>
           )}
@@ -440,18 +407,17 @@ interface SortableAgentCardProps {
   agent: AgentDetails;
   groupId: string;
   kind: Kind;
-  pending: number;
   onOpen: () => void;
   menu: MenuItem[];
   onMove?: (delta: -1 | 1) => void;
 }
 
-function SortableAgentCard({ agent, groupId, kind, pending, onOpen, menu, onMove }: SortableAgentCardProps) {
+function SortableAgentCard({ agent, groupId, kind, onOpen, menu, onMove }: SortableAgentCardProps) {
   const data: DragData = { type: 'item', groupId, kind, itemId: agent.id };
   const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({ id: ITEM + agent.id, data });
   return (
     <li ref={setNodeRef} data-item={agent.id} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn('min-w-0', isDragging && 'opacity-30')} {...listeners}>
-      <AgentCard agent={agent} pending={pending} onOpen={onOpen} menu={menu} describedBy={attributes['aria-describedby']} {...(onMove ? { onMove } : {})} />
+      <AgentCard agent={agent} onOpen={onOpen} menu={menu} describedBy={attributes['aria-describedby']} {...(onMove ? { onMove } : {})} />
     </li>
   );
 }

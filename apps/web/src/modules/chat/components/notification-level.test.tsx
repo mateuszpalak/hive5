@@ -48,19 +48,29 @@ describe('the "(default)" notification level behaves the same everywhere (PLQ-60
 
   it('Settings → Notifications offers the same choices as the bell and clears the choice for the default', async () => {
     channels = [
-      channel({ id: 'c1', name: 'qa', notificationLevel: 'mentions', notificationLevelExplicit: true }),
+      channel({ id: 'c1', name: 'qa', notificationLevel: 'none', notificationLevelExplicit: true }),
       channel({ id: 'c2', name: 'zz-loud', notificationLevel: 'all', notificationLevelExplicit: true }),
     ];
     wrap(<NotificationSettingsCard />);
     const qa = screen.getByRole('combobox', { name: /qa/ });
     expect([...qa.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Wszystkie wiadomości', 'Tylko wzmianki (domyślnie)', 'Wyciszony']);
-    expect((qa as HTMLSelectElement).value).toBe('mentions');
-    const rows = screen.getAllByRole('combobox').map((s) => s.getAttribute('aria-label'));
-    expect(rows[0]).toMatch(/zz-loud/);
+    expect((qa as HTMLSelectElement).value).toBe('none');
 
     fireEvent.change(screen.getByRole('combobox', { name: /zz-loud/ }), { target: { value: 'mentions' } });
     await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c2', null));
-    fireEvent.change(qa, { target: { value: 'none' } });
-    await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c1', 'none'));
+    fireEvent.change(qa, { target: { value: 'all' } });
+    await vi.waitFor(() => expect(setNotificationLevel).toHaveBeenLastCalledWith('c1', 'all'));
+  });
+
+  it('lists only the channels that differ from the default; another one comes in through "Add an exception" (PLQ-948)', () => {
+    channels = [channel({ id: 'c1', name: 'qa' }), channel({ id: 'c2', name: 'zz-loud', notificationLevel: 'all', notificationLevelExplicit: true })];
+    wrap(<NotificationSettingsCard />);
+    expect(screen.queryByRole('combobox', { name: /qa/ })).toBeNull();
+    expect(screen.getByRole('combobox', { name: /zz-loud/ })).toBeTruthy();
+    const add = screen.getByRole('combobox', { name: 'Dodaj wyjątek' });
+    expect([...add.querySelectorAll('option')].map((o) => o.textContent)).toContain('#qa');
+    fireEvent.change(add, { target: { value: 'c1' } });
+    expect((screen.getByRole('combobox', { name: /qa/ }) as HTMLSelectElement).value).toBe('mentions');
+    expect(setNotificationLevel).not.toHaveBeenCalled();
   });
 });

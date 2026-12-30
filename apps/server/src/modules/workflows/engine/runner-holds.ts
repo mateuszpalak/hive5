@@ -1,10 +1,12 @@
 import type { Id, JsonObject, RunnerHold } from '@hive/contracts';
-import { expiredRunnerHold } from '@hive/contracts';
+import { expiredRunnerHold, parsePayerBlock } from '@hive/contracts';
 import { decodeRunnerHold, encodeRunnerHold, notifyRunnerBlocked } from '../executors.ts';
 import * as store from '../store.ts';
-import type { WorkflowRunView } from '../types.ts';
+import type { StepRow, WorkflowRunView } from '../types.ts';
 import { advanceLocked } from './advance.ts';
 import { clock, TERMINAL, type EngineCore } from './core.ts';
+
+const RETRIED_BY_PERSON = { reason: 'Tried again', log: 'Tried again by a person', carry: {} };
 
 export async function foldIntoWaitingRun(core: EngineCore, workflowId: Id, sourceId: string | null): Promise<WorkflowRunView | null> {
   const res = await core.ctx.db.begin(async (tx) => {
@@ -37,7 +39,7 @@ export async function resumeRunnerHolds(core: EngineCore, device: { id: Id; owne
       reason: 'A device of the author came online',
       log: 'The device is online: the step starts again',
       carry: { runnerDeadline: hold.deadline, ...(hold.coalesced ? { runnerCoalesced: hold.coalesced } : {}) },
-      only: 'waiting',
+      restartable: (step) => decodeRunnerHold(step.meta['runnerHold'])?.state === 'waiting',
     });
     if (ok) resumed++;
   }
@@ -76,12 +78,20 @@ export async function expireRunnerHolds(core: EngineCore, at: Date = new Date())
 }
 
 export async function retryRunnerHold(core: EngineCore, input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
-  const ok = await restartHeldStep(core, input.runId, input.nodeId, { reason: 'Tried again', log: 'Tried again by a person', carry: {}, only: 'any' });
-  if (ok) {
-    const run = await store.getRunRow(core.ctx.db, input.runId);
-    if (run) await core.ctx.audit({ orgId: run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.runner_retried', target: run.id, data: { nodeId: input.nodeId } });
-  }
+  const ok = await restartHeldStep(core, input.runId, input.nodeId, { ...RETRIED_BY_PERSON, restartable: (step) => decodeRunnerHold(step.meta['runnerHold']) !== null });
+  if (ok) await auditStepRetry(core, 'workflow.step.runner_retried', input);
   return ok;
+}
+
+export async function retryPayerBlockedStep(core: EngineCore, input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
+  const ok = await restartHeldStep(core, input.runId, input.nodeId, { ...RETRIED_BY_PERSON, restartable: (step) => parsePayerBlock(step.meta)?.payerId === input.actingUserId });
+  if (ok) await auditStepRetry(core, 'workflow.step.payer_retried', input);
+  return ok;
+}
+
+async function auditStepRetry(core: EngineCore, action: string, input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<void> {
+  const run = await store.getRunRow(core.ctx.db, input.runId);
+  if (run) await core.ctx.audit({ orgId: run.orgId, actor: { kind: 'user', id: input.actingUserId }, action, target: run.id, data: { nodeId: input.nodeId } });
 }
 
 export function startRunnerHoldSweep(core: EngineCore, intervalMs: number): void {
@@ -90,15 +100,14 @@ export function startRunnerHoldSweep(core: EngineCore, intervalMs: number): void
   core.holdTimer.unref?.();
 }
 
-async function restartHeldStep(core: EngineCore, runId: Id, nodeId: string, opts: { reason: string; log: string; carry: JsonObject; only: 'waiting' | 'any' }): Promise<boolean> {
+async function restartHeldStep(core: EngineCore, runId: Id, nodeId: string, opts: { reason: string; log: string; carry: JsonObject; restartable: (step: StepRow) => boolean }): Promise<boolean> {
   return core.track(
     core.locks.run(runId, async () => {
       const res = await core.ctx.db.begin(async (tx) => {
         const run = await store.getRunRow(tx, runId, { forUpdate: true });
         if (!run || TERMINAL.has(run.status)) return null;
         const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === nodeId);
-        const hold = step ? decodeRunnerHold(step.meta['runnerHold']) : null;
-        if (!step || step.status !== 'blocked' || !hold || (opts.only === 'waiting' && hold.state !== 'waiting')) return null;
+        if (!step || step.status !== 'blocked' || !opts.restartable(step)) return null;
         const closed = await store.updateStep(tx, step.id, { status: 'failed', error: opts.reason, appendLog: `[${clock()}] ${opts.log}\n`, finished: true });
         const [inserted] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] ${opts.log}\n` }]);
         const meta: JsonObject = { ...opts.carry, ...(step.meta['reviewCarry'] ? { reviewCarry: step.meta['reviewCarry'] } : {}) };

@@ -8,7 +8,7 @@ import { platform } from '@/platform';
 import { Banner, Button, toast } from '@/ui';
 import { shellMessages } from './messages';
 
-export function contractBannerText(state: ContractState, where: { desktop: boolean; native: boolean }): string {
+export function contractBannerText(state: ContractState, where: { desktop: boolean; native: boolean; pacman?: boolean }): string {
   const { compatibility, missing, contract } = state;
   const { t } = shellMessages;
   if (compatibility.status === 'server-outdated') {
@@ -16,7 +16,7 @@ export function contractBannerText(state: ContractState, where: { desktop: boole
     return t('contract.askAdmin', { what });
   }
   if (compatibility.status === 'client-outdated') {
-    const how = where.desktop ? t('contract.howDesktop') : where.native ? t('contract.howNative') : t('contract.howWeb');
+    const how = where.pacman ? t('contract.howPacman') : where.desktop ? t('contract.howDesktop') : where.native ? t('contract.howNative') : t('contract.howWeb');
     return t('contract.clientOutdated', { how });
   }
   return '';
@@ -24,6 +24,7 @@ export function contractBannerText(state: ContractState, where: { desktop: boole
 
 function UpdateAppButton() {
   const [checking, setChecking] = useState(false);
+  if (platform.updateMethod === 'pacman') return null;
   if (platform.kind === 'desktop') {
     const run = async () => {
       setChecking(true);
@@ -68,7 +69,7 @@ export function ServerContractBanner() {
       title={title}
       action={state.compatibility.status === 'client-outdated' && <UpdateAppButton />}
     >
-      {contractBannerText(state, { desktop: platform.kind === 'desktop', native: platform.isNative })}
+      {contractBannerText(state, { desktop: platform.kind === 'desktop', native: platform.isNative, pacman: platform.updateMethod === 'pacman' })}
     </Banner>
   );
 }

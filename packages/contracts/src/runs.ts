@@ -33,6 +33,7 @@ export interface AgentRunContext {
   workflowRunId?: Id;
   workflowNodeId?: string;
   automationId?: Id;
+  prFixId?: Id;
   channelId?: Id;
   threadId?: Id;
   transcript?: string;
@@ -46,6 +47,7 @@ export interface AgentRunContext {
   repoId?: Id;
   continuation?: { runId: Id; session: 'same' | 'new' };
   waitForMe?: boolean;
+  readOnly?: boolean;
   [key: string]: unknown;
 }
 

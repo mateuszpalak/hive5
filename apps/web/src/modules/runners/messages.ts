@@ -3,6 +3,9 @@ import { defineMessages } from '@/shell';
 export const runnersMessages = defineMessages(
   'runners',
   {
+    'settings.noDevices': 'no devices',
+    'settings.deviceCount': { one: '{count} device', other: '{count} devices' },
+    'settings.onlineCount': { one: '{count} online', other: '{count} online' },
     'settings.devices': 'Devices',
     'settings.devicesHint': 'Computers agents can work on, and their tools',
     'import.command': 'Import from Claude Code',
@@ -28,7 +31,8 @@ export const runnersMessages = defineMessages(
     'devices.manualToken': 'Token manually',
     'devices.emptyTitle': 'No devices yet',
     'devices.addMore': 'More ways to add a device',
-    'devices.empty': 'In the Hive5 desktop app use "Pair this device"; on a server without a window run {command} and enter the code here.',
+    'devices.empty': 'Agents run on your own computer or server. Install the desktop app, sign in and pick "Pair this device", or add a Linux server.',
+    'devices.emptyDesktop': 'Agents run on your own computer or server. Pair this computer above, or add a Linux server.',
     'devices.thisDevice': 'This device',
     'devices.privateRetention':
       'Direct messages: when the session of a run from a DM or group DM ends (after the time in Settings → Agent work, "When a run ends", or at once with "End"), your device removes its session, transcript and working folder. The answer stays in the conversation.',
@@ -53,7 +57,7 @@ export const runnersMessages = defineMessages(
     'devices.removeTitle': 'Remove the device "{name}"?',
     'devices.removeDescription': 'The device token stops working and the connection closes. You can move runs waiting for this device to the server.',
     'enterCode.title': 'Pair a device with a code',
-    'enterCode.description': '`hive5-core pair` shows the code on a device without the app (e.g. a CI server).',
+    'enterCode.description': 'On a device without the app (e.g. a CI server) run {command}. It shows the code.',
     'enterCode.next': 'Next',
     'enterCode.code': 'Pairing code',
     'approve.paired': 'Device paired',
@@ -225,6 +229,9 @@ export const runnersMessages = defineMessages(
     'import.footer': 'Hive5 only reads the Claude Code files and changes nothing in them. Continuing works on this device, in the folder of the conversation, on your Claude limit.',
   },
   {
+    'settings.noDevices': 'brak urządzeń',
+    'settings.deviceCount': { one: '{count} urządzenie', few: '{count} urządzenia', many: '{count} urządzeń', other: '{count} urządzenia' },
+    'settings.onlineCount': { one: '{count} online', few: '{count} online', many: '{count} online', other: '{count} online' },
     'settings.devices': 'Urządzenia',
     'settings.devicesHint': 'Komputery, na których mogą pracować agenty, i ich narzędzia',
     'import.command': 'Importuj z Claude Code',
@@ -250,7 +257,8 @@ export const runnersMessages = defineMessages(
     'devices.manualToken': 'Token ręcznie',
     'devices.emptyTitle': 'Nie ma jeszcze urządzeń',
     'devices.addMore': 'Inne sposoby dodania urządzenia',
-    'devices.empty': 'W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom {command} i wpisz kod tutaj.',
+    'devices.empty': 'Agenty działają na Twoim komputerze albo serwerze. Zainstaluj aplikację desktop, zaloguj się i wybierz „Sparuj to urządzenie” albo dodaj serwer z Linuxem.',
+    'devices.emptyDesktop': 'Agenty działają na Twoim komputerze albo serwerze. Sparuj ten komputer powyżej albo dodaj serwer z Linuxem.',
     'devices.privateRetention':
       'Rozmowy prywatne: gdy kończy się sesja przebiegu z rozmowy prywatnej lub grupowej (po czasie z Ustawienia → Praca agentów, „Po zakończeniu przebiegu”, albo od razu po „Zakończ”), Twoje urządzenie usuwa jego sesję, transkrypt i folder roboczy. Odpowiedź zostaje w rozmowie.',
     'devices.thisDevice': 'To urządzenie',
@@ -275,7 +283,7 @@ export const runnersMessages = defineMessages(
     'devices.removeTitle': 'Usunąć urządzenie „{name}”?',
     'devices.removeDescription': 'Token urządzenia przestanie działać, a połączenie zostanie zamknięte. Przebiegi czekające na to urządzenie możesz przenieść na serwer.',
     'enterCode.title': 'Sparuj urządzenie kodem',
-    'enterCode.description': 'Kod wyświetla `hive5-core pair` na urządzeniu bez aplikacji (np. serwer CI).',
+    'enterCode.description': 'Na urządzeniu bez aplikacji (np. serwer CI) uruchom {command}. Polecenie pokaże kod.',
     'enterCode.next': 'Dalej',
     'enterCode.code': 'Kod parowania',
     'approve.paired': 'Sparowano urządzenie',

@@ -22,6 +22,7 @@ import { registerAuthRoutes } from './core/auth/routes.ts';
 import { SetupToken } from './core/auth/setup.ts';
 import { registerCoreRoutes } from './core/core-routes.ts';
 import { OrgInvites } from './core/invites.ts';
+import { HostGate } from './core/host-gate.ts';
 import { appFetch, integrationFetch } from './core/app-fetch.ts';
 import { WsHub } from './core/ws.ts';
 import { PluginRegistry } from './core/plugins.ts';
@@ -114,7 +115,9 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   }
 
   const fastifyLog: FastifyBaseLogger = log;
+  const hostGate = new HostGate();
   const app = Fastify({
+    serverFactory: hostGate.createServer,
     loggerInstance: fastifyLog,
     trustProxy: config.trustProxy as string,
     bodyLimit: 10 * 1024 * 1024,
@@ -144,7 +147,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     origin: (origin, cb) => cb(null, !origin || isAllowedOrigin(config, origin)),
   });
   await app.register(rateLimit, { global: false });
-  await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
+  await app.register(websocket, { options: { maxPayload: 1024 * 1024, server: hostGate.upgrades } });
 
   app.decorateRequest('user', null);
   app.decorateRequest('org', null);
@@ -191,6 +194,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
       config,
       plugins,
       appFetch: appFetch(opts.outboundFetch ?? integrationFetch(config.repoSources.allowedPrivateHosts)),
+      hostGate,
       audit: (entry) => writeAudit(db, entry),
     },
   });

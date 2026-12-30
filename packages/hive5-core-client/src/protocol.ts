@@ -5,6 +5,7 @@ import type {
   ClaudeCliTranscript,
   CoreCgroupKind,
   CoreDaemonInfo,
+  EnvironmentReport,
   CoreRepoCloneDone,
   CoreRepoCloneProgress,
   CoreRunnerInfo,
@@ -300,6 +301,7 @@ export interface CoreEventMap {
   'approval.resolved': { requestId: string; decision: 'allow' | 'deny' | 'cancelled'; message: string | null; decidedBy: string | null };
   'terminal.title': { title: string | null };
   'terminal.control': { controller: string | null };
+  'run.environment': { environment: EnvironmentReport };
   'server.stopping': { reason: string | null };
 }
 

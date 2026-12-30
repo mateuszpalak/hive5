@@ -1,148 +1,13 @@
-import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { z } from 'zod';
-import { itemPathSchema, roleAtLeast, type Id, type Installation, type Json, type JsonObject, isRecord, uuidOrNull } from '@hive/contracts';
-import { resolveItemFile, type ModuleContext } from '../../sdk.ts';
+import { roleAtLeast, type Id, type Installation, type JsonObject } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import { fromCatalogFile, readInstalledAutomation, settingsStillMissing, type CatalogAutomationFile } from './catalog-file.ts';
+import { mergeCatalogDefinition, type CatalogDefinition } from './catalog-merge.ts';
 import { askOwnerToTurnOn } from './owner-consent.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { automationInputSchema } from './schemas.ts';
 import { normalizeTrigger, type AutomationsCore } from './service.ts';
-import type { AutomationActionDef, AutomationDef, AutomationInput, AutomationTriggerDef } from './types.ts';
-
-const catalogAutomationFileSchema = z.object({
-  trigger: z.custom<AutomationTriggerDef>(isRecord, 'trigger must be an object'),
-  actions: z.array(z.looseObject({ id: z.string().optional(), kind: z.string() })),
-  settings: z
-    .array(
-      z.object({
-        key: z.string(),
-        label: z.string().optional(),
-        required: z.boolean().optional(),
-        default: z.union([z.string(), z.number(), z.boolean()]).optional(),
-      }),
-    )
-    .optional(),
-});
-
-export type CatalogAutomationFile = z.infer<typeof catalogAutomationFileSchema>;
-type CatalogAction = CatalogAutomationFile['actions'][number];
-
-export function parseCatalogAutomationFile(text: string): { ok: true; file: CatalogAutomationFile } | { ok: false; message: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { ok: false, message: 'automation.json is not valid JSON' };
-  }
-  const parsed = catalogAutomationFileSchema.safeParse(raw);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { ok: false, message: `automation.json has an unexpected shape at ${issue?.path.join('.') || 'the top level'}: ${issue?.message ?? 'invalid'}` };
-  }
-  return { ok: true, file: parsed.data };
-}
-
-const catalogAutomationManifestSchema = z.looseObject({
-  name: z.string().optional(),
-  description: z.string().optional(),
-  automation: z.looseObject({ entry: itemPathSchema.optional() }).optional(),
-});
-
-export type CatalogAutomationManifest = z.infer<typeof catalogAutomationManifestSchema>;
-
-export function readCatalogAutomationManifest(manifest: unknown): { ok: true; manifest: CatalogAutomationManifest } | { ok: false; message: string } {
-  const parsed = catalogAutomationManifestSchema.safeParse(manifest);
-  if (parsed.success) return { ok: true, manifest: parsed.data };
-  const issue = parsed.error.issues[0];
-  return { ok: false, message: `manifest has an unexpected shape at ${issue?.path.join('.') || 'the top level'}: ${issue?.message ?? 'invalid'}` };
-}
-
-const SETTINGS_RE = /\{\{\s*settings\.([a-zA-Z0-9_]+)\s*\}\}/g;
-
-function fillSettings<T>(value: T, values: Record<string, Json>): T {
-  if (typeof value === 'string') {
-    return value.replace(SETTINGS_RE, (_m, key: string) => {
-      const v = values[key];
-      return v === undefined || v === null ? '' : String(v);
-    }) as T;
-  }
-  if (Array.isArray(value)) return value.map((v) => fillSettings(v, values)) as T;
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = fillSettings(v, values);
-    return out as T;
-  }
-  return value;
-}
-
-const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
-
-function convertAction(a: CatalogAction): AutomationActionDef | null {
-  const id = a.id ? { id: a.id } : {};
-  switch (a.kind) {
-    case 'run_agent': {
-      const replyTarget = a['replyTo'] as { channelId?: string; dm?: string } | undefined;
-      const replyTo = replyTarget?.channelId;
-      return {
-        ...id,
-        kind: 'run_agent',
-        agentId: str(a['agentId']) ?? '',
-        ...(str(a['agentSlug']) ? { agentSlug: str(a['agentSlug'])! } : {}),
-        instruction: str(a['instruction']) ?? '',
-        ...(replyTo || str(a['postToChannelId']) ? { postToChannelId: replyTo || str(a['postToChannelId'])! } : {}),
-        ...(replyTarget?.dm === 'owner' || a['replyToOwnerDm'] === true ? { replyToOwnerDm: true } : {}),
-        ...(str(a['noChangesMarker']) ? { noChangesMarker: str(a['noChangesMarker'])! } : {}),
-      };
-    }
-    case 'run_workflow': {
-      const context = (a['context'] as JsonObject | undefined) ?? {};
-      const taskId = str(context['taskId']) ?? str(a['taskId']);
-      return {
-        ...id,
-        kind: 'run_workflow',
-        workflowId: str(a['workflowId']) ?? '',
-        ...(str(a['workflowSlug']) ? { workflowSlug: str(a['workflowSlug'])! } : {}),
-        context,
-        ...(taskId ? { taskId } : {}),
-      };
-    }
-    case 'create_task': {
-      const assignee = a['assignee'] as { kind?: 'user' | 'agent'; slugOrId?: string } | undefined;
-      return {
-        ...id,
-        kind: 'create_task',
-        projectId: str(a['projectId']) ?? '',
-        title: str(a['title']) ?? '',
-        ...(str(a['description']) ? { description: str(a['description'])! } : {}),
-        ...(str(a['priority']) ? { priority: str(a['priority']) as 'none' } : {}),
-        ...(Array.isArray(a['labels']) ? { labels: (a['labels'] as unknown[]).filter((l): l is string => typeof l === 'string') } : {}),
-        ...(assignee?.kind && assignee.slugOrId ? { assignee: { kind: assignee.kind, slugOrId: assignee.slugOrId } } : {}),
-        ...(str(a['dedupeKey']) ? { dedupeKey: str(a['dedupeKey'])! } : {}),
-      };
-    }
-    case 'post_message':
-      return { ...id, kind: 'post_message', channelId: str(a['channelId']) ?? '', body: str(a['body']) ?? '' };
-    default:
-      return null;
-  }
-}
-
-export function fromCatalogFile(file: CatalogAutomationFile, settings: JsonObject, meta: { name: string; description: string; slug: string }): { input: AutomationInput; missing: string[] } {
-  const values: Record<string, Json> = {};
-  for (const s of file.settings ?? []) {
-    const v = settings[s.key];
-    values[s.key] = v !== undefined && v !== null && v !== '' ? v : (s.default ?? '');
-  }
-  const missing = (file.settings ?? []).filter((s) => s.required && (values[s.key] === '' || values[s.key] === undefined)).map((s) => s.label ?? s.key);
-  const trigger = fillSettings(file.trigger, values);
-  const actions = file.actions.map((a) => convertAction(fillSettings(a, values))).filter((a): a is AutomationActionDef => a !== null);
-  const projectSetting = (file.settings ?? []).find((s) => s.key === 'projectId');
-  const projectId = projectSetting ? uuidOrNull(values['projectId']) : null;
-  return {
-    input: { name: meta.name, description: meta.description, projectId, trigger, actions, catalogSlug: meta.slug },
-    missing,
-  };
-}
+import type { AutomationDef, AutomationInput } from './types.ts';
 
 const asStored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
@@ -150,6 +15,19 @@ function changesWhatRuns(existing: AutomationDef, next: Pick<AutomationInput, 'p
   const before = [existing.projectId ?? null, existing.trigger, existing.actions];
   const after = [next.projectId ?? null, normalizeTrigger(next.trigger), next.actions];
   return !isDeepStrictEqual(asStored(before), asStored(after));
+}
+
+interface SyncOptions {
+  settingsChanged?: boolean;
+  updatedBy?: Id;
+}
+
+interface Rendered {
+  file: CatalogAutomationFile;
+  settings: JsonObject;
+  missing: string[];
+  input: AutomationInput;
+  definition: CatalogDefinition;
 }
 
 export class CatalogBridge {
@@ -180,8 +58,11 @@ export class CatalogBridge {
     for (const { id: orgId } of orgs) {
       const installed = await marketplace.getInstalled({ orgId, kind: 'automation' }).catch(() => []);
       if (installed.length === 0) continue;
-      const existing = new Set((await this.#repo.list(orgId)).map((a) => a.catalogSlug).filter(Boolean));
-      for (const installation of installed) if (!existing.has(installation.slug)) await this.sync(installation);
+      const existing = new Map((await this.#repo.list(orgId)).map((a) => [a.catalogSlug, a]));
+      for (const installation of installed) {
+        const automation = existing.get(installation.slug);
+        await (automation ? this.#rememberBase(automation, installation) : this.sync(installation));
+      }
     }
   }
 
@@ -191,72 +72,55 @@ export class CatalogBridge {
     return role !== null && roleAtLeast(role, 'admin');
   }
 
-  async sync(installation: Installation, opts: { settingsChanged?: boolean; updatedBy?: Id } = {}): Promise<void> {
-    const marketplace = this.#ctx.services.optional('marketplace');
-    if (!marketplace) return;
-    const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
-    if (!item) return;
-    const readManifest = readCatalogAutomationManifest(item.manifest);
-    if (!readManifest.ok) {
-      this.#ctx.log.warn({ slug: installation.slug, reason: readManifest.message }, 'catalog automation manifest is malformed; skipping it');
-      return;
-    }
-    const manifest = readManifest.manifest;
-    const entry = manifest.automation?.entry ?? 'automation.json';
-    const path = await resolveItemFile(item.dir, entry);
-    if (!path.ok) {
-      this.#ctx.log.warn({ slug: installation.slug, entry, reason: path.reason }, 'catalog automation entry is not a file inside its directory; skipping it');
-      return;
-    }
-    let text: string;
-    try {
-      text = await readFile(path.path, 'utf8');
-    } catch (err) {
-      this.#ctx.log.warn({ err, slug: installation.slug }, 'cannot read catalog automation');
-      return;
-    }
-    const read = parseCatalogAutomationFile(text);
-    if (!read.ok) {
-      this.#ctx.log.warn({ slug: installation.slug, reason: read.message }, 'catalog automation file is malformed; skipping it');
-      return;
-    }
-    const file = read.file;
-    const { input, missing } = fromCatalogFile(file, item.installation.settings ?? installation.settings ?? {}, {
-      name: manifest.name ?? installation.slug,
-      description: manifest.description ?? '',
-      slug: installation.slug,
-    });
+  async #render(installation: Installation): Promise<Rendered | null> {
+    const item = await readInstalledAutomation(this.#ctx, installation.orgId, installation.slug);
+    if (!item) return null;
+    const { manifest, file } = item;
+    const settings = item.installation.settings ?? installation.settings ?? {};
+    const { input, missing } = fromCatalogFile(file, settings, { name: manifest.name ?? installation.slug, description: manifest.description ?? '', slug: installation.slug });
     const parsed = automationInputSchema.safeParse(input);
     if (!parsed.success) {
       this.#ctx.log.warn({ slug: installation.slug, issues: parsed.error.issues }, 'catalog automation does not match the automations format');
-      return;
+      return null;
     }
-    const enabledAllowed = missing.length === 0 && installation.enabled;
+    const { name, description, projectId, trigger, actions } = parsed.data;
+    return { file, settings, missing, input: parsed.data, definition: { name, description: description ?? '', projectId: projectId ?? null, trigger: normalizeTrigger(trigger), actions } };
+  }
+
+  async #rememberBase(automation: AutomationDef, installation: Installation): Promise<void> {
+    if (await this.#repo.catalogBase(automation.id)) return;
+    const rendered = await this.#render(installation);
+    if (rendered) await this.#repo.fillCatalogBase(automation.id, rendered.definition);
+  }
+
+  async #apply(existing: AutomationDef, installation: Installation, rendered: Rendered, opts: SyncOptions): Promise<string[]> {
+    const changedBy = opts.updatedBy ?? installation.installedBy;
+    const values = new Set(Object.values(rendered.settings).filter((value) => typeof value === 'string' && value !== ''));
+    const base = await this.#repo.catalogBase(existing.id);
+    const merged = mergeCatalogDefinition(base, existing, rendered.definition, (value) => opts.settingsChanged === true && values.has(value as string));
+    const missing = settingsStillMissing(rendered.file, rendered.missing, merged);
+    const complete = missing.length === 0 && installation.enabled;
+    const mayEdit = await this.#mayEdit(existing, changedBy);
+    const needsOwner = !mayEdit && changesWhatRuns(existing, merged);
+    const enable = changedBy === existing.ownerId && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
+    const state = complete && !needsOwner ? (enable ? { enabled: true } : {}) : { enabled: false };
+    await this.#service.update(existing.id, { ...merged, ...state }, mayEdit ? changedBy : existing.ownerId);
+    if (needsOwner) await askOwnerToTurnOn(this.#ctx, existing, changedBy);
+    await this.#repo.setCatalogState(existing.id, { missing, base: rendered.definition });
+    return missing;
+  }
+
+  async sync(installation: Installation, opts: SyncOptions = {}): Promise<void> {
+    const rendered = await this.#render(installation);
+    if (!rendered) return;
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
+      let missing = rendered.missing;
       if (existing) {
-        const changedBy = opts.updatedBy ?? installation.installedBy;
-        const mayEdit = await this.#mayEdit(existing, changedBy);
-        const needsOwner = !mayEdit && changesWhatRuns(existing, parsed.data);
-        const keepsRunning = enabledAllowed && !needsOwner;
-        const enable = changedBy === existing.ownerId && enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
-        await this.#service.update(
-          existing.id,
-          {
-            name: parsed.data.name,
-            description: parsed.data.description ?? '',
-            projectId: parsed.data.projectId ?? null,
-            trigger: parsed.data.trigger,
-            actions: parsed.data.actions,
-            ...(keepsRunning ? (enable ? { enabled: true } : {}) : { enabled: false }),
-          },
-          mayEdit ? changedBy : existing.ownerId,
-        );
-        if (needsOwner) await askOwnerToTurnOn(this.#ctx, existing, changedBy);
-        await this.#repo.setConfigMissing(existing.id, missing);
+        missing = await this.#apply(existing, installation, rendered, opts);
       } else {
-        const created = await this.#service.createAutomation(installation.orgId, { ...parsed.data, enabled: enabledAllowed }, installation.installedBy);
-        if (missing.length) await this.#repo.setConfigMissing(created.id, missing);
+        const created = await this.#service.createAutomation(installation.orgId, { ...rendered.input, enabled: missing.length === 0 && installation.enabled }, installation.installedBy);
+        await this.#repo.setCatalogState(created.id, { missing, base: rendered.definition });
       }
       if (missing.length || opts.settingsChanged) {
         const updated = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);

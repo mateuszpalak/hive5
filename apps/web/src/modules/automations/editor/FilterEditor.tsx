@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, cn, toast } from '@/ui';
 import { FILTER_OPS, draftTrigger, filterJsonMessage, filterToRows, parseFilterJson, type Draft, type FilterOp } from '../logic';
 import { automationsMessages } from '../messages';
+import { filterValues } from '../trigger-events';
 import { automationPageMessages } from '../page.messages';
 
 const { t: tr } = automationsMessages;
@@ -81,9 +82,15 @@ export function FilterEditor({ draft, update, error, variables }: { draft: Draft
                 onChange={(e) => setRow(i, { value: e.target.value })}
                 disabled={r.op === 'exists'}
                 placeholder={tr('value')}
+                list={filterValues(r.path).length > 0 ? `automation-filter-values-${i}` : undefined}
                 className="order-4 col-span-2 sm:order-none sm:col-span-1"
                 aria-label={tr('value2')}
               />
+              <datalist id={`automation-filter-values-${i}`}>
+                {filterValues(r.path).map((v) => (
+                  <option key={v} value={v} />
+                ))}
+              </datalist>
               <Button variant="ghost" size="icon-sm" className="self-center" aria-label={tr('removeCondition')} onClick={() => update({ filters: rows.filter((_, j) => j !== i) })}>
                 <X className="size-4" />
               </Button>

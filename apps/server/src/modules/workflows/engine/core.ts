@@ -2,8 +2,10 @@ import type { HiveEventMap, Id, WorkflowGraph, WorkflowRun, WsServerMessage } fr
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
 import { createKeyedLock, notFound, sm, isModuleOn, moduleOff } from '../../../sdk.ts';
 import type { GraphIndex } from '../graph.ts';
-import { CiStatusCache } from '../gates.ts';
+import { CiStatusCache, gateComment } from '../gates.ts';
+import { conversationTexts } from '../conversation-text.ts';
 import { restrictRunView } from '../participants.ts';
+import { stepPayers } from '../step-executors.ts';
 import * as store from '../store.ts';
 import type { RunRow, StepRow, WorkflowRunView } from '../types.ts';
 import { isJsonObject } from '@hive/contracts';
@@ -90,8 +92,9 @@ export class EngineCore {
 
   async emit(run: RunRow, events: PendingEvents, workflowName?: string): Promise<void> {
     const topic = `workflow.run:${run.id}`;
+    const hiddenTexts = conversationTexts(run.context);
     for (const step of events.steps) {
-      await this.ctx.bus.emit('workflow.step.updated', { runId: run.id, step: store.toStep(step) }, { audience: { topic } });
+      await this.ctx.bus.emit('workflow.step.updated', { runId: run.id, step: store.toStep(step, hiddenTexts) }, { audience: { topic } });
     }
     if (events.run) {
       const view = await this.view(run.id, workflowName);
@@ -111,6 +114,7 @@ export class EngineCore {
     if (!run) return null;
     const steps = await store.allSteps(db, runId);
     const view = store.toRunView(run, this.ctx.log, steps, workflowName ?? (await this.workflowName(run.workflowId)), await store.listRevisions(db, runId));
+    view.stepPayers = stepPayers(run);
     const cards = new Map((await store.listApprovals(db, runId)).filter((a) => a.card).map((a) => [a.stepId, a.card!]));
     if (cards.size) view.steps = view.steps.map((st) => (cards.has(st.id) ? { ...st, rules: cards.get(st.id)! } : st));
     return view;
@@ -134,7 +138,7 @@ export class EngineCore {
     }
     for (const a of await store.listApprovals(db, run.id)) {
       if (a.status !== 'approved' && a.status !== 'rejected') continue;
-      approvals[a.nodeId] = { decision: a.status === 'approved' ? 'approve' : 'reject', status: a.status, comment: a.comment ?? '', decidedBy: a.decidedBy, decidedAt: a.decidedAt };
+      approvals[a.nodeId] = { decision: a.status === 'approved' ? 'approve' : 'reject', status: a.status, comment: gateComment(a), decidedBy: a.decidedBy, decidedAt: a.decidedAt };
     }
     const [rejection] = await db<{ nodeId: string; comment: string | null; decidedBy: Id | null; decidedAt: string }[]>`
       SELECT node_id, comment, decided_by, decided_at FROM workflow_approvals
@@ -187,7 +191,9 @@ export class EngineCore {
     const text = this.takeLog(stepId);
     if (!text) return;
     const step = await store.updateStep(this.ctx.db, stepId, { appendLog: text });
-    await this.ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step) }, { audience: { topic: `workflow.run:${buf.runId}` } });
+    const run = await store.getRunRow(this.ctx.db, buf.runId);
+    if (!run) return;
+    await this.ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step, conversationTexts(run.context)) }, { audience: { topic: `workflow.run:${buf.runId}` } });
   }
 
   async interruptActive(tx: Queryable, runId: Id, steps: StepRow[], exceptId: Id | null, reason: string, toAbort: Id[], status: 'failed' | 'skipped' = 'failed'): Promise<StepRow[]> {

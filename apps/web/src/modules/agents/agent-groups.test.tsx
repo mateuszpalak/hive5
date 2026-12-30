@@ -13,6 +13,7 @@ vi.mock('./components', () => ({ AgentAvatar: () => <span />, AgentStatusBadge: 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
   ...(await import('@/app/SidebarTree')),
   ...(await import('@/app/sidebar-groups')),
   useSidebarGroups: () => ({
@@ -29,10 +30,10 @@ vi.mock('@/shell', async () => ({
   pinAgentMenuItem: () => ({ label: 'Pin to sidebar', onSelect: vi.fn() }),
 }));
 
-import { AgentGroups, agentBlocks, WORKING_GROUP } from './AgentGroups';
+import { AgentGroups, agentBlocks } from './AgentGroups';
 
-const agent = (id: string, name: string, status: AgentDetails['status'] = 'idle'): AgentDetails =>
-  ({ id, name, status, role: '', description: '', traits: [], skills: [], model: 'sonnet', permissions: 'ask_first', source: 'local', lastRunAt: null }) as unknown as AgentDetails;
+const agent = (id: string, name: string): AgentDetails =>
+  ({ id, name, status: 'idle', role: '', description: '', traits: [], skills: [], model: 'sonnet', permissions: 'ask_first', source: 'local', lastRunAt: null }) as unknown as AgentDetails;
 
 afterEach(() => {
   cleanup();
@@ -50,45 +51,34 @@ const cardsIn = (group: string) =>
     .map((h) => h.textContent);
 
 describe('agent groups on the overview (U8, D59)', () => {
-  const team = [agent('a1', 'Pisarka'), agent('a2', 'Kodzik', 'working'), agent('a3', 'Tester'), agent('a4', 'Planista')];
+  const team = [agent('a1', 'Pisarka'), agent('a2', 'Kodzik'), agent('a3', 'Tester'), agent('a4', 'Planista')];
 
-  it('puts working agents in "Pracują teraz" on top, the rest in their groups, the ungrouped last', () => {
+  it('shows the groups in order and the ungrouped agents last', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: ['a2', 'a3'] }];
-    render(<AgentGroups agents={team} pending={new Map()} query="" />);
-    expect(headings()).toEqual(['Pracują teraz, 1 w pracy', 'Inżynieria, 1 agent', 'Pozostałe agenty, 2 agenty']);
-    expect(cardsIn('Pracują teraz')).toEqual(['Kodzik']);
-    expect(cardsIn('Inżynieria')).toEqual(['Tester']);
+    render(<AgentGroups agents={team} query="" />);
+    expect(headings()).toEqual(['Inżynieria, 2 agenty', 'Pozostałe agenty, 2 agenty']);
+    expect(cardsIn('Inżynieria')).toEqual(['Kodzik', 'Tester']);
     expect(cardsIn('Pozostałe agenty')).toEqual(['Pisarka', 'Planista']);
   });
 
   it('one group alone has no visible heading and is never collapsed', () => {
     collapsed = [REST_GROUP];
-    render(<AgentGroups agents={[agent('a1', 'Pisarka')]} pending={new Map()} query="" />);
+    render(<AgentGroups agents={[agent('a1', 'Pisarka')]} query="" />);
     expect(screen.queryByRole('button', { name: /Wszystkie agenty/ })).toBeNull();
     expect(cardsIn('Wszystkie agenty')).toEqual(['Pisarka']);
     expect(screen.getByRole('button', { name: 'Pisarka' })).toBeTruthy();
   });
 
-  it('"Wszystkie agenty" gets its heading back next to "Pracują teraz"', () => {
-    render(<AgentGroups agents={team} pending={new Map()} query="" />);
-    expect(headings()).toEqual(['Pracują teraz, 1 w pracy', 'Wszystkie agenty, 3 agenty']);
-  });
-
-  it('agents waiting for you count as working now; collapsed, the group still counts them', () => {
-    groups = [{ id: 'prod', name: 'Produkt', items: ['a1', 'a2', 'a3'] }];
-    collapsed = [WORKING_GROUP];
-    render(<AgentGroups agents={[agent('a1', 'Pisarka', 'blocked'), agent('a2', 'Tester'), agent('a3', 'Planista')]} pending={new Map([['a2', 1]])} query="" />);
-    const toggle = screen.getByRole('button', { name: 'Pracują teraz, 2 w pracy, 2 agenty czekają na Ciebie' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText('Tester')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Produkt, 1 agent' })).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(setCollapsed).toHaveBeenCalledWith(WORKING_GROUP, false);
+  it('below the agents at work the rest is called "Pozostałe agenty", and disappears when everybody works', () => {
+    const { rerender } = render(<AgentGroups agents={team} belowWork query="" />);
+    expect(headings()).toEqual(['Pozostałe agenty, 4 agenty']);
+    rerender(<AgentGroups agents={[]} belowWork query="" />);
+    expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
   });
 
   it('"Przenieś do grupy" in the card menu moves the agent', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: [] }];
-    render(<AgentGroups agents={[agent('a1', 'Pisarka')]} pending={new Map()} query="" />);
+    render(<AgentGroups agents={[agent('a1', 'Pisarka')]} query="" />);
     fireEvent.click(screen.getByRole('button', { name: 'Opcje: Pisarka' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Inżynieria/ }));
     expect(setGroups).toHaveBeenCalledWith([{ id: 'eng', name: 'Inżynieria', items: ['a1'] }]);
@@ -96,7 +86,7 @@ describe('agent groups on the overview (U8, D59)', () => {
 
   it('Alt+arrow moves a card inside its group; Shift+F10 opens its menu', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: ['a1', 'a3'] }];
-    render(<AgentGroups agents={team} pending={new Map()} query="" />);
+    render(<AgentGroups agents={team} query="" />);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Pisarka' }), { key: 'ArrowDown', altKey: true });
     const update = setGroups.mock.calls[0]![0] as (cur: SidebarGroup[]) => SidebarGroup[];
     expect(update(groups)).toEqual([{ id: 'eng', name: 'Inżynieria', items: ['a3', 'a1'] }]);
@@ -106,7 +96,7 @@ describe('agent groups on the overview (U8, D59)', () => {
 
   it('creates a group and lets an admin publish the groups as the default', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: ['a1'] }];
-    render(<AgentGroups agents={team} pending={new Map()} query="" />);
+    render(<AgentGroups agents={team} query="" />);
     fireEvent.click(screen.getByRole('button', { name: 'Opcje grup' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nowa grupa' }));
     const update = setGroups.mock.calls[0]![0] as (cur: SidebarGroup[]) => SidebarGroup[];
@@ -118,7 +108,7 @@ describe('agent groups on the overview (U8, D59)', () => {
 
   it('a group heading: F2 renames, the menu deletes', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: ['a1'] }];
-    render(<AgentGroups agents={team} pending={new Map()} query="" />);
+    render(<AgentGroups agents={team} query="" />);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Inżynieria, 1 agent' }), { key: 'F2' });
     const input = screen.getByRole('textbox', { name: 'Nazwa grupy' });
     fireEvent.change(input, { target: { value: 'Kod' } });
@@ -133,9 +123,9 @@ describe('agent groups on the overview (U8, D59)', () => {
 
   it('a search hides the groups without a match', () => {
     groups = [{ id: 'eng', name: 'Inżynieria', items: ['a3'] }];
-    const blocks = agentBlocks(team, groups, { pending: new Map(), isCollapsed: () => false, query: 'kod' });
-    expect(blocks.map((b) => b.id)).toEqual([WORKING_GROUP]);
-    render(<AgentGroups agents={team} pending={new Map()} query="zzz" noMatch={<p>nic</p>} />);
+    const blocks = agentBlocks(team, groups, { isCollapsed: () => false, query: 'kod' });
+    expect(blocks.map((b) => b.id)).toEqual([REST_GROUP]);
+    render(<AgentGroups agents={team} query="zzz" noMatch={<p>nic</p>} />);
     expect(screen.getByText('nic')).toBeTruthy();
   });
 });

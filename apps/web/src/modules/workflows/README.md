@@ -1,20 +1,38 @@
 # Web module: `workflows`
 
-Routes: `/workflows` (tabs Definitions / Runs / To approve, `?tab=runs|approvals`),
+Routes: `/workflows` (tabs Definitions / Runs / Work streams / To approve / Results,
+`?tab=runs|streams|approvals|results`),
 `/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher; use it to
-start a workflow from a task), `/workflows/runs/$runId` (live run diagram). Editor and run view are
+start a workflow from a task), `/workflows/runs/$runId` (run page: overview and diagram), `/workflows/streams/$streamId` (a work stream). Editor and run view are
 lazy chunks (React Flow). Nav badge = pending approvals for me.
 
 - `api.ts`: TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
   WS topic `workflow.run:<id>`; `useWorkflowsRealtime` (Background) refreshes lists.
+- `ResultsTab.tsx` (lazy), `results-logic.ts`, `results.messages.ts`: factory results (PLQ-918, D186), each number with its
+  definition and the pull requests and runs behind it.
+- `streams/` (PLQ-917, D191): the list, and the page of one stream: `ApprovalBox.tsx` (who pays, limits; approves the version on
+  the screen), `TaskRow.tsx`, `PlanDialogs.tsx`. Server state only; `workflow.stream.changed` refreshes it.
 - `graph-utils.ts`: graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
 - `WorkflowEditor.tsx` + `ConfigPanel.tsx`: palette, connect handles, per-kind side panel (bottom
   sheet on phones), live server validation, versions restore, Ctrl+S. "Unsaved" compares the editor
   graph with the stored one passed through the same round trip (`savedGraphSignature`), so opening
   and leaving without edits is clean (PLQ-675).
-- `RunPage.tsx`: coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
-  edges into running steps, step log/output/input, attempts, Approve/Reject with comment, human task
-  completion, artifacts, cancel/retry.
+- `RunPage.tsx` (D179): the run bar, the facts line and two views. **Overview** (`run/RunOverview.tsx`):
+  `RunNow` (headline, progress, the one open item from `run-attention.ts` rendered by `StepDetails`,
+  the other items as rows), the result with `RunArtifacts`, `StepList`, agent decisions, run data.
+  **Diagram** (`?view=diagram`, `run/RunDiagram.tsx`): `RunGraph` with the step panel;
+  `run-edge-routes.ts` gives loops and long forward edges their lanes. Without `view`, `?gate=<nodeId>`
+  lands on Overview. Mount `GateActions` only once per page: its shortcuts listen on the window.
+- `evidence/` (D185): `EvidencePackView`, the first part of `GateDecisionCard` on a gate with the
+  `evidence` setting (inside its section, so the sticky decision buttons stay in view): criteria, changes (slot `workflow.run.changes`, filled by the agents module), risks.
+- `pull-request/` (D188): `PullRequests` (`source`: a run or a task) is on the run page and, as `TaskPullRequests`, in the
+  `task.panel` slot. It brings its own data and dialog, so it can move as one piece.
+- `deploy-check/` (D193): `DeployChecks` (`source`: a run or a task) below it, `TaskDeployChecks` in `task.panel` and
+  `ProjectDeployCheck` (the switch) in `project.settings.integrations`. `DeployRegressionDetailsSlot` is the same card without buttons in
+  `dashboard.decision.details` (D190).
+- `task/` (D192): `TaskProgressTop` (slot `task.top`), `TaskStageChip` (slot `task.card`) and `TaskStageBar` (slot `task.card.edge`, D207; one shared request per project for both) and `TaskResult`
+  (slot `task.panel`). The server decides the stage; the web only names it.
+- Where later parts of the run page belong: an action on the result in `RunNow`.
 
 v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each
 requirement with state and source, criteria checkboxes, CI refresh, agent opinions that never count),

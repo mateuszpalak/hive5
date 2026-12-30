@@ -26,7 +26,7 @@
   },
   "apps/server/src/modules/agents/index.ts": {
     "functions": {
-      "register": 151
+      "register": 150
     }
   },
   "apps/server/src/modules/agents/learning.ts": {
@@ -111,7 +111,7 @@
     }
   },
   "apps/server/src/modules/runners/hub.ts": {
-    "lines": 843
+    "lines": 798
   },
   "apps/server/src/modules/workflows/draft.ts": {
     "functions": {
@@ -126,12 +126,12 @@
   },
   "apps/server/src/modules/workflows/multi-review.ts": {
     "functions": {
-      "multiReviewStep": 141
+      "multiReviewStep": 138
     }
   },
   "apps/server/src/modules/workflows/service.ts": {
     "functions": {
-      "createWorkflowsModule": 174
+      "createWorkflowsModule": 170
     }
   },
   "apps/server/src/modules/workflows/store.ts": {
@@ -157,16 +157,11 @@
       "errorCodeMessage": 164
     }
   },
-  "apps/web/src/modules/agents/AgentGroups.tsx": {
-    "functions": {
-      "AgentGroups": 208
-    }
-  },
   "apps/web/src/modules/automations/logic.ts": {
     "lines": 629
   },
   "apps/web/src/modules/automations/messages.ts": {
-    "lines": 767
+    "lines": 753
   },
   "apps/web/src/modules/chat/components/ChoiceCard.tsx": {
     "functions": {
@@ -184,10 +179,7 @@
     }
   },
   "apps/web/src/modules/dashboard/InboxView.tsx": {
-    "lines": 682
-  },
-  "apps/web/src/modules/dashboard/messages.ts": {
-    "lines": 661
+    "lines": 681
   },
   "apps/web/src/modules/knowledge/messages.ts": {
     "lines": 732
@@ -211,7 +203,7 @@
     }
   },
   "apps/web/src/modules/workflows/messages.ts": {
-    "lines": 1280
+    "lines": 1248
   },
   "apps/web/src/modules/workflows/StartRunDialog.tsx": {
     "functions": {
@@ -224,10 +216,10 @@
     }
   },
   "packages/contracts/src/server-messages.en.ts": {
-    "lines": 825
+    "lines": 810
   },
   "packages/contracts/src/server-messages.pl.ts": {
-    "lines": 852
+    "lines": 837
   },
   "packages/contracts/src/stop-rules.ts": {
     "lines": 815

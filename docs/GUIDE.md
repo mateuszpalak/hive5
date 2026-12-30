@@ -34,9 +34,10 @@ Hive5 server (here: served in a Tailscale tailnet). Replace it with your own.
 17. [External agents through MCP](#external-agents-through-mcp)
 18. [E2E test (smoke)](#e2e-test-smoke)
 19. [Dashboard](#dashboard)
-20. [Team limits and handing off work](#team-limits-and-handing-off-work)
-21. [What's new in v3](#whats-new-in-v3)
-22. [CI](#ci)
+20. [Factory results](#factory-results)
+21. [Team limits and handing off work](#team-limits-and-handing-off-work)
+22. [What's new in v3](#whats-new-in-v3)
+23. [CI](#ci)
 
 ## Requirements
 
@@ -140,7 +141,8 @@ not copied: the desktop app reads it over SSH, or the installer prints a setup l
 ([Setup without copying secrets](SELF-HOSTING.md#setup-without-copying-secrets-d64)).
 
 Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
-`sg docker -c 'docker logs -f hive-server'`. Data backup: the volumes `hive_hive-pg` and `hive_hive-data`.
+`sg docker -c 'docker logs -f hive-server'`. Data: the volumes `hive_hive-pg` and `hive_hive-data`;
+backup and restore: [`SELF-HOSTING.md`](SELF-HOSTING.md#backup-and-restore).
 
 ## Google login: creating the OAuth client
 
@@ -165,7 +167,7 @@ Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
 
 5. `sg docker -c 'docker compose -p hive up -d'` (reloads the configuration). Empty allow
    lists = nobody can log in. The first person to log in becomes the organization
-   owner; you change roles in Settings → Organization.
+   owner; you change roles in Settings → Members.
 
 **Inviting people without editing `.env` (PLQ-477).** An owner or an admin invites people in
 Settings, Members ("Członkowie"), with the "Zaproś" (Invite) button: an e-mail address and a role
@@ -416,7 +418,7 @@ was already processed is answered with `duplicate: true` and starts nothing, als
 
 | app | settings | webhook |
 |---|---|---|
-| **GitHub** | `token`: a fine-grained PAT (repo: *Pull requests* RW, *Contents* R, *Metadata* R) or a GitHub App token; `webhookSecret`; `defaultRepo` (`owner/repo`); `apiUrl` for GitHub Enterprise | repo → Settings → Webhooks → Payload URL = the address above, Content type `application/json`, Secret = `webhookSecret`, events: *Pull requests* |
+| **GitHub** | `token`: a fine-grained PAT (repo: *Pull requests* RW, *Contents* RW, *Metadata* R) or a GitHub App token; `webhookSecret`; `defaultRepo` (`owner/repo`); `apiUrl` for GitHub Enterprise | repo → Settings → Webhooks → Payload URL = the address above, Content type `application/json`, Secret = `webhookSecret`, events: *Pull requests* |
 | **Sentry** | `authToken` (Internal Integration: *Issue & Event* R/W, *Project* R, *Organization* R); `org` (organization slug); `webhookSecret` = the integration's Client Secret; `baseUrl` for self-hosted | Settings → Developer Settings → Internal Integration → Webhook URL = the address above, tick *issue* (and alert rules → "Send a notification via <integration>") |
 | **Linear** | `apiKey` (Settings → API → Personal API keys); `team` (team key, e.g. `ENG`); project and status mapping; `webhookSecret`; `pushStatus`; `syncIntervalMinutes` | Settings → API → Webhooks → URL = the address above, events *Issues* and *Comments*; tasks appear on the board (two-way status sync + periodic pull) |
 
@@ -574,7 +576,7 @@ Knowledge has **hybrid** search: full-text (Postgres) + vector (the local model
 - The model (~120 MB) is downloaded on the first start into `<HIVE_DATA_DIR>/models` (the container needs
   outbound HTTPS) and runs in a separate thread (~200–300 MB RAM). `HIVE_EMBEDDINGS=off` turns it off for
   the whole server: then (and while the model is loading) search falls back to full-text.
-- **Settings → Knowledge**: model and index state (progress), an admin turns semantic search
+- **Settings → Knowledge search**: model and index state (progress), an admin turns semantic search
   on/off for the organization and can **rebuild the index**.
 - In the document search: default / hybrid / keywords / semantic mode; hits
   have "words" / "meaning" markers and a relevance score.
@@ -632,12 +634,12 @@ per chunk (~45 MB for the example above, with HNSW and GIN indexes).
 ## A2A: agents of other systems
 
 Hive5 speaks the **Agent2Agent** protocol (A2A v1.0, backwards compatible with v0.3) in both directions:
-**Settings → A2A agents**:
+**Settings → Integrations → A2A agents**:
 
 - **Publishing Hive5 agents**: a toggle next to an agent publishes it at
   `/a2a/<organization>/<agent>` (card: `…/.well-known/agent-card.json`). The client authenticates with
   an A2A token, which an organization member creates with the **Tokens** button next to the agent. It
-  opens only that agent, for at most 90 days; the agent acts on behalf of the token's owner, and later messages in the same `contextId` continue the conversation.
+  opens only that agent, for at most 90 days or until its owner's password changes; the agent acts on behalf of the token's owner, and later messages in the same `contextId` continue the conversation.
   General API tokens that existed before this change keep working for A2A until they expire or are revoked;
   replace them, because they open the whole API (D157).
 - **Remote agents**: an admin adds an agent by its card address (no authentication, a Bearer
@@ -709,7 +711,7 @@ The device runner uses the binary `crates/hive5-core/target/{release,debug}/hive
 ## Dashboard
 
 The start page (first navigation item, also on the phone): **"Needs your decision"**
-(workflow gates, tool approvals for agents, execution requests, workflow tasks, mentions and DMs
+(workflow gates, tool approvals for agents, execution requests, workflow tasks, workflow steps waiting for your account, limit or device, and, listed apart, mentions and DMs
 without a reply, with "Approve/Reject/Accept/Open" right from the dashboard), **counters** (Sentry errors
 with a 7-day trend, my/team tasks per status, PRs and tasks waiting for review, workflows in
 progress/blocked/failed, agents working now, automations with errors, online devices),
@@ -717,10 +719,47 @@ progress/blocked/failed, agents working now, automations with errors, online dev
 live (WebSocket); widgets can be turned on/off and reordered ("Customize the dashboard" in the page's "…" menu), the
 project filter is remembered.
 
+## Merging a pull request
+
+A run, and the task it belongs to, shows its pull request: checks, reviews, the commit and what stands in the way.
+An organization admin or owner who may read the run can merge it there with **Merge…**. The confirmation shows the full
+commit; if the pull request changes before GitHub merges it, nothing is merged. It can also mark the open step
+(for example "Deploy") as done.
+
+- The connected GitHub token needs *Contents* and *Pull requests* read and write. Without that the card says so and the rest keeps working.
+- GitHub shows the account of that token as the one who merged. Hive5 records the person on the run and in the audit log.
+- Hive5 does not merge while a gate of the run is open or was not passed, or while branch protection blocks the pull request.
+- Agents, automations, API tokens and MCP clients cannot merge.
+
+## After a deploy
+
+Hive5 can compare the errors in Sentry before and after a merged pull request is deployed. An admin turns it on in
+**Settings → Projects → a project → Check after a deploy** and gives the Sentry environment and how long to watch
+(1, 4 or 24 hours). It is off at first and looks only at pull requests merged after that.
+
+The run and its task then show **Healthy**, **Regression**, **Not certain** or **Not checked**, with the numbers and links to Sentry.
+
+- A merge is not a deploy. Hive5 waits up to 72 hours for a Sentry release that contains the merge commit **and** a deploy of it.
+  In your deploy script: `sentry-cli releases set-commits <version> --auto` (or put the commit in the version) and
+  `sentry-cli deploys new --release <version> -e production`.
+- The error rate needs sessions (release health) from your SDK, at least 500 before and 500 after. With less it says "Not certain".
+- The Sentry token needs *Project: Read*, *Organization: Read* and *Issue & Event: Read*. The repository needs its Sentry project in the project settings.
+- A regression waits in "Needs you" for the person who merged. **Create a fix task** makes a task without an assignee, linked to the pull request.
+  Hive5 never rolls back and never starts an agent on its own.
+
+## Factory results
+
+**Workflows → Results** shows, for the last 7 to 365 days, a project, a workflow and an agent: merged pull
+requests, the time from start to merge, the cost per merged pull request, how many were accepted the first time, rounds of rework
+and the time spent waiting for a person. Every number has its definition next to it and opens the pull requests and
+runs behind it. It needs the GitHub integration (its token reads the merge time). Pull requests that
+agents open themselves are found by a webhook, or when somebody opens the run or its task while they are open. Numbers start with the version that brought this page: nothing is
+filled in for earlier work.
+
 ## What's new in v3
 
 PLAN §15.1. Inbox and Channel document are preview features
-(Settings → Experimental; the organization can turn them off), the rest works right away.
+(Settings → Features; the organization can turn them off), the rest works right away.
 
 - **⌘K / Ctrl+K**: a switcher: channels, DMs, agents, tasks, workflows, knowledge documents, pages
   and module commands (e.g. "New channel from template", "Reminders"). Search ignores Polish
@@ -761,7 +800,9 @@ PLAN §15.1. Inbox and Channel document are preview features
 
 New environment variables (all optional, with safe defaults):
 `HIVE_CHAT_REMINDER_TICK_MS` (20000), `HIVE_CHAT_TTL_SWEEP_MS` (600000),
-`HIVE_WORKFLOW_GATE_POLL_MS` (60000, 0 turns off refreshing CI checks).
+`HIVE_WORKFLOW_GATE_POLL_MS` (60000, 0 turns off refreshing CI checks),
+`HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (600000, 0 turns off asking GitHub whether open pull requests were merged),
+`HIVE_WORKFLOW_DEPLOY_CHECK_MS` (60000, 0 turns off the checks after a deploy).
 
 Known v3 limitations:
 - Hook interventions in Hive5 Core and device runs work (CLI hooks through

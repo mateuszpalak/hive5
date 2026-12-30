@@ -18,6 +18,7 @@ pkgname=$(basename "$pkg")
   step "file list"
   pacman -Ql hive5
   for f in /usr/bin/hive-desktop /usr/bin/hive5-core /usr/lib/hive5/hive-desktop /usr/lib/hive5/hive5-core \
+           /usr/lib/hive5/package-manager \
            /usr/share/applications/Hive5.desktop /usr/share/icons/hicolor/128x128/apps/hive-desktop.png \
            /usr/share/licenses/hive5/NOTICE; do
     test -e "$f" || { echo "missing $f"; exit 1; }
@@ -51,19 +52,43 @@ pkgname=$(basename "$pkg")
   XDG_CURRENT_DESKTOP= xdg-mime query default x-scheme-handler/hive5 | tee /tmp/handler
   grep -qx Hive5.desktop /tmp/handler
 
-  step "launcher environment"
-  sed "s|^exec /usr/lib/hive5/hive-desktop|exec /usr/bin/printenv|" /usr/bin/hive-desktop > /tmp/launcher
-  chmod +x /tmp/launcher
-  test "$(env -u WEBKIT_DISABLE_DMABUF_RENDERER /tmp/launcher WEBKIT_DISABLE_DMABUF_RENDERER)" = 1 && echo "unset -> 1"
-  test "$(WEBKIT_DISABLE_DMABUF_RENDERER=2 /tmp/launcher WEBKIT_DISABLE_DMABUF_RENDERER)" = 2 && echo "2 -> 2 (kept)"
-  if WEBKIT_DISABLE_DMABUF_RENDERER=0 /tmp/launcher WEBKIT_DISABLE_DMABUF_RENDERER; then exit 1; fi
-  echo "0 -> unset (WebKit default)"
+  step "no in-app update: the app reads the package manager next to its binary"
+  grep -qx pacman /usr/lib/hive5/package-manager
 
-  step "launch under Xvfb (normal user, 15 s)"
   pacman -S --noconfirm --needed xorg-server-xvfb dbus >/dev/null
   useradd -m tester
-  su tester -c "mkdir -p ~/.config"
-  su tester -c "cd ~ && export XDG_RUNTIME_DIR=/tmp/xdg-tester && mkdir -p -m 700 \$XDG_RUNTIME_DIR && \
+  su tester -c "mkdir -p ~/.config && mkdir -p -m 700 /tmp/xdg-tester"
+
+  step "WEBKIT_DISABLE_DMABUF_RENDERER as the web process gets it"
+  expect_in_webkit() {
+    local want=$1 command=$2 pid="" got i
+    su tester -c "cd ~ && export XDG_RUNTIME_DIR=/tmp/xdg-tester && \
+      dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x800x24\" timeout -s TERM 30 $command" > /tmp/env.log 2>&1 &
+    for i in $(seq 1 100); do
+      pid=$(pgrep -n -u tester WebKitWebProces || true)
+      [[ -n "$pid" ]] && break
+      sleep 0.2
+    done
+    [[ -n "$pid" ]] || { echo "no web process for: $command"; tail -n 25 /tmp/env.log; exit 1; }
+    sleep 1
+    got=$(su tester -c "cat /proc/$pid/environ" | tr "\\0" "\\n" | grep "^WEBKIT_DISABLE_DMABUF_RENDERER=" || echo unset)
+    echo "$command -> $got"
+    pkill -u tester || true
+    wait || true
+    for i in $(seq 1 50); do
+      pgrep -u tester >/dev/null || break
+      sleep 0.2
+    done
+    if pgrep -u tester >/dev/null; then pkill -KILL -u tester || true; sleep 1; fi
+    [[ "$got" == "WEBKIT_DISABLE_DMABUF_RENDERER=$want" ]] || { echo "expected value \"$want\""; exit 1; }
+  }
+  expect_in_webkit 1 "hive-desktop"
+  expect_in_webkit 1 "/usr/lib/hive5/hive-desktop hive5://join"
+  expect_in_webkit 0 "env WEBKIT_DISABLE_DMABUF_RENDERER=0 hive-desktop"
+  expect_in_webkit "" "env WEBKIT_DISABLE_DMABUF_RENDERER= hive-desktop"
+
+  step "launch under Xvfb (normal user, 15 s)"
+  su tester -c "cd ~ && export XDG_RUNTIME_DIR=/tmp/xdg-tester && \
     dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x800x24\" \
     timeout -s TERM 15 hive-desktop > /tmp/app.log 2>&1; echo \"exit \$?\" >> /tmp/app.log" || true
   tail -n 25 /tmp/app.log

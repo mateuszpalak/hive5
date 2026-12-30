@@ -11,13 +11,15 @@ export const egressMessages = defineMessages(
     loadFailed: 'Could not load the network settings.',
     adminOnly: 'Only organization admins change these settings.',
     'state.restricted': 'Restricted to the allowlist',
+    'state.default': 'Default, not binding yet',
     'state.open': 'Not restricted',
     enforce: 'Restrict agents to the allowlist',
     enforceHelp: 'On by default. Off: agents use the network of the machine they run on, as before.',
     enforceWarning:
-      'While this is on, a run that cannot be restricted does not start: on the built-in runtime (without Hive5 Core), and on a device whose Hive5 app is too old. On a device with a slightly older Hive5 app, Hive5’s own tools work only when this server has a public domain.',
-    enforceWarningDefault:
-      'This is the default and has not been saved yet. Until it is saved, a run that cannot be restricted (on the built-in runtime, or with an older Hive5 Core or Hive5 app) keeps the network of its machine, and its transcript says so. Save to make it binding: then such a run does not start.',
+      'While this is on, a run does not start on a device whose Hive5 app is too old to restrict it. On a device with a slightly older app, Hive5’s own tools work only when this server has a public domain.',
+    defaultNotBinding:
+      'Nobody has saved these settings yet, so the restriction is only a default. On a device whose Hive5 app is too old to restrict a run, a run started by a person still starts and uses the open network of that device; its transcript says so. Make it binding, and such a run does not start.',
+    makeBinding: 'Make it binding',
     includeDefaults: 'Include the default list',
     includeDefaultsHelp: 'AI providers, git hosts and package registries that agents usually need.',
     ownEntries: 'Allowed domains of the organization',
@@ -56,6 +58,7 @@ export const egressMessages = defineMessages(
     'summary.removed': { one: '-{count} removed', other: '-{count} removed' },
     projectEnforce: 'Restrict this project even when the organization does not',
     projectEnforceOrg: 'The organization already restricts every project.',
+    projectEnforceDefault: 'The organization restricts every project by default, but this is not binding until an admin saves the organization’s settings.',
     projectAdd: 'Extend: domains only this project may reach',
     projectRemove: 'Narrow: entries this project may not reach',
     projectRemoveHelp: 'Pick entries of the organization’s list, defaults included. A whole entry is removed as written: removing api.github.com does not narrow *.github.com.',
@@ -73,13 +76,15 @@ export const egressMessages = defineMessages(
     loadFailed: 'Nie udało się wczytać ustawień sieci.',
     adminOnly: 'Te ustawienia zmieniają tylko administratorzy organizacji.',
     'state.restricted': 'Ograniczone do listy',
+    'state.default': 'Domyślne, jeszcze niewiążące',
     'state.open': 'Bez ograniczeń',
     enforce: 'Ogranicz agenty do listy dozwolonych domen',
     enforceHelp: 'Domyślnie włączone. Wyłączone: agenty korzystają z sieci maszyny, na której działają, jak dotąd.',
     enforceWarning:
-      'Gdy to jest włączone, przebieg, którego nie da się ograniczyć, nie startuje: we wbudowanym środowisku (bez Hive5 Core) i na urządzeniu ze zbyt starą aplikacją Hive5. Na urządzeniu z nieco starszą aplikacją Hive5 narzędzia Hive5 działają tylko wtedy, gdy ten serwer ma publiczną domenę.',
-    enforceWarningDefault:
-      'To ustawienie domyślne i nie zostało jeszcze zapisane. Dopóki nie jest zapisane, przebieg, którego nie da się ograniczyć (we wbudowanym środowisku albo ze starszym Hive5 Core lub starszą aplikacją Hive5), korzysta z sieci swojej maszyny, a jego zapis o tym informuje. Zapisz, aby było wiążące: wtedy taki przebieg nie startuje.',
+      'Gdy to jest włączone, przebieg nie startuje na urządzeniu, którego aplikacja Hive5 jest za stara, aby go ograniczyć. Na urządzeniu z nieco starszą aplikacją narzędzia Hive5 działają tylko wtedy, gdy ten serwer ma publiczną domenę.',
+    defaultNotBinding:
+      'Nikt jeszcze nie zapisał tych ustawień, więc ograniczenie jest tylko domyślne. Na urządzeniu, którego aplikacja Hive5 jest za stara, aby ograniczyć przebieg, przebieg uruchomiony przez człowieka i tak startuje i korzysta z otwartej sieci tego urządzenia; jego zapis o tym informuje. Ustaw jako wiążące, a taki przebieg nie wystartuje.',
+    makeBinding: 'Ustaw jako wiążące',
     includeDefaults: 'Dołącz listę domyślną',
     includeDefaultsHelp: 'Dostawcy AI, hosty git i rejestry pakietów, których agenty zwykle potrzebują.',
     ownEntries: 'Dozwolone domeny organizacji',
@@ -118,6 +123,7 @@ export const egressMessages = defineMessages(
     'summary.removed': { one: '-{count} usunięta', few: '-{count} usunięte', many: '-{count} usuniętych', other: '-{count} usuniętej' },
     projectEnforce: 'Ogranicz ten projekt, nawet gdy organizacja tego nie robi',
     projectEnforceOrg: 'Organizacja już ogranicza wszystkie projekty.',
+    projectEnforceDefault: 'Organizacja domyślnie ogranicza wszystkie projekty, ale nie jest to wiążące, dopóki administrator nie zapisze ustawień organizacji.',
     projectAdd: 'Rozszerz: domeny dostępne tylko w tym projekcie',
     projectRemove: 'Zawęź: pozycje niedostępne w tym projekcie',
     projectRemoveHelp: 'Wybierz pozycje z listy organizacji, także domyślne. Pozycja jest usuwana w całości, tak jak jest zapisana: usunięcie api.github.com nie zawęża *.github.com.',

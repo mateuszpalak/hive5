@@ -117,6 +117,13 @@ export function NetworkAccessField({
   );
 }
 
+export function useNetworkSettingNote({ mode }: AgentNetworkSetting): string | null {
+  const { t } = networkMessages.useT();
+  const { data } = useEgressSettings();
+  if (mode === DEFAULT_AGENT_NETWORK.mode) return null;
+  return t(permitted(mode, data) ? 'exception' : 'exceptionNotPermitted', { access: t(`chip.${mode}`) });
+}
+
 function chip(access: AgentNetworkMode, restricted: boolean): { word: 'none' | 'allowlist' | 'allowlist_plus' | 'full' | 'open'; Icon: typeof Globe } {
   if (access === 'full') return { word: 'full', Icon: Globe };
   if (!restricted) return { word: 'open', Icon: Globe };
@@ -182,11 +189,21 @@ export function AgentNetworkSummary({ agent, project = null }: AgentNetworkPlace
   );
 }
 
+function accessOfRun(network: AgentRunNetwork, unattended: boolean): { access: AgentNetworkMode; forced: boolean } {
+  const forced = network.restricted && (network.forced === true || unattended);
+  return { access: forced && network.access === 'full' ? 'allowlist' : network.access, forced };
+}
+
+export function networkWord(network: AgentRunNetwork | null | undefined, unattended: boolean): string | null {
+  if (!network) return null;
+  const { word } = chip(accessOfRun(network, unattended).access, network.restricted);
+  return word === 'allowlist' && network.downgraded === null ? null : networkMessages.t(`chip.${word}`);
+}
+
 export function RunNetworkNote({ network, unattended = false }: { network: AgentRunNetwork | null | undefined; unattended?: boolean }) {
   const { t } = networkMessages.useT();
   if (!network) return null;
-  const forced = network.restricted && (network.forced === true || unattended);
-  const access: AgentNetworkMode = forced && network.access === 'full' ? 'allowlist' : network.access;
+  const { access, forced } = accessOfRun(network, unattended);
   return (
     <div className="flex min-w-0 flex-col items-start gap-1 text-xs text-muted sm:flex-row sm:items-center sm:gap-2" data-testid="run-network">
       <NetworkChip access={access} restricted={network.restricted} downgraded={network.downgraded !== null} />

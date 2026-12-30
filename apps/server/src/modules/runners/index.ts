@@ -4,9 +4,12 @@ import { watchDeviceOwners } from './owner-access.ts';
 import { registerClaudeSessionRoutes } from './routes/claude-sessions.ts';
 import { registerDeviceRoutes } from './routes/devices.ts';
 import { registerDeviceLoadRoute } from './routes/load.ts';
+import { registerEnvironmentRoutes } from './routes/environments.ts';
 import { registerHostRunner } from './routes/host-runner.ts';
 import { registerPairingRoutes } from './routes/pairing.ts';
 import { registerInstallCommandRoute, registerPairingTokenRoutes } from './routes/pairing-tokens.ts';
+import { startPreviews } from './preview/start.ts';
+import { registerPreviewRoutes } from './routes/previews.ts';
 import { registerProviderLoginRoutes } from './routes/provider-login.ts';
 import { registerRunnerSocket } from './routes/socket.ts';
 import { createRunnersRuntime } from './runtime.ts';
@@ -36,6 +39,8 @@ export async function register(ctx: RunnersContext): Promise<void> {
   registerDeviceLoadRoute(rt);
   registerClaudeSessionRoutes(rt);
   registerProviderLoginRoutes(rt);
+  registerEnvironmentRoutes(rt);
+  registerPreviewRoutes(rt, startPreviews(ctx, rt));
 
   const box = tokenBox(ctx.config.sessionSecret);
   registerPairingRoutes(rt, box);

@@ -13,6 +13,10 @@ start. Building from source instead: [`GUIDE.md`](GUIDE.md#production-with-docke
 | `hive-server` | `ghcr.io/mateuszpalak/hive5-server:${HIVE_IMAGE_TAG:-latest}` | volume `hive-data` (`/data`) | `${HIVE_BIND:-127.0.0.1}:${HIVE_PORT:-3000}` |
 
 The server image holds the API, the built web UI and `git` (for the code index and result reviews).
+It contains neither the Claude Code CLI nor the Claude Agent SDK, which are Anthropic's proprietary
+software (D178): the server does not need them, you install the CLI on the devices that run agents.
+The images of releases 0.1.0 to 0.1.2 contained them and are being withdrawn; until a newer release is
+published, [build from source](GUIDE.md#production-with-docker--tailscale).
 Its entrypoint starts the server as `node` ([`docker/README.md`](../docker/README.md)).
 Migrations run when the server starts. Both containers restart `unless-stopped` and have
 healthchecks (`pg_isready`, `GET /api/health`).
@@ -59,7 +63,7 @@ never printed.
 | `--url URL` | empty | `HIVE_PUBLIC_URL`, the `https://` address people open |
 | `--port PORT` | `3000` | `HIVE_PORT`, the host port |
 | `--bind ADDR` | `127.0.0.1` | `HIVE_BIND`; `0.0.0.0` publishes plain HTTP on every interface and prints a warning |
-| `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, e.g. a release version `0.1.0` |
+| `--tag TAG` | `latest` | `HIVE_IMAGE_TAG`, a release version newer than `0.1.2` |
 | `--no-pull` | | use images already on the machine |
 | `--timeout SEC` | `300` | how long to wait for the healthcheck |
 | `--compose-file FILE` | | use this Hive5 compose file instead of downloading `compose.yml` (the desktop app sends the one it was built with, PLQ-588) |
@@ -157,7 +161,7 @@ docker compose exec hive-server node apps/server/src/password-cli.ts ada@example
 ```
 
 Without input it generates a password and prints it once; pipe one in to choose it
-(`echo 'a long new password' | docker compose exec -T hive-server node apps/server/src/password-cli.ts ada@example.com`; in a checkout: `npm run password:reset -- ada@example.com`). The account is signed out everywhere. `HIVE_PASSWORD_AUTH=0`
+(`echo 'a long new password' | docker compose exec -T hive-server node apps/server/src/password-cli.ts ada@example.com`; in a checkout: `npm run password:reset -- ada@example.com`). The account is signed out everywhere, and its API and A2A tokens stop working. `HIVE_PASSWORD_AUTH=0`
 turns password sign-in and sign-up off.
 
 ### Setup without copying secrets (D64)
@@ -213,7 +217,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_PORT` | no | `3000` | host port of the server (the container always listens on 3560) |
 | `HIVE_BIND` | no | `127.0.0.1` | host address the port is published on; `0.0.0.0` exposes it on every interface |
 | `HIVE_PUBLIC_URL` | no | `http://localhost:$HIVE_PORT` | the address people open (OAuth redirect, links); set the `https://` address on a server |
-| `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version such as `0.1.0` |
+| `HIVE_IMAGE_TAG` | no | `latest` | image tag: `latest` or a release version newer than `0.1.2` |
 | `HIVE_SETUP_TOKEN` | no | empty | one-time token for creating the first admin (PLQ-523; set by the installers) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | empty | Google login ([OAuth client](GUIDE.md#google-login-creating-the-oauth-client)) |
 | `HIVE_ALLOWED_EMAILS`, `HIVE_ALLOWED_DOMAINS` | no | empty | who may sign in with Google without an invite; both empty = invites only. A password sign-up always needs an invite link (D150) |
@@ -221,6 +225,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
 | `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` | no | empty | host names of self-hosted GitHub, Sentry or git servers that are on a private network or use http; everything else must be public (D155) |
 | `HIVE_REPO_ROOTS` | no | empty | folders (inside the container) that repositories given as a server path or `file://` may be in (D155) |
+| `HIVE_PREVIEW_URL` | no | empty | address pattern of live previews, for example `https://*.hive-previews.net`; empty = previews are off ([below](#live-previews-d194)) |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 
 Optional, with defaults in `compose.yml`: `HIVE_LOG_LEVEL` (`info`), `HIVE_TRUST_PROXY`
@@ -258,6 +263,37 @@ on another machine, or on the host but using a non-loopback `HIVE_BIND` address,
 private network). Without it all visitors behind that proxy count as one address for the login limits
 and in the audit log. Devices that run agents on other machines connect to this server
 as runners: [`RUNNER-VPS.md`](RUNNER-VPS.md).
+
+### Live previews (D194)
+
+A live preview lets the people who may see a run open the application that runs on the payer's device. That
+application is untrusted code, so it never gets an address on Hive5's own domain. Previews stay off until you
+give them another one:
+
+1. Use a domain with a **different registrable name** than Hive5: with Hive5 on `hive.example.com`, take
+   `hive-previews.net`, not `previews.example.com` (a sibling could set cookies for Hive5). Hive5 compares the last
+   two labels, so it also refuses two names under a shared suffix such as `co.uk`. Use the domain for nothing else.
+2. Point the wildcard `*.hive-previews.net` at the server and get a wildcard certificate (it needs the DNS
+   challenge of your proxy).
+3. Send it to the same port with the `Host` header unchanged:
+
+   ```
+   *.hive-previews.net {
+     tls {
+       dns <your DNS provider>
+     }
+     reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+4. Set `HIVE_PREVIEW_URL=https://*.hive-previews.net` in `.env` and restart.
+
+An address that is not safe is not used: previews stay off, the log says why and the run page says that they are
+not set up. For Hive5 on your own computer `http://*.localhost:<port>` works without DNS or a certificate. After
+that the owner of a device opens each preview by hand; it closes with the run and after 60 minutes.
+
+A proxy that asks for its own sign-in in front of Hive5 does not cover this domain; Hive5 checks every request
+to it.
 
 ## Agents on this host
 
@@ -322,21 +358,96 @@ mode is removed. An install that never set the variable changes nothing.
   not deleted automatically. Each person removes theirs in Settings → AI accounts → "Remove server
   login"; an admin can remove every member's. Sign in on the device instead (D64: "Log in to Claude" in
   the desktop app, from Hive5 for a remote runner, or `claude` in a terminal).
-- **The image** no longer contains `hive5-core`, bubblewrap or the Claude Code and Codex CLIs. The old
+- **The image** no longer contains `hive5-core`, bubblewrap, the Claude Code and Codex CLIs or the
+  Claude Agent SDK (D178). The old
   daemon state in `/data/core` is not used; you may delete that folder. While it exists, the entrypoint
   gives files of the old per-user session uids back to `node`, so logins and worktrees can be removed.
 
-## Updates, logs, backups
+## Updates and logs
 
 ```sh
 docker compose pull && docker compose up -d          # new image; migrations run on start
 docker compose logs -f hive-server
-docker compose exec hive-postgres pg_dump -U hive hive > hive-$(date +%F).sql
 ```
 
-Pin a version with `HIVE_IMAGE_TAG=0.1.0` to update only when you change it. The data lives in the
+Pin a version with `HIVE_IMAGE_TAG=<version>` to update only when you change it. The data lives in the
 volumes `<project>_hive-pg` and `<project>_hive-data` (`<project>` is the directory name unless you
 pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
+
+## Backup and restore
+
+Run the commands in the folder with `compose.yml`. They use the default database user and name
+(`hive`); with another `POSTGRES_USER` or `POSTGRES_DB`, change them.
+
+### Back up
+
+```sh
+docker compose exec -T hive-postgres pg_dump -U hive hive > hive-$(date +%F).sql          # plain SQL
+docker compose exec -T hive-postgres pg_dump -U hive -Fc hive > hive-$(date +%F).dump     # or: compressed custom format
+```
+
+One of the two is enough. A dump holds the database only. Keep with it:
+
+- `.env`: the secrets stored in the database are encrypted with a key from `SESSION_SECRET`, so
+  without the same value they can not be read;
+- the volume `<project>_hive-data`: uploaded files are there, not in the database.
+
+Check that the dump is complete: the plain file ends with `-- PostgreSQL database dump complete`
+(`tail -n 5 hive.sql`). A plain file that was cut off can restore without an error and with rows missing.
+
+A dump contains everything people wrote, private conversations included. Store it like a password.
+
+### Restore
+
+The dump goes into a new database next to the current one, which stays untouched until the restore
+has succeeded. On a new machine put `compose.yml` and the kept `.env` in place first. The Hive5
+version must be the one the dump comes from or a newer one; migrations run on start.
+
+```sh
+docker compose up -d --wait hive-postgres
+docker compose stop hive-server
+docker compose exec -T hive-postgres createdb -U hive -T template0 hive_restored
+
+# plain SQL
+docker compose exec -T hive-postgres \
+  psql -q -v ON_ERROR_STOP=1 --single-transaction -U hive -d hive_restored < hive.sql > /dev/null
+# or custom format
+docker compose exec -T hive-postgres \
+  pg_restore --no-owner --exit-on-error --single-transaction -U hive -d hive_restored < hive.dump
+```
+
+Both stop at the first error and then leave `hive_restored` empty. Go on only when the command ended
+without an error:
+
+```sh
+docker compose exec -T hive-postgres psql -v ON_ERROR_STOP=1 --single-transaction -U hive -d postgres \
+  -c 'ALTER DATABASE hive RENAME TO hive_before_restore' \
+  -c 'ALTER DATABASE hive_restored RENAME TO hive'
+docker compose up -d
+```
+
+When you have checked the restored server, delete the old database:
+`docker compose exec -T hive-postgres dropdb -U hive hive_before_restore`.
+
+### Restore a dump from 0.1.2 or older
+
+These dumps are complete, but the commands above stop with
+`function knowledge_tags_text(text[]) does not exist` (PLQ-938; a dump made after the update to a newer
+release does not have the problem). Restore them with `search_path` set to `public`; use these commands in
+place of the `psql` / `pg_restore` step above, the other steps stay the same. An error from
+`pg_restore` counts too, even when `psql` after it ends normally: then drop `hive_restored` and start again.
+
+```sh
+# plain SQL
+sed "s/^SELECT pg_catalog.set_config('search_path', '', false);$/SELECT pg_catalog.set_config('search_path', 'public', false);/" hive.sql \
+  | docker compose exec -T hive-postgres \
+    psql -q -v ON_ERROR_STOP=1 --single-transaction -U hive -d hive_restored > /dev/null
+# or custom format
+docker compose exec -T hive-postgres pg_restore --no-owner -f - < hive.dump \
+  | sed "s/^SELECT pg_catalog.set_config('search_path', '', false);$/SELECT pg_catalog.set_config('search_path', 'public', false);/" \
+  | docker compose exec -T hive-postgres \
+    psql -q -v ON_ERROR_STOP=1 --single-transaction -U hive -d hive_restored > /dev/null
+```
 
 ## Notes
 
@@ -348,7 +459,9 @@ pass `-p`); `docker compose down` keeps them, `down -v` deletes them.
   here, `bookworm` in the repository's `docker-compose.yml`): another Debian release brings another
   glibc, and text indexes of an existing volume would need a `REINDEX`.
 - The image is pushed by the `server-image` jobs of `.github/workflows/release.yml` on a `v*` tag:
-  `:<version>`, and `:latest` for a stable (non pre-release) version. The job that writes the tags
+  `:<version>`, and `:latest` for a stable (non pre-release) version. Before the push,
+  `scripts/check-server-image.ts` fails the job when a layer contains the Claude Code CLI or the Claude
+  Agent SDK (D178); `ci.yml` runs the same check on every pull request. The job that writes the tags
   runs in the `release` environment, which waits for the owner once it is configured (D167,
   `apps/desktop/README.md`, "Release gate"). A new GHCR package is private;
   the owner makes it public once in the package settings so `docker compose pull` works without a

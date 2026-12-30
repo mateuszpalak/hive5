@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
-import { cn, FormHeader, type FormHeaderProps } from '@/ui';
+import { ArrowLeft, MoreHorizontal } from 'lucide-react';
+import { Button, cn, FormHeader, Menu, type FormHeaderProps, type MenuItem } from '@/ui';
 import { TopBarSlot } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 
@@ -51,6 +51,29 @@ export function TopBarActions({ children }: { children: ReactNode }) {
   );
 }
 
+export function PageMenu({ items, label }: { items: MenuItem[]; label: string }) {
+  if (items.length === 0) return null;
+  const menu = (
+    <Menu
+      align="end"
+      items={items}
+      trigger={(p) => (
+        <Button {...p} variant="ghost" size="icon" className="text-muted" aria-label={label} title={label}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      )}
+    />
+  );
+  return (
+    <>
+      <TopBarActions>{menu}</TopBarActions>
+      <span data-page-menu="phone" className="contents md:hidden">
+        {menu}
+      </span>
+    </>
+  );
+}
+
 export function PageBar({ title, heading = true, status, actions, back, className }: PageBarProps) {
   return (
     <>
@@ -80,6 +103,6 @@ export function PageBar({ title, heading = true, status, actions, back, classNam
   );
 }
 
-export function FormBar(props: FormHeaderProps) {
-  return <FormHeader {...props} />;
+export function FormBar({ more = [], ...props }: Omit<FormHeaderProps, 'menu'> & { more?: MenuItem[] | undefined }) {
+  return <FormHeader {...props} menu={<PageMenu label={shellMessages.t('topbar.more')} items={more} />} />;
 }

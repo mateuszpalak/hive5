@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "github",
+  "name": "GitHub",
+  "version": "0.2.0",
+  "description": "Pull requests for agents (details, diff, files, comments, review), workflow actions and webhooks (pull requests, finished checks, reviews, merge conflicts) that trigger automations.",
+  "author": "Hive5",
+  "icon": "github",
+  "category": "development",
+  "tags": [
+    "git",
+    "code-review",
+    "pull-request"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-28",
+      "notes": "New triggers: checks finished, review submitted, review comment and merge conflict found. They need more webhook events and permissions; Hive5 shows which ones are missing. Comments and reviews written by agents carry a hidden marker, so they do not start automations."
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-23",
+      "notes": "A repository name with \".\" or \"..\" as the owner or the name is refused."
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-10",
+      "notes": "First release."
+    }
+  ],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      {
+        "key": "token",
+        "label": "Access token",
+        "type": "secret",
+        "required": true
+      },
+      {
+        "key": "webhookSecret",
+        "label": "Webhook secret",
+        "type": "secret",
+        "required": false
+      },
+      {
+        "key": "defaultRepo",
+        "label": "Default repository",
+        "type": "string",
+        "required": false,
+        "placeholder": "owner/repo"
+      },
+      {
+        "key": "apiUrl",
+        "label": "API URL",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://api.github.com"
+      }
+    ],
+    "webhooks": [
+      "pull_request.opened",
+      "pull_request.reopened",
+      "pull_request.synchronize",
+      "pull_request.ready_for_review",
+      "pull_request.closed",
+      "checks.finished",
+      "review.submitted",
+      "review_comment.created",
+      "merge_conflict.found"
+    ],
+    "tools": [
+      "github_get_pr",
+      "github_get_pr_diff",
+      "github_list_files",
+      "github_comment_pr",
+      "github_create_review"
+    ],
+    "actions": [
+      "github.comment",
+      "github.create_pr"
+    ]
+  },
+  "sha256": "07305614b0957b814ffa4c1109b5112b5908fa8e26c908cd7236b3886c9e1280"
+}

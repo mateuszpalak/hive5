@@ -1,7 +1,6 @@
 import {
   describeProvenance,
   payerBlockReason,
-  providerLabel,
   reviewerNotice,
   toJsonObject,
   type Agent,
@@ -11,13 +10,15 @@ import {
   type ReviewerChoice,
   type ReviewerSpec,
 } from '@hive/contracts';
+import { evidencePrompt } from '../evidence/record.ts';
 import { multiReviewStep } from '../multi-review.ts';
+import { payerBlockedOutcome, payerBlockLogLine } from '../payer-block.ts';
 import { stepExecutor } from '../step-executors.ts';
 import type { StepOutcome } from '../types.ts';
 import type { ExecContext, Executor } from './context.ts';
 import { artifactSpec, describeEvent, extractJsonBlock } from './output.ts';
 import { parkForRunner, stepRunner } from './runner-hold.ts';
-import { agentStepAuthority, buildAgentPrompt, stepAuthors, stepLongFlow, stepReviewers } from './step-setup.ts';
+import { agentStepAuthority, buildAgentPrompt, stepAuthors, stepLongFlow, stepReviewers, stepRunContext } from './step-setup.ts';
 import { num, s, sleep } from './util.ts';
 
 async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string }): Promise<StepOutcome> {
@@ -35,7 +36,7 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   const task = await a2a.send({
     remoteAgentId: remote.id,
     actingUserId,
-    text: buildAgentPrompt(ec),
+    text: await evidencePrompt(ec, buildAgentPrompt(ec)),
     context: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id, idempotencyKey: ec.idempotencyKey },
     signal: ec.signal,
     onUpdate: (u) => {
@@ -112,7 +113,7 @@ export const agentExecutor: Executor = async (ec) => {
   const actingUserId = ec.run.actingUserId;
   if (!actingUserId) return { status: 'failed', error: 'No user for the agent to act for' };
 
-  const prompt = buildAgentPrompt(ec);
+  const prompt = await evidencePrompt(ec, buildAgentPrompt(ec));
   const reviewerRule = stepReviewers(ec.input);
   if (!reviewerRule.ok) return { status: 'failed', error: reviewerRule.error };
   const reviewers = reviewerRule.specs === undefined ? (agent.reviewModels ?? []) : (reviewerRule.specs ?? []);
@@ -157,10 +158,7 @@ export const agentExecutor: Executor = async (ec) => {
       idempotencyKey: agentKey,
       context: {
         idempotencyKey: agentKey,
-        ...(ec.run.projectId ? { projectId: ec.run.projectId } : {}),
-        ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
-        workflowRunId: ec.run.id,
-        workflowNodeId: ec.node.id,
+        ...stepRunContext(ec),
         provenance: authority,
         ...(authorModels.length ? { authorModels } : {}),
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
@@ -191,12 +189,9 @@ export const agentExecutor: Executor = async (ec) => {
     const blocked = res.status === 'failed' ? payerBlockReason(res.error) : null;
     if (blocked) {
       const payerId = handedOff?.executorUserId ?? actingUserId;
-      const payingProvider = providerLabel(handle.provider ?? agent.provider);
-      ec.log(
-        `The step waits: ${blocked === 'limit' ? `the ${payingProvider} limit is used up` : `no connected ${payingProvider} account`} for the person whose limit the workflow uses; hand it off to someone with free limit`,
-      );
-      const info: JsonObject = { payerBlocked: blocked, payerId, agentRunId: res.runId, agentId: agent.id, error: lastError };
-      return { status: 'blocked', output: info, meta: info };
+      const provider = handle.provider ?? agent.provider;
+      ec.log(payerBlockLogLine(blocked, provider, lastError));
+      return payerBlockedOutcome({ reason: blocked, payerId, provider, agentRunId: res.runId, agentId: agent.id, error: lastError });
     }
   }
   return { status: 'failed', error: lastError };

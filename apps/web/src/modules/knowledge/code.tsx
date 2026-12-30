@@ -160,7 +160,7 @@ export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeS
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <FileCode2 className="size-4 shrink-0 text-subtle" aria-hidden />
         {onOpen ? (
-          <button type="button" onClick={() => onOpen(hit)} className="min-w-0 text-left font-mono text-[13px] font-medium break-all hover:underline">
+          <button type="button" onClick={() => onOpen(hit)} className="min-w-0 text-left font-mono text-sm font-medium break-all hover:underline">
             {hit.path}
             <span className="text-subtle">
               :{hit.startLine}–{hit.endLine}
@@ -170,7 +170,7 @@ export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeS
           <Link
             to="/knowledge/code"
             search={{ q: query, projectId: hit.projectId, ...(hit.repoId ? { repoId: hit.repoId } : {}) } as never}
-            className="min-w-0 font-mono text-[13px] font-medium break-all hover:underline"
+            className="min-w-0 font-mono text-sm font-medium break-all hover:underline"
           >
             {hit.path}
             <span className="text-subtle">

@@ -200,9 +200,9 @@ export class CiStatusCache {
     this.#ctx = ctx;
   }
 
-  async get(orgId: Id, projectId: Id | null, target: CiTarget | null, opts: { fresh?: boolean } = {}): Promise<CiChecksResult> {
+  async get(orgId: Id, projectId: Id | null, target: CiTarget | null, opts: { fresh?: boolean; withTree?: boolean } = {}): Promise<CiChecksResult> {
     if (!target) return { configured: true, repo: null, ref: null, checks: [] };
-    const key = `${orgId}:${target.repo ?? ''}:${target.repoId ?? ''}:${target.ref ?? ''}:${target.pullNumber ?? ''}`;
+    const key = `${orgId}:${target.repo ?? ''}:${target.repoId ?? ''}:${target.ref ?? ''}:${target.pullNumber ?? ''}:${opts.withTree ? 'tree' : ''}`;
     const hit = this.#cache.get(key);
     if (hit && !opts.fresh && Date.now() - hit.at < CI_CACHE_MS) return hit.value;
     const github = this.#ctx.services.optional('github');
@@ -216,6 +216,7 @@ export class CiStatusCache {
           ...(target.pullNumber ? { pullNumber: target.pullNumber } : {}),
           ...(target.repoId ? { repoId: target.repoId } : {}),
           ...(projectId ? { projectId } : {}),
+          ...(opts.withTree ? { withTree: true } : {}),
         });
       } catch (err) {
         value = { configured: true, repo: target.repo, ref: target.ref, checks: [], error: err instanceof Error ? err.message : String(err) };
@@ -301,3 +302,9 @@ export function extraDeciders(approverIds: Id[], levels: GateRuleLevels, roles: 
 }
 
 export type { GateRuleSet };
+
+export function gateComment(approval: Pick<WorkflowApproval, 'status' | 'comment' | 'decisions'>): string {
+  if (approval.status !== 'approved') return approval.comment ?? '';
+  const comments = approval.decisions.flatMap((d) => (d.decision === 'approve' && d.comment ? [d.comment] : []));
+  return [...new Set(comments)].join('\n\n') || (approval.comment ?? '');
+}

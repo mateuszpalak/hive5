@@ -35,6 +35,35 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   revokes the person's devices in that organization, ends their runs at once and closes the socket (4403); a
   person who is added again pairs again. The socket is refused, and `deviceRunner().start` checks again, when
   the owner is not a member now or is disabled (`users.disabled_at`); online devices are also rechecked every minute.
+- **Project environments (PLQ-911, D182, HIVE5-CORE §20)**, migration 830. `GET /environments` (member: the
+  commands of every repository of the org and whether the caller allowed them), `PUT / DELETE
+  /repos/:repoId/environment` (admin, in the app, audited), `PUT / DELETE
+  /repos/:repoId/environment/consent` (one's own; `PUT` carries the fingerprint the person saw, 409 when it
+  changed). `deviceRunner().start` adds `job.environment` only for a task run in a repository, outside
+  private conversations, when the device owner allowed the current fingerprint and the device has feature
+  `environments`; otherwise it records `unavailable` with the reason. `GET /runs/:runId/environment` needs
+  `canReadRun`. Other modules use `RunnersService.runEnvironment(runId)`: `state === 'ready'` and
+  `url` (the loopback of `deviceId`); a finished run is never ready. Each run also keeps
+  the fingerprint it ran and how the commands ended (migration 840: `ready` once it was ready, `failed` when a
+  command exited or timed out, whatever order the reports are stored in); `environmentTrial(orgId, repoId)` gives the newest result of the current
+  commands (D187).
+- **Browser checks (PLQ-912, D189, HIVE5-CORE §21)**, migration 845. `browser` on the environment is part of the
+  fingerprint only when it is on, so consents for environments without it stay valid.
+  `RunnersService.checkInBrowser(runId, request)` (`browser.ts`) verifies the switch, the owner's current consent,
+  the fingerprint the run started with, the state and the device before it asks; `browser-asks.ts` collects the
+  screenshots of one request from that device only. Every refusal has a reason.
+- **Live preview (PLQ-913, D194, HIVE5-CORE §22)**, `preview/`, kept in memory (a restart closes every preview).
+  - `address.ts`: `HIVE_PREVIEW_URL`, refused when it shares a site with `HIVE_BASE_URL` or a CORS origin; every
+    opened preview gets a random host name that is never used again.
+  - `access.ts`: only the device's owner opens one, for a run they can read, with a current consent. Every 5 seconds
+    the consent, the environment, the device and each visitor's session and `canReadRun` are checked again; a check
+    that fails for 30 seconds counts as lost access. Usage-only access of admins is not enough (D11).
+  - `gateway.ts`: takes the requests of preview hosts before Fastify (`hostGate` of `ModuleContext`). One-time ticket
+    in the URL fragment, exchanged for a host-only cookie; own origin only, no service workers, limits on rate, size
+    and connections. `headers.ts` holds the allowlist to the application and what is removed from its answers.
+  - `tunnels.ts`, `tunnel-agent.ts`: one `/ws/runner/preview` socket per connection, accepted only from the device that
+    was asked and only once.
+  - Audited as `runner.preview.opened`, `.visited`, `.closed`.
 - **Pairing** (device-code flow, `pairing.ts`, migration 801): `POST /pairings` (no auth, 10/min) →
   user code + poll token; the logged-in user confirms in Settings → Devices
   (`/settings?tab=devices&pair=CODE`, `GET /pairings/:code`, `POST /pairings/approve|deny`); the runner
@@ -82,6 +111,7 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   back. Disconnects keep runs for `RUNNER_RESUME_GRACE_MS` (steer / decisions queue meanwhile);
   the reconnect hello's `activeRuns` gets `run.resume {resume|abandon}`; runs the device no longer has
   fail. After a server restart unknown runs are offered to the agents module (the `runOrphans` port, D95).
+  A closing hub refuses new device connections (close 1001, the device reconnects later) and new jobs (`shutting_down`, D201).
 - Service `runners` (`RunnersService`): `resolveDevice`, `deviceRunner` + v2
   extra `supportsFeature` (PLQ-455).
 - **Repository paths** (PLQ-455, D36, `test/runners-repo-paths.test.ts`): the server announces

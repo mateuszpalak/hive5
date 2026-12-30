@@ -40,7 +40,7 @@ function TreeNode({ icon, label, count, active, pressed, onClick }: { icon?: Rea
         aria-current={active ? 'page' : undefined}
         aria-pressed={pressed}
         className={cn(
-          'flex min-h-7 w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch [&_svg]:size-3.5 [&_svg]:text-subtle',
+          'flex min-h-8 w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch [&_svg]:size-3.5 [&_svg]:text-subtle',
           active || pressed ? 'bg-selected text-ink' : 'text-muted hover:bg-selected hover:text-ink',
         )}
       >

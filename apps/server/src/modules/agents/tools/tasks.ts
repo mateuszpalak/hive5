@@ -7,7 +7,7 @@ import { fail, ok, unavailable, type ToolDomain, type ToolScope } from './shared
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const satisfies readonly TaskPriority[];
 
 function getTask(s: ToolScope): ToolDefinition {
-  const { c, runProject } = s;
+  const { c, caps, runProject } = s;
   return defineTool({
     name: 'get_task',
     description: 'Get a task from the board (title, description, status, assignee, context).',
@@ -20,7 +20,8 @@ function getTask(s: ToolScope): ToolDefinition {
       if (!task || task.orgId !== c.orgId) return fail('Task not found.');
       const project = await runProject();
       if (project && task.projectId !== project.id) return fail(taskOutsideProject(project));
-      return ok({ task });
+      const conversation = task.context.conversation ? await tasks.readConversation(taskId, caps.personalMemory ? { kind: 'person', userId: c.actingUserId } : { kind: 'unattended' }) : null;
+      return ok({ task, ...(conversation ? { conversation } : {}) });
     },
   });
 }

@@ -23,7 +23,7 @@ export default defineWebModule({
         return tasksMessages.t('nav');
       },
       icon: KanbanSquare,
-      order: 20,
+      order: 15,
       useViews: useTasksViews,
       panelAction: NewTaskAction,
       pageHasPanelAction: true,

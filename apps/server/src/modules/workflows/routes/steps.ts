@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CHOICE_KEYS } from '@hive/contracts';
 import { forbidden, HttpError, routeParams, sm, parseRequest, requirePersonInApp } from '../../../sdk.ts';
+import { assertPayerMayRetry } from '../payer-block.ts';
 import * as store from '../store.ts';
 import { isAdmin, isRunPrincipal, nodeParams, type WorkflowRoutes } from './context.ts';
 
@@ -76,6 +77,15 @@ export function registerStepRoutes(rt: WorkflowRoutes): void {
     const { run, role } = await loadRun(req, runId);
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden(sm('onlyStarterOrAdminRetries'));
     if (!(await mod.engine.retryRunnerHold({ runId, nodeId, actingUserId: user.id }))) throw new HttpError(409, 'not_waiting', sm('stepNotWaitingRunner'));
+    return runDetail(req, runId);
+  });
+
+  app.post('/runs/:runId/steps/:nodeId/retry-payer', member, async (req) => {
+    const { runId, nodeId } = routeParams(req, nodeParams);
+    const user = requirePersonInApp(auth.user(req));
+    await loadRun(req, runId);
+    await assertPayerMayRetry(ctx.db, { runId, nodeId, userId: user.id });
+    if (!(await mod.engine.retryPayerBlockedStep({ runId, nodeId, actingUserId: user.id }))) throw new HttpError(409, 'not_waiting', sm('stepNotWaitingForPayer'));
     return runDetail(req, runId);
   });
 }

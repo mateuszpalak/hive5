@@ -7,7 +7,7 @@ Preview feature `channel-canvas` (`useFeature`). Server: `apps/server/src/module
   merge now), the conflict dialog (`ConflictDialog.tsx`: Keep mine / Take theirs / Merge
   manually: a three-way merge with `<<<<<<<` markers), history (`HistoryView.tsx`: diffs
   against the previous version, preview, restore), "Publish to knowledge" (`PublishDialog.tsx`).
-- `ChannelCanvasDock.tsx`: `ChannelCanvasButton` (a button in the channel header) and `ChannelCanvasDock`
+- `ChannelCanvasDock.tsx`: `useChannelDocument` (the row in the channel's "…" menu, D216) and `ChannelCanvasDock`
   (a side panel, full screen on a phone), the page `/canvas/$channelId`. Exports in `index.ts`.
 - `merge.ts`: line diffs (`diff`, BSD-3-Clause) and three-way merging; `Realtime.tsx`:
   `canvas.updated` updates loaded documents.

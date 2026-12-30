@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
 
 use crate::agent::policy::{self, Decision};
+use crate::agent::read_scope::{self, ReadScope};
 use crate::agent::AgentHandle;
 use crate::bus::Bus;
 use crate::config::Config;
@@ -67,6 +68,9 @@ pub struct Daemon {
     pub orca: crate::workspace::ImportHub,
     pub rex: crate::workspace::ImportHub,
     pub clones: crate::repo_clone::CloneHub,
+    pub environments: Arc<crate::environment::EnvironmentHub>,
+    pub browsers: crate::browser::BrowserHub,
+    ingress: Mutex<HashMap<String, crate::environment::ingress::IngressSocket>>,
 }
 
 impl Daemon {
@@ -126,6 +130,9 @@ impl Daemon {
             orca: crate::workspace::ImportHub::new(crate::workspace::orca::ID),
             rex: crate::workspace::ImportHub::new(crate::workspace::rex::ID),
             clones: crate::repo_clone::CloneHub::default(),
+            environments: Arc::default(),
+            browsers: crate::browser::BrowserHub::default(),
+            ingress: Mutex::new(HashMap::new()),
             self_exe: opts.self_exe,
             paths,
             cfg,
@@ -328,9 +335,13 @@ impl Daemon {
         env: &mut std::collections::BTreeMap<String, String>,
         helpers: &mut crate::sandbox::Helpers,
     ) -> RpcResult<()> {
-        if plan.seatbelt.is_none() || plan.bwrap.is_some() {
-            return Ok(());
+        if plan.seatbelt.is_some() && plan.bwrap.is_none() {
+            helpers.private_tmp = Some(self.private_tmp(s, plan, env)?);
         }
+        Ok(())
+    }
+
+    pub fn private_tmp(&self, s: &Session, plan: &isolation::Plan, env: &mut std::collections::BTreeMap<String, String>) -> RpcResult<PathBuf> {
         let short = if plan.uid.is_none() { crate::permission::short_private_tmp(self, &s.id) } else { None };
         let dir = if let Some(dir) = short {
             dir
@@ -350,20 +361,19 @@ impl Daemon {
         }
         env.insert("TMPPREFIX".into(), format!("{value}/zsh"));
         env.insert("CLANG_MODULE_CACHE_PATH".into(), format!("{value}/clang-module-cache"));
-        helpers.private_tmp = Some(dir);
-        Ok(())
+        Ok(dir)
     }
 
     pub fn prepare_attachment_dir(&self, s: &Session, turn: Option<u32>) -> std::io::Result<crate::agent::input::AttachmentDir> {
         let group = s.lock().private.plan.uid;
         let turn = turn.map(|t| t.to_string());
-        let mut path = self.paths.session_run_dir(&s.id).join("attachments");
+        let mut path = self.paths.session_run_dir(&s.id).join(read_scope::ATTACHMENTS_DIR);
         if let Some(t) = &turn {
             path.push(t);
         }
         #[cfg(unix)]
         {
-            let mut chain = vec![("srun", 0o711), (s.id.as_str(), 0o750), ("attachments", 0o750)];
+            let mut chain = vec![("srun", 0o711), (s.id.as_str(), 0o750), (read_scope::ATTACHMENTS_DIR, 0o750)];
             if let Some(t) = &turn {
                 chain.push((t.as_str(), 0o750));
             }
@@ -571,13 +581,18 @@ impl Daemon {
         let Ok(s) = self.get(session_id) else {
             return ApprovalAnswer::Deny { message: "The session does not exist".into() };
         };
+        let (input, outside) = match read_scope::of_call(self, &s, &tool, &input) {
+            ReadScope::Own => (input, false),
+            ReadScope::Outside { shown_input } => (shown_input, true),
+            ReadScope::Refused(message) => return ApprovalAnswer::Deny { message: message.into() },
+        };
         let rx = {
             let mut st = s.lock();
             let (mode, extra) = match (&st.info.agent, &st.private.agent_spec) {
                 (Some(a), Some(spec)) => (a.permission_mode, spec.allowed_tools.clone().unwrap_or_default()),
                 _ => return ApprovalAnswer::Deny { message: "This is not an agent session".into() },
             };
-            match policy::decide(mode, &tool, &extra) {
+            match if outside { Decision::Ask } else { policy::decide(mode, &tool, &extra) } {
                 Decision::Allow => return ApprovalAnswer::Allow { updated_input: None },
                 Decision::Deny if mode == PermissionMode::ReadOnly => return ApprovalAnswer::Deny { message: "Read-only mode".into() },
                 Decision::Deny => return ApprovalAnswer::Deny { message: "Tool not available in Hive5".into() },
@@ -606,6 +621,28 @@ impl Daemon {
             rx
         };
         rx.await.unwrap_or(ApprovalAnswer::Deny { message: "Turn interrupted".into() })
+    }
+
+    pub fn terminal_lines(&self, id: &str, scrollback: usize) -> Vec<String> {
+        self.terminal(id).map(|t| t.screen(scrollback).lines).unwrap_or_default()
+    }
+
+    pub fn report_environment(&self, session_id: &str, report: &crate::environment::EnvironmentReport) {
+        let Ok(s) = self.get(session_id) else { return };
+        let mut st = s.lock();
+        self.emit(&s, &mut st, "run.environment", json!({"environment": report}));
+        st.private.environment_active = report.state.is_active();
+        s.persist_locked(&st);
+        drop(st);
+    }
+
+    pub fn environment_ended(&self, session_id: &str) {
+        let Ok(s) = self.get(session_id) else { return };
+        let mut st = s.lock();
+        if std::mem::take(&mut st.private.environment_active) {
+            s.persist_locked(&st);
+        }
+        drop(st);
     }
 
     pub fn read(&self, p: &ReadParams) -> RpcResult<Value> {

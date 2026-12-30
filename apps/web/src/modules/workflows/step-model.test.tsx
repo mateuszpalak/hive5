@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { JsonObject, ProviderInfo } from '@hive/contracts';
 import type { HiveFlowNode } from './graph-utils';
 import type { Catalog } from './types';
@@ -121,5 +121,54 @@ describe('several reviewers on a step (PLQ-541)', () => {
     panel({ reviewers: new Array(3).fill({ kind: 'different_from_author' }) });
     expect(screen.queryByText('Dodaj recenzenta')).toBeNull();
     expect(screen.getByText(/≈ 3× koszt/)).toBeTruthy();
+  });
+});
+
+describe('variables of a step field (D209)', () => {
+  const menuButton = () => screen.getByRole('button', { name: 'Wstaw zmienną: Instrukcja' });
+  const instructionOf = (onChange: ReturnType<typeof panel>['onChange']) => (onChange.mock.calls.at(-1)![0] as { config: JsonObject }).config['instruction'];
+  const pick = (token: string) => {
+    fireEvent.click(menuButton());
+    fireEvent.click(screen.getByRole('menuitem', { name: token }));
+  };
+
+  it('are behind one button, not on the page', () => {
+    panel({});
+    expect(screen.queryByText('{{task.title}}')).toBeNull();
+    fireEvent.click(menuButton());
+    expect(screen.getByRole('menuitem', { name: '{{steps.code.result}}' })).toBeTruthy();
+    expect(screen.getByText(/Możesz dodać filtr/)).toBeTruthy();
+  });
+
+  it('go to the caret, or to the end of a field nobody has visited', () => {
+    const { onChange } = panel({ instruction: 'Fix now' });
+    pick('{{task.title}}');
+    expect(instructionOf(onChange)).toBe('Fix now {{task.title}}');
+    const field = screen.getByLabelText('Instrukcja') as HTMLTextAreaElement;
+    act(() => field.focus());
+    field.setSelectionRange(4, 4);
+    pick('{{task.title}}');
+    expect(instructionOf(onChange)).toBe('Fix {{task.title}}now');
+  });
+
+  it('have one button per parameter of an action, and none for the whole object', () => {
+    const action = { name: 'create_issue', app: 'github', description: 'Opens an issue', installed: true, params: { properties: { title: {}, body: {} }, required: ['title'] } };
+    const node: HiveFlowNode = { id: 'issue', type: 'hive', position: { x: 0, y: 0 }, data: { kind: 'action', label: 'Issue', config: { action: 'create_issue', params: { title: 'Bug:' } } } };
+    const onChange = vi.fn();
+    render(
+      <NodeConfigPanel
+        node={node}
+        catalog={{ ...catalog, actions: [action] } as unknown as Catalog}
+        nodeIds={['issue', 'code']}
+        incomingCount={1}
+        onChange={onChange}
+        onDelete={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole('button', { name: /^Wstaw zmienną/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Wstaw zmienną: title', 'Wstaw zmienną: body']);
+    fireEvent.click(screen.getByRole('button', { name: 'Wstaw zmienną: title' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '{{prev.result}}' }));
+    expect((onChange.mock.calls.at(-1)![0] as { config: JsonObject }).config['params']).toEqual({ title: 'Bug: {{prev.result}}' });
   });
 });

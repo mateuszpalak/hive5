@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { CONTINUABLE_RUN_STATUSES } from '@hive/contracts';
-import { ExternalLink, MessageSquare, MessageSquarePlus, Workflow } from 'lucide-react';
+import { CONTINUABLE_RUN_STATUSES, type TaskConversationContext, type TaskLink } from '@hive/contracts';
+import { ExternalLink, FileText, MessageSquare, MessageSquarePlus, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/shell';
-import { Badge, Button, Markdown, Textarea } from '@/ui';
+import { Badge, Button, cn, Disclosure, Markdown, Textarea } from '@/ui';
 import { activityText, linkView, relativeTime, RUN_STATUS_LABEL, RUN_STATUS_TONE } from './format';
 import { ActorAvatar, actorDisplayName, useActorLookup } from './parts';
 import type { TaskAgentRun, TaskDetailResponse } from './types';
@@ -67,6 +67,9 @@ export function EditableTitle({ value, onSave }: { value: string; onSave: (v: st
   );
 }
 
+const DESCRIPTION =
+  '-mx-1 block w-[calc(100%+0.5rem)] rounded-sm px-1 py-0.5 text-left text-sm text-muted transition-colors duration-(--motion-normal) hover:bg-selected motion-reduce:transition-none';
+
 export function Description({ value, onSave }: { value: string; onSave: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -95,15 +98,23 @@ export function Description({ value, onSave }: { value: string; onSave: (v: stri
       </div>
     );
   }
+  if (!value.trim()) {
+    return (
+      <button type="button" onClick={() => setEditing(true)} aria-label={t('editDescription')} className={cn(DESCRIPTION, 'text-subtle')}>
+        {t('addADescription')}
+      </button>
+    );
+  }
+  const editUnlessInteractive = (e: MouseEvent<HTMLDivElement>) => {
+    if (!(e.target as Element).closest('a, summary, button, input')) setEditing(true);
+  };
   return (
-    <button
-      type="button"
-      onClick={() => setEditing(true)}
-      className="-mx-1 block w-[calc(100%+0.5rem)] rounded-sm px-1 py-0.5 text-left text-sm text-muted transition-colors duration-(--motion-normal) hover:bg-selected motion-reduce:transition-none"
-      aria-label={t('editDescription')}
-    >
-      {value.trim() ? <Markdown className="text-muted">{value}</Markdown> : <span className="text-subtle">{t('addADescription')}</span>}
-    </button>
+    <div className={cn(DESCRIPTION, 'relative cursor-pointer')} onClick={editUnlessInteractive}>
+      <Markdown className="text-muted">{value}</Markdown>
+      <Button size="sm" onClick={() => setEditing(true)} className="absolute top-0 right-0 not-focus-visible:sr-only">
+        {t('editDescription')}
+      </Button>
+    </div>
   );
 }
 
@@ -139,50 +150,94 @@ export function AgentRunsSection({ runs }: { runs: TaskAgentRun[] }) {
   );
 }
 
-export function ContextSection({ detail, slot }: { detail: TaskDetailResponse; slot: ReactNode }) {
+const LINK_ICON: Record<TaskLink['kind'], LucideIcon> = { message: MessageSquare, workflow_run: Workflow, knowledge: FileText, url: ExternalLink };
+const LINK_ROW = '-mx-1.5 flex min-h-control-md w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-sm text-ink hover:bg-selected';
+
+export type RunsWaitingAbove = readonly string[] | 'unknown';
+
+function LinkRow({ link, linkInfo, waitingAbove }: { link: TaskLink; linkInfo: TaskDetailResponse['linkInfo']; waitingAbove: RunsWaitingAbove }) {
+  const v = linkView(link, linkInfo);
+  const saidAbove = v.state?.waits && link.kind === 'workflow_run' && isWaitSaidAbove(link.runId, waitingAbove);
+  const Icon = LINK_ICON[link.kind];
+  const content = (
+    <>
+      <Icon aria-hidden className="size-3.5 shrink-0 text-muted" />
+      <span className="min-w-0 flex-1 truncate" title={v.detail ? `${v.detail}: ${v.label}` : v.label}>
+        {v.label}
+      </span>
+      {v.state && !saidAbove && <Badge tone={v.state.tone}>{v.state.label}</Badge>}
+    </>
+  );
+  return v.to ? (
+    <Link to={v.to} className={LINK_ROW}>
+      {content}
+    </Link>
+  ) : (
+    <button type="button" className={LINK_ROW} onClick={() => void platform.openExternal(v.href!)}>
+      {content}
+    </button>
+  );
+}
+
+function ConversationContext({ conversation, content }: { conversation: TaskConversationContext; content: TaskDetailResponse['conversation'] }) {
+  if (!content?.readable) {
+    return (
+      <p className="flex items-start gap-2 rounded-md border border-line px-2.5 py-2 text-sm text-muted" data-testid="task-conversation-private">
+        <MessageSquare className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span>{t('conversationNotReadable')}</span>
+      </p>
+    );
+  }
+  return (
+    <details className="group rounded-md border border-line">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 text-sm [&::-webkit-details-marker]:hidden">
+        <MessageSquare className="size-3.5 shrink-0 text-muted" aria-hidden />
+        <span className="flex-1 text-ink">{t('contextConversation')}</span>
+        <Link
+          to={`/chat/${conversation.channelId}`}
+          search={{ message: conversation.messageId } as never}
+          className="text-xs font-medium text-link hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {t('openInChat')}
+        </Link>
+      </summary>
+      <div className="max-h-72 overflow-y-auto border-t border-line px-2.5 py-2 text-sm scrollbar-thin">
+        <Markdown>{content.transcript || t('emptyConversation')}</Markdown>
+      </div>
+    </details>
+  );
+}
+
+const isWaitSaidAbove = (runId: string, waitingAbove: RunsWaitingAbove) => waitingAbove === 'unknown' || waitingAbove.includes(runId);
+
+interface ContextSectionProps {
+  detail: TaskDetailResponse;
+  slot: ReactNode;
+  waitingAbove: RunsWaitingAbove;
+  runShownAbove: string | null;
+}
+
+export function ContextSection({ detail, slot, waitingAbove, runShownAbove }: ContextSectionProps) {
   const { task } = detail;
   const conversation = task.context.conversation;
-  if (!conversation && task.links.length === 0) return <>{slot}</>;
+  const isShownElsewhere = (link: TaskLink): boolean => {
+    if (link.kind === 'url') return link.url === task.source.url;
+    if (link.kind === 'message') return !!conversation && link.channelId === conversation.channelId && (detail.conversation?.readable !== true || link.messageId === conversation.messageId);
+    if (link.kind !== 'workflow_run' || link.runId !== runShownAbove) return false;
+    const { state } = linkView(link, detail.linkInfo);
+    return !state || (state.waits === true && isWaitSaidAbove(link.runId, waitingAbove));
+  };
+  const links = task.links.filter((link) => !isShownElsewhere(link));
+  if (!conversation && links.length === 0) return <>{slot}</>;
   return (
     <>
       <DrawerSection title={t('context')}>
         <div className="space-y-1">
-          {conversation && (
-            <details className="group rounded-md border border-line">
-              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 text-sm [&::-webkit-details-marker]:hidden">
-                <MessageSquare className="size-3.5 shrink-0 text-muted" aria-hidden />
-                <span className="flex-1 text-ink">{t('contextConversation')}</span>
-                <Link
-                  to={`/chat/${conversation.channelId}`}
-                  search={{ message: conversation.messageId } as never}
-                  className="text-xs font-medium text-link hover:underline"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('openInChat')}
-                </Link>
-              </summary>
-              <div className="max-h-72 overflow-y-auto border-t border-line px-2.5 py-2 text-sm scrollbar-thin">
-                <Markdown>{conversation.transcript || t('emptyConversation')}</Markdown>
-              </div>
-            </details>
-          )}
-          {task.links.map((l, i) => {
-            const v = linkView(l);
-            const icon = !v.to ? <ExternalLink aria-hidden /> : l.kind === 'workflow_run' ? <Workflow aria-hidden /> : <MessageSquare aria-hidden />;
-            const row =
-              '-mx-1.5 flex min-h-control-md w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-sm text-ink hover:bg-selected [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted';
-            return v.to ? (
-              <Link key={i} to={v.to} className={row}>
-                {icon}
-                <span className="truncate">{v.label}</span>
-              </Link>
-            ) : (
-              <button key={i} type="button" className={row} onClick={() => void platform.openExternal(v.href!)}>
-                {icon}
-                <span className="truncate">{v.label}</span>
-              </button>
-            );
-          })}
+          {conversation && <ConversationContext conversation={conversation} content={detail.conversation} />}
+          {links.map((l, i) => (
+            <LinkRow key={i} link={l} linkInfo={detail.linkInfo} waitingAbove={waitingAbove} />
+          ))}
         </div>
       </DrawerSection>
       {slot}
@@ -196,16 +251,7 @@ export function ActivitySection({ detail }: { detail: TaskDetailResponse }) {
   const items = detail.activity.slice().reverse();
   const shown = all ? items : items.slice(0, ACTIVITY_PREVIEW);
   return (
-    <DrawerSection
-      title={t('activity')}
-      action={
-        items.length > ACTIVITY_PREVIEW && (
-          <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>
-            {all ? t('activity.showLess') : t('activity.showAll', { count: items.length })}
-          </Button>
-        )
-      }
-    >
+    <Disclosure title={t('activity')} summary={t('activity.count', { count: items.length })} className="border-t border-line pt-1.5">
       {items.length === 0 ? (
         <p className="text-sm text-subtle">{t('noActivity')}</p>
       ) : (
@@ -222,12 +268,18 @@ export function ActivitySection({ detail }: { detail: TaskDetailResponse }) {
           ))}
         </ol>
       )}
-    </DrawerSection>
+      {items.length > ACTIVITY_PREVIEW && (
+        <Button variant="ghost" size="sm" className="mt-1 -ml-2" onClick={() => setAll((v) => !v)}>
+          {all ? t('activity.showLess') : t('activity.showAll', { count: items.length })}
+        </Button>
+      )}
+      {!shown.some((a) => a.kind === 'created') && <CreatedLine detail={detail} />}
+    </Disclosure>
   );
 }
 
-export function CreatedLine({ detail }: { detail: TaskDetailResponse }) {
+function CreatedLine({ detail }: { detail: TaskDetailResponse }) {
   const lookup = useActorLookup();
   const { task } = detail;
-  return <p className="text-xs text-subtle">{t('createdBy', { name: actorDisplayName(task.createdBy, lookup), ago: relativeTime(task.createdAt) })}</p>;
+  return <p className="mt-2 text-xs text-subtle">{t('createdBy', { name: actorDisplayName(task.createdBy, lookup), ago: relativeTime(task.createdAt) })}</p>;
 }

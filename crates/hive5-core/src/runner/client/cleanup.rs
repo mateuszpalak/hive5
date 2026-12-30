@@ -43,6 +43,7 @@ impl Runner {
             if let Some(sid) = kill {
                 registry.stop_session(&d, &sid, remove_session).await;
             }
+            d.environments.stop(&run_id).await;
             drop(busy);
             clean_run_files(&downloads, worktree, scratch, &run_id).await;
         });

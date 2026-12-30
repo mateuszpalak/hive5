@@ -15,7 +15,7 @@ import {
   errorMessage,
 } from '@hive/contracts';
 import { api, ProjectOverrideRow, useSession, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, Switch, toast } from '@/ui';
+import { Badge, Button, Dialog, Disclosure, Field, Input, ListEmpty, ListGroup, ListRow, ListSection, Select, SettingsWell, Spinner, Switch, toast, type BadgeTone } from '@/ui';
 import { egressMessages } from './egress.messages';
 import { networkMessages } from './network.messages';
 import { relativeTime } from './format';
@@ -134,7 +134,7 @@ export function EntryAdder({
   );
 }
 
-function SwitchRow({ label, help, checked, onChange, disabled }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function SwitchRow({ label, help, checked, onChange, disabled }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <div className="flex min-h-10 items-start justify-between gap-3">
       <div className="min-w-0 space-y-0.5">
@@ -146,6 +146,26 @@ function SwitchRow({ label, help, checked, onChange, disabled }: { label: string
       </div>
     </div>
   );
+}
+
+type NetworkState = 'open' | 'default' | 'binding';
+
+function networkState(data: EgressSettingsResponse, project: EgressProjectPolicy | null = null): NetworkState {
+  if (!effectiveEgress(data.org, project).restricted) return 'open';
+  return data.updatedAt === null && !project?.enforce ? 'default' : 'binding';
+}
+
+const STATE_BADGE = {
+  open: { tone: 'neutral', label: 'state.open' },
+  default: { tone: 'warning', label: 'state.default' },
+  binding: { tone: 'success', label: 'state.restricted' },
+} as const satisfies Record<NetworkState, { tone: BadgeTone; label: string }>;
+
+export const networkStateLabel = (data: EgressSettingsResponse): string => egressMessages.t(STATE_BADGE[networkState(data)].label);
+
+function NetworkStateBadge({ state, tone = STATE_BADGE[state].tone }: { state: NetworkState; tone?: BadgeTone }) {
+  const { t } = egressMessages.useT();
+  return <Badge tone={tone}>{t(STATE_BADGE[state].label)}</Badge>;
 }
 
 function OrgSection({ data }: { data: EgressSettingsResponse }) {
@@ -163,12 +183,9 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
     onError: (err) => toast.error(t('saveFailed'), { description: errorMessage(err) }),
   });
   const ro = !data.canManage || save.isPending;
+  const state = networkState(data);
   return (
-    <ListSection
-      title={t('title')}
-      description={t('description')}
-      actions={<Badge tone={data.org.enforced ? 'success' : 'neutral'}>{data.org.enforced ? t('state.restricted') : t('state.open')}</Badge>}
-    >
+    <ListSection title={t('title')} description={t('description')} actions={<NetworkStateBadge state={state} />}>
       <SettingsWell
         actionsStart={data.updatedAt ? t('updated', { when: relativeTime(data.updatedAt) }) : undefined}
         actions={
@@ -177,7 +194,7 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
               <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(data.org)}>
                 {t('reset')}
               </Button>
-              <Button variant="primary" loading={save.isPending} disabled={!dirty && data.updatedAt !== null} onClick={() => save.mutate(draft)}>
+              <Button variant="primary" loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(draft)}>
                 {t('save')}
               </Button>
             </>
@@ -185,11 +202,24 @@ function OrgSection({ data }: { data: EgressSettingsResponse }) {
         }
       >
         {!data.canManage && <p className="text-sm text-muted">{t('adminOnly')}</p>}
+        {state === 'default' && (
+          <div className="flex flex-col items-start gap-3 rounded-lg border border-border-faint bg-surface p-3 sm:flex-row sm:items-center" role="group" aria-label={t('state.default')}>
+            <p className="flex min-w-0 flex-1 gap-2 text-sm">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+              <span>{t('defaultNotBinding')}</span>
+            </p>
+            {data.canManage && (
+              <Button variant="secondary" loading={save.isPending} disabled={dirty} onClick={() => save.mutate(data.org)}>
+                {t('makeBinding')}
+              </Button>
+            )}
+          </div>
+        )}
         <SwitchRow label={t('enforce')} help={t('enforceHelp')} checked={draft.enforced} disabled={ro} onChange={(enforced) => setDraft({ ...draft, enforced })} />
-        {draft.enforced && (
+        {draft.enforced && (state !== 'default' || dirty) && (
           <p className="flex gap-2 text-xs text-muted">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{t(data.updatedAt === null && !dirty ? 'enforceWarningDefault' : 'enforceWarning')}</span>
+            <span>{t('enforceWarning')}</span>
           </p>
         )}
         <SwitchRow label={t('includeDefaults')} help={t('includeDefaultsHelp')} checked={draft.includeDefaults} disabled={ro} onChange={(includeDefaults) => setDraft({ ...draft, includeDefaults })} />
@@ -290,7 +320,7 @@ function ProjectOverrideDialog({ data, target, free, onClose }: { data: EgressSe
           </Field>
         )}
         {data.org.enforced ? (
-          <p className="text-sm text-muted">{t('projectEnforceOrg')}</p>
+          <p className="text-sm text-muted">{t(networkState(data) === 'default' ? 'projectEnforceDefault' : 'projectEnforceOrg')}</p>
         ) : (
           <SwitchRow label={t('projectEnforce')} checked={draft.enforce} disabled={busy} onChange={(enforce) => setDraft({ ...draft, enforce })} />
         )}
@@ -346,7 +376,7 @@ function ProjectRow({ data, override, onEdit }: { data: EgressSettingsResponse; 
   const p = override.policy;
   const chips = (
     <>
-      {p.enforce && !data.org.enforced && <Badge tone="success">{t('summary.enforce')}</Badge>}
+      {p.enforce && networkState(data) !== 'binding' && <Badge tone="success">{t('summary.enforce')}</Badge>}
       {p.add.length > 0 && <Badge tone="neutral">{t('summary.added', { count: p.add.length })}</Badge>}
       {p.remove.length > 0 && <Badge tone="neutral">{t('summary.removed', { count: p.remove.length })}</Badge>}
     </>
@@ -427,13 +457,13 @@ export function ProjectNetworkSummary({ projectId }: ProjectSlotProps) {
   const query = useEgressSettings();
   const data = query.data;
   const override = data?.projects.find((p) => p.projectId === projectId) ?? null;
-  const eff = data ? effectiveEgress(data.org, override?.policy ?? null) : null;
   const p = override?.policy;
+  const state = data ? networkState(data, p) : null;
   return (
     <ProjectOverrideRow icon={Globe} title={t('panel')} tab="agents-network" state={query.isLoading ? 'loading' : data ? 'ready' : 'error'}>
       <div className="flex flex-wrap items-center gap-1">
-        {eff && <Badge tone="neutral">{eff.restricted ? t('state.restricted') : t('state.open')}</Badge>}
-        {p?.enforce && !data?.org.enforced && <Badge tone="success">{t('summary.enforce')}</Badge>}
+        {state && <NetworkStateBadge state={state} {...(state === 'binding' ? { tone: 'neutral' } : {})} />}
+        {p?.enforce && data && networkState(data) !== 'binding' && <Badge tone="success">{t('summary.enforce')}</Badge>}
         {p && p.add.length > 0 && <Badge tone="neutral">{t('summary.added', { count: p.add.length })}</Badge>}
         {p && p.remove.length > 0 && <Badge tone="neutral">{t('summary.removed', { count: p.remove.length })}</Badge>}
         {!override && <span className="text-xs text-muted">{t('projectNoOverride')}</span>}

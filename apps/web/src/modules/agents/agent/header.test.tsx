@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 let marketplaceOn = true;
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
+const navigate = vi.fn();
+vi.mock('@tanstack/react-router', () => ({ Link: () => null, useNavigate: () => navigate }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ user: { id: 'me' }, hasRole: () => false }),
   useOrgMembers: () => [],
-  useModuleEnabled: () => marketplaceOn,
-  PublishButton: () => <button type="button">Publish</button>,
+  PageMenu: (await import('@/app/shell/PageBar')).PageMenu,
+  usePublishMenu: () => ({ items: marketplaceOn ? [{ label: 'Publish', onSelect: () => undefined }] : [], dialog: null }),
 }));
 vi.mock('../components', () => ({ AgentAvatar: () => null, AgentStatusBadge: ({ status }: { status: string }) => <span>{`status:${status}`}</span> }));
 
@@ -32,15 +33,37 @@ describe('AgentHeader (PLQ-795)', () => {
     expect(screen.queryByRole('button', { name: /details|szczeg/i })).toBeNull();
   });
 
-  it('keeps Publish behind the "…" button, which goes away with the marketplace', () => {
+  it('keeps every action in the "…" menu; Publish goes away with the marketplace (PLQ-960)', () => {
+    const rows = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Więcej działań' }));
+      return screen.getAllByRole('menuitem').map((row) => row.textContent);
+    };
     header();
-    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Więcej działań' }));
-    expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(rows()).toEqual(['Edytuj', 'Wyłącz', 'Publish']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edytuj' }));
+    expect(navigate).toHaveBeenCalledWith({ to: '/agents/$agentId/edit', params: { agentId: 'a-1' } });
     cleanup();
     marketplaceOn = false;
     header();
-    expect(screen.queryByRole('button', { name: 'Więcej działań' })).toBeNull();
+    expect(rows()).toEqual(['Edytuj', 'Wyłącz']);
+  });
+
+  it('turns the agent off and on from the menu, for those who may (PLQ-960)', () => {
+    const onToggle = vi.fn();
+    const show = (disabledAt: string | null, canManage = true) => {
+      cleanup();
+      render(<AgentHeader agent={{ ...agent, disabledAt }} canManage={canManage} waiting={false} activeRunId={null} busy={false} onToggle={onToggle} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Więcej działań' }));
+    };
+    show(null);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Wyłącz' }));
+    expect(onToggle).toHaveBeenLastCalledWith(false);
+    show('2026-12-29T10:00:00.000Z');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Włącz' }));
+    expect(onToggle).toHaveBeenLastCalledWith(true);
+    show(null, false);
+    expect(screen.queryByRole('menuitem', { name: 'Wyłącz' })).toBeNull();
   });
 
   it('shows a state only when the agent is not idle', () => {

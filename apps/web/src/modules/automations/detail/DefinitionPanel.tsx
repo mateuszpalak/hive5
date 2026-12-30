@@ -3,11 +3,11 @@ import { useSession } from '@/shell';
 import { Button, toast } from '@/ui';
 import { useAutomationPoll, useOptions, usePollAutomationNow } from '../api';
 import { conditionText } from '../AutomationInspector';
-import { NextRun } from '../components';
 import { ACTION_LABEL, CATCH_UP_OPTIONS, TRIGGER_LABEL, describeAction, describePoller, describeTrigger, filterToRows } from '../logic';
 import type { AutomationDef } from '../types';
 import { automationsMessages } from '../messages';
 import { automationPageMessages } from '../page.messages';
+import { TriggerProblems } from '../TriggerProblems';
 import { errorMessage } from '@hive/contracts';
 
 const { t: tr } = automationsMessages;
@@ -74,13 +74,13 @@ function TriggerItem({ automation: a, canPoll }: { automation: AutomationDef; ca
       <span className="block">{describeTrigger(a.trigger, options.data)}</span>
       <span className="block text-small text-muted">{TRIGGER_LABEL[a.trigger.kind]}</span>
       {condition && <span className="mt-0.5 block font-mono text-xs text-muted">{condition}</span>}
-      {customFilter && <code className="mt-1.5 block rounded-md border border-line bg-bg p-1.5 font-mono text-[11px] break-all text-muted">{JSON.stringify(customFilter)}</code>}
-      {a.enabled && a.trigger.kind === 'schedule' && (
-        <span className="mt-1 block">
-          <NextRun iso={a.nextRunAt} />
-        </span>
-      )}
+      {customFilter && <code className="mt-1.5 block rounded-md border border-line bg-bg p-1.5 font-mono text-xs break-all text-muted">{JSON.stringify(customFilter)}</code>}
       {a.trigger.kind === 'schedule' && <span className="mt-1 block text-small text-muted">{tr('afterServerDowntime', { catchUpLabel: catchUpLabel(a) })}</span>}
+      {(a.trigger.kind === 'webhook' || a.trigger.kind === 'poll') && (
+        <div className="mt-1.5 empty:hidden">
+          <TriggerProblems source={a.trigger.source} event={a.trigger.event} polling={a.trigger.kind === 'poll'} />
+        </div>
+      )}
       {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canPoll} />}
     </Item>
   );
@@ -105,7 +105,7 @@ export function DefinitionPanel({ automation: a, canPoll }: { automation: Automa
           <ol className="space-y-1.5">
             {a.actions.map((action, i) => (
               <li key={i} className="flex gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-xs bg-raised font-mono text-[11px] font-semibold text-muted">{i + 1}</span>
+                <span className="grid size-5 shrink-0 place-items-center rounded-xs bg-raised font-mono text-xs font-semibold text-muted">{i + 1}</span>
                 <span className="min-w-0">
                   <span className="block text-small text-muted">{ACTION_LABEL[action.kind]}</span>
                   <span className="block">{describeAction(action, lookup)}</span>

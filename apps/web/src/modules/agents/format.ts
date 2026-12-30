@@ -14,6 +14,7 @@ import {
   type RunStatus,
   type RunTriggerKind,
   type TokenUsage,
+  runDisplayTitle,
 } from '@hive/contracts';
 import { formatDate, formatNumber, formatTime, lazyRecord, serverMessageText, serverText } from '@/shell';
 import type { BadgeTone } from '@/ui';
@@ -122,10 +123,9 @@ export function privateRunLabel(view: RunPrivateView): string {
   return view === 'usage' ? t('run.privateUsage') : t('run.privateStatus');
 }
 
-export function runTitle(run: { prompt: string; context?: { runTitle?: unknown } | null; privateView?: RunPrivateView | undefined }, max = 140): string {
+export function runTitle(run: { prompt: string; context?: Record<string, unknown> | null; privateView?: RunPrivateView | undefined }, max = 140): string {
   if (run.privateView) return privateRunLabel(run.privateView);
-  const title = run.context?.runTitle;
-  return preview(typeof title === 'string' && title.trim() ? title : run.prompt, max);
+  return preview(runDisplayTitle(run), max);
 }
 
 export function preview(value: unknown, max = 160): string {
@@ -172,6 +172,12 @@ export function shortDuration(ms: number): string {
     return s ? t('duration.ms', { m: Math.floor(ms / MIN), s }) : t('duration.m', { m: Math.floor(ms / MIN) });
   }
   return t('duration.hm', { h: Math.floor(ms / HOUR), m: Math.round((ms % HOUR) / MIN) });
+}
+
+export function runLength(startIso: string, endIso: string | null, now = Date.now()): string {
+  const minutes = Math.floor(spanMs(startIso, endIso, now) / MIN);
+  if (!Number.isFinite(minutes) || minutes < 1) return '';
+  return minutes < 60 ? t('duration.m', { m: minutes }) : t('duration.hm', { h: Math.floor(minutes / 60), m: minutes % 60 });
 }
 
 export function spanMs(startIso: string, endIso: string | null, now = Date.now()): number {

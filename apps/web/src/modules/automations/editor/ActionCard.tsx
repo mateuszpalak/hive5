@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Bot, ListChecks, MessageSquare, Plus, Trash2, Workflow } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Button, Field, Input, Menu, Select, Switch, Textarea } from '@/ui';
-import { EntityPicker } from '../components';
+import { Button, Field, Menu, Select, Switch, type VariableGroup } from '@/ui';
+import { EntityPicker, optionTileClass } from '../components';
 import { ACTION_LABEL, PRIORITY_LABEL, emptyAction, type Draft } from '../logic';
 import type { ActionKind, AutomationActionDef, AutomationOptions } from '../types';
 import { automationsMessages } from '../messages';
@@ -10,6 +10,7 @@ import { LabelsInput } from '../LabelsInput';
 import { ReplyTargetPicker } from '../ReplyTargetPicker';
 import { withAgent } from '../reply-target';
 import { FieldErrorText } from './parts';
+import { VariableField } from './VariableField';
 
 const { t: tr } = automationsMessages;
 
@@ -32,6 +33,25 @@ export function AddActionMenu({ disabled, onAdd }: { disabled: boolean; onAdd: (
   );
 }
 
+export function FirstActionTiles({ onAdd }: { onAdd: (action: AutomationActionDef) => void }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted">{tr('addTheFirstAction')}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(Object.keys(ACTION_LABEL) as ActionKind[]).map((kind) => {
+          const Icon = ACTION_ICONS[kind];
+          return (
+            <button key={kind} type="button" onClick={() => onAdd(emptyAction(kind))} className={optionTileClass(false)}>
+              <Icon aria-hidden />
+              {ACTION_LABEL[kind]}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ActionCard({
   index,
   count,
@@ -39,6 +59,7 @@ export function ActionCard({
   error,
   options,
   draft,
+  variables,
   warning,
   onChange,
   onRemove,
@@ -50,6 +71,7 @@ export function ActionCard({
   error: string | undefined;
   options: AutomationOptions | undefined;
   draft: Draft;
+  variables: VariableGroup[];
   warning: ReactNode;
   onChange: (a: AutomationActionDef) => void;
   onRemove: () => void;
@@ -73,7 +95,7 @@ export function ActionCard({
         </Button>
       </div>
       <div className="space-y-3 p-3">
-        <ActionFields action={action} onChange={onChange} options={options} draft={draft} />
+        <ActionFields action={action} onChange={onChange} options={options} draft={draft} variables={variables} />
         {error && <FieldErrorText text={error} />}
         {warning}
       </div>
@@ -81,7 +103,15 @@ export function ActionCard({
   );
 }
 
-function ActionFields({ action, onChange, options, draft }: { action: AutomationActionDef; onChange: (a: AutomationActionDef) => void; options: AutomationOptions | undefined; draft: Draft }) {
+interface ActionFieldsProps {
+  action: AutomationActionDef;
+  onChange: (a: AutomationActionDef) => void;
+  options: AutomationOptions | undefined;
+  draft: Draft;
+  variables: VariableGroup[];
+}
+
+function ActionFields({ action, onChange, options, draft, variables }: ActionFieldsProps) {
   const { projects } = useSession();
   const agents = options?.agents?.map((a) => ({ id: a.id, label: `${a.name}${a.role ? ` (${a.role})` : ''}` })) ?? (options ? null : []);
   const workflows = options?.workflows?.map((w) => ({ id: w.id, label: w.name })) ?? (options ? null : []);
@@ -103,17 +133,15 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
               />
             )}
           </Field>
-          <Field label={tr('instruction')} help={tr('theAgentAlsoGetsThe')}>
-            {(p) => (
-              <Textarea
-                {...p}
-                value={action.instruction}
-                onChange={(e) => onChange({ ...action, instruction: e.target.value })}
-                rows={4}
-                placeholder={tr('eGReviewPrAnd', { example: '{{pr.number}}' })}
-              />
-            )}
-          </Field>
+          <VariableField
+            label={tr('instruction')}
+            help={tr('theAgentAlsoGetsThe')}
+            groups={variables}
+            value={action.instruction}
+            onChange={(instruction) => onChange({ ...action, instruction })}
+            rows={4}
+            placeholder={tr('eGReviewPrAnd', { example: '{{pr.number}}' })}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={tr('postTheReplyInA')} help={tr('optional')}>
               {(p) => <ReplyTargetPicker {...p} action={action} onChange={onChange} channels={channels} />}
@@ -131,18 +159,28 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
           <Field label="Workflow" help={action.workflowSlug && !action.workflowId ? tr('bySlug', { slug: action.workflowSlug }) : tr('theTaskCreatedByAn')}>
             {(p) => <EntityPicker {...p} value={action.workflowId} onChange={(workflowId) => onChange({ ...action, workflowId })} items={workflows} placeholder={tr('pickAWorkflow')} />}
           </Field>
-          <Field label={tr('taskOptional')} help={tr('byDefaultTheTaskFrom')}>
-            {(p) => <Input {...p} value={action.taskId ?? ''} onChange={(e) => onChange({ ...action, taskId: e.target.value })} placeholder="{{task.id}}" className="font-mono text-xs" />}
-          </Field>
+          <VariableField
+            label={tr('taskOptional')}
+            help={tr('byDefaultTheTaskFrom')}
+            groups={variables}
+            value={action.taskId ?? ''}
+            onChange={(taskId) => onChange({ ...action, taskId })}
+            placeholder="{{task.id}}"
+            className="font-mono text-xs"
+          />
         </>
       );
     case 'create_task':
       return (
         <>
-          <Field label={tr('title')}>
-            {(p) => <Input {...p} value={action.title} onChange={(e) => onChange({ ...action, title: e.target.value })} placeholder={tr('eGRootCauseCheck', { example: '{{issue.title}}' })} />}
-          </Field>
-          <Field label={tr('descriptionMarkdown')}>{(p) => <Textarea {...p} value={action.description ?? ''} onChange={(e) => onChange({ ...action, description: e.target.value })} rows={3} />}</Field>
+          <VariableField
+            label={tr('title')}
+            groups={variables}
+            value={action.title}
+            onChange={(title) => onChange({ ...action, title })}
+            placeholder={tr('eGRootCauseCheck', { example: '{{issue.title}}' })}
+          />
+          <VariableField label={tr('descriptionMarkdown')} groups={variables} value={action.description ?? ''} onChange={(description) => onChange({ ...action, description })} rows={3} />
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={tr('project')}>
               {(p) => (
@@ -185,9 +223,14 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
           <Field label={tr('channel')}>
             {(p) => <EntityPicker {...p} value={action.channelId} onChange={(channelId) => onChange({ ...action, channelId })} items={channels} placeholder={tr('pickAChannel')} />}
           </Field>
-          <Field label={tr('contentMarkdown')}>
-            {(p) => <Textarea {...p} value={action.body} onChange={(e) => onChange({ ...action, body: e.target.value })} rows={3} placeholder={tr('eGNewTask', { example: '{{task.title}}' })} />}
-          </Field>
+          <VariableField
+            label={tr('contentMarkdown')}
+            groups={variables}
+            value={action.body}
+            onChange={(body) => onChange({ ...action, body })}
+            rows={3}
+            placeholder={tr('eGNewTask', { example: '{{task.title}}' })}
+          />
         </>
       );
   }

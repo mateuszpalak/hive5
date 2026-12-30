@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, waitingDecisions } from '@hive/contracts';
 import { useFeature, useSession, type NavView } from '@/shell';
 import { useDashboardData } from './dashboard-query';
 import { useInboxCount } from './inbox-count';
-import { splitDecisions } from './logic';
+import { homeMessages } from './home.messages';
 import { dashboardMessages } from './messages';
 import { dashboardViewMessages } from './views.messages';
 
@@ -15,11 +15,11 @@ export function useDashboardViews(): NavView[] {
   const data = useDashboardData(projectId).data;
   return useMemo((): NavView[] => {
     const { t } = dashboardMessages;
-    const needs = data ? splitDecisions(data.decisions).decide.length : 0;
+    const needs = data ? waitingDecisions(data.decisions).length : 0;
     return [
       { id: 'overview', label: t('view.overview'), to: '/dashboard' },
-      { id: 'needs', label: dashboardViewMessages.t('needs'), to: '/dashboard', search: { tab: 'needs' }, count: needs, waiting: true },
-      ...(inboxOn ? [{ id: 'inbox', label: t('view.inbox'), to: '/dashboard', search: { tab: 'inbox' }, count: inbox }] : []),
+      { id: 'needs', label: dashboardViewMessages.t('needs'), to: '/dashboard', search: { tab: 'needs' }, count: needs, countLabel: homeMessages.t('needs.count', { count: needs }), waiting: true },
+      ...(inboxOn ? [{ id: 'inbox', label: t('view.inbox'), to: '/dashboard', search: { tab: 'inbox' }, count: inbox, countLabel: dashboardViewMessages.t('inboxCount', { count: inbox }) }] : []),
     ];
   }, [data, inbox, inboxOn]);
 }

@@ -2,7 +2,11 @@ import type { Id, JsonObject, StartWorkflowRevisionInput, StartWorkflowRevisionR
 import { badRequest, conflict, forbidden, HttpError, notFound, sm } from '../../../sdk.ts';
 import { runProvenance } from '../gates.ts';
 import { decisionOptions, indexGraph } from '../graph.ts';
+import { conversationTexts, hideConversation } from '../conversation-text.ts';
 import { flowIdOf, revisionContext, revisionIdempotencyKey, revisionPlan } from '../revision.ts';
+import { recordRework } from '../results/recording.ts';
+import { copyStepBrowserChecks } from '../evidence/browser-store.ts';
+import { copyStepEvidence } from '../evidence/store.ts';
 import * as store from '../store.ts';
 import type { RunRow } from '../types.ts';
 import { runLongFlowOf } from '../store.ts';
@@ -24,6 +28,13 @@ async function revisionTarget(core: EngineCore, original: RunRow, input: StartWo
   if (previousKey === input.key) throw badRequest(sm('revisionSameOption'));
   const nodeLabel = node.label || node.id;
   return { idx, option, decided, previousKey, nodeLabel };
+}
+
+async function textsHiddenFrom(core: EngineCore, original: RunRow, userId: Id): Promise<string[]> {
+  const texts = conversationTexts(original.context);
+  if (!texts.length || !original.taskId) return texts;
+  const conversation = await core.ctx.services.optional('tasks')?.readConversation(original.taskId, { kind: 'person', userId });
+  return conversation?.readable ? texts.filter((text) => text !== conversation.transcript) : texts;
 }
 
 async function stopFlowRuns(core: EngineCore, input: StartWorkflowRevisionInput, flowId: Id, nodeLabel: string) {
@@ -66,7 +77,8 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
   const def = await store.getDefinition(core.ctx.db, original.workflowId);
   const latest = await store.latestSteps(core.ctx.db, original.id);
   const planned = revisionPlan(idx, input.nodeId, latest, original.state.edges);
-  const context = revisionContext(original, planned.copy);
+  const hiddenTexts = await textsHiddenFrom(core, original, input.actingUserId);
+  const context = hideConversation(revisionContext(original, planned.copy), hiddenTexts);
   const comment = input.comment?.trim() || null;
   const info: WorkflowRunRevision = { runId: original.id, nodeId: input.nodeId, key: input.key, previousKey, decisionId: input.decisionId ?? null, requestedBy: input.actingUserId, comment };
   const derived = runProvenance({ startedBy: { kind: 'user', id: input.actingUserId } }, input.actingUserId);
@@ -108,8 +120,10 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
     if (!row) return null;
     const stepMap = new Map<Id, Id>();
     for (const st of planned.copy) {
-      const copy = await store.copyStep(tx, row.id, st, `[${clockNow}] Copied from run ${short} (revision from "${nodeLabel}")\n`);
+      const copy = await store.copyStep(tx, row.id, st, `[${clockNow}] Copied from run ${short} (revision from "${nodeLabel}")\n`, hiddenTexts);
       stepMap.set(st.id, copy.id);
+      await copyStepEvidence(tx, st.id, row.id, copy.id);
+      await copyStepBrowserChecks(tx, { runId: original.id, stepId: st.id }, { runId: row.id, stepId: copy.id });
       if (st.nodeKind === 'approval') await store.copyDecidedApproval(tx, st.id, row.id, copy.id);
     }
     await store.insertSteps(
@@ -126,7 +140,8 @@ export async function startRevision(core: EngineCore, input: StartWorkflowRevisi
         log: `[${clockNow}] Revision of run ${short}: ${who} changed the choice from ${previousKey} to ${option.key}. ${option.label}${comment ? `: ${comment}` : ''}\n`,
       },
     ]);
-    await store.updateStep(tx, point!.id, { input: decided.input, started: true, meta: { revisionChoice: choice } });
+    await store.updateStep(tx, point!.id, { input: hideConversation(decided.input, hiddenTexts), started: true, meta: { revisionChoice: choice } });
+    await recordRework(tx, { runId: row.id, stepId: point!.id, cause: 'decision_changed' });
     await store.copyArtifacts(tx, original.id, row.id, stepMap, planned.rerun);
     return { row, pointId: point!.id };
   });

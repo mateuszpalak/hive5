@@ -15,7 +15,7 @@ Kanban board (`/tasks`, `/tasks/$taskId` opens the task drawer), owned by the ta
   for keyboard/touch users), optimistic moves (`logic.ts`).
 - `TaskDrawer.tsx`: the task drawer (design v2 inspector on `panel`, 360-400 px beside the board from `lg`,
   a sheet over it below; D113 point 4, in part superseding D61): editable properties, description
-  (Markdown), "Assign to an agent" with "Run workflow" and hand-off in the "…" menu beside it, then the
+  (Markdown), "Assign to an agent" with "Run workflow" and hand-off in the "…" menu beside it, the `task.top` slot under the title, then the
   sections in `drawer-sections.tsx` (agent runs, context: conversation transcript and links, the
   `task.panel` slot, activity, who created the task) and `Comments.tsx`. Empty labels and an empty due
   date are the quiet actions "Add label" / "Add due date" until they are used. `/tasks/$taskId` is the deep link and keeps the view params.
@@ -23,7 +23,8 @@ Kanban board (`/tasks`, `/tasks/$taskId` opens the task drawer), owned by the ta
   it, "…" with Linear sync, Boards… and Columns…, New task) and the filter bar: one "Filter" button with a
   count opens the selects, active filters are removable chips in the toolbar's second row.
 - `TaskCard.tsx`: key, assignee and title; a priority only when it is urgent or high, a conversation or a
-  workflow run as an icon, an agent that works or waits for a person as words.
+  workflow run as an icon, an agent that works or waits for a person as words, then the `task.card` slot (stage chip, D192).
+  The `task.card.edge` slot (stage bar, D207) lies over the bottom edge, adds no height and is left out in a done column.
 - `dialogs.tsx`: create task, columns editor, assign agent, run workflow.
 - `api.ts`: TanStack Query hooks (`['tasks', …]` keys) and WS invalidation (`useTasksRealtime`).
 - `types.ts`: wire types + `HiveEventMap` augmentation for the `task.*` events added by the server module.

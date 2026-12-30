@@ -195,6 +195,13 @@ embedding backlog).
 `project_repos`), `repo_id` on files and chunks; a project's row moves to its primary repository with
 its files and vectors, rows of projects without a repository are dropped, every other existing
 repository gets a row that is off.
+`709_knowledge_embed_hash_search_path.sql`, PLQ-938: `knowledge_doc_embed_hash` and
+`knowledge_memory_embed_hash` call `public.knowledge_tags_text`, because `pg_dump` restores with an empty
+`search_path`. Stored hashes stay as they are, so nothing is embedded again.
+
+`backup-restore.test.ts` dumps and restores a migrated database with the real `pg_dump`, `pg_restore`
+and `psql` 17. It looks for them in `HIVE_TEST_PG_BIN_DIR`, or when that is not set in
+`/usr/lib/postgresql/17/bin` and on `PATH`. Without them it is skipped on a developer machine and fails in CI.
 
 ## Next iteration
 

@@ -1,27 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Bot, Laptop, Plug, Sparkles, Trash2 } from 'lucide-react';
-import {
-  DEFAULT_AGENT_GUARDS,
-  DEFAULT_AGENT_NETWORK,
-  DEFAULT_AGENT_INVOCATION_POLICY,
-  DEFAULT_PROVIDER,
-  type AgentGuardSettings,
-  isGuideAgent,
-  errorMessage,
-  optionalErrorMessage,
-} from '@hive/contracts';
-import { FormBar, useBreadcrumbTail, useLeaveGuard, useSession } from '@/shell';
-import { ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, Textarea, toast } from '@/ui';
-import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent, type AgentTemplateSource } from './api';
+import { Bot, Plug, Sparkles, Trash2 } from 'lucide-react';
+import { DEFAULT_AGENT_GUARDS, DEFAULT_AGENT_NETWORK, DEFAULT_AGENT_INVOCATION_POLICY, DEFAULT_PROVIDER, isGuideAgent, errorMessage, optionalErrorMessage } from '@hive/contracts';
+import { FormBar, useBreadcrumbTail, useLeaveGuard } from '@/shell';
+import { ConfirmDialog, EmptyState, Field, Input, Spinner, Textarea, toast } from '@/ui';
+import { useAgent, useAgentOptions, useDeleteAgent, useSaveAgent, type AgentTemplateSource } from './api';
 import { ChipsInput } from './components';
-import { InvocationPolicyField, PermissionsField, Picker } from './form-fields';
+import { PermissionsField, Picker } from './form-fields';
+import { advancedErrorOf, AdvancedSections, type AdvancedError } from './AdvancedSections';
 import { AvatarPicker } from './AvatarPicker';
-import { FormSection as Section, FormWithIndex } from './FormSections';
-import { NetworkAccessField } from './network';
+import { FormSection as Section, FormWithIndex, useFormFold, useSectionFromHash } from './FormSections';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
-import { ReviewModelField } from './ReviewModelField';
+import { RunsOnNote } from './WhereFields';
 import type { AgentDetails, AgentFormValues } from './types';
 import { formMessages } from './form.messages';
 
@@ -53,101 +44,6 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
   };
 }
 
-export function GuardsField({ value, onChange }: { value: AgentGuardSettings; onChange: (v: AgentGuardSettings) => void }) {
-  const row = (label: string, help: string, control: ReactNode) => (
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs text-muted">{help}</p>
-      </div>
-      {control}
-    </div>
-  );
-  return (
-    <div className="space-y-3">
-      {row(
-        tr('guards.todo'),
-        tr('guards.todoHelp'),
-        <div className="flex items-center gap-2">
-          {value.todoContinuation.enabled && (
-            <Select
-              value={String(value.todoContinuation.maxPerPrompt)}
-              onChange={(e) => onChange({ ...value, todoContinuation: { ...value.todoContinuation, maxPerPrompt: Number(e.target.value) } })}
-              className="w-auto"
-              aria-label={tr('guards.todoTimes')}
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {tr('guards.max', { n })}
-                </option>
-              ))}
-            </Select>
-          )}
-          <Switch
-            label={tr('guards.todo')}
-            checked={value.todoContinuation.enabled}
-            onChange={(on) => onChange({ ...value, todoContinuation: { enabled: on, maxPerPrompt: value.todoContinuation.maxPerPrompt || 3 } })}
-          />
-        </div>,
-      )}
-      {row(tr('guards.reply'), tr('guards.replyHelp'), <Switch label={tr('guards.reply')} checked={value.replyGuard} onChange={(on) => onChange({ ...value, replyGuard: on })} />)}
-      {row(
-        tr('guards.reinject'),
-        tr('guards.reinjectHelp'),
-        <Switch label={tr('guards.reinject')} checked={value.reinjectAfterCompact} onChange={(on) => onChange({ ...value, reinjectAfterCompact: on })} />,
-      )}
-    </div>
-  );
-}
-
-export function WhereFields({
-  knowledgeScope,
-  storedRunner,
-  onChange,
-}: {
-  knowledgeScope: AgentFormValues['knowledgeScope'];
-  storedRunner?: string | null | undefined;
-  onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope'>>) => void;
-}) {
-  const { projects } = useSession();
-  const devices = useRunnerDevices();
-  const legacy = storedRunner && storedRunner !== 'my-device' ? storedRunner : null;
-  const legacyName = legacy?.startsWith('device:') ? (devices.data ?? []).find((d) => `device:${d.id}` === legacy)?.name : null;
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label={tr('where.scope')} help={tr('where.scopeHelp')}>
-        {(p) => (
-          <Select
-            {...p}
-            value={knowledgeScope.kind === 'project' ? knowledgeScope.projectId : 'org'}
-            onChange={(e) => onChange({ knowledgeScope: e.target.value === 'org' ? { kind: 'org' } : { kind: 'project', projectId: e.target.value } })}
-          >
-            <option value="org">{tr('where.org')}</option>
-            {projects.map((pr) => (
-              <option key={pr.id} value={pr.id}>
-                {tr('where.project', { name: pr.name })}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      <div className="space-y-1.5" data-testid="agent-runs-on">
-        <p className="text-sm font-medium">{tr('where.runs')}</p>
-        <p className="flex items-start gap-2 rounded-lg border border-border-faint bg-surface px-3 py-2 text-sm">
-          <Laptop className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-          <span>{tr('where.payerDevice')}</span>
-        </p>
-        <p className="text-xs text-muted">{tr('where.payerDeviceHelp')}</p>
-        {legacy && (
-          <p className="text-xs text-muted" data-testid="agent-legacy-runner">
-            {legacy === 'server' ? tr('where.legacyServer') : tr('where.legacyDevice', { name: legacyName ?? tr('where.unknownDevice') })}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export interface AgentFormStatus {
   dirty: boolean;
   pending: boolean;
@@ -168,12 +64,12 @@ export function AgentForm({
   onSaved: (a: AgentDetails) => void;
   onStatus: (status: AgentFormStatus) => void;
 }) {
-  const { user } = useSession();
   const options = useAgentOptions();
   const save = useSaveAgent(agent?.id, template);
   const [baseline, setBaseline] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
   const [v, setV] = useState<AgentFormValues>(baseline);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [advancedError, setAdvancedError] = useState<AdvancedError | null>(null);
   useEffect(() => {
     const next = agent ? defaultValues(agent) : (initial ?? defaultValues());
     setBaseline(next);
@@ -183,6 +79,13 @@ export function AgentForm({
   const dirty = JSON.stringify(v) !== JSON.stringify(baseline);
   useEffect(() => onStatus({ dirty, pending: save.isPending }), [onStatus, dirty, save.isPending]);
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => setV((prev) => ({ ...prev, [key]: value }));
+
+  const change = (patch: Partial<AgentFormValues>) => {
+    setV((prev) => ({ ...prev, ...patch }));
+    setAdvancedError(null);
+  };
+  const { goTo } = useFormFold();
+  useSectionFromHash();
 
   const providers = options.data?.providers ?? [];
 
@@ -197,7 +100,12 @@ export function AgentForm({
         toast.success(agent ? tr('save.saved') : tr('save.created', { name: saved.name }));
         onSaved(saved);
       },
-      onError: (err) => toast.error(tr('save.failed'), { description: errorMessage(err) }),
+      onError: (err) => {
+        const inFold = advancedErrorOf(err);
+        setAdvancedError(inFold);
+        if (inFold) goTo(inFold.section);
+        else toast.error(tr('save.failed'), { description: errorMessage(err) });
+      },
     });
   };
 
@@ -264,7 +172,7 @@ export function AgentForm({
         <Textarea
           value={v.instructions}
           onChange={(e) => set('instructions', e.target.value)}
-          className="min-h-56 font-mono text-[13px]"
+          className="min-h-56 font-mono text-sm"
           placeholder={tr('field.instructionsPlaceholder')}
           aria-label={tr('section.instructions')}
         />
@@ -276,17 +184,7 @@ export function AgentForm({
         </div>
         <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
         <PlanFirstSwitch checked={v.planFirst} onChange={(on) => set('planFirst', on)} support={providerPlanSupport(providers, v.provider)} />
-        <WhereFields knowledgeScope={v.knowledgeScope} storedRunner={agent?.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
-        <NetworkAccessField value={v.network} onChange={(n) => set('network', n)} provider={v.provider} saved={agent?.network} />
-      </Section>
-
-      <Section section="review" title={tr('section.review')} description={tr('section.reviewHelp')}>
-        <ReviewModelField providers={providers} value={v.reviewModels} onChange={(r) => set('reviewModels', r)} />
-      </Section>
-
-      <Section section="guards" title={tr('section.guards')} description={tr('section.guardsHelp')}>
-        <InvocationPolicyField value={v.invocationPolicy} onChange={(p) => set('invocationPolicy', p)} ownerId={agent ? (agent.ownerId ?? agent.authorId) : user.id} />
-        <GuardsField value={v.guards} onChange={(g) => set('guards', g)} />
+        <RunsOnNote storedRunner={agent?.runnerTarget} />
       </Section>
 
       <Section section="skills" title={tr('section.skills')} description={tr('section.skillsHelp')}>
@@ -320,6 +218,8 @@ export function AgentForm({
           />
         )}
       </Section>
+
+      <AdvancedSections value={v} onChange={change} agent={agent} providers={providers} error={advancedError} />
     </form>
   );
 }

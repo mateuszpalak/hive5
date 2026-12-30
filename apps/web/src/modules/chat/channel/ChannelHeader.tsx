@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ChevronDown, ChevronLeft, MoreHorizontal } from 'lucide-react';
-import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useCompactChrome, useOwnPhoneHeader } from '@/shell';
+import { ModuleSlot, TopBarActions, TopBarStatus, useBreadcrumbTail, useChannelDocument, useCompactChrome, useOwnPhoneHeader } from '@/shell';
 import { Button, Menu, StatusText } from '@/ui';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { useNotificationMenuItems } from '../components/NotificationMenu';
@@ -53,7 +53,7 @@ function HeaderTitle({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDi
           <span className="truncate">{title}</span>
           {!peer && <ChevronDown className="size-3.5 shrink-0 text-subtle" aria-hidden />}
         </h1>
-        {detail && <span className="flex max-w-60 min-w-0 truncate text-small text-muted">{detail}</span>}
+        {detail && <span className="block max-w-60 min-w-0 truncate text-small text-muted">{detail}</span>}
       </button>
     </div>
   );
@@ -91,7 +91,7 @@ function PhoneTitle({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDia
       )}
       <span className="min-w-0 flex-1 leading-tight">
         <h1 className="truncate text-[15px] font-semibold text-ink">{title}</h1>
-        {detail && <span className="flex min-w-0 truncate text-small text-muted">{detail}</span>}
+        {detail && <span className="block min-w-0 truncate text-small text-muted">{detail}</span>}
       </span>
     </button>
   );
@@ -105,12 +105,14 @@ function FullHeader({ vm, dialogs }: { vm: ChannelViewModel; dialogs: ChannelDia
   const { channel, direct, isMember, canWrite, agentPeer, peer } = vm;
   useBreadcrumbTail();
   useOwnPhoneHeader();
+  const channelDocument = useChannelDocument(channel.id);
   const notifications = useNotificationMenuItems(channel);
   const handoff = agentPeer && isMember ? () => dialogs.setHandoff({ prompt: '', agentId: agentPeer.id }) : null;
   const menuItems = headerMenuItems({
     search: () => dialogs.setSearching(true),
     ...(peer ? {} : { members: { count: channel.memberCount, open: () => dialogs.setMembersOpen(true) } }),
     ...(isMember ? { notifications } : {}),
+    ...(channelDocument && !direct ? { document: channelDocument } : {}),
     ...(direct ? {} : { openDetails: () => dialogs.setDetailsOpen(true) }),
     ...(handoff ? { handoff } : {}),
     ...(channel.kind === 'group_dm' && isMember ? { leave: () => dialogs.setLeavingDm(true) } : {}),

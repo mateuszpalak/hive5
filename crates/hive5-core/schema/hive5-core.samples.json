@@ -43,7 +43,10 @@
             "private-retention",
             "runner-allowed-tools",
             "repo-clone",
-            "runner-max-runs"
+            "runner-max-runs",
+            "environments",
+            "browser",
+            "preview"
           ]
         }
       }
@@ -1495,6 +1498,33 @@
           "ok": false,
           "code": "no_access",
           "message": "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+        }
+      }
+    },
+    {
+      "name": "event run.environment",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "event",
+        "params": {
+          "subscriptionId": "sub_1",
+          "event": {
+            "seq": 21,
+            "ts": "2026-11-29T10:00:01.000Z",
+            "sessionId": "s_agent",
+            "type": "run.environment",
+            "data": {
+              "environment": {
+                "state": "failed",
+                "step": "setup",
+                "reason": "exited",
+                "url": null,
+                "missing": [],
+                "exitCode": 1,
+                "output": "npm error code 1"
+              }
+            }
+          }
         }
       }
     }

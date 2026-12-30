@@ -3,7 +3,7 @@ import { defineMessages } from '@/shell';
 export const marketplaceMessages = defineMessages(
   'marketplace',
   {
-    agentsSkillsAppsWorkflowsAutomations: 'Agents, skills, apps, workflows, automations and rules for your organization',
+    agentsSkillsAppsWorkflowsAutomations: 'Ready agents, skills and apps for your team.',
     searchByNameDescriptionOr: 'Search by name, description or tag…',
     searchTheMarketplace: 'Search the marketplace',
     searchTheMarketplace2: 'Search the marketplace…',
@@ -220,7 +220,7 @@ export const marketplaceMessages = defineMessages(
     agentsInTheChannel2: 'Agents in the channel:',
     pinned2: 'Pinned:',
     theChannelDocumentIsOff: 'The channel document is off in the organization: the channel is created without a starting document.',
-    theChannelDocumentIsA: 'The channel document is a preview feature: the starting document is created, but only people who turned it on see it (Settings → Experimental).',
+    theChannelDocumentIsA: 'The channel document is a preview feature: the starting document is created, but only people who turned it on see it (Settings → Features).',
     channelDocument: 'Channel document',
     hidePreview: 'Hide preview',
     channelDocumentPreview: 'Channel document preview',
@@ -300,7 +300,7 @@ export const marketplaceMessages = defineMessages(
     versionWord: 'version',
   },
   {
-    agentsSkillsAppsWorkflowsAutomations: 'Agenty, skille, aplikacje, workflow, automatyzacje i zasady dla Twojej organizacji',
+    agentsSkillsAppsWorkflowsAutomations: 'Gotowe agenty, skille i aplikacje dla zespołu.',
     searchByNameDescriptionOr: 'Szukaj po nazwie, opisie lub tagu…',
     searchTheMarketplace: 'Szukaj w Marketplace',
     searchTheMarketplace2: 'Szukaj w Marketplace…',
@@ -517,7 +517,7 @@ export const marketplaceMessages = defineMessages(
     agentsInTheChannel2: 'Agenty w kanale:',
     pinned2: 'Przypięte:',
     theChannelDocumentIsOff: 'Dokument kanału jest wyłączony w organizacji: kanał powstanie bez dokumentu startowego.',
-    theChannelDocumentIsA: 'Dokument kanału to funkcja w podglądzie: dokument startowy powstanie, ale zobaczą go tylko osoby, które ją włączyły (Ustawienia → Eksperymentalne).',
+    theChannelDocumentIsA: 'Dokument kanału to funkcja w podglądzie: dokument startowy powstanie, ale zobaczą go tylko osoby, które ją włączyły (Ustawienia → Funkcje).',
     channelDocument: 'Dokument kanału',
     hidePreview: 'Ukryj podgląd',
     channelDocumentPreview: 'Podgląd dokumentu kanału',

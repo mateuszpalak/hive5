@@ -27,6 +27,19 @@ async fn output_until(c: &mut hive5_core::client::Client, attachment: &str, need
     all
 }
 
+async fn wait_for_prompt(c: &mut hive5_core::client::Client, sid: &str) {
+    let fut = async {
+        loop {
+            let s = c.call("session.read", json!({"sessionId": sid, "format": "screen"})).await.unwrap();
+            if s["screen"]["lines"].as_array().unwrap().iter().any(|l| !l.as_str().unwrap().is_empty()) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(T, fut).await.expect("the shell shows its prompt");
+}
+
 #[tokio::test]
 async fn terminal_lifecycle() {
     let d = TestDaemon::start().await;
@@ -42,6 +55,7 @@ async fn terminal_lifecycle() {
     assert!(a["screen"]["lines"].is_array());
     assert_eq!(a["session"]["terminal"]["controller"], c.hello["connectionId"]);
 
+    wait_for_prompt(&mut c, &sid).await;
     c.call("terminal.input", json!({"sessionId": sid, "data": "echo hive-$((40+2))", "keys": ["Enter"]})).await.unwrap();
     output_until(&mut c, &att, "hive-42").await;
     tokio::time::sleep(Duration::from_millis(100)).await;

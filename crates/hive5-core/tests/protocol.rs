@@ -71,7 +71,7 @@ async fn subscriptions_replay_and_unsubscribe() {
     let mut c = d.client().await;
     let sid = start_agent(&mut c, &d, json!({"prompt": "raz", "permissionMode": "full"})).await;
     let mut w = d.client().await;
-    subscribe(&mut w, json!({"sessionIds": [sid], "types": ["agent.turn.finished"]})).await;
+    subscribe(&mut w, json!({"fromSeq": 0, "sessionIds": [sid], "types": ["agent.turn.finished"]})).await;
     wait_event(&mut w, T, |_| true).await;
     let mut c2 = d.client().await;
     let r = c2.call("events.subscribe", json!({"fromSeq": 0, "sessionIds": [sid], "types": ["session.created", "agent.turn.finished"]})).await.unwrap();
@@ -201,12 +201,12 @@ async fn socket_permissions() {
     w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"permission.request\",\"params\":{\"toolName\":\"Bash\",\"input\":{}}}\n").await.unwrap();
     let m = line(&mut r).await;
     assert_eq!(m["result"]["behavior"], "deny");
-    w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"permission.request\",\"params\":{\"toolName\":\"Read\",\"input\":{\"file_path\":\"a\"}}}\n")
-        .await
-        .unwrap();
+    let inside = d.path("a");
+    let read = json!({"jsonrpc": "2.0", "id": 3, "method": "permission.request", "params": {"toolName": "Read", "input": {"file_path": inside}}});
+    w.write_all(format!("{read}\n").as_bytes()).await.unwrap();
     let m = line(&mut r).await;
     assert_eq!(m["result"]["behavior"], "allow");
-    assert_eq!(m["result"]["updatedInput"]["file_path"], "a");
+    assert_eq!(m["result"]["updatedInput"]["file_path"], json!(inside));
 }
 
 async fn checked_call(c: &mut hive5_core::client::Client, method: &str, params: Value) -> Value {

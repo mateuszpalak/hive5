@@ -1,7 +1,8 @@
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { SidebarAddButton, useSession } from '@/shell';
 import { cn } from '@/ui';
 import { useAutomations } from './api';
+import { openNewAutomation } from './new-automation';
 import { TemplatesBlock } from './Templates';
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
@@ -9,8 +10,7 @@ import { automationsMessages } from './messages';
 const { t } = automationsMessages;
 
 export function NewAutomationAction() {
-  const navigate = useNavigate();
-  return <SidebarAddButton label={t('newAutomation')} onClick={() => void navigate({ to: '/automations/new' })} />;
+  return <SidebarAddButton label={t('newAutomation')} onClick={() => openNewAutomation()} />;
 }
 
 function dotClass(a: Pick<AutomationDef, 'enabled' | 'lastStatus'>): string {
@@ -32,7 +32,7 @@ function AutomationList({ openId, shown }: { openId: string; shown: AutomationDe
                 params={{ automationId: a.id }}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-7 items-center gap-2 rounded-sm px-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
+                  'flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
                   active ? 'bg-selected font-medium text-ink' : 'text-muted hover:bg-selected hover:text-ink',
                 )}
               >

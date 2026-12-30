@@ -165,7 +165,7 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
         <div className="min-w-0 flex-1 pt-0.5">
           <h2 id={titleId} className="flex flex-wrap items-baseline gap-x-2 font-display text-lg leading-tight font-bold break-words">
             {agent.name}
-            <span className="rounded bg-info-soft px-1 font-sans text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>
+            <span className="rounded bg-info-soft px-1 font-sans text-2xs font-semibold tracking-wide text-info uppercase">agent</span>
           </h2>
           {agent.role && <p className="mt-0.5 text-sm text-muted">{agent.role}</p>}
           <div className="mt-1.5">

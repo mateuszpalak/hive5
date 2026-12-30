@@ -15,12 +15,13 @@ optional module `integrations-linear` (D97).
 | `service/tasks.ts` | validation, queries, create (with dedupe), update (with placement; `task.updated` carries the `origin`), move, delete |
 | `service/boards.ts` | board store (boards, columns, seeding), board editor (create/update), layout (columns, reorder, delete) |
 | `service/comments.ts`, `service/activity.ts` | comments and the activity log |
-| `service/conversation.ts` | a task from a chat conversation |
+| `service/conversation.ts` | a task from a chat conversation; `readConversation`, the only way to its transcript (D197) |
 | `service/runs.ts` | agent runs on a task and workflow runs linked to a task |
 | `routes/index.ts` | REST under `/api/tasks`: registers the resource files below |
 | `routes/access.ts`, `routes/schemas.ts` | shared guards and lookups (task, project, board) and the zod schemas |
 | `routes/boards.ts`, `routes/columns.ts` | board view, boards, columns and labels of a project |
 | `routes/tasks.ts`, `routes/comments.ts` | task list, create, detail, update, move, delete, agent and workflow runs; comments |
+| `link-info.ts` | titles of the context rows for one viewer (D192) |
 | `routes/pickers.ts` | assignee and workflow pickers |
 | `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
 | `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
@@ -46,24 +47,33 @@ optional module `integrations-linear` (D97).
 - `GET /projects/:projectId/labels` → `{ labels: [{ label, count }] }`
 - `POST /` `{ projectId, boardId?, repoId?, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
 - `POST /from-conversation` `{ projectId, boardId?, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel; without `boardId` the project's default board)
-- `GET /:taskId` → `{ task, comments, activity, columns, boards, key }` · `PATCH /:taskId` (`boardId` moves the task to another
+- `GET /:taskId` → `{ task, comments, activity, columns, boards, key, conversation, linkInfo }` (`conversation`: `{ readable: true, transcript }`, `{ readable: false }` or `null`, D197; `linkInfo`: title and state of the linked message, document or run by id, only what the viewer may read, D11, D192) · `PATCH /:taskId` (`boardId` moves the task to another
   board of the project: same number, status kept when that board has the column, else its first column; `repoId` sets or
   clears (`null`) the task's repository, a repository of the same project, with a `repo_changed` activity) · `DELETE /:taskId`
 - `POST /:taskId/move` `{ status, index? }` (index among the other tasks of the target column)
 - `GET|POST /:taskId/comments`, `PATCH|DELETE /:taskId/comments/:commentId` (author; admins may delete)
 - `GET /:taskId/activity`
 - `POST /:taskId/assign-agent` `{ agentId, instruction?, run = true, runnerTarget?, repoId? }` → `{ task, runId }` (`repoId`: chosen
-  before the start, saved on the task and passed as the run's `context.repoId`); runs `agents.runAgent` with a prompt built from the task (description, conversation transcript, links, last comments) on behalf of the caller
+  before the start, saved on the task and passed as the run's `context.repoId`); runs `agents.runAgent` with a prompt built from the task (description, links, last comments, and the conversation transcript when the caller may read the channel, D197) on behalf of the caller
 - `POST /:taskId/run-workflow` `{ workflowId }` → `{ task, runId }`: `workflows.startRun` with the task as context
 - `GET /assignees` → `{ users, agents, agentsAvailable }` · `GET /workflows?projectId=` → `{ available, listable, workflows }`
 - `GET /linear/status` · `POST /linear/sync`: served by `integrations-linear` (D97)
 
 ## Service (`ctx.services.tasks`)
 
-Base contract (`createTask`, `updateTask`, `getTask`) plus: `listTasks`, `deleteTask`, `moveTask`, `listColumns`,
+Base contract (`createTask`, `updateTask`, `getTask`, `readConversation`) plus: `listTasks`, `deleteTask`, `moveTask`, `listColumns`,
 `addComment`, `listComments`, `listActivity`, `createFromConversation`, `assignToAgent`, `runWorkflow`
 (declared in `types.ts`). `createTask` without `boardId` uses the project's default board. Actors: `{ kind: 'user' | 'agent' | 'system' }`; the agents module's `create_task`/
 `update_task` tools should pass `{ kind: 'agent', id }`.
+
+## The conversation of a task (D197)
+
+`tasks.context.conversation` stores the transcript, but a `Task` never carries it: `rowToTask` drops it, so lists,
+the board, events, write responses and every `getTask` of another module are safe by construction, for old tasks too.
+`readConversation(taskId, reader)` returns it, checked against the channel access at that moment (`chat.canRead`, no
+exception for administrators). A reader is a person, or `unattended` (event, schedule, webhook), which gets public
+channels only. A context written back without the transcript keeps the stored one (`contextToStore`). The title and
+the description are what a person wrote or confirmed and stay visible to everyone who can open the task.
 
 ## Events (audience `{ project }`)
 

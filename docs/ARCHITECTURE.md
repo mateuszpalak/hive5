@@ -22,9 +22,10 @@ typed, catalog formats pinned by tests):
 | team | `…/modules/team` | `…/modules/team` (Team limits) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
 | dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Dashboard) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Inbox) |
 | canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: channel document, agent tools) |
+| readiness | `…/modules/readiness` | `…/modules/readiness` (in the project settings) | 900–909 | none; repository readiness reports and "Fix it" tasks (D187) |
 | integrations-linear | `…/modules/integrations-linear` | inside `…/modules/tasks` (Linear indicator) | - | none; uses the `tasks` service and the `taskSync` port (D97) |
-| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, CI checks); registers the GitHub project mapping with apps (D97, D100) |
-| integrations-sentry | `…/modules/integrations-sentry` | - | - | none; registers the Sentry project mapping with apps (D97, D100) |
+| integrations-github | `…/modules/integrations-github` | - | - | `github` (GitHub access, bounded repository reads, CI checks); registers the GitHub project mapping with apps (D97, D100) |
+| integrations-sentry | `…/modules/integrations-sentry` | - | - | `sentry` (bounded reads of releases, deploys and release health, D193); registers the Sentry project mapping with apps (D97, D100) |
 | tailscale | `…/modules/tailscale` | `…/modules/tailscale` (Integrations → Tailscale) | - (table from runners 807) | `tailscale` (one-time auth keys for the runner install command, D98) |
 | workspace-tools | `…/modules/workspace-tools` | `…/modules/workspace-tools` (herdr, Orca, Rex) | - (tables from runners 803, 811, 815) | `workspaceGate` port; uses the `deviceWorkspace` service of runners (D98) |
 
@@ -38,7 +39,7 @@ workflows, automations, team, integrations-linear, integrations-github, integrat
 
 `packages/contracts/src/dashboard.ts`: every module registers a `DashboardContributor` in its
 `onReady` (`ctx.services.optional('dashboard')?.register(...)`) that returns what it knows for one
-person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
+person and optional project: pending decisions (`workflow_gate`, `workflow_review`, `workflow_blocked`, `human_task`,
 `tool_approval`, `handoff`, `mention`, `dm` with the ids the web needs to act), counters (errors
 with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
 automations, devices online) and activity. Decisions come from the contributor's `decisions` reader,
@@ -95,7 +96,8 @@ own device), the payer's last limit snapshot is checked (`exhaustedLimitWindow`)
   handoff and the executor's answer is posted back into the same conversation / thread with
   `metadata.payerId = executor`. Agent replies carry `metadata.payerId` → "on the limit of: <person>";
 - workflow agent step: no retries on the same account; the step goes `blocked` with
-  `output/meta.payerBlocked`; the run page offers "Hand off…", and an accepted handoff
+  `output/meta.payerBlocked` (`limit` | `no_account` | `no_runner`); the payer gets a `workflow_blocked`
+  decision, and the run page offers the fix, "Try again" (the payer only, D170, D176) and "Hand off…"; an accepted handoff
   (`WorkflowsService.handoffStep` → `engine.resumePayerBlockedStep`) starts a fresh attempt on the
   executor's account. The team module's proposal links to the workflow run.
 
@@ -248,7 +250,8 @@ integration shows Hive5 sessions in herdr and herdr sessions in Hive5, HIVE5-COR
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
 a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
-- Tools of a run go through `POST /mcp/run` (run tokens `hive_run_…`). Steering
+- Tools of a run go through `POST /mcp/run` (run tokens `hive_run_…`); a tool with side effects runs only with an
+  unused approval of that call (D195). Steering
   (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for runs whose device has the feature
   (otherwise 409 `not_steerable`, and the chat queues the message for the next turn,
   idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
@@ -300,6 +303,9 @@ Connections:
   (`decideGateAsAgent`): it counts as the owner's decision and never satisfies a required human
   approval. The agent's owner or an admin can record such an opinion through
   `POST /api/workflows/runs/:runId/approvals/:nodeId/agent`.
+- agents → runners → workflows: the `browser_check` tool asks the run's device to open the project
+  application (`RunnersService.checkInBrowser`) and records the result, with an optional recording
+  (D230), next to a criterion (`agentWorkflows.recordBrowserCheck`, D189).
 - knowledge `/mcp`: channel document tools for the user's token (access as in chat).
 - automations → tasks → workflows: `CreateTaskInput.startWorkflowProvenance` and
   `TasksService.runWorkflow(…, { provenance })`: a workflow started by a task from a webhook has
@@ -315,14 +321,17 @@ Connections:
 
 In the web app modules still import only `@/shell`, `@/ui`, `@hive/contracts` and their own code. Other
 modules' screens are extended through **slots** (`WebModule.slots`, rendered by
-`<ModuleSlot name props>` from `@/shell`): `channel.header` (document button, pinned workflows),
+`<ModuleSlot name props>` from `@/shell`): `channel.header` (pinned workflows),
 `channel.panel` (document panel next to the conversation), `channel.options` (the channel's "Always
 plan first" in its settings dialog, D82), `chat.composer.tools` (the composer bar where agents answer: "Plan" for
 the next message, where the agents work (repository, my device), the autonomy level, the model, D82,
-D87; options of the next message go through `composerOptions`), `task.panel` (gate rules card on the task
-page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
+D87; options of the next message go through `composerOptions`), `task.top` (what waits for a person and the stage strip, under the title of a task, D192), `task.card` (the
+stage chip on a board card, D192), `task.card.edge` (the bottom edge of a board card outside done columns: the stage bar, D207), `task.panel` (result, pull requests and gate rules card on the task
+page), `workflow.run.changes` (the changes of a result on a gate with evidence, D185), `workflow.run.diff` (the
+newest result of the given agent runs as a read-only diff), `dashboard.decision.details` (read-only details of an item
+on "Needs you", D190; a mutation that answers such an item carries `meta: { answersADecision: true }`); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
 "+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
-`profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,
+`profile`, `notifications`, `app`, `experimental`), **settings sections** `WebModule.settingsSections` (the shell owns the list of panels, a module puts a section in one of them, D212) and **⌘K commands** (`NavItem.commands`,
 `WebModule.paletteCommands`, `usePaletteCommands()` for the screen that is mounted).
 
 The web shell (`apps/web/src/app`) calls no module's HTTP API either (PLQ-635, PLQ-624): what used to
@@ -333,11 +342,12 @@ module contributions, so a module that is switched off takes its UI with it:
   actions with one provider each. The consumer imports the same-named facade from `@/shell`
   (`app/module-provided.tsx`), which uses the provider or, without it, renders nothing / returns
   empty data. runners: `RunnerSelect`, `RunnerField`, `RunWhereField`, `useRunnerDeviceList`,
-  `NoDeviceHint`, `AddDeviceCard`; agents: `useAgentList`,
+  `NoDeviceHint`, `useDeviceSetup` (the device part of the setup card on Home); agents: `useAgentList`,
   `useProviderConnected`, `openNewAgent`, `agentTeamTemplate`, `useAgentProfile`, `useOrgAgents`,
   `useProviderNames`; team: `HandoffButton`, `HandoffDialog`; chat: `useChatChannels`,
-  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J); marketplace:
-  `InstallDialog`, `PublishButton`, `useCatalogItems`, `useCatalogItem` (PLQ-643). The
+  `useChatDirectory`, `startDm`; dashboard: `fetchDashboard` (the status bar and ⌘J, in the picked project); marketplace:
+  `InstallDialog`, `PublishDialog` (behind `usePublishMenu`, D216), `useCatalogItems`, `useCatalogItem` (PLQ-643);
+  canvas: `useChannelDocument` (the row in the channel's "…" menu, D216). The
   registry (`lib/provides.ts`) is filled once at startup, so a provided hook is the same function on
   every render.
 - **`WebModule.paletteSources`**: the module's items of the ⌘K palette (chat: channels, DMs, agents,
@@ -700,7 +710,7 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   `237_agents_permission_rules_repo.sql`) and matches only runs with the same `repo_id` (NULL
   matches only runs without a repository). Command, MCP and domain rules, autonomy levels (D32) and
   stop rules (D33) stay per project. `GET /api/agents/permission-rules` takes `repoId` and returns
-  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Approval rules
+  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Autonomy and approvals › Approval rules
   shows the repository of each file rule and filters by it. Capability: `permission-rules-repo`.
 
 ### Migrations
@@ -714,6 +724,8 @@ migration 036; no row = on, default all on). Core provides `ctx.services.modules
   may reference chat (100) tables; agents (200) may NOT reference tasks (400); store a plain `uuid`
   instead. Core tables are always available.
 - Prefix your tables with the module name when ambiguous (`chat_messages`, `workflow_runs`, …).
+- A SQL function used by a generated column, an index or a constraint names the schema of what it calls
+  (`public.knowledge_tags_text(…)`): `pg_dump` restores with an empty `search_path` (PLQ-938).
 - `npm run migrate` applies migrations without starting the server; the server applies them on boot.
 
 ### Services (cross-module calls)
@@ -814,7 +826,7 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
 - The web client keeps what it heard in `lib/server-contract.ts` (every WS hello, every health
   check). A lower server revision shows a persistent strip "The server needs an update (version X,
   Y needed)" with what does not work; a higher one shows "Update the app" (desktop: the
-  updater, browser: reload). The status bar's connection item says the same.
+  updater, or how to update a pacman install; browser: reload). The status bar's connection item says the same.
 - Gate UI on capabilities, never on versions: `useServerCapability('<id>')` from `@/shell` is
   `true`/`false`, or `null` when unknown (not loaded yet); then keep the old behaviour. When it is
   `false`, hide or disable the feature and say why.
@@ -880,7 +892,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   Accepting by address needs a proven mailbox, so only Google does it. A password sign-up or sign-in accepts just
   the invite whose single-use token it sends (`inviteToken`, D150); `org_invites.token_hash` keeps its SHA-256
   and creating or resending an invite returns the token once. The first Google login of a password account
-  clears the password and revokes its sessions (`Identity.clearUnverifiedPassword`).
+  clears the password and revokes its sessions and tokens (`Identity.clearUnverifiedPassword`).
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → API tokens) authenticate MCP and scripts. They never decide for a person or widen what
@@ -893,6 +905,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   401 `unauthorized` to it.
 - `GET /api/me/password` says whether the account can change its password; `POST /api/me/password
   {currentPassword, newPassword}` changes it and ends every other session and API token (D161).
+  Every way to change or clear a password sets `users.password_changed_at`; A2A tokens (D157) made before it are not valid.
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`. `loadConfig` refuses it in
@@ -925,7 +938,7 @@ Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST
 - `ctx.plugins.load(slug, version?)` imports a version once; `activate(slug, version)` switches the
   active version and disposes others → updates without restart. Highest version is active by default.
 - Tools for agents are provider-neutral `ToolDefinition`s (zod input schema + handler); the agents
-  module converts them to an MCP server for the Claude Agent SDK. Apps expose tools/actions/webhooks/sync jobs.
+  module offers them to device runs through the run-scoped MCP server. Apps expose tools/actions/webhooks/sync jobs.
 - `createPluginKv(db, plugin, orgId)` (from `sdk.ts`) implements `PluginKv` on the `plugin_kv` table.
 - Marketplace content: `catalog/<kind>s/<slug>/<semver>/manifest.json`; `sha256` = `hashPluginDir(dir)`
   from `@hive/plugin-sdk/node` (all files except manifest.json).
@@ -994,7 +1007,7 @@ export default defineWebModule({
   ],
   navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
   sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? }: entity lists in the sidebar (Chat, Tasks; D59)
-  settingsPanels: [],       // { id, label, hint, icon, group, scope, keywords?, order, minRole?, component }: tabs in /settings (D105)
+  settingsSections: [],     // { id, panel, label, hint, scope, keywords?, order, minRole?, component, useValue?, subview? }: a section of one of the shell's panels in /settings (D105, D212)
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
 });
@@ -1012,7 +1025,7 @@ export default defineWebModule({
   (channels, DMs) and Tasks (boards) nest entity lists (`sidebarSections`) below their row. A top bar
   holds the sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">`
   for screens. `NavItem.match` adds path prefixes to a section.
-- Nav order: Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
+- Nav order: Dashboard 1, Chat 10, Tasks 15, Review 17 (D228, on a phone under More), Agents 20 (PLQ-963), Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
   (Settings is core). Chat sidebar order: Unread 5, Channels 10, Messages 20.
 - **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:
   `useSession()` (`user`, `org`, `orgs`, `projects`, `project` (current or null), `setProject`,
@@ -1066,6 +1079,7 @@ Don't hardcode hex colours; use `dark:` only when a token is not enough.
 | `serverUrl()` / `absoluteUrl(path)` / `wsUrl()` | same origin | configured server |
 | `token()` | null (cookie) | bearer from OS keychain |
 | `checkForUpdate()` | null | Tauri updater |
+| `updateMethod` | `inApp` (unused) | `inApp`, or `pacman` for the Arch package (D198) |
 
 ### Web tests
 
@@ -1082,7 +1096,7 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
   that every catalog workflow validates in the engine.
 - `catalog/automations/*/automation.json` (slug references, `{{settings.*}}`, `replyTo`,
   `noChangesMarker`, `dedupeKey`) is validated by the marketplace and converted by
-  `automations/catalog-bridge.ts#fromCatalogFile`; the same test checks no action is dropped.
+  `automations/catalog-file.ts#fromCatalogFile`; the same test checks no action is dropped.
 - The server loads a code plugin only when its manifest pins a matching `sha256` and the folder has nothing the hash does not cover
   (`node_modules`, hidden files, links), and checks the files again right before the import (PLQ-893).
 - Code plugins (`plugins/<slug>/<ver>`) pin `manifest.sha256` (`hashPluginDir`); the test fails if

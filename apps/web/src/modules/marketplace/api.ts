@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, catalogKeys as mkKeys, useSession } from '@/shell';
-import type { OrgItemInput, OrgItemKind, CatalogKind } from './types';
+import type { CatalogItemView, CatalogKind, OrgItemInput, OrgItemKind } from './types';
 import {
   catalogItemResponseSchema,
   catalogItemsResponseSchema,
@@ -20,10 +20,15 @@ export { catalogKeys as mkKeys } from '@/shell';
 
 export function useItems(kind?: CatalogKind, q?: string) {
   const { org } = useSession();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: mkKeys.items(org.id, kind, q),
     queryFn: () => api.get(`${BASE}/items`, catalogItemsResponseSchema, { query: { kind, q: q || undefined } }).then((r) => r.items),
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, prevQuery) => {
+      const everyKind = qc.getQueryData<CatalogItemView[]>(mkKeys.items(org.id, undefined, q));
+      if (kind && everyKind) return everyKind.filter((item) => item.kind === kind);
+      return prevQuery?.queryKey.includes(kind ?? 'all') ? prev : undefined;
+    },
   });
 }
 

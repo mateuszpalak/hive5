@@ -6,7 +6,7 @@ UI for PLAN §10 (server: `apps/server/src/modules/knowledge/README.md`). Nav: K
 |---|---|
 | `/knowledge?scope&projectId&type&tag&q&mode` | `DocsPage`: tree (one list of places; types and tags in the "Filters" fold), list, hybrid search (mode picker: default / hybrid / keywords / semantic), badges "words" / "meaning", fallback note |
 | `/knowledge/new?scope&projectId&type` | `DocEditorPage`: a bar (`DocEditorBar`: breadcrumb, Cancel, Save with its shortcut), the title, one row of type / scope / tags (`DocEditorFields`) with "Link to a document" and Edit / Preview / Side by side (side by side from 1024 px), markdown editor + preview, Ctrl+S |
-| `/knowledge/doc/$docId` | `DocPage`: a bar with the breadcrumb, Document / History and Edit; the rendered doc and the inspector (`DocInspector`: properties, links and backlinks, the latest versions, who can read it); history tab (`HistoryPanel`: line diff, restore) |
+| `/knowledge/doc/$docId` | `DocPage`: a bar with the breadcrumb, Document / History and Edit; the rendered doc and the inspector (`DocInspector`: when it was created, links and backlinks, the latest versions, who can read it); history tab (`HistoryPanel`: line diff, restore) |
 | `/knowledge/doc/$docId/edit` | `DocEditorPage`: optimistic concurrency (409) + banner when someone else saves |
 | `/knowledge/code?q&projectId&mode` | `CodePage`: code search, hits as cards (`CodeHitCard`: repository, path:lines, symbol, snippet with line numbers, file dialog, GitHub link); beside them the project repositories (`CodeRepos`: status, stats, opt-in switch / "Sync" for admins, links to Settings); without a query "What Knowledge search covers" and the limits |
 | `/knowledge/memory` | `MemoryPage`: "My memory" with the "Only you" chip, composer, search and hairline rows (remember / recall / edit / forget) |
@@ -23,5 +23,5 @@ Memory, Rules, MCP and Code share `KnowledgeTabPage` (`TabPage.tsx`, design v2, 
   `knowledge.embeddings.status` to the semantic status query.
 - Pure helpers with tests: `diff.ts` (LCS line diff, collapse, snippet highlight, tags), `labels.ts`.
 - Internal markdown links (`/knowledge/doc/<id>`) are routed in-app (`useInternalLinkHandler`).
-- `code.tsx`: code index labels, `CoverageList` (what Knowledge search covers: docs, code per project, not chat, plus an info row that local device changes are not indexed; also shown in Settings → Knowledge), `CodeLines`, `CodeHitRow` (tested in `code-ui.test.tsx`). Document search shows the top code hits under "In code" (or a note that connected code is not searched).
+- `code.tsx`: code index labels, `CoverageList` (what Knowledge search covers: docs, code per project, not chat, plus an info row that local device changes are not indexed; also shown in Settings → Knowledge search), `CodeLines`, `CodeHitRow` (tested in `code-ui.test.tsx`). Document search shows the top code hits under "In code" (or a note that connected code is not searched).
 - `KnowledgeRealtime` applies `knowledge.code.status` to the code overview query.

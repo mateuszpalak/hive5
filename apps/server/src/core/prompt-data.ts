@@ -1,4 +1,16 @@
-const QUOTED_DATA_TAGS = ['transcript', 'task_description', 'task_conversation', 'task_comments'] as const;
+const QUOTED_DATA_TAGS = [
+  'transcript',
+  'task_description',
+  'task_conversation',
+  'task_comments',
+  'pull_request_feedback',
+  'work_stream_goal',
+  'work_stream_plan',
+  'work_stream_started',
+  'work_stream_change',
+  'work_stream_task',
+  'work_stream_finished',
+] as const;
 export type QuotedDataTag = (typeof QUOTED_DATA_TAGS)[number];
 
 const MAX_NAME_LENGTH = 80;

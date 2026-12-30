@@ -2,6 +2,14 @@ import type { Json, JsonObject, Project, ProjectRepo } from '@hive/contracts';
 import { compareText } from '@/shell';
 import type { IntegrationSummary } from './types';
 
+export type IntegrationState = 'on' | 'off' | 'notSetUp' | 'unavailable';
+
+export function integrationState(i: Pick<IntegrationSummary, 'available' | 'configured' | 'enabled'>): IntegrationState {
+  if (!i.available) return 'unavailable';
+  if (!i.configured) return 'notSetUp';
+  return i.enabled ? 'on' : 'off';
+}
+
 export interface LegacySentryRow {
   projectId: string;
   sentryProject: string;

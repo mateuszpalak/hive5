@@ -41,6 +41,7 @@ export function useApproveWithRule() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
+    meta: { answersADecision: true },
     mutationFn: (input: { id: Id; rule: { key: string; scope: PermissionRuleScope; forEveryone?: boolean } }) =>
       api.post(`/api/agents/approvals/${input.id}`, { decision: 'approve', rule: input.rule }, approvalDecisionResponseSchema),
     onSuccess: ({ approval }) => {
@@ -143,7 +144,7 @@ export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: Age
             <input type="radio" name={`${groupId}-rule`} className="mt-0.5 size-4 shrink-0 accent-accent" checked={chosen.key === p.key} onChange={() => setKey(p.key)} />
             <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{p.label}</span>
+                <span className="font-mono text-sm [overflow-wrap:anywhere] text-fg">{p.label}</span>
                 <span className="text-xs text-muted">{i === 0 ? t('perm.narrowest') : t('perm.wider')}</span>
               </span>
               <span className="block text-xs text-muted">{p.allows}</span>
@@ -208,7 +209,7 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
     <li className="flex min-w-0 items-start gap-3 py-2.5">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{rule.label ?? rule.pattern}</p>
+        <p className="font-mono text-sm [overflow-wrap:anywhere] text-fg">{rule.label ?? rule.pattern}</p>
         <div className="flex flex-wrap gap-1">
           <Badge tone="neutral">{t(`kind.${rule.kind}`)}</Badge>
           {(showAgent || !rule.agentId) && <Badge tone="neutral">{scopeText(rule)}</Badge>}
@@ -290,7 +291,7 @@ export function PermissionRulesPanel() {
   const activeFilter: RepoFilter = repoFilter === 'all' || repoOptions.some((o) => o.value === repoFilter) ? repoFilter : 'all';
   const shown = { ...query, data: query.data ? filterRulesByRepo(query.data, activeFilter) : query.data } as ReturnType<typeof usePermissionRules>;
   return (
-    <ListSection title={t('perm.title')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')}>
+    <ListSection title={t('perm.listTitle')} description={hasRole('admin') ? t('perm.adminHelp') : t('perm.memberHelp')}>
       {repoOptions.length > 0 && (
         <div>
           <label className="flex max-w-sm flex-col gap-1 text-sm">

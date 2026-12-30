@@ -1,6 +1,7 @@
-import { forwardRef, type HTMLAttributes } from 'react';
+import { forwardRef, useId, type HTMLAttributes } from 'react';
 import { CalendarDays, MessageSquare, MoreHorizontal, SquareKanban, Workflow, type LucideIcon } from 'lucide-react';
 import type { Task, TaskPriority } from '@hive/contracts';
+import { ModuleSlot } from '@/shell';
 import { Button, cn, Menu, type MenuItem } from '@/ui';
 import { cardLive, formatDate, isOverdue, PRIORITY_LABEL } from './format';
 import { ActorAvatar, LabelChip, MetaChip, SourceBadge, actorDisplayName, useActorLookup } from './parts';
@@ -45,11 +46,16 @@ function LiveLine({ task }: { task: Task }) {
   );
 }
 
-export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard({ task, taskKey, columns, onOpen, onMove, boardName, dragging, overlay, selected, className, ...rest }, ref) {
+export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard(
+  { task, taskKey, columns, onOpen, onMove, boardName, dragging, overlay, selected, className, 'aria-describedby': describedBy, ...rest },
+  ref,
+) {
+  const edgeId = useId();
   const lookup = useActorLookup();
   const hasWorkflowRun = task.links.some((l) => l.kind === 'workflow_run');
   const column = columns.find((c) => c.key === task.status);
   const moveItems: MenuItem[] = [{ type: 'label', label: t('moveTo') }, ...columns.filter((c) => c.key !== task.status).map((c) => ({ label: c.name, onSelect: () => onMove?.(c.key) }))];
+  const showsEdge = !column?.isDone;
   const hasMeta = task.labels.length > 0 || !!task.dueAt || task.source.kind !== 'hive' || !!boardName;
 
   return (
@@ -59,6 +65,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       tabIndex={0}
       aria-label={`${taskKey}: ${task.title}`}
       aria-current={selected || undefined}
+      aria-describedby={[showsEdge && edgeId, describedBy].filter(Boolean).join(' ') || undefined}
       onClick={onOpen}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
@@ -119,6 +126,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
       <p className="text-sm leading-snug break-words text-ink">{task.title}</p>
 
       <LiveLine task={task} />
+      <ModuleSlot name="task.card" props={{ taskId: task.id, projectId: task.projectId }} />
 
       {hasMeta && (
         <div className="flex min-w-0 flex-wrap gap-1 pt-0.5">
@@ -139,6 +147,12 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
               <span className="truncate">{boardName}</span>
             </MetaChip>
           )}
+        </div>
+      )}
+
+      {showsEdge && (
+        <div id={edgeId} className="pointer-events-none absolute -inset-px flex items-end overflow-hidden rounded-[inherit] *:pointer-events-auto">
+          <ModuleSlot name="task.card.edge" props={{ taskId: task.id, projectId: task.projectId }} />
         </div>
       )}
     </div>

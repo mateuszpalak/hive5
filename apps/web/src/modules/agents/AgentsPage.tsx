@@ -1,37 +1,27 @@
 import { useMemo, useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
-import { Badge, Button, EmptyState, ErrorState, ListEmpty, PageHeader, SkeletonList } from '@/ui';
-import { useAgents, useApprovals } from './api';
-import { ApprovalCard } from './ApprovalCard';
+import { Button, EmptyState, ErrorState, ListEmpty, PageHeader, SkeletonList } from '@/ui';
+import { useAgents, useAgentWork, useApprovals } from './api';
 import { AgentGroups } from './AgentGroups';
+import { AgentsAtWork } from './AgentsAtWork';
+import { ApprovalCard } from './ApprovalCard';
+import { atWorkGroups, idleAgents } from './at-work';
 import { openNewAgent } from './team-templates';
 import { AgentsTabs } from './tabs';
 import { agentsMessages } from './messages';
+import { workMessages } from './work.messages';
 
 const { t } = agentsMessages;
 
 export function AgentsPage() {
   const { data: agents, isLoading, error, refetch, isRefetching } = useAgents();
+  const work = useAgentWork();
   const { data: approvals } = useApprovals();
   const [query, setQuery] = useState('');
-  const pending = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const a of approvals ?? []) m.set(a.agentId, (m.get(a.agentId) ?? 0) + 1);
-    return m;
-  }, [approvals]);
-  const waiting = approvals && approvals.length > 0 && (
-    <section className="space-y-2.5">
-      <h2 className="flex items-center gap-2 font-semibold">
-        {t('list.waiting')}
-        <Badge tone="waiting">{approvals.length}</Badge>
-      </h2>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {approvals.map((a) => (
-          <ApprovalCard key={a.id} approval={a} showAgent />
-        ))}
-      </div>
-    </section>
-  );
+  const groups = useMemo(() => atWorkGroups(work.data ?? [], agents ?? [], query), [work.data, agents, query]);
+  const idle = useMemo(() => idleAgents(agents ?? [], work.data ?? []), [agents, work.data]);
+  const withoutRow = work.isError ? (approvals ?? []).filter((a) => !work.data?.some((w) => w.runId === a.runId)) : [];
+  const loading = isLoading || work.isLoading;
 
   return (
     <div className="flex h-full flex-col">
@@ -45,20 +35,34 @@ export function AgentsPage() {
         }
       />
       <AgentsTabs value="overview" />
-      {agents?.length ? (
+      {agents?.length && !loading ? (
         <AgentGroups
-          agents={agents}
-          pending={pending}
+          agents={idle}
+          belowWork={groups.length > 0}
           query={query}
           onQueryChange={setQuery}
-          lead={waiting}
-          noMatch={<ListEmpty icon={<Bot />}>{`${t('list.noMatch')}. ${t('list.noMatchHint')}`}</ListEmpty>}
+          lead={
+            <>
+              {work.isError && (
+                <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                  {workMessages.t('loadFailed')}
+                  <Button size="sm" variant="secondary" loading={work.isRefetching} onClick={() => void work.refetch()}>
+                    {workMessages.t('retry')}
+                  </Button>
+                </p>
+              )}
+              {withoutRow.map((a) => (
+                <ApprovalCard key={a.id} approval={a} />
+              ))}
+              {groups.length > 0 && <AgentsAtWork groups={groups} approvals={approvals ?? []} />}
+            </>
+          }
+          noMatch={groups.length === 0 && <ListEmpty icon={<Bot />}>{`${t('list.noMatch')}. ${t('list.noMatchHint')}`}</ListEmpty>}
         />
       ) : (
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-            {waiting}
-            {isLoading ? (
+            {loading ? (
               <SkeletonList className="py-2" />
             ) : error ? (
               <ErrorState title={t('list.loadFailed')} error={error} retrying={isRefetching} onRetry={() => void refetch()} />

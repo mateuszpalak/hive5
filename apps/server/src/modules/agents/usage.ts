@@ -192,6 +192,13 @@ export async function runTotals(db: Queryable, runIds: Id[]): Promise<Map<Id, Us
   return new Map(rows.map((r) => [r.runId, toTotals(r)]));
 }
 
+export async function usageByWorkflowRun(db: Queryable, orgId: Id, workflowRunIds: Id[]): Promise<Map<Id, UsageTotals>> {
+  const rows = await db<(TotalsRow & { workflowRunId: Id })[]>`
+    SELECT u.workflow_run_id, ${db.unsafe(TOTALS_SQL)} FROM agent_turn_usage u
+    WHERE u.workflow_run_id = ANY(${workflowRunIds}::uuid[]) AND u.org_id = ${orgId} GROUP BY u.workflow_run_id`;
+  return new Map(rows.map((r) => [r.workflowRunId, toTotals(r)]));
+}
+
 export function lastDays(days: number, now = new Date()): { from: Date; to: Date } {
   const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   const from = new Date(to.getTime() - Math.max(1, Math.min(days, 366)) * 86_400_000);
@@ -200,7 +207,7 @@ export function lastDays(days: number, now = new Date()): { from: Date; to: Date
 
 export type { AgentsUsageService } from '@hive/contracts';
 
-export function createUsageService(db: Queryable): AgentsUsageService {
+export function createUsageService(db: Queryable): Pick<AgentsUsageService, 'report' | 'totals' | 'runUsage' | 'dashboard'> {
   return {
     report: (filter, opts) => usageReport(db, filter, opts),
     totals: (filter) => usageTotals(db, filter),

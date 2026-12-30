@@ -1,3 +1,4 @@
+import { runDisplayTitle } from '@hive/contracts';
 import type { DashboardDecision, FlowBudgetStop, Id, LimitPause, LimitPauseReason, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
 import type { Queryable, ServerLocale, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
@@ -50,7 +51,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : nul
 export function pauseView(row: PauseRow): LimitPause {
   const c = row.context ?? {};
   const channelId = str(c['channelId']);
-  const title = str(c['runTitle']) ?? row.prompt.replace(/\s+/g, ' ').slice(0, 160);
+  const title = runDisplayTitle({ prompt: row.prompt, context: c }).slice(0, 160);
   return {
     id: row.id,
     runId: row.runId,

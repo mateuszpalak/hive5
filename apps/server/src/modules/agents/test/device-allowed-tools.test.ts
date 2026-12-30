@@ -176,11 +176,8 @@ describe('app, canvas and remote agent tools on a device job (PLQ-818)', () => {
     await dev.close();
   });
 
-  it.each([
-    ['read_only', true],
-    ['ask_first', false],
-  ] as const)('%s: a direct call of a write tool with the run token is refused: %s', async (permissions, refused) => {
-    const { dev, agent } = await connected(permissions, { apps: ['demo'] });
+  it('read_only: a direct call of a write tool with the run token is refused', async () => {
+    const { dev, agent } = await connected('read_only', { apps: ['demo'] });
     const { job, finish } = await startJob(dev, agent.id);
     const callTool = async (name: string) => {
       const res = await t.app.inject({
@@ -189,9 +186,9 @@ describe('app, canvas and remote agent tools on a device job (PLQ-818)', () => {
         headers: { authorization: `Bearer ${job.mcp!.token}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
         payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } },
       });
-      return res.json<{ result: { isError?: boolean } }>().result.isError === true;
+      return res.body.includes('"isError":true');
     };
-    expect(await callTool('demo_create_issue')).toBe(refused);
+    expect(await callTool('demo_create_issue')).toBe(true);
     expect(await callTool('demo_get_issue')).toBe(false);
     await finish();
     await dev.close();

@@ -1,3 +1,4 @@
+import { runDisplayTitle } from '@hive/contracts';
 import type { DashboardDecision, Id, PlanFirstChannelSetting, RunPlan, RunPlanSource, RunPlanStatus } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable, type ServerLocale, type ServerMessage } from '../../sdk.ts';
 
@@ -49,7 +50,7 @@ function planView(row: PlanRow): RunPlan {
     decidedBy: row.decidedBy ? { id: row.decidedBy, name: row.deciderName ?? 'someone outside the team' } : null,
     decidedAt: iso(row.decidedAt),
     createdAt: new Date(row.createdAt).toISOString(),
-    title: str(c['runTitle']) ?? row.prompt.replace(/\s+/g, ' ').slice(0, 160),
+    title: runDisplayTitle({ prompt: row.prompt, context: c }).slice(0, 160),
     chat: channelId ? { channelId, threadId: str(c['threadId']), triggerMessageId: str(c['chatMessageId']), conversationId: str(c['conversationId']) } : null,
   };
 }
@@ -93,8 +94,12 @@ export async function settlePlan(db: Queryable, id: Id, status: Exclude<RunPlanS
   return row ? getPlan(db, row.id) : null;
 }
 
-export async function reopenPlan(db: Queryable, id: Id): Promise<void> {
-  await db`UPDATE agent_run_plans SET status = 'pending', decided_by = NULL, decided_at = NULL, feedback = NULL WHERE id = ${id}`;
+export async function reopenPlan(db: Queryable, id: Id): Promise<RunPlan | null> {
+  await db`
+    UPDATE agent_run_plans p SET status = CASE WHEN r.status = 'blocked' THEN 'pending' ELSE 'cancelled' END,
+      decided_by = NULL, decided_at = CASE WHEN r.status = 'blocked' THEN NULL ELSE now() END, feedback = NULL
+    FROM agent_runs r WHERE p.id = ${id} AND r.id = p.run_id`;
+  return getPlan(db, id);
 }
 
 export async function planWaitingRunIds(db: Queryable): Promise<Id[]> {

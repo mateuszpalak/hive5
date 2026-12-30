@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { Gauge, LayoutGrid } from 'lucide-react';
 import type { NavView } from '@/shell';
 import { NavTabs, type PageWidth } from '@/ui';
-import { useAgents, useApprovals } from './api';
+import { useAgentWork, useApprovals } from './api';
+import { waitingAgentCount } from './at-work';
+import { agentCountMessages } from './counts.messages';
 import { agentsMessages } from './messages';
 
 const { t } = agentsMessages;
@@ -26,19 +28,14 @@ export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWid
 }
 
 export function useAgentsViews(): NavView[] {
-  const { data: approvals } = useApprovals();
+  const approvals = useApprovals().data?.length ?? 0;
   return [
-    { id: 'overview', label: t('sidebar.overview'), to: '/agents', count: approvals?.length ?? 0, waiting: true },
+    { id: 'overview', label: t('sidebar.overview'), to: '/agents', count: approvals, countLabel: agentCountMessages.t('approvals', { count: approvals }), waiting: true },
     { id: 'decided', label: t('sidebar.decided'), to: '/agents/decided' },
   ];
 }
 
 export function useAgentsWaiting(): number {
-  const { data: agents } = useAgents();
-  const { data: approvals } = useApprovals();
-  return useMemo(() => {
-    const waiting = new Set((approvals ?? []).map((a) => a.agentId));
-    for (const a of agents ?? []) if (a.status === 'blocked') waiting.add(a.id);
-    return waiting.size;
-  }, [agents, approvals]);
+  const { data: work } = useAgentWork();
+  return useMemo(() => waitingAgentCount(work ?? []), [work]);
 }

@@ -125,7 +125,6 @@ export const chatComponentMessages = defineMessages(
     'message.drafting': 'Drafting…',
     'message.payerTitle': 'The agent is shared by the team, and each reply is paid from the Claude limit of the person who called it',
     'message.payerOther': "on {name}'s limit",
-    'message.payerMine': 'on your limit',
     'message.noRunnerMine': 'It did not start: none of your devices could run it. Start the Hive5 app on a device and write again, or hand the reply to someone else: you will see it here.',
     'message.noRunnerOther': 'It did not start: no device of {name}, who called the agent, could run it. They can hand it to someone else.',
     'message.unknownPerson': 'unknown person',
@@ -192,6 +191,9 @@ export const chatComponentMessages = defineMessages(
     'notify.cardTitle': 'Channels',
     'notify.cardDescription':
       'By default channels notify only about mentions and followed threads, and private conversations about every message. "{all}": {hint}. You follow or mute threads in the thread panel.',
+    'notify.cardRest': 'Every other channel uses the default level.',
+    'notify.addException': 'Add an exception',
+    'notify.chooseChannel': 'Choose a channel',
     'notify.noChannels': 'You are not a member of any channel yet.',
     'slash.label': 'Commands',
     'steer.steeredTitle': '{agent} got this message while working and takes it into account in the reply it is writing now',
@@ -354,7 +356,6 @@ export const chatComponentMessages = defineMessages(
     'message.drafting': 'Pisze…',
     'message.payerTitle': 'Agent jest wspólny dla zespołu, a każdą odpowiedź opłaca limit Claude osoby, która go wywołała',
     'message.payerOther': 'na limicie: {name}',
-    'message.payerMine': 'z Twojego limitu',
     'message.noRunnerMine':
       'Nie ruszyło: żadne z Twoich urządzeń nie mogło tego uruchomić. Uruchom aplikację Hive5 na urządzeniu i napisz ponownie albo zleć odpowiedź komuś innemu: zobaczysz ją tutaj.',
     'message.noRunnerOther': 'Nie ruszyło: żadne urządzenie osoby, która wywołała agenta ({name}), nie mogło tego uruchomić. Może ona zlecić to komuś innemu.',
@@ -422,6 +423,9 @@ export const chatComponentMessages = defineMessages(
     'notify.cardTitle': 'Kanały',
     'notify.cardDescription':
       'Domyślnie kanały powiadamiają tylko o wzmiankach i obserwowanych wątkach, a rozmowy prywatne o każdej wiadomości. „{all}”: {hint}. Wątki obserwujesz lub wyciszasz w panelu wątku.',
+    'notify.cardRest': 'Pozostałe kanały mają poziom domyślny.',
+    'notify.addException': 'Dodaj wyjątek',
+    'notify.chooseChannel': 'Wybierz kanał',
     'notify.noChannels': 'Nie należysz jeszcze do żadnego kanału.',
     'slash.label': 'Polecenia',
     'steer.steeredTitle': '{agent} dostał tę wiadomość w trakcie pracy i uwzględnia ją w odpowiedzi, którą właśnie pisze',

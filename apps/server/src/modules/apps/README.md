@@ -2,7 +2,7 @@
 
 The runtime of installed app plugins (`plugins/<slug>/`, manifest kind `app`): their settings and
 secrets, tools, actions, action checks, the per-app project mapping and the public webhook route
-(D100, PLQ-673). A **required** module (`optional: false`, no switch in Settings → Modules): agents,
+(D100, PLQ-673). A **required** module (`optional: false`, no switch in Settings → Features): agents,
 workflows and the integration modules need app tools and settings even when automations are off
 in an org.
 

@@ -1,14 +1,15 @@
 import {
   INBOX_KIND_TAGS,
   inboxConversationId,
+  runDisplayTitle,
   TERMINAL_RUN_STATUSES,
   type DashboardContributor,
-  type DashboardDecision,
   type Id,
   type InboxContributor,
   type InboxItem,
   type ServerMessage,
   uuidOrNull,
+  waitingDecisions,
 } from '@hive/contracts';
 import { renderServerMessage, sm, type Queryable } from '../../sdk.ts';
 import { aggregateDecisions } from './aggregate.ts';
@@ -18,15 +19,13 @@ import { plainText } from './text.ts';
 
 export { plainText } from './text.ts';
 
-const CHAT_MESSAGE_DECISIONS = new Set<DashboardDecision['kind']>(['mention', 'dm']);
-
 export function decisionsSource(contributors: () => DashboardContributor[], onError: (id: string, err: unknown) => void): InboxContributor {
   return {
     id: 'decisions',
     async collect(q) {
       const { orgId, userId, role, projectId, locale } = q;
       const decisions = await aggregateDecisions(contributors(), { orgId, userId, role, projectId, ...(locale ? { locale } : {}) }, onError);
-      return decisions.filter((d) => !CHAT_MESSAGE_DECISIONS.has(d.kind)).map(decisionToItem);
+      return waitingDecisions(decisions).map(decisionToItem);
     },
   };
 }
@@ -65,6 +64,8 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           result: string | null;
           error: string | null;
           prompt: string;
+          runTitle: string | null;
+          taskId: Id | null;
           at: string;
           projectId: Id | null;
           channelId: Id | null;
@@ -73,7 +74,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
         }[]
       >`
         -- PLQ-609: the run's project column (its own, task's, workflow run's or channel's project)
-        SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt,
+        SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(r.prompt, 1000) AS prompt, r.context ->> 'runTitle' AS run_title, r.context ->> 'taskId' AS task_id,
                coalesce(r.finished_at, r.started_at) AS at, r.project_id::text AS project_id,
                r.context ->> 'channelId' AS channel_id, r.context ->> 'threadId' AS thread_id,
                -- PLQ-617 (D67 b1 c1): "Wait for me" and its resume window still open
@@ -99,7 +100,7 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           kind: 'agent_activity',
           tags: [...INBOX_KIND_TAGS.agent_activity],
           title: renderServerMessage(q.locale ?? 'en', r.waiting ? sm('card.run.waitingForYou', { agent: r.agentName }) : runTitle(r.agentName, r.status)),
-          preview: plainText(detail || r.prompt),
+          preview: plainText(detail || runDisplayTitle({ prompt: r.prompt, context: { taskId: r.taskId, runTitle: r.runTitle } }).slice(0, 200)),
           link: `/agents/runs/${r.id}`,
           at: r.at,
           unread: true,

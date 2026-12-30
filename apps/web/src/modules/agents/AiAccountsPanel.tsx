@@ -395,7 +395,7 @@ export function AiAccountsPanel() {
   const checkingOthers = installed.length === 0 && otherStatus.some((q) => q.isLoading);
 
   return (
-    <ListSection title={tr('accounts.title')} description={tr('accounts.description')}>
+    <ListSection description={tr('accounts.description')}>
       {providers.isLoading || checkingOthers ? (
         <div className="grid place-items-center py-10">
           <Spinner className="size-6" />

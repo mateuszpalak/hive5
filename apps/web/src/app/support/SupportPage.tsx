@@ -56,7 +56,7 @@ function LinkRow({ term, href, onClick, children, external }: { term: string; hr
   return (
     <li data-list-row className="relative flex min-h-12 items-center gap-4 px-4 py-2 transition-colors duration-(--motion-exit) hover:bg-selected motion-reduce:transition-none">
       <span className="shrink-0 text-sm text-ink">{term}</span>
-      <a href={href} onClick={onClick} className={`ml-auto flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-ink ${STRETCH}`}>
+      <a href={href} onClick={onClick} className={`ml-auto flex min-w-0 items-center gap-1.5 font-mono text-xs text-ink ${STRETCH}`}>
         <span className="truncate">{children}</span>
         {external && <ExternalLink className="size-3 shrink-0 text-subtle" aria-hidden />}
       </a>

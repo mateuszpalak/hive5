@@ -88,7 +88,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['apps/landing/src/**/*.js', 'apps/web/public/**/*.js'],
+    files: ['apps/landing/src/**/*.js', 'apps/web/public/**/*.js', 'crates/hive5-core/src/browser/*.js'],
     languageOptions: { globals: { ...globals.browser } },
   },
 

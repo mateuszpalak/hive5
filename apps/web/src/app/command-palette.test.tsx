@@ -22,9 +22,10 @@ vi.mock('./modules', () => ({
   navItems: [],
   sectionRoutes: [],
   sidebarSections: [],
-  settingsPanels: [
-    { id: 'devices', label: 'Urządzenia', hint: 'Komputery, na których mogą pracować agenty', group: 'connections', scope: 'personal', keywords: ['herdr'], order: 15, component: () => null },
-    { id: 'tailscale', label: 'Tailscale', hint: 'Łączenie serwera', group: 'connections', scope: 'org', order: 60, minRole: 'admin', component: () => null },
+  settingsSections: [
+    { id: 'devices', panel: 'devices', label: 'Urządzenia', hint: 'Komputery, na których mogą pracować agenty', scope: 'personal', keywords: ['herdr'], order: 15, component: () => null },
+    { id: 'tailscale', panel: 'integrations', label: 'Tailscale', hint: 'Łączenie serwera', scope: 'org', order: 60, minRole: 'admin', component: () => null },
+    { id: 'a2a', panel: 'integrations', label: 'Agenty A2A', hint: 'Agenty z innych serwerów', scope: 'org', keywords: ['agent card'], order: 35, component: () => null },
   ],
   moduleOf: () => undefined,
   moduleProviders: [],
@@ -192,6 +193,16 @@ describe('⌘K palette', () => {
     fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'połączenia' } });
     expect(await screen.findByRole('option', { name: /Ustawienia: Urządzenia/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Ustawienia: Tailscale/ })).toBeNull();
+  });
+
+  it('finds a section of a merged panel by its hint and keywords, and by the name of its panel (PLQ-948)', async () => {
+    renderShell();
+    for (const query of ['innych serwerów', 'agent card', 'integracje']) {
+      press('k', { ctrlKey: true });
+      fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: query } });
+      fireEvent.click(await screen.findByRole('option', { name: /Ustawienia: Agenty A2A/ }));
+      expect(nav.push).toHaveBeenLastCalledWith('/settings?tab=a2a');
+    }
   });
 
   it('searches tasks and knowledge on the server', async () => {

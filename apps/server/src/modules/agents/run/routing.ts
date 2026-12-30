@@ -24,11 +24,11 @@ import { isUnattendedStart, runnerBlockedError, runnerChoice, runQueue } from '.
 import type { LiveRun, RunIO, RunManagerDeps } from '../runner.ts';
 import type { AgentDetails } from '../types.ts';
 import { claudeImportOf, type DeviceBackend } from './backends/device.ts';
-import { DeviceSerial, queuedDevices, queuedRunIds, SLOT_WAIT_EXPIRED } from './queue.ts';
+import { KeyedSerial, queuedDevices, queuedRunIds, SLOT_WAIT_EXPIRED } from './queue.ts';
 import type { FinalizeOut, RunOptions, StoredRun } from './backends/backend.ts';
 
 export interface RunRoutingDeps extends Pick<RunManagerDeps, 'ctx' | 'providers'> {
-  device: Pick<DeviceBackend, 'dispatch' | 'runAttachments'>;
+  device: Pick<DeviceBackend, 'dispatchWaiting' | 'runAttachments'>;
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
   finalize(live: LiveRun, agent: AgentDetails, io: RunIO, out: FinalizeOut, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): Promise<void>;
   payerExhausted(live: LiveRun, agent: AgentDetails): Promise<string | null>;
@@ -186,35 +186,65 @@ async function resume(d: RunRoutingDeps, runId: Id): Promise<boolean> {
     await repo.updateRun(ctx.db, runId, { runner: target });
   }
   const fresh: RunnerJob = job.attachments?.length ? { ...job, attachments: d.device.runAttachments(job.attachments.map((a) => ({ ...a, url: a.url.split('?')[0]! }))) } : job;
-  return d.device.dispatch(h.live, h.agent, h.io, fresh, target, options);
+  return d.device.dispatchWaiting(h.live, h.agent, h.io, fresh, target, options);
 }
 
-async function expireRunnerWaits(d: RunRoutingDeps, now: Date = new Date()): Promise<number> {
-  const { ctx } = d;
+async function expireWait(d: RunRoutingDeps, runId: Id, now: Date): Promise<boolean> {
+  const h = await d.rehydrate(runId);
+  if (!h || h.run.status !== 'waiting_for_runner' || h.live.finished) return false;
+  if (!h.run.runnerWaitUntil || new Date(h.run.runnerWaitUntil) > now) return false;
+  const error = h.run.runnerWaitReason === 'busy' ? SLOT_WAIT_EXPIRED : runnerBlockedError('wait_expired', runQueue(h.run.context), { continuation: h.run.context.continuation?.session === 'same' });
+  h.io.emit({ type: 'error', message: error });
+  await d.finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+  return true;
+}
+
+async function expireRunnerWaits(d: RunRoutingDeps, runSerial: KeyedSerial, now: Date = new Date()): Promise<number> {
   let blocked = 0;
-  for (const runId of await repo.expiredRunnerWaits(ctx.db, now)) {
+  for (const runId of await repo.expiredRunnerWaits(d.ctx.db, now)) {
     try {
-      const h = await d.rehydrate(runId);
-      if (!h || h.run.status !== 'waiting_for_runner' || h.live.finished) continue;
-      const error =
-        h.run.runnerWaitReason === 'busy' ? SLOT_WAIT_EXPIRED : runnerBlockedError('wait_expired', runQueue(h.run.context), { continuation: h.run.context.continuation?.session === 'same' });
-      h.io.emit({ type: 'error', message: error });
-      await d.finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
-      blocked++;
+      if (await runSerial.run(runId, () => expireWait(d, runId, now))) blocked++;
     } catch (err) {
-      ctx.log.warn({ err, runId }, 'blocking a run that waited for a device failed');
+      d.ctx.log.warn({ err, runId }, 'blocking a run that waited for a device failed');
     }
   }
   return blocked;
 }
 
-async function onDeviceOnline(d: RunRoutingDeps, serial: DeviceSerial, device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
+interface ResumeDeps extends RunRoutingDeps {
+  resumeOnce(runId: Id): Promise<boolean>;
+}
+
+async function onlineDeviceFor(d: RunRoutingDeps, run: StoredRun): Promise<Id | null> {
+  const runners = d.ctx.services.optional('runners');
+  if (!runners) return null;
+  const chosen = run.runner.slice('device:'.length);
+  if (runners.deviceRunner(chosen)?.isAvailable()) return chosen;
+  if (run.context['requestedRunner'] !== 'my-device') return null;
+  const devices = await runners.runRunnerDevices(resolveRunPayer(run).userId, run.orgId);
+  return devices.find((device) => device.online && device.myDevice)?.id ?? null;
+}
+
+async function startIfDeviceOnline(d: ResumeDeps, serial: KeyedSerial, runId: Id): Promise<void> {
+  try {
+    const run = await repo.getRun(d.ctx.db, runId);
+    const deviceId = run?.status === 'waiting_for_runner' ? await onlineDeviceFor(d, run) : null;
+    if (!deviceId) return;
+    await serial.run(deviceId, async () => {
+      if ((await repo.getRun(d.ctx.db, runId))?.status === 'waiting_for_runner') await d.resumeOnce(runId);
+    });
+  } catch (err) {
+    d.ctx.log.warn({ err, runId }, 'starting a run whose device came online while it started to wait failed');
+  }
+}
+
+async function onDeviceOnline(d: ResumeDeps, serial: KeyedSerial, device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
   return serial.run(device.id, async () => {
     const ids = await repo.waitingRunsFor(d.ctx.db, { deviceId: device.id, ownerId: device.ownerId, orgId: device.orgId });
     let started = 0;
     for (const id of ids) {
       try {
-        if (await resume(d, id)) started++;
+        if (await d.resumeOnce(id)) started++;
       } catch (err) {
         d.ctx.log.warn({ err, runId: id }, 'resuming waiting run failed');
       }
@@ -223,13 +253,13 @@ async function onDeviceOnline(d: RunRoutingDeps, serial: DeviceSerial, device: {
   });
 }
 
-async function startQueued(d: RunRoutingDeps, deviceId: Id): Promise<number> {
+async function startQueued(d: ResumeDeps, deviceId: Id): Promise<number> {
   const runners = d.ctx.services.optional('runners');
   let started = 0;
   for (const id of await queuedRunIds(d.ctx.db, `device:${deviceId}`)) {
     const free = runners?.freeSlots(deviceId) ?? null;
     if (!runners?.deviceRunner(deviceId)?.isAvailable() || free === 0) break;
-    const ok = await resume(d, id).catch((err: unknown) => {
+    const ok = await d.resumeOnce(id).catch((err: unknown) => {
       d.ctx.log.warn({ err, runId: id }, 'starting a queued run failed');
       return false;
     });
@@ -240,7 +270,7 @@ async function startQueued(d: RunRoutingDeps, deviceId: Id): Promise<number> {
   return started;
 }
 
-async function drainQueues(d: RunRoutingDeps, serial: DeviceSerial, deviceId?: Id): Promise<number> {
+async function drainQueues(d: ResumeDeps, serial: KeyedSerial, deviceId?: Id): Promise<number> {
   let started = 0;
   for (const id of deviceId ? [deviceId] : await queuedDevices(d.ctx.db)) {
     started += await serial
@@ -254,16 +284,20 @@ async function drainQueues(d: RunRoutingDeps, serial: DeviceSerial, deviceId?: I
 }
 
 export function createRunRouting(d: RunRoutingDeps) {
-  const serial = new DeviceSerial();
+  const serial = new KeyedSerial();
+  const runSerial = new KeyedSerial();
+  const resumeOnce = (runId: Id) => runSerial.run(runId, () => resume(d, runId));
+  const resuming: ResumeDeps = { ...d, resumeOnce };
   return {
     placeRun: (input: Parameters<typeof placeRun>[1]) => placeRun(d, input),
     chooseReviewer: (agent: AgentDetails, spec: ReviewerSpec, payerId: Id, context: AgentRunContext) => chooseReviewer(d, agent, spec, payerId, context),
     resumeSession: (agent: AgentDetails, options: RunOptions, runner: string) => resumeSession(d, agent, options, runner),
     deviceRoute: (agent: AgentDetails, options: RunOptions, live: LiveRun, io: RunIO) => deviceRoute(d, agent, options, live, io),
-    resume: (runId: Id) => resume(d, runId),
-    expireRunnerWaits: (now?: Date) => expireRunnerWaits(d, now),
-    onDeviceOnline: (device: { id: Id; ownerId: Id; orgId: Id }) => onDeviceOnline(d, serial, device),
-    drainQueues: (deviceId?: Id) => drainQueues(d, serial, deviceId),
+    resume: resumeOnce,
+    startIfDeviceOnline: (runId: Id) => startIfDeviceOnline(resuming, serial, runId),
+    expireRunnerWaits: (now?: Date) => expireRunnerWaits(d, runSerial, now),
+    onDeviceOnline: (device: { id: Id; ownerId: Id; orgId: Id }) => onDeviceOnline(resuming, serial, device),
+    drainQueues: (deviceId?: Id) => drainQueues(resuming, serial, deviceId),
   };
 }
 

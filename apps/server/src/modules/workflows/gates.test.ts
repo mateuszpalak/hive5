@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeRunners } from '../../../test/fake-runners.ts';
-import type { AgentsService, ChatService, Id, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
+import type { AgentsService, ChatService, GithubMerges, GithubPullReads, Id, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { WorkflowEngine } from './engine.ts';
 import { workflowsInternals } from './index.ts';
@@ -57,6 +57,7 @@ async function waitFor(runId: Id, pred: (r: WorkflowRun) => boolean): Promise<Wo
 }
 
 const blocked = (r: WorkflowRun) => r.status === 'blocked' || r.status === 'succeeded' || r.status === 'failed';
+const finished = (r: WorkflowRun) => r.status === 'succeeded' || r.status === 'failed' || r.status === 'cancelled';
 
 interface Detail {
   run: WorkflowRunView;
@@ -92,11 +93,19 @@ beforeAll(async () => {
     async access() {
       return { repo: null, token: null };
     },
+    defaultBranchHead: async () => ({ ok: false, reason: 'not_connected' }),
+    listFiles: async () => ({ ok: false, reason: 'not_connected' }),
+    readBlob: async () => ({ ok: false, reason: 'not_connected' }),
+    async pullRequest() {
+      return null;
+    },
     async ciChecks(_orgId: Id, q: { repo?: string; repoId?: string; ref?: string; pullNumber?: number }) {
       ci.calls++;
       ci.queries.push(q);
       return { configured: true, repo: q.repo ?? null, ref: q.ref ?? (q.pullNumber ? `pr${q.pullNumber}head000` : null), checks: [{ name: 'build', state: ci.state }] };
     },
+    pulls: {} as GithubPullReads,
+    merges: {} as GithubMerges,
   });
   const a = await t.login('ala@example.com', 'Ala');
   owner = { token: a.token, id: a.user.id };
@@ -191,7 +200,7 @@ describe('gate rules card (p.12)', () => {
     expect(req(d, 'min_approvals')).toMatchObject({ state: 'pending', detail: '1 of 2 · Bob' });
     expect(d.run.steps.find((s) => s.nodeId === 'gate')!.log).toContain('waiting for: At least 2 human approvals');
     expect((await decide(run.id, cara.token, 'approve')).statusCode).toBe(200);
-    expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
+    expect((await waitFor(run.id, finished)).status).toBe('succeeded');
     await t.app.inject({ method: 'PUT', url: '/api/workflows/gate-rules/org', headers: t.bearer(owner.token), payload: { rules: {} } });
   });
 
@@ -209,7 +218,7 @@ describe('gate rules card (p.12)', () => {
     };
     expect(gates.gates).toMatchObject([{ runId: run.id, card: { satisfied: false } }]);
     expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
-    expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
+    expect((await waitFor(run.id, finished)).status).toBe('succeeded');
   });
 
   it('criteria checklist: the gate passes once every criterion is confirmed', async () => {
@@ -224,7 +233,7 @@ describe('gate rules card (p.12)', () => {
     expect(other.statusCode).toBe(403);
     const tick = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/approvals/gate/criteria`, headers: t.bearer(bob.token), payload: { itemId: 'c2', checked: true } });
     expect(tick.statusCode, tick.body).toBe(200);
-    expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
+    expect((await waitFor(run.id, finished)).status).toBe('succeeded');
     d = await detail(run.id);
     expect(d.approvals[0]).toMatchObject({ status: 'approved', decidedBy: bob.id });
   });
@@ -260,7 +269,7 @@ describe('gate rules card (p.12)', () => {
     expect(prGates.gates.map((g) => g.runId)).toEqual([run.id]);
     ci.state = 'success';
     expect(await engine().pollCiGates()).toBeGreaterThanOrEqual(1);
-    expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
+    expect((await waitFor(run.id, finished)).status).toBe('succeeded');
     d = await detail(run.id);
     expect(d.approvals[0]).toMatchObject({ status: 'approved', decidedBy: owner.id });
     await t.app.inject({ method: 'DELETE', url: `/api/workflows/gate-rules/projects/${projectId}`, headers: t.bearer(owner.token) });
@@ -282,7 +291,7 @@ describe('gate rules card (p.12)', () => {
     d = await detail(run.id);
     expect(d.run.status).toBe('blocked');
     expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
-    expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
+    expect((await waitFor(run.id, finished)).status).toBe('succeeded');
 
     const task = await tasks.createTask({ orgId, projectId, title: 'PR', source: { kind: 'github', url: 'https://github.com/acme/app/pull/21' } } as never, { kind: 'user', id: owner.id });
     ci.state = 'pending';

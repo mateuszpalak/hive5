@@ -1,4 +1,5 @@
 export { useSession, type SessionValue } from './app/session';
+export { useWaitingDecisions } from './app/status-bar/data';
 export { SidebarHeading, SidebarItem, SidebarDetailLink, SidebarNavGroup, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded, useSidebarExpandedSet } from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
 export { usePinnedAgents, pinAgentLabel, pinAgentMenuItem, type PinnedAgentsApi } from './app/pinned-agents';
@@ -6,7 +7,7 @@ export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, moveGroup, moveIte
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type BreadcrumbSegment } from './app/shell/breadcrumb';
-export { FormBar, PageBar, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
+export { FormBar, PageBar, PageMenu, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
 export { usePanelCollapsed } from './app/shell/layout';
 export { useOwnPhoneHeader } from './app/shell/phone-chrome';
 export { CompactChrome, useCompactChrome, openInMainWindow } from './app/shell/compact-chrome';
@@ -22,7 +23,7 @@ export {
   type NavView,
   type SidebarSection,
   type SidebarFilter,
-  type SettingsPanel,
+  type SettingsSection,
   type SettingsGroup,
   type SettingsScope,
   type SettingsCard,
@@ -31,10 +32,17 @@ export {
   type PaletteCommandContext,
   type ChannelSlotProps,
   type ProjectSlotProps,
+  type RunEnvironmentSlotProps,
+  type ReviewEvidenceSlotProps,
   type ChatMessageSlotProps,
   type TaskSlotProps,
+  type TaskTopSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
+  type DecisionDetailsSlotProps,
+  type RunDiffSlotProps,
+  type WorkflowRunChangesSlotProps,
+  type RunPanelSlotProps,
   type WorkflowRunDecisionsSlotProps,
   type HostRunnerSlotProps,
   type DeviceToolsSlotProps,
@@ -46,6 +54,7 @@ export {
   type OnboardingFactContext,
   type OnboardingFactSources,
   type ModuleProvides,
+  type DeviceSetup,
   type RunnerSelectProps,
   type RunnerFieldProps,
   type RunWhereFieldProps,
@@ -56,7 +65,9 @@ export {
   type NewAgentRequest,
   type DmMember,
   type ProvidedQuery,
-  type PublishButtonProps,
+  type PublishMenuProps,
+  type PublishDialogProps,
+  type ChannelDocumentToggle,
   type PublishKind,
   type PublishPayload,
   type VersionBump,
@@ -74,6 +85,7 @@ export {
   type ModuleMenuItem,
   type ModuleMenuName,
 } from './module-api';
+export { usePublishMenu } from './app/publish-menu';
 export { ModuleSlot, slotEntries, moduleMenuItems } from './lib/slots';
 export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openShortcutsHelp, type PaletteMode } from './lib/commands';
 export { fuzzyScore, foldText } from './lib/fuzzy';
@@ -101,15 +113,16 @@ export { ORG_ROLE_LABEL } from './app/profile/format';
 export { InviteDialog } from './app/OrgInvites';
 export { runnerLabel, RunnerSettingsLink } from './app/runner-label';
 export { SettingsPageAction } from './app/settings/header-actions';
+export { SettingsHeading } from './app/settings/SettingsHeading';
 export {
-  AddDeviceCard,
+  useDeviceSetup,
   agentTeamTemplate,
   HandoffButton,
   HandoffDialog,
   InstallDialog,
   NoDeviceHint,
   openNewAgent,
-  PublishButton,
+  useChannelDocument,
   RunnerField,
   RunnerSelect,
   RunWhereField,
@@ -123,6 +136,7 @@ export {
   useRunnerDeviceList,
   startDm,
 } from './app/module-provided';
+export { useLimitsOnBar } from './app/status-bar/limits-on-bar';
 export { clearHostRunnerOffer, hostRunnerOffer } from './app/offer-host-runner';
 export { DeviceWaitNotice, formatTimeLeft, useTimeLeft, WaitCountdown } from './app/DeviceWait';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus, RepoCloneSignal } from './platform';
@@ -133,7 +147,9 @@ export { detectMac, editableHasText, formatShortcut, isEditableTarget, isModalOp
 export { isLinkOnScreen } from './lib/links';
 export { adjacentUnread, channelIdFromPath, GROUP, hasUnread, isDirectKind, sidebarOrder, type PaletteItem } from './lib/palette';
 export { recordRecent } from './lib/recents';
+export { needsPath, nextInQueue, openFromNeeds, queueAfter, type NeedsReturn } from './lib/needs-return';
 export { clientId, startActivityHeartbeat } from './lib/activity';
+export { useUnsavedPart } from './app/unsaved-parts';
 export { useLeaveGuard, type LeaveGuard } from './app/leave-guard';
 export { markdownToPlain } from './lib/plain-text';
 export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from './lib/search-chips';

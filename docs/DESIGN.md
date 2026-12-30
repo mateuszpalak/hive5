@@ -9,11 +9,11 @@ Principles (from the design system):
 
 1. **People decide, agents do the work.** Anything that waits for a person looks the same everywhere:
    the waiting chip (`waiting` / `on-waiting`).
-2. **Who pays is always shown.** Limits are meters, never hidden (D9).
+2. **Who pays is shown when it is somebody else**, and always before something starts and in a decision (D9, D231). Limits are meters.
 3. **State is a word.** A chip with a dot or an icon and a word, never a coloured card or row.
 4. **Honey is the brand, not a state.** It marks the primary action, focus, unread dots, the logo and
    a selected card. It never fills a chat bubble or signals an error.
-5. **Quiet by default.** Hairlines over boxes, no resting shadows (except the felt honey primary button, D119), one primary button per surface.
+5. **Quiet by default.** Hairlines over boxes, no resting shadows, one primary button per surface.
 
 ## Tokens
 
@@ -65,16 +65,16 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
   `@fontsource-variable/jetbrains-mono`, OFL-1.1, licence texts in `apps/web/public/fonts/`); nothing
   loads from a font CDN at runtime. `font-display` is the same Inter with title tracking (brand
   moments keep their size, not a different face).
-- The scale (set in `styles.css`, so the Tailwind classes already use it):
+- The scale (D224; set in `styles.css`, so the Tailwind classes already use it):
 
   | Class | Size / line | v2 style | Use |
   | --- | --- | --- | --- |
-  | `text-2xs` | 10 / 12 | | tiny counters |
-  | `text-xs` | 11 / 14 | `label` | chip text, panel section labels (sentence case) |
-  | `text-small` | 12 / 17 | `small` | meta lines and descriptions under a row title, button labels |
-  | `text-sm` | 13 / 19 | `ui` | **interface text** (the page default): rows, fields |
-  | `text-base` | 14 / 21 | `chat` | chat messages and document body |
-  | `text-lg` | 17 / 24 | `title-sm` | drawer, inspector and dialog titles |
+  | `text-2xs` | 11 / 14 | | tiny counters |
+  | `text-xs` | 12 / 16 | `label` | chip text, panel section labels (sentence case) |
+  | `text-small` | 13 / 19 | `small` | meta lines and descriptions under a row title, button labels |
+  | `text-sm` | 14 / 21 | `ui` | **interface text** (the page default): rows, fields |
+  | `text-base` | 15 / 24 | `chat` | chat messages and document body |
+  | `text-lg` | 18 / 26 | `title-sm` | drawer, inspector and dialog titles |
   | `text-xl` | 20 / 28 | `title` | page and run titles |
   | `text-2xl` | 24 / 32 | `title-lg` | Home greeting, agent name, marketplace heading |
   | `text-3xl` | 30 / 38 | `title-xl` | brand moments only: first run, onboarding, sign-in |
@@ -91,9 +91,9 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
   never a shadow.
 - **Hover and selection** are the `selected` overlay. A clickable card answers with a stronger stroke
   and the overlay; it does not lift.
-- **Radii:** `rounded-xs` 4 (chips, kbd, tags), `rounded-sm` 6 (buttons, inputs, nav rows),
-  `rounded-md` 8 (logo tile, task cards, small fields), `rounded-lg` 10 (cards in chat and panels),
-  `rounded-xl` 12 (composer, large cards, empty-state boxes), `rounded-2xl` 14 (dialogs, the floating
+- **Radii:** `rounded-xs` 5 (chips, kbd, tags), `rounded-sm` 8 (buttons, inputs, nav rows),
+  `rounded-md` 10 (logo tile, task cards, small fields), `rounded-lg` 12 (cards in chat and panels),
+  `rounded-xl` 14 (composer, large cards, empty-state boxes), `rounded-2xl` 16 (dialogs, the floating
   chat window), `rounded-full` (Notice Island, toggles, dots, pills).
 - **Spacing** steps are 4 / 6 / 8 / 12 / 16 / 20 / 28 / 40 px (Tailwind `1`, `1.5`, `2`, `3`, `4`,
   `5`, `7`, `10`).
@@ -107,51 +107,56 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; sizes are tokens:
 `w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
 
-- **Rail** 52 px on `bg` (`shell/Rail.tsx`): one 36 px
-  icon button per section from the module registry (`navItems`; a module that is off drops out),
+- **Rail** 92 px on `bg` (`shell/Rail.tsx`, D223): one
+  button per section, an icon with its name under it, from the module registry (`navItems`; a module that is off drops out),
   then at the bottom Marketplace, Help and Settings (`placement: 'footer'`, by `order`) and the
   account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out; it opens beside
   the rail, `Menu align="beside"`, and sign out is an ink row with an icon, not danger). The current
-  section is on `selected` with `aria-current="page"`; the name is the accessible label and a
-  tooltip; a section with something unread (`useBadge`) gets a 6 px honey dot and the count in its
-  label. ↑/↓, Home and End move between the buttons.
-- **Section panel** 240 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
+  section is on `selected` with `aria-current="page"`; a section with something unread (`useBadge`)
+  gets the count on honey (up to 99+), and its label and tooltip say with what it counts (`NavItem.badgeLabel`, D177: "Workflows: 2 gates to approve"). ↑/↓, Home and End move between the buttons.
+- **Section panel** 264 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
   with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
   `NavItem.panelAction`: new message, agent, workflow, automation,
   document; Home: the organization and project switcher instead), the section's **views**
-  (`NavItem.useViews`, rows with a quiet count or a waiting chip; they link to the same routes the
+  (`NavItem.useViews`, rows with a quiet count or a waiting chip, whose tooltip says what is counted, `NavView.countLabel`; they link to the same routes the
   page's tabs use, so nothing moves; a detail route marks the view it belongs to through
   `NavView.match`, e.g. a workflow run marks Runs; a view with `onSelect` is an action row, such as
   Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
   (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
   Knowledge's list of places with its closed Filters fold; Chat's conversation filter, one quiet menu button, stays above
-  its blocks). Every row is one line. Home's views are Overview, Needs you (waiting chip) and Inbox;
-  then Live (absent when there are none, D174) lists the agents working or waiting for a person right now (the agent's plush bee and a word, D130;
-  the Home page no longer repeats it), then due reminders, and ends with the
-  5-hour and week limit meters. A block may follow the route: a workflow run lists recent runs, the
+  its blocks). Every row is one line. Home's views are Overview, Waiting for you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
+  then due reminders, and ends with the
+  5-hour and week limit meters only when the status bar does not show them, and in the phone drawer (D223). A block may follow the route: a workflow run lists recent runs, the
   workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
   on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
   (remembered per person on this device); routes without a section have no panel.
-- **Top bar** 44 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
+- **Top bar** 48 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
   when the section panel is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
-  `center` slot (conversation tabs), "Search or jump to… ⌘K" (opens the command palette), the
-  `shell.topbar.end` slot (the Inbox bell), the `actions` slot and a neutral "New" menu (new message,
-  new agent, new project). The Notice Island hangs under it.
+  `center` slot (conversation tabs), the `shell.topbar.before-search` slot (the open live preview
+  button, D199; the search and the bell keep their place when it appears), the `actions` slot right before it (the "…" menu
+  of the screen, D216), "Search or jump to… ⌘K"
+  (opens the command palette), the `shell.topbar.end` slot (the Inbox bell) and
+  a neutral "New" menu (new message, new agent, new project). The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
-- **Status bar** 26 px, desktop only, mono 11 px, `subtle` on `bg` with a hairline above: limits,
-  working and waiting-for-you counts (`on-waiting`), device load, connection and sync. Right-click
+- **Status bar** 32 px, desktop only, 13 px `muted` on `panel` with a hairline above (D223): limits and
+  device load as one small meter each (the fullest value, or every value with a warning, D231), the decisions waiting for you
+  (`on-waiting`; the same number as "Waiting for you" on Home, D177; when there are none, the agents working, if any), and at
+  the right connection and sync. The other values, the battery, the other machines and the devices online are in the tooltips.
+  Limits and load have a card with bars instead of a text tooltip (PLQ-983).
+  Agents at work, automatic decisions today, the response time and versions are in the tooltips. A warning colours its number and meter.
+  Every number names what it counts. Right-click
   chooses the items (Settings → App).
 - Planes are separated by `line` hairlines only.
-- **Phone** (below `md`): a 52 px top bar (menu, section name, search, Inbox bell, new message), the
-  bottom navigation with the first four sections and More (`shell/BottomNav.tsx`). The menu opens
+- **Phone** (below `md`): a 52 px top bar (menu, section name, the open live preview
+  button, search, Inbox bell, new message), the bottom navigation with the first four sections and More (`shell/BottomNav.tsx`). The menu opens
   the active section's panel as a drawer. More is a sheet: my profile row (role and organization),
   a grid of the other sections, Marketplace, Help's pages and Settings, and the limit meters.
 - **Settings** list their groups and panels in the section panel (D113, replacing the two rows of
-  tabs of D105, which stay only on phones); the grouping, the scope chip ("Only you", "Whole
-  organization") and the command palette entry per panel stay. A panel that only an admin can open shows a
-  quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / panel (only with the panel collapsed). The groups fold: Your account
+  tabs of D105); a phone picks a panel from the overview instead (D212). The scope chip ("Only you", "Whole
+  organization") stays, and the command palette has an entry per section. A panel that only an admin can open shows a
+  quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / panel (only with the panel collapsed). The groups fold: Your account, Agents
   and Team are open by default, the current panel's group is always open, and the choice is remembered
   per person on the device (D174).
 - **Help** is an item at the bottom of the rail; its panel lists Support, What's new, Keyboard
@@ -163,13 +168,15 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 
 ## Sidebar lists and counters
 
-- Section labels in the panel are sentence case, 11 px medium (`text-xs`), `text-subtle`, never
+- Section labels in the panel are sentence case, 12 px medium (`text-xs`), `text-subtle`, never
   uppercase.
-- Nav rows: 26 px minimum (touch: 44), `rounded-sm`, `text-muted`; hover and the current row on
+- Nav rows: 32 px minimum (touch: 44), `rounded-sm`, `text-muted`; hover and the current row on
   `selected`, the current row's text `ink`.
 - **Counters** are quiet (`<CountBadge tone="quiet">`, honey tint, mono). Solid honey only where
   something is addressed to me (@mentions, unread dot). Counts of things waiting for me use the
   waiting chip.
+- **Agents** (D226): my sessions under "Waiting for a person", "Working", "Stuck" and "Finished today" (the
+  title of the work, then agent, state and place), then Devices with the sessions of other tools.
 - The D71 pinned-agent tile grid is superseded by D113: pinned (or recent) agents are rows with the
   20 px agent avatar, the name and the state word ("waiting" in `on-waiting`, "working").
 
@@ -180,15 +187,15 @@ Automations, Knowledge, Files, Marketplace, Support, Settings, Team, People, Rem
 pages that use it). Screens with a header of their own (the Tasks board with its board switcher, the
 agent page with its live avatar) follow the same rules:
 
-- **A title and one short line** (beside the title from 1024 px on `wide` and `full` pages, under it
-  elsewhere): the title is 17 px on phones, 20 px from `sm` (`text-lg sm:text-xl`),
-  semibold Inter (`size="lg"`: 20 / 24 px, the Marketplace heading); the description is one muted
-  13 px line that truncates. No icon tile next
+- **A title and one short sentence under it** (D227): the title is 20 px on phones, 24 px from `sm`
+  (`text-xl sm:text-2xl`), semibold Inter, the same on every screen; the description is one muted
+  14 px sentence in plain words, at most two lines. No icon tile next
   to the title: the sidebar already shows the section's icon. A detail page may put a back link
   before the title (`back`), never a decorative icon. The agent page keeps its live avatar (a mascot
   moment).
 - **The screen's main action on the right** (`actions`): the honey primary `Button` (default size),
-  plus at most a secondary and the "…" menu (D61). On a phone the actions wrap under the title.
+  plus at most a secondary (D61). The screen's "…" menu is `<PageMenu>` from `@/shell`: in the top bar, left of the
+  search, and next to the content on a phone (D216). On a phone the actions wrap under the title.
 - **Flat, on the content plane**: no band, no surface fill, no bottom border. 16 px top padding on
   phones, 24 px from `sm`; 12 / 16 px down to the tabs.
 - **One left edge**: the header, `NavTabs`, `SectionToolbar` and the content share one max width
@@ -226,7 +233,7 @@ agent page with its live avatar) follow the same rules:
   a 96 px PNG, JPEG or WebP data URL (the agent form's `AvatarPicker`, at most 16 000 characters,
   checked by the server).
 - **Plush scenes** (`PlushArt`) stay for sign-in, first run, onboarding, the desktop pet
-  and the splash (D114); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
+  and the swarm on the splash after an update (D114, D221); ordinary empty states use the icon tile. Marketplace kind tabs show a felt
   banner (`public/marketplace/kind-*.webp`).
 - Only the avatar **in focus** moves (see "The living mascot"); avatars in lists are still.
 
@@ -236,7 +243,7 @@ agent page with its live avatar) follow the same rules:
   No state-tinted backgrounds and no state-coloured borders on a card. A selected card (onboarding, a
   choice) may take a honey edge with `shadow-ring-honey`.
 - A state is a **chip with a dot or an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
-  20 px high, `rounded-xs`, 11 px medium text.
+  20 px high, `rounded-xs`, 12 px medium text.
   - **Status chip** (`success`, `danger`, `info`, `warning`, `working`, `review`, `idle`): a
     `line-strong` outline, `ink` text and a 6 px dot or a 12 px icon in the status colour (a check for
     done, ! for an error, a caution icon for a warning, a dot for working, review and idle).
@@ -252,34 +259,34 @@ agent page with its live avatar) follow the same rules:
 
 ## Components (`@/ui`)
 
-- **Button** (`ui/Button.tsx`): `primary` (the landing page's felt honey: `honey-felt` fill with the
-  `felt-nap` texture, a dashed inner stitch, the `shadow-honey-felt` inner highlight and a pressed
-  inset on active, `on-honey` text, D119; the one action that moves work
+- **Button** (`ui/Button.tsx`): `primary` (a flat `honey` fill, a little lighter on hover, `on-honey` text,
+  D224; the one action that moves work
   forward, at most one per card or dialog, and the page-level create action such as New, Invite
   people, Sign in, D127; approvals hold for about 600 ms with `HoldButton`), `secondary`
   (the default: `line-strong` outline, every other action), `ghost` (`muted` text: Later, Cancel in
-  dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 6,
-  12 px medium label (13 at `lg`, 14 at `xl`). Destructive actions live in the "…" menu with a
+  dense rows), `danger` (only inside a confirmation). `outline` is the same as `secondary`. Radius 8,
+  13 px medium label (14 at `lg`, 15 at `xl`). Destructive actions live in the "…" menu with a
   confirmation. A link that looks like a button uses `buttonClass({ variant, size })` on the `Link`.
 - **Input / Textarea / Select / Field** (`ui/Input.tsx`): on `panel` with a `line-strong` edge;
   focus turns the edge honey with `shadow-ring-honey`; an error is a `danger` edge and one line of
   `danger` text saying what to do (`Field error`, which sets `aria-invalid`). The label sits above in
-  12 px `ink` at weight 500 (the help line under the control stays `muted`). A textarea grows from
+  13 px `ink` at weight 500 (the help line under the control stays `muted`). A textarea grows from
   52 px. A `Select` drops the browser's own arrow (`appearance-none`, the `select-chevron` utility)
-  and draws a 13 px `subtle` chevron at the right, like the board's `h5-input`. A secret field
+  and draws a 14 px `subtle` chevron at the right, like the board's `h5-input`. A secret field
   (`first-run/SecretInput`) keeps its show / hide eye inside the field. Values that are code, URLs or
   IDs use `font-mono`.
 - **Switch** (`ui/Input.tsx`): a real `button role="switch"`, 34 × 20 (`size="sm"` 26 × 16 for a
   header or a dense list), honey when on, `raised` when off, white knob. The row carries the label
-  and a one-line description; the switch has no text of its own.
+  and a one-line description; the switch has no text of its own. On touch screens the default size
+  takes taps in 44 × 44 around the track.
 - **Tabs** (`ui/Tabs.tsx`): `pill` (the D69 pills), `segmented` (24 px pills inside a `line` frame
-  with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (run pages:
+  with 2 px padding, for mutually exclusive modes such as Edit / Preview), `underline` (the agent run page:
   a 2 px `ink` underline).
 - **Choice** (`ui/Choice.tsx`): a selectable card, `role="radio"` (or `checkbox` with `multiple`),
   `aria-checked` drives the look: `line-strong` edge, picked = honey edge on `panel` with
   `shadow-ring-honey`; `layout="row"` is the 40 px one-line version whose picked state takes the
   `waiting` ground; `unavailable` dims it (say why on the row).
-- **CopyField** (`ui/CopyField.tsx`): a command, token or snippet to copy: the text in 11 px mono on
+- **CopyField** (`ui/CopyField.tsx`): a command, token or snippet to copy: the text in 12 px mono on
   `panel` with a `line` edge, wrapped (never cut), and a ghost "Copy" button that reads "Copied" for
   a moment. Every other copy action goes through `copyWithToast` or `useCopy` (`ui/copy.ts`), so a
   copy that fails always shows the same "Could not copy" toast.
@@ -295,16 +302,16 @@ agent page with its live avatar) follow the same rules:
   edge, `muted` icon), a 15 px semibold title, one sentence of what goes here, one main action and
   at most one secondary, and an optional `hint` line in `subtle`. No exclamation marks, no
   illustrations of people. Plush art (`illustration`) only for the D114 brand moments (sign-in, first
-  run, onboarding, the desktop pet, the splash); an ordinary empty list, board, column or page uses
+  run, onboarding, the desktop pet); an ordinary empty list, board, column or page uses
   the icon. `ListEmpty` is the same pattern in a `line` box for a list that has no rows: an optional
-  `title` (15 px semibold `ink`), the sentence (`children`, 13 px `muted`), an icon and at most one
+  `title` (15 px semibold `ink`), the sentence (`children`, 14 px `muted`), an icon and at most one
   action.
 - **ErrorState** (`ui/ErrorState.tsx`): the empty pattern with a `danger` icon. It says what failed
   ("Couldn't load the board"), the server's message (or "Nothing was lost"), the status and code as
   one `subtle` mono line, and one way forward: "Try again" (`primary`).
 - **Loading** (`ui/Skeleton.tsx`): `SkeletonList` draws `raised` / `selected` bars in the shape of the
-  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). A spinner
-  stays for a button in flight and for a whole-app gate.
+  rows that are coming, **after 300 ms**; before that, nothing (no flash on a fast answer). `Spinner`
+  waits the same 300 ms (`--loading-delay`); only a button in flight shows it at once (`immediate`).
 - **Banner** (`ui/Banner.tsx`): sits **above** the page, never over it, on `raised` with a `line`
   hairline under it: a dot (`danger`) or an icon, one line of what is wrong, one action. Used for
   the lost connection (`app/ConnectionBanner.tsx`, after a 3 s grace, with "Retry now") and the
@@ -339,7 +346,7 @@ agent page with its live avatar) follow the same rules:
   (the status bar's right-click menu). The account menu marks the current organization and theme
   with a check at the right, not an icon swap.
 - **Command palette** (`app/CommandPalette.tsx`): 600 px on `bg` over the `scrim`, 12 vh from the
-  top: a 52 px search row, groups with 11 px `subtle` headings, rows with a 24 px `raised` icon tile
+  top: a 52 px search row, groups with 12 px `subtle` headings, rows with a 24 px `raised` icon tile
   (or the avatar), a muted second line, an unread count in `on-waiting` mono and the kind
   ("Channel", "Task") at the right, and a 34 px footer on `panel` with the keys. On a phone it fills
   the screen with a 56 px search row, a 44 px close button and 48 / 56 px rows, without the kind and
@@ -353,9 +360,9 @@ so nothing tappable is under 44 px there (D113).
 
 | Token | Mouse | Touch | Use |
 | --- | --- | --- | --- |
-| `--control-sm` (`h-control-sm`) | 24 px | 44 px | pills, segmented tabs, inline chips, dense toolbars |
-| `--control-md` (`h-control-md`) | 28 px | 44 px | the default: buttons, inputs, selects, pill tabs and filters |
-| `--control-lg` (`h-control-lg`) | 32 px | 44 px | dialog footers and the screen's main action, underline tabs |
+| `--control-sm` (`h-control-sm`) | 28 px | 44 px | pills, segmented tabs, inline chips, dense toolbars |
+| `--control-md` (`h-control-md`) | 32 px | 44 px | the default: buttons, inputs, selects, pill tabs and filters |
+| `--control-lg` (`h-control-lg`) | 36 px | 44 px | dialog footers and the screen's main action, underline tabs |
 | `--control-xl` (`h-control-xl`) | 40 px | 44 px | brand forms only: sign-in and first run fields and buttons (14 px text) |
 | `--control-field` (`min-h-control-field`) | 44 px | 48 px | the big input boxes: the chat composer, the command palette |
 
@@ -373,15 +380,14 @@ so nothing tappable is under 44 px there (D113).
 One pill style for everything you pick from a small row (D69): `pillClass(selected)` from `@/ui`, used
 by `NavTabs` (both variants) and the pill `Tabs`.
 
-- 28 px high (`h-control-md`, 44 on touch), fully rounded, a 13 px medium label, 10 px side padding,
+- 32 px high (`h-control-md`, 44 on touch), fully rounded, a 14 px medium label, 10 px side padding,
   6 px between pills, 14 px icons.
 - **Inactive:** `text-muted`, no fill, the `line` hairline; hover adds `selected` and `ink` text.
 - **Active:** the `selected` fill, `ink` text and the `line-strong` stroke. No honey fill: honey stays
   for the counter.
 - **Counters** stay quiet inside the pill (`CountBadge tone="quiet"`), hidden at 0, "99+" above 99.
 - **Section tabs** (`NavTabs`, D59) are links (`role="tab"`, `aria-selected`, roving tab stop with
-  ←/→/Home/End, Enter or Space opens); the URL keeps the state. The settings group's panels are a
-  second row of the same pills (`variant="pill"`).
+  ←/→/Home/End, Enter or Space opens); the URL keeps the state.
 - **Filter choices** with a small fixed set of options (Today / All, a status, a mode) are pill
   `Tabs` in the toolbar's `filters`. Longer or open-ended choices stay a `Select`.
 
@@ -396,7 +402,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   width matches the list below it and the page header (`width`: `narrow` 3xl, `medium` 5xl, `wide`
   6xl by default, `full`), with `px-4 sm:px-6` inside it (see "Page header").
 - **Search on the left:** `search={{ value, onChange, placeholder, label, hint? }}` renders
-  `SearchField`: `h-control-md` (28 px, 40 on touch) with a faint fill (`bg-fill`) and a hairline
+  `SearchField`: `h-control-md` (32 px, 44 on touch) with a faint fill (`bg-fill`) and a hairline
   (`border-border`; the stronger stroke on hover, the surface and a honey ring on focus), a magnifier, the placeholder **"Search
   &lt;things&gt;…"** (`Search agents…`, PL `Szukaj agentów…`), a clear button while there is text, and
   Esc clears it (a second Esc on the empty field goes on to the dialog or page). A longer explanation
@@ -404,7 +410,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   at most on sm+ and takes the row on a phone.
 - **Filters after it, actions on the right:** `filters` (a default `Select`, pill `Tabs` for a small
   set of choices, a search mode) and `actions` (a default `Button` / `size="icon"`, a "…" `Menu`, a
-  result count). The whole row is one height, `h-control-md` (28 px, 40 on touch). From `sm` up it
+  result count). The whole row is one height, `h-control-md` (32 px, 44 on touch). From `sm` up it
   wraps; nothing scrolls sideways.
 - **On a phone the filters are one line** (below `sm`), like the section tabs: however many pills or
   selects a view has, they stay in one line that scrolls sideways inside the toolbar (never the
@@ -426,7 +432,7 @@ actions: `<SectionToolbar>` from `@/ui` (`ui/SectionToolbar.tsx`). Don't build a
   `?mode=`). The toolbar only reports the text. A view that only filters (no search) leaves out
   `search`.
 - The page header keeps the screen's main action ("New agent"); the toolbar holds the list's own
-  actions in one "…" (new group, layout).
+  actions in one "…" in the top bar (new group, layout; D216).
 
 ## Grouped lists for row-shaped data
 
@@ -434,45 +440,73 @@ Data that reads as rows (workflow definitions and runs, automations, documents, 
 items, inbox items, devices, tokens, members, people) is **one grouped list**, not a card per item
 (D69): `<ListGroup>` with `<ListRow>`s from `@/ui` (`ui/List.tsx`).
 
-- **The group:** one container, radius 12 (`rounded-xl`), a very faint fill (`bg-fill`, the ink at
-  ~3 %), no shadow, no outer stroke; rows are separated by hairlines (`border-border-faint`). An
+- **The group** (D227): one container, radius 12 (`rounded-xl`), a `line` stroke, no fill, no shadow; rows are
+  separated by `line` hairlines. A list that cannot use `ListGroup` takes the same box from `LIST_BOX`. An
   optional small muted heading above it (`label`, e.g. "Installed", a date) with small actions.
   A list that needs a real title and an explanation (a settings list, "Your tokens") goes in
-  `<ListSection title description actions>`: the heading starts at the list's left edge, no card
+  `<ListSection title description actions>` (no title when the page title already says it, D220): the heading starts at the list's left edge, no card
   header around it.
-- **A row:** at least 48 px (`min-h-12`), 16 px side padding: an optional 32 px leading tile (icon,
-  avatar, a still mascot), the title (13 px, medium) with small extras after it (`titleExtra`: a
-  version, a chip), one muted second line (`description`, truncated), then trailing `meta` (chips,
-  a time) and `actions`. Hover is `bg-hover`, the selected row `bg-selected`.
+- **A row** (D227): at least 64 px (`min-h-16`), 16 px side padding: an optional 40 px leading tile (a bare icon
+  gets the `raised` tile by itself, `ListTile` elsewhere; an avatar is `lg`), the title (14 px, medium) with small extras after it (`titleExtra`: a
+  version, a chip), one muted 13 px line in plain words (`description`, truncated), then trailing `meta` (the state in words or a chip,
+  a time) and at most two `actions`. `metaBelowOnPhone` puts `meta` under the text on a phone, for a row with a chip and actions. Hover is `bg-hover`, the selected row `bg-selected`.
 - **Row actions** ("…", Edit) appear on hover or focus with a mouse and stay visible on touch;
   a primary row action ("Run") passes `actionsVisible`. An open menu keeps them shown.
 - **The whole row is the click target** when it opens something: pass `to` (+ `params` / `search`),
   `href` or `onClick`. The title becomes the real link or button and its hit area stretches over the
   row; meta and actions sit above it, so nothing interactive is nested inside a link.
 - State chips stay as they are ("State lives in a chip"); a row is never tinted by its state.
-- **Card grids stay where the picture is the point:** the Agents overview (mascot cards), the
-  Marketplace browse tiles, image grids in Files. They take the token look: `bg-surface`, a faint
+- **Card grids stay where the picture is the point:** the
+  Marketplace browse tiles ("All" shows three per category and, below `sm`, compact rows in one group: icon, name, one
+  line, action; D208), the Images view in Files (the other views are rows with a 40 px preview). They take the token look: `bg-surface`, a faint
   stroke (`border-border-faint`, the default stroke on hover), radius 12, no shadow.
+- **Workflows** (D227): "Running now" first (up to five runs: workflow and task, who started it, whose limit it uses, the state), then "Your
+  workflows" with the description under the name. Nothing runs or a search is typed: only the workflows.
+- **Automations** (D227): the line under the name says when and what ("On weekdays at 09:00: message to #general"), then one state (a chip
+  when the last run needs attention, else the next or the last run), who it runs on behalf of, and the switch.
+- **The Agents overview** (D183): work first, as `ListGroup` rows under the plain headings "Waiting
+  for a person", "Working" and "Stuck" (agent and state chip, the task, then time and payer); my
+  approval sits under its row. The other agents follow as
+  cards (D226): `bg`, `line`, `rounded-xl`, the 40 px bee, name, role and one state in words ("Ready", the
+  agent's own status line, or "Off"), never a hint at work the viewer cannot see. A run is named by
+  `runTitle` (task, workflow step or conversation, else the first sentence), never by its raw prompt.
+  With no work there are no work headings.
 
 - **Kanban boards** (Tasks): a column is a flat lane on the content plane, no box: a
   32 px header row (status dot, name, a small count chip, a quiet "+"), then the cards. A card is a
   quiet card (`bg-surface`, `border-border-faint`, radius 12, no shadow at rest; hover adds the
   stronger stroke and the hover overlay; only the drag overlay floats with `shadow-lifted`); labels, due date, source and board are 20 px chips, priority is a word only when urgent or high, and a
   conversation or workflow run is an icon with a tooltip (D174). An empty lane is a small hint in the faint well (like
-  `ListEmpty`), never a dashed box. On a phone the lanes scroll sideways with snap. The task panel
+  `ListEmpty`), never a dashed box. A task with a workflow has one stage chip (D192) and, outside a done column, a 3 px bar on the card's bottom edge, one segment per stage in one neutral colour (D207); its panel starts with what waits
+  for a person and one strip of stages: an icon and a word each, amber only for waiting. A wait is said once, in the row at the top: the chip above the strip and the badge under Context leave it out, and other states stay (D209). Evidence without a criterion and a cost of $0.00 are not shown. On a phone the lanes scroll sideways with snap. The task panel
   is flat sections (`ListSection`), its properties compact rows (empty ones are "Add…" actions), its comments chat bubbles (D70).
 
 - **The Settings panel layout** (D113, PLQ-704): the content column is left-aligned, at most 780 px
   wide, 48 px from the section panel on wide screens. It starts with the panel's name as the page
-  title (22 px), its hint as one muted line and the scope chip with its sentence (D105). Inside
+  title (22 px), its hint as one muted line and the scope chip with its sentence (D105), only when
+  all its sections change the same people (D212). Inside
   Settings (`BoxedListSections`) every `ListSection` is a box: a `line-strong` stroke, radius 12, the
   heading row (title, description, actions) on `panel` over a hairline, then its content flush in the
   box; a `ListGroup`, `SettingsWell` or `ListEmpty` placed directly in it loses its own fill and
   radius, anything else gets 16 px padding, and the parts are separated by hairlines. Outside
   Settings `ListSection` keeps the flat look below.
+- **A panel made of sections** (D212): the shell owns the 17 panels, a module contributes sections
+  (`settingsSections`). A panel with one section shows it as is. With more, each section is a fold:
+  its name, its hint while open, its current value while closed, its header actions and, when the
+  sections differ, its scope chip. Only the section the address names (or the first) starts open; a
+  link to a section scrolls to it. A closed section names what is not the default and what waits.
+- **The Settings overview** (D212) is what `/settings` opens with: every panel in its group with its
+  current value (`useValue`), and the hint where there is no cheap one. The line keeps its height
+  while a value loads; an unknown or failed value stays blank, never a spinner or a guess. On a
+  phone it is the way to pick a panel, and a panel starts with "All settings".
+- **Long lists in Settings fold** (D212): one line per entry that opens to its form or description
+  (integrations have a view of their own with an address, the built-in stop rules a `Disclosure`
+  each), and settings that are rarely changed sit behind one `Disclosure` whose `summary` names what
+  differs from the default (sounds). A list of exceptions shows only the exceptions and one "Add".
 - **Settings sections** (D69): a Settings panel is built from `<ListSection title description actions>` for the heading (a section switch or a state chip
   goes in `actions`), then a `ListGroup` of `<SettingRow>`s (label, a hint that wraps, the control on
-  the right; it wraps under the text on a phone) for switches and choices, or `<SettingsWell>` from
+  the right; a wide control wraps under the text on a phone, `inline` keeps a switch at the end of
+  the line) for switches and choices, or `<SettingsWell>` from
   `@/ui` (`ui/List.tsx`) for a form: the faint well (`rounded-xl bg-fill`, the fields padded 16 px)
   with the section's actions (`actions`) as its footer row under a `border-border-faint` hairline,
   right-aligned; `actionsStart` puts a destructive action or a short status ("Unsaved changes",
@@ -484,15 +518,27 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   is 12 px (`text-small`). A create form for a list opens in a dialog (D63).
 - **List actions in Settings** (PLQ-724), one pattern for every panel:
   - The panel's **main create action** ("Invite", "New project", "Create token", "Add stop rule",
-    "Add remote agent", "Pair with a code") is the honey primary in the **page header**, at the right
+    "Add remote agent") is the honey primary in the **page header**, at the right
     of the panel's title. A panel renders it with `<SettingsPageAction>` from `@/shell`, which portals
     it there (outside Settings it renders in place). It stays there when the list is empty.
   - A **secondary list** on the same panel (exceptions, project overrides, decision tokens, "Add a
     VPS") gets a small `secondary` button in its section header; more ways to do the same thing go
     into a "…" menu next to it.
+  - In a panel made of sections the action sits in the **header of its section**, visible while the
+    section is open. Only the panel's main thing may be primary there ("Add agent" for A2A is `secondary`).
   - **At most one primary per screen** for list actions: no honey button in a section header, in an
     empty state or in a row (a row's own action is `secondary`). A form's Save in its `SettingsWell`
     footer stays the primary of that form.
+  - **Devices** is the exception: "Pair with a code" only finishes a pairing that started on the
+    device, so it is `secondary` in the page header. Without a device the empty state holds the
+    next steps: "Download the desktop app" (the screen's one primary; not inside the desktop app,
+    whose own card pairs this computer) and "Add server (VPS)", which moves to the section header
+    once there is a device.
+  - **A setting says what applies now.** A default nobody has saved is marked as a default (the
+    agent network: a `warning` chip "Default, not binding yet" and "Make it binding"; the
+    organization's autonomy: the default level is selected with a "Default" tag), a narrower scope
+    tags the level it inherits, and showing either writes nothing. Something that is not set up has
+    no on/off switch: an integration gets one after its settings are saved.
   - **Every empty list** is a `ListEmpty` with an icon (and a `title` when the list is the panel's
     main one); it does not repeat the header's button.
   - A panel's content is always in section boxes: a bare list or empty card gets a `ListSection`
@@ -502,8 +548,11 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 - **The agent page and the agent form** use the same flat sections: the profile column has a short About,
   then closed `Disclosure`s (Details, Autonomy, Approval rules, Memory, Usage, Ratings) whose header
   names the current value (D174), "Delegate a task" is a `SettingsWell` form with "Run" in
-  its footer, the work history a `ListGroup` of runs; each part of the full-page agent form is a
-  `ListSection` with its fields in a `SettingsWell` (the one primary stays in `FormHeader`). Numbers
+  its footer, the work history a `ListGroup` of runs; the full-page agent form is flat sections with
+  the one primary in `FormHeader`. Identity, personality, instructions, model and permissions, skills and
+  apps are in view; network access, knowledge scope, code review and safety guards are in one "Advanced"
+  fold whose closed row names every value that is not the default (D209). The section menu, a link to a
+  part and a refused value open it; the row then says "Not saved". Numbers
   (usage, ratings) are quiet stat rows: the label muted on the left, the value right in `tabular-nums`.
   Option tiles inside a well sit on `bg-surface` with a faint stroke; the chosen one gets the honey
   stroke, never a tinted fill.
@@ -511,18 +560,35 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   `ListSection` heading (the widget's actions on its right) over a `ListGroup` of `ListRow`s, a
   `ListEmpty`, or a faint `bg-fill` well (limit meters, the cost table). Numbers are quiet stat rows
   (the value on the right in tabular numerals), not big tiles; a state is a chip, an error its red
-  icon. Only a box that holds actions is a `card-quiet` (the decision card, "First steps"), and the
+  icon. Only a box that holds actions is a `card-quiet` (the decision card, the one setup card "First steps" with the
+  device as its first step, under "Waiting for you" when something waits, D177), and the
   Ask box is the chat composer's field. Lists show still bees: no drifting bee, no pulsing ring.
+  Home is one column of 896 px (`HOME_COLUMN`, D225): the greeting, the composer, "Waiting for you", "Working now", due reminders,
+  then folded lines. "Waiting for you" is one bordered list: decisions, failed runs, then up to four unanswered
+  messages; its amber count is the decisions only (D177). A row has a 40 px bee of the asking agent or an icon tile, the title and one muted line.
+  "Working now" has a card for each agent at work and takes no room when there are none.
+  Four widgets fold to one line (`HomeFold`, D208, D225): "Since you left" says how much finished, failed and is new, and leaves out
+  what is listed above; "Counters and status" is closed while all is fine, names every number that is not zero, and is open by itself
+  when something is wrong, stuck or waiting that a visible "Waiting for you" does not list (otherwise it stays closed and says
+  "Apart from what waits for you, everything is fine"); "Recent activity" and "Agent cost" start closed. The choice is remembered on that device.
+  "My Claude limits" shows only when the status bar does not show the limits, and on a phone. A widget without content takes no room.
+  "First steps" is on Home only, not in the Inbox.
+- **All tasks** without a picked project (`tasks/AllTasks.tsx`, D225): a section per project with its columns that hold tasks,
+  at most four cards each and "Open the board"; projects without tasks are one line at the end. Cards open the task; they are moved on the board of the project.
+- **The task panel** (D225): title, status and assignee, what waits and the stages, then "Assign to an agent" (primary only while nobody
+  is on the task), the description, context and comments. "Details" and "Activity" are closed `Disclosure`s; the closed row names the values.
 - **A person's profile, a Marketplace item, Support** follow the agent page: a flat header (avatar or
   item icon, name, a muted line, chips, the main action on the right), then `ListSection`s: facts
   are a grouped `dl` well (the term muted), steps and links are rows, a form (the problem report,
   an item's version and installation) is a `SettingsWell` with its actions in the footer. The
   profile card is the same, without inner hairlines.
-- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in
-  `card-quiet-icon`, title, a "from: preview" line, time, unread dot, a `waiting` chip when it needs a
+- **The Inbox**: a `ListGroup` of rows in the `ListRow` look (kind icon in a
+  `ListTile`, title, a "from: preview" line, time, unread dot, and under the line a `waiting` chip when it needs a
   decision) on the left; the detail pane on the right is flat (no box, a hairline on its left),
   sticks while the list scrolls and scrolls its own conversation; on a phone it is a full view with
   its header pinned on top. Decision content is the module's quiet card; empties are `ListEmpty`.
+- **Collapsible sections in Markdown** (`+++ Title` or `>>> Title`, closed by the same mark on its own line, as Linear writes them): a closed
+  row with a chevron and the title (`ui/collapsible-sections.ts`, PLQ-967). The stored text keeps its marks.
 - **Version history** (the channel document): the versions are a `ListGroup` (the author's avatar, the time as
   meta, the selected one `bg-selected`); the diff is flat (counts as muted text, the lines in a `bg-fill` well,
   only the inserted / deleted lines keep their colours).
@@ -596,7 +662,7 @@ project step alone when their org has no project left.
 ## Empty states
 
 - **Inside a list** (no items, nothing matches the filter): `<ListEmpty action={…}>` from `@/ui`:
-  one sentence and at most one button, centred in the same faint well as the list (`bg-fill`, radius
+  one sentence and at most one button, centred in the same `line` box as the list (radius
   12), `font-sans`.
 - **A brand moment** (the very first run of a section, a whole empty screen): `<EmptyState>` with
   the plush art and a `font-display` title (D113: plush bees stay for brand moments). Use it sparingly; a filtered list that comes back empty
@@ -604,10 +670,20 @@ project step alone when their org has no project left.
 
 ## Run pages
 
-- The workflow and agent run pages follow "Page header": a flat header (the agent run keeps its live
-  avatar), then one row of chips and muted meta under the title (status, version, where it runs, who
-  started it, who pays); a workflow run has the status
-  in its bar and the rest as one text line (D174). No band under the header: not for an error, not for a waiting decision.
+- The workflow and agent run pages follow "Page header": a flat header. A workflow run has the status
+  in its bar and the rest as one text line (D174). No tinted band under the header: not for an error, not for a waiting decision.
+- **Agent run (D200)**, from top to bottom, all on one left edge at full width:
+  1. Header: the title (the task's title) with the status chip, who pays when it is somebody else, "Stop" while it works and a "..." menu; below it one
+     muted line with the live avatar, the agent, the time and the cost. No other chips.
+  2. `Tabs` (`underline`) "Work" and "Changes", only when the run has changes to show. Right under the header, so they never move
+     when a person switches or a next step comes and goes (D206). Each is one scroll area; nothing inside it
+     scrolls on its own except long code. "Work" is a `max-w-4xl` column; "Changes" uses the full width.
+  3. The next step (`run/NextStep.tsx`): one neutral `card-quiet` with a thin row per thing that needs a person (a chip, one
+     sentence, the button at the right). Nothing to do: nothing is drawn. A new thing that needs a person is a row here, not a card.
+  4. One message field, outside the tabs, so its text survives a change of the tab. Never add a second one.
+- On a phone "Changes" shows code on the first screen (D206): one main button and a "..." menu, the file list folded to one line.
+- What is only good to know goes to "Details" at the end of "Work" (`run/RunDetails.tsx`). Its closed line names what differs from
+  the default. Who pays, errors, blocked states and requests to a person never go there.
 - An error is text with a red icon next to the status chip (D15), never a red band or a tinted box.
 - Steps are a grouped list (`ListGroup`): the agent's activity rows, the steps of a private workflow
   run (a status dot on the step's kind, the state as a chip), artifacts. A failed row keeps a neutral
@@ -615,6 +691,24 @@ project step alone when their org has no project left.
 - Gate, decision point, "review manually", human task and manual result boxes are `card-quiet` with a
   `card-quiet-icon`, decided like the chat cards: a chip (a pending gate is `waiting`), no fill.
 - Logs, step input / output and the run context are a plain mono block on `bg-fill`.
+- A workflow run has two views (`Tabs`): "Overview" and "Diagram" (D179). Overview is one column
+  (`max-w-4xl`): a headline that says what happens now, the one open decision or fix, the result so
+  far, the steps. Other waiting items are rows under the open one. A pending gate's buttons stick to
+  the bottom of the view, so they are on a phone's first screen.
+- A gate with evidence shows, in this order: the criteria, the changes, the risks, the decision (D185). Each
+  criterion has one chip with a word. An agent's claim is a neutral chip that says so, never `success`.
+- The pull request of a run is a `card-quiet` right under what happens now: state chip, checks, reviews, commit, then either the
+  reason why it cannot be merged or a secondary "Merge…" (D188). The full commit is in the confirmation.
+- The check after a deploy is a `card-quiet` below it: one chip (`success` healthy, `danger` regression, `warning` not certain, neutral
+  otherwise), one sentence that gives the reason, then the numbers (D193). Amber stays for the line in "Needs you".
+- A step's readable result comes first; its log, raw output and raw input are in one closed fold, "Technical
+  details" (open while a running step writes its log). An error stays outside it (D209). Ids show only inside.
+- A time is said once: the run's in the header, a step's in its row. An opened step names a time only for an
+  earlier attempt (D209).
+- A field that takes variables has an "Insert variable" menu in its label row (`ui/InsertVariable.tsx`), never a
+  list of `{{...}}` under it. A choice goes in at the caret (D209). Workflow steps and automations use the same
+  menu; automations group it by where a value comes from.
+- On the diagram a loop runs in its own lane beside the steps, with its label on the lane.
 
 ## Cursors: the hand means "clickable"
 
@@ -651,11 +745,11 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
   `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
   (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
   arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. A changing count rolls (`RollingNumber`: up from below when it grows, down from above when it shrinks, tabular figures, no layout shift); `CountBadge` and the kanban lane counts use it. The page content rises in 8 px when the user moves to another section (not on
-  the first load, not inside a section). `MotionConfig reducedMotion="user"` wraps the app.
+  the first load, not inside a section: another channel, agent, tab or filter changes in place). It starts half visible, so the screen is never empty, and it is the only page transition: the router starts no view transition. `MotionConfig reducedMotion="user"` wraps the app.
 - A pressed `Button` scales to 0.98 (not under reduced motion); a pressed clickable card to 0.995.
 
 - Overlays use `usePresence(open)` from `@/ui` (it keeps the element mounted until its exit
-  animation ends) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
+  animation ends; `Dialog` also keeps its last content, so it does not shrink on the way out) plus a `motion-*` utility with `data-state`: `motion-fade` (backdrops,
   tooltips), `motion-pop` (dialogs on sm+, the palette, things rising from below), `motion-drop`
   (dropdowns), `motion-sheet` (phone sheets), `motion-drawer-left` / `motion-drawer-right`.
   Opacity plus a small translate or scale; nothing bounces.
@@ -705,11 +799,13 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   bubbles. On a wallpaper every message gets an opaque paper bubble. Up to 85 % of the row wide (the
   phone too).
 - **Flat.** Every message, mine too, is text under a 26 px avatar and the meta line (the desktop board).
-- **Meta line.** 12 px `muted`: the name in `ink` 500, then "· 10:05" and, when someone else pays,
+- **Meta line.** 13 px `muted`: the name in `ink` 500, then "· 10:05" and, when someone else pays,
   "· on Mati's limit". An agent is told apart by its square bee tile, not by a tag.
 - **Text.** Message prose is the `chat` style: 14 px on a 21 px line on desktop, 15 / 22 on phones
   (S 13 / 19 and 14 / 21, L 16 / 24 and 17 / 25; compact density takes 2 px off the line). Text size scales
   message text only, never the rest of the app.
+- **System messages** (D226): `text-small` `muted`, left-aligned in the message column in both layouts, the
+  time in the avatar column. Never centred, so lists keep their marks.
 - **Grouping.** Consecutive messages from the same sender within 5 minutes form a group: avatar, name and
   time only on the first; the rest show their time on hover (in the avatar column, or beside my bubble).
 - **Actions.** With a mouse, react / reply in thread / "…" reveal on hover or focus as a small floating
@@ -723,9 +819,9 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   that corner. On touch screens there is no toolbar: a long press opens `MessageActionsSheet` (and a focusable
   "…" for keyboards). Reactions are small pills under the bubble (24 px, a 40 px hit area on touch).
 - **Header.** A 44 px row under the top bar with a `line` hairline, left-aligned: the 26 px avatar (the
-  profile) or # on a `raised` tile, the name (13 px, 500) and the status, topic or role in 12 px `muted`
+  profile) or # on a `raised` tile, the name (14 px, 500) and the status, topic or role in 13 px `muted`
   (under the name on phones); the name opens the channel's details dialog (D61), a 1:1 DM's profile or a
-  group DM's members (D75). On the right: the module buttons (the channel document), "Hand off…"
+  group DM's members (D75). On the right: the module buttons (pinned workflows; the channel document is in the "…", D216), "Hand off…"
   (secondary, a DM with an agent), Notifications (the bell), Members (users icon and the count; channels
   and group DMs, D75), Search and "…" as quiet 28 px buttons; "Plan" and the autonomy chip live in the
   composer bar (D82). On phones Members, Search and "Hand off…" move into the "…"; an empty "…" is not
@@ -777,7 +873,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   in `subtle`, the tool and the time; a shell command in a mono well on `panel` ("$ git push…"); the
   risk chips; then "Reject…" and "Always allow…" (secondary) on the left and the primary (Approve, or
   "Hold to approve" for high risk) on the right.
-- **The decision card** (`ChoiceCard`): the question (13 px, 500), the hint, then one row per option: the
+- **The decision card** (`ChoiceCard`): the question (14 px, 500), the hint, then one row per option: the
   key as a mono kbd, the label, "Recommended" in `muted` on the right; the picked row is on `selected`
   with a honey key.
 - Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
@@ -791,7 +887,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
   short-term loudness: sent (tick), mention (bzz + bell), DM (soft bzz), decision (double bzz),
   approval granted (two bells), run finished (honey drop), run failed (low buzz), handoff accepted
   (two notes).
-- Each has its own switch in Settings → Notifications → Sounds, under one master switch and volume.
+- Each has its own switch in Settings → Notifications → Sounds, folded under "Customize sounds" (D212), under one master switch and volume.
 - They never play for what is on screen, at most once per 3 s across tabs (the "sent" tick has its own
   short gap), and only after the first user gesture (autoplay policy).
 - "On screen" means the same path **and** the same DM tab (`?c=`): a message in another tab of the
@@ -824,7 +920,7 @@ The conversation pane (DMs with people and agents, channels, threads) follows th
 
 Every create / edit form puts the same actions in the same places.
 
-**Full-page forms** (new / edit agent, new / edit automation, knowledge document, marketplace item,
+**Full-page forms** (new / edit agent, edit automation, knowledge document, marketplace item,
 new channel from a template) use `<FormHeader>` from `@/ui`:
 
 - Left: a back arrow, then the title (and a status chip, e.g. "Draft").
@@ -845,9 +941,38 @@ new channel from a template) use `<FormHeader>` from `@/ui`:
 - A form whose actions change with its step (the channel template picker, then its form) draws
   them itself and portals them into `FormHeader`'s `actionsSlot` (or the dialog footer).
 
+**A new automation is a wizard** (D211, `automations/editor/use-automation-wizard.tsx`) in a `WizardDialog` over the list (D217):
+When, What, Check. "Next" stays on; pressing it marks what is missing in that step. Check sums the automation up in
+plain words with a "Change" button per step, suggests a name, and always shows who pays (D9). Editing keeps the full
+form on one page, built from the same parts. In both, the time zone, server downtime, where to run, the deduplication
+key and the description are under one "Advanced" fold whose closed row names every value that is not the default.
+Variables are behind an "Insert variable" button at the field that takes them and go in at the cursor; the menu offers
+only the ones that exist at that action.
+
+**Connecting GitHub or Sentry is a wizard** (D213, `automations/connect/IntegrationWizard.tsx`) in a `WizardDialog`:
+Token, Test, Repositories / Projects, Events, Done. A "Not set up" row opens it; the full form stays for editing. The
+test runs before anything is saved, and "Tested" is shown only for a test that passed in this wizard. A secret is
+visible only until it is saved.
+
 **Dialog forms** use the `Dialog` footer: `[Cancel]` (ghost) `[Primary]`, right-aligned. A
 secondary or destructive action that belongs to the dialog (Archive, "All settings") sits at the
 far left of the footer (`mr-auto`), apart from the pair. A stepped dialog's "Back" is ghost too.
+
+**Wizards** (`Wizard`, `WizardDialog` from `@/ui`, D210) set up something in steps: numbered steps with
+labels (on a phone "Step 2 of 5" and a bar), the step's heading and one line under it, then the fields.
+The footer is `[Back]` (ghost) at the left and `[Skip]` (ghost, only for an optional step) `[Next]`
+(primary) at the right. Focus goes to the heading of the new step, Enter in a field continues, a done
+step can be pressed to go back. The page owns the state and saves in `onNext`; an error stays in the
+step. The real thing is created as early as possible, and a later failure says that it exists.
+
+**A wizard over existing settings** (agent safety, D214) saves nothing before its review. The review lists every
+value: "now → after", or a neutral "Unchanged" chip; a value that gets looser has the chip "Looser than now"
+(`tone="warning"`) and "Keep as it is". After a partial save the saved rows say "Saved" and the button "Save the rest".
+
+**Tabs in a dialog** (project settings) keep every opened tab mounted. A tab with unsaved changes has a
+dot, one with an error a caution icon, both with words for a screen reader. Save covers all tabs and
+opens the tab with an error; a form with its own Save reports itself with `useUnsavedPart(dirty)` from
+`@/shell`, and closing asks first and names the tabs.
 
 **Settings sections** (profile, integrations, agent network, chain brake, gate rules, team limits,
 Tailscale) keep their actions in the footer row of their `SettingsWell` (see "Settings sections"

@@ -1,9 +1,11 @@
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, cn, toast } from '@/ui';
 import { useDecideGate, useRefreshGate, useSetGateCriterion } from './api';
 import { gateDecisionState, voteFeedback } from './gate-decision';
+import type { GateDocument } from './document-review/use-gate-document';
 import { hasCiRequirement } from './gate-logic';
 import { AgentOpinions, GateRulesCard } from './GateRulesCard';
 import { formatDateTime } from './meta';
@@ -32,7 +34,16 @@ export function GateHelp({ className }: { className?: string }) {
 
 const SECTION = 'text-sm font-medium text-ink';
 
-export function GateDecisionCard({ detail, approval, catalog, current }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; current: boolean }) {
+interface GateDecisionCardProps {
+  detail: RunDetail;
+  approval: Approval;
+  catalog: Catalog | undefined;
+  current: boolean;
+  evidence?: ReactNode;
+  document?: GateDocument;
+}
+
+export function GateDecisionCard({ detail, approval, catalog, current, evidence, document }: GateDecisionCardProps) {
   const { user, hasRole } = useSession();
   const decide = useDecideGate(detail.run.id);
   const tick = useSetGateCriterion(detail.run.id);
@@ -75,6 +86,8 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
 
   return (
     <section className="space-y-4" data-testid="gate-decision">
+      {document?.view(mayDecide)}
+      {evidence}
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'waiting' : 'neutral'}>
           {approval.status === 'approved' ? tr('gatePassed') : approval.status === 'rejected' ? tr('gateRejected') : approval.status === 'pending' ? tr('waitingForADecision') : tr('closed')}
@@ -156,7 +169,15 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
           </ul>
         </div>
       )}
-      {mayDecide && <GateActions blockReason={blockReason} note={approval.card && !approval.card.satisfied ? tr('yourVoteWillBeRecorded') : null} pending={decide.isPending} onSubmit={submit} />}
+      {mayDecide && (
+        <GateActions
+          blockReason={blockReason}
+          note={approval.card && !approval.card.satisfied ? tr('yourVoteWillBeRecorded') : null}
+          pending={decide.isPending}
+          onSubmit={submit}
+          {...(document ? { answers: document.answers } : {})}
+        />
+      )}
       {current && !mayDecide && approval.status === 'pending' && <p className="text-small text-muted">{access?.reason ?? tr('youAreNotAnApprover')}</p>}
     </section>
   );

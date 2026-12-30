@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::seccomp::Profile;
 
 pub const SANDBOX_EGRESS_SOCKET: &str = "/run/hive5-core/egress.sock";
+pub const SANDBOX_INGRESS_SOCKET: &str = "/run/hive5-core/ingress.sock";
 pub const SANDBOX_PROXY_PORT: u16 = 3128;
 #[cfg(unix)]
 const MAX_BRIDGED: usize = 256;
@@ -16,6 +17,7 @@ pub const EXIT_CANNOT_START: u8 = 125;
 pub struct Helpers {
     pub exe: Option<PathBuf>,
     pub egress_socket: Option<PathBuf>,
+    pub ingress_socket: Option<PathBuf>,
     pub seccomp: Option<Profile>,
     pub egress_port: Option<u16>,
     pub state_dir: Option<PathBuf>,
@@ -84,7 +86,12 @@ impl std::str::FromStr for Forward {
     }
 }
 
-pub fn egress_bridge(socket: &Path, listen: SocketAddr, forwards: &[Forward], argv: &[OsString]) -> u8 {
+pub struct AppIngress {
+    pub socket: PathBuf,
+    pub app_port: u16,
+}
+
+pub fn egress_bridge(socket: &Path, listen: SocketAddr, forwards: &[Forward], ingress: Option<&AppIngress>, argv: &[OsString]) -> u8 {
     let Some((bin, rest)) = argv.split_first() else {
         eprintln!("hive5-core egress-bridge: no program");
         return EXIT_CANNOT_START;
@@ -109,6 +116,9 @@ pub fn egress_bridge(socket: &Path, listen: SocketAddr, forwards: &[Forward], ar
             }
             Err(e) => eprintln!("hive5-core egress-bridge: cannot listen on {} for {}: {e}", f.listen, f.target),
         }
+    }
+    if let Some(i) = ingress {
+        crate::environment::ingress::park_in_sandbox(&i.socket, i.app_port);
     }
     match std::process::Command::new(bin).args(rest).status() {
         Ok(status) => exit_code(status),
@@ -184,12 +194,16 @@ fn open_tunnel(unix: &mut std::os::unix::net::UnixStream, target: &str) -> io::R
 
 #[cfg(unix)]
 fn bridge(tcp: std::net::TcpStream, socket: &Path, target: Option<&str>) -> io::Result<()> {
-    use std::net::Shutdown;
-    use std::os::unix::net::UnixStream;
-    let mut unix = UnixStream::connect(socket)?;
+    let mut unix = std::os::unix::net::UnixStream::connect(socket)?;
     if let Some(t) = target {
         open_tunnel(&mut unix, t)?;
     }
+    copy_both(tcp, unix)
+}
+
+#[cfg(unix)]
+pub fn copy_both(tcp: std::net::TcpStream, unix: std::os::unix::net::UnixStream) -> io::Result<()> {
+    use std::net::Shutdown;
     let (mut tcp_r, mut unix_w) = (tcp.try_clone()?, unix.try_clone()?);
     let up = std::thread::spawn(move || {
         let _ = io::copy(&mut tcp_r, &mut unix_w);
@@ -288,9 +302,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let sock = dir.path().join("none.sock");
         let argv: Vec<OsString> = ["/bin/sh", "-c", "exit 7"].map(OsString::from).to_vec();
-        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], &argv), 7);
+        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], None, &argv), 7);
         let argv: Vec<OsString> = ["/bin/sh", "-c", "kill -TERM $$"].map(OsString::from).to_vec();
-        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], &argv), 128 + 15);
-        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], &[OsString::from("/nonexistent/x")]), 127);
+        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], None, &argv), 128 + 15);
+        assert_eq!(egress_bridge(&sock, "127.0.0.1:0".parse().unwrap(), &[], None, &[OsString::from("/nonexistent/x")]), 127);
     }
 }

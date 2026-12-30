@@ -98,13 +98,18 @@ describe('approval card of a stopped call', () => {
 });
 
 describe('Settings › Stop rules', () => {
-  it('lists built-in rules as locked and custom ones read-only for members', async () => {
+  it('lists own rules first and built-in ones by name, each opening to its description; members only read', async () => {
     wrap(<StopRulesPanel />);
     const builtin = await screen.findByRole('list', { name: 'Wbudowane reguły zatrzymania' });
     expect(builtin.hasAttribute('data-list-group')).toBe(true);
     expect(within(builtin).getByText('Forced push (git push --force)')).toBeTruthy();
-    expect(within(builtin).getAllByText('Wbudowana').length).toBe(listing.builtin.length);
-    expect(within(builtin).queryByRole('button')).toBeNull();
+    const force = listing.builtin[0]!;
+    expect(within(builtin).getAllByRole('button')).toHaveLength(listing.builtin.length);
+    expect(within(builtin).queryByText(force.description)).toBeNull();
+    fireEvent.click(within(builtin).getAllByRole('button')[0]!);
+    expect(within(builtin).getByText(force.description)).toBeTruthy();
+    expect(screen.getByText('Zawsze działają')).toBeTruthy();
+    expect(screen.getByText('docker system prune').compareDocumentPosition(builtin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('docker system prune')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Usuń regułę/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dodaj regułę' })).toBeNull();

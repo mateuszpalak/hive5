@@ -2,7 +2,11 @@ import { roleAtLeast, type DashboardActivityItem, type DashboardContributor, typ
 import type { ModuleContext, Queryable, ServerMessage } from '../../sdk.ts';
 import { renderServerMessage, sm } from '../../sdk.ts';
 import { cardSummary, waitingFor } from './gate-rules.ts';
+import { withBlockedWork } from './blocked-work.ts';
+import { regressionDecisions } from './deploy/decisions.ts';
+import { blockedStepDecisions } from './payer-block.ts';
 import * as store from './store.ts';
+import { streamDecisions } from './streams/dashboard.ts';
 
 export function workflowsDashboard({ db, services }: Pick<ModuleContext, 'db' | 'services'>): DashboardContributor {
   return {
@@ -43,7 +47,7 @@ async function workflowDecisions(db: Queryable, services: ModuleContext['service
   });
 
   const reviews = await db<{ runId: Id; nodeId: string; reason: string | null; requestedAt: string | null; workflowName: string; projectId: Id | null; updatedAt: string }[]>`
-        SELECT s.run_id, s.node_id, s.review ->> 'reason' AS reason, s.review ->> 'requestedAt' AS requested_at, w.name AS workflow_name, r.project_id, s.updated_at
+        SELECT s.run_id, s.node_id, CASE WHEN ${store.participantSql(db, q.userId)} THEN s.review ->> 'reason' END AS reason, s.review ->> 'requestedAt' AS requested_at, w.name AS workflow_name, r.project_id, s.updated_at
         FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id JOIN workflows w ON w.id = r.workflow_id
         WHERE r.org_id = ${q.orgId} AND s.status = 'needs_review'
           ${admin ? db`` : db`AND (r.acting_user_id = ${q.userId} OR (r.started_by_kind = 'user' AND r.started_by_id = ${q.userId}))`}
@@ -83,7 +87,8 @@ async function workflowDecisions(db: Queryable, services: ModuleContext['service
     });
   }
 
-  return decisions;
+  const ofRuns = await withBlockedWork(db, [...decisions, ...(await blockedStepDecisions(db, q, t)), ...(await streamDecisions(db, q, t))]);
+  return [...ofRuns, ...(await regressionDecisions(db, q))];
 }
 
 async function workflowOverview(db: Queryable, q: DashboardQuery): Promise<DashboardOverview> {

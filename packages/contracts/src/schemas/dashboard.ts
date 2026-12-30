@@ -25,6 +25,8 @@ const authorKind = tolerantEnum(['user', 'agent', 'system'], 'system');
 const DECISION_KINDS = [
   'workflow_gate',
   'workflow_review',
+  'workflow_blocked',
+  'deploy_regression',
   'human_task',
   'tool_approval',
   'handoff',
@@ -36,6 +38,9 @@ const DECISION_KINDS = [
   'choice',
   'plan',
   'flow_budget',
+  'pr_fix',
+  'work_stream',
+  'result_review',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
 const ACTIVITY_KINDS = ['deploy', 'workflow_finished', 'agent_finished', 'artifact', 'knowledge', 'task_done', 'handoff'] as const satisfies readonly DashboardActivityItem['kind'][];
@@ -63,6 +68,7 @@ const decisionSchema = conforms<DashboardDecision>()(
     projectId: nullableId.optional(),
     ref: stringMap,
     from: z.string().optional(),
+    blocks: z.number().optional().catch(undefined),
   }),
 );
 

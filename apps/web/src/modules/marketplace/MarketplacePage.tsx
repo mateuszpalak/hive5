@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useDebounced } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
+import { Badge, Button, cn, ConfirmDialog, EmptyState, ListEmpty, ListGroup, ListRow, Menu, NavTabs, PageHeader, SectionToolbar, Spinner, Switch, Tabs, toast, type NavTabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemIcon, SectionTitle } from './components';
 import { ItemCard } from './ItemCard';
@@ -53,7 +53,6 @@ export function MarketplacePage() {
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
-        size="lg"
         title={pageTitle(tab)}
         description={isKindTab(tab) ? KIND_META[tab].description : tr('agentsSkillsAppsWorkflowsAutomations')}
         actions={
@@ -113,6 +112,8 @@ function KindIcon({ kind }: { kind: CatalogKind }) {
   return <Icon className="size-4" />;
 }
 
+export const ITEMS_PER_KIND = 3;
+
 function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; query: string; liveQuery: string }) {
   const items = useItems(kind, query);
   const shown = useMemo(() => filterItems(items.data ?? [], liveQuery.trim()), [items.data, liveQuery]);
@@ -145,9 +146,9 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
               >
                 {KIND_META[k].plural}
               </SectionTitle>
-              <Grid>
-                {group.slice(0, 6).map((i) => (
-                  <ItemCard key={`${i.kind}:${i.slug}`} item={i} />
+              <Grid rowsOnPhone>
+                {group.slice(0, ITEMS_PER_KIND).map((i) => (
+                  <ItemCard key={`${i.kind}:${i.slug}`} item={i} rowOnPhone />
                 ))}
               </Grid>
             </section>
@@ -184,8 +185,14 @@ function KindBanner({ kind }: { kind: CatalogKind }) {
   return <img src={art} alt="" draggable={false} data-kind-banner className="aspect-[3/1] w-full rounded-xl border border-line object-cover object-[100%_55%] select-none sm:aspect-[4/1]" />;
 }
 
-function Grid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
+function Grid({ rowsOnPhone = false, children }: { rowsOnPhone?: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3', rowsOnPhone && 'max-sm:gap-0 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:bg-panel')}
+    >
+      {children}
+    </div>
+  );
 }
 
 function InstalledTab({ query, installations, loading, onlyUpdates }: { query: string; installations: InstallationView[] | undefined; loading: boolean; onlyUpdates: boolean }) {
@@ -252,7 +259,7 @@ function InstalledTab({ query, installations, loading, onlyUpdates }: { query: s
               key={i.id}
               to="/marketplace/item/$kind/$slug"
               params={{ kind: i.kind, slug: i.slug }}
-              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />}
+              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} />}
               title={i.name}
               description={
                 <>
@@ -342,7 +349,7 @@ function MineTab({ query }: { query: string }) {
             <ListRow
               key={`${i.kind}:${i.slug}`}
               {...(i.latestPublished ? ({ to: '/marketplace/item/$kind/$slug', params: { kind: i.kind, slug: i.slug } } as { to: string; params: Record<string, string> }) : ({} as { to?: never }))}
-              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />}
+              leading={<ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} />}
               title={i.name}
               description={
                 <>

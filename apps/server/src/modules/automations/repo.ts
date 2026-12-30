@@ -1,5 +1,6 @@
+import type { CatalogDefinition } from './catalog-merge.ts';
 import type { Id, JsonObject, RunnerHold, RunProvenance } from '@hive/contracts';
-import { parseRunnerHold } from '@hive/contracts';
+import { parseRunnerHold, withoutConversationTranscripts } from '@hive/contracts';
 import type { JsonColumnLog, Queryable } from '../../sdk.ts';
 import { STORED_DEFINITION_INVALID, storedDefinition, storedSteps } from './stored-json.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, AutomationTriggerDef, OwnedRunRecord, RunStep, RunTriggerKind } from './types.ts';
@@ -98,7 +99,7 @@ export class AutomationsRepo {
     return toAutomation(row!, this.#log);
   }
 
-  async update(id: Id, patch: Partial<Omit<AutomationWrite, 'orgId' | 'createdBy' | 'catalogSlug'>>): Promise<AutomationDef | null> {
+  async update(id: Id, patch: Partial<Omit<AutomationWrite, 'orgId' | 'createdBy' | 'catalogSlug'>> & { configMissing?: string[] }): Promise<AutomationDef | null> {
     const db = this.#db;
     const set: Record<string, unknown> = {};
     if (patch.name !== undefined) set['name'] = patch.name;
@@ -109,6 +110,7 @@ export class AutomationsRepo {
     if (patch.ownerId !== undefined) set['ownerId'] = patch.ownerId;
     if (patch.runWhere !== undefined) set['runWhere'] = patch.runWhere;
     if (patch.actions !== undefined) set['actions'] = db.json(patch.actions as never);
+    if (patch.configMissing !== undefined) set['configMissing'] = db.json(patch.configMissing as never);
     if (patch.trigger !== undefined) {
       set['trigger'] = db.json(patch.trigger as never);
       Object.assign(set, triggerColumns(patch.trigger));
@@ -127,8 +129,18 @@ export class AutomationsRepo {
     return row ? toAutomation(row, this.#log) : null;
   }
 
-  async setConfigMissing(id: Id, missing: string[]): Promise<void> {
-    await this.#db`UPDATE automations SET config_missing = ${this.#db.json(missing as never)} WHERE id = ${id}`;
+  async setCatalogState(id: Id, state: { missing: string[]; base: CatalogDefinition }): Promise<void> {
+    const db = this.#db;
+    await db`UPDATE automations SET config_missing = ${db.json(state.missing as never)}, catalog_base = ${db.json(state.base as never)} WHERE id = ${id}`;
+  }
+
+  async catalogBase(id: Id): Promise<CatalogDefinition | null> {
+    const [row] = await this.#db<{ catalogBase: CatalogDefinition | null }[]>`SELECT catalog_base FROM automations WHERE id = ${id}`;
+    return row?.catalogBase ?? null;
+  }
+
+  async fillCatalogBase(id: Id, base: CatalogDefinition): Promise<void> {
+    await this.#db`UPDATE automations SET catalog_base = ${this.#db.json(base as never)} WHERE id = ${id} AND catalog_base IS NULL`;
   }
 
   async get(id: Id): Promise<AutomationDef | null> {
@@ -214,7 +226,13 @@ interface RunRow {
 const RUN_COLS = `id, automation_id, org_id, owner_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, error,
   repeat_count, last_repeat_at, started_at, finished_at, provenance, runner_hold`;
 
-const toRun = (r: RunRow, log: JsonColumnLog): OwnedRunRecord => ({ ...r, steps: storedSteps(r.steps, log, r.id), provenance: r.provenance ?? null, runnerHold: parseRunnerHold(r.runnerHold) });
+const toRun = (r: RunRow, log: JsonColumnLog): OwnedRunRecord => ({
+  ...r,
+  triggerPayload: withoutConversationTranscripts(r.triggerPayload),
+  steps: storedSteps(r.steps, log, r.id),
+  provenance: r.provenance ?? null,
+  runnerHold: parseRunnerHold(r.runnerHold),
+});
 
 export class RunsRepo {
   readonly #db: Queryable;

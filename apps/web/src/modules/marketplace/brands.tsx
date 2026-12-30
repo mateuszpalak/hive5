@@ -85,7 +85,7 @@ function brandVars(brand: Brand): CSSProperties {
 
 const TILE = {
   sm: 'size-8 rounded-lg [&>svg]:size-4',
-  md: 'size-11 rounded-xl [&>svg]:size-6',
+  md: 'size-10 rounded-lg [&>svg]:size-5',
   lg: 'size-14 rounded-2xl [&>svg]:size-8',
 } as const;
 

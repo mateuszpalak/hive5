@@ -17,6 +17,9 @@ export async function eraseConversationRuns(ctx: ModuleContext, input: { orgId: 
     await tx`DELETE FROM agent_run_plans WHERE run_id = ANY(${ids}::uuid[])`;
     await tx`DELETE FROM agent_run_decisions WHERE run_id = ANY(${ids}::uuid[])`;
     await tx`DELETE FROM agent_diff_comments WHERE run_id = ANY(${ids}::uuid[])`;
+    await tx`DELETE FROM agent_review_questions WHERE run_id = ANY(${ids}::uuid[])`;
+    await tx`DELETE FROM agent_review_opinions WHERE run_id = ANY(${ids}::uuid[])`;
+    await tx`DELETE FROM agent_review_flows WHERE run_id = ANY(${ids}::uuid[])`;
     await tx`DELETE FROM agent_run_shares WHERE run_id = ANY(${ids}::uuid[])`;
     await tx`DELETE FROM agent_run_tokens WHERE run_id = ANY(${ids}::uuid[])`;
     await tx`

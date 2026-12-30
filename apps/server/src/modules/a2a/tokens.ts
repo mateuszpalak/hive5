@@ -13,6 +13,8 @@ export interface A2ATokenTarget {
 
 export function createA2ATokens(db: Queryable, sessionSecret: string) {
   const hash = (token: string) => hmac(sessionSecret, `${HASH_PURPOSE}${token}`);
+  const stillValid = () => db`
+    t.revoked_at IS NULL AND t.expires_at > now() AND (u.password_changed_at IS NULL OR t.created_at > u.password_changed_at)`;
 
   return {
     async create(target: A2ATokenTarget, userId: Id, input: CreateA2ATokenBody): Promise<{ token: string; info: A2AToken }> {
@@ -30,7 +32,7 @@ export function createA2ATokens(db: Queryable, sessionSecret: string) {
       return db<A2AToken[]>`
         SELECT t.id, t.agent_id, t.user_id, coalesce(nullif(u.name, ''), u.email) AS user_name, t.name, t.created_at, t.last_used_at, t.expires_at
         FROM a2a_tokens t JOIN users u ON u.id = t.user_id
-        WHERE t.org_id = ${target.orgId} AND t.agent_id = ${target.agentId} AND t.revoked_at IS NULL AND t.expires_at > now()
+        WHERE t.org_id = ${target.orgId} AND t.agent_id = ${target.agentId} AND ${stillValid()}
           ${filter.userId ? db`AND t.user_id = ${filter.userId}` : db``}
           ${filter.id ? db`AND t.id = ${filter.id}` : db``}
         ORDER BY t.created_at DESC LIMIT 200`;
@@ -54,7 +56,7 @@ export function createA2ATokens(db: Queryable, sessionSecret: string) {
       const [row] = await db<{ id: Id; userId: Id; name: string }[]>`
         SELECT t.id, t.user_id, u.name FROM a2a_tokens t JOIN users u ON u.id = t.user_id
         WHERE t.token_hash = ${hash(token)} AND t.org_id = ${target.orgId} AND t.agent_id = ${target.agentId}
-          AND t.revoked_at IS NULL AND t.expires_at > now() AND u.disabled_at IS NULL`;
+          AND ${stillValid()} AND u.disabled_at IS NULL`;
       if (!row) return null;
       await db`
         UPDATE a2a_tokens SET last_used_at = now()

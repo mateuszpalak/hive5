@@ -17,6 +17,7 @@ pub(super) fn schemas() -> Vec<(&'static str, Value)> {
         "approval.resolved",
         "terminal.title",
         "terminal.control",
+        "run.environment",
         "server.stopping",
     ]);
     let event = obj(

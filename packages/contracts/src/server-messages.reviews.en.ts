@@ -1,11 +1,22 @@
 import type { ServerMessageCatalog } from './server-messages.ts';
+import { SERVER_MESSAGES_DEPLOY_EN } from './server-messages.deploy.en.ts';
+import { SERVER_MESSAGES_EVIDENCE_EN } from './server-messages.evidence.en.ts';
+import { SERVER_MESSAGES_MERGE_EN } from './server-messages.merge.en.ts';
+import { SERVER_MESSAGES_STREAMS_EN } from './server-messages.streams.en.ts';
 
 export const SERVER_MESSAGES_REVIEWS_EN = {
+  ...SERVER_MESSAGES_DEPLOY_EN,
+  ...SERVER_MESSAGES_EVIDENCE_EN,
+  ...SERVER_MESSAGES_MERGE_EN,
+  ...SERVER_MESSAGES_STREAMS_EN,
   reviewVersionOutdated: 'The decision is about version v{version}, but the latest is v{latest}; refresh the review',
   versionAlreadyOnBranch: 'This version is already saved on the branch',
   couldNotReadChanges: 'Could not read the changes',
   mergeInProgress: 'A merge of this result is in progress',
   mergeNotRecorded: 'The result was committed as {commit}, but the review changed in the meantime; refresh it',
+  secondOpinionNeedsAnotherAgent: 'Choose an agent other than the author of this result',
+  reviewRuleGone: 'This proposal of a rule is no longer open; refresh the review',
+  reviewRuleNotSaved: 'The rule was not saved: turn the Knowledge module on',
   agentRevisingWait: 'The agent is revising this version; wait for the new version',
   versionAlreadyAccepted: 'Version v{version} is already accepted',
   reviewChangedRefresh: 'The review changed in the meantime; refresh it',

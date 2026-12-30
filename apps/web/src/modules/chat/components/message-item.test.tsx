@@ -21,7 +21,6 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 import { buildRows, makeLookup } from '../format';
 import { chatFrameProps } from '../appearance/appearance';
 import { MessageItem, type MessageActions } from './MessageItem';
-import { chatComponentMessages } from './messages';
 
 afterEach(cleanup);
 
@@ -207,9 +206,9 @@ describe('payer label on agent replies (D9, PLQ-626)', () => {
   const bee = { kind: 'agent' as const, id: 'bee' };
   const payerLabel = (c: HTMLElement, id: string) => [...row(c, id).querySelectorAll('span')].find((s) => /limi/.test(s.textContent ?? '') && s.hasAttribute('title')) ?? null;
 
-  it('says the reply ran on my own limit (PLQ-717)', () => {
+  it('says nothing when the reply ran on my own limit (PLQ-981)', () => {
     const { container } = renderList([msg('a1', bee, 'Done', 0, { metadata: { payerId: 'me' } })]);
-    expect(payerLabel(container, 'a1')?.textContent).toBe(chatComponentMessages.t('message.payerMine'));
+    expect(payerLabel(container, 'a1')).toBeNull();
   });
 
   it('still names someone else whose limit paid for the reply', () => {
@@ -224,5 +223,16 @@ describe('images in messages (D169)', () => {
     const body = row(container, 'a1');
     expect(body.querySelector('img[src*="attacker.example"]')).toBeNull();
     expect(body.querySelector('a[href="https://attacker.example/p?d=secret"]')?.textContent).toContain('attacker.example');
+  });
+});
+
+describe('system messages (D226)', () => {
+  it.each(['bubbles', 'flat'] as const)('sit in the message column with their time in the avatar column (%s)', (layout) => {
+    const { container } = renderList([msg('s1', { kind: 'system' }, 'Ready for review:\n\n- one\n- two', 0)], layout);
+    const system = row(container, 's1');
+    const [gutter, content] = [...system.querySelector('[data-chat-part="layout"]')!.children];
+    expect(gutter!.querySelector('time')!.getAttribute('dateTime')).toBe(at(0));
+    expect(content!.getAttribute('data-chat-part')).toBe('content');
+    expect(content!.querySelectorAll('li')).toHaveLength(2);
   });
 });

@@ -14,15 +14,15 @@ export function AppPanel() {
   const [channel, setChannel] = useUpdateChannel();
   const { checking, checkUpdate } = useUpdateCheck(channel);
   const channelId = useId();
+  const updatesInApp = platform.kind === 'desktop' && platform.updateMethod === 'inApp';
   const { t } = settingsMessages.useT();
   if (changing) return <FirstRunPage initial={platform.serverUrl()} onCancel={() => setChanging(false)} onDone={() => window.location.reload()} />;
   return (
     <div className="space-y-5">
       <ListSection
-        title={t('app.title')}
         description={platform.isNative ? t('app.descriptionNative') : t('app.descriptionWeb')}
         actions={
-          platform.kind === 'desktop' && (
+          updatesInApp && (
             <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
               {t('app.check')}
             </Button>
@@ -40,7 +40,8 @@ export function AppPanel() {
                 </Button>
               }
             />
-            {platform.kind === 'desktop' && (
+            {platform.updateMethod === 'pacman' && <SettingRow title={t('app.updates')} description={t('app.updatesPacman')} />}
+            {updatesInApp && (
               <SettingRow
                 title={<label htmlFor={channelId}>{t('app.channel')}</label>}
                 description={t('app.channelBody')}

@@ -1,6 +1,7 @@
-import { RUN_STATUSES, type RunStatus, type Task, type TaskLink, type TaskPriority, type TaskSourceKind } from '@hive/contracts';
-import { formatDateParts, formatRelative, lazyRecord } from '@/shell';
+import { RUN_STATUSES, type RunStatus, type Task, type TaskLink, type TaskLinkInfo, type TaskPriority, type TaskSourceKind, type WorkflowRunStatus } from '@hive/contracts';
+import { formatDateParts, formatRelative, lazyRecord, markdownToPlain } from '@/shell';
 import type { BadgeTone } from '@/ui';
+import { taskLinkMessages } from './link.messages';
 import { tasksMessages } from './messages';
 import type { TaskActivity, TaskAgentRun } from './types';
 
@@ -49,18 +50,35 @@ export function isOverdue(iso: string | null, now = Date.now()): boolean {
 
 export interface LinkView {
   label: string;
+  detail?: string;
+  state?: { label: string; tone: BadgeTone; waits?: true };
   to?: string;
   href?: string;
 }
 
-export function linkView(link: TaskLink): LinkView {
+const LINKED_RUN_TONE: Record<WorkflowRunStatus, BadgeTone> = { pending: 'neutral', running: 'working', blocked: 'waiting', succeeded: 'success', failed: 'danger', cancelled: 'neutral' };
+
+function linkedRunState({ runStatus, onHold }: TaskLinkInfo): LinkView['state'] {
+  if (!runStatus) return undefined;
+  if (runStatus !== 'blocked') return { label: WORKFLOW_STATUS_LABEL[runStatus] ?? runStatus, tone: LINKED_RUN_TONE[runStatus] };
+  return onHold ? { label: taskLinkMessages.t('runOnHold'), tone: 'warning' } : { label: taskLinkMessages.t('runWaiting'), tone: 'waiting', waits: true };
+}
+
+function named(info: TaskLinkInfo | undefined, kind: string): Pick<LinkView, 'label' | 'detail' | 'state'> {
+  if (!info) return { label: kind };
+  const state = linkedRunState(info);
+  const title = markdownToPlain(info.title);
+  return { label: info.author ? `${info.author}: ${title}` : title, detail: kind, ...(state ? { state } : {}) };
+}
+
+export function linkView(link: TaskLink, linkInfo: Record<string, TaskLinkInfo> = {}): LinkView {
   switch (link.kind) {
     case 'message':
-      return { label: t('link.message'), to: `/chat/${link.channelId}?message=${link.messageId}` };
+      return { ...named(linkInfo[link.messageId], taskLinkMessages.t('message')), to: `/chat/${link.channelId}?message=${link.messageId}` };
     case 'workflow_run':
-      return { label: t('link.workflowRun'), to: `/workflows/runs/${link.runId}` };
+      return { ...named(linkInfo[link.runId], taskLinkMessages.t('workflowRun')), to: `/workflows/runs/${link.runId}` };
     case 'knowledge':
-      return { label: t('link.knowledge'), to: `/knowledge/doc/${link.docId}` };
+      return { ...named(linkInfo[link.docId], taskLinkMessages.t('knowledge')), to: `/knowledge/doc/${link.docId}` };
     case 'url':
       return { label: link.title || link.url.replace(/^https?:\/\//, ''), href: link.url };
   }

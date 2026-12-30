@@ -3,6 +3,9 @@ import { defineMessages } from '@/shell';
 export const a2aMessages = defineMessages(
   'a2a',
   {
+    'value.published': { one: '{count} published', other: '{count} published' },
+    'value.remote': { one: '{count} remote', other: '{count} remote' },
+    'value.failing': { one: '{count} not answering correctly', other: '{count} not answering correctly' },
     'settings.label': 'A2A agents',
     'settings.hint': 'Remote agents you call and your agents published to others',
     'error.cardUrlScheme': 'The address must start with http:// or https://',
@@ -52,7 +55,7 @@ export const a2aMessages = defineMessages(
     'published.errorCard': 'Could not change access to the "{name}" card',
     'tokens.button': 'Tokens',
     'tokens.title': 'A2A tokens: {name}',
-    'tokens.description': 'A token lets another system talk to this agent as you. It does not open anything else in Hive5.',
+    'tokens.description': 'A token lets another system talk to this agent as you. It does not open anything else in Hive5. Changing your password revokes it.',
     'tokens.name': 'Which system uses it',
     'tokens.days': 'Valid for',
     'tokens.dayCount': '{days} days',
@@ -137,6 +140,9 @@ export const a2aMessages = defineMessages(
     'test.curlHello': 'Hello!',
   },
   {
+    'value.published': { one: '{count} udostępniony', few: '{count} udostępnione', many: '{count} udostępnionych', other: '{count} udostępnionego' },
+    'value.remote': { one: '{count} zdalny', few: '{count} zdalne', many: '{count} zdalnych', other: '{count} zdalnego' },
+    'value.failing': { one: '{count} nie odpowiada poprawnie', few: '{count} nie odpowiadają poprawnie', many: '{count} nie odpowiada poprawnie', other: '{count} nie odpowiada poprawnie' },
     'settings.label': 'Agenty A2A',
     'settings.hint': 'Zdalne agenty, które wywołujesz, i Twoje agenty udostępnione innym',
     'error.cardUrlScheme': 'Adres musi zaczynać się od http:// lub https://',
@@ -186,7 +192,7 @@ export const a2aMessages = defineMessages(
     'published.errorCard': 'Nie udało się zmienić dostępu do karty „{name}”',
     'tokens.button': 'Tokeny',
     'tokens.title': 'Tokeny A2A: {name}',
-    'tokens.description': 'Token pozwala innemu systemowi rozmawiać z tym agentem w Twoim imieniu. Nie otwiera niczego innego w Hive5.',
+    'tokens.description': 'Token pozwala innemu systemowi rozmawiać z tym agentem w Twoim imieniu. Nie otwiera niczego innego w Hive5. Zmiana hasła go unieważnia.',
     'tokens.name': 'Który system go używa',
     'tokens.days': 'Ważny przez',
     'tokens.dayCount': '{days} dni',

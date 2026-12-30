@@ -1,29 +1,40 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { ArrowRight, CircleDashed, History, ListChecks, Plus, ShieldCheck, Workflow } from 'lucide-react';
+import { ArrowRight, ChartNoAxesColumn, CircleDashed, History, ListChecks, Plus, ShieldCheck, Split, Workflow } from 'lucide-react';
 import { useProjectScope, useSession } from '@/shell';
-import { Button, cn, EmptyState, ListEmpty, NavTabs, PageHeader, SectionToolbar, Select, Spinner } from '@/ui';
-import { useCatalog, usePendingApprovals, useWorkflows } from './api';
+import { Button, cn, EmptyState, ListEmpty, ListGroup, ListSection, ListTile, NavTabs, PageHeader, SectionToolbar, Select, Spinner } from '@/ui';
+import { useCatalog, usePendingApprovals, useRuns, useWorkflows, type RunsFilter } from './api';
 import { DescribeWorkflowButton } from './DescribeWorkflowDialog';
 import { gateSummary } from './gate-decision';
 import { GateHelp } from './GateDecision';
 import { relativeTime } from './meta';
 import { NewWorkflowDialog } from './NewWorkflowDialog';
-import { RunsList, runShortId } from './RunsList';
+import { RunRows, RunsList, runShortId } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
 import { WorkflowRow } from './WorkflowRow';
 import type { PendingApproval, WorkflowListItem } from './types';
+import { workflowsListMessages } from './list.messages';
 import { workflowsMessages } from './messages';
+import { resultsMessages } from './results.messages';
+import { streamsMessages } from './streams/messages';
 
 const { t: tr } = workflowsMessages;
+const { t: tl } = workflowsListMessages;
 
-type Tab = 'workflows' | 'runs' | 'approvals';
+const ResultsTab = lazy(() => import('./ResultsTab').then((m) => ({ default: m.ResultsTab })));
+
+const StreamsTab = lazy(() => import('./streams/StreamsTab').then((m) => ({ default: m.StreamsTab })));
+
+const TABS = ['workflows', 'runs', 'streams', 'approvals', 'results'] as const;
+type Tab = (typeof TABS)[number];
+
+const tabOf = (value: unknown): Tab | undefined => TABS.find((tab) => tab === value);
 
 export function validateWorkflowsSearch(search: Record<string, unknown>): { tab?: Tab; status?: string } {
-  const tab = search['tab'];
+  const tab = tabOf(search['tab']);
   const status = search['status'];
   return {
-    ...(tab === 'runs' || tab === 'approvals' || tab === 'workflows' ? { tab } : {}),
+    ...(tab ? { tab } : {}),
     ...(typeof status === 'string' ? { status } : {}),
   };
 }
@@ -33,14 +44,14 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
   const satisfied = approval.card?.satisfied === true;
   const missing = approval.card ? approval.card.requirements.filter((r) => r.state !== 'met' && r.id !== 'approvers') : [];
   return (
-    <li className="flex flex-col gap-3 border-b border-line px-2 py-3 sm:flex-row sm:items-start" data-testid="approval-card">
-      <span className="grid size-[30px] shrink-0 place-items-center rounded-md bg-waiting text-on-waiting max-sm:hidden">
-        <ShieldCheck className="size-4" aria-hidden />
-      </span>
+    <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start" data-testid="approval-card">
+      <ListTile aria-hidden className="max-sm:hidden">
+        <ShieldCheck />
+      </ListTile>
       <div className="min-w-0 flex-1 space-y-1.5">
         <div>
           <div className="text-sm font-medium">{approval.title}</div>
-          <div className="text-xs text-muted">
+          <div className="text-small text-muted">
             {approval.workflowName} <span className="font-mono text-subtle">{runShortId(approval.runId)}</span> · {relativeTime(approval.createdAt)}
           </div>
         </div>
@@ -80,8 +91,6 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
     </li>
   );
 }
-
-const LIST = 'border-t border-line';
 
 function Loading() {
   return (
@@ -124,11 +133,39 @@ function DefinitionsTab({ query, scope, onNew, onRun }: { query: string; scope: 
   const filtered = workflows.data.filter((w) => scope.matches(w.projectId, { withUnscoped: true })).filter((w) => !query || `${w.name} ${w.description}`.toLowerCase().includes(query.toLowerCase()));
   if (!filtered.length) return <ListEmpty>{query ? tr('noWorkflowsMatch', { query }) : tr('noWorkflowsInScope')}</ListEmpty>;
   return (
-    <ul role="list" aria-label={tr('definitions')} className={LIST}>
-      {filtered.map((w) => (
-        <WorkflowRow key={w.id} workflow={w} waiting={approvals?.filter((a) => a.workflowId === w.id).length} onRun={() => onRun(w)} />
-      ))}
-    </ul>
+    <div className="space-y-8">
+      {!query && <RunningNow projectId={scope.query} />}
+      <ListSection title={tl('yourWorkflows')}>
+        <ListGroup aria-label={tr('definitions')}>
+          {filtered.map((w) => (
+            <WorkflowRow key={w.id} workflow={w} waiting={approvals?.filter((a) => a.workflowId === w.id).length} onRun={() => onRun(w)} />
+          ))}
+        </ListGroup>
+      </ListSection>
+    </div>
+  );
+}
+
+const RUNNING_SHOWN = 5;
+
+export function RunningNow({ projectId }: { projectId: RunsFilter['projectId'] }) {
+  const runs = useRuns({ status: 'active', ...(projectId ? { projectId } : {}) }).data;
+  if (!runs?.length) return null;
+  return (
+    <ListSection
+      title={
+        <>
+          {tl('runningNow')} <span className="font-normal text-muted tabular-nums">{runs.length}</span>
+        </>
+      }
+      actions={
+        <Link to="/workflows" search={{ tab: 'runs' } as never} className="text-small text-link hover:underline">
+          {tl('allRuns')}
+        </Link>
+      }
+    >
+      <RunRows runs={runs.slice(0, RUNNING_SHOWN)} />
+    </ListSection>
   );
 }
 
@@ -138,15 +175,15 @@ function ApprovalsTab() {
   const catalog = useCatalog();
   const memberName = (id: string) => catalog.data?.members.find((m) => m.id === id)?.name ?? tr('user');
   if (approvals.isLoading) return <Loading />;
-  if (!approvals.data?.length) return <ListEmpty>{tr('everyGatePassedWhenA')}</ListEmpty>;
+  if (!approvals.data?.length) return <ListEmpty icon={<ShieldCheck />}>{tr('everyGatePassedWhenA')}</ListEmpty>;
   return (
     <div className="space-y-4">
       <GateHelp />
-      <ul role="list" aria-label={tr('toApprove')} className={LIST}>
+      <ListGroup aria-label={tr('toApprove')}>
         {approvals.data.map((a) => (
           <ApprovalCard key={a.id} approval={a} memberName={memberName} viewerId={user.id} />
         ))}
-      </ul>
+      </ListGroup>
     </div>
   );
 }
@@ -168,7 +205,7 @@ function RunsFilters({ status, onStatus }: { status: string; onStatus: (s: strin
 
 export function WorkflowsPage() {
   const search = useSearch({ strict: false }) as { tab?: Tab; status?: string };
-  const tab: Tab = search.tab === 'runs' || search.tab === 'approvals' ? search.tab : 'workflows';
+  const tab = tabOf(search.tab) ?? 'workflows';
   const workflows = useWorkflows();
   const approvals = usePendingApprovals();
   const [creating, setCreating] = useState(false);
@@ -188,16 +225,24 @@ export function WorkflowsPage() {
         items={[
           { id: 'workflows', label: tr('definitions'), icon: <Workflow />, to: '/workflows' },
           { id: 'runs', label: tr('runs'), icon: <History />, to: '/workflows', search: { tab: 'runs' } },
+          { id: 'streams', label: streamsMessages.t('tab'), icon: <Split />, to: '/workflows', search: { tab: 'streams' } },
           { id: 'approvals', label: tr('toApprove'), icon: <ListChecks />, to: '/workflows', search: { tab: 'approvals' }, count: approvals.data?.length ?? 0 },
+          { id: 'results', label: resultsMessages.t('tab'), icon: <ChartNoAxesColumn />, to: '/workflows', search: { tab: 'results' } },
         ]}
       />
-      {tab === 'workflows' && !!workflows.data?.length && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />}
+      {tab === 'workflows' && (workflows.isLoading || !!workflows.data?.length) && (
+        <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchWorkflows'), label: tr('searchWorkflows2') }} />
+      )}
       {tab === 'runs' && <SectionToolbar filters={<RunsFilters status={status} onStatus={setStatus} />} />}
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-1 pb-6 sm:px-6">
-        {tab === 'workflows' && <DefinitionsTab query={query} scope={scope} onNew={() => setCreating(true)} onRun={setRunning} />}
-        {tab === 'runs' && <RunsList filter={{ ...(status ? { status } : {}), ...(scope.query ? { projectId: scope.query } : {}) }} />}
-        {tab === 'approvals' && <ApprovalsTab />}
-      </div>
+      {tab === 'results' || tab === 'streams' ? (
+        <Suspense fallback={<Loading />}>{tab === 'results' ? <ResultsTab projectId={scope.query} /> : <StreamsTab />}</Suspense>
+      ) : (
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-1 pb-6 sm:px-6">
+          {tab === 'workflows' && <DefinitionsTab query={query} scope={scope} onNew={() => setCreating(true)} onRun={setRunning} />}
+          {tab === 'runs' && <RunsList filter={{ ...(status ? { status } : {}), ...(scope.query ? { projectId: scope.query } : {}) }} />}
+          {tab === 'approvals' && <ApprovalsTab />}
+        </div>
+      )}
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />
       {running && <StartRunDialog open onClose={() => setRunning(null)} workflow={running} />}
     </div>

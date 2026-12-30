@@ -4,6 +4,7 @@ import { AGENT_INVOCATION_MODES, DEFAULT_AGENT_INVOCATION_POLICY, type AgentInvo
 import { RUN_TRIGGER_KINDS, type RunProvenance, type RunStatus, type RunTriggerKind } from './runs.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import type { ServerMessage } from './server-messages.ts';
+import type { WorkflowRunFacts } from './factory-results.ts';
 
 export const runProvenanceSchema = z.object({
   kind: z.enum(RUN_TRIGGER_KINDS),
@@ -333,9 +334,31 @@ export interface UsageFilter {
   to: Date;
 }
 
+export interface TaskAgentWaiting {
+  runId: Id;
+  workflowRunId: Id | null;
+  nodeId: string | null;
+  reason: 'approval' | 'plan' | 'question' | null;
+  title: string | null;
+  mine: boolean;
+  since: IsoDate;
+}
+
+export interface TaskAgentFacts {
+  waiting: TaskAgentWaiting[];
+  usage: UsageTotals;
+  countedRuns: number;
+  hiddenRuns: number;
+}
+
 export interface AgentsUsageService {
   report(filter: UsageFilter, opts?: { topAgents?: number }): Promise<UsageReport>;
   totals(filter: UsageFilter): Promise<UsageTotals>;
   runUsage(runId: Id): Promise<{ totals: UsageTotals; turns: AgentTurnUsage[] }>;
   dashboard(input: { orgId: Id; userId: Id; isAdmin: boolean; now?: Date }): Promise<{ today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' }>;
+  workflowRunFacts(orgId: Id, workflowRunIds: Id[]): Promise<Map<Id, WorkflowRunFacts>>;
+  workflowRunsOnBranch(input: { orgId: Id; githubRepo: string; branch: string }): Promise<Id[]>;
+  workflowRunBranches(input: { orgId: Id; workflowRunId: Id }): Promise<{ githubRepo: string; branch: string }[]>;
+  stepsWaitingForPerson(orgId: Id, workflowRunIds: Id[]): Promise<{ workflowRunId: Id; nodeId: string }[]>;
+  taskAgentFacts(input: { orgId: Id; viewerId: Id; workflowRunIds: Id[]; runIds: Id[] }): Promise<TaskAgentFacts>;
 }

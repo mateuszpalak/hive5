@@ -153,6 +153,7 @@ impl Runner {
         self.ws_tx = None;
         self.stop_replays();
         self.logins.cancel_all();
+        self.previews.close_all();
         self.d.herdr_live.close_owner(LIVE_OWNER);
         self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
         drop(tx);
@@ -218,7 +219,11 @@ impl Runner {
             "max_runs_config",
             "review_parent",
             "host_metrics",
-            "run_skills"
+            "run_skills",
+            "environments",
+            "browser",
+            "browser_recording",
+            "preview"
         ]);
         let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
         mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});

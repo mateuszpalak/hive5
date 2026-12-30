@@ -80,10 +80,16 @@ describe('VersionModels (D28)', () => {
     expect(opus.textContent).toContain('(in progress)');
   });
 
-  it('says when nobody reviewed the version yet; hidden for older servers', () => {
+  it('says nothing about a review that does not exist, and still shows one that failed (PLQ-941)', () => {
     wrap(<VersionModels version={version({ author: { provider: 'codex', model: null }, reviewers: [] })} />);
-    expect(screen.getByTestId('version-models').textContent).toContain('no model review yet');
+    expect(screen.getByTestId('version-models').textContent).toBe('Code:Codex');
     cleanup();
+    const failed = version({ author: { provider: 'codex', model: null }, reviewers: [{ runId: 'r3', provider: 'claude', model: 'opus', workflowRunId: null, status: 'failed' }] });
+    wrap(<VersionModels version={failed} showAuthor={false} />);
+    expect(screen.getByTestId('version-models').textContent).toBe('Code review:Claude opus(did not finish)');
+  });
+
+  it('is hidden for older servers', () => {
     wrap(<VersionModels version={version({})} />);
     expect(screen.queryByTestId('version-models')).toBeNull();
   });

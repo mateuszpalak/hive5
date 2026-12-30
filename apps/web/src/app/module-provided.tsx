@@ -1,12 +1,14 @@
 import type { AgentDetails, CatalogItemDetail, CatalogItemView, CatalogKind, ChatChannelView, DashboardData, Device, Id } from '@hive/contracts';
 import type {
+  ChannelDocumentToggle,
+  DeviceSetup,
   DmMember,
   HandoffButtonProps,
   HandoffDialogProps,
   InstallDialogProps,
   NewAgentRequest,
   ProvidedQuery,
-  PublishButtonProps,
+  PublishDialogProps,
   RunWhereFieldProps,
   RunnerFieldProps,
   RunnerSelectProps,
@@ -63,9 +65,15 @@ export function NoDeviceHint(props: { className?: string }) {
   return C ? <C {...props} /> : null;
 }
 
-export function AddDeviceCard(props: { className?: string }) {
-  const C = useProvided('AddDeviceCard');
-  return C ? <C {...props} /> : null;
+const noDeviceSetup: DeviceSetup = { loading: false, hasDevice: null, needed: false, serverJustInstalled: false, actions: null, hostSteps: null, hide: () => {} };
+function useNoDeviceSetup(): DeviceSetup {
+  return noDeviceSetup;
+}
+
+export function useDeviceSetup(): DeviceSetup {
+  const useImpl = provided('useDeviceSetup') ?? useNoDeviceSetup;
+  const value = useImpl();
+  return useProviderOff('useDeviceSetup') ? noDeviceSetup : value;
 }
 
 const noAgents = { data: undefined, isLoading: false } as const;
@@ -135,9 +143,19 @@ export function InstallDialog(props: InstallDialogProps) {
   return C ? <C {...props} /> : null;
 }
 
-export function PublishButton(props: PublishButtonProps) {
-  const C = useProvided('PublishButton');
+export function PublishDialog(props: PublishDialogProps) {
+  const C = useProvided('PublishDialog');
   return C ? <C {...props} /> : null;
+}
+
+function useNoChannelDocument(_channelId: Id): ChannelDocumentToggle | null {
+  return null;
+}
+
+export function useChannelDocument(channelId: Id): ChannelDocumentToggle | null {
+  const useImpl = provided('useChannelDocument') ?? useNoChannelDocument;
+  const value = useImpl(channelId);
+  return useProviderOff('useChannelDocument') ? null : value;
 }
 
 const noQuery = { data: undefined, isLoading: false, isError: false, error: null } as const;
@@ -178,11 +196,11 @@ export function startDm(members: DmMember[]): Promise<{ id: Id }> {
   return open ? open(members) : Promise.reject(new Error(modulesMessages.t('turnedOff', { name: modulesMessages.t('module.chat.name') })));
 }
 
-export function dashboardFetcher(): (() => Promise<DashboardData>) | undefined {
+export function dashboardFetcher(): ((projectId: Id | null) => Promise<DashboardData>) | undefined {
   return providedAction('fetchDashboard');
 }
 
-export function useDashboardFetcher(): (() => Promise<DashboardData>) | undefined {
+export function useDashboardFetcher(): ((projectId: Id | null) => Promise<DashboardData>) | undefined {
   return useProvided('fetchDashboard');
 }
 

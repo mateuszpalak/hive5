@@ -94,6 +94,7 @@ hive5-core sandbox-exec --seccomp P -- bwrap …  # internal: bwrap with the sec
 hive5-core egress-bridge --socket S --listen A -- PROG …   # internal: in-sandbox proxy bridge (§9.8)
 hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
+hive5-core env set <repoId> <NAME> | list <repoId> | unset <repoId> <NAME>   # values of a project environment, §20
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
 hive5-core --version                            # "hive5-core 0.1.2 (protocol 1)"
 ```
@@ -225,7 +226,7 @@ up is disconnected.
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`);
+  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`, `browser`, `preview`);
   never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
@@ -282,6 +283,8 @@ with session ID": another device or account, an expired or deleted session), the
 a new session, once per turn (PLQ-622): the session id is forgotten, the CLI starts without
 `--resume`, gets the same input and the run sees a `thinking` notice; the new id arrives as
 `agent.claude_session` and in `agent.turn.finished`, like Codex's failed `thread/resume`.
+The CLI starts with the session, so it can exit this way before the first turn: that turn then
+starts the new session right away, with the same notice and no second `--resume` (PLQ-936).
 Lifecycle changes are also reported through `session.status` (with unchanged `status`).
 `session.kill` → `exited` (status becomes `idle` with reason `killed` if it was working/blocked).
 
@@ -295,7 +298,7 @@ Lifecycle changes are also reported through `session.status` (with unchanged `st
   `agent.turn.finished {status: succeeded|failed|cancelled|interrupted, result, error, usage,
   claudeSessionId}`, `agent.claude_session`, `approval.requested {approval}`,
   `approval.resolved {requestId, decision: allow|deny|cancelled, message, decidedBy}`,
-  `terminal.title`, `terminal.control`, `server.stopping`.
+  `terminal.title`, `terminal.control`, `run.environment {environment}` (§20), `server.stopping`.
 - **Not** in the journal: raw terminal bytes (`terminal.output` goes only to attachments; the
   screen is snapshotted instead, §7) and the raw Claude stdout (kept per session in
   `claude.ndjson` for debugging).
@@ -383,7 +386,7 @@ claude -p --verbose
        [--plugin-dir <dir>]…                                         # spec.pluginDirs (inside workspace roots)
        --mcp-config <state>/sessions/<id>/mcp.json --strict-mcp-config
        --permission-prompt-tool mcp__hive5_core__approve
-       --allowedTools <read-only built-ins + spec.allowedTools>
+       --allowedTools <read-only built-ins + spec.allowedTools>      # without a sandbox: file tools only inside the cwd
        --disallowedTools <interactive built-ins + (read_only: write built-ins) + (not full: credential reads) + spec.disallowedTools>
 ```
 
@@ -464,8 +467,32 @@ claude -p --verbose
   Task, Agent`) are disallowed in `read_only`. Outside `full`, reading known credential files in the home directory
   is disallowed (`CREDENTIAL_READS`, D158). Everything else reaches the permission prompt tool,
   which decides by mode: `full` → allow, `read_only` → deny (message "Read-only mode"),
-  `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
+  `ask_first` → ask a human (§6.4). Without a sandbox the file tools are narrower ("Reading outside
+  the working directory", below). Since PLQ-434 the server starts Claude sessions of
   full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).
+- **Reading outside the working directory (D196, `src/agent/read_scope.rs`).** A session without a
+  sandbox in `ask_first` or `read_only` gets `Read`, `LS` and `NotebookRead` left out of
+  `--allowedTools`, and `Glob(./**),Grep(./**)` in place of the bare names. The CLI then reads inside
+  the cwd without asking and sends every path that leads out, through `..` or a link too, to the
+  permission prompt tool. (Left out completely, `Glob` and `Grep` disappear from the CLI's tool list.
+  Checked with claude 2.1.358 against a scripted local API, no model.) The daemon answers itself for
+  the run's own folders: the cwd, `srun/<id>/skills`, `srun/<id>/attachments` of this session and of
+  earlier sessions of the same conversation, `readablePaths` / `writablePaths`, `pluginDirs`, and
+  `skills` and `plugins/cache` of the CLI's config folder. Other paths: `ask_first` asks, and the
+  approval's input holds the resolved path, so a link inside the repository does not look like a file
+  of the repository to a person or to Auto (D158); `read_only` denies. A `Glob` / `Grep` path that is
+  not absolute depends on the CLI's current folder, which the daemon does not know: the call is denied
+  with a request for an absolute path. Sessions with a sandbox and `full` keep the bare names.
+- **An `@path` in a message (D205).** By default the CLI puts the content of a file or folder named
+  as `@path` into the request before the model answers: no tool call, no question. Every agent session
+  (all permission modes, with and without a sandbox) and the judge (§10.7) therefore run with
+  `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`; neither the request's `env`, `config.env.set` nor the
+  settings of a repository can change it, and a session saved by an older daemon gets it when it is
+  loaded. The text of the message is not rewritten. The CLI adds a short note with the paths it
+  recognized, and the model opens them with `Read`, under the rules above. Needs Claude Code 2.1.299
+  or later: older versions ignore the variable and still read the file. `env` in the device user's
+  own `~/.claude/settings.json` wins over the variable. Checked with claude 2.1.200, 2.1.296 (both
+  still read), 2.1.299, 2.1.331 and 2.1.358 against a scripted local API, no model.
 
 ### 6.2 Input (stdin, one JSON per line)
 
@@ -583,6 +610,24 @@ daemons: the in-process provider plugin `plugins/codex`).
   MCP tools `prompt`; `full` = `workspace-write` with network, approval `untrusted` (the server
   allows every request at once unless it hits a stop rule, PLQ-434 / D33), the run MCP `hive`
   `approve`, other MCP servers `prompt`. `turn/start` repeats the policy as `sandboxPolicy`.
+- **Reading outside the working directory (D204, `src/agent/codex_reads.rs`).** The sandbox modes above
+  let Codex read the whole disk. A session without a Hive5 sandbox in `ask_first` or `read_only`
+  (Linux and macOS) therefore gets a Codex permission profile instead: `config.default_permissions =
+  "hive5_<session id>"` with `config["permissions.<profile>.filesystem"]`, and neither `sandbox` nor
+  `sandboxPolicy` is sent. The profile opens Codex's `:minimal` system paths, a few system folders
+  (`/opt`; on macOS also `/usr`, `/Library`, `/System`, `/Applications`), the Codex program itself, the
+  run's own folders of D196 (skills, attachments, `readablePaths` / `writablePaths`, `pluginDirs`), the
+  `skills` and `plugins/cache` of the Codex folder and `~/.agents/skills` (not when they are links), and
+  for a linked worktree the `.git` folder of its repository, when that repository names the worktree
+  back. All of these are read-only. The cwd is writable in `ask_first`, together with a private `TMPDIR`
+  as in §9.10, and read-only in `read_only`. Nothing else exists for a command, also behind a link, and
+  Codex's own `view_image` follows the same rules. The network stays off. In `ask_first` Codex may ask to
+  run one command outside its sandbox: that is a normal command approval. The session goes on only when
+  the answer of `thread/start` names the profile (`activePermissionProfile`), otherwise the turn fails
+  and says to update Codex. When Codex cannot start its own sandbox at all, it refuses a thread
+  that loads `AGENTS.md`; the daemon then starts the thread with `project_doc_max_bytes = 0` and says so.
+  Checked with real CLIs and a scripted model (`tests/codex_real.rs`): 0.150.0 to 0.180.0; 0.130.0 and
+  0.138.0 keep the limits but refuse commands outside the sandbox instead of asking; 0.125.0 is refused.
 - **Turns**: a turn = `turn/start {input}`; steer = `turn/steer {expectedTurnId}`; interrupt =
   `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
   Inline images are saved as `image-<n>.<ext>` in the same daemon attachment folder
@@ -645,6 +690,8 @@ daemons: the in-process provider plugin `plugins/codex`).
   srun/<id>/hooks/state.json          # guard hook state: the only folder of the exchange dir the session may write
   srun/<id>/attachments/<turn>/                   # turn attachments of every agent session (daemon-owned, read-only in the sandbox)
   srun/<id>/skills/<slug>/…           # the run's Hive5 skills (files 0440, read-only in the sandbox), removed when the session ends (§10.3)
+  environments/<repoId>.json (0600)   # values of a project environment's variables (§20)
+  browser/<id>/                       # empty profile of one browser check, removed when it ends and at startup (§21)
   homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.<n>.ndjson    # unacked runner messages, 4 MiB segments (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
@@ -801,7 +848,7 @@ The daemon starts children with an **empty environment** plus:
 - `config.env.set`;
 - the request's `env` (names `^[A-Za-z_][A-Za-z0-9_]*$`, values ≤ 32 KiB, ≤ 100 entries);
 - `CLAUDE_CONFIG_DIR` (spec), `HIVE5_CORE_SESSION_ID=<id>`, `CLAUDE_CODE_ENTRYPOINT=hive5-core`,
-  `DISABLE_AUTOUPDATER=1`.
+  `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` (agent sessions, D205).
 
 Always rejected/removed (request env → `-32602 invalid_env`): `DATABASE_URL, SESSION_SECRET,
 GOOGLE_CLIENT_SECRET, GOOGLE_CLIENT_ID, HIVE_SECRETS_FILE, HIVE5_CORE_*` (except the one set
@@ -1430,7 +1477,7 @@ therefore **is not wrapped**: it reports `sandbox: none` and gets `agent.event {
 "Sandbox: Codex runs its commands in its own Seatbelt sandbox …"}`; with `required: true` it is
 refused (`-32005 isolation_unavailable`). What protects a Codex session on macOS is Codex's
 sandbox: writes only in the workspace (and `CODEX_HOME`), network for commands only in `full`;
-reads are not confined, and in `proxy` mode the proxy is a policy for Codex itself (§9.7). Claude
+reads are confined except in `full` (D204, §6.7), and in `proxy` mode the proxy is a policy for Codex itself (§9.7). Claude
 Code's own optional bash sandbox (`sandbox.enabled`) is Seatbelt as well and cannot run inside
 ours; Hive5 does not enable it.
 
@@ -1536,6 +1583,8 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
   1. `POST /api/runners/pairings {name, os, runnerVersion}` (no auth, rate limited) →
      `{pairingId, userCode "KQ7M-4XPD", verificationUrl, pollToken, intervalSeconds, expiresAt}`
      (10 min). The CLI prints `Approve in Hive5: <verificationUrl>` and the code (PLQ-586; `runner.sh` without a token says the same before it).
+     When the server has no public address (`--url` / `HIVE_BASE_URL`) the link is a loopback one; the CLI then
+     puts the path on the `--server` address the user gave, unless that is loopback too. Any other link is kept (PLQ-592).
   2. The user opens the URL (Settings → Devices → "Pair device", code pre-filled)
      and approves: `POST /api/runners/pairings/approve {userCode, name?, useAsMyDevice?}` (session
      auth) → device registered for that user/org, owned by the approver, `runner.pairing.decided`
@@ -1583,6 +1632,9 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start` with `job.resumeWindowMs` / `job.continuesRunId` (feature `resume_window`, PLQ-617) | `resumeWindowMs` (capped at 8 days): a parallel run's temporary worktree stays that long after the run ends instead of being removed (§10.3 "Resume window"). `continuesRunId`: a same-session continuation; when that run kept a worktree of the same mapped repository, the job works in it (no new worktree, no start snapshot) and the worktree becomes this run's |
 | `run.start` with `job.allowedTools` (feature `allowed_tools`, PLQ-667) | the read-only Hive tools of the run (`mcp__hive__<name>` of every tool the server marks `readOnly`, e.g. `search_code`, `read_code`, `search_knowledge`), as on the server's own core backend. The runner passes the names that start with `mcp__hive__` as `agent.allowedTools` of the session and drops any other name, so a job can never allow a builtin or another MCP server's tool this way. In `read_only` they run instead of being denied ("Read-only mode"), in `ask_first` they run without asking; every other tool keeps its mode (§6). The server sends the field only to a runner that announces the feature (daemon capability `runner-allowed-tools`); an older runner gets the job without it and keeps denying Hive tools in `read_only` |
 | `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
+| `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables, browser}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
+| `browser.check {requestId, runId, steps, viewports, record?}` (feature `browser`, D189; `record` only with `browser_recording`, D230) | one browser check of the run's application (§21). The device answers with `browser.screenshot {requestId, screenshot}` per picture, then one `browser.result {requestId, result}` or `{requestId, error: {code, message}}` |
+| `preview.open {previewId, runId, expiresInMs}`, `preview.connect {previewId, connectionId}`, `preview.close {previewId}` (feature `preview`, D194) | a live preview of the run's application (§22). The device answers with `preview.opened {previewId, appPort}`, `preview.closed {previewId, reason}` and `preview.refused {previewId, connectionId}`; the bytes go over separate sockets |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
@@ -2022,6 +2074,10 @@ app): it resolves the token to the run and exposes exactly that run's tool set (
 installed app tools) with the acting user's permissions. Knowledge's `/mcp` (personal API tokens) stays unchanged. Device jobs get
 `job.mcp = {url: <HIVE_BASE_URL>/mcp/run, token, expiresAt}`.
 
+The token alone does not allow a tool with side effects (D195): the server runs such a call only with an unused
+approval of the same tool and input, normally the one `run.approval.request` asked for just before, and decides it
+itself (rules, level, then a person) when there is none. The daemon sends nothing extra for this, so every version is covered.
+
 ---
 
 ## 12. Desktop sidecar
@@ -2079,7 +2135,8 @@ installed app tools) with the acting user's permissions. Knowledge's `/mcp` (per
 - `cwd`/attachments confined to workspace roots; optional per-user uid and bwrap sandbox on the
   server; rlimits.
 - Runner: device token in a 0600 file (or keychain), outbound WSS (plain `ws://` only inside a private network, D165), server-side authorization
-  as today (owner/shared users); run tokens are scoped to one run and expire.
+  as today (owner/shared users); run tokens are scoped to one run and expire,
+  and a tool with side effects needs an approval on the server besides the token (D195).
 - Approvals carry the full tool input for the human; deny is the default on any doubt (unknown
   approval, daemon restart, interrupt).
 
@@ -2680,3 +2737,131 @@ the webview as `core://repo-clone`.
 there by hand as the runner user and map it with `hive5-core runner --repo <repoId>=<path>`. If
 the app closes during a clone, the clone still finishes but the mapping is not saved: choose the
 folder in Device → Projects.
+
+## 20. Project environments (PLQ-911, D182)
+
+A runner job may carry `environment {repoId, setup, start, port, healthPath, variables, browser}`: what a
+project admin configured for the repository. The daemon runs it next to the agent session, in the
+run's workspace (`src/environment/`). The agent does not wait for it.
+
+**Sessions.** `setup` (optional, at most 10 minutes, must exit 0), then `start` (kept running), each
+as a terminal session `/bin/sh -c <command>` (Windows `cmd /C`) with the label
+`hive.environmentOf=<runId>`. The device owner sees them in the local session list. They get the
+isolation the agent gets (sandbox, network policy, limits; without the MCP origins of the run), the
+stored values and `PORT`. A daemon that runs as root has no environments (terminals need a dropped
+uid, §9.3).
+
+**Approval.** Before each command the daemon asks through the agent session's own permission path
+as tool `Bash` (§6.4): `full` runs it, unless a guard asks; `ask_first` asks the person; `read_only`
+starts nothing. The commands come only from the job. A file of the repository never sets or replaces
+one, although a configured command may of course run code of the checked-out branch
+(`npm run dev` reads `package.json`): that is why it runs with the agent's isolation and approval.
+
+**Address.** Always `http://127.0.0.1:<P>` on the device, for the agent, the health check and later
+readers of `RunEnvironment.url`.
+
+- Sandbox with its own network namespace (bubblewrap with the egress proxy): the application listens on
+  its configured port inside its own namespace. The daemon binds an ephemeral `P` for the life of the
+  run and carries connections over `srun/<id>/ingress.sock`: the in-sandbox bridge
+  (`egress-bridge --ingress-socket S --ingress-port N`, §9.8) parks connections on it, one byte
+  opens one. Only the configured port is reachable. The agent's own sandbox forwards `P` like an MCP
+  origin; it reaches no other run's port.
+- Everything else (no sandbox, Seatbelt, direct network): the application shares the device's
+  loopback. `P` is the configured port when it is free, else a free one; `PORT` says which. The
+  start command must honour `$PORT`. Two runs of one daemon never get the same `P`.
+- A sandbox without any network: `unavailable / network_off`.
+
+**Health.** `GET <address><healthPath>` every 500 ms without proxy or redirects; 2xx or 3xx is ready;
+2 minutes at most.
+
+**Values.** Only names travel. `hive5-core env set <repoId> <NAME>` reads the value from stdin into
+`<state>/environments/<repoId>.json` (0600). `PORT` and the names of §9.2 are refused. A name without
+a value: `unavailable / missing_variables` with the names. The agent gets the names, never the values,
+but the application runs code of the branch and can read them: use development values only.
+
+**Reports.** Event `run.environment {environment}` on the agent session becomes
+`run.environment {runId, seq, environment}` to the server, with the ordering and resend of run events
+(§10.4). `environment`: `state` (`waiting_approval`, `setup`, `starting`, `ready`, `failed`, `stopped`,
+`unavailable`), `step` (`setup`, `start`, `health`), `reason`, `url`, `missing`, `exitCode` and
+`output`: the last 100 lines and 4000 characters of the failed step, every stored value of 4 or more
+characters replaced by `[NAME]`.
+
+**End.** The sessions are killed and removed before the run's files are cleaned up: when the run ends,
+is cancelled or abandoned, when the agent session is gone, or 30 seconds after its turn ended. Then
+every process that still carries the session's `HIVE5_CORE_SESSION_ID` in its environment is killed, so a
+process that left the process group goes too. After a daemon restart the leftovers are removed the
+same way and the run reports `stopped / restarted`; the environment does not start again in that run.
+
+**Limits.** Under Seatbelt with the egress proxy the application cannot call itself on the loopback.
+Any process of the device user can open `P`. On a shared loopback another program can take the port
+between the choice and the start; the step then fails openly. The start and setup commands see only the
+tools the agent sees (§9.4).
+
+## 21. Browser checks (PLQ-912, D189)
+
+With `job.environment.browser` true, the server may ask the device to open the run's ready application in
+a headless browser (`src/browser/`). The agent asks through the server's tool `browser_check`; it never gets
+a DevTools address.
+
+**Browser.** An installed Chrome, Chromium, Edge or Brave: `config.browserPath`, `HIVE5_CORE_BROWSER_PATH` or the usual
+places. Nothing is bundled or downloaded. Without one the answer is `no_browser`. One in a folder that other users can
+write to is not used. The browser keeps its own sandbox on, so one that cannot create it (for example an unpackaged
+Chromium on Ubuntu 24.04, where AppArmor blocks user namespaces) gives `could_not_start`. Every check and screen size
+starts a new process with a new empty profile in `<state>/browser/<id>`, the clean environment of §9.2 and
+DevTools only on inherited pipes (`--remote-debugging-pipe`), so no port is open. The process group is killed and
+the profile removed at the end; leftovers go when the daemon starts. When `<state>` is so deep that the
+browser's socket path would be too long, its temporary folder is `/tmp/hive5-browser-<id>` (0700). A running browser or a person's profile
+is never used.
+
+**Network.** All traffic of the browser goes through its own egress proxy (§9.8), loopback included. The proxy
+lets it reach `127.0.0.1` and `localhost` on the port of the application, always connected to this run's
+address, plus the hosts the run's egress rules allow. Everything else is refused below the page: redirects,
+frames, workers, WebSockets, names that resolve to a local address, other local ports. `file:`, `chrome:` and
+`view-source:` pages do not open, and WebRTC cannot send outside the proxy. The daemon checks that the
+environment is `ready` and has `browser` on before each check.
+
+**Request.** 1 to 40 `steps`, the first is `open`: `open {path}`, `click {target}`, `type {target, text}`,
+`press {key}`, `wait {ms?, text?}`, `screenshot {name?, fullPage?}`. `target` is a visible text, label or
+placeholder, or `css=<selector>`. `viewports`: `desktop` (1280 x 800) and/or `phone` (390 x 844, touch). At
+most 4 screenshots per screen size, WebP, at most 675 000 bytes each. A failed step ends that screen size with
+a last screenshot. One check at a time per run, two per device, 120 seconds at most.
+
+**Recording** (PLQ-979, D230, runner feature `browser_recording`). With `record: true` the device films each screen
+size from the moment the first step opened the page. It asks the browser for a WebP picture every 250 ms, leaves
+out repeated pictures, waits 700 ms after each step so a person can follow, and puts the pictures into a silent
+WebM file (`src/browser/webm.rs`): a lossy WebP picture is a VP8 key frame, so nothing is encoded again and no
+extra program is needed. At most 6 MiB per screen size; then the film stops (`cut`) and the steps go on. The file
+goes to the server as `browser.recording {requestId, part: {viewport, dataBase64}}`, up to 512 KiB each, before
+`browser.result`. The mouse pointer is not visible in it.
+
+**Result.** `{browser, commit, uncommitted, views}`; a view has `viewport`, `address`, `title`, `text`, `controls`,
+`consoleErrors`, `failedRequests` (with `blocked` for the network rules), `stepError` and `recording`
+(`{width, height, durationMs, bytes, cut}` or null). Query values are left out
+of addresses. All of it is untrusted page content. Error codes: `invalid`, `not_ready`, `not_enabled`,
+`no_browser`, `could_not_start`, `unsupported`, `busy`, `ended`, `timed_out`.
+
+**Limits.** Windows answers `unsupported`. New windows are not followed. The phone size changes width, scale and
+touch, not the user agent. The browser runs as the daemon's user with Chrome's own sandbox, not inside
+bubblewrap. A Chromium from snap may not be able to use the profile folder and then answers
+`could_not_start`.
+
+## 22. Live preview (PLQ-913, D194)
+
+The owner of the device may let the people who see a run open its ready application in their own browser. The
+daemon only carries bytes (`src/runner/client/preview.rs`); the origin, the people and the headers are the
+server's part (`apps/server/src/modules/runners/README.md`).
+
+**Control.** `preview.open` on `/ws/runner` starts a preview of one run. The daemon answers `preview.opened` with
+the port the application was declared on, or `preview.closed` with a reason: `not_ready`, `app_ended`, `expired`,
+`busy`, `closed`. The server names a run, never a host or a port.
+
+**Data.** For every `preview.connect` the daemon dials one extra WebSocket to `/ws/runner/preview` with its device
+token and the header `x-hive5-preview-connection`, and joins it to one TCP connection to `127.0.0.1` on the port
+of that run's application. So a slow preview never waits in front of the messages of runs. A connection that
+cannot be made is answered with `preview.refused`.
+
+**Limits.** 3 previews per device, 40 connections each, one hour at most whatever the server asks, 4 MiB per second
+for all previews of the device together. Reading stops while the other side does not take the bytes.
+
+**End.** `preview.close`, the end of the application or of the run, the time limit and a lost connection to the
+server each cut every open connection of the preview at once. Nothing is reopened after a reconnect.

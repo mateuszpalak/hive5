@@ -4,15 +4,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  makeProvenance,
+  resolveRunPayer,
   reviewDiffResponseSchema,
+  reviewBriefResponseSchema,
+  reviewQueueResponseSchema,
   reviewResponseSchema,
   reviewsByRunsResponseSchema,
   type AgentRunWorkSummary,
   type AuthTokenResponse,
   type ResultDiff,
+  type DashboardData,
   type ResultReview,
+  type ReviewBrief,
+  type ReviewQueueItem,
   type Task,
   type TasksService,
+  runMessage,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { installFakeDevices } from '../../../../test/fake-device.ts';
@@ -84,8 +92,12 @@ function fakeChannel(kind: string, members: string[]): string {
 }
 const groupDmOfOwnerAndReviewer = () => fakeChannel('group_dm', [owner.user.id, member.user.id]);
 
-async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string): Promise<string> {
-  const handle = await t.services.agents.runAgent(agent.id, { prompt, actingUserId: by.user.id, context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}) } });
+async function runOnTask(agent: AgentDetails, task: Task, prompt: string, by: AuthTokenResponse = owner, channelId?: string, workflowRunId?: string): Promise<string> {
+  const handle = await t.services.agents.runAgent(agent.id, {
+    prompt,
+    actingUserId: by.user.id,
+    context: { taskId: task.id, projectId, ...(channelId ? { channelId } : {}), ...(workflowRunId ? { workflowRunId } : {}) },
+  });
   await finish(handle.runId);
   return handle.runId;
 }
@@ -102,7 +114,7 @@ beforeAll(async () => {
   git(['add', '.'], repo);
   git(['commit', '-q', '-m', 'init'], repo);
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
+  t = await createTestApp({ modules: ['agents', 'dashboard'], env: { HIVE_PLUGINS_DIR: pluginsDir } });
   installFakeDevices(t, devicesWithRepository({ root, repo, branchOf: (taskId) => `hive/task-${tasks.get(taskId)!.number}` }));
   t.services.provide('tasks', fakeTasks);
   t.services.provide('chatTasks', fakeTasks);
@@ -132,6 +144,113 @@ async function createAgent(): Promise<AgentDetails> {
   expect(res.status).toBe(201);
   return res.body.agent;
 }
+
+describe('the latest result version of a workflow run', () => {
+  it('follows the workspace, so a later run outside the workflow makes a newer version', async () => {
+    const agent = await createAgent();
+    const task = newTask(31);
+    const workflowRunId = crypto.randomUUID();
+    const latest = (ids: string[], org = orgId) => t.services.agents.latestResultVersion({ orgId: org, workflowRunIds: ids });
+    expect(await latest([workflowRunId])).toBeNull();
+
+    const first = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 2;\n'), owner, undefined, workflowRunId);
+    expect(await latest([workflowRunId])).toMatchObject({ version: 1, runId: first, treeSha: expect.stringMatching(/^[0-9a-f]{40}$/) });
+
+    const second = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 3;\n'));
+    expect(await latest([workflowRunId])).toMatchObject({ version: 2, runId: second });
+
+    expect(await latest([crypto.randomUUID()])).toBeNull();
+    expect(await latest([workflowRunId], crypto.randomUUID())).toBeNull();
+    expect(await latest([])).toBeNull();
+  });
+});
+
+describe('the Review section (PLQ-977)', () => {
+  const queueOf = async (who: AuthTokenResponse) => {
+    const res = await api<{ items: ReviewQueueItem[] }>('GET', '/api/agents/reviews/queue', who.token);
+    expect(reviewQueueResponseSchema.safeParse(res.body).success).toBe(true);
+    return res.body.items;
+  };
+  const briefOf = async (id: string, version: number, who = owner) => {
+    const res = await api<{ brief: ReviewBrief }>('GET', `/api/agents/reviews/${id}/brief?version=${version}`, who.token);
+    if (res.status === 200) expect(reviewBriefResponseSchema.safeParse(res.body).success).toBe(true);
+    return res;
+  };
+  const reviewOf = async (runId: string) => (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${runId}/review`, owner.token)).body.review;
+  const mark = (id: string, keyChangeId: string, checked: boolean, token = owner.token) => api('PUT', `/api/agents/reviews/${id}/marks`, token, { keyChangeId, checked });
+
+  it('names the key changes, remembers what I checked and shows only what is new after a revision', async () => {
+    const agent = await createAgent();
+    const refund = write('src/refund.ts', 'export const refund = (order: string) => order;\n');
+    const run = await runOnTask(
+      agent,
+      newTask(91),
+      [refund, write('src/login.ts', 'export const login = (password: string) => password;\n'), write('src/plain.ts', 'export const x = 1;\n')].join('\n'),
+    );
+    const review = await reviewOf(run);
+
+    const first = (await briefOf(review.id, 1)).body.brief;
+    expect(first.keyChanges.map((k) => [k.file.path, k.reasons, k.isNew, k.checked])).toEqual([
+      ['src/refund.ts', ['money'], true, false],
+      ['src/login.ts', ['sign_in'], true, false],
+    ]);
+    expect(first).toMatchObject({ since: null, changedSince: [], routine: [{ group: 'code', paths: ['src/plain.ts'] }] });
+
+    for (const k of first.keyChanges) expect((await mark(review.id, k.id, true)).status).toBe(200);
+    expect((await briefOf(review.id, 1)).body.brief.keyChanges.every((k) => k.checked)).toBe(true);
+
+    const revise = await api<{ runId: string }>('POST', `/api/agents/reviews/${review.id}/revise`, owner.token, {
+      version: 1,
+      feedback: write('src/login.ts', 'export const login = (password: string) => password.trim();\n'),
+    });
+    expect((await queueOf(owner)).find((i) => i.id === review.id)?.status).toBe('revising');
+    await finish(revise.body.runId);
+
+    const second = (await briefOf(review.id, 2)).body.brief;
+    expect(second).toMatchObject({ since: 1, changedSince: ['src/login.ts'] });
+    expect(second.keyChanges.map((k) => [k.file.path, k.isNew, k.checked])).toEqual([
+      ['src/refund.ts', false, true],
+      ['src/login.ts', true, false],
+    ]);
+    expect((await mark(review.id, second.keyChanges[0]!.id, false)).status).toBe(200);
+    expect((await briefOf(review.id, 2)).body.brief.keyChanges[0]!.checked).toBe(false);
+  });
+
+  it('has only results I may accept, outside workflows, from the last two weeks', async () => {
+    const agent = await createAgent();
+    const mine = await reviewOf(await runOnTask(agent, newTask(92), write('src/m.ts', 'export {};\n')));
+    const inWorkflow = await reviewOf(await runOnTask(agent, newTask(93), write('src/w.ts', 'export {};\n'), owner, undefined, crypto.randomUUID()));
+    const old = await reviewOf(await runOnTask(agent, newTask(94), write('src/o.ts', 'export {};\n')));
+    await t.db`UPDATE agent_result_reviews SET updated_at = now() - interval '20 days' WHERE id = ${old.id}`;
+
+    const ids = (await queueOf(owner)).map((i) => i.id);
+    expect(ids).toContain(mine.id);
+    expect(ids).not.toContain(inWorkflow.id);
+    expect(ids).not.toContain(old.id);
+    expect(await queueOf(member)).toEqual([]);
+    const waitingOnHome = async () => {
+      const { decisions } = (await api<DashboardData>('GET', '/api/dashboard', owner.token)).body;
+      return decisions.filter((d) => d.kind === 'result_review').map((d) => d.link);
+    };
+    const pending = (await queueOf(owner)).filter((i) => i.status === 'pending').map((i) => `/review/${i.id}`);
+    expect((await waitingOnHome()).sort()).toEqual(pending.sort());
+    expect(pending).toContain(`/review/${mine.id}`);
+
+    expect((await api('POST', `/api/agents/reviews/${mine.id}/accept`, owner.token, { version: 1 })).status).toBe(200);
+    expect((await queueOf(owner)).find((i) => i.id === mine.id)?.status).toBe('accepted');
+    expect(await waitingOnHome()).not.toContain(`/review/${mine.id}`);
+  });
+
+  it('hides the brief of a private conversation, and only a person in the app can check a change (D11, D28)', async () => {
+    const agent = await createAgent();
+    const review = await reviewOf(await runOnTask(agent, newTask(95), write('src/refund2.ts', 'export const refund = 1;\n'), owner, fakeChannel('dm', [owner.user.id])));
+    const [key] = (await briefOf(review.id, 1)).body.brief.keyChanges;
+    expect((await briefOf(review.id, 1, member)).status).toBe(404);
+    expect((await mark(review.id, key!.id, true, member.token)).status).toBe(404);
+    const script = await t.auth.createApiToken(owner.user.id, 'script');
+    expect((await mark(review.id, key!.id, true, script.token)).status).toBe(403);
+  });
+});
 
 describe('result review: versions, accept gate, revise, commit', () => {
   it('records v1, gates the commit on acceptance, revises into v2 and commits the accepted version', async () => {
@@ -339,11 +458,71 @@ describe('result review: versions, accept gate, revise, commit', () => {
   });
 });
 
+describe('which commit a run ended on (PLQ-908)', () => {
+  it('knows the commit an agent made, but not the commit a run only started from', async () => {
+    const agent = await createAgent();
+    const reader = await runOnTask(agent, newTask(908), write('notes.md', 'no commit'));
+    const untouched = await t.services.agents.runCommits(reader);
+    expect(untouched.start).toMatch(/^[0-9a-f]{40}$/);
+    expect(untouched.end).toBe(untouched.start);
+    expect(await t.services.agents.workAtCommit(orgId, untouched.end!)).toBeNull();
+
+    const author = await runOnTask(agent, newTask(909), `${write('src/pay.ts', 'export const a = 3;')}\ngit-commit`);
+    const commits = await t.services.agents.runCommits(author);
+    expect(commits.end).toBe(git(['rev-parse', 'HEAD'], await checkoutOf(author)));
+    expect(commits.end).not.toBe(commits.start);
+    expect(await t.services.agents.workAtCommit(orgId, commits.end!)).toEqual({ runId: author, committedBy: 'agent' });
+    expect(await t.services.agents.workAtCommit(crypto.randomUUID(), commits.end!)).toBeNull();
+  });
+});
+
+describe('a run that fixes a pull request (PLQ-908)', () => {
+  it('is paid by the given person, without owner authority, on a device and with the working copy of the task', async () => {
+    const agent = await createAgent();
+    const task = newTask(910);
+    const first = await runOnTask(agent, task, write('src/pay.ts', 'export const a = 4;'));
+    const fixId = crypto.randomUUID();
+    const handle = await t.services.agents.runAgent(agent.id, {
+      prompt: write('src/pay.ts', 'export const a = 5;'),
+      actingUserId: owner.user.id,
+      idempotencyKey: `pr-fix:${fixId}`,
+      context: { prFixId: fixId, projectId, taskId: task.id, provenance: makeProvenance('webhook', { sourceId: `pr-fix:${fixId}` }) },
+    });
+    await finish(handle.runId);
+    const run = (await t.services.agents.getRun(handle.runId))!;
+    expect(run).toMatchObject({ status: 'succeeded', actingUserId: owner.user.id, provenance: { kind: 'webhook', onBehalfOfOwner: false } });
+    expect(resolveRunPayer(run).userId).toBe(owner.user.id);
+    expect(await checkoutOf(handle.runId)).toBe(await checkoutOf(first));
+  });
+});
+
 describe("PLQ-618: accepting and committing stay with the run's starter and executor", () => {
   const review = async (runId: string, token: string) => (await api<{ review: ResultReview }>('GET', `/api/agents/runs/${runId}/review`, token)).body.review;
   const decide = (action: 'accept' | 'merge', reviewId: string, token: string, version: number) =>
     api<{ error?: { message: string } }>('POST', `/api/agents/reviews/${reviewId}/${action}`, token, { version });
   const refusal = 'Only the person who started this run, or took it over, can accept its result or create the commit';
+
+  it('makes no version and gives no right to accept for a question, even when files change meanwhile (PLQ-978)', async () => {
+    const run = await runOnTask(await createAgent(), newTask(96), write('src/ask.ts', 'export const a = 1;\n'), owner, groupDmOfOwnerAndReviewer());
+    const { id } = await review(run, owner.token);
+    for (const who of [owner, member]) {
+      const asked = await api<{ runId: string }>('POST', `/api/agents/reviews/${id}/questions`, who.token, {
+        version: 1,
+        path: 'src/ask.ts',
+        side: 'new',
+        start: 1,
+        end: 1,
+        body: `Why?\n${write('src/meanwhile.ts', 'export const b = 2;\n')}`,
+        requestId: crypto.randomUUID(),
+      });
+      expect(asked.status).toBe(201);
+      await finish(asked.body.runId);
+      expect(await readFile(join(await checkoutOf(asked.body.runId), 'src/meanwhile.ts'), 'utf8')).toContain('b = 2');
+      expect((await review(asked.body.runId, who.token))?.versions.map((v) => v.runId) ?? []).not.toContain(asked.body.runId);
+    }
+    expect(await review(run, member.token)).toMatchObject({ latestVersion: 1, canAccept: false });
+    expect((await decide('accept', id, member.token, 1)).status).toBe(403);
+  });
 
   it('counts the starter and the executor, never a "Revise" turn (pure)', () => {
     const runs = [
@@ -498,15 +677,22 @@ describe('review git plumbing', () => {
         ],
       },
     ]);
-    const source = { id: 'r1', runner: 'server', context: { taskId: 't', channelId: 'c', chatMessageId: 'm', provenance: { kind: 'user' }, chainId: 'x' } } as unknown as AgentRunDetails;
+    const source = {
+      id: 'r1',
+      prompt: 'You were assigned the task SHOP-7: Fix the cart\n\n- Status: To do',
+      runner: 'server',
+      context: { taskId: 't', channelId: 'c', chatMessageId: 'm', provenance: { kind: 'user' }, chainId: 'x' },
+    } as unknown as AgentRunDetails;
     expect(revisionContext(source, { reviewId: 'rv', version: 2, feedback: 'f' })).toEqual({
       taskId: 't',
       channelId: 'c',
+      runTitle: 'Fix the cart',
       runnerTarget: 'server',
       review: { reviewId: 'rv', version: 2, feedback: 'f' },
       resumeRunId: 'r1',
     });
     expect(revisionPrompt({ version: 2, feedback: 'Fix the tests', by: 'Ala' })).toContain('Fix the tests');
+    expect(runMessage({ prompt: revisionPrompt({ version: 2, feedback: 'Fix the tests', by: 'Ala' }) })).toBe('Fix the tests');
     expect(pullRequestUrl('https://github.com/acme/shop.git', 'hive/task-7')).toBe('https://github.com/acme/shop/pull/new/hive/task-7');
     expect(pullRequestUrl('git@github.com:acme/shop.git', 'hive/task-7')).toBe('https://github.com/acme/shop/pull/new/hive/task-7');
     expect(pullRequestUrl('/srv/repo', 'hive/task-7')).toBeNull();

@@ -985,6 +985,7 @@ follows in code and product), **links**.
   and then withdrawn the same day. The repository stays private until the owner decides again; the
   squashed-history plan and the settings checklist above apply only if that happens.
 - **Links:** PLQ-488, PLQ-472, PLQ-476, PLQ-484, PLQ-486, PLQ-487, PLQ-489, PLQ-471, D39.
+- Superseded in part by D178 (a prebuilt image is published, without the SDK and the CLI).
 
 <a id="d44"></a>
 ## D44 (2026-11-30) One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
@@ -2385,6 +2386,8 @@ follows in code and product), **links**.
 <a id="d80"></a>
 ## D80 (2026-12-06) The Agents section of the sidebar lists the active sessions on my devices, with their worktree
 
+- Superseded in part by D226 (the panel groups sessions by state; the devices are below them).
+
 - **Context:** the owner, 2026-12-06 (chat, no Linear issue): "in the menu, Agents should expand a
   list like Chat does: the active sessions split by connected device, so I see in the menu which
   agents work on my computer and on my other connected devices; it is good to see the worktree
@@ -3289,6 +3292,7 @@ follows in code and product), **links**.
   said "Settings → Agents → Chain brake" now say "Settings → Safety → Autonomy and brake".
 - **Links:** PLQ-682, D59, D69, D94.
 - Superseded in part by D113 (Settings groups and panels are listed in the section panel instead of two rows of tabs).
+- Superseded in part by D212 (17 panels in five groups; a panel can have sections of several modules, each with its own scope and role; the overview is a page of its own).
 
 <a id="d106"></a>
 ## D106 (2026-12-12) Every organization has a built-in Guide agent that cannot be removed
@@ -3532,6 +3536,7 @@ follows in code and product), **links**.
   header) moves to the v2 look in a follow-up. `docs/DESIGN.md` lists the plush moments.
 - **Links:** PLQ-706, D113, D111.
 - Superseded in part by D120 (point 2: agent avatars at 40 px and up are plush bees).
+- Superseded in part by D221 (point 2: the splash shows bees only on the first start and after an update).
 
 <a id="d115"></a>
 ## D115 (2026-12-15) The Home composer is as wide as the page, always stays on Home and shows no payer label
@@ -3564,7 +3569,6 @@ follows in code and product), **links**.
   validation of `repoId` is unchanged, so other callers keep working. Workflow composers ("New
   workflow", "Describe workflow") are handled separately (PLQ-731).
 - **Links:** PLQ-729, PLQ-627, D83.
-
 
 <a id="d117"></a>
 ## D117 (2026-12-15) New workflows use the current project; the Automations side panel lists your automations
@@ -3599,6 +3603,8 @@ Point 2 superseded by D174.
 
 <a id="d119"></a>
 ## D119 (2026-12-15) The app's primary button uses the landing page's felt honey style
+
+Superseded by D224.
 
 - **Context:** PLQ-738, owner request. The app's honey primary button (`Button` `primary`, e.g.
   "New workflow") was a flat honey fill, while the landing page's primary button is felt: a warmer
@@ -4394,6 +4400,8 @@ Decision (engineering choice, for the owner to review in the pull request):
 
 Consequences: no migration. Symlinks inside the repository are not visible to the server, so Auto cannot recognize one that leads outside. Reading other files outside the working directory is still not asked about on a device without a sandbox.
 
+The last two sentences are superseded for the file reading tools by D196.
+
 PRs: PLQ-888.
 
 <a id="d170"></a>
@@ -4481,3 +4489,1086 @@ Decision: the owner accepted the advisory for zbus 5 on 2026-12-27. `deny.toml` 
 Consequences: the exception is removed as soon as the three plugins depend on zbus 6. It is the only advisory exception; any other one needs its own decision.
 
 PRs: PLQ-901.
+
+Ended 2026-12-30: zbus 5.19.2 has the fix, so the exception is removed (PLQ-982).
+
+<a id="d176"></a>
+## D176 (2026-12-28) A step blocked on the payer waits in "Needs you" for the payer, who alone tries it again
+
+Context: PLQ-903. A workflow step blocked because the payer has no account, limit or device was missing from "Needs you", and its run page offered only "Hand off…". These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- The step is a `workflow_blocked` decision for its payer only (after a handoff: the executor). The person who started the run and admins do not get it when somebody else pays.
+- It offers the fix that applies (connect an account, add a device, open the devices), "Try again" and "Hand off…". Hive5 does not retry by itself when the cause disappears.
+- "Try again" belongs only to the payer (extends D170: it spends their limit) and needs the app, not an API token (D151). "Hand off…" stays with the person who started the run, the acting user and admins (D9).
+
+Consequences: `POST /api/workflows/runs/:runId/steps/:nodeId/retry-payer`. Steps held for a device by an automatic start (`runnerHold`) are not part of it. No migration: steps blocked before the change appear too.
+
+Superseded in part by D190: a `runnerHold` step that needs a person is listed too.
+
+PRs: `fix/plq-903-needs-you-payer-blocked` (PLQ-903).
+
+<a id="d177"></a>
+## D177 (2026-12-28) One count for "waiting for you", one setup card on Home
+
+Context: PLQ-905. Home showed two setup cards above "Needs you", and the status bar said "N waiting for you" and "2 times for you" with numbers that did not match Home. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- "Waiting for you" is one number: `waitingDecisions` in `@hive/contracts`, every dashboard decision except mentions and direct messages (a `workflow_blocked` step, D176, counts). Home, the "Needs you" page, the status bar and ⌘J use it. They all follow the project picked in the panel, so the numbers are equal.
+- Agents that wait for a person are counted separately and worded so, because the person may be somebody else.
+- The other counters keep their numbers and say what they count (`NavItem.badgeLabel`, `NavView.countLabel`). The Inbox and its bell still count unread items and open decisions together (D62) and say both.
+- "To read" on Home is called "Unanswered messages" and links to Chat, because the Inbox has no chat messages (D133).
+- "First steps" and "Add a device to run agents" are one card: the device is the first step, and hiding the card hides both while there is no device. Somebody whose first steps are hidden or over, but who has no device, gets the same card with only the device. The card stays on Home (D174): under "Needs you" when something waits there, otherwise above it.
+- The "Needs you" page has its heading once, as the page title.
+
+Consequences: `AddDeviceCard` is replaced by the `useDeviceSetup` contribution of the runners module. `docs/DESIGN.md` (Shell, Dashboard widgets). No API, database or permission change.
+
+PRs: `feat/plq-905-home-counters` (PLQ-905).
+
+<a id="d178"></a>
+## D178 (2026-12-28) A prebuilt server image is published, without Anthropic's proprietary packages
+
+Context: D43 said the project publishes no prebuilt Docker image, because it would redistribute the Claude Agent SDK and the Claude Code CLI. The release workflow has published `ghcr.io/mateuszpalak/hive5-server` since 0.1.0, and on 2026-12-28 its `latest` image contained both packages with their `claude` binaries (PLQ-922).
+
+Decision: on 2026-12-28 the owner chose to take the current image out of public view and to publish a new one without the Claude Code CLI and the Claude Agent SDK. This supersedes the "publishes no prebuilt Docker image" point of D43; the rest of D43 stays. GitHub cannot make a public package private again, so the owner deletes the old image.
+
+Engineering choices, for the owner to review:
+
+- The server only reads the Claude plugin's model list and checks that the plugin loads; logins, limits and runs come from devices (D60, D146). The Claude plugin 0.1.1 therefore loads the SDK on demand, and the SDK is a dev dependency of `apps/server`. The plugin's session code stays, because the provider plugin interface requires it.
+- The image build does not download the SDK in any stage.
+- `scripts/check-server-image.ts` reads every layer of the built image, fails on either package or on a `claude` binary, and loads the newest version of every plugin inside the image. It runs in `ci.yml` and, before the sign-in to the registry and the push, in `release.yml` on both platforms.
+
+Consequences: an organization that still has the Claude plugin 0.1.0 installed uses 0.1.1 on the new image, because 0.1.0 (immutable) cannot load there; the server logs one warning at startup until an admin updates it. `NOTICE`, `README.md` and `docs/SELF-HOSTING.md` say what the image contains.
+
+PRs: PLQ-922.
+
+<a id="d179"></a>
+## D179 (2026-12-28) The workflow run page opens on the result and the next action; the diagram is its second view
+
+Context: PLQ-906. The diagram filled the run page on a desktop and came first on a phone, a blocked step showed raw JSON with ids, and loop lines and their labels overlapped. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- The page has two views, "Overview" (default) and "Diagram" (`?view=diagram`). Overview is one column: what happens now with the decision or the fix, the result so far with the documents, the steps.
+- One item that needs attention is open at a time, the viewer's own first; the others are rows with their reason and "Show". The page does not switch while the open item still waits, so an approval always goes to the gate the person is looking at (D7, D17).
+- `?gate=<step>` opens Overview on that decision, or that step in the list when nothing waits there.
+- Each agent step names who pays. After an accepted handoff that is the executor, so the run view carries `stepPayers`; people who only see the status of the run do not get it (D66).
+- Raw input, output and logs are named folds; ids appear only inside them. Who pays, waiting requests, errors and blocked states are never folded (D174).
+- On the run diagram each loop has its own lane beside the steps and its label sits on that lane. The editor keeps its own drawing. The step panel stays only next to the diagram (D61).
+
+Consequences: `docs/DESIGN.md` (Run pages). One optional field in the run view, no migration, no new route, no permission change.
+
+PRs: `feat/plq-906-run-page` (PLQ-906).
+
+<a id="d180"></a>
+## D180 (2026-12-28) GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
+
+Context: automations reacted only to `pull_request.*`, so a red CI, a review or a merge conflict could not start anything (PLQ-907). These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision: the GitHub app gets four triggers: `checks.finished`, `review.submitted`, `review_comment.created` and `merge_conflict.found`.
+
+- The names are outside `pull_request.*`, so an existing automation for any pull request event does not start on more events than before.
+- `checks.finished` starts once per head commit and conclusion (`success` or `failure`), after every check run and commit status of the commit has ended. A delivery about an older commit starts nothing. Repeating the checks on the same commit with the same conclusion does not start again.
+- The comments of one review start `review_comment.created` once, with the review id.
+- GitHub sends no event for a conflict and works out `mergeable` late. Hive5 asks only after a pull request was opened, reopened, edited or got commits, and after a push to a branch: then for at most 30 open pull requests into that branch, the most recently updated first, at most four times over about 90 seconds. Nothing is polled in between.
+- Loop guard. Comments and reviews written through the Hive5 GitHub tools carry a hidden marker and start nothing. An automation that can change code (an agent, a workflow, a task that starts a workflow) does not start on a commit made while work that this kind of trigger started on the same pull request was going on, by any automation, nor on a review by the pull request's author or the connected account in that time. One automation starts at most 5 times for one pull request in 24 hours. A skipped start is in the run history with the reason.
+- A missing webhook event, permission or app version is shown in Settings, Integrations and at the trigger.
+
+Consequences: the guard compares commit and work times, because an agent pushes with a person's git account and GitHub cannot tell them apart. Whoever makes a commit sets its date, so the limit of 5 starts is what always stops a loop. A person's push during that work is therefore skipped too. A fix loop (PLQ-908) needs its own attempt counter, because these triggers deliberately do not repeat on an agent's push. The payload grants no authority (D5) and the automation's author pays (D9, D154).
+
+PRs: `feat/plq-907-github-triggers` (PLQ-907).
+
+<a id="d182"></a>
+## D182 (2026-12-28) A project environment runs on a device only after its owner allowed exactly these commands
+
+Context: PLQ-911. Agents working on a task need the application installed and running next to them, on the payer's device (D60). The commands are project settings, but they run on other people's computers. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- Project admins set, per repository, a setup command, a start command, a port, a health check path and the names of variables. Every member can read them. Nothing in the repository sets or replaces a command.
+- Each person allows the exact commands for their own devices (Settings, Devices). The consent is bound to a fingerprint of all fields: after any edit nothing runs on that person's devices until they allow the new version, not even for the admin who made the edit. Editing and allowing need a person in the app, not an API token (extends D151).
+- The consent does not replace the autonomy level: in "ask first" each command still asks in each run, "read only" runs nothing.
+- The environment runs in the run's workspace, sandbox and network rules (D53, D156), as sessions of the daemon that the device owner sees. It ends with the run.
+- Values stay on the device (`hive5-core env set`). Hive5 knows names only and removes the values from the output it shows.
+- It starts only for runs that work on a task in a repository, and never in a direct message (D11): a chat answer does not install dependencies.
+- A run never fails because of its environment. The run page says why there is none, also when the device's Hive5 is too old.
+
+Consequences: migration 830 (`runner_repo_environments`, `runner_environment_consents`, `runner_run_environments`); runner feature and daemon capability `environments`; `docs/HIVE5-CORE.md` §20. `RunnersService.runEnvironment(runId)` is the way for other modules to ask whether the application is ready and where.
+
+PRs: `feat/plq-911-project-environments` (PLQ-911).
+
+<a id="d183"></a>
+## D183 (2026-12-28) The Agents page starts with the work: waiting for a person, working, stuck, then the catalog
+
+Context: PLQ-916. The Agents page was a catalog with status dots; it did not say what an agent was doing, for how long, who paid or why it had stopped. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- One row per run, so an agent with two tasks has two rows. A row shows the agent, the state as a word in a chip, the task, how long it has run and who pays (D9, D174).
+- **Waiting for a person**: the agent asked something and cannot go on without the answer (an approval, a plan, a question). It is the only amber state (D113); it reads "Waiting for you" when the answer is mine, and those rows come first.
+- **Working**: running, or queued on a device that is busy.
+- **Stuck**: the run cannot go on and nobody was asked a question: no device is available, it is paused (limit, server restart, the autonomy brake), or it failed in the last 24 hours. A failure disappears once I have opened it or the same person has started that agent again.
+- Everybody sees this page as a plain member. Work in a DM, a group DM or a private channel, and runs somebody started directly, are left out completely for people who cannot read them, admins and the agent's owner included (D11, D66). Task, workflow, automation and public channel work of others shows its kind, state and payer, without the title or the detailed reason.
+- An agent that is busy only with work I cannot see stays in the catalog without any hint. For that reason catalog cards have no status dot.
+
+Consequences: `GET /api/agents/work`, refreshed by the existing WebSocket events, without polling. No migration. The organization-wide agent status elsewhere (agent page, chat sidebar, status bar, Dashboard) is unchanged.
+
+PRs: `feat/plq-916-agents-at-work` (PLQ-916).
+
+<a id="d184"></a>
+## D184 (2026-12-28) An agent may bring its own pull request to green: per person and project, off by default, three attempts
+
+Context: PLQ-908. After a pull request by an agent, failed checks, requested changes and conflicts went back to a person. D180 does not repeat its triggers on an agent's own push, on purpose. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Consent.** The switch belongs to a person in a project (Settings, "Pull request fixes", for every member; admins see it in the project settings too) and is off (D18). It covers only pull requests whose original run that person paid for, so nobody switches on spending for somebody else, admins included. The project shows who switched it on. Only the person in the app changes it, not an API token (D151).
+- **Which pull requests.** The head commit must be one Hive5 recorded: the commit a run ended on after making commits, or an accepted result Hive5 pushed (D28). The commit date must lie within the run, the branch must be in the same repository, not a fork, the base or the default branch. Nothing written in the pull request counts. Pull requests from before the upgrade are not recognised.
+- **Whose feedback.** Finished failed checks, conflicts, and "Request changes" reviews by someone with write access, asked from GitHub before each run. Plain comments start nothing.
+- **Untrusted input (D5).** Logs and comments are quoted as data. A log is cut to its end (6000 characters, three logs), text that looks like a secret is hidden, and it goes only into the prompt of the run. The run has webhook provenance: no owner authority, so its tools ask as the agent's autonomy level says.
+- **Paying (D9).** The payer of the original run pays. A run that cannot start asks a person; no other account is tried. The brake of D19 applies to all attempts of one pull request (6 runs or 15 % of the 5-hour window), and the run waits for the device like a workflow step (D99).
+- **Attempts.** 3 by default, 1 to 5 to choose. They are counted in the database when an attempt is claimed, so a restart or two events at once cannot start a second one.
+- **A person's push stops it.** A head commit is the agent's only if the attempt's own run ended on it, it follows the previous one and nothing else was pushed meanwhile. Otherwise the fixes stop or ask a person.
+- **Never** a push to the default branch, a force-push, a merge (D58) or a weakened test. The prompt says so; Hive5 detects a rewritten branch and an unknown commit, and links the changes of each attempt for a person to check.
+- **The end.** Each item ends as fixed, dismissed with a reason, or needs a person. When attempts run out, or an item is dismissed or needs a person, the payer gets one "Needs you" item and closes it. The agent's own words are shown to the payer only, and the fixes of a private run only to people who may read that run (D11).
+- **One worker for each pull request.** While the fixes handle a pull request, an automation that can change code is skipped for that feedback, with the reason in its history. The fixes wait while automation work on the pull request is going on.
+
+Consequences: migrations 293 (`agent_runs.start_head`, `end_head`) and 635. The GitHub token needs read access to Actions (logs) and Metadata (permission of a reviewer); without Actions the agent gets the names of the checks only. Hive5 cannot prevent a push that the agent's git account may make: branch protection on GitHub does. Weakened tests are not detected, only shown. A person's commit that the agent pulls during an attempt and ends on cannot be told from its own; the attempt limit still holds.
+
+PRs: `feat/plq-908-fix-to-green` (PLQ-908).
+
+<a id="d185"></a>
+## D185 (2026-12-28) The release gate opens with an evidence pack; an agent's word is a claim, never proof
+
+Context: PLQ-910. QA returned a Markdown report and one `passed`, so a person at the release gate could not see which acceptance criterion was checked, by whom and on which code. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- A workflow turns it on with `evidence: { "criteria": "prd" }` on the agent step that checks the result and on the gate. Without the setting nothing changes. A change of the setting on a gate is protected like its other rules.
+- The criteria come from the document version the latest approved gate required. A later unapproved edit is announced and not used. Criteria that a newer approved version removed or reworded, and entries that match nothing, stay visible.
+- A criterion is **proven** only by a person, or by a CI check that the approved document names (`(CI: check name)`) and that ran on exactly the files of the current result version. An agent's "proven" with a proof is **the agent's claim**, without one it is **not checked**. A failed CI check always wins; an agent's failure wins until a person decides after it. No answer is "not checked".
+- An entry belongs to one result version (D28) and one attempt of its step. After a newer version or attempt it is outdated and does not count.
+- "Command run by the device" exists as a source but nothing produces it yet: the exit code an agent reports can be made up. It needs a command that the server asks the device to run outside the agent's session, with the exit code and the commit recorded by the daemon.
+- The pack informs the decision. It neither approves nor blocks a gate, and says so (D5, D7). Order on the gate: evidence, changes, risks, decision.
+- Only participants of the run read the pack and its files or add proof (D11, D66); adding needs a person in the app (D151). Files: images, MP4, WebM, PDF, text, 25 MB each, 100 for a run. Agents cannot attach files yet.
+
+Consequences: migration 535, three routes under `/api/workflows/runs/:runId/evidence`, `WorkflowsService.evidencePack`. Catalog: `feature-delivery`, `qa-tester` and `test-strategy` 0.1.1 (0.1.x, so `^0.1.0` of other workflows still matches).
+
+PRs: `feat/plq-910-evidence-pack` (PLQ-910).
+
+<a id="d186"></a>
+## D186 (2026-12-28) Factory results: what counts, from when, and who sees it
+
+Context: PLQ-918 asks for time and cost per merged pull request, first-time acceptance, rework and the time spent waiting for a person. Merges, rework rounds and the link between a run and its pull request were not recorded. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Unit.** A pull request with at least one workflow run that opened it, worked on its branch or belongs to the same flow. A run started for a finished pull request (a review) adds its cost and rework, but does not make the pull request count or start its clock. Agent runs outside workflows are not counted.
+- **Period.** A pull request belongs to the period in which it ended (merged or closed on GitHub). Periods are 7, 30, 90 and 365 days, at most 366; days start at midnight in the viewer's time zone.
+- **Start to merge.** From the start of the first such run to the merge time GitHub gives. Median.
+- **Cost.** The whole agent usage of all linked runs, split evenly when a run is linked to several pull requests. Median, "≥" when a part has no price. On a subscription it is an estimate, not money spent.
+- **Rework round.** A person rejects at a gate, changes a decision or asks to revise a result, or a check in the workflow sends an agent back. Technical retries and waiting for a limit or a device are not rework.
+- **Accepted the first time.** Merged without a round of rework, out of the pull requests that ended. Closed without merging counts as not accepted; open is not counted yet, only shown.
+- **Waiting for a person.** Gates, human tasks, decisions, manual reviews and tool approvals between start and merge, overlaps once. Review on GitHub, limits and devices are not in it. Median.
+- **Honest numbers.** Medians with the count beside them; a percentage only from 10 pull requests on, before that "3 of 4". Nothing is filled in for the past: recording starts with the migration, and rework and waiting are left out for a pull request whose work began earlier.
+- **Merge time** comes from the GitHub API with the integration's token: after a webhook at once, otherwise by a check every 10 minutes that slows down for older pull requests. A pull request opened by an agent itself (not by a workflow's `github.create_pr`) is found only through the webhook.
+- **Who sees what (D11, D66).** A member's numbers cover pull requests whose linked runs they may all read. An admin's cover the organization, except pull requests with a run from a DM or a private channel the admin cannot read: they are left out under every filter, and one constant sentence says so without a number. The list behind a number shows only readable runs and says how many it hides. No figures per person.
+- **Place.** A "Results" view in Workflows: six rows with their definitions, no new dashboard or chart (D174).
+
+Consequences: tables `workflow_pull_requests`, `workflow_pull_request_runs`, `workflow_rework_rounds`, `workflow_results_start` (migration 540) and three indexes (292); `HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS`. A new cause of rework (the automatic fix loop, PLQ-908) is one more value in `REWORK_CAUSES` and one `recordRework` call.
+
+PRs: `feat/plq-918-factory-results` (PLQ-918).
+
+<a id="d187"></a>
+## D187 (2026-12-28) Repository readiness says only what a program checked, and a person starts every fix
+
+Context: PLQ-919. Agents lose time in repositories without instructions, tests or working commands, and nobody sees why. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- Seven checks per repository, in the project settings: instructions for agents, setup and start commands, tests, linter, type checks, CI, a protected default branch.
+- Three answers: "In place", "To fix", "Not checked". Whatever could not be read, or was read only in part, is "Not checked", never missing. There is no score, only the three counts, and nothing in Hive5 depends on them.
+- Nothing from the repository runs. For tests, linter, type checks and CI "In place" means that a command or a configuration file was found, not that it passes. The report shows paths and script names, never contents.
+- Setup and start commands come only from the project environment (D182). They are in place after a run whose application became ready with exactly the current commands, and to fix after such a run in which a command failed. Entered but untried commands are "Not checked". A refused approval or a device problem says nothing about them.
+- Files are read from GitHub with the token of the GitHub app, or from a server folder allowed by `HIVE_REPO_ROOTS` (D155). Other hosts and folders that only a device has are "Not checked": devices get no new way to read repositories.
+- An organization admin starts a check, as with syncing the code index. Every member may read the report over the API, but its only screen, the project settings, is open to admins today. There is no schedule. The last ten reports of a repository are kept, and the newest is compared with the one before.
+- "Fix it" creates one ordinary unassigned task per repository and check, for any member. It starts nothing (D18, D19): a person assigns it, and the usual payer rules apply (D9). Its text is fixed and contains nothing read from the repository.
+
+Consequences: module `readiness`, migrations 840 (`runner_run_environments`: fingerprint and outcome; earlier runs do not count) and 900 (`readiness_reports`). `RunnersService.environmentTrial`, `GithubService.defaultBranchHead`, `listFiles` and `readBlob`.
+
+PRs: `feat/plq-919-repo-readiness` (PLQ-919).
+
+<a id="d188"></a>
+## D188 (2026-12-28) A person merges a run's pull request from Hive5; nothing else can
+
+Context: PLQ-909. After the release gate a person had to go to GitHub to merge and then come back to finish the "Deploy" step. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Only a click in the app (D5, D7, D58, D151).** One route merges, and it needs a signed-in browser or desktop session. A personal API token gets 403. The merge is not on `ctx.services.workflows`, and no tool, app action, workflow step, automation, MCP or A2A path calls it. No auto-merge and no merge queue.
+- **Who.** An organization admin or owner who may read the run (D11, D66). They already control the GitHub token, so nobody gets a new right. Projects have no roles of their own. Members who may read the run see the state and why they cannot merge.
+- **Which pull request.** One that Hive5 itself recorded for the run: opened by its `github.create_pr` step, or on the branch of one of its agent runs. The browser names Hive5's own record, never a repository or a number. Links in agent output and results a person typed in do not count. The repository must belong to the run's project; forks are refused.
+- **Exactly what the person saw.** The full head commit is in the confirmation and goes to GitHub with the merge. If the head moved, nothing is merged. A commit newer than the last approved gate gives a warning.
+- **Not a way around a gate.** Refused while a gate of the run waits, is still ahead or was not passed; while another active run on the same pull request has an open gate (without naming that run); and from an older run when the work has a newer one. A gate placed after the "Deploy" step blocks too: the safe reading.
+- **Not a way around GitHub's rules.** Hive5 merges only when GitHub reports the pull request as mergeable. A pull request that is blocked by branch protection, behind, in conflict, a draft or still being checked is refused before GitHub is asked, because a token of a GitHub admin could otherwise bypass the rules. Checks that failed but are not required are shown and the person decides.
+- **Whose name.** GitHub shows the account of the connected token. The confirmation says so and names it. Hive5 records the person in `workflow_merges`, on the run and in the audit log (`workflow.pull_request.merged`, `workflow.pull_request.merge_refused`). The person's name is not sent to GitHub.
+- **Wider token, opt-in.** Merging needs *Contents: write* and *Pull requests: write*. Without them everything else works and the card says what is missing.
+- **Once.** The request is recorded before GitHub is asked. A second click finds the merge. A lost answer is never shown as merged; the next look at GitHub settles it, and credits the person only when the same commit was merged by the token's account.
+- **The "Deploy" step** is completed only when the person ticks it in the confirmation (off by default: the step may ask for more than the merge).
+
+Consequences: migration 550 (`workflow_merges`), `GithubService.merges`, `AgentsUsageService.workflowRunBranches`, event `workflow.pull_request.changed`. A pull request that an agent opened itself is now also found without a webhook when somebody opens the run or its task (extends D186).
+
+PRs: `feat/plq-909-merge-by-person` (PLQ-909).
+
+## D192 (2026-12-28) The stage of a task is read from its workflow and pull request, never typed
+
+Context: PLQ-914. A task with a workflow said "In progress" and little else. To learn whether it was being planned, reviewed or merged, a person had to open the run. A workflow is a graph with free-form nodes, so the stages need a fixed reading. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Six stages:** Plan, Build, Review, QA, PR, Deploy. One pure function (`workflows/stages/stages.ts`) decides them for the task and for the board. Nobody can set a stage, and agent text, node names and results are never read for it.
+- **Which node is which stage.** From the node's settings only:
+  - an agent step with evidence criteria (D185), or the catalog agent `qa-tester`: QA;
+  - an agent step with reviewers or an author step, or `code-reviewer`: Review;
+  - `product-discovery`, `tech-planner`, `bug-triager`: Plan; `implementer`: Build;
+  - the action `github.create_pr`: PR; an action or a human task with the id `deploy`: Deploy (the id D188 uses);
+  - a gate or a decision belongs to the stage of the work before it, only when all that work has one and the same stage.
+- **No guessing.** Any other node has no stage. When such a step is the one that waits, failed or works, the card says so without a stage name. A stage the workflow does not have is not shown. A workflow with no known stage and no pull request shows no strip.
+- **State of a stage.** The most important state of its steps: waiting for a person, failed, stopped, blocked, in progress, done, not started, skipped. The PR stage takes the state of the pull requests recorded for the run (D186, D188): open, else merged, else closed. A pull request that only started the run does not count.
+- **Which run counts.** A revision replaces the runs before it in its flow, unless it was cancelled. Among flows: an active run, then a finished one, then a cancelled one; the newest first.
+- **What waits is at the top of the task,** from every active run of the task, with a link to the place where it is decided. Nothing is decided on the task (D7).
+- **Who sees what (D9, D11, D66).** Every member of the organization sees the stages and that something waits. The kind and name of the waiting step, the result and the evidence are for people who may read the run; anyone else, admins included, gets a generic row. The server leaves the text out. The cost counts only agent runs whose usage the viewer may see and says how many it left out.
+- **Context rows** show the title of a message only to people who may read its channel, and of a document only to people who may read it. Otherwise the row keeps its generic name.
+
+Consequences: no migration. The board asks once per project (`GET /api/workflows/projects/:projectId/task-stages`), with a fixed number of queries. A team with its own agents under other names sees only the stages that the rules above can prove; a stage setting on the node would be the next step.
+
+PRs: `feat/plq-914-task-page` (PLQ-914).
+
+<a id="d190"></a>
+## D190 (2026-12-28) "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
+
+Context: PLQ-915. "Needs you" was a flat list, newest first, and a person had to open every item to learn what it was about. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Groups by what the person does.** Decide (gates, tool approvals, plans, handoffs, instruction proposals), Unblock (blocked steps, human tasks, limit pauses, chain brakes, flow budgets), Review (steps to check by hand, pull request fixes that gave up), Answer (choices).
+- **Order.** Inside a group: what blocks the most work, then what waits the longest. The group with the most blocking item comes first; equal groups keep the order above. Home, this screen and ⌘J use the same order; the count stays `waitingDecisions` (D177).
+- **"Blocks" is a count of steps.** A workflow item blocks its own step and every unfinished step after it in the same run, following the way forward (not a loop back after a rejection, not the end node). On a branch it counts every step that could still run. Any other item counts 1, an instruction proposal 0. The row says "N more steps wait for this". A tool approval inside a workflow step counts 1, because the agents module does not know the workflow.
+- **The details only show (D7).** What is asked, who pays, the evidence, the newest result as a diff, the risks, the documents. Nothing is decided there: "Open and decide" leads to the run page. The quick answers the list already had stay in the list, no kind got a new one.
+- **Privacy (D11, D66).** The details read the same endpoints as the run pages, so the server decides what the viewer may see. An admin who is not in the run no longer gets the reason of a step to check by hand from the dashboard.
+- **Steps without a device** (`runnerHold`) are listed for their payer when they need a person, with "Open" only. A step that merely waits for an offline device resumes by itself and is not listed.
+- **Coming back.** Opening an item from this screen leaves a note in that browser history entry. When the person answers there and the item no longer waits, they go to the next item. Without the note (a link, ⌘J, Home, a notification), after somebody else's decision, or while the item still waits (a second vote), nobody is moved. Choices are answered in the conversation and the person stays there.
+- **Keys.** J / K or arrows, O or Enter. Not while typing, with a modifier, in a dialog or menu; Enter and arrows stay with a focused button. Below 1024 px the list and the details are two screens.
+
+Consequences: optional `DashboardDecision.blocks`; slots `dashboard.decision.details` and `workflow.run.diff`. The Inbox shows the added `runnerHold` steps like every other decision; its counter and order did not change (D62).
+
+PRs: `feat/plq-915-needs-you-screen` (PLQ-915).
+
+<a id="d191"></a>
+## D191 (2026-12-28) Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+Context: PLQ-917 asks for a goal split into dependent tasks that agents carry out in parallel after a person approves the split. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **No new engine.** A stream only decides what may start. Planning and every task are ordinary workflow runs of two workflows Hive5 keeps for this (hidden, not startable or editable by hand), and every task is a task on the board. Device queue (D99), account limits (D170) and the chain brake (D19) apply as to any run.
+- **Approval (D5, D7).** An agent only proposes. A person approves one exact version of the plan (number and hash of its content) on the stream page; the dashboard and notifications only link there. Any change, by a person or by an agent, is a new version that needs a new approval, and nothing new starts meanwhile. API tokens cannot approve.
+- **Who pays (D9).** The person who created the stream starts every run, so `resolveRunPayer` names them; nobody else can approve, resume, raise a limit or retry, administrators included. An administrator may pause or cancel.
+- **The plan is untrusted.** At most 20 tasks with bounded texts; circles, unknown dependencies, repositories outside the project and agents the person may not use are refused, when the plan arrives and again at the approval. Started tasks cannot be changed or removed by a new plan.
+- **Branches.** Every task gets its own branch, a new one for every attempt. A dependent task starts only when the pull requests before it are merged into the default branch, and starts from that branch. Starting on top of an unmerged branch was rejected: a review that changes the first pull request would rework or silently break everything above it. The price is waiting for a review. Hive5 never merges (D58).
+- **What counts as done.** GitHub says that the pull request is merged; the agent's word is not enough. It must come from the assigned branch of the repository into its default branch. Where Hive5 cannot see merges, the payer marks the task as done. In a project without repositories a task is done when its run succeeds.
+- **Budget.** The estimated cost in USD of all runs of the stream, planning, retries and revisions included, plus a limit on the number of starts for runs without a price. When either is used up nothing new starts; running tasks finish, so the total can be higher than the budget.
+- **Failure.** A failed task holds only the tasks that depend on it. The payer retries it, changes it or marks it as done. Pause stops new starts only; cancel also stops the running agents and leaves branches and pull requests.
+- **Who sees it (D11, D66).** The payer sees everything. Other members of the organization, administrators included, see the title, status, payer and counts, not the plan or the pull requests. A task that has started is an ordinary task on the project board, so the people who see the board see it there.
+
+Consequences: migration 560 (`workflow_streams`, `workflow_stream_plans`, `workflow_stream_tasks`, `workflows.builtin`), routes under `/api/workflows/streams`, event `workflow.stream.changed`, dashboard decision `work_stream`. A merge is noticed through the GitHub webhook or the periodic check of D186, so without a webhook a dependent task may start some minutes later.
+
+PRs: `feat/plq-917-work-stream` (PLQ-917).
+
+<a id="d189"></a>
+## D189 (2026-12-28) An agent may look at the running application in an empty browser; its screenshots are a claim
+
+Context: PLQ-912. An agent had no way to look at a user interface, and nobody saw a change before the release gate without starting the application. The browser runs on the computer of the person who pays. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Off by default, per project environment.** Project admins switch "Browser checks" on (D182). The switch is part of the fingerprint: turning it on asks every device owner again, and consents given earlier stay valid for environments without it. Every check verifies the consent again.
+- **Whose browser.** An installed Chrome, Chromium, Edge or Brave, headless, with a new empty profile per check that is removed afterwards. Hive5 does not bundle or download one and never uses a person's profile or running browser.
+- **What it reaches.** The address of that run's application and what the run's network rules allow (D156). A proxy of the daemon enforces this below the page. The agent sends steps and gets results; it never gets a DevTools address.
+- **What the agent gets.** One tool, `browser_check`, with open, click, type, press, wait and screenshot, for desktop and phone width. It follows the autonomy level like any tool that acts. Page content is marked as data.
+- **Evidence.** Screenshots, console errors and failed requests appear next to the criterion the agent names, before and after a change, marked as attached by the agent and visible to run participants only (D66, D11). They support a claim and never prove a criterion (D185). A step keeps its last check per criterion, phase and screen size; agents may attach 60 files per run.
+- **Not checked.** Without a browser, a ready application, a consent or a new enough device the criterion says "Not checked" with the reason, even when the agent calls it proven. A person or the named CI check can still prove it.
+
+Consequences: migrations 845 (`runner_repo_environments.browser`) and 555 (`workflow_browser_checks`, `workflow_evidence_files.agent_run_id`); runner feature and daemon capability `browser`; `docs/HIVE5-CORE.md` §21; `ToolResult.images` in the plugin SDK; `qa-tester` 0.1.2. Windows devices answer "not checked" for now. A live preview for people is PLQ-913.
+
+PRs: `feat/plq-912-browser-qa` (PLQ-912).
+
+<a id="d193"></a>
+## D193 (2026-12-28) After a deploy: healthy, regression or not certain, from Sentry
+
+Context: PLQ-920. After a merge nobody in Hive5 could see whether the change made things worse. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **A merge is not a deploy.** A deploy is known only from Sentry: a release made after the merge that contains the merge commit (its name has the commit, its last commit is the commit, or its list of commits has it) and a deploy of that release to the project's environment, finished after the merge. Without such a release or deploy within 72 hours the task says "Not checked" and why.
+- **Opt-in per project, by an admin.** Off by default; environment (`production`) and time to watch (1, 4 or 24 hours, 4 at first) are set there. A pull request merged before the switch was turned on is not checked. Without a Sentry connection nothing is called.
+- **What is compared.** The share of Sentry sessions that did not end healthy: the release after the deploy against the whole environment in a period of the same length just before. Whole hours, because Sentry counts sessions by the hour. A rate, never a raw count.
+- **Regression.** The share rose by at least 0.5 percentage points and 1.5 times, and by 3 standard errors; or an error that Sentry first saw in this release has at least 20 events and at least 0.5 events per 100 sessions.
+- **Not certain, never healthy.** Another release deployed in either period, no sessions, fewer than 500 sessions before or after, a small rise (2 standard errors), rare new errors, or Sentry not answering. "Healthy" comes only at the end of the time; a regression may be said earlier.
+- **Who it waits for.** The person who merged from Hive5, while a member; otherwise the person of the newest linked run; otherwise the admins who may read a linked run. One line in "Needs you", in the group Review (D190), which says numbers and never the text of an error; no other work waits for it.
+- **What a person can do.** Create one fix task (linked to the pull request and the release, no assignee, one per release) or say that no fix is needed. Both need a person in the app (D151). Nothing is rolled back, assigned or started (D5, D18).
+- **Privacy.** Titles of Sentry errors may hold personal data. Only people who may read a linked run see them (D11, D66); they are not in the decision, the fix task, events, the audit log or server logs.
+- **Bounds.** One check per pull request; the row in the database is the lease, so a restart or a second server neither loses nor doubles it. At most 5 checks a minute, one at a time; longer and longer gaps while looking for a deploy; at most 6 looks while watching; 5 retries. A rate limit stops all checks of the organization until the time Sentry gives.
+
+Consequences: migration 570 (`workflow_deploy_settings`, `workflow_deploy_checks`), service `sentry`, `GithubPullRequest.mergeCommit`, decision kind `deploy_regression`, event `workflow.deploy_check.changed`, `HIVE_WORKFLOW_DEPLOY_CHECK_MS`. The `sentry` plugin is unchanged. Its token needs *Project: Read* and *Organization: Read* besides *Issue & Event*; without them the answer is "Not checked".
+
+Known limits: a release may contain other changes (the card gives the number of commits); the period before is not the same time of day; only the first 100 commits of a release and 10 releases per look are read; when only a later release, not the one with the commit, is deployed, the answer is "Not checked".
+
+PRs: `feat/plq-920-after-deploy` (PLQ-920).
+
+<a id="d194"></a>
+## D194 (2026-12-28) A live preview has its own origin, and the device's owner opens each one
+
+Context: PLQ-913. People could see a result only as a diff or a screenshot. The application runs on the computer of the person who pays, was written by an agent and has to be treated as hostile. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Its own origin, set up by the operator.** `HIVE_PREVIEW_URL` names a wildcard on another registrable domain than Hive5. Every opened preview gets a random host name there that is never used again, so it shares no cookies, storage or API access with Hive5. Without the setting, or with an address that shares a site with Hive5, previews are off and the page says so; there is no fallback.
+- **Off by default, one at a time.** The consent for project commands or browser checks (D182, D189) does not open a preview. The device's owner opens each preview, sees it in the top bar and in Settings, Devices, and closes it at once. It also closes with the run, with the application, when the device goes offline and after 60 minutes.
+- **Who may open it.** People who may read the content of the run (D11, D66), signed in to the application; API tokens may not. A one-time ticket travels in the URL fragment and becomes a cookie for that one host. Sessions and access are checked again every 5 seconds, and losing either cuts open connections, WebSockets included.
+- **Only the declared port.** The server names a run, the daemon knows its port and connects to `127.0.0.1` on it. No path, header or redirect chooses a host or a port.
+- **Runs go first.** Preview bytes use their own sockets with limits on speed, size and number, next to the connection that carries the runs.
+
+Rejected: a path or a port on Hive5's origin (cookies ignore ports, a path shares everything); a sibling subdomain (it can set cookies for Hive5 and counts as same-site); one host for all previews (they would share storage); a frame inside Hive5; the preview over the run connection (it could hold up runs); the ticket in the query (it reaches logs and the Referer header); opening a port of the device; a third-party tunnel.
+
+Known limits: the application runs in the visitor's browser like any unknown website and can show a false sign-in page, so the page warns about passwords. Two previews open at the same time are on one site and can set each other's ordinary cookies. Service workers do not work. A return from a sign-in on another website arrives without the preview's cookie, so the person opens the preview again. The desktop app opens only `https` previews.
+
+Consequences: no migration, previews live in memory and a server restart closes them; runner feature and daemon capability `preview`; `docs/HIVE5-CORE.md` §22; a wildcard DNS name and certificate (`docs/SELF-HOSTING.md`).
+
+PRs: `feat/plq-913-live-preview` (PLQ-913).
+
+<a id="d195"></a>
+## D195 (2026-12-28) The server, not the CLI, lets a Hive5 tool with side effects run: one approval, one call
+
+Context: PLQ-897. In "ask first" mode only the agent CLI asked before it called a Hive5 tool. The run token also works for a plain HTTP request to `/mcp/run`, so an agent (or a text that tricked it) could call the tool itself and nobody was asked. These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **The server checks every call** of a tool that is not marked read-only on `/mcp/run`. It runs when an approval of this run for the same tool and the same input is approved and unused. Otherwise the server decides it like a question of the CLI: stop rules, full access, "Always allow" rules, the autonomy level, "Approve and finish", then a person (D5, D17, D25, D32, D33). The request waits for the answer.
+- **One approval, one call.** The question of the CLI reaches the server before the call, so the stored approval is what ties them together; nobody is asked twice. Using it marks the row, so a second or a changed call needs its own decision. An approval nobody used within 10 minutes lets nothing through.
+- **Same input** means equal after the tool's own schema read both: defaults filled in, the order of keys ignored. For Hive5 and app tools "Approve and finish" compares the `description` too: there it is content, not a note.
+- **Read-only tools ask nothing**, as before. `request_approval` and `request_decision` belong to them: they ask their own question once.
+- **Limits.** A caller that closes the connection withdraws its question. With 10 questions of a run waiting, a further call is refused instead of asked.
+- **Devices.** Nothing changes in the protocol, so older ones are covered too. When a device does not ask, the server does.
+
+Rejected: a one-time code from the daemon with the call (Codex has no place for it, and older devices would stay open); refusing every call without an approval (Codex with full access and a `permissions.allow` entry in a person's own Claude settings call without asking); a second run token for writing (the session would hold both).
+
+Known limits: tools marked read-only include `remember`, `set_status`, `ask_choices` and the proposals, which write small things without a question, as before. A stolen token of a running run can call those, read what the run may read, do what rules, the level or full access allow without a person, use an approved call before the CLI does (the CLI's own call is then asked about), and put questions to the person.
+
+Consequences: migration 290 (`agent_approvals.used_at`; approvals from before count as used); answers of tools with side effects on `/mcp/run` are SSE with keepalive comments.
+
+PRs: `fix/plq-897-run-mcp-approval` (PLQ-897).
+
+<a id="d196"></a>
+## D196 (2026-12-28) Without a sandbox, a Claude agent asks before it reads outside its working directory
+
+Context: PLQ-898. On a device whose owner allowed runs without a sandbox (D156), `Read`, `Grep` and `Glob` opened any file of the device user without a question; D158 blocked only known credential files. These are engineering choices for the owner to review in the pull request, not owner decisions. Supersedes the last two sentences of D158 for these tools.
+
+Decision:
+
+- **Only without a sandbox, and not with full access.** With bubblewrap or Seatbelt nothing changes: the sandbox already decides what is visible. An agent with full access still reads everything, and its stop rules (D33) do too.
+- **Inside the working directory nothing asks.** Outside it, "Ask" waits for a person, Auto and permission rules decide as for any other call, and a read-only agent is refused, because it never asks.
+- **A run's own folders never ask:** its skills, its attachments (also those of the conversation it continues), the extra folders of the session, and the skills and installed plugins of the CLI. The rest of the session's folder, which holds the run token, is not among them.
+- **The question shows where the path really leads.** Links and `..` are resolved first, so Auto does not take a link in the repository for a file of the repository.
+- **Unattended runs** treat a file outside like every other tool call that needs an approval: the run waits, or refuses after 15 minutes and goes on where the flow says so.
+
+Consequences: no migration, no change for the server. Runs without a sandbox ask more often than before, for example about `/tmp`, a dependency cache or the main checkout when the run works in its own worktree. It is a question, not isolation: a program the agent starts still reads what the device user can.
+
+Known limits: Codex reads the whole disk by its own policy and does not ask (superseded by D204). An `@path` in the text of a message is read by the Claude CLI itself before the model answers, without a question. A skill that is a link out of the CLI's `skills` folder asks.
+
+The sentence about `@path` is superseded by D205.
+
+PRs: `fix/plq-898-read-outside-workdir` (PLQ-898).
+
+<a id="d197"></a>
+## D197 (2026-12-28) The transcript in a task is for people who may read the conversation
+
+Context: PLQ-931. A task made from a conversation stores its transcript. Everyone in the organization who could open the task, its board or its live updates got the transcript, also of a private channel or a DM (against D11). These are engineering choices for the owner to review in the pull request, not owner decisions.
+
+Decision:
+
+- **Access of today.** The transcript follows the right to read the channel at the moment of reading, not at the moment the task was made. Administrators get no exception (D11, D66). Others see that the task came from a conversation, without its content.
+- **One way out.** A task never carries the transcript: not in lists, the board, events, automations or other modules. Only `readConversation` returns it, after the check. Existing tasks are covered; no data is rewritten.
+- **A run gets what the person who starts it may read.** For someone else the prompt says that the conversation is not included, and the run is not tied to that channel. A revision of a workflow run is checked again for the person who starts it.
+- **Nobody started it: public only.** A run started by an event, a schedule or a webhook gets the transcript of a public channel only, even when its author could read more.
+- **Workflow run pages show no transcript**, also of old runs, because their participants (D66) may be outside the conversation. The steps still use it.
+- **The title and the description stay.** A person wrote or confirmed them for the board.
+
+Known limits: what an agent writes from the transcript (a result, a comment, an artifact) follows the rules of its run and its task, not of the channel. A workflow template that changes the transcript before quoting it (for example shortens it) leaves that part readable to the participants of the run.
+
+Consequences: no migration; `TasksService.readConversation`, `TaskDetailResponse.conversation`; `Task.context.conversation` has no `transcript`.
+
+PRs: `fix/plq-931-task-transcript-access` (PLQ-931).
+
+<a id="d198"></a>
+## D198 (2026-12-28) The Arch package says it is a pacman install, and such an install has no in-app update
+
+Context: PLQ-500. The Arch package repackages the `.deb`, so the updater took it for a Debian install and offered an update it could not apply. This is an engineering choice for the owner to review in the pull request, not an owner decision.
+
+Decision:
+
+- **A marker in the package.** The Arch package holds `/usr/lib/hive5/package-manager` with the word `pacman`. The app looks for that file next to its own binary. Every other install (deb, rpm, AppImage, macOS, Windows) has no such file and keeps the in-app update.
+- **Said, not only hidden.** On a pacman install, Settings, App and the "newer server" strip say how to update; the check, the channel and the update button are not shown. The native commands refuse too.
+
+Rejected: a build flag (the Arch package holds the binary of the `.deb`, so a flag would need a second build); asking pacman or reading `/etc/os-release` at run time (an AppImage on Arch must keep its updates); rewriting the bundle type inside the binary (depends on how the compiler lays out Tauri's strings).
+
+Consequences: command `app_update_method`, `platform.updateMethod`. A package for another package manager adds its word to the file and a value to `AppUpdateMethod`.
+
+PRs: `fix/plq-500-linux-desktop` (PLQ-500).
+
+<a id="d199"></a>
+## D199 (2026-12-28) The open live preview button is to the left of the search
+
+Context: PLQ-939. After testing live previews (D194) the owner asked for the green button of an open preview to be to the left of the search in the top bar. It was between the search and the Inbox bell.
+
+Decision:
+
+- **Desktop:** preview button, search, bell. The search and the bell keep their place when the button appears or disappears.
+- **Phone:** the same order, so preview button, search, bell, new message. The owner did not name the phone; this part is an engineering choice to review in the pull request.
+
+Consequences: a new web module slot `shell.topbar.before-search`; `shell.topbar.end` keeps the bell.
+
+PRs: `fix/plq-939-preview-button` (PLQ-939).
+
+<a id="d200"></a>
+## D200 (2026-12-28) The agent run page has two full-width tabs, one next step and one message field
+
+Context: PLQ-940. The page of one agent run showed the same diff twice (a 460 px pane and "Result review"), two message fields, five fact chips and four cards before the work, and the start of the model prompt as the title of a run from a task. After acceptance the pane said that nothing had changed, because it compared the working tree with the newest commit.
+
+Decision (the owner's choice, 2026-12-28; it covers the agent run page, not the workflow run page, D179):
+
+- **Header.** The title of the task, the state, who pays and a "..." menu. The agent, the time and the cost are one line below.
+- **One bar with the next step**, for example "1 file, +2 -2: review the changes", "The agent asks for approval" or the live preview. Nothing to do: no bar.
+- **Two tabs, "Work" and "Changes".** "Changes" uses the full width: the files on the left, the diff on the right, unified or side by side, with accept, revise, commit and PR at the top. It replaces "Result review" and the side pane. While the agent works it shows the live changes and the number of files.
+- **One message field**, always at the bottom, in both tabs. Comments on lines stay.
+- **"Details", folded:** device, sandbox, network, autonomy, usage, a stopped environment, the raw log and the full prompt.
+- **Never folded:** who pays, requests that wait for a person, gate decisions, errors and blocked states (D9, D174), a failed environment, a missing consent, a ready preview and the way to close an open one (D194).
+
+Engineering choices, for the owner to review in the pull request:
+
+- **No changes, no tabs.** A run without a repository has only "Work", so there is no tab row.
+- **Which changes.** A working run shows the live working tree. An ended run with a result shows the versions of that result, so accepted and saved changes stay visible.
+- **Side by side** gives both versions half of the width and wraps long lines, so the new version is never outside the window. The unified view keeps lines whole and scrolls sideways.
+- **What the field does.** It says so under itself: a correction while the agent works, "Revise" while the result is open, otherwise the next instruction. When nobody can write, it is off and gives the reason. After "Revise" the page opens the new run.
+- **The first message is the person's text.** For a run from a task: the description and the added instruction, without the rules for the model. The prompt sent to the model does not change; "Details" holds it in full.
+- **The title comes from the run, not from the task.** New runs store it. For older ones it is read from the prompt that the reader may already read, so a title never shows a task to someone who may not see it, and a private run (D11) shows no title. Nothing is rewritten in the database.
+- **The closed "Details" line names the exceptions**: the device, no sandbox, no repository, reduced rights, a network or an autonomy other than the default.
+- **Tools the agent was refused, its own decisions and code review findings stay in "Work"**, because a person can act on them.
+
+Known limits: a revision or a same-session continuation started before this change has no task title in its prompt, so it keeps its old title.
+
+Consequences: no migration, no new route. `givenRunTitle`, `runDisplayTitle` and `runMessage` in contracts; the slot `agents.run.environment` gets `place` (`bar` or `details`) instead of `className`. Old links (`?view=activity|raw|review|changes`, `#przeglad`, `#zmiany`, `#uwagi`, `#continue`) open the matching place.
+
+PRs: `feat/plq-940-run-page-calm` (PLQ-940).
+
+- Superseded in part by D206 (the tabs are above the next step).
+
+<a id="d201"></a>
+## D201 (2026-12-28) A server stop before the device got the job: the run waits and starts by itself, once
+
+Context: PLQ-937. A server that stopped between "running" and the end of the hand-over cancelled the run. D31 says that a run interrupted by a restart waits for "Continue". This is an engineering choice for the owner to review in the pull request, not an owner decision.
+
+Decision:
+
+- **Not sent: it waits for its device.** The run goes back to "waiting for a device" with a new deadline (30 minutes; 24 hours for automations) and starts once when the device is connected again. Nothing ran and nobody's limit was used, so there is nothing to ask a person about; D31 stays for work that had started.
+- **Sent: it stays on the device**, which reports it after the restart. When the device does not know the run, it fails after 2 minutes and is not started again, because the server cannot tell a lost message from work that was lost halfway.
+- **A run that already waited for an offline device survives the stop** too, as its deadline promises. Before, a clean stop cancelled it.
+- **A person's cancel wins.** A cancelled run is stored as cancelled before the server stops, also when the device could not confirm; the device stops it when it reconnects.
+
+Not changed: on a clean stop the workflow engine ends the agent run of its own steps, and each such step starts again with a new run after the restart.
+
+Known limit: a killed server (no clean stop) cannot put the run back. It stays "running" and fails 2 minutes after the next start.
+
+Consequences: no migration. A closing server refuses new device connections.
+
+PRs: `fix/plq-937-restart-fresh-run` (PLQ-937).
+
+<a id="d204"></a>
+## D204 (2026-12-28) Without a sandbox, a Codex agent sees only its run, and asks to go outside
+
+Context: PLQ-934. Codex runs its commands in its own sandbox, but the modes Hive5 used (`read-only`, `workspace-write`) let it read the whole disk of the device user. A read-only Codex agent did so without a question; one that asks could open any image without one, and in older Codex versions any file. These are engineering choices for the owner to review in the pull request, not owner decisions. Supersedes the known limit about Codex in D196.
+
+Decision:
+
+- **Same scope as D196:** only without bubblewrap, and not with full access.
+- **Codex enforces it.** Hive5 gives Codex a permission profile with the folders of the run: the working directory, skills, attachments, the CLI's own skills, system folders, and for a worktree the `.git` of its repository. For a command, everything else does not exist, also behind a link. Unlike for Claude, this covers programs the agent starts too.
+- **Ask waits for a person, read-only is refused.** An agent that asks can request one command outside Codex's sandbox. It is a normal command question, so Auto and rules decide it as before.
+- **The device's extra paths count.** A Codex run without a sandbox may read the paths listed in Settings, Devices, Sandbox, also when the sandbox is switched off. It cannot write there.
+- **No silent fallback.** When Codex does not confirm the profile (older than 0.130.0), the run stops and says to update Codex.
+
+Consequences: no migration. Tools installed in the home directory (nvm, mise, pyenv, `~/.cargo`), caches there and `/tmp` are not visible to such a run, as in the Hive5 sandbox. The agent asks to run the command outside, or the owner adds the folder to the extra paths. Temporary files go to a private folder. Where Codex cannot start its own sandbox, its commands failed before too; now the run also goes on without the project's `AGENTS.md`, and says so.
+
+Known limits:
+
+- **Windows is unchanged.** Codex's default Windows sandbox cannot limit reads and would refuse every command. Hive5 recommends WSL2 there.
+- An approved command outside the sandbox gets all rights of the device user, not only that read. Codex 0.130.0 and 0.138.0 refuse such a command instead of asking; 0.150.0 and newer ask.
+- System folders such as `/etc` and `/usr` stay readable without a question.
+
+Rejected: checking the text of commands for paths (a script or a variable hides them); switching Codex's sandbox off and asking for every command (more questions and no protection for writes).
+
+PRs: `fix/plq-934-codex-read-outside` (PLQ-934).
+
+<a id="d205"></a>
+## D205 (2026-12-28) The Claude CLI does not open files named with `@` in a message by itself
+
+Context: PLQ-933. The Claude CLI put the content of every file or folder named as `@path` in a message into the request before the model answered. No tool was called, so nobody was asked. Task descriptions, comments, chat messages and webhook payloads reach the prompt with their `@` unchanged, so a stranger's text could choose a file. These are engineering choices for the owner to review in the pull request, not owner decisions. Supersedes the sentence about `@path` in the known limits of D196.
+
+Decision:
+
+- **The CLI's own switch, not a rewrite of the text.** Every Claude agent session and every judge job runs with `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`. E-mail addresses, mentions, package names and code stay as written.
+- **For every message, not only for text from outside.** One prompt mixes the words of a person with quoted text of others, and the CLI cannot tell them apart.
+- **In every permission mode, with and without a sandbox.** The bubblewrap sandbox hides known secrets, but still shows other files outside the working directory.
+- **A person's own `@path` keeps working in another way.** The model gets the path and a note, and opens the file with `Read`: without a question inside the working directory, by the rules of D196 outside it.
+
+Consequences: no migration; sessions saved before the update get the setting too. Opening a file a person named takes one tool call more, and the model decides whether to make it. Attachments do not change.
+
+Known limits: the switch exists since Claude Code 2.1.299 (October 2026). Older versions ignore it and still read the file; the daemon does not check the version. The device user can turn the expansion back on in `env` of their own `~/.claude/settings.json`; a repository cannot. The note of the CLI also names paths that came from quoted text.
+
+PRs: `fix/plq-933-at-path-reads` (PLQ-933).
+
+<a id="d206"></a>
+## D206 (2026-12-29) The run page: tabs right under the header, and code on a phone's first screen
+
+Context: PLQ-941, a follow-up to D200. The owner accepted three points after looking at the page: an empty note about a code review, tabs that moved when "Changes" opened, and a phone screen without any code. How they are solved is an engineering choice for the owner to review in the pull request, not an owner decision.
+
+Decision:
+
+- **The tabs are above the next step.** Header, tabs, next step, content. The bar can be there, change or be gone without moving the tabs. This changes only the order in D200: the bar still shows in both tabs, except the row that leads to the changes when they are already open.
+- **A code review is named only when there is one**: done, in progress or not finished.
+- **On a phone, one main button.** "Accept this version", and after acceptance "Create a commit and PR". The other actions are in a "..." menu. "Create a commit and PR" is there from the start, switched off and with the reason. A person who may only revise sees "Revise" without a menu.
+- **On a phone, the file list is one line** with the number of files, the lines added and removed and what they are compared with. It opens to the files and the model that wrote the code. The note that not all files fit stays outside the fold.
+
+Not changed: what D200 never folds (who pays, waiting requests, errors, blocked states, the preview), the wide layout of "Changes" and other places that show a diff.
+
+Known limit: a tall notice, such as a limit pause or a wait for a device, can still take the phone's first screen, because it is never folded.
+
+Consequences: no migration, no new route.
+
+PRs: `feat/plq-941-changes-tab-polish` (PLQ-941).
+
+<a id="d207"></a>
+## D207 (2026-12-29) A task card has a thin bar with the stages of its work along the bottom edge
+
+Context: PLQ-942. The stages of a task (D192) were visible only after opening it; its card on the board had a chip with the current stage alone.
+
+Decision of the owner (2026-12-29):
+
+- A thin bar along the full bottom edge of the card, following its corners, without a caption or numbers.
+- One segment per stage the workflow of the task really has. Stages, not percentages: nothing is estimated.
+- A done stage is filled, and the current one looks different from done and from not started. One neutral colour: state colours stay in the stage chip, which stays as it is.
+- No bar for a task without stages, and none in a done column.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The bar repeats the strip in the open task.** Both come from the same function, so a segment is filled exactly when the strip says "done".
+- **Current means begun and not done:** in progress, waiting, on hold, failed, stopped, a pull request that is open or closed without a merge. Such a segment is a lighter shade of the same colour, and the chip says which state it is. Two stages that run side by side are both current.
+- **A skipped stage keeps its segment, empty,** and is not counted as done. A finished task with a skipped stage has no full bar. Hovering says "skipped".
+- **Going back after a rejected review** empties the stages that are to be done again, because the newest attempt of a step decides (D192). The bar may get shorter.
+- **A run that has not begun a step** shows an empty bar, as the strip does, although there is no chip yet.
+- **Words.** Hovering the bottom edge names every stage and its state. A screen reader gets "2 of 4 stages done" as the description of the card.
+
+Consequences: no migration, no new route and no new query. `GET /api/workflows/projects/:projectId/task-stages` also returns `allStages`, only stages and their states, to the same people as before (D9, D11, D66). The field is optional: an older client ignores it, and with an older server the card has the chip alone. New web slot `task.card.edge`: the tasks module decides where it is shown, because only it knows the done columns.
+
+PRs: `feat/plq-942-task-card-progress` (PLQ-942).
+
+<a id="d208"></a>
+## D208 (2026-12-29) Calmer Home, Inbox and Marketplace: one line while all is fine, three items per category
+
+Context: PLQ-946. The owner asked whether the screens show too much and whether part of it could be unfolded on demand, and chose fewer panels plus folding. Home was 1.8 screens on a desktop and 2.6 on a phone, Marketplace "All" 2.7 and 6.3, and a missing device was told in five places on Home. The owner has not decided whether "Recent activity" should go, so it stays.
+
+Decision of the owner (2026-12-29): fewer panels, and folding for what is not needed at once.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **"Counters and status" is one line while all is fine.** The closed line names every number that is not zero (runs in progress, my open tasks, tasks to review, decisions taken for me, agents working, no device online out of those added). It is open by itself when something is wrong, stuck or waiting that "Needs you" does not list, or when that widget is hidden. When the only thing waiting is listed in a visible "Needs you", it stays closed and says "Apart from what needs you, everything is fine", never plainly that everything is fine. Blocked runs are counted for the whole organization, so more of them than "Needs you" lists opens it. Somebody may fold it: the problems stay on the line as chips. Tasks in review are counted for the whole organization, so they are named on the line but do not open it.
+- **"Recent activity" starts folded** and says how many events there are and how many failed. Opening it is remembered on that device.
+- **"My Claude limits" without data** is one line with its action. With data nothing changes.
+- **"Since you left" leaves out what "Needs you" lists** while that widget is visible. Messages and errors stay. With "Needs you" hidden, everything is listed as before.
+- **"First steps" is on Home only,** not in the Inbox (refines D177).
+- **Marketplace "All" shows three items per category** with the link to the rest, and compact rows on a phone. Categories and search show everything, as cards.
+
+The saved order and visibility of the widgets stay as they are.
+
+Consequences: `docs/DESIGN.md` (Dashboard widgets, card grids). Web only: no API, database or permission change.
+
+PRs: `feat/plq-946-calmer-home-marketplace` (PLQ-946).
+
+<a id="d209"></a>
+## D209 (2026-12-29) Advanced parts are folded, and a screen does not say the same thing twice
+
+Context: PLQ-947. A review of all screens found too much on them at once: a long agent form, a wait repeated up to four times on a task, a run's time and an automation's state and schedule said several times, and a wall of `{{...}}` variables under the fields of a workflow step.
+
+Decision of the owner (2026-12-29): fewer panels, details in folds.
+
+- **Agent form.** Identity, personality, instructions, model and permissions, skills and apps are in view. Network access, knowledge scope, code review and safety guards are under "Advanced", in the editor and when creating an agent.
+- **Task.** A wait for a person is said once, at the top. Evidence without a criterion and a cost of $0.00 are not shown.
+- **Workflow run.** The time is said once. The step log, raw output and raw input are in one "Technical details" fold.
+- **Automation.** The state and the schedule are in the header; the definition panel keeps the schedule as part of the definition.
+- **Workflow step.** Variables are behind an "Insert variable" button next to the field.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The closed row of "Advanced" names every value that is not the default**, as the options of a run do (D174), also a network the organization does not permit.
+- **The fold opens by itself** from the section menu, from a link to one of its parts and when the server refuses a value in it. The error is shown at that part, and the closed row says "Not saved".
+- **"Where it runs" stays in view** with the model, because it says who pays (D9).
+- **On a task, only a repeated wait is left out.** The mark in the stage strip stays. The badge under Context stays for a run that the top does not name, and "On hold", failed and stopped always stay.
+- **Evidence and cost stay when they say something:** a proof of a removed criterion, a partial cost, or runs the viewer may not see (D9, D11).
+- **An error of a step is never in the fold**, and the fold is open while a running step writes its log. An earlier attempt keeps its own time.
+- **A person who has no switch on an automation** sees its state as a chip.
+- **A variable goes in at the caret,** or at the end of a field nobody has visited. The menu lists all steps, not the first eight.
+
+Known limits: a run that really cost $0.00 looks like one without a cost. A domain typed but not added is lost when "Advanced" is closed.
+
+Consequences: no migration, no new route, no change to permissions. `Field` has an optional `action`, `Disclosure` can be controlled, content of a `Collapse` is never wider than its place, `@/ui` has `InsertVariable`, and the slot `task.top` can tell the task which waiting runs it shows (`onWaitingShown`).
+
+PRs: `feat/plq-947-fold-advanced` (PLQ-947).
+
+<a id="d210"></a>
+## D210 (2026-12-29) A wizard for a new project, and the project settings in tabs
+
+Context: PLQ-950, part of PLQ-944. "New project" asked only for a name and a description. The repository, Linear, Sentry and autonomy had to be found later in one long dialog.
+
+Decision of the owner (2026-12-29): a wizard for a new project: name and description, repository, integrations, autonomy, done. Only the name is needed. The project settings show the same parts as tabs instead of one long scroll.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The project is created right after the name.** Each later step saves its own part. A failed step says that the project exists and keeps what was typed; a retry repeats only that step. Going back changes the project and does not create another. Closing early keeps the project and says where to finish.
+- **A member sees the name, autonomy and the end** (D76). Autonomy is there because every member may set their own level for a project. After the project exists, only an admin may change its name.
+- **Autonomy is the existing picker.** Without a change the project follows the usual level.
+- **Linear and Sentry stay text fields.** No API lists their projects, so the field says where to find the value. An integration that is not connected says so, with a link to Settings.
+- **Tabs: General, Repositories, Integrations, Agents.** Readiness and environments are with the repositories, the check after a deployment with the integrations, because it reads Sentry. Everything else from the modules is under Agents. Archive is in the footer of every tab.
+- **Nothing is lost silently.** A tab with unsaved changes is marked, Save covers all tabs and opens the one with an error, and closing or leaving asks first.
+- **One frame for wizards** (`Wizard`, `WizardDialog` in `@/ui`), for the next ones too.
+
+Consequences: no migration, no new route, no change of permissions. New web slots `project.settings.repositories`, `project.settings.integrations` and `project.autonomy`; `project.settings` is now the Agents tab.
+
+PRs: `feat/plq-950-project-wizard` (PLQ-950).
+
+<a id="d211"></a>
+## D211 (2026-12-29) A new automation is made in three steps: When, What, Check
+
+Context: PLQ-952. The form for a new automation showed everything at once: name, description, project, on behalf of, where to run, trigger, schedule, actions and a wall of `{{...}}` variables.
+
+Decision of the owner (2026-12-29): a wizard for a new automation (one of four wizards chosen together with fewer, folding settings panels).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Three steps.** When (trigger and conditions), What (actions), Check (a summary in plain words, name, project, who it runs as and pays, on or off). "Next" stays on and marks what is missing in the step; an error found later is shown in Check next to a button to its step. Going back keeps everything.
+- **The name is suggested** from the trigger and the first action, or from the template while its trigger is unchanged. It follows changes until a person edits it.
+- **"Advanced"** holds the time zone, server downtime, where to run, the deduplication key and the description. The closed row names every value that is not the default (D174). The time field says which time zone it uses, and who pays (D9) is always visible.
+- **A new owner resets "Where to run"**, because a device of the previous owner cannot run the automation.
+- **Templates and the marketplace.** A template opens the wizard filled in. Edit on a marketplace automation that needs setup, is off and has never run opens it too. A missing agent or workflow is asked for in What, also when the marketplace names one that is not installed.
+- **Editing** an existing automation keeps the full form on one page, with the same parts.
+- **Variables** are behind "Insert variable" at each field and go in at the cursor. Results of earlier actions are offered only where there are earlier actions.
+
+Known limit: the server clears "Needs setup" only when the marketplace settings are saved, so the mark can stay after the automation is set up in the wizard. The old form had the same limit.
+
+The known limit is fixed by PLQ-953: saving the automation clears what it fills in.
+
+Consequences: web only, no migration, no API or permission change. Uses the `Wizard` frame in `@/ui` from PLQ-950.
+
+PRs: `feat/plq-952-automation-wizard` (PLQ-952).
+
+<a id="d212"></a>
+## D212 (2026-12-29) Settings have 17 panels made of sections, long lists fold, and the overview shows what applies now
+
+Context: PLQ-948. Settings had 24 panels. Topics that belong together were apart (autonomy, approval rules and stop rules), some panels were long lists of rarely changed things, and the overview repeated hints instead of saying what is set. Supersedes D105 in part: its six groups, its list of panels and "Overview and profile". Whom a setting changes, and finding everything in the command palette, stay.
+
+Decision of the owner (2026-12-29): fewer panels, and folding.
+
+- **24 panels become 17**: Profile, Appearance, Notifications, AI accounts, API tokens; Agent work (when a run ends, pull request fixes, agent worktrees), Autonomy and approvals (autonomy and brake, approval rules, stop rules), Agent network, Gate rules; Members, Team limits, Projects; Devices, Integrations (GitHub and Sentry, A2A agents, Tailscale), Knowledge search; App, Features (features in preview, modules).
+- **Long lists fold**: integrations, sounds, channels, built-in stop rules.
+- **The overview shows current values** and is what Settings opens with.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Five groups.** "Agent work" and "Safety" are one group, "Agents", because a panel now has the name "Agent work".
+- **Sections.** The shell owns the list of panels; a module contributes sections to them (`settingsSections`). The role stays with the section, exactly as before: a member still sees approval rules and stop rules, although autonomy is for admins. A module that is off takes only its sections, and a panel without sections is not shown.
+- **Whom it changes** is said per section where a panel mixes, else once.
+- **Folds.** A panel opens with the section the link names, else the first one. A closed section shows its current value, worktrees that wait for a decision included.
+- **Old links.** The old `?tab=` ids are the ids of the sections, so every old link opens the right panel at the right section. The command palette keeps one entry per section.
+- **Values.** A value that is still loading, or could not be read, is blank. AI accounts and App show their hint, and pull request fixes have no value with more than ten projects.
+- **Moved.** How agents should reply to you and the password are in Profile. "Run the setup again" is at the bottom of the overview.
+- **Integrations** are a list; the form has its own address (`?tab=automations-integrations&integration=github`). The state says "Set up and on" instead of "Connected", because saving does not test the token.
+- **Features.** Each one appears once, with "For the organization" (admins) and "For me". The organization switch of the channel document is the switch of its module. Workspace tools keep the module switch above the switches of the single tools.
+- **Phone.** The overview is the list to pick from and a panel has a link back to it. The two rows of tabs are gone.
+
+Consequences: no migration, no new route, no change of permissions or of what an agent may do. The flag that turned off the channel document for an organization, apart from its module, has no switch of its own any more: where it is off, the organization switch shows off, and turning it on clears the flag. The Guide's product skill has version 0.1.1 with the new paths. Closing a section drops text typed in it and not saved.
+
+PRs: `feat/plq-948-fewer-settings-panels` (PLQ-948).
+
+<a id="d213"></a>
+## D213 (2026-12-29) GitHub and Sentry are connected in five steps: Token, Test, Projects, Events, Done
+
+Context: PLQ-949. The form of an integration showed the token, the webhook secret, the API address, the webhook and polling at once, and sent people to the documentation for the permissions.
+
+Decision of the owner (2026-12-29): a wizard that connects GitHub or Sentry step by step (one of four wizards chosen together with fewer, folding settings panels).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Where it starts.** A GitHub or Sentry row that says "Not set up" opens the wizard. An app that is not installed has a "Connect" button; saving installs it, as the form always did. The form stays for editing and has the button "Set up step by step".
+- **Permissions come from the calls the server makes.** GitHub: Pull requests and Contents read and write (agents push branches and workflows merge), Actions and Commit statuses read, Metadata read. Sentry: Issue & Event read and write, Organization read (the connection test and release health), Project read (releases and deploys). The GitHub link fills them in.
+- **The test runs before anything is saved**, with the values just typed. A failed test says why and leads back. Going on without a passed test is possible, and the last step then says "Saved, test failed". "Tested" is shown only for a test that passed in this wizard; the result is not stored.
+- **Saving per step.** The token is saved, and the integration turned on, when leaving the test. An empty token or secret keeps the saved one.
+- **Repositories and projects are typed.** No API lists them. A GitHub repository is added to the project and the test runs again, because it checks the access to it. The Sentry test does not check project names, and the step says so.
+- **Webhook or polling.** One choice with a sentence on when to pick which. Polling is proposed when the address of Hive5 looks private. The wizard makes a GitHub webhook secret and shows it only until it is saved.
+- **"Event received"** counts real events. The server does not record GitHub's ping, so the step says that the ping does not count.
+- **"Advanced"** holds the API address; the closed row names it when it is not the default (D174).
+- **Closing early** asks when something typed would be lost, and says what is saved and what is not set up.
+
+Consequences: web only, no migration, no new route, no change of permissions. Uses the `Wizard` frame in `@/ui` (D210).
+
+PRs: `feat/plq-949-integration-wizard` (PLQ-949).
+
+<a id="d214"></a>
+## D214 (2026-12-29) A wizard sets agent safety for the organization: Careful, Balanced or Custom
+
+Context: PLQ-951. The autonomy level, the agent chain brake, the agent network and the gate rules are in separate panels, and an admin had to know all of them.
+
+Decision of the owner (2026-12-29): a wizard for agent safety with presets (one of four wizards chosen together with fewer, folding settings panels). It changes nothing by itself, never offers Full for the whole organization, and never loosens anything silently.
+
+Engineering proposal for the owner to review in the pull request, not an owner decision. The values are in one constant, `SAFETY_PRESETS`:
+
+| | Careful | Balanced | Hive5 default |
+|---|---|---|---|
+| Autonomy for everyone | Ask | **Auto** | Ask |
+| Chain brake | 3 runs or 10 % | 6 runs or 15 % | 6 runs or 15 % (D19) |
+| Network restriction | allowlist, binding | allowlist, left as a default if nobody saved it | allowlist, only a default |
+| Extra domains / full access of a single agent | not permitted | not permitted | not permitted |
+| Approval by someone other than the author | required | left as it is | not required |
+
+- **Auto is the one difference between Balanced and the defaults.** Without it Balanced would change nothing in a new organization. The review marks it "Looser than now", and "Keep as it is" leaves Ask.
+- **A preset only raises** the network restriction and the gate rules. Other gate rules (roles, people, checks, artifacts, number of approvals), the organization's own domains and the switch of the default list stay. The level, the brake and the two network permissions are set to the preset's values, and a looser one is marked.
+- **Custom** starts from today's values, one step per part. A preset has one step with all parts.
+- **The review** lists every value as now and after, or "Unchanged", what is binding, and the exceptions that keep their own values: the viewer's own level, levels of projects, agents and channels (up to 50 of each are checked), brake exceptions, network overrides, agents with their own network access, gate rules of projects.
+- **Saving** goes part by part and stops at the first error. The review then says what was saved, and a retry repeats only the rest.
+- **Changes of others.** Every part is read again just before it is written. A value somebody else changed stops the save, and the review shows it; a value the admin did not touch follows the other person's change.
+- **Full for the organization** cannot be stored today (a database constraint). If it is ever read, the wizard says so and replaces it with Auto, which is how Hive5 already treats it.
+
+Known limits: the API has no version to compare, so a change made in the moment between the last read and the write can still be overwritten. Personal levels of other people and levels of automations are not listed, because no single request returns them.
+
+Consequences: web only, no migration, no new route, no change of permissions or defaults.
+
+PRs: `feat/plq-951-safety-presets` (PLQ-951).
+
+<a id="d215"></a>
+## D215 (2026-12-29) A marketplace update keeps what a person edited on the automation
+
+Context: PLQ-958. Every update of a marketplace automation, and every save of its marketplace settings, wrote the catalog file over the automation. Edits were lost, and an automation set up in the wizard was turned off again. The owner asked to fix that; the rules below are engineering choices.
+
+Decision:
+
+- **An edited field stays, an untouched one follows** the new version and the settings. Compared are the name, description, project, the trigger as a whole, and each field of each action. The agent, the workflow and the place of the reply count as one field each.
+- **Actions.** An action the new version adds comes in. One a person added stays, and one a person removed does not come back. One the version drops goes only when nobody edited it.
+- **A setting just chosen in the marketplace wins** over the edited value of its field (for example another channel), because it is the newer choice. It never replaces an edited text.
+- **On or off.** The automation is turned off only when a required setting is missing in the result, when the item is turned off in the marketplace, or by D153 / D154.
+
+Known limits: an edited field gets no notice that the new version changed it too. Actions without ids are merged only while their kinds and order are the same as in the catalog.
+
+Consequences: migration 640 (`automations.catalog_base`), empty for existing rows and filled at server start. No new route.
+
+PRs: `fix/plq-958-keep-automation-edits` (PLQ-958).
+
+<a id="d216"></a>
+## D216 (2026-12-29) The "…" menu of a screen is in the top bar, left of the search
+
+Context: PLQ-960. The "…" menus were at a different place on every screen, and the agent page and the workflow editor had many buttons beside them.
+
+Decision of the owner (2026-12-29), on a computer:
+
+- **Home, Agents, an agent, a workflow run:** the "…" menu is in the top bar, left of "Search or jump to…".
+- **An agent:** On / Off and Edit are in the menu too, next to Publish.
+- **A channel:** the channel document opens from the menu, no longer from its own button.
+- **The workflow editor:** Versions and Publish are in the menu. Runs, Run and Save stay as buttons.
+
+Engineering choices: a phone has no such bar, so there the same menu stays in the page. "On" is a row that says what it will do ("Turn off" or "Turn on"). An agent that is off still says so on its page, with a button to turn it on. Versions open as a list with "Restore". When publishing is not possible, the row says why.
+
+Consequences: web only. A screen uses `PageMenu` from `@/shell` for its menu.
+
+PRs: `feat/plq-960-top-bar-menus` (PLQ-960).
+
+<a id="d217"></a>
+## D217 (2026-12-29) A new automation opens in a dialog
+
+Context: PLQ-961. A new agent, workflow and task open in a dialog, only a new automation opened its own page.
+
+Decision of the owner (2026-12-29): a new automation opens in a dialog too. The three steps of D211 stay.
+
+Engineering choices: every place that starts one opens the same dialog, and `/automations/new` goes to the list with the dialog open. Closing asks first when something was filled in. Editing, and setting up an automation from the marketplace, stay on a page.
+
+Consequences: web only.
+
+PRs: `feat/plq-961-automation-dialog` (PLQ-961).
+
+<a id="d218"></a>
+## D218 (2026-12-29) Work streams, agent runs and automations have their "…" menu in the top bar too
+
+Context: PLQ-962. D216 moved the "…" menu on the screens the owner listed. A work stream and an agent run still had it in the page, and an automation had five controls in a row.
+
+Decision of the owner (2026-12-29): these three screens follow D216 as well.
+
+Engineering choices: on an automation's page On / Off, Edit, Publish and Delete are in the menu and "Run now" stays a button beside the name. Whether the automation is on is a chip in the status line for everybody. Pause, Resume and Stop stay buttons on a work stream and an agent run.
+
+Consequences: web only. `PublishButton` is gone; a screen offers publishing with `usePublishMenu` from `@/shell`.
+
+PRs: `feat/plq-962-top-bar-menus-rest` (PLQ-962).
+
+<a id="d219"></a>
+## D219 (2026-12-29) Tasks come before Agents in the main menu
+
+Context: PLQ-963. Decision of the owner (2026-12-29): in the main menu Tasks is above Agents. The rest of the order stays: Home, Chat, Tasks, Agents, Workflows, Automations, Knowledge, Files.
+
+Consequences: web only (`order` of the two navigation items). The bottom bar on a phone and "More" follow the same order.
+
+PRs: `feat/plq-963-tasks-above-agents` (PLQ-963).
+
+<a id="d220"></a>
+## D220 (2026-12-29) A link, value or action is on a screen once
+
+Context: PLQ-964. An open task showed the link to its Linear issue twice, and the owner asked to look for such repeats in the whole app. All screens and settings were checked for the same text, link and button shown twice.
+
+Decision of the owner (2026-12-29): remove what repeats and is not needed.
+
+- **Task.** The source is one link in the header ("Linear PLQ-531"). Context does not list the source again, nor the message the conversation starts from, nor the workflow run whose stages are at the top. The two "…" menus are one, in the header. Who created the task is said in the history, and under it only when the history shown does not reach that far.
+- **Knowledge document.** Type, scope, tags, author and marketplace version are above the title only, not in the side panel too.
+- **Automation.** The last run and the project left the status line: the run history and the definition say them.
+- **Home.** "Since you left" leaves out the messages that "Unanswered messages" lists.
+- **Chat.** The card under a decided gate has no second "Open the run".
+- **Team and limits.** Unknown limits are said in the two windows only.
+- **Settings.** The first box of AI accounts, API tokens, Projects and App does not repeat the page title.
+
+Engineering choices: a run under Context stays when it is on hold, failed or stopped, or waits and the top does not say so (D209). What repeats on purpose stays: values that can be changed next to where they are shown, the same state on different rows of a list, and the schedule of an automation (D209).
+
+Consequences: web only. The `task.top` slot reports the run it shows (`onRunShown`), and `ListSection` works without a title.
+
+PRs: `fix/plq-964-shown-twice` (PLQ-964).
+
+<a id="d221"></a>
+## D221 (2026-12-29) The splash is a calm mark, and a swarm of bees on the first start and after an update
+
+Context: PLQ-968. The splash of the desktop app was a meadow with flowers and two plush bees. It did not fit the calm look of the app (D113), and after it came a second, empty screen with "Connecting to Hive5…".
+
+Decision of the owner (2026-12-29), supersedes D114 point 2 for the splash:
+
+- **Every day:** the background of the app, the flat honey pentagon and the name Hive5. No bees, no sound.
+- **On the first start and on the first start after an update:** the screen is packed with plush bees that fly apart and uncover the mark.
+
+Engineering choices: the version of the desktop app last started is kept on the device (`hive.splash.version`). The splash stays while the app connects and says so under the mark after 0.7 s; after 9 s it leaves in any case. The buzzing belongs to the swarm and keeps its switch in Settings. With reduced motion there is only the still mark. `?splash=1` and `?splash=swarm` show the two in a browser.
+
+PRs: `feat/plq-968-splash` (PLQ-968).
+
+<a id="d222"></a>
+## D222 (2026-12-29) The mark puts itself together in the swarm splash too
+
+Context: PLQ-969. In the splash with the swarm (D221) the mark already stood there when the bees flew apart.
+
+Decision of the owner (2026-12-29): the mark puts itself together there as on every other start. It begins once the bees have left the middle, and the splash does not get longer.
+
+PRs: `fix/plq-969-swarm-mark` (PLQ-969).
+
+<a id="d223"></a>
+## D223 (2026-12-29) The rail shows names, and the status bar is calmer
+
+Context: PLQ-972, the first part of the calmer look (PLQ-970). The owner asked for a friendlier, more intuitive and modern interface and accepted a mockup of the screens. The rail had icons without names, and the status bar was small technical text.
+
+Decision of the owner (2026-12-29), changes D113 for these two parts:
+
+- **Rail.** Every section has its name under the icon, and the count of what is unread is a number, not a dot.
+- **Status bar.** It stays on by default with the limits, the load of the computer and the machines, what waits for the person, and the connection. The text is larger and the values have small meters.
+
+Engineering choices: the response time, the versions, the agents at work and the automatic decisions moved to the tooltips; agents at work stay on the bar when no decision waits. Warnings keep their colour on the bar. The limit meters under Home show only when the bar does not show the limits, and in the phone drawer.
+
+PRs: `feat/plq-972-menu-status-bar` (PLQ-972).
+
+<a id="d224"></a>
+## D224 (2026-12-29) Larger text, more room and a smooth primary button
+
+Context: PLQ-973, the shared style of the calmer look (PLQ-970, D223). The text was small and dense, and the felt button stood out from the calm surfaces.
+
+Decision of the owner (2026-12-29), after the accepted mockup; supersedes D119 and changes the sizes of D68 and D113:
+
+- **Text** is one step larger: the interface 14 px, chat and documents 15 px, small text 12 and 13 px.
+- **Controls** are 28, 32 and 36 px with a mouse; on touch screens they stay at 44 px.
+- **Corners** are 1 to 2 px rounder. The section panel is 264 px and the top bar 48 px.
+- **Primary button:** a flat honey fill, without texture, stitch or shadow. The landing page keeps its felt button.
+
+Engineering choices: the change is in the tokens of `apps/web/src/styles.css`, so it reaches every screen at once; text sizes written in pixels in modules now use the tokens. The mockup drew the default button at 36 px. The app uses 32 px, because the same size also serves dense rows and toolbars, and 36 px is the large size.
+
+PRs: `feat/plq-973-shared-style` (PLQ-973).
+
+<a id="d225"></a>
+## D225 (2026-12-29) Home has one list of what waits, and All tasks works without a project
+
+Context: PLQ-974, part of the calmer look (PLQ-970, D223, D224). Home showed the same matters in several places (decisions, messages, live agents, limits, events), and Tasks opened with a request to pick a project.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes D130 and D208 for these parts:
+
+- **Home** is one column: what waits for me in one list, then who works now, then one line about what happened. Details unfold.
+- **All tasks** shows the tasks of every project at once.
+- **A task** has its state and the next step at the top; details and history are folded.
+
+Engineering choices: unanswered messages are at the end of the list, but the amber count stays the number of decisions, the same as on the status bar (D177). The Live block left the Home panel, because the page shows it. The limits are on Home only when the status bar does not show them, and on a phone, which has no bar. In All tasks a card opens the task and is moved on the board of its project. A linked task opened with no project picked no longer switches the project. English says "Waiting for you" instead of "Needs you", as the status bar does. Saved widget orders and hidden widgets stay as they are.
+
+PRs: `feat/plq-974-home-tasks` (PLQ-974).
+
+<a id="d226"></a>
+## D226 (2026-12-29) Agents are calm cards, a run has a human title, and system messages line up
+
+Context: PLQ-975, the agents and chat part of the calmer look (PLQ-970, D223, D224). Lists and the run page showed the raw prompt as the name of the work, the panel of Agents was sorted by device, and system messages in chat stood in the middle with their bullet marks apart from the text.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes D80 in how the panel is grouped:
+
+- **Agents** are cards with the bee, the name, the role and one state in words.
+- **The name of a run** says what it is about (the task, the workflow step or the conversation). The full prompt stays on the run page.
+- **The panel of Agents** groups my sessions: waiting for a person, working, finished today.
+- **System messages in chat** are small and in the message column, on the left.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Work stays first** (D183): agents with visible work are rows above the cards, not cards with a state. A card always says "Ready", its own status line, or "Off". "Ready" does not change with work the viewer cannot see (D11).
+- **One place for the title**: `runDisplayTitle` in `@hive/contracts`. A workflow step stores "step: task" when it starts. An older run gets the same title from its prompt, else the first sentence without Markdown. The usage page and Inbox use it too.
+- **"Stuck" is a group of the panel too**, as on the page, because a run stopped at a limit does not wait for a person.
+- **Finished today** are runs I started and pay for, from the latest 30. Five are shown, the rest on demand.
+- **Devices stay** below the sessions, with the sessions of other tools and "Add machine". A row names the device only when it is not this computer.
+- **The time** of a system message is in the avatar column.
+
+Consequences: no migration, no new route, no change of permissions. New workflow runs carry the existing `runTitle` in their context, which is hidden from people who may not read the run.
+
+PRs: `feat/plq-975-agents-chat` (PLQ-975).
+
+<a id="d227"></a>
+## D227 (2026-12-29) One look of lists and page headers
+
+Context: PLQ-976, the remaining screens of the calmer look (PLQ-970, D223, D224). Workflows, runs, automations, files, people and the Inbox each drew their rows in their own way, with small technical text.
+
+Decision of the owner (2026-12-29), after the accepted mockup; changes the list look of D69 and the page title of D113:
+
+- **A list** is one bordered, rounded group. A row has a 40 px tile or avatar, a title, one muted line in plain words, then the state in words and at most one or two actions.
+- **A page** starts with its title, one short sentence under it and one main action.
+- **Workflows** show what runs now first, then the workflows with their description under the name.
+- **Automations** say in words when they run and what happens, with the on / off switch in the row.
+
+Engineering choices:
+
+- The look is in `ListGroup`, `ListRow` and `PageHeader`, so Home, Agents and Settings get it too.
+- "Running now" shows up to five runs and links to all of them. It is hidden while nothing runs or a search is typed. A run says who started it and whose limit it uses (D9). Its number and version are in the tooltip and on its page.
+- An automation row shows one state: the last run when it failed, waits or works, else the next run, else the last one. Whom it runs on behalf of stays at every width. The column headings are gone.
+- Files are rows with a small preview; the Images view keeps its tiles, because there the picture is the point.
+- The run page already had the decision on top and the steps as a list, and the Marketplace cards one action; they got only the shared sizes. Gates are still decided only on the run page (D7, D17).
+
+Consequences: web only.
+
+PRs: `feat/plq-976-other-screens` (PLQ-976).
+
+<a id="d228"></a>
+## D228 (2026-12-29) Review is a section of its own, and fixed rules choose what a person looks at first
+
+Context: PLQ-977, the first part of Review (PLQ-971). Agents write more code than a person can read. The review of a result was a tab of the run page, and every changed line looked equally important.
+
+Decision of the owner (2026-12-29), after the accepted mockup; builds on D28, D185 and D7:
+
+- **Review** is a section under Tasks with one queue: to check, sent back, saved in the last 24 hours.
+- **A person accepts.** Nothing is accepted automatically.
+- **Fixed rules choose the key changes**, not the author of the code: money, sign-in, permissions, the database, removed data, weaker tests. The rest is folded as routine, and every file can still be opened.
+- **After sending back**, the page shows what is new and what happened to each comment.
+- **The words of the agent** are marked as its words, apart from what a program checked (D185).
+- **Accept with unchecked key changes only asks**, it does not block (confirmed by the owner on 2026-12-29).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The rules prefer a false alarm to silence**, and say that they can miss something. A file that is too large to read is a key change itself. Documents, translations, styles and lock files are left out.
+- **A check mark** belongs to one person and to the content of the change: it stays while the changed lines are the same and lapses when any of them differs.
+- **A comment is "the lines changed" or "the lines did not change"**, never "done": Hive5 compares lines and does not judge.
+- **Workflow results** are not in the queue; their gates link to the run page, the only place of that decision (D7).
+- **The queue** has results the person may accept and read, changed in the last 14 days. The same results wait on Home as `result_review`.
+- **On a phone** Review is under More, as in the mockup.
+
+Consequences: migration 225 (`agent_review_marks`), three routes under `/api/agents/reviews`, a new slot `agents.review.evidence`. The card of a result in chat opens Review instead of the run page.
+
+PRs: `feat/plq-977-review` (PLQ-977).
+
+<a id="d229"></a>
+## D229 (2026-12-29) Review answers questions on the spot, and another agent may add to it but not take away
+
+Context: PLQ-978, the second part of Review (PLQ-971), after D228.
+
+Decision of the owner (2026-12-29), in the issue and the accepted mockup; builds on D228, D185, D16, D7 and D5:
+
+- **Requirements at a gate**: first the open questions with a suggested answer, then what changed since the version the last decision was about, then the acceptance criteria. The gate is still decided only on the run page (D7).
+- **Another agent** looks for changes that go beyond the request. It may add something to look at. It cannot remove anything and does not approve (D5).
+- **A question to the author** can be asked at a key change and at a line of code.
+- **All the code** can be read in the order that is easiest to understand, starting with what the rest builds on.
+- **After the second send back for the same reason** Review offers a rule, saved through the existing lessons (D16).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **A person starts the second opinion** and picks the agent. Nothing runs by itself, because it uses that person's limit (D9, D18).
+- **Questions and second opinions are read-only runs**: no approvals, no new version, no right to accept.
+- **Added findings** reopen a key change that was already checked, because there is something new to look at.
+- **The same reason** means the reason of a key change whose file had a comment, from the same person to the same agent, within 90 days. A send back with only free text does not count.
+- **The rule** is a text the person can edit, and nothing is saved until they press the button. From anyone but the agent's owner it is a suggestion (D16).
+- **The reading order** follows path rules and the imports visible in the changed lines.
+- **Answers at a requirements gate** are plain text in the comment of the decision (its limit goes from 4,000 to 40,000 characters). A suggested answer is preselected. An open question only asks before approving, it does not block, as in D228.
+- **When several people approve a gate**, the next steps get the comments of all of them, not only the last one. This applies to every approval gate.
+- **Marks in the document** (`Q-1`, `Why:`, `(suggested)`) stay in English in every language. Older documents show the lines under an "Open questions" heading.
+
+Consequences: migration 226 (three tables), four routes under `/api/agents/reviews`, one under `/api/workflows/runs`, catalog versions `feature-delivery` 0.1.2 and `prd-writing` 0.1.1. A workflow installed before 0.1.2 shows the questions, but its planning step gets the answers only after an update.
+
+PRs: `feat/plq-978-review-deeper` (PLQ-978).
+
+<a id="d230"></a>
+## D230 (2026-12-29) Review shows how the flow changes and a recording of the steps, both as the word of an agent
+
+Context: PLQ-979, the third part of Review (PLQ-971), after D228 and D229.
+
+Decision of the owner (2026-12-29), in the issue and the accepted mockup; builds on D185, D189 and D228:
+
+- **A drawing of the flow** shows which steps of the application are new and which changed. It is marked as the agent's description and links to the code.
+- **A recording** of the way through the change is made by the agent while it checks the application in a browser.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The author describes the flow at the end of its work** with the tool `describe_flow`. When it did not, a person can ask for it; that read-only run uses the person's limit (D9, D18).
+- **A program checks the links, not the description.** A step whose links lead to no changed file says so. Removed steps are shown too, because a removed approval matters as much as a new button.
+- **A new version starts without a drawing**, so an old one is never shown as current.
+- **The recording is made of pictures the browser takes anyway**, put into a WebM file on the device. No video encoder and no new dependency, about 4 pictures a second, no sound, no mouse pointer.
+- **The agent asks for a recording per check.** It is stored and shown next to the acceptance criterion, like the screenshots, at most 6 MiB per screen size. It needs the same consent as browser checks (D189) and nothing more.
+- **Results outside workflows** have the drawing but no recording, because they have no criteria to put it next to.
+
+Consequences: migrations 228 (`agent_review_flows`) and 557 (`workflow_browser_checks.recording`), one route under `/api/agents/reviews`, runner feature `browser_recording` (an older device checks without recording), catalog versions `qa-tester` 0.1.3 and `implementer` 0.1.1.
+
+PRs: `feat/plq-979-review-flow` (PLQ-979).
+
+<a id="d231"></a>
+## D231 (2026-12-30) The status bar shows one value per item, "Pays you" is gone, and edit pages follow D216
+
+Context: PLQ-981, remarks of the owner on the calmer look (PLQ-970), with screenshots.
+
+Decision of the owner (2026-12-30); changes D216 (more screens) and D223 (the status bar), and narrows how D9 is shown:
+
+- **Status bar:** less on the surface.
+- **"Pays: you" is not shown.** The person knows it.
+- **The "…" menu** of an edit page and of a knowledge document is in the top bar, left of the search, like on the other screens.
+- **A workflow run** does not move when a person switches between Overview and Diagram.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **One value per item.** The bar shows the fullest limit and the fuller of CPU and memory. Every value with a warning is shown, so nothing important hides. The battery shows when it is low, another machine when it is busy, agents only when one works. The rest is in the tooltips.
+- **Who pays stays** when it is somebody else or nobody, before a run or an automation starts, and in the details of a decision, because there it is a part of what a person agrees to. Who pays for a run does not change (D9).
+- **The run page** has one left edge at full width in both views, like the page of an agent run (D200).
+
+Consequences: web only. `FormBar` from `@/shell` puts `more` into the top bar.
+
+PRs: `fix/plq-981-calmer-details` (PLQ-981).

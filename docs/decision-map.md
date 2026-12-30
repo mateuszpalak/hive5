@@ -500,7 +500,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `approvals.ts`, `dashboard.ts`, `index.ts`, `reviews.ts`, `routes.ts`, `run-shares.ts`, `runner.ts`, `tool-project.ts`, `tools.ts`
 - `apps/server/src/modules/agents/test/`: `approval-audience.test.ts`, `continue-run.test.ts`, `payer.test.ts`, `run-participants.test.ts`, `run-shares.test.ts`, `tool-project.test.ts`
 - `apps/server/src/modules/knowledge/`: `routes.ts`, `service.ts`
-- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
+- `apps/server/src/modules/workflows/`: `dashboard.ts`, `engine.ts`, `index.ts`, `manual-completion.test.ts`, `participants.test.ts`, `participants.ts`, `routes.ts`, `store.ts`
 - `apps/web/src/modules/agents/`: `AgentMemoryCard.tsx`, `RunPage.tsx`, `run-share.messages.ts`, `run-share.tsx`
 - `apps/web/src/modules/workflows/`: `RunPage.tsx`, `RunPrivate.tsx`, `RunsList.tsx`, `api.ts`, `run-private.test.ts`, `types.ts`
 - `packages/contracts/src/`: `agents-v3.ts`, `knowledge.ts`, `result-review.ts`, `run-shares.ts`, `runs.ts`, `workflows.ts`
@@ -567,7 +567,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/chat/components/`: `AttachMenu.tsx`, `Composer.tsx`, `ComposerHints.tsx`, `ConversationStateBar.tsx`, `DaySeparator.tsx`, `ImportedConversationBar.tsx`, `MessageItem.tsx`, `tools-placement.ts`
 - `apps/web/src/modules/chat/components/composer/`: `SendControls.tsx`
 - `apps/web/src/modules/chat/components/message/`: `MessageMain.tsx`, `MessageTools.tsx`
-- `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `OnboardingBar.tsx`
+- `apps/web/src/modules/dashboard/`: `AskAgentWidget.tsx`, `DecisionsWidget.tsx`, `SetupCard.tsx`
 - `apps/web/src/modules/runners/`: `AddDevice.tsx`
 - `apps/web/src/modules/tasks/`: `CommentBody.tsx`, `TaskDrawer.tsx`
 - `apps/web/src/modules/workflows/`: `DecisionBox.tsx`, `GateDecision.tsx`, `RunPage.tsx`
@@ -618,7 +618,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `SettingsPage.tsx`, `shell/SectionPanel.tsx`, `session.tsx`
 - `apps/web/src/app/onboarding/`: `OnboardingGate.tsx`, `OnboardingPage.tsx`, `OnboardingSteps.tsx`, `messages.ts`, `steps.ts`, `use-onboarding-facts.ts`
 - `apps/web/src/modules/agents/`: `OnboardingAiStep.tsx`, `module.tsx`, `provides.ts`
-- `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
+- `apps/web/src/modules/dashboard/`: `SetupCard.tsx`
 - `apps/web/src/modules/marketplace/`: `OnboardingAgentsStep.tsx`, `module.tsx`
 - `apps/web/src/modules/runners/`: `OnboardingDeviceStep.tsx`, `module.tsx`, `provides.ts`
 - `packages/contracts/src/`: `onboarding-flow.test.ts`, `onboarding-flow.ts`, `user-settings.ts`
@@ -772,7 +772,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/`: `hub.ts`, `service.ts`, `rejections.ts`
 - `apps/web/src/app/`: `DeviceWait.tsx`
 - `apps/web/src/modules/agents/`: `components.tsx`, `WorkBlock.tsx`, `run.messages.ts`
-- `apps/web/src/modules/agents/run/`: `RunBanners.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
+- `apps/web/src/modules/agents/run/`: `NextStep.tsx`, `RunHeader.tsx`, `RunHeaderParts.tsx`, `WaitingForRunner.tsx`
 - `packages/contracts/src/`: `api-responses.ts`, `modules.ts`, `run-runner.ts`, `runner-jobs.ts`
 - `packages/contracts/src/services/`: `runners.ts`
 
@@ -834,7 +834,7 @@ a decision, add or move the path here.
 - `apps/web/src/app/`: `SettingsPage.tsx`, `settings.messages.ts`, `palette-data.ts`, `messages.ts`, `settings-page.test.tsx`, `command-palette.test.tsx`
 - `apps/web/src/app/settings/`: `panels.ts`, `use-settings-tab.ts`
 - `apps/web/src/lib/`: `palette.ts`, `palette.test.ts`
-- `apps/web/src/modules/*/module.tsx` (every module with `settingsPanels`) and their message catalogs
+- `apps/web/src/modules/*/module.tsx` (every module with `settingsSections`) and their message catalogs
 - `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`
 
 ## D106: Every organization has a built-in Guide agent that cannot be removed
@@ -846,7 +846,7 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `provides.ts`, `AgentPage.tsx`, `AgentForm.tsx`, `GuideSetupCard.tsx`, `guide-dm.ts`, `module.tsx`, `guide-setup-card.test.tsx` (PLQ-686: setup card in the Guide's DM, "Ask the Guide" in the palette)
 - `apps/web/src/modules/chat/`: `PinnedAgents.tsx`, `pinned-agents-guide.test.ts` (the Guide first among the sidebar agents)
 - `apps/web/src/app/onboarding/`: `OnboardingSteps.tsx` (Done offers the Guide when the team has no other agent)
-- `apps/web/src/modules/dashboard/`: `OnboardingBar.tsx`
+- `apps/web/src/modules/dashboard/`: `SetupCard.tsx`
 - `apps/web/src/modules/marketplace/`: `ItemPage.tsx`, `permissions.ts`, `builtin.messages.ts`
 - `apps/web/src/app/`: `module-provided.tsx`
 
@@ -972,11 +972,10 @@ a decision, add or move the path here.
 - `crates/hive5-core/src/`: `isolation.rs` (`protected_program_dirs`, `BinRoots`, `protection_layers`, `refuse_protected_path`, bwrap and Seatbelt specs), `seatbelt.rs` (deny rules), `daemon/start.rs`, `daemon/load.rs`, `daemon/egress.rs` (`Helpers.protected`), `agent/driver.rs`
 - `apps/desktop/src-tauri/src/core/`: `paths.rs` (`program_dirs`, `in_session_writable_dir`), `tests.rs`
 
-
 ## D126: Release downloads are hosted on GitHub Releases
 
 - `apps/landing/src/`: `downloads.ts`, `downloads.test.ts`, `worker.ts`; `apps/landing/`: `wrangler.toml`, `README.md`
-- `packaging/`: `github-release.sh`, `core/release.sh`, `arch/release.sh`
+- `packaging/`: `github-release.sh`, `core/release.sh`, `core/host-data.sh`, `arch/release.sh`
 - `docs/RUNNER-VPS.md`
 
 ## D128: Limit meters show the used share, like the Claude account page
@@ -1103,6 +1102,7 @@ a decision, add or move the path here.
 ## D161: Changing the password signs out everything else, API tokens too
 
 - `apps/server/src/core/`: `identity.ts`, `auth/sessions.ts`, `auth/routes/change-password.ts`, `routes/me.ts`
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `test/token-password-change.test.ts`
 - `apps/server/test/`: `change-password.test.ts`
 - `apps/web/src/app/settings/PasswordSection.tsx`
 
@@ -1132,6 +1132,7 @@ a decision, add or move the path here.
 
 - `apps/server/src/core/`: `invites.ts`, `identity.ts`, `routes/invites.ts`, `migrations/040_core_invite_tokens.sql`
 - `apps/server/src/core/auth/routes/`: `password.ts`, `google.ts`, `config.ts`
+- `apps/server/src/modules/a2a/`: `tokens.ts`, `test/token-password-change.test.ts`
 - `apps/server/test/`: `password-signup.test.ts`, `invites.test.ts`
 - `apps/web/src/app/`: `OrgInvites.tsx`, `LoginPage.tsx`, `FirstRunPage.tsx`; `apps/web/src/app/first-run/`: `invite-token.ts`, `PasswordSignupForm.tsx`, `PasswordLoginForm.tsx`
 - `apps/web/src/platform/`: `index.ts`
@@ -1223,3 +1224,354 @@ a decision, add or move the path here.
 
 - `deny.toml`
 - `apps/desktop/src-tauri/Cargo.lock`
+
+## D176: A step blocked on the payer waits in "Needs you" for the payer, who alone tries it again
+
+- `apps/server/src/modules/workflows/`: `payer-block.ts`, `payer-block.test.ts`, `routes/steps.ts`, `engine/runner-holds.ts`
+- `apps/web/src/modules/workflows/run/`: `PayerBlocked.tsx`
+- `apps/web/src/modules/dashboard/`: `logic.ts`, `DecisionsWidget.tsx`
+- `packages/contracts/src/`: `payer.ts`
+
+## D177: One count for "waiting for you", one setup card on Home
+
+- `packages/contracts/src/`: `dashboard.ts` (`waitingDecisions`), `dashboard.test.ts`
+- `apps/web/src/app/`: `status-bar/StatusBar.tsx`, `status-bar/data.ts`, `status-bar/messages.ts`, `next-waiting.ts`, `GlobalShortcuts.tsx`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `shell/BottomNav.tsx`
+- `apps/web/src/modules/dashboard/`: `SetupCard.tsx`, `onboarding.ts`, `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `views.ts`, `InboxBell.tsx`
+- `apps/web/src/modules/runners/`: `DeviceSetup.tsx`
+- `apps/server/src/modules/dashboard/`: `inbox-sources.ts`
+
+## D178: A prebuilt server image is published, without Anthropic's proprietary packages
+
+- `apps/server/`: `Dockerfile`, `package.json`
+- `plugins/claude/0.1.1/`: `agent-sdk.ts`, `index.ts`, `session.ts`
+- `plugins/claude/test/`: `without-agent-sdk.test.ts`
+- `scripts/`: `check-server-image.ts`, `check-server-image.test.ts`
+- `.github/workflows/`: `release.yml`, `ci.yml`
+
+## D179: The workflow run page opens on the result and the next action; the diagram is its second view
+
+- `apps/web/src/modules/workflows/`: `RunPage.tsx`, `module.tsx`
+- `apps/web/src/modules/workflows/run/`: `RunOverview.tsx`, `RunNow.tsx`, `StepList.tsx`, `StepOutput.tsx`, `RunDiagram.tsx`, `run-attention.ts`, `run-edge-routes.ts`, `run-payer.ts`
+- `apps/server/src/modules/workflows/`: `step-executors.ts`, `participants.ts`, `engine/core.ts`
+- `packages/contracts/src/`: `workflows.ts`, `schemas/workflows.ts`
+
+## D180: GitHub triggers for checks, reviews and conflicts: once per commit, and never on an automation's own work
+
+- `plugins/github/0.2.1/`: `feedback.ts`, `followups.ts`, `requirements.ts`, `extensions.ts`
+- `apps/server/src/modules/automations/`: `loop-guard.ts`, `engine.ts`, `integrations.ts`, `catalog.ts`, `migrations/630_automations_feedback_subject.sql`
+- `apps/web/src/modules/automations/`: `trigger-events.ts`, `trigger-events.messages.ts`, `TriggerProblems.tsx`
+
+## D182: A project environment runs on a device only after its owner allowed exactly these commands
+
+- `apps/server/src/modules/runners/`: `environments.ts`, `environments-repo.ts`, `routes/environments.ts`, `migrations/830_runners_environments.sql`, `test/runners-environments.test.ts`
+- `apps/web/src/modules/runners/`: `environments.ts`, `ProjectEnvironments.tsx`, `EnvironmentConsents.tsx`, `EnvironmentCommands.tsx`, `RunEnvironmentCard.tsx`
+- `crates/hive5-core/src/`: `environment/`, `runner/client/environment.rs`, `cli/env.rs`
+- `packages/contracts/src/`: `environments.ts`
+
+## D183: The Agents page starts with the work: waiting for a person, working, stuck, then the catalog
+
+- `apps/server/src/modules/agents/`: `work.ts`, `access.ts` (`levelsWithoutPrivilege`), `test/work.test.ts`
+- `apps/web/src/modules/agents/`: `AgentsPage.tsx`, `AgentsAtWork.tsx`, `at-work.ts`, `AgentGroups.tsx`, `AgentCard.tsx`, `Realtime.tsx`
+- `packages/contracts/src/schemas/agent-work.ts`
+
+## D184: An agent may bring its own pull request to green: per person and project, off by default, three attempts
+
+- `apps/server/src/modules/automations/`: `pr-fix/adopt.ts`, `pr-fix/feedback.ts`, `pr-fix/limit-share.ts`, `pr-fix/loop.ts`, `pr-fix/prompt.ts`, `pr-fix/routes.ts`, `pr-fix/store.ts`, `pr-fix/view.ts`, `loop-guard.ts`, `engine.ts`, `migrations/635_automations_pr_fix.sql`, `pr-fix.test.ts`
+- `apps/server/src/modules/agents/`: `run-commits.ts`, `reviews.ts`, `runner-choice.ts`, `migrations/293_agents_run_heads.sql`
+- `apps/server/src/modules/integrations-github/`: `pull-reads.ts`, `failed-log.ts`, `client.ts`
+- `apps/web/src/modules/automations/pr-fix/`: `PrFixCard.tsx`, `PrFixSwitch.tsx`
+- `packages/contracts/src/`: `pr-fix.ts`
+
+## D185: The release gate opens with an evidence pack; an agent's word is a claim, never proof
+
+- `apps/server/src/modules/workflows/evidence/`: `status.ts`, `criteria.ts`, `report.ts`, `record.ts`, `ci.ts`, `pack.ts`, `add.ts`, `files.ts`, `config.ts`
+- `apps/server/src/modules/workflows/routes/`: `evidence.ts`
+- `apps/server/src/modules/agents/`: `result-version.ts`
+- `apps/web/src/modules/workflows/evidence/`: `EvidencePack.tsx`, `ProofItem.tsx`, `AddProofDialog.tsx`
+- `packages/contracts/src/`: `evidence.ts`
+- `catalog/`: `workflows/feature-delivery/0.1.1`, `agents/qa-tester/0.1.1`, `skills/test-strategy/0.1.1`
+
+## D186: Factory results: what counts, from when, and who sees it
+
+- `packages/contracts/src/`: `factory-results.ts`
+- `apps/server/src/modules/workflows/results/`: `figures.ts`, `load.ts`, `recording.ts`, `tracker.ts`
+- `apps/server/src/modules/workflows/`: `routes/results.ts`, `engine/complete.ts`, `engine/gates.ts`, `engine/revision.ts`
+- `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
+- `apps/server/src/modules/integrations-github/`: `pull-request.ts`
+- `apps/web/src/modules/workflows/`: `ResultsTab.tsx`, `results-logic.ts`, `results.messages.ts`
+
+## D187: Repository readiness says only what a program checked, and a person starts every fix
+
+- `apps/server/src/modules/readiness/`
+- `apps/web/src/modules/readiness/`
+- `apps/server/src/modules/integrations-github/`: `repo-reader.ts`, `client.ts`
+- `apps/server/src/modules/runners/`: `environments-repo.ts`, `migrations/840_runners_environment_outcomes.sql`
+- `packages/contracts/src/`: `readiness.ts`, `server-messages.repositories.en.ts`, `server-messages.repositories.pl.ts`
+
+## D188: A person merges a run's pull request from Hive5; nothing else can
+
+- `apps/server/src/modules/workflows/`: `merge/`, `routes/pull-requests.ts`, `migrations/550_workflows_merges.sql`
+- `apps/server/src/modules/integrations-github/`: `merges.ts`, `client.ts`
+- `apps/server/src/modules/agents/`: `workflow-run-facts.ts`
+- `apps/web/src/modules/workflows/pull-request/`
+- `packages/contracts/src/`: `pull-request-merge.ts`, `services/github.ts`, `server-messages.merge.en.ts`, `server-messages.merge.pl.ts`
+
+## D189: An agent may look at the running application in an empty browser; its screenshots are a claim
+
+- `crates/hive5-core/src/`: `browser/`, `runner/client/browser.rs`
+- `packages/contracts/src/`: `browser-check.ts`
+- `apps/server/src/modules/runners/`: `browser.ts`, `browser-asks.ts`, `environments-repo.ts`, `migrations/845_runners_environment_browser.sql`
+- `apps/server/src/modules/agents/`: `tools/browser.ts`, `run-mcp.ts`
+- `apps/server/src/modules/workflows/`: `evidence/browser.ts`, `evidence/browser-store.ts`, `evidence/status.ts`, `migrations/555_workflows_browser_checks.sql`
+- `apps/web/src/modules/`: `workflows/evidence/BrowserChecks.tsx`, `runners/ProjectEnvironments.tsx`, `runners/EnvironmentCommands.tsx`
+- `catalog/`: `agents/qa-tester/0.1.2`
+
+## D190: "Needs you" is a work screen: what blocks the most work first, details read-only beside the list
+
+- `packages/contracts/src/`: `dashboard.ts` (`waitingByGroup`, `waitingInOrder`, `blockedWork`), `dashboard.test.ts`
+- `apps/server/src/modules/workflows/`: `blocked-work.ts`, `payer-block.ts`, `dashboard.ts`, `needs-you.test.ts`
+- `apps/web/src/modules/dashboard/`: `NeedsView.tsx`, `needs/`, `DecisionsWidget.tsx`
+- `apps/web/src/modules/workflows/`: `needs/`, `evidence/EvidencePack.tsx`
+- `apps/web/src/modules/agents/`: `DecisionDetails.tsx`, `review/RunDiff.tsx`
+- `apps/web/src/`: `lib/needs-return.ts`, `app/NeedsReturnWatcher.tsx`, `app/next-waiting.ts`
+
+## D191: Work stream: an approved plan runs as ordinary workflow runs, and a dependent task waits for the merge
+
+- `packages/contracts/src/`: `work-streams.ts`, `server-messages.streams.en.ts`, `server-messages.streams.pl.ts`
+- `apps/server/src/modules/workflows/streams/`: `core.ts`, `advance.ts`, `actions.ts`, `plan.ts`, `prompts.ts`, `definitions.ts`, `store.ts`, `view.ts`, `dashboard.ts`
+- `apps/server/src/modules/workflows/`: `routes/streams.ts`, `results/tracker.ts`, `migrations/560_workflows_streams.sql`
+- `apps/web/src/modules/workflows/streams/`
+
+## D192: The stage of a task is read from its workflow and pull request, never typed
+
+- `apps/server/src/modules/workflows/`: `stages/`, `routes/task-stages.ts`, `merge/store.ts`, `service.ts`
+- `apps/server/src/modules/agents/`: `task-facts.ts`
+- `apps/server/src/modules/tasks/`: `link-info.ts`, `routes/tasks.ts`
+- `apps/web/src/modules/workflows/task/`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `TaskCard.tsx`, `drawer-sections.tsx`, `format.ts`
+- `packages/contracts/src/`: `task-stages.ts`, `agents-v3.ts`, `schemas/tasks.ts`, `services/workflows.ts`
+
+## D193: After a deploy: healthy, regression or not certain, from Sentry
+
+- `apps/server/src/modules/workflows/`: `deploy/`, `routes/deploy-checks.ts`, `migrations/570_workflows_deploy_checks.sql`
+- `apps/server/src/modules/integrations-sentry/`: `client.ts`, `releases.ts`, `service.ts`
+- `apps/web/src/modules/workflows/deploy-check/`
+- `packages/contracts/src/`: `deploy-check.ts`, `services/sentry.ts`, `server-messages.deploy.en.ts`, `server-messages.deploy.pl.ts`
+
+## D194: A live preview has its own origin, and the device's owner opens each one
+
+- `apps/server/src/modules/runners/`: `preview/`, `routes/previews.ts`, `routes/socket.ts`, `settings.ts`
+- `apps/server/src/`: `core/host-gate.ts`, `core/auth/guards.ts` (`isSessionActive`), `app.ts`
+- `crates/hive5-core/src/runner/client/`: `preview.rs`, `server.rs`, `session.rs`
+- `packages/contracts/src/`: `preview.ts`, `runner-protocol.ts`, `core-contract.ts`
+- `apps/web/src/modules/runners/`: `RunPreview.tsx`, `OpenPreviews.tsx`, `previews.ts`
+
+## D195: The server, not the CLI, lets a Hive5 tool with side effects run: one approval, one call
+
+- `apps/server/src/modules/agents/`: `run/tool-gate.ts`, `run/tools.ts`, `run/gates.ts`, `run-mcp.ts`, `runtime-repo.ts`, `refuse-and-continue.ts`, `migrations/290_agents_approval_used.sql`
+- `apps/server/src/modules/agents/test/`: `run-mcp-approval.test.ts`
+
+## D196: Without a sandbox, a Claude agent asks before it reads outside its working directory
+
+- `crates/hive5-core/src/agent/`: `read_scope.rs`, `policy.rs`, `claude.rs`
+- `crates/hive5-core/src/daemon/mod.rs`
+
+## D197: The transcript in a task is for people who may read the conversation
+
+- `apps/server/src/modules/tasks/`: `repo.ts`, `prompt.ts`, `conversation-access.test.ts`
+- `apps/server/src/modules/tasks/service/`: `conversation.ts`, `runs.ts`
+- `apps/server/src/modules/workflows/`: `conversation-text.ts`, `store.ts`
+- `apps/server/src/modules/workflows/engine/`: `core.ts`, `start.ts`, `revision.ts`
+- `apps/server/src/modules/agents/tools/`: `tasks.ts`
+- `apps/server/src/modules/automations/`: `repo.ts`
+- `apps/web/src/modules/tasks/`: `drawer-sections.tsx`
+- `packages/contracts/src/`: `tasks.ts`
+
+## D198: The Arch package says it is a pacman install, and such an install has no in-app update
+
+- `packaging/arch/`: `PKGBUILD`, `test.sh`
+- `apps/desktop/src-tauri/src/`: `install_source.rs`, `updates.rs`, `commands/shell.rs`
+- `apps/web/src/platform/`: `index.ts`
+- `apps/web/src/app/`: `settings/AppPanel.tsx`, `ServerContractBanner.tsx`
+
+## D199: The open live preview button is to the left of the search
+
+- `apps/web/src/`: `app/shell/TopBar.tsx`, `module-api.ts`, `lib/slots.ts` (slot `shell.topbar.before-search`)
+- `apps/web/src/modules/runners/`: `module.tsx`, `OpenPreviews.tsx`
+
+## D200: The agent run page has two full-width tabs, one next step and one message field
+
+- `packages/contracts/src/`: `run-prompt.ts`
+- `apps/web/src/modules/agents/`: `RunPage.tsx`, `format.ts`, `continue-run.tsx`
+- `apps/web/src/modules/agents/run/`: `RunHeader.tsx`, `NextStep.tsx`, `RunWork.tsx`, `RunDetails.tsx`, `RunMessage.tsx`, `use-run-view.ts`, `use-run-changes.ts`, `page.messages.ts`
+- `apps/web/src/modules/agents/review/`: `ResultReviewPanel.tsx`, `WorktreePanel.tsx`, `DiffComments.tsx`, `use-diff-mode.tsx`
+- `apps/web/src/modules/runners/`: `RunEnvironmentCard.tsx`, `RunPreview.tsx`
+- `apps/server/src/modules/agents/`: `continue-run.ts`, `reviews.ts`, `work.ts`; `apps/server/src/modules/tasks/service/`: `runs.ts`; `apps/server/src/modules/dashboard/`: `inbox-sources.ts`
+
+## D201: A server stop before the device got the job: the run waits and starts by itself, once
+
+- `apps/server/src/modules/agents/`: `runner.ts`, `run/backends/device.ts`, `run-mcp.ts`, `repo.ts`
+- `apps/server/src/modules/runners/`: `hub.ts`, `test/runners-restart.test.ts`
+
+## D204: Without a sandbox, a Codex agent sees only its run, and asks to go outside
+
+- `crates/hive5-core/src/agent/`: `codex_reads.rs`, `codex.rs`, `read_scope.rs`
+- `crates/hive5-core/src/runner/`: `sandbox.rs`
+- `crates/hive5-core/src/daemon/mod.rs`
+- `crates/hive5-core/tests/`: `codex.rs`, `codex_real.rs`, `fake_responses_api.py`
+
+## D205: The Claude CLI does not open files named with `@` in a message by itself
+
+- `crates/hive5-core/src/`: `agent/policy.rs` (`NO_FILE_MENTIONS`), `daemon/start.rs`, `daemon/load.rs`, `judge.rs`
+
+## D206: The run page: tabs right under the header, and code on a phone's first screen
+
+- `apps/web/src/modules/agents/`: `RunPage.tsx`, `run/Fold.tsx`, `run/tab-position.test.tsx`
+- `apps/web/src/modules/agents/review/`: `ResultReviewPanel.tsx`, `DiffComments.tsx` (`PageFileList`), `CodeReview.tsx`, `use-phone.ts`
+
+## D207: A task card has a thin bar with the stages of its work along the bottom edge
+
+- `apps/web/src/modules/workflows/`: `task/StageBar.tsx`, `task/api.ts`, `module.tsx`
+- `apps/web/src/modules/tasks/`: `TaskCard.tsx`
+- `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slot `task.card.edge`)
+- `apps/server/src/modules/workflows/`: `stages/load.ts`, `routes/task-stages.ts`
+- `packages/contracts/src/`: `task-stages.ts`
+
+## D208: Calmer Home, Inbox and Marketplace: one line while all is fine, three items per category
+
+- `apps/web/src/modules/dashboard/`: `HomeFold.tsx`, `CountersWidget.tsx`, `DashboardPage.tsx`, `LimitsWidget.tsx`, `RecapWidget.tsx`, `InboxView.tsx`, `logic.ts`, `recap.ts`
+- `apps/web/src/modules/marketplace/`: `MarketplacePage.tsx`, `ItemCard.tsx`
+
+## D209: Advanced parts are folded, and a screen does not say the same thing twice
+
+- `apps/web/src/modules/agents/`: `FormSections.tsx`, `AdvancedSections.tsx`, `FoldTitle.tsx`, `WhereFields.tsx`, `GuardsField.tsx`, `AgentForm.tsx`
+- `apps/web/src/modules/tasks/`: `TaskDrawer.tsx`, `drawer-sections.tsx`, `format.ts`
+- `apps/web/src/modules/workflows/`: `task/TaskProgressTop.tsx`, `task/TaskResult.tsx`, `run/StepOutput.tsx`, `run/StepDetails.tsx`, `config/form-parts.tsx`, `config/ActionForm.tsx`
+- `apps/web/src/modules/automations/`: `AutomationDetail.tsx`, `detail/DefinitionPanel.tsx`
+- `apps/web/src/`: `ui/InsertVariable.tsx`, `ui/Disclosure.tsx`, `ui/Input.tsx`, `module-api.ts` (`TaskTopSlotProps`)
+
+## D210: A wizard for a new project, and the project settings in tabs
+
+- `apps/web/src/ui/`: `Wizard.tsx`
+- `apps/web/src/app/`: `CreateProjectDialog.tsx`, `EditProjectDialog.tsx`, `project-draft.ts`, `project-fields.tsx`, `unsaved-parts.tsx`, `use-integration-states.ts`
+- `apps/web/src/app/project-wizard/`: `ProjectWizard.tsx`, `RepositoryStep.tsx`, `DoneStep.tsx`, `use-project-setup.ts`
+- `apps/web/src/modules/agents/`: `ProjectAutonomyStep.tsx`
+- `apps/web/src/`: `module-api.ts`, `lib/slots.ts` (slots `project.settings.repositories`, `project.settings.integrations`, `project.autonomy`)
+
+## D211: A new automation is made in three steps: When, What, Check
+
+- `apps/web/src/modules/automations/`: `AutomationEditor.tsx`, `automation-wizard.test.tsx`
+- `apps/web/src/modules/automations/editor/`: `use-automation-wizard.tsx`, `SetupWizard.tsx`, `AutomationForm.tsx`, `CheckStep.tsx`, `AdvancedFold.tsx`, `VariableField.tsx`, `steps.ts`, `variables.ts`, `use-draft.ts`
+
+## D212: Settings have 17 panels made of sections, long lists fold, and the overview shows what applies now
+
+- `apps/web/src/`: `module-api.ts` (`SettingsSection`), `shell.ts`, `ui/Disclosure.tsx`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `modules.ts`, `feature-modules.ts`, `ExperimentalPanel.tsx`, `ModulesPanel.tsx`, `NotificationsSettings.tsx`, `palette-data.ts`, `shell/nav.ts`
+- `apps/web/src/app/settings/`: `panels.ts`, `panels.test.ts`, `core-sections.tsx`, `use-settings-tab.ts`, `SettingsSections.tsx`, `SettingsOverview.tsx`, `SectionValue.tsx`, `SettingsHeading.tsx`
+- `apps/web/src/modules/{agents,automations,a2a,tailscale,knowledge,runners,team,workflows}/`: `module.tsx`, `settings-values.ts`
+- `apps/web/src/modules/automations/`: `IntegrationsPanel.tsx`, `IntegrationView.tsx`, `IntegrationState.tsx`
+- `apps/web/src/modules/agents/`: `stop-rules.tsx`
+- `apps/web/src/modules/chat/components/`: `NotificationSettingsCard.tsx`
+- `catalog/skills/hive5-product-guide/0.1.1/`
+
+## D213: GitHub and Sentry are connected in five steps: Token, Test, Projects, Events, Done
+
+- `apps/web/src/modules/automations/`: `IntegrationsPanel.tsx`, `IntegrationView.tsx`, `api.ts`
+- `apps/web/src/modules/automations/connect/`: `IntegrationWizard.tsx`, `ConnectionSteps.tsx`, `ProjectsStep.tsx`, `EventsStep.tsx`, `DoneStep.tsx`, `use-connect.ts`, `use-integration-wizard.tsx`, `services.ts`
+
+## D214: A wizard sets agent safety for the organization: Careful, Balanced or Custom
+
+- `apps/web/src/modules/agents/safety/`: `presets.ts` (the values), `model.ts` (compare, apply, follow changes of others), `use-safety-setup.ts` (read and save), `use-exceptions.ts`, `SafetyWizard.tsx`, `ReviewStep.tsx`, `safety-wizard.test.tsx`
+- `apps/web/src/modules/agents/`: `chain-brake-settings.tsx`, `chain-limits-fields.tsx`, `egress.tsx`
+
+## D215: A marketplace update keeps what a person edited on the automation
+
+- `apps/server/src/modules/automations/`: `catalog-merge.ts`, `catalog-bridge.ts`, `repo.ts`, `migrations/640_automations_catalog_base.sql`, `catalog-merge.test.ts`, `catalog-install.test.ts`
+
+## D216: The "…" menu of a screen is in the top bar, left of the search
+
+- `apps/web/src/app/`: `shell/PageBar.tsx` (`PageMenu`), `publish-menu.tsx`, `module-provided.tsx`
+- `apps/web/src/modules/`: `dashboard/DashboardPage.tsx`, `agents/AgentGroups.tsx`, `agents/agent/AgentHeader.tsx`, `chat/header-menu.tsx`, `canvas/ChannelCanvasDock.tsx`, `workflows/RunPage.tsx`
+- `apps/web/src/modules/workflows/editor/`: `EditorToolbar.tsx`, `VersionsDialog.tsx`
+
+## D217: A new automation opens in a dialog
+
+- `apps/web/src/modules/automations/`: `new-automation.ts`, `NewAutomationHost.tsx`, `NewAutomationRoute.tsx`, `editor/NewAutomationDialog.tsx`, `editor/use-automation-wizard.tsx`
+- `apps/web/src/ui/`: `Dialog.tsx` (Escape closes an open menu first)
+
+## D218: Work streams, agent runs and automations have their "…" menu in the top bar too
+
+- `apps/web/src/modules/`: `workflows/streams/StreamPage.tsx`, `agents/run/RunHeader.tsx`, `automations/AutomationDetail.tsx`
+
+## D219: Tasks come before Agents in the main menu
+
+- `apps/web/src/modules/tasks/module.tsx`, `apps/web/src/modules/agents/module.tsx` (`order`)
+
+## D220: A link, value or action is on a screen once
+
+- `apps/web/src/modules/`: `tasks/TaskDrawer.tsx`, `tasks/drawer-sections.tsx`, `workflows/task/TaskProgressTop.tsx`, `workflows/ChatGateCard.tsx`, `knowledge/DocInspector.tsx`, `automations/AutomationDetail.tsx`, `dashboard/RecapWidget.tsx`, `team/MemberTable.tsx`
+- `apps/web/src/`: `ui/List.tsx` (`ListSection` without a title), `app/settings/`
+
+## D221: The splash is a calm mark, and a swarm of bees on the first start and after an update
+
+- `apps/web/index.html` (which splash), `apps/web/public/splash/`, `apps/web/vite.config.ts` (the version in the page)
+- `apps/web/src/`: `lib/boot.ts` (`announceConnecting`), `app/App.tsx`
+
+## D222: The mark puts itself together in the swarm splash too
+
+- `apps/web/public/splash/splash.js` (`assemble`)
+
+## D223: The rail shows names, and the status bar is calmer
+
+- `apps/web/src/app/`: `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `status-bar/`
+
+## D224: Larger text, more room and a smooth primary button
+
+- `apps/web/src/styles.css` (tokens, `btn-primary`)
+
+## D225: Home has one list of what waits, and All tasks works without a project
+
+- `apps/web/src/modules/dashboard/`: `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `WorkingNow.tsx`, `RecapWidget.tsx`, `HomeFold.tsx`
+- `apps/web/src/modules/tasks/`: `AllTasks.tsx`, `TasksPage.tsx`, `TaskDrawer.tsx`, `use-task-route.ts`
+
+## D226: Agents are calm cards, a run has a human title, and system messages line up
+
+- `packages/contracts/src/run-prompt.ts` (`runDisplayTitle`, `workflowStepTitle`)
+- `apps/server/src/modules/`: `workflows/executors/step-setup.ts` (`stepRunContext`), `agents/routes.ts`, `dashboard/inbox-sources.ts`
+- `apps/web/src/modules/agents/`: `AgentCard.tsx`, `SessionsSidebar.tsx`, `sessions.ts`
+- `apps/web/src/modules/chat/`: `components/message/SimpleRows.tsx`, `appearance/appearance.css`
+
+## D227: One look of lists and page headers
+
+- `apps/web/src/ui/`: `List.tsx`, `Card.tsx` (`PageHeader`)
+- `apps/web/src/modules/`: `workflows/WorkflowsPage.tsx` (`RunningNow`), `workflows/RunsList.tsx`, `workflows/WorkflowRow.tsx`, `automations/AutomationList.tsx`, `automations/flow-sentence.ts`, `files/FileParts.tsx`, `chat/people/PeoplePage.tsx`, `dashboard/InboxView.tsx`
+
+## D228: Review is a section of its own, and fixed rules choose what a person looks at first
+
+- `apps/server/src/modules/agents/`: `review-rules.ts` (the rules), `review-brief.ts` (brief, marks, queue, Home decisions), `review-routes.ts`, `migrations/225_agents_review_marks.sql`
+- `packages/contracts/src/review-brief.ts`
+- `apps/web/src/modules/agents/review/page/`: `ReviewQueue.tsx`, `ReviewPage.tsx`, `KeyChanges.tsx`, `ReviewFooter.tsx`
+- `apps/web/src/`: `modules/workflows/evidence/ReviewEvidence.tsx`, `module-api.ts` (`phonePlacement`, slot `agents.review.evidence`), `app/shell/nav.ts`
+
+## D229: Review answers questions on the spot, and another agent may add to it but not take away
+
+- `apps/server/src/modules/agents/`: `review-talk.ts` (questions, second opinions), `review-talk-routes.ts`, `review-opinion.ts` (prompt and findings), `reading-order.ts`, `review-rule-proposal.ts`, `run/live.ts` and `run/gates.ts` (read-only runs), `migrations/226_agents_review_talk.sql`
+- `apps/server/src/modules/workflows/`: `document-review/`, `routes/document-review.ts`, `gates.ts` (`gateComment`)
+- `packages/contracts/src/`: `review-talk.ts`, `review-brief.ts`, `document-review.ts`
+- `apps/web/src/modules/agents/review/page/`: `Questions.tsx`, `Opinions.tsx`, `AllCode.tsx`, `RuleProposal.tsx`
+- `apps/web/src/modules/workflows/document-review/`
+- `catalog/workflows/feature-delivery/0.1.2/`, `catalog/skills/prd-writing/0.1.1/`
+
+## D230: Review shows how the flow changes and a recording of the steps, both as the word of an agent
+
+- `apps/server/src/modules/agents/`: `tools/flow.ts`, `review-flow.ts` (request, link check), `review-source.ts` (shared with D229), `migrations/228_agents_review_flows.sql`
+- `apps/server/src/modules/runners/browser-asks.ts`, `apps/server/src/modules/workflows/evidence/browser.ts`, `apps/server/src/modules/workflows/migrations/557_workflows_browser_recordings.sql`
+- `crates/hive5-core/src/browser/`: `recording.rs`, `webm.rs`, `page.rs` (`film`)
+- `packages/contracts/src/`: `review-flow.ts`, `browser-check.ts`
+- `apps/web/src/modules/`: `agents/review/page/FlowChanges.tsx`, `workflows/evidence/BrowserChecks.tsx`
+- `catalog/agents/qa-tester/0.1.3/`, `catalog/agents/implementer/0.1.1/`
+
+## D231: The status bar shows one value per item, "Pays you" is gone, and edit pages follow D216
+
+- `apps/web/src/app/`: `status-bar/format.ts` (`worthShowing`), `status-bar/StatusBar.tsx`, `status-bar/LoadItem.tsx`, `shell/PageBar.tsx` (`FormBar`)
+- `apps/web/src/modules/`: `workflows/run/run-payer.ts` (`mine`), `agents/run/RunHeaderParts.tsx`, `workflows/RunPage.tsx`

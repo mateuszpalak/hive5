@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
 import type {
+  DashboardDecision,
   AgentDetails,
   CatalogItemDetail,
   CatalogItemView,
@@ -24,8 +25,10 @@ export interface NavView {
   label: string;
   to: string;
   search?: Readonly<Record<string, string>>;
+  searchAliases?: readonly Readonly<Record<string, string>>[];
   match?: readonly string[];
   count?: number;
+  countLabel?: string;
   waiting?: boolean;
   group?: string;
   groupId?: string;
@@ -47,9 +50,11 @@ export interface NavItem {
   icon: LucideIcon;
   order: number;
   useBadge?: () => number;
+  badgeLabel?: (count: number) => string;
   badgeTone?: 'waiting' | 'quiet';
   match?: readonly string[];
   placement?: 'footer';
+  phonePlacement?: 'more';
   commands?: PaletteCommand[];
   useViews?: () => readonly NavView[];
   panelAction?: ComponentType;
@@ -86,21 +91,46 @@ export interface SidebarSection {
   placement?: 'before-views';
 }
 
-export type SettingsGroup = 'account' | 'agents' | 'safety' | 'team' | 'connections' | 'app';
+export type SettingsGroup = 'account' | 'agents' | 'team' | 'connections' | 'app';
 
 export type SettingsScope = 'personal' | 'org' | 'mixed';
 
-export interface SettingsPanel {
+export type SettingsPanelId =
+  | 'profile'
+  | 'appearance'
+  | 'notifications'
+  | 'ai-accounts'
+  | 'tokens'
+  | 'agent-work'
+  | 'agent-safety'
+  | 'agents-network'
+  | 'workflows-gate-rules'
+  | 'org'
+  | 'team'
+  | 'projects'
+  | 'devices'
+  | 'integrations'
+  | 'knowledge-search'
+  | 'app'
+  | 'features';
+
+export interface SettingsSubview {
+  param: string;
+  component: ComponentType<{ id: string }>;
+}
+
+export interface SettingsSection {
   id: string;
+  panel: SettingsPanelId;
   label: string;
   hint: string;
-  icon?: LucideIcon;
-  group: SettingsGroup;
   scope: SettingsScope;
-  keywords?: string[];
+  keywords?: readonly string[];
   order: number;
   minRole?: OrgRole;
   component: ComponentType;
+  useValue?: () => string | null;
+  subview?: SettingsSubview;
 }
 
 export type SettingsCardSlot = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'app' | 'experimental';
@@ -143,6 +173,11 @@ export interface TaskSlotProps {
   projectId: Id;
 }
 
+export interface TaskTopSlotProps extends TaskSlotProps {
+  onWaitingShown?: (workflowRunIds: readonly Id[]) => void;
+  onRunShown?: (workflowRunId: Id | null) => void;
+}
+
 export interface CatalogIconSlotProps {
   kind: 'app' | 'provider';
   slug: string;
@@ -179,10 +214,16 @@ export interface AgentProfileSlotProps {
   canMessage?: boolean;
 }
 
+export interface WorkflowRunChangesSlotProps {
+  agentRunId: Id;
+}
+
 export interface WorkflowRunDecisionsSlotProps {
   workflowRunId: Id;
   flowId: Id;
 }
+
+export type RunPanelSlotProps = ({ runId: Id } | { workflowRunId: Id }) & { className?: string };
 
 export type DashboardLimitsSlotProps = Record<string, never>;
 
@@ -194,6 +235,14 @@ export interface DashboardAskToolsSlotProps {
 export interface DecisionSlotProps {
   decision: { kind: string; ref: Record<string, string> };
   onDecided: () => void;
+}
+
+export interface DecisionDetailsSlotProps {
+  decision: Pick<DashboardDecision, 'kind' | 'ref'>;
+}
+
+export interface RunDiffSlotProps {
+  agentRunIds: readonly Id[];
 }
 
 export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice' | ExternalWorkspaceSource | 'agent_decisions' | 'agent_waiting';
@@ -237,7 +286,18 @@ export interface ShellTopBarSlotProps {
   variant: 'bar' | 'mobile';
 }
 
+export interface RunEnvironmentSlotProps {
+  runId: Id;
+  active: boolean;
+  place: 'bar' | 'details';
+}
+
+export interface ReviewEvidenceSlotProps {
+  workflowRunId: Id;
+}
+
 export interface ModuleSlotProps {
+  'shell.topbar.before-search': ShellTopBarSlotProps;
   'shell.topbar.end': ShellTopBarSlotProps;
   'notice.avatar': NoticeSlotProps;
   'notice.actions': NoticeSlotProps;
@@ -246,21 +306,33 @@ export interface ModuleSlotProps {
   'channel.options': ChannelSlotProps;
   'chat.composer.tools': ComposerToolsSlotProps;
   'project.settings': ProjectSlotProps;
+  'project.settings.repositories': ProjectSlotProps;
+  'project.settings.integrations': ProjectSlotProps;
+  'project.autonomy': ProjectSlotProps;
+  'task.top': TaskTopSlotProps;
   'task.panel': TaskSlotProps;
+  'task.card': TaskSlotProps;
+  'task.card.edge': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
   'chat.agent-reply': AgentReplySlotProps;
   'chat.dm.top': AgentDmSlotProps;
   'profile.agent': AgentProfileSlotProps;
   'dashboard.decision': DecisionSlotProps;
+  'dashboard.decision.details': DecisionDetailsSlotProps;
   'dashboard.limits': DashboardLimitsSlotProps;
   'dashboard.ask.tools': DashboardAskToolsSlotProps;
+  'workflow.run.changes': WorkflowRunChangesSlotProps;
+  'workflow.run.diff': RunDiffSlotProps;
+  'run.panel': RunPanelSlotProps;
   'workflow.run.decisions': WorkflowRunDecisionsSlotProps;
   'devices.hostRunner': HostRunnerSlotProps;
   'onboarding.device': OnboardingStepSlotProps;
   'onboarding.ai': OnboardingStepSlotProps;
   'onboarding.agents': OnboardingStepSlotProps;
   'agents.device.sessions': DeviceSessionsSlotProps;
+  'agents.run.environment': RunEnvironmentSlotProps;
+  'agents.review.evidence': ReviewEvidenceSlotProps;
   'devices.device.tools': DeviceToolsSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
@@ -395,12 +467,30 @@ export interface PublishPayload {
   agent?: { role: string; persona?: string; model?: string; provider?: string; permissions?: 'read_only' | 'ask_first' | 'full'; skills?: string[]; apps?: string[]; avatar?: string | null };
 }
 
-export interface PublishButtonProps {
+export interface PublishMenuProps {
   kind: PublishKind;
   slug: string;
   name: string;
   build: () => Promise<PublishPayload> | PublishPayload;
   disabledReason?: string;
+}
+
+export type PublishDialogProps = Omit<PublishMenuProps, 'disabledReason'> & { onClose: () => void };
+
+export interface ChannelDocumentToggle {
+  label: string;
+  hasContent: boolean;
+  toggle: () => void;
+}
+
+export interface DeviceSetup {
+  loading: boolean;
+  hasDevice: boolean | null;
+  needed: boolean;
+  serverJustInstalled: boolean;
+  actions: ReactNode;
+  hostSteps: ReactNode;
+  hide: () => void;
 }
 
 export interface ModuleProvides {
@@ -409,7 +499,7 @@ export interface ModuleProvides {
   RunnerField: ComponentType<RunnerFieldProps>;
   RunWhereField: ComponentType<RunWhereFieldProps>;
   NoDeviceHint: ComponentType<{ className?: string }>;
-  AddDeviceCard: ComponentType<{ className?: string }>;
+  useDeviceSetup: () => DeviceSetup;
   useAgentList: () => { data: { id: Id; name: string; slug: string; avatar: string | null }[] | undefined; isLoading: boolean };
   useProviderConnected: (provider: string) => { connected: boolean | undefined; isLoading: boolean };
   openNewAgent: (req?: NewAgentRequest) => void;
@@ -423,10 +513,11 @@ export interface ModuleProvides {
   useOrgAgents: () => ProvidedQuery<AgentDetails[]>;
   useProviderNames: () => Record<string, string>;
   startDm: (members: DmMember[]) => Promise<{ id: Id }>;
-  fetchDashboard: () => Promise<DashboardData>;
+  fetchDashboard: (projectId: Id | null) => Promise<DashboardData>;
   useCatalogItems: (kind?: CatalogKind, q?: string) => ProvidedQuery<CatalogItemView[]>;
   useCatalogItem: (kind: string, slug: string, version?: string) => ProvidedQuery<CatalogItemDetail>;
-  PublishButton: ComponentType<PublishButtonProps>;
+  PublishDialog: ComponentType<PublishDialogProps>;
+  useChannelDocument: (channelId: Id) => ChannelDocumentToggle | null;
 }
 export type ModuleProvidesKey = keyof ModuleProvides;
 
@@ -437,7 +528,7 @@ export interface WebModule {
   sidebarSections?: SidebarSection[];
   sectionRoutes?: SectionRoute[];
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
-  settingsPanels?: SettingsPanel[];
+  settingsSections?: SettingsSection[];
   settingsCards?: SettingsCard[];
   paletteCommands?: PaletteCommand[];
   paletteSources?: PaletteSource[];

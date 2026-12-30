@@ -76,6 +76,16 @@ describe('PLQ-602 project dialog: network override summary', () => {
     await waitFor(() => expect(row.textContent).toContain('No override: the organization’s list applies.'));
     expect(row.textContent).toContain('Not restricted');
   });
+
+  it('PLQ-945: an unsaved organization default is not shown as a restriction, unless the project restricts itself', async () => {
+    egress = { ...egress, org: { ...egress.org, enforced: true } };
+    wrap(<ProjectNetworkSummary projectId="p2" projectName="Docs" />);
+    await screen.findByText('Default, not binding yet');
+    cleanup();
+    wrap(<ProjectNetworkSummary projectId="p1" projectName="Shop" />);
+    await screen.findByText('Restricted to the allowlist');
+    screen.getByText('Restricted by the project');
+  });
 });
 
 describe('PLQ-602 project dialog: stop rules summary', () => {

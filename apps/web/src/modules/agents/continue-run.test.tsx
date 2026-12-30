@@ -2,7 +2,7 @@ import { continueRunPreviewSchema, continueRunResponseSchema, releaseRunResponse
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { createRef, type ReactNode } from 'react';
 import { NO_RUNNER_MARK, type ContinueRunPreview } from '@hive/contracts';
 import { setLocalePreference } from '@/lib/i18n';
 import type { AgentRunDetails } from './types';
@@ -13,7 +13,8 @@ const navigate = vi.fn();
 let hash = '';
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
-  api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
+  ...(await vi.importActual<object>('@/lib/composer-tokens')),
+  api: { post: (...a: unknown[]) => post(...a), get: (url: string, ...a: unknown[]) => (url.endsWith('/comments') ? Promise.resolve({ comments: [] }) : get(url, ...a)) },
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' } }),
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -26,7 +27,8 @@ vi.mock('@tanstack/react-router', () => ({
   useLocation: ({ select }: { select: (l: { hash: string }) => string }) => select({ hash }),
 }));
 
-const { ContinuationNote, RunContinueBox, WorkBlockContinueButton, WorkBlockContinueForm, runContinuation, windowEndLabel } = await import('./continue-run');
+const { ContinuationNote, WorkBlockContinueButton, WorkBlockContinueForm, runContinuation, windowEndLabel } = await import('./continue-run');
+const { RunMessage } = await import('./run/RunMessage');
 
 afterEach(() => {
   cleanup();
@@ -48,6 +50,7 @@ const preview = (over: Partial<ContinueRunPreview> = {}): ContinueRunPreview => 
   canEnd: false,
   ...over,
 });
+const field = () => screen.getByRole('textbox', { name: 'Message for the agent' }) as HTMLTextAreaElement;
 const run = (over: Partial<AgentRunDetails> = {}) => ({ id: 'r1', actingUserId: 'u1', prompt: 'Write the docs', error: null, context: {}, ...over }) as AgentRunDetails;
 
 function wrap(ui: ReactNode) {
@@ -56,17 +59,15 @@ function wrap(ui: ReactNode) {
 }
 
 describe('run page: Add an instruction', () => {
-  it('the payer: a neutral "Done, can continue" chip, "same session", Start fresh; sending opens the new run', async () => {
+  it('the payer: "same session", Start fresh; sending opens the new run', async () => {
     setLocalePreference('en');
     get.mockResolvedValue(preview());
     post.mockResolvedValue({ run: { id: 'r2' }, mode: 'new_session', continuesRunId: 'r1' });
-    wrap(<RunContinueBox run={run()} status="succeeded" />);
-    const chip = await screen.findByText('Done, can continue');
-    expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('neutral');
+    wrap(<RunMessage run={run()} status="succeeded" review={null} onShowComment={vi.fn()} />);
+    expect(await screen.findByText(/^Same session/)).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/api/agents/runs/r1/continue', continueRunPreviewSchema);
-    expect(screen.getByText(/^Same session/)).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'Start fresh' }));
-    fireEvent.change(screen.getByLabelText('Instruction for the agent'), { target: { value: '  now the tests ' } });
+    fireEvent.change(field(), { target: { value: '  now the tests ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'r2' } }));
     expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', expect.objectContaining({ text: 'now the tests', fresh: true, requestId: expect.any(String) }), continueRunResponseSchema);
@@ -76,8 +77,9 @@ describe('run page: Add an instruction', () => {
     setLocalePreference('en');
     get.mockResolvedValue(preview({ payer: false, mode: 'new_session' }));
     post.mockResolvedValue({ run: { id: 'r2' }, mode: 'new_session', continuesRunId: 'r1' });
-    wrap(<RunContinueBox run={run()} status="succeeded" />);
-    const field = (await screen.findByLabelText('Instruction for the agent')) as HTMLTextAreaElement;
+    wrap(<RunMessage run={run()} status="succeeded" review={null} onShowComment={vi.fn()} />);
+    await screen.findByText(/^New session with context/);
+    const field = screen.getByRole('textbox', { name: 'Message for the agent' }) as HTMLTextAreaElement;
     expect(field.tagName).toBe('TEXTAREA');
     const sendButton = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
     expect(sendButton.disabled).toBe(true);
@@ -98,21 +100,20 @@ describe('run page: Add an instruction', () => {
     end.setSeconds(0, 0);
     get.mockResolvedValue(preview({ windowEndsAt: end.toISOString(), waiting: true, canEnd: true }));
     post.mockResolvedValue({ runId: 'r1', deviceNotified: true });
-    wrap(<RunContinueBox run={run()} status="succeeded" />);
+    wrap(<RunMessage run={run()} status="succeeded" review={null} onShowComment={vi.fn()} />);
     const chip = await screen.findByText('Waiting for you');
     expect(chip.closest('[data-tone]')?.getAttribute('data-tone')).toBe('neutral');
     expect(screen.getByText(`Same session (until ${windowEndLabel(end.toISOString())}): the agent picks up where it stopped, in the same folder.`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'End' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/release', {}, releaseRunResponseSchema));
-    expect(screen.getByLabelText('Instruction for the agent')).toBeTruthy();
+    expect(field()).toBeTruthy();
   });
 
   it('PLQ-617 "End by itself": the window end is shown, nothing waits, no "End"', async () => {
     setLocalePreference('en');
     get.mockResolvedValue(preview({ windowEndsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), waiting: false, canEnd: true }));
-    wrap(<RunContinueBox run={run()} status="succeeded" />);
-    expect(await screen.findByText('Done, can continue')).toBeTruthy();
-    expect(screen.getByText(/^Same session \(until /)).toBeTruthy();
+    wrap(<RunMessage run={run()} status="succeeded" review={null} onShowComment={vi.fn()} />);
+    expect(await screen.findByText(/^Same session \(until /)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
   });
 
@@ -126,31 +127,27 @@ describe('run page: Add an instruction', () => {
   it('another reader: "new session with context", no Start fresh; a workflow step says it runs outside the workflow', async () => {
     setLocalePreference('en');
     get.mockResolvedValue(preview({ mode: 'new_session', payer: false, outsideWorkflow: true }));
-    wrap(<RunContinueBox run={run({ actingUserId: 'u2' })} status="failed" />);
-    expect(await screen.findByText('Ended, can continue')).toBeTruthy();
-    expect(screen.getByText(/^New session with context/)).toBeTruthy();
+    wrap(<RunMessage run={run({ actingUserId: 'u2' })} status="failed" review={null} onShowComment={vi.fn()} />);
+    expect(await screen.findByText(/^New session with context/)).toBeTruthy();
     expect(screen.getByText(/Runs outside the workflow/)).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('a run with an open review says it is "Revise"; Polish wording', async () => {
-    get.mockResolvedValue(preview({ mode: 'revise' }));
-    wrap(<RunContinueBox run={run()} status="succeeded" />);
-    expect(await screen.findByText('Gotowe, można kontynuować')).toBeTruthy();
-    expect(screen.getByText(/liczy się jako „Popraw”/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Wyślij' })).toBeTruthy();
+  it('says so when the server refuses a continuation', async () => {
+    setLocalePreference('en');
+    get.mockResolvedValue(preview({ mode: null }));
+    wrap(<RunMessage run={run()} status="succeeded" review={null} onShowComment={vi.fn()} />);
+    await waitFor(() => expect(field().placeholder).toBe('This run cannot be continued.'));
+    expect(field().disabled).toBe(true);
   });
 
-  it('nothing while the run works, or when the server says it cannot continue', async () => {
+  it('a link to #continue focuses the field once the run can be continued', async () => {
+    setLocalePreference('en');
+    hash = 'continue';
     get.mockResolvedValue(preview());
-    const { container, unmount } = wrap(<RunContinueBox run={run()} status="running" />);
-    expect(container.innerHTML).toBe('');
-    expect(get).not.toHaveBeenCalled();
-    unmount();
-    get.mockResolvedValue(preview({ mode: null }));
-    const second = wrap(<RunContinueBox run={run()} status="succeeded" />);
-    await waitFor(() => expect(get).toHaveBeenCalled());
-    expect(second.container.querySelector('[data-testid="run-continue"]')).toBeNull();
+    const fieldRef = createRef<HTMLTextAreaElement>();
+    wrap(<RunMessage run={run()} status="succeeded" review={null} onShowComment={vi.fn()} fieldRef={fieldRef} />);
+    await waitFor(() => expect(document.activeElement).toBe(field()));
   });
 
   it('a same-session continuation whose device never came online: "Start fresh on another device" continues the source fresh (g1)', async () => {
@@ -164,7 +161,7 @@ describe('run page: Add an instruction', () => {
       error: `None of your devices came online within 30 min, so the run did not start. ${NO_RUNNER_MARK}.`,
       context: { continuation: { runId: 'r1', session: 'same' } },
     });
-    wrap(<RunContinueBox run={blocked} status="failed" />);
+    wrap(<RunMessage run={blocked} status="failed" review={null} onShowComment={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start fresh on another device' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/r1/continue', { text: 'And a changelog', fresh: true, requestId: 'fresh:r2' }, continueRunResponseSchema));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'r3' } }));

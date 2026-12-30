@@ -54,9 +54,18 @@ export { LiveRun } from './run/live.ts';
 export { transcriptInPrompt } from './run/prompt-input.ts';
 export { FLOW_BUDGET_RESUME_PROMPT, limitResumePrompt, RESTART_RESUME_PROMPT } from './run/parking.ts';
 
+const CANCEL_FALLBACK_MS = 15_000;
+const CLOSE_WAIT_MS = 10_000;
+
+async function withinCloseWait(work: Promise<unknown>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, CLOSE_WAIT_MS)))]);
+  clearTimeout(timer);
+}
+
 export interface RunIO {
   emit(event: AgentRunEvent): void;
-  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<void>;
+  setStatus(status: RunStatus, alongside?: (tx: Tx) => Promise<void>): Promise<boolean>;
   flush(): Promise<void>;
   seq(): number;
 }
@@ -85,14 +94,16 @@ export class RunManager {
   readonly #finish: RunFinalize;
   readonly #routing: RunRouting;
   readonly #invocation: RunInvocation;
+  readonly #cancelFallbacks = new Set<NodeJS.Timeout>();
   #closing = false;
 
   constructor(deps: RunManagerDeps) {
     this.#d = deps;
     this.#tools = createRunTools({
       ctx: deps.ctx,
+      approvals: deps.approvals,
       approvalRequester: (live, agent, io, actingUserId) => this.#gates.approvalRequester(live, agent, io, actingUserId),
-      planTools: (live, agent, io, tools) => this.#gates.planTools(live, agent, io, tools),
+      planTools: (live, tools) => this.#gates.planTools(live, tools),
       rehydrate: (runId) => this.#rehydrate(runId),
     });
     this.#parking = createRunParking({
@@ -127,6 +138,7 @@ export class RunManager {
       gates: this.#gates,
       tools: this.#tools,
       deviceRuns: this.#deviceRuns,
+      closing: () => this.#closing,
       finalize: (live, agent, io, out, options) => this.#finish.finalize(live, agent, io, out, options),
       notify: (userId, n) => this.#finish.notify(userId, n),
       rehydrate: (runId) => this.#rehydrate(runId),
@@ -135,6 +147,7 @@ export class RunManager {
       resumeSession: (agent, options, runner) => this.#routing.resumeSession(agent, options, runner),
       guards: (agent, options) => this.#guards(agent, options),
       drainQueue: (deviceId) => void this.#routing.drainQueues(deviceId),
+      startIfDeviceOnline: (runId) => void this.#routing.startIfDeviceOnline(runId),
     };
     this.#device = createDeviceBackend(backendDeps);
     this.#invocation = createRunInvocation({ ctx: deps.ctx, cancel: (runId, reason) => this.cancel(runId, reason) });
@@ -178,7 +191,7 @@ export class RunManager {
       model: options.model ?? chosen?.model ?? undefined,
       providers: () => this.#d.providers.info(),
     });
-    const agent = withRunModel(stored, runModel);
+    const agent = withRunModel(stored, { ...runModel, context });
     const reviewer = chosen ? { ...chosen, provider: runModel.provider, model: runModel.model } : null;
     if (reviewer) context.reviewer = reviewer;
     const chatTrigger = await this.#invocation.chatTrigger(context);
@@ -273,7 +286,7 @@ export class RunManager {
     }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId, provider: runModel.provider, model: runModel.model });
     if (reviewer) live.reviewer = reviewer;
-    live.planPhase = planFirst ? 'planning' : null;
+    Object.assign(live, { planPhase: planFirst ? 'planning' : null, readOnly: context.readOnly === true });
     this.#live.set(run.id, live);
     if (options.signal) {
       if (options.signal.aborted) void live.cancel('Cancelled');
@@ -338,7 +351,8 @@ export class RunManager {
     let live = this.#live.get(runId);
     if (!live || live.status === 'waiting_for_runner') {
       const h = await this.#rehydrate(runId);
-      if (h && h.run.status === 'waiting_for_runner' && !h.live.finished) {
+      if (h && h.run.status === 'waiting_for_runner' && h.live.status === 'waiting_for_runner' && !h.live.finished) {
+        h.live.cancelledWhileWaiting = true;
         h.live.cancelReason = reason ?? 'Cancelled';
         await this.#finish.finalize(
           h.live,
@@ -354,38 +368,54 @@ export class RunManager {
     if (!live || live.finished) return false;
     await live.cancel(reason);
     await this.#d.approvals.cancelRun(runId);
-    if (live.execution) {
-      const execLive = live;
-      setTimeout(() => {
-        if (execLive.finished) return;
-        const io = this.#ios.get(runId);
-        void repo.getRun(this.#d.ctx.db, runId).then(async (run) => {
-          const stored = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
-          const agent = run && stored ? withRunModel(stored, run) : null;
-          if (run && agent && io && !execLive.finished) {
-            execLive.execution = null;
-            await this.#finish.finalize(
-              execLive,
-              agent,
-              io,
-              { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Cancelled', usage: null },
-              { actingUserId: run.actingUserId, context: run.context },
-            );
-          }
-        });
-      }, 15_000).unref?.();
-    }
+    if (this.#closing && this.#deviceRuns.has(runId)) await this.#finalizeIgnoredCancel(live);
+    else this.#scheduleCancelFallback(live);
     return true;
+  }
+
+  #scheduleCancelFallback(live: LiveRun): void {
+    if (this.#closing) return;
+    const timer = setTimeout(() => {
+      this.#cancelFallbacks.delete(timer);
+      void this.#finalizeIgnoredCancel(live).catch((err: unknown) => this.#d.ctx.log.error({ err, runId: live.runId }, 'finalizing a cancelled run failed'));
+    }, CANCEL_FALLBACK_MS);
+    timer.unref();
+    this.#cancelFallbacks.add(timer);
+  }
+
+  async #finalizeIgnoredCancel(live: LiveRun): Promise<void> {
+    if (live.finished) return;
+    const { db } = this.#d.ctx;
+    const io = this.#ios.get(live.runId);
+    const run = await repo.getRun(db, live.runId);
+    const stored = run ? await repo.getAgent(db, run.agentId) : null;
+    if (!run || !stored || !io || live.finished) return;
+    live.execution = null;
+    await this.#finish.finalize(
+      live,
+      withRunModel(stored, run),
+      io,
+      { status: 'cancelled', result: null, error: live.cancelReason ?? 'Cancelled', usage: null },
+      { actingUserId: run.actingUserId, context: run.context },
+    );
   }
 
   async close(): Promise<void> {
     this.#closing = true;
+    for (const timer of this.#cancelFallbacks) clearTimeout(timer);
+    this.#cancelFallbacks.clear();
+    await withinCloseWait(this.#device.dispatchesSettled());
     const active = [...this.#live.values()].filter((r) => !r.finished);
     const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
-    for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
-    const rest = active.filter((r) => !this.#deviceRuns.has(r.runId) && !r.parked);
-    await Promise.all(rest.map((r) => this.cancel(r.runId, 'The server is shutting down')));
-    await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
+    const cancelledOnDevice = onDevice.filter((r) => r.abort.signal.aborted);
+    for (const r of onDevice) if (!r.abort.signal.aborted) this.#d.approvals.detachRun(r.runId);
+    const waitsForDevice = (r: LiveRun) => r.status === 'waiting_for_runner' && !r.abort.signal.aborted;
+    const rest = active.filter((r) => !this.#deviceRuns.has(r.runId) && !r.parked && !waitsForDevice(r));
+    await Promise.all([
+      ...rest.map((r) => this.cancel(r.runId, r.cancelReason ?? 'The server is shutting down')),
+      ...cancelledOnDevice.map((r) => this.#finalizeIgnoredCancel(r).catch((err: unknown) => this.#d.ctx.log.error({ err, runId: r.runId }, 'finalizing a cancelled run failed'))),
+    ]);
+    await withinCloseWait(Promise.all(rest.map((r) => r.done)));
   }
 
   async refreshAgentStatus(agentId: Id, input: { runId: Id; finishedTurn?: boolean; reason?: string | null }): Promise<void> {
@@ -466,7 +496,7 @@ export class RunManager {
       live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null, provider: run.provider, model: run.model });
       live.status = run.status;
       live.startedAt = new Date(run.startedAt).getTime() || Date.now();
-      live.planPhase = run.planPhase ?? null;
+      Object.assign(live, { planPhase: run.planPhase ?? null, readOnly: run.context.readOnly === true });
       if (run.context.reviewer) live.reviewer = run.context.reviewer;
       this.#live.set(runId, live);
     }

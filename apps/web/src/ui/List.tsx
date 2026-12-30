@@ -3,6 +3,20 @@ import { Link } from '@tanstack/react-router';
 import { cn } from './cn';
 import { EmptyStateIcon } from './EmptyState';
 
+export const LIST_BOX = 'divide-y divide-line overflow-hidden rounded-xl border border-line';
+
+export function ListTile({ className, children, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-raised text-muted [&>svg]:size-5', className)} {...rest}>
+      {children}
+    </span>
+  );
+}
+
+function RowLeading({ children }: { children: ReactNode }) {
+  return <div className="grid size-10 shrink-0 place-items-center text-muted has-[>svg]:rounded-lg has-[>svg]:bg-raised [&>svg]:size-5">{children}</div>;
+}
+
 export function ListGroup({
   label,
   actions,
@@ -14,7 +28,7 @@ export function ListGroup({
   actions?: ReactNode;
 }) {
   const list = (
-    <ul role="list" data-list-group className={cn('divide-y divide-border-faint overflow-hidden rounded-xl bg-fill', !label && !actions && className)} {...rest}>
+    <ul role="list" data-list-group className={cn(LIST_BOX, !label && !actions && className)} {...rest}>
       {children}
     </ul>
   );
@@ -38,24 +52,27 @@ export function BoxedListSections({ children }: { children: ReactNode }) {
 
 const BOXED_BODY = cn(
   'divide-y divide-line',
-  '[&>[data-list-group]]:rounded-none [&>[data-list-group]]:bg-transparent',
+  '[&>[data-list-group]]:rounded-none [&>[data-list-group]]:border-0',
   '[&>[data-settings-well]]:rounded-none [&>[data-settings-well]]:bg-transparent',
   '[&>[data-list-empty]]:rounded-none [&>[data-list-empty]]:bg-transparent',
   '[&>:not([data-list-group]):not([data-settings-well]):not([data-list-empty])]:p-4',
 );
 
-export function ListSection({ title, description, actions, children, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function ListSection({ title, description, actions, children, className }: { title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   const boxed = useContext(BoxedSections);
+  const hasHeader = Boolean(title || description || actions);
   if (boxed) {
     return (
       <section data-list-section="boxed" className={cn('overflow-hidden rounded-xl border border-line-strong', className)}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
-          <div className="min-w-0 flex-1 basis-60">
-            <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
-            {description && <p className="mt-0.5 text-small text-pretty text-muted">{description}</p>}
+        {hasHeader && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3">
+            <div className="min-w-0 flex-1 basis-60">
+              {title && <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>}
+              {description && <p className="mt-0.5 text-small text-pretty text-muted">{description}</p>}
+            </div>
+            {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
           </div>
-          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
-        </div>
+        )}
         <div data-list-section-body className={BOXED_BODY}>
           {children}
         </div>
@@ -64,13 +81,15 @@ export function ListSection({ title, description, actions, children, className }
   }
   return (
     <section className={cn('space-y-3', className)}>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+      {hasHeader && (
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1">
+            {title && <h2 className="flex items-center gap-2 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-muted">{title}</h2>}
+            {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-      </div>
+      )}
       {children}
     </section>
   );
@@ -90,12 +109,13 @@ export type ListRowProps = RowTarget & {
   meta?: ReactNode;
   actions?: ReactNode;
   actionsVisible?: boolean;
+  metaBelowOnPhone?: boolean;
   selected?: boolean;
   label?: string;
   className?: string;
 };
 
-export function ListRow({ leading, title, description, titleExtra, meta, actions, actionsVisible, selected, label, className, ...target }: ListRowProps) {
+export function ListRow({ leading, title, description, titleExtra, meta, actions, actionsVisible, metaBelowOnPhone, selected, label, className, ...target }: ListRowProps) {
   const stretch =
     'outline-none after:absolute after:inset-0 after:content-[""] focus-visible:after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset';
   const titleText = <span className="truncate">{title}</span>;
@@ -133,21 +153,23 @@ export function ListRow({ leading, title, description, titleExtra, meta, actions
       data-list-row
       aria-current={selected || undefined}
       className={cn(
-        'group/row relative flex min-h-12 items-center gap-3 px-4 py-2 transition-colors duration-(--motion-exit) motion-reduce:transition-none',
+        'group/row relative flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-(--motion-exit) motion-reduce:transition-none',
         interactive && 'hover:bg-hover',
         selected && 'bg-selected',
         className,
       )}
     >
-      {leading && <div className="grid size-8 shrink-0 place-items-center [&>svg]:size-4">{leading}</div>}
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-fg">
-          {head}
-          {titleExtra && <span className="relative z-1 flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted">{titleExtra}</span>}
+      {leading && <RowLeading>{leading}</RowLeading>}
+      <div className={cn('flex min-w-0 flex-1 items-center gap-3', metaBelowOnPhone && 'max-sm:flex-col max-sm:items-start max-sm:gap-1.5')}>
+        <div className={cn('min-w-0 flex-1', metaBelowOnPhone && 'max-sm:w-full')}>
+          <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-fg">
+            {head}
+            {titleExtra && <span className="relative z-1 flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted">{titleExtra}</span>}
+          </div>
+          {description && <div className="mt-0.5 truncate text-small text-muted">{description}</div>}
         </div>
-        {description && <div className="truncate text-xs text-muted">{description}</div>}
+        {meta && <div className={cn('relative z-1 flex shrink-0 items-center gap-2 text-small text-muted', metaBelowOnPhone && 'max-sm:max-w-full max-sm:shrink')}>{meta}</div>}
       </div>
-      {meta && <div className="relative z-1 flex shrink-0 items-center gap-2 text-xs text-muted">{meta}</div>}
       {actions && (
         <div
           className={cn(
@@ -168,6 +190,7 @@ export function SettingRow({
   description,
   control,
   leading,
+  inline,
   dimmed,
   children,
   className,
@@ -177,6 +200,7 @@ export function SettingRow({
   description?: ReactNode;
   control?: ReactNode;
   leading?: ReactNode;
+  inline?: boolean;
   dimmed?: boolean;
   children?: ReactNode;
   className?: string;
@@ -184,13 +208,13 @@ export function SettingRow({
 }) {
   return (
     <li data-setting-row className={cn('px-4 py-2.5', dimmed && 'opacity-60', className)}>
-      <div className="flex min-h-control-md flex-wrap items-center gap-x-3 gap-y-2">
-        {leading && <div className="grid size-8 shrink-0 place-items-center [&>svg]:size-4">{leading}</div>}
-        <div className="min-w-0 flex-1 basis-56">
+      <div className={cn('flex min-h-control-md items-center gap-x-3 gap-y-2', !inline && 'flex-wrap')}>
+        {leading && <RowLeading>{leading}</RowLeading>}
+        <div className={cn('min-w-0 flex-1', !inline && 'basis-56')}>
           <div id={titleId} className="text-sm font-medium text-fg">
             {title}
           </div>
-          {description && <div className="text-xs text-pretty text-muted">{description}</div>}
+          {description && <div className="text-small text-pretty text-muted">{description}</div>}
         </div>
         {control && <div className="flex shrink-0 items-center gap-2">{control}</div>}
       </div>

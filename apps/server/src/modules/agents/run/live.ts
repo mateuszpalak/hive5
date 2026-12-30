@@ -1,7 +1,22 @@
-import type { AgentRunEvent, AgentRunHandle, AgentRunResult, FlowBudgetStop, Id, LimitPauseWindow, ReviewerChoice, RunnerExecution, RunPlan, RunPlanPhase, RunStatus } from '@hive/contracts';
+import type {
+  AgentRunContext,
+  AgentRunEvent,
+  AgentRunHandle,
+  AgentRunResult,
+  FlowBudgetStop,
+  Id,
+  LimitPauseWindow,
+  ReviewerChoice,
+  RunnerExecution,
+  RunPlan,
+  RunPlanPhase,
+  RunStatus,
+} from '@hive/contracts';
 import type { AgentDetails } from '../types.ts';
 
-export function withRunModel(agent: AgentDetails, run: { provider: string; model: string | null }): AgentDetails {
+export function withRunModel(stored: AgentDetails, run: { provider: string; model: string | null; context: Pick<AgentRunContext, 'readOnly'> }): AgentDetails {
+  const { readOnly } = run.context;
+  const agent = readOnly ? { ...stored, permissions: 'read_only' as const } : stored;
   if (agent.provider === run.provider && (run.model === null || agent.model === run.model)) return agent;
   return { ...agent, provider: run.provider || agent.provider, model: run.model ?? (agent.provider === run.provider ? agent.model : '') };
 }
@@ -27,6 +42,7 @@ export class LiveRun implements AgentRunHandle {
   blocked = 0;
   execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
+  cancelledWhileWaiting = false;
   limitHit: LimitPauseWindow | null = null;
   limitPausing: LimitPauseWindow | null = null;
   parked = false;
@@ -37,8 +53,11 @@ export class LiveRun implements AgentRunHandle {
   noFlow = false;
   resumeSessionId: string | null = null;
   executionKey: string | null = null;
+  readOnly = false;
   planPhase: RunPlanPhase | null = null;
-  planSubmitted: RunPlan | null = null;
+  planSubmitted: Pick<RunPlan, 'markdown' | 'source'> | null = null;
+  ending: Promise<void> | null = null;
+  statusWrites: Promise<void> = Promise.resolve();
 
   constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null; provider?: string; model?: string | null }) {
     this.runId = input.runId;
@@ -53,6 +72,11 @@ export class LiveRun implements AgentRunHandle {
 
   get finished(): boolean {
     return this.#finished;
+  }
+
+  acceptsStatus(status: RunStatus): boolean {
+    if (this.#finished || this.ending) return false;
+    return !this.parked || status === 'blocked';
   }
 
   push(event: AgentRunEvent): void {

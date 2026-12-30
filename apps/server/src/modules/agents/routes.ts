@@ -12,7 +12,7 @@ import type {
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { approvalRisk, providerLabel, reviewLineOfRun, roleAtLeast, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
+import { approvalRisk, providerLabel, reviewLineOfRun, roleAtLeast, runDisplayTitle, summarizeActivity, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound, sm, routeParams, parseRequest, requirePersonInApp } from '../../sdk.ts';
 import { activityFromEvents } from './activity.ts';
@@ -143,7 +143,7 @@ export function registerRoutes(
     const range = lastDays(days);
     const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
     const rows = await db<{ runId: Id; prompt: string; status: string; startedAt: string; trigger: string | null; orgId: Id; actingUserId: Id; executorUserId: Id | null; context: AgentRunContext }[]>`
-      SELECT r.id AS run_id, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt, r.status, r.started_at, r.provenance ->> 'kind' AS trigger,
+      SELECT r.id AS run_id, left(r.prompt, 1000) AS prompt, r.status, r.started_at, r.provenance ->> 'kind' AS trigger,
              r.org_id, r.acting_user_id, r.executor_user_id, r.context
       FROM agent_runs r
       WHERE r.agent_id = ${agent.id} AND EXISTS (SELECT 1 FROM agent_turn_usage u WHERE u.run_id = r.id AND u.created_at >= ${range.from} AND u.created_at < ${range.to})
@@ -154,9 +154,9 @@ export function registerRoutes(
     );
     const readable = new Set((await access.filter(user.id, rows, role)).map((r) => r.runId));
     const paid = await repo.withPayers(db, rows);
-    const perRun = paid.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
+    const perRun = paid.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context, ...r }) => ({
       ...r,
-      prompt: readable.has(r.runId) ? r.prompt : '',
+      prompt: readable.has(r.runId) ? runDisplayTitle({ prompt: r.prompt, context }).slice(0, 200) : '',
       private: !readable.has(r.runId),
       totals: totals.get(r.runId)!,
     }));

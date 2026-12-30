@@ -27,7 +27,7 @@ export function PendingAttachments({ items, onRemove }: { items: PendingUpload[]
           )}
           <span className="min-w-0">
             <span className="block truncate text-xs font-medium text-fg">{i.name}</span>
-            <span className={cn('flex items-center gap-1 text-[11px]', i.status === 'error' ? 'text-danger' : 'text-subtle')}>
+            <span className={cn('flex items-center gap-1 text-xs', i.status === 'error' ? 'text-danger' : 'text-subtle')}>
               {i.status === 'error' ? (
                 <>
                   <AlertCircle className="size-3 shrink-0" />

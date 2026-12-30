@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../../sdk.ts';
-import { notFound, sm } from '../../../sdk.ts';
+import { forbidden, notFound, sm } from '../../../sdk.ts';
 import { isRunParticipant, restrictRunView } from '../participants.ts';
 import type { WorkflowsModule } from '../service.ts';
 import * as store from '../store.ts';
@@ -25,7 +25,7 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
   async function loadDefinition(req: FastifyRequest, id: Id) {
     const org = auth.org(req);
     const def = await store.getDefinition(ctx.db, id);
-    if (!def || def.orgId !== org.id) throw notFound(sm('workflowNotFound'));
+    if (!def || def.orgId !== org.id || def.builtin) throw notFound(sm('workflowNotFound'));
     return def;
   }
 
@@ -36,6 +36,12 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
     const role = await auth.getOrgRole(user.id, run.orgId);
     if (!role) throw notFound(sm('runNotFound'));
     return { run, role };
+  }
+
+  async function loadParticipantRun(req: FastifyRequest, runId: Id) {
+    const { run } = await loadRun(req, runId);
+    if (!(await isRunParticipant(ctx, run, auth.user(req).id))) throw forbidden(sm('runPrivateParticipantsOnly'));
+    return run;
   }
 
   async function runDetail(req: FastifyRequest, runId: Id) {
@@ -51,7 +57,7 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
         approvals: [],
         artifacts: [],
         gateAccess: {},
-        workflow: def ? { id: def.id, name: def.name, version: def.version, slug: def.slug } : null,
+        workflow: def && !def.builtin ? { id: def.id, name: def.name, version: def.version, slug: def.slug } : null,
         restricted: true as const,
       };
     }
@@ -66,8 +72,15 @@ export function createWorkflowRoutes(ctx: ModuleContext, mod: WorkflowsModule) {
     if (row) {
       for (const a of approvals) if (a.status === 'pending') gateAccess[a.id] = await mod.engine.gateAccess(a, row, viewerId);
     }
-    return { run: view, graph, approvals, artifacts, gateAccess, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
+    return {
+      run: view,
+      graph,
+      approvals,
+      artifacts,
+      gateAccess,
+      workflow: versions && !versions.builtin ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null,
+    };
   }
 
-  return { ctx, mod, member, loadDefinition, loadRun, runDetail };
+  return { ctx, mod, member, loadDefinition, loadRun, loadParticipantRun, runDetail };
 }

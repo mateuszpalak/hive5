@@ -212,14 +212,6 @@
   padding-left: 0;
 }
 
-.chat-frame[data-chat-layout='bubbles'] [data-system] > div {
-  justify-content: center;
-  text-align: center;
-}
-.chat-frame[data-chat-layout='bubbles'] [data-system] [data-chat-part='content'] {
-  flex: 0 1 auto;
-}
-
 .chat-frame .card-quiet {
   border-color: var(--color-line-strong);
   border-radius: var(--radius-lg);

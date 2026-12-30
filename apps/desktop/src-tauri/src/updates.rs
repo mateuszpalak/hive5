@@ -3,7 +3,8 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
 
 use crate::error::{CommandError, CommandResult};
-use crate::ipc::{AppUpdateInfo, UpdateChannel};
+use crate::install_source;
+use crate::ipc::{AppUpdateInfo, AppUpdateMethod, UpdateChannel};
 
 const SERVER_UPDATES_PATH: &str = "api/desktop/updates/{{target}}/{{arch}}/{{current_version}}";
 
@@ -38,7 +39,15 @@ fn update_error(e: &tauri_plugin_updater::Error) -> CommandError {
     CommandError::update(e.to_string())
 }
 
+fn require_in_app_update(method: AppUpdateMethod) -> CommandResult<()> {
+    match method {
+        AppUpdateMethod::InApp => Ok(()),
+        AppUpdateMethod::Pacman => Err(CommandError::update("This app was installed with pacman and is updated with pacman")),
+    }
+}
+
 pub async fn check<R: Runtime>(app: &AppHandle<R>, server_url: &str, channel: UpdateChannel) -> CommandResult<Option<AppUpdateInfo>> {
+    require_in_app_update(install_source::update_method())?;
     let mut builder = app.updater_builder();
     if !has_configured_endpoints(app) {
         builder = builder.endpoints(vec![server_endpoint(server_url, channel)?]).map_err(|e| update_error(&e))?;
@@ -50,6 +59,7 @@ pub async fn check<R: Runtime>(app: &AppHandle<R>, server_url: &str, channel: Up
 }
 
 pub async fn install<R: Runtime>(app: &AppHandle<R>) -> CommandResult<()> {
+    require_in_app_update(install_source::update_method())?;
     let update = app.state::<PendingUpdate>().0.lock().await.take().ok_or_else(|| CommandError::update("No downloaded update: check again"))?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(|e| update_error(&e))
 }
@@ -75,6 +85,12 @@ mod tests {
         let updater: tauri_plugin_updater::Config = serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
         assert!(updater.require_signed_version);
         assert!(!updater.allow_downgrades);
+    }
+
+    #[test]
+    fn a_pacman_install_gets_no_in_app_update() {
+        assert!(require_in_app_update(AppUpdateMethod::Pacman).is_err());
+        assert!(require_in_app_update(AppUpdateMethod::InApp).is_ok());
     }
 
     #[test]

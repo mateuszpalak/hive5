@@ -17,7 +17,7 @@ export function ProjectsPanel() {
   const [editing, setEditing] = useState<Project | null>(null);
   return (
     <div className="space-y-5">
-      <ListSection title={t('projects.title')} description={isAdmin ? t('projects.description') : undefined}>
+      <ListSection>
         {isAdmin && (
           <SettingsPageAction>
             <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>

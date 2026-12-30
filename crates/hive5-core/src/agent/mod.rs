@@ -1,10 +1,12 @@
 pub mod claude;
 pub mod codex;
 pub mod codex_events;
+pub mod codex_reads;
 mod driver;
 pub mod input;
 pub mod mapper;
 pub mod policy;
+pub mod read_scope;
 
 use std::sync::Arc;
 use std::time::Duration;

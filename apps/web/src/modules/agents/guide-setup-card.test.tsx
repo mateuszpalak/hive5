@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { OrgSetup } from '@hive/contracts';
 
@@ -18,7 +19,10 @@ vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
   ...(await vi.importActual<object>('@/lib/use-media-query')),
   useSession: () => ({ org: { id: 'o1' }, hasRole: () => admin }),
-  CreateProjectDialog: () => null,
+  CreateProjectDialog: ({ open }: { open: boolean }) => {
+    const [mountedOpen] = useState(open);
+    return open ? <p>{mountedOpen ? 'wizard lost its state' : 'wizard'}</p> : null;
+  },
   api: {
     get: async (url: string) => {
       if (url === '/api/agents/setup-status') return { status: setup };
@@ -41,8 +45,10 @@ const base: OrgSetup = {
   missing: [],
 };
 
+let qc: QueryClient;
+
 function renderSlot(agentId: string) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <GuideSetupSlot channelId="c1" agentId={agentId} focusComposer={vi.fn()} />
@@ -82,6 +88,17 @@ describe('Guide setup card', () => {
     const card = await screen.findByRole('region', { name: 'Konfiguracja Hive5' });
     fireEvent.click(within(card).getByRole('button', { name: 'Otwórz: Zainstaluj Claude' }));
     expect(navigate).toHaveBeenCalledWith({ to: '/marketplace/item/$kind/$slug', params: { kind: 'provider', slug: 'claude' } });
+  });
+
+  it('keeps the project wizard open when creating the project was the last missing step', async () => {
+    setup = { ...base, projects: [], missing: ['project'] };
+    renderSlot('g1');
+    const card = await screen.findByRole('region', { name: 'Konfiguracja Hive5' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Otwórz: Utwórz projekt' }));
+    setup = { ...base, missing: [] };
+    await qc.invalidateQueries();
+    await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
+    expect(screen.getByText('wizard')).toBeTruthy();
   });
 
   it('disappears when nothing is missing', async () => {

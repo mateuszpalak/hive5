@@ -8,10 +8,10 @@
 # refreshes the checksums (updpkgsums) and runs makepkg as a non-root user plus namcap.
 #
 # Layout:
-#   /usr/bin/hive-desktop        launcher (hive-desktop.sh): WEBKIT_DISABLE_DMABUF_RENDERER=1
-#                                unless the user set it, then exec the real binary
+#   /usr/bin/hive-desktop        launcher (hive-desktop.sh): exec the real binary
 #   /usr/lib/hive5/hive-desktop  the Tauri app
 #   /usr/lib/hive5/hive5-core    the sidecar; the app looks for it next to its own executable
+#   /usr/lib/hive5/package-manager  "pacman": the app reads it and offers no in-app update (D198)
 #   /usr/bin/hive5-core          symlink, for headless use (`hive5-core pair --server ...`)
 #   /usr/share/licenses/hive5/NOTICE
 
@@ -69,6 +69,7 @@ package() {
 
   install -Dm755 usr/bin/hive-desktop "$pkgdir/usr/lib/hive5/hive-desktop"
   install -Dm755 usr/bin/hive5-core "$pkgdir/usr/lib/hive5/hive5-core"
+  echo pacman | install -Dm644 /dev/stdin "$pkgdir/usr/lib/hive5/package-manager"
   install -d "$pkgdir/usr/bin"
   ln -s /usr/lib/hive5/hive5-core "$pkgdir/usr/bin/hive5-core"
   install -Dm755 "$srcdir/hive-desktop.sh" "$pkgdir/usr/bin/hive-desktop"

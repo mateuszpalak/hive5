@@ -53,6 +53,14 @@ pub enum UpdateChannel {
     Preview,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AppUpdateMethod {
+    InApp,
+    #[cfg_attr(mobile, allow(dead_code))]
+    Pacman,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppUpdateInfo {

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Hash, Share2, X } from 'lucide-react';
 import { runShareResponseSchema, runSharesResponseSchema, type AgentRunDetails, type Id, type RunShareRequest, type RunSharesResponse, errorMessage } from '@hive/contracts';
 import { api, useOrgMembers, useSession } from '@/shell';
-import { Avatar, Button, Dialog, Field, Select, toast } from '@/ui';
+import { Avatar, Button, Dialog, Field, Select, toast, type MenuItem } from '@/ui';
 import { runShareMessages } from './run-share.messages';
 
 const { t } = runShareMessages;
@@ -30,23 +30,13 @@ function useUnshareRun(runId: Id) {
   });
 }
 
-export function RunShareButton({ run }: { run: Pick<AgentRunDetails, 'id' | 'actingUserId' | 'executorUserId'> }) {
-  const [open, setOpen] = useState(false);
-  const shares = useRunShares(run.id, true);
-  const data = shares.data;
-  if (!data || (!data.canShare && data.shares.length === 0)) return null;
+export function shareMenuItem(data: RunSharesResponse | undefined, onSelect: () => void): MenuItem[] {
+  if (!data || (!data.canShare && data.shares.length === 0)) return [];
   const count = data.shares.length;
-  return (
-    <>
-      <Button variant="ghost" size="sm" icon={<Share2 className="size-3.5" />} onClick={() => setOpen(true)} data-testid="run-share">
-        {count > 0 ? t('buttonShared', { count }) : t('button')}
-      </Button>
-      <RunShareDialog open={open} onClose={() => setOpen(false)} run={run} data={data} />
-    </>
-  );
+  return [{ label: count > 0 ? t('buttonShared', { count }) : t('button'), icon: <Share2 />, onSelect }];
 }
 
-function RunShareDialog({ open, onClose, run, data }: { open: boolean; onClose: () => void; run: Pick<AgentRunDetails, 'id' | 'actingUserId' | 'executorUserId'>; data: RunSharesResponse }) {
+export function RunShareDialog({ open, onClose, run, data }: { open: boolean; onClose: () => void; run: Pick<AgentRunDetails, 'id' | 'actingUserId' | 'executorUserId'>; data: RunSharesResponse }) {
   const { user } = useSession();
   const members = useOrgMembers();
   const share = useShareRun(run.id);

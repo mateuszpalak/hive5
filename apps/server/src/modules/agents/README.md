@@ -26,7 +26,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   Stored emoji stay as they are and the UI ignores them.
 - **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
-- **Server-side git on workspaces** (PLQ-747, AGENTS.md §6): reviews never run git in the agent's repository. Snapshots, result commits, diffs, merge commits and pushes run in a server-owned git dir per workspace (`<HIVE_DATA_DIR>/review-git/<hash>`, `workspace-git.ts`, deleted with the workspace) with `GIT_WORK_TREE=<workspace>`, no system or global config, no commit-graph, multi-pack index or bitmaps, the workspace objects as a checked alternate, and paths walked without following symbolic links; `HEAD` and branch refs are read as data; a worktree must link back to itself and belong to a repository of its own project (`trustedCommonDirs`); a merge requires the review branch and history and pushes to the URL stored for the repository, never to the workspace `origin`. Open (owner decision pending): in worktree mode the shared base repository (fetch, `worktree add/remove/prune`) still runs git with its own config, which an agent that can write outside its worktree could change; those calls only get `HARDENED_GIT_ARGS` and, for fetch, fixed upload-pack, ssh, credential and protocol settings. Every git call runs with an allowlisted env (`gitEnv`).
+- **Server-side git on workspaces** (PLQ-747, AGENTS.md §6): reviews never run git in the agent's repository. Snapshots, result commits, diffs, merge commits and pushes run in a server-owned git dir per workspace (`<HIVE_DATA_DIR>/review-git/<hash>`, `workspace-git.ts`, deleted with the workspace) with `GIT_WORK_TREE=<workspace>`, no system or global config, no commit-graph, multi-pack index or bitmaps, the workspace objects as a checked alternate, and paths walked without following symbolic links; `HEAD` and branch refs are read as data; a worktree must link back to itself and belong to a repository of its own project (`trustedCommonDirs`); a merge requires the review branch and history and pushes to the URL stored for the repository, never to the workspace `origin`. Open (owner decision pending): in worktree mode the shared base repository (fetch, `worktree add/remove/prune`) still runs git with its own config, which an agent that can write outside its worktree could change; those calls only get `HARDENED_GIT_ARGS` and, for fetch, fixed upload-pack, ssh, credential and protocol settings. Every git call runs with an allowlisted env (`gitEnv`). Operations on one workspace run at the same time (recording a result while someone comments), so the mirror's `alternates` and `exclude` files are written only when their content changes and replaced in one step (PLQ-923).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch
   `hive/task-<n>`), `repoId` (PLQ-453, D36: the run's repository; without a task →
   `workspaces/runs/<runId>` on `hive/run-<id>`). The repository comes from `repo-routing.ts`: run → task → the board's
@@ -89,7 +89,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   conversation (no conversation: the DM with the acting user) and **blocks the tool call** until a person answers, the time
   runs out (default 30 min, max 24 h → `{status: 'timed_out'}`) or the run stops (the card is withdrawn). Returns
   `{status, choice, key, text, answered_by, answered_at}`; the answer posts no reply, so no new turn starts. Over `/mcp/run`
-  calls of `request_decision` / `request_approval` are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
+  calls of `request_decision` / `request_approval` and of every tool with side effects are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
   drops a silent response after 300 s). Rows and HTTP live in the chat module (`chat/decisions.ts`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
@@ -105,7 +105,7 @@ Agents (PLAN §4) and users' AI accounts (PLAN §5): agent definitions, working/
   answers 409 (`details.agentId`) when the team already has an agent from it, unless `copy: true`. PLQ-683: an agent made from a template also records the catalog item as installed in the Marketplace
   (`template-agent.ts`, with the creator as the actor, so D74's role rules hold and a member never pulls in an AI
   provider); its dependencies are installed with it and the customized agent stays `source: custom`. D106: the Guide (`isGuideAgent`, catalog `hive5-guide`) cannot be deleted or turned off (409 `guideAgentStays`). D107: `get_setup_status` (tool, read only) and `GET /api/agents/setup-status` (`setup-status.ts`) give the caller's own setup and the missing steps. D110: `propose_action` (tool, read only, `action-proposals.ts`) posts a card for one step (install a Marketplace item, create a task, create a public channel); only the person the run acted for runs it with `POST /api/agents/action-proposals/:id/accept` (or `/dismiss`), as themselves, once, within 7 days. App tools via `apps.tools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
-- Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/active` (D80: the viewer's active runs as payer, with `cwd`, `branch`, `repoName`; the Agents sidebar), `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
+- Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/active` (D80: the viewer's active runs as payer, with `cwd`, `branch`, `repoName`; the Agents sidebar), `/work` (D183), `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
 
 ## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)
 
@@ -123,6 +123,19 @@ person runs in or next to the server; the old server runtime (`core` / `sdk`) is
   sweeper). A run started by a workflow, an automation or for a task waits in the same state with
   `runner_wait_reason = 'busy'` when its device has no free slot (`maxConcurrentRuns`), first in,
   first out per device, and starts when a run there ends (`run/queue.ts`, migration 294, D99).
+  A device can connect, or a slot can free, between the check and the stored waiting state: after a run
+  starts to wait, `startIfDeviceOnline` (or `drainQueues` for a slot) checks again. Every start of a waiting
+  run goes through one queue per device and one per run (`KeyedSerial`), so it starts once; the check is
+  never awaited by `dispatch`, which may already hold both (`test/device-wait-race.test.ts`).
+  `expireRunnerWaits` ends a wait through the same queue per run and reads the deadline again there, so an
+  expiry and a start never both act on a run. A start that fails after the run became `running` (the device
+  disconnected) fails the run, as on a first start; one that fails earlier leaves it waiting
+  (`test/resume-race.test.ts`, PLQ-927).
+- **A server stop during the hand-over to the device** (PLQ-937, D201). `RunManager.close` first waits for the dispatches
+  that are on their way. A job that was not sent goes back to `waiting_for_runner` with a new deadline, its run token
+  stops at once, and the run starts once when the device is back; a job that was sent stays `running` and is adopted. Runs
+  that wait for a device stay as they are. A run a person cancelled ends as `cancelled` before the server stops, also when
+  its device could not confirm, and the device drops it at its next hello. Test: `runners/test/runners-restart.test.ts`.
 - **`server` as a choice** (a stored team `defaultRunner`, an old run that is continued, revised or
   commented) is blocked with `runnerBlockedError('server_disabled')`, never moved to another runner or
   payer (D9). An agent's own stored `runnerTarget: 'server'` is not a choice of the payer and is
@@ -137,6 +150,11 @@ The execution path is `run/backends/device.ts` (types in `run/backends/backend.t
 paths: resume, expiry), `run/finalize.ts` (the run's event IO, usage and activity rows, agent status and
 `finalize`), `run/invocation.ts` (chat trigger, invocation policy, owner commands),
 `run/prompt-input.ts` and `run/live.ts` (`LiveRun`).
+
+**Status writes of a run** go one after another through `io.setStatus`, and `LiveRun.acceptsStatus` decides whether a write
+still counts: none once the run started to end, only `blocked` while it is parked. `finalize` waits for a write already on its
+way before it stores the final status, a second `finalize` joins the first, and an approval stored after the end is cancelled
+at once. Test: `test/late-status-write.test.ts`.
 
 **Skills of a run (D148).** When a run is sent to its device, `skills.ts` `packSkills` reads the agent's
 `skills` (the installed Marketplace item, else the newest catalog version; one turned off in the
@@ -220,6 +238,10 @@ trigger "agent run finished", other modules). Rule table: `docs/ARCHITECTURE.md`
 - `agent.run.finished` (with the result) and the status line a run sets go to `runParticipants`
   only (`agent.status.changed` carries no content and still goes to the org). A status line set by
   a run is shown in the agent list, agent page and chat directory only to who may read that run.
+- `GET /api/agents/work` (D183, `work.ts`): active runs and unseen failures of the last 24 hours as
+  waiting / working / stuck. `levelsWithoutPrivilege` reads every viewer as a plain member: a run
+  that only the `usage` level would open (someone's DM, for an admin or the agent's owner) is absent.
+  At `status` level the title, the pause or payer reason and the resume time are withheld.
 - `dashboard.ts`: the result / error snippet of a finished run only for its participants.
 - Tool approvals (PLQ-616): `agent.approval.requested` / `.decided` with the tool input go to
   `runParticipants` only; org admins (who may decide, D5 / D17 unchanged) and the members of the
@@ -297,6 +319,12 @@ task and its "Acceptance criteria" (task description section or `context.accepta
 back as `{type: 'guard'}` run events). hive5-core and device runs: `agent.guards` / `RunnerJob.guards` →
 the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive5-core `hook.rs`).
 
+**Facts for the factory results (PLQ-918, D186)**: `usage.workflowRunFacts` (usage, revisions a person asked for and approval
+waits per workflow run) and `usage.workflowRunsOnBranch` (`workflow-run-facts.ts`, indexes in migration 292); numbers and times only, no content.
+
+**Facts for the task page (PLQ-914, D192)**: `usage.stepsWaitingForPerson` (which steps of a run wait on an agent's question or approval, ids only) and
+`usage.taskAgentFacts` (`task-facts.ts`: what waits and the cost, for one viewer; a title only with content access, a cost only with usage access).
+
 **Usage (p.8)**: every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
 CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see
 `resolveRunPayer` / PLQ-414 in docs/ARCHITECTURE.md; reports carry `perUser`, per payer). Routes:
@@ -337,6 +365,15 @@ back camelCased; the mapper reads both spellings).
   Inbox; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
   text through `updateAgent` with an audit entry (`agent.instructions.proposal.accepted|rejected`); a rejection
   reason becomes a lesson (shared when the owner rejects, a suggestion for the owner when an admin does).
+
+## Looking at the application: `browser_check` (PLQ-912, D189)
+
+`tools/browser.ts`, offered only to a run whose project environment has browser checks on
+(`RunnersService.offersBrowser`). Not read-only, so "ask first" asks. Page text and pictures go to the agent as
+quoted data; pictures travel as `ToolResult.images`, which `run-mcp.ts` turns into MCP image content. With
+`criterionId` the result goes to the evidence of the agent's own workflow run. Wrong steps, a busy device and an
+application that is still starting are not recorded, because the agent can try again. With `record` the device also
+films the steps (D230). The agent only learns the length: the video is for people, and it is kept only next to a criterion.
 
 ## Approvals in the conversation (idea F2)
 
@@ -412,8 +449,8 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   (`agent.chain_brake.changed`, `chain_brake` decision on Dashboard). `POST /chain-brakes/:id/decide {continue|stop}`
   (continue: only the payer, D170; stop: payer or admin): continue grants `maxRuns` more runs (and the same share of each provider's window again) and emits
   `agent.chain.continued`: the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
-  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → Safety →
-  "Autonomy and brake" (PLQ-601; the channel's options show its brake read-only with a link there).
+  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins): Settings → "Autonomy
+  and approvals" → "Autonomy and brake" (PLQ-601; the channel's options show its brake read-only with a link there).
 ## Status lines and open questions (F11, U5)
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
@@ -429,6 +466,29 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   read and the person is in; approvals only from readable conversations (or the viewer's own,
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
+
+## Calls on `/mcp/run` need an approval (PLQ-897, D195)
+
+The CLI asks before it calls a Hive5 tool, but the run token also works for a direct request, so the server decides
+(`run/tool-gate.ts`, around every tool of `RunTools.build` without `readOnly`):
+
+1. an approved, unused `agent_approvals` row of this run (decided at most 10 minutes ago) with the same tool and input is
+   used up (`used_at`, one atomic update) and the call runs. In the normal path this is the row of the CLI's own question;
+2. otherwise the call goes through the same `approvalRequester` as a question of the CLI and waits. Full access leaves no row;
+3. a refusal comes back as the tool's error, with the same text the CLI gets.
+
+| the run works as | who asks | a call on `/mcp/run` without a question before it |
+|---|---|---|
+| ask first, level Ask (Claude, Codex) | the CLI, for every tool that is not read-only | a person is asked |
+| ask first, level Auto or Full, or a rule | the CLI; the server answers by itself | decided by the same rule or level, recorded |
+| full access, Claude | the CLI; the server allows all but stop rules | allowed; a stop rule asks |
+| full access, Codex | nobody for Hive5 tools | allowed; a stop rule asks |
+| planning, read-only agent | nobody: refused | refused without a question |
+
+Tools with side effects: `create_task`, `update_task`, `post_message`, `write_knowledge`, `workflow_gate_decide`,
+`browser_check`, `delegate_to_remote_agent`, the canvas tools that write and app tools not marked read-only. A new tool
+that writes must not say `readOnly`. The plan and read-only guards wrap the gate, so they refuse first. "Approve and
+finish" ignores a changed `description` only for the CLI's own tools, not for `mcp__…` tools.
 
 ## Approval rules: "Always allow…" (PLQ-428, D25)
 
@@ -467,7 +527,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
 - **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
   pending approvals of the same run are not resolved retroactively when a rule is created; project
-  settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Approval rules
+  settings (`EditProjectDialog` in the shell) have no rules list yet: Settings › Autonomy and approvals › Approval rules
   groups them by project.
 
 ## Decisions need a person in the app (PLQ-866, D151)
@@ -510,7 +570,7 @@ A personal API token gets 403 (`requirePersonInApp`) on every route here that re
   automations and runs live in other modules), `user_id` (NULL = everyone), `level`, `set_by`.
 - **UI:** picker on the agent page (Agent profile), in Settings › Projects (slot
   `project.settings`), the channel header (slot `channel.header`), the run page header, the org
-  default in Settings › Autonomy; the level of one run in "Assign task"; the log at
+  default in Settings › Autonomy and approvals; the level of one run in "Assign task"; the log at
   `/agents/decided`; the counter on Dashboard and in the status bar. Full is press-and-hold and a
   `warning` chip.
 - **Known gaps:** no UI yet for an automation's level (API only); workflow runs have no level of
@@ -571,6 +631,33 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   first version opens the worktree's review with the start snapshot as its base, so files that were
   already dirty are not attributed to the agent. A run continued after a limit pause keeps its
   first start snapshot. The git work happens on the device: see below (PLQ-572).
+- **Review section** (PLQ-977, D228): `GET /reviews/queue` (results the caller may accept and fully read, changed in the
+  last 14 days, without workflow results), `GET /reviews/:id/brief?version=` (key changes found by the fixed rules of
+  `review-rules.ts`, the other files as routine groups, and what is new since the version that was sent back) and
+  `PUT /reviews/:id/marks` (what this person checked, by the content of the change; app session only, migration 225). The rules
+  match words in changed lines and paths, so they can miss a change or raise a false alarm: they never accept or block
+  anything. Known gap: a diff over 300 files is cut, and the brief says so (`truncated`).
+- **Talking about a result** (PLQ-978, D229, migration 226): `POST /reviews/:id/questions` asks the author about lines,
+  `POST /reviews/:id/opinions` asks another agent, `GET /reviews/:id/talk?version=` reads both, `POST /reviews/:id/rule`
+  saves or drops the proposed rule. All need an app session and work on the latest version only. The caller pays (D9).
+  - Both start a run with `context.readOnly`: the agent works as `read_only`, tool approvals are refused at once, and
+    `completeRun` records no version for it, so a question never gives the right to accept.
+  - A question resumes the author's session on the same device. Another person's question runs on that person's device
+    without the session and the files, so the prompt carries the request and the changes of the file.
+  - `review-opinion.ts` reads the findings of a second opinion from the result of its run each time the brief is read.
+    They add a key change, a reason or a note, never remove one, and change its id, so an earlier check mark lapses.
+    A finding without a changed file is shown with the opinion.
+  - `reading-order.ts` orders files by path rules and by the imports it can see in the changed lines. It does not read
+    unchanged code, so an import outside the diff is not followed.
+  - `review-rule-proposal.ts` counts the reasons of the key changes whose files had a comment when a person sent the
+    result back. A second time for the same person, agent and reason within 90 days offers a rule, saved as a lesson (D16).
+- **How the flow changes** (PLQ-979, D230, migration 228): `tools/flow.ts` gives a run in a project the tool `describe_flow`;
+  `POST /reviews/:id/flow` asks the author for it in a read-only run (the caller pays, D9). `GET /reviews/:id/talk` returns the
+  newest description of the version and the newest request. It is stored as the agent wrote it and compared with the diff on
+  every read (`review-flow.ts`): a link to a file outside the change is dropped, a line outside it becomes the first changed
+  line, and a step that is not `same` and has no link left is marked `withoutChangedCode`. This proves that the code
+  changed, not that the description is true. A new version starts without a description.
+    A send back with only free text has no reason and does not count.
 - **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
   the latest one is a 409. Every decision needs an app session (`client !== 'api'`: personal API
   tokens are refused) and read access to every run of the review. Accepting and `merge` write to
@@ -596,7 +683,7 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
 - **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}`: org, or only
   the people of the runs for a DM review (D11).
-- **Web**: run page tab "Result review" (`#przeglad`), the card under the agent's chat reply
+- **Web**: run page tab "Changes" (`#przeglad`, D200), the card under the agent's chat reply
   (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
   `selection` + `onSelectLines` for PLQ-431 line comments).
 - **Device runs (PLQ-572, D60 option i1)**: the device takes the start snapshot (`run.snapshot`,
@@ -606,12 +693,21 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
   (`reviewGitFor(ctx)`) sends each operation of such a worktree to the device through the runners
   service (`review.git`, answers checked with `deviceReviewResultSchemas`) and pages the diff's
   patches (640 KiB per answer, same 300 files / 256 KB / 2 MB limits). Decision checkpoints (D57,
-  `refs/hive/decisions/<id>`), line comments and the live "File changes" panel use the same path.
+  `refs/hive/decisions/<id>`), line comments and the live "Changes" tab use the same path.
   `merge` commits and pushes on the device with the person's own git credentials (the org's GitHub
   token stays on the server). Offline device: the review stays, the diff answers 503
   (`unavailable`). Known gaps: device runs in one mapped repository share its open review (no
   worktree per task on a device); a parallel run in a temporary worktree and an imported Claude Code
   conversation's folder get no review.
+
+- `latestResultVersion({ orgId, workflowRunIds })` (`result-version.ts`, D185): the newest version in any workspace
+  those workflow runs wrote to, so a later chat run on the same worktree also makes older proof outdated.
+
+### The commits of a run (`run-commits.ts`, migration 293, PLQ-908, D184)
+
+`agent_runs.start_head` and `end_head` are the git HEAD of the working copy before and after the run. `agents.workAtCommit(orgId, sha)`
+names the run that ended on a commit it made (or whose accepted result Hive5 pushed as that commit), `agents.runCommits(runId)` gives both.
+Runs from before the migration have neither.
 
 ## Line comments → "Send to agent", live worktree changes (PLQ-431, D34)
 
@@ -638,9 +734,9 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
   snapshot (temporary index, nothing on the agent's branch) diffed against the open review's base,
   else the turn's start snapshot, else HEAD. `GET /runs/:runId` carries `worktree: boolean`.
 - **Web**: diff line selection (click, Shift+click, drag, Enter / Shift+↑↓), inline comment box,
-  `AgentComposer` with comment chips (the "Revise" composer of the review; the composer of the run
-  page's "File changes" tab, `#zmiany`, refreshed every 5 s while the agent works, linked from
-  the chat work block); a chat turn's comments go to the chat composer as tokens
+  comment chips in the one message field of the run page (`run/RunMessage.tsx`: "Revise" for an open
+  review, a correction or the next turn otherwise); the tab "Changes" (`#zmiany`) refreshes every 5 s
+  while the agent works and is linked from the chat work block; a chat turn's comments go to the chat composer as tokens
   (`composerTokens` in `@/shell`).
 
 ## Continue a finished run (PLQ-612, D67)
@@ -717,9 +813,12 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
   autonomy levels and full access (`#refuseWhilePlanning`; `PermissionRules.autoAllow` passes
   `planning` too); `#planTools` wraps every non-read-only tool
   (Hive5, apps, canvas, A2A) so its handler refuses, and adds `submit_plan`.
-- **Plan → park → decision:** `#submitPlan` stores the next version (`agent_run_plans`), the run
-  parks when the turn ends (`#parkForPlan`: no session, `blocked`, `agent.plan.changed`, an
-  `approval` notification linking `…?plan=<id>`). `POST /plans/:id/decide {action, version}`:
+- **Plan → park → decision:** `submitPlan` keeps the plan in memory (the last one of a turn counts); when the turn
+  ends, `parkForPlan` stores it as the next version (`agent_run_plans`) in the same transaction that sets the run to
+  `blocked`, so a plan that can be read can be decided. A run that ended first stores no plan. Then
+  `agent.plan.changed` and an `approval` notification linking `…?plan=<id>`, unless the plan was settled meanwhile;
+  a decision that fails because the run ended cancels the plan instead of reopening it. Test:
+  `test/approval-plan-order.test.ts`. A server restart between the hand-over and the end of the turn loses the plan. `POST /plans/:id/decide {action, version}`:
   `approve` → `continuePlan(phase 'approved')` resumes the provider session with the agent's own
   permissions; `revise {feedback}` → `continuePlan(phase 'planning')`; `reject {reason?}` → ends
   the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
@@ -899,7 +998,7 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   any other click; the same `requestId` returns the same turn). The follow-up run gets
   `RunAgentOptions.approveOnce`, bound only when its acting user claimed the refusal; there the same
   tool with the same input (the free-text `description` aside) is allowed once, recorded as an
-  approval decided by the clicker. Any other call asks as usual; stop rules still stop. When
+  approval decided by the clicker (inserted and approved in one transaction, so nobody reads it as pending). Any other call asks as usual; stop rules still stop. When
   starting the turn fails (e.g. the clicker's limit), the claim is released.
   The follow-up turn runs without the long-flow settings: it is one explicit human approval, so it
   works in `ask` mode and outside the flow budget (D57).
@@ -973,8 +1072,9 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
       restriction."), so older devices keep working.
   - The transcript gets one `thinking` line ("Network: only the allowlist …") without the domains.
 - **Default: on** (D53 default deny, switched on by PLQ-560, D55). An org without a stored row is
-  restricted to the default list. Saving the settings (also unchanged: the Save button is enabled
-  while the default is unsaved) makes the restriction explicit. Without a sandbox (Windows,
+  restricted to the default list. Saving the settings makes the restriction explicit; while the
+  default is unsaved the panel shows "Default, not binding yet" and "Make it binding", which saves
+  the values unchanged. Without a sandbox (Windows,
   `sandbox: none`, the production server container) the proxy is a policy for tools that honour
   the proxy variables only (HIVE5-CORE §9.7).
 
@@ -1005,5 +1105,5 @@ code in `refuse-and-continue.ts` (+ `ApprovalCenter` `refuse` hook, `RunManager`
   every caller (chat, workflows, automations, reviews) go through `#egressFor`, so all of them honour
   it. Each run records what it got in `agent_runs.network` (`AgentRunNetwork`: requested and applied
   mode, restricted, entry count, downgrade reason) and adds a transcript line when the agent's setting
-  shaped it. The run page shows it as a chip and one line; the agent page shows the org-level result
+  shaped it. The run page shows it in "Details"; the agent page shows the org-level result
   (`AgentNetworkSummary`).

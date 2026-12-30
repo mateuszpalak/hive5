@@ -1,7 +1,8 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { settingsPanelMessages } from './settings-panel.messages';
-import { BookOpen, Sparkles } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { defineWebModule } from '@/shell';
+import { useKnowledgeSearchValue } from './settings-values';
 import { knowledgeMessages } from './messages';
 import { knowledgePanelViews } from './views';
 import { KnowledgeTreeBlock, NewDocumentAction } from './panel';
@@ -37,7 +38,7 @@ export default defineWebModule({
     },
   ],
   sidebarSections: [{ id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeBlock, placement: 'before-views' }],
-  settingsPanels: [
+  settingsSections: [
     {
       id: 'knowledge-search',
       get label() {
@@ -46,12 +47,12 @@ export default defineWebModule({
       get hint() {
         return settingsPanelMessages.t('hint');
       },
-      icon: Sparkles,
       order: 40,
-      group: 'connections',
+      panel: 'knowledge-search',
       scope: 'org',
       keywords: ['semantyczne', 'semantic', 'indeks', 'index', 'embedding', 'wyszukiwanie', 'search'],
       component: SemanticSettingsPanel,
+      useValue: useKnowledgeSearchValue,
     },
   ],
   Background: KnowledgeRealtime,

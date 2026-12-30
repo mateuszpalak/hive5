@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Task } from '@hive/contracts';
 
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<object>('@/lib/i18n')), useSession: () => ({}) }));
-vi.mock('./api', () => ({ useBoard: () => ({}) }));
+vi.mock('./api', () => ({ useBoard: () => ({}), useAllBoards: () => [] }));
 const { matchesView, taskViewCounts, validateTasksSearch } = await import('./views');
 const { cardLive } = await import('./format');
 const { columnColor } = await import('./Board');
@@ -18,7 +18,7 @@ describe('task views', () => {
   it('matches my tasks, agent tasks and tasks from a conversation', () => {
     const mine = task({ assignee: { kind: 'user', id: 'me' } });
     const agent = task({ assignee: { kind: 'agent', id: 'a1' } });
-    const chat = task({ context: { conversation: { channelId: 'c', messageId: 'm', transcript: '' } } as Task['context'] });
+    const chat = task({ context: { conversation: { channelId: 'c', messageId: 'm', threadId: null } } as Task['context'] });
     expect(matchesView(mine, 'mine', 'me')).toBe(true);
     expect(matchesView(agent, 'mine', 'me')).toBe(false);
     expect(matchesView(agent, 'agents', 'me')).toBe(true);
@@ -33,7 +33,7 @@ describe('task views', () => {
     expect(cardLive(task({ context: { agentRuns: [run('running')] } }))).toEqual({ tone: 'working', agentName: 'Bug Triager' });
     expect(cardLive(task({ context: { agentRuns: [run('running'), run('blocked')] } }))?.tone).toBe('waiting');
     expect(cardLive(task({ context: { agentRuns: [run('succeeded')] } }))).toBeNull();
-    expect(cardLive(task({ context: { conversation: { channelId: 'c', messageId: 'm', transcript: '' } } as Task['context'] }))).toBeNull();
+    expect(cardLive(task({ context: { conversation: { channelId: 'c', messageId: 'm', threadId: null } } as Task['context'] }))).toBeNull();
   });
 
   it('draws default column colours with the status tokens and keeps custom colours', () => {

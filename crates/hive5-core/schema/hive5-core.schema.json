@@ -25,7 +25,10 @@
     "private-retention",
     "runner-allowed-tools",
     "repo-clone",
-    "runner-max-runs"
+    "runner-max-runs",
+    "environments",
+    "browser",
+    "preview"
   ],
   "x-results": {
     "server.hello": {
@@ -205,6 +208,9 @@
     },
     "terminal.control": {
       "$ref": "#/$defs/TerminalControlData"
+    },
+    "run.environment": {
+      "$ref": "#/$defs/RunEnvironmentData"
     },
     "server.stopping": {
       "$ref": "#/$defs/ServerStoppingData"
@@ -1523,6 +1529,22 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "run.environment"
+            },
+            "data": {
+              "$ref": "#/$defs/RunEnvironmentData"
+            }
+          },
+          "required": [
+            "type",
+            "data"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "server.stopping"
             },
             "data": {
@@ -2426,6 +2448,118 @@
       },
       "required": [
         "controller"
+      ]
+    },
+    "RunEnvironmentData": {
+      "type": "object",
+      "properties": {
+        "environment": {
+          "$ref": "#/$defs/EnvironmentReport"
+        }
+      },
+      "required": [
+        "environment"
+      ]
+    },
+    "EnvironmentReport": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/EnvironmentState"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the step the state is about"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`http://127.0.0.1:<port>` on this device, only while `state` is `ready`"
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "names of the variables without a value on this device"
+        },
+        "exitCode": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "output": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the end of the failed step's output, values of the variables removed"
+        }
+      },
+      "required": [
+        "state",
+        "step",
+        "reason",
+        "url",
+        "missing",
+        "exitCode",
+        "output"
+      ],
+      "description": "Where the project environment of a runner job stands (docs/HIVE5-CORE.md §20)."
+    },
+    "EnvironmentState": {
+      "type": "string",
+      "enum": [
+        "waiting_approval",
+        "setup",
+        "starting",
+        "ready",
+        "failed",
+        "stopped",
+        "unavailable"
+      ]
+    },
+    "EnvironmentStep": {
+      "type": "string",
+      "enum": [
+        "setup",
+        "start",
+        "health"
+      ]
+    },
+    "EnvironmentReason": {
+      "type": "string",
+      "enum": [
+        "missing_variables",
+        "read_only",
+        "denied",
+        "network_off",
+        "isolation",
+        "could_not_start",
+        "exited",
+        "timed_out",
+        "restarted"
       ]
     },
     "ServerStoppingData": {

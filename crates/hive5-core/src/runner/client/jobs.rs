@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::attachments::{download, download_client};
 use super::cleanup::{add_worktree, clean_run_files};
+use super::environment::JobEnvironment;
 use super::{Job, JobRepo, Runner, StartDone};
 use crate::agent::input::sanitize_name;
 use crate::daemon::{Daemon, StartExtras};
@@ -275,8 +276,12 @@ impl Runner {
     pub(super) fn kill_in_background(&self, sid: String, private: bool, path: Option<&str>) {
         let (d, registry) = (self.d.clone(), self.registry.clone());
         let busy = self.registry.hold_path(path);
+        let run_id = self.d.get(&sid).ok().and_then(|s| s.lock().info.labels.get("hive.runId").cloned());
         tokio::spawn(async move {
             registry.stop_session(&d, &sid, private).await;
+            if let Some(run_id) = run_id {
+                d.environments.stop(&run_id).await;
+            }
             drop(busy);
         });
     }
@@ -449,6 +454,7 @@ async fn finish_orphan_start(d: &Arc<Daemon>, registry: &Arc<RunRegistry>, done:
     if let Some(scratch) = state.scratch.clone().filter(|_| entry.private) {
         registry.hand_over_scratch(&done.run_id, scratch);
     }
+    d.environments.stop(&done.run_id).await;
     let downloads = d.paths.downloads().join(sanitize_name(&done.run_id));
     clean_run_files(&downloads, state.worktree.zip(state.project_path), None, &done.run_id).await;
     drop(hold);
@@ -533,26 +539,15 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
     if let Some(m) = &job.mcp {
         mcp.insert("hive".to_string(), json!({"type": "http", "url": m.url, "headers": {"Authorization": format!("Bearer {}", m.token)}}));
     }
-    let roots = d.workspace_roots();
-    let home = d.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let planned = crate::runner::sandbox::plan(
-        job.sandbox.as_ref(),
-        &crate::runner::sandbox::Env {
-            configured: d.cfg.isolation.sandbox,
-            required: d.cfg.isolation.required,
-            caps: &d.caps,
-            home: home.as_deref(),
-            roots: &roots,
-            state: &d.paths.state,
-            codex: job.provider.as_deref() == Some(crate::agent::PROVIDER_CODEX),
-        },
-    );
-    let (isolation, notices) = planned.map_err(|refusal| ("internal", refusal))?;
+    let (isolation, notices) =
+        planned_isolation(d, job, job.provider.as_deref() == Some(crate::agent::PROVIDER_CODEX)).map_err(|refusal| ("internal", refusal))?;
+    let environment = JobEnvironment::prepare(d, job).await;
+    let (prompt, system_prompt) = environment.instructions(job);
     let spec = AgentSessionSpec {
         provider: job.provider.clone().filter(|p| p == crate::agent::PROVIDER_CODEX),
-        prompt: Some(job.prompt.clone()),
+        prompt: Some(prompt),
         attachments: Some(attachments),
-        system_prompt: job.system_prompt.clone().filter(|s| !s.is_empty()),
+        system_prompt,
         system_prompt_mode: job.system_prompt_mode,
         model: job.model.clone().filter(|m| !m.is_empty()),
         permission_mode: job.permission_mode,
@@ -570,15 +565,37 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         labels: Some(labels),
         cwd: cwd.to_string_lossy().into_owned(),
         env: None,
-        isolation: Some(IsolationOptions { network: job_isolation(job).and_then(|o| o.network), ..isolation }),
+        isolation: Some(isolation),
         idempotency_key: Some(session_idempotency_key(job)),
         agent: Some(spec),
         terminal: None,
     };
-    match d.start_session_with(params, StartExtras { notices, skills: job.skills.clone() }).await {
-        Ok((s, _)) => Ok((s.id, s.isolation.sandbox)),
+    let extras = StartExtras { notices, skills: job.skills.clone(), app_port: environment.device_port(), ingress: None };
+    match d.start_session_with(params, extras).await {
+        Ok((s, created)) => {
+            if created {
+                environment.begin(d, &job.run_id, &s.id, cwd);
+            }
+            Ok((s.id, s.isolation.sandbox))
+        }
         Err(e) => Err(("internal", rpc_message(&e))),
     }
+}
+
+pub(super) fn planned_isolation(d: &Daemon, job: &Job, codex: bool) -> Result<(IsolationOptions, Vec<String>), String> {
+    let roots = d.workspace_roots();
+    let home = d.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+    let env = crate::runner::sandbox::Env {
+        configured: d.cfg.isolation.sandbox,
+        required: d.cfg.isolation.required,
+        caps: &d.caps,
+        home: home.as_deref(),
+        roots: &roots,
+        state: &d.paths.state,
+        codex,
+    };
+    let (isolation, notices) = crate::runner::sandbox::plan(job.sandbox.as_ref(), &env)?;
+    Ok((IsolationOptions { network: job_isolation(job).and_then(|o| o.network), ..isolation }, notices))
 }
 
 const JOB_ALLOWED_TOOL_PREFIX: &str = "mcp__hive__";

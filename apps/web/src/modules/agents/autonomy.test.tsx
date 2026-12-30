@@ -98,6 +98,50 @@ describe('autonomy levels UI (PLQ-430)', () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: null }, autonomyUpdateResponseSchema));
   });
 
+  describe('what applies when nothing is set (PLQ-945)', () => {
+    const orgView = (over: Partial<AutonomyView> = {}) =>
+      view({
+        effective: { level: 'ask', reason: 'default', source: null },
+        label: 'Ask · default',
+        editable: { scope: 'org', scopeId: 'o1', levels: ['ask', 'auto'], canSetForEveryone: true, personal: true },
+        ...over,
+      });
+    const radio = async (name: RegExp) => (await screen.findByRole('radio', { name })) as HTMLInputElement;
+
+    it('the organization shows the default as selected without writing it; a click on it still saves it', async () => {
+      current = orgView();
+      wrap(<AutonomyPicker place={{}} />);
+      const ask = await radio(/Ask.*Domyślny/);
+      expect(ask.checked).toBe(true);
+      expect((await radio(/Auto/)).checked).toBe(false);
+      screen.getByText(/obowiązuje domyślny poziom Hive5: Ask/);
+      expect(put).not.toHaveBeenCalled();
+      fireEvent.click(ask);
+      await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'org', scopeId: 'o1', level: 'ask', forEveryone: true }, autonomyUpdateResponseSchema));
+      expect(put).toHaveBeenCalledTimes(1);
+    });
+
+    it('my own organization level is not shown as the level of everyone', async () => {
+      current = orgView({
+        effective: { level: 'auto', reason: 'set', source: { scope: 'org', scopeId: 'o1', forEveryone: false, settingId: 's9' } },
+        settings: [{ id: 's9', orgId: 'o1', scope: 'org', scopeId: 'o1', userId: 'u1', level: 'auto', setBy: 'u1', setAt: new Date().toISOString() }],
+      });
+      wrap(<AutonomyPicker place={{}} />);
+      expect((await radio(/Ask.*Domyślny/)).checked).toBe(true);
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Dla wszystkich osób' }));
+      expect((await radio(/Auto/)).checked).toBe(true);
+    });
+
+    it('a narrower place marks the inherited level and says where it comes from', async () => {
+      wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
+      expect((await radio(/Auto.*Odziedziczony/)).checked).toBe(false);
+      screen.getByText(/Obowiązuje Auto, poziom odziedziczony z projektu/);
+      cleanup();
+      wrap(<AutonomyPicker place={{ agentId: 'a1' }} compact />);
+      await screen.findByText(/Obowiązuje Auto, poziom odziedziczony z projektu/);
+    });
+  });
+
   it('„Co Hive5 zdecydował za Ciebie” lists today’s decisions with the counter', async () => {
     const log: AutoDecisionsResponse = {
       entries: [

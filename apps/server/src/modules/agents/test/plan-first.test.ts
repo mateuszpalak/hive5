@@ -88,6 +88,8 @@ const runOf = async (runId: string) => (await api<{ run: AgentRunDetails }>('GET
 const plansOf = async (runId: string) => (await api<{ plans: RunPlan[] }>('GET', `/api/agents/runs/${runId}/plans`, ala.token)).body.plans;
 const pendingPlan = (runId: string) =>
   waitUntil(async () => (await runOf(runId)).status === 'blocked' && (await plansOf(runId)).find((p) => p.status === 'pending'), { message: `run ${runId} parked on a plan` });
+const planNotice = (channelId: string, planId: string) =>
+  waitUntil(() => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${channelId}?plan=${planId}`), { message: `the notice of plan ${planId}` });
 const approvalsOf = async (runId: string) => (await t.db<AgentApproval[]>`SELECT id, status, tool FROM agent_approvals WHERE run_id = ${runId}`).map((a) => ({ status: a.status, tool: a.tool }));
 const newAgent = async (body: Record<string, unknown>) =>
   (await api<{ agent: { id: Id; planFirst?: boolean } }>('POST', '/api/agents', ala.token, { name: `Planner ${crypto.randomUUID().slice(0, 4)}`, ...body })).body.agent;
@@ -129,7 +131,7 @@ describe('plan-first runs', () => {
     const run = await chatTurn(ch, agent.id, ala.user.id, 'plan fix the validation');
 
     const v1 = await pendingPlan(run.runId);
-    await waitUntil(async () => notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?plan=${v1.id}`));
+    await planNotice(ch.id, v1.id);
     expect(v1).toMatchObject({ version: 1, status: 'pending', source: 'exit_plan_mode', agentId: agent.id, actingUserId: ala.user.id });
     expect(v1.markdown).toContain('# Plan v1');
     expect(v1.chat).toMatchObject({ channelId: ch.id });
@@ -172,6 +174,8 @@ describe('plan-first runs', () => {
     expect(fakeState().sessions[2]!.resumeSessionId).toBe(fakeState().sessions[1]!.resumeSessionId);
     const [pending] = await t.db<{ id: Id }[]>`SELECT id FROM agent_approvals WHERE run_id = ${run.runId} AND status = 'pending'`;
     expect((await api('POST', `/api/agents/approvals/${pending!.id}`, ala.token, { decision: 'approve' })).status).toBe(200);
+    const post = await waitUntil(async () => (await t.db<{ id: Id }[]>`SELECT id FROM agent_approvals WHERE run_id = ${run.runId} AND status = 'pending' AND tool = 'mcp__hive__post_message'`)[0]);
+    expect((await api('POST', `/api/agents/approvals/${post.id}`, ala.token, { decision: 'approve' })).status).toBe(200);
     const done = await run.done;
     expect(done).toMatchObject({ status: 'succeeded', result: 'Wykonano plan: bash:true,post:ok' });
     expect(posted).toEqual(['done']);
@@ -193,6 +197,7 @@ describe('plan-first runs', () => {
     const off = t.bus.on('agent.plan.changed', (_payload, meta) => void audiences.push(meta.audience));
     const run = await chatTurn(ch, agent.id, ala.user.id, 'plan the change', { planFirst: true });
     const plan = await pendingPlan(run.runId);
+    await planNotice(ch.id, plan.id);
     await t.bus.idle();
     off();
     const idsFor = async (token: string) => (await api<{ plans: RunPlan[] }>('GET', `/api/agents/plans/channel/${ch.id}`, token)).body.plans.map((p) => p.id);

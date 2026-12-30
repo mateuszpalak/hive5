@@ -17,19 +17,24 @@ function readStored(key: string | undefined, fallback: boolean): boolean {
 
 export interface DisclosureProps {
   title: ReactNode;
+  summary?: ReactNode;
   trailing?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
   storageKey?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
 }
 
-export function Disclosure({ title, trailing, children, defaultOpen = false, storageKey, className }: DisclosureProps) {
-  const [open, setOpen] = useState(() => readStored(storageKey, defaultOpen));
+export function Disclosure({ title, summary, trailing, children, defaultOpen = false, storageKey, open: controlledOpen, onOpenChange, className }: DisclosureProps) {
+  const [ownOpen, setOwnOpen] = useState(() => readStored(storageKey, defaultOpen));
+  const open = controlledOpen ?? ownOpen;
   const id = useId();
   const toggle = () => {
     const next = !open;
-    setOpen(next);
+    setOwnOpen(next);
+    onOpenChange?.(next);
     if (!storageKey) return;
     try {
       localStorage.setItem(KEY + storageKey, next ? '1' : '0');
@@ -49,7 +54,10 @@ export function Disclosure({ title, trailing, children, defaultOpen = false, sto
             aria-hidden
             className={cn('size-4 shrink-0 text-subtle transition-transform duration-(--motion-layout) ease-layout group-hover:text-fg motion-reduce:transition-none', open && 'rotate-90')}
           />
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{title}</span>
+            {summary && <span className="block text-xs font-normal text-pretty text-muted">{summary}</span>}
+          </span>
           {trailing && <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted">{trailing}</span>}
         </button>
       </h3>

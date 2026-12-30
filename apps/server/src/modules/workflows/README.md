@@ -28,7 +28,15 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `catalog.ts` | what a workflow in the org can reference (agents, members, actions, remote agents): `GET /catalog` and the draft inventory |
 | `draft.ts` | PLQ-528: workflow draft from a plain-language description (prompt, parsing, sanitizing, bounded repairs) |
 | `long-flow.ts` | PLQ-561 (D57): which "Decide and report" mode a run uses (`resolveRunLongFlow`), the request its agent steps get |
+| `results/` | PLQ-918 (D186): factory results. `recording.ts` (SQL that records pull requests, their runs and rework), `tracker.ts` (GitHub events and the periodic check), `load.ts` (reads and access), `figures.ts` (pure calculation) |
+| `streams/` | PLQ-917 (D191): work streams. `core.ts` (queue and sweep per stream, spend, notifications), `advance.ts` (settle runs and pull requests, start what is ready), `actions.ts` (what a person does), `plan.ts` (validation, hash), `prompts.ts`, `definitions.ts` (the two hidden workflows), `store.ts` (SQL), `view.ts` (what each viewer sees), `dashboard.ts` |
+| `evidence/` | PLQ-910 (D185): the evidence pack of a run, see "Evidence pack" |
+| `document-review/` | PLQ-978 (D7): what a gate on a requirements document shows first, see "Requirements document at a gate" |
+| `deploy/` | PLQ-920 (D193): errors in Sentry after a deploy, see "After a deploy" |
+| `merge/` | PLQ-909 (D188): a person merges the pull request of a run, see "Merging a pull request" |
+| `stages/` | PLQ-914 (D192): the stage of a task. `stages.ts` (pure rules), `load.ts` (one load for a board, one task with what waits and its cost) |
 | `revision.ts` | PLQ-561 part 6 (D57): revision runs from a decision point (what is copied, the flow id, repeated external effects) |
+| `dashboard.ts`, `payer-block.ts`, `blocked-work.ts` | what the module puts in "Needs you": gates, reviews, human tasks, steps blocked on the payer (D176) or without a device, and how many steps wait for each (D190) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 
@@ -132,8 +140,11 @@ Limits: 500 ms per match, 1 s per evaluation; over them the expression fails wit
 `POST /validate` · `POST /draft` (PLQ-528, never saves) · `GET /catalog` (agents, members, actions for the editor) · `GET /approvals/pending` ·
 `GET /runs?workflowId&taskId&status(=active)&limit&before` · `GET /runs/:runId` (run + graph + approvals + artifacts) ·
 `POST /runs/:runId/approvals/:nodeId` (`{decision, comment?}`) · `POST /runs/:runId/steps/:nodeId/complete` ·
+`GET /runs/:runId/approvals/:nodeId/document` · `GET|POST /runs/:runId/evidence` · `GET /runs/:runId/evidence/files/:fileId` ·
+`GET /runs/:runId/pull-requests` · `GET /tasks/:taskId/pull-requests` · `GET /projects/:projectId/task-stages` · `GET /tasks/:taskId/progress` (D192) · `POST /runs/:runId/pull-requests/:pullRequestId/merge` (D188) ·
+`GET /runs/:runId/deploy-checks` · `GET /tasks/:taskId/deploy-checks` · `POST /deploy-checks/:id/fix-task` · `POST /deploy-checks/:id/dismiss` · `GET|PUT /deploy-checks/projects/:projectId` (D193) ·
 `POST /runs/:runId/cancel` · `POST /runs/:runId/retry` · `POST /runs/:runId/artifacts` ·
-`GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
+`GET /results?from&to&projectId(=none)&workflowId&agentId` · `GET /results/runs?measure&…` (D186) · `GET /tasks?projectId` · `GET /tasks/:taskId` · `GET /:id` (+ versions, issues) · `GET /:id/versions/:v` ·
 `PUT /:id` (graph change ⇒ new version; graphs are compared key-order-insensitively with `canonicalJson`, since `jsonb` reorders keys, so re-saving an identical graph keeps the version, PLQ-675) · `POST /:id/duplicate` · `DELETE /:id` (archive) · `POST /:id/runs`.
 
 Gate decisions and criteria, step completion / review / choice, gate rules and removing or changing a
@@ -180,7 +191,8 @@ participants (`participants.ts`, one SQL predicate `store.participantSql` plus l
 - people with a gate role on the run (D17): approvers, deciders the gate rules name (people and
   roles, stored when the gate opened or matching now) and anyone who decided a gate;
 - step executors: the executor of a handed-off step, a step's payer, the assignee of a human task
-  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand.
+  step (stored `assigneeId` or the task's current assignee) and whoever completed a step by hand
+  (`meta.completedBy`, written only by `completeLocked` for a person's request; migration 545 backfills it).
 
 Everyone else (admins included, d1) gets `restricted: true` with the run's status, timing and step
 statuses only; admins also see the error and may still cancel. The admin override (an admin may
@@ -188,6 +200,63 @@ decide any gate) is not a gate role: an admin the gate does not name sees the st
 for any other run (D66 "no admin override"). A step's transcript follows the agents rule (payer and
 executor, PLQ-607). The Dashboard shows a finished run's error only to participants and admins and
 new artifacts only to participants. The service `listRuns` (server-side callers) is unchanged.
+
+A step's `output` holds what agents, remote agents and apps answered, so it never decides who reads a
+run: `output.completedBy` is for display only (PLQ-924). A fact that grants access goes into `meta`.
+
+A run on a task made from a conversation holds the transcript only when the person who started it may read the
+channel; an unattended start gets it only for a public channel (D197, `engine/start.ts`, `engine/revision.ts`). It is
+stored for the steps, but no view or live event shows it: `conversation-text.ts` replaces it wherever the context or
+a step quotes it.
+
+## Evidence pack (PLQ-910, D185)
+
+`evidence: { criteria: '<artifact>' }` on an agent step makes its prompt list the acceptance criteria and
+records the answer; on a gate it shows the pack. One document per workflow (`evidence/config.ts`).
+
+- `criteria.ts` reads `- **AC-1**: text` lines (headings too, a table when there is no list) from the
+  document version the latest approved gate required. A criterion's key is its id plus a hash of its text, so a
+  reworded criterion does not keep old proof. `(CI: check name)` at the end names its CI check.
+- `report.ts` parses the agent's `criteria` and `risks`. It keeps known fields only: links are http(s), a file
+  or a `source` in the answer is ignored. `record.ts` stores it as `source = 'agent'` in the transaction
+  that finishes the step.
+- `status.ts` decides the status. Only a person or a CI check named in the approved document, on the tree of
+  the current result version (`agents.latestResultVersion`), gives `proven`; an agent gives `claimed`.
+- `ci.ts` reads the gate's `ciTarget`, then the trusted run context, then the `prUrl` of an agent, and that one
+  only in a repository of the project.
+- `add.ts` + `files.ts`: proof of a person, with files in Hive5's storage (type sniffed, size and count limits,
+  unused files swept). The file route serves participants only, sandboxed, and shows only images and video inline.
+- `browser.ts` (D189): `agentWorkflows.recordBrowserCheck` stores the browser check of an agent whose step is
+  still open, for one criterion. A step keeps its last check per criterion, phase and screen size, and an
+  impossible check never replaces a done one. Files carry `agent_run_id` (WebP, or one WebM recording of at most
+  6 MiB per check, D230; 60 files per run). A done "after"
+  check counts as the proof of a claim; when every "after" check was impossible the agent's word does not count.
+- Other modules read `ctx.services.workflows.evidencePack({ runId, viewerId })`: `null` without the setting or
+  for a viewer who is not a participant. `summary` has the counts. `workflow.evidence.changed` says when to reload.
+
+Known gaps: nothing produces the `device` source (it needs a command that the daemon runs for the server outside
+the agent's session and whose exit code and commit it records); agents attach only screenshots and recordings of browser checks; a change made
+outside Hive5 creates no result version; the editor has no field for the setting.
+
+## Requirements document at a gate (PLQ-978, D7)
+
+While a gate waits on an artifact of type `prd` (or on the document with the workflow's criteria), its card on the run
+page opens with a review of the latest version: open questions, what changed, acceptance criteria, the whole
+document. The route answers only for participants of the run, and `null` for any other gate or a decided one.
+
+- `questions.ts` reads `- **Q-1**: text` with an indented `Why:` line and options, at most one marked `(suggested)`.
+  Without such ids it takes the lines under a heading like "Open questions" as questions without options. At most 20
+  questions are shown; the answer says how many are left out.
+- `changes.ts` compares `R-`, `FR-`, `NFR-`, `REQ-` and `AC-` items by id. `load.ts` compares with the version that the last
+  decision on this document in this run was about, not only with the previous one.
+- The document is data: the server returns plain strings, the page shows them as text and the whole document
+  through `Markdown`. Nothing in it can answer a question or decide the gate.
+- The answers are text in the person's decision comment. A suggested option is only preselected. Open questions do not
+  block an approval, the page asks once. When several people approve, `approvals.<gate>.comment` joins all their
+  comments (`gateComment`), so no answer is lost for the next steps.
+
+Known gap: a workflow installed before `feature-delivery` 0.1.2 shows the review, but its planning step gets the
+answers only after an update, because its instruction does not quote the approval comment.
 
 ## Dependencies on other modules (all optional, resolved at call time)
 
@@ -316,6 +385,10 @@ on held steps.
   (`resumePayerBlockedStep` accepts a hold); a blocked hold also tells the payer on the Notice
   Island (`notification` kind `approval`) and offers "Try again" (`POST
   /runs/:runId/steps/:nodeId/retry-runner`, `retryRunnerHold`).
+- **Blocked on the payer** (`payer-block.ts`, D176). `meta.payerBlocked` (`no_account`, `limit`, `no_runner`) with `payerId`,
+  `payerProvider` and `error`; `parsePayerBlock` (contracts) reads it and names the fix (`connect_account`, `free_limit`,
+  `add_device`, `check_devices`). The payer gets a `workflow_blocked` Dashboard decision; `POST
+  /runs/:runId/steps/:nodeId/retry-payer` starts a fresh attempt for the payer only (D9, D170), never an API token (D151).
 - **Resume.** `runner.device.changed` (online) → `resumeRunnerHolds`: a fresh attempt of every
   waiting step of that payer for this device (or any of theirs); the first deadline and the folded
   occurrences carry over (`meta.runnerDeadline`, `meta.runnerCoalesced`). A sweep (every minute,
@@ -424,8 +497,60 @@ decision ("Change to…", `POST /api/agents/decisions/:id/change`). Only `via: '
   budget. The mode carries on switched on by the clicker (`enabledBy`, `via: 'app'`), without a second
   "plan first".
 - **Views:** `WorkflowRun.flowId`, `revisionOf`, `revisions` ("Revision of run #…" / "Revised in run
-  #…" on the run page); the run page's "Agent decisions" tab is the `workflow.run.decisions` slot
-  (filled by the agents module).
+  #…" on the run page); the run page's "Agent decisions" section is the `workflow.run.decisions` slot
+  (filled by the agents module). `stepPayers` (node id to person) names who pays for a step after an
+  accepted handoff (D9, D179); it is empty for people who only see the status (D66).
+
+## Merging a pull request (PLQ-909, D188)
+
+- `WorkflowEngine.mergePullRequest` has one caller, `routes/pull-requests.ts` (`requirePersonInApp`). It is not on
+  `WorkflowsService`: keep it that way, `merge/merge.test.ts` checks both.
+- `store.ts`: which pull requests belong to a run (`branch`, or `created` backed by a finished `github.create_pr` step that nobody
+  filled in by hand) and the table `workflow_merges`. `gates-passed.ts`: is a gate in the way. `checks.ts`: every reason not
+  to merge. `view.ts`: what the card shows, and settling a merge whose answer was lost. `merge.ts`: the merge, under the run's lock
+  and one per pull request, then the optional completion of the human task.
+- A block is a server message key, so the card and the refused request say the same.
+- `workflow.pull_request.changed` (topic of the run) says when to reload.
+
+Known gap: the task page is not subscribed to the topic of a run, so its card refreshes when it is opened or focused again.
+
+## After a deploy (PLQ-920, D193)
+
+What a deploy is, what is compared and the thresholds are in D193.
+
+- `verdict.ts` is pure: figures in, verdict out. `schedule.ts` is pure too: the periods and when to look again.
+- `watch.ts`: `DeployWatcher` sweeps every `HIVE_WORKFLOW_DEPLOY_CHECK_MS` (default 1 min, 0 = off). It adopts pull requests that
+  `results/tracker.ts` found merged, claims one due check at a time (`next_check_at` is the lease) and reads Sentry only
+  through `ctx.services.sentry`.
+- `store.ts`: `openRegressionsFor` decides for whom a regression waits; `readableCheck` who may act on it.
+- `view.ts` gives titles of Sentry errors only to people who may read a linked run. Don't put them in an event, a log, a decision or a task.
+- Nothing here starts a run or changes an assignee: the fix task is created by a click (`requirePersonInApp`).
+
+## Factory results (PLQ-918, D186)
+
+The definitions are in D186; the calculation is only in `results/figures.ts`.
+
+- **Recorded** from migration 540 on, nothing for the past: `github.create_pr` steps (`recordCreatedPullRequest`, in
+  the transaction that completes the step), rework (`recordRework`: `gate_rejected` in `closeGate`, `decision_changed`
+  in `startRevision`, `review_loop` when a loop puts an agent step back; `result_revised` is read from the agents'
+  result versions) and `meta.waitingSince` on a decision that waits for a person. A new cause goes into
+  `REWORK_CAUSES` (contracts) and calls `recordRework`.
+- **Pull requests and runs**: `created` and `branch` (an agent run of the workflow run had the branch) start the clock, `flow`
+  is a revision of such a run, `trigger` (the run's trusted `ciTarget` is this pull request) only adds cost and rework.
+  Pull requests from forks and the branches `main` / `master` are never matched by branch.
+- **Ends**: `github.pullRequest` after a `pull_request.*` event, else the time in the signed event; open ones are checked every
+  `HIVE_WORKFLOW_PULL_REQUEST_CHECK_MS` (default 10 min, 0 = off), 20 at a time, older ones up to once a day.
+- **Known gap**: polling (automations) does not put GitHub events on the bus, so without a webhook a pull request an agent
+  opened itself is found only when somebody opens the run or its task while it is open (D188).
+
+## Work streams (PLQ-917, D191)
+
+A stream has no engine of its own: `advanceStream` compares the stored state with the runs and pull requests and starts what is ready. It runs after `workflow.run.updated`, a change of a tracked pull request, every action of a person, at startup and every minute, one at a time per stream.
+
+- **No double start.** A task is claimed in one transaction (`claimTasks`: state, attempt, number of starts). The run is then created with the key `stream:<id>:task:<key>:<attempt>`, so a restart between the two finds the claim and repeats the same start; the engine returns the existing run.
+- **Builtin workflows.** `workflows.builtin` marks the two definitions per organization. Lists and routes hide them, and `startRun` refuses them unless the caller names the same builtin.
+- **REST**: `GET /streams?projectId` · `GET /streams/options?projectId` · `POST /streams` · `GET /streams/:id` · `POST /streams/:id/(approve|plan|replan|keep-plan|limits|pause|resume|cancel)` · `POST /streams/:id/tasks/:key/(retry|done)`. All but `pause` and `cancel` need a person in the app, not an API token.
+- **Known gaps**: only GitHub merges are seen; other repositories need "Mark as done". The run page does not link back to its stream.
 
 ## Turned off in an org (PLQ-641, D86)
 

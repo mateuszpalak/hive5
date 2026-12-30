@@ -4,11 +4,14 @@ import {
   createReviewCommentSchema,
   createRunCommentSchema,
   markCommentsSentSchema,
+  markKeyChangeSchema,
   mergeResultSchema,
   resultDiffQuerySchema,
+  reviewBriefQuerySchema,
   reviseResultSchema,
   sendRunCommentsSchema,
   updateDiffCommentSchema,
+  type Id,
 } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
@@ -16,13 +19,17 @@ import { notFound, sm, parseRequest } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { promptOf, type DiffComments } from './diff-comments.ts';
-import type { ResultReviews, ReviewActor } from './reviews.ts';
+import { createReviewBriefs, type ReviewBriefs } from './review-brief.ts';
+import { recordSendBack, sendBackReasons } from './review-rule-proposal.ts';
+import { registerReviewTalkRoutes } from './review-talk-routes.ts';
+import type { ResultReviews, ReviewActor, ReviseRequest } from './reviews.ts';
 
 const uuid = z.string().uuid('Invalid identifier');
 const idParams = z.object({ id: uuid });
 const MAX_BATCH = 50;
 
-export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments): void {
+export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments, start: (request: ReviseRequest) => Promise<{ runId: Id }>): ReviewBriefs['decisionsFor'] {
+  const briefs = createReviewBriefs(ctx, reviews);
   const { app, auth, db } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const access = createRunAccess(ctx);
@@ -45,6 +52,23 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const runIds = parseRequest(z.array(uuid).max(MAX_BATCH), ids.split(',').filter(Boolean));
     return reviews.forRuns([...new Set(runIds)], actorOf(req), auth.org(req).id);
   });
+
+  app.get('/reviews/queue', member, async (req) => ({ items: await briefs.queue(auth.org(req).id, auth.user(req).id) }));
+
+  app.get('/reviews/:id/brief', member, async (req) => {
+    const { id } = parseRequest(idParams, req.params);
+    const { version } = parseRequest(reviewBriefQuerySchema, req.query);
+    return { brief: await briefs.brief(id, actorOf(req), auth.org(req).id, version) };
+  });
+
+  app.put('/reviews/:id/marks', member, async (req) => {
+    const { id } = parseRequest(idParams, req.params);
+    const body = parseRequest(markKeyChangeSchema, req.body);
+    await briefs.mark(id, actorOf(req), auth.org(req).id, body);
+    return body;
+  });
+
+  registerReviewTalkRoutes(ctx, reviews, access, start, actorOf);
 
   app.get('/reviews/:id', member, async (req) => {
     const { id } = parseRequest(idParams, req.params);
@@ -72,12 +96,14 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const orgId = auth.org(req).id;
     const access = body.commentIds.length ? await reviews.access(id, actor.id, orgId) : null;
     const drafts = access ? await comments.drafts(body.commentIds, actor, orgId, { reviewId: id, workspace: access.workspace }) : [];
+    const reasons = await sendBackReasons(ctx, briefs, { reviewId: id, version: body.version, actor, orgId, paths: drafts.map((c) => c.path) });
     const out = await reviews.revise(id, actor, orgId, { version: body.version, feedback: body.feedback, requestId: body.requestId, comments: drafts.map(promptOf) });
     await comments.markSent(
       drafts.map((c) => c.id),
       actor.id,
       { via: 'turn', runId: out.runId },
     );
+    await recordSendBack(ctx, { reviewId: id, version: body.version, agentId: out.review.agentId, orgId, userId: actor.id, reasons });
     return reply.code(201).send(out);
   });
 
@@ -137,4 +163,6 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews,
     const body = parseRequest(mergeResultSchema, req.body);
     return { review: await reviews.merge(id, actorOf(req), auth.org(req).id, body.version) };
   });
+
+  return briefs.decisionsFor;
 }

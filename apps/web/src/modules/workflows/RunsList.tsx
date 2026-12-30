@@ -1,13 +1,17 @@
-import { Link } from '@tanstack/react-router';
-import { ChevronRight, History, Lock, Workflow } from 'lucide-react';
-import { Badge, ListEmpty, Spinner } from '@/ui';
-import { useRuns, type RunsFilter } from './api';
+import type { Id } from '@hive/contracts';
+import { History, Lock, Workflow } from 'lucide-react';
+import { useSession } from '@/shell';
+import { Badge, ListEmpty, ListGroup, ListRow, Spinner } from '@/ui';
+import { useCatalog, useRuns, type RunsFilter } from './api';
 import { provenanceView } from './gate-logic';
 import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META, STEP_DEVICE_HOLD_META } from './meta';
-import type { RunView } from './types';
+import { runPayerFact } from './run/run-payer';
+import type { Catalog, RunView } from './types';
+import { workflowsListMessages } from './list.messages';
 import { workflowsMessages } from './messages';
 
 const { t } = workflowsMessages;
+const { t: tl } = workflowsListMessages;
 
 export function RunStatusBadge({ status, deviceHold }: { status: RunView['status']; deviceHold?: RunView['deviceHold'] }) {
   if (status === 'blocked' && deviceHold) {
@@ -57,12 +61,17 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
   if (!runs.data?.length) {
     return <ListEmpty icon={<History />}>{emptyText ?? t('runAWorkflowToSee')}</ListEmpty>;
   }
+  return <RunRows runs={runs.data} showWorkflow={showWorkflow} />;
+}
+
+export function RunRows({ runs, showWorkflow = true }: { runs: readonly RunView[]; showWorkflow?: boolean }) {
+  const catalog = useCatalog().data;
   return (
-    <ul role="list" aria-label={t('runs')} className="border-t border-line">
-      {runs.data.map((run) => (
-        <RunRow key={run.id} run={run} showWorkflow={showWorkflow} />
+    <ListGroup aria-label={t('runs')}>
+      {runs.map((run) => (
+        <RunRow key={run.id} run={run} showWorkflow={showWorkflow} catalog={catalog} />
       ))}
-    </ul>
+    </ListGroup>
   );
 }
 
@@ -70,49 +79,53 @@ export function runShortId(id: string): string {
   return `#${id.slice(0, 8)}`;
 }
 
-function RunRow({ run, showWorkflow }: { run: RunView; showWorkflow: boolean }) {
+function taskTitle(run: RunView): string {
+  const task = run.context['task'];
+  return task && typeof task === 'object' && 'title' in task ? String(task.title ?? '') : '';
+}
+
+function limitText(run: RunView, catalog: Catalog | undefined, me: Id): string | null {
+  const payer = runPayerFact(run, catalog, me);
+  if (!payer || payer.mine) return null;
+  return run.payer === null ? tl('usesNoLimit') : tl('usesLimitOf', { name: payer.text });
+}
+
+function runSentence(run: RunView, catalog: Catalog | undefined, me: Id): string {
+  const actor = catalog?.members.find((m) => m.id === run.provenance?.actorId)?.name ?? catalog?.agents.find((a) => a.id === run.provenance?.actorId)?.name;
   const progress = stepProgress(run);
-  const task = typeof run.context['task'] === 'object' && run.context['task'] ? String((run.context['task'] as Record<string, unknown>)['title'] ?? '') : '';
-  const details = [
-    t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) }),
-    `v${run.workflowVersion}`,
+  return [
     ...(progress ? [t('steps', { progress })] : []),
-    ...(run.provenance ? [t('cause', { cause: provenanceView(run.provenance).label }) + (run.provenance.onBehalfOfOwner ? '' : t('withoutOwnerPermissions2'))] : []),
-  ];
+    ...(run.provenance ? [tl('startedByWho', { name: actor ?? provenanceView(run.provenance).label })] : []),
+    limitText(run, catalog, me),
+    t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function RunRow({ run, showWorkflow, catalog }: { run: RunView; showWorkflow: boolean; catalog: Catalog | undefined }) {
+  const { user } = useSession();
+  const task = taskTitle(run);
   const when = relativeTime(run.startedAt);
+  const sentence = runSentence(run, catalog, user.id);
+  const name = task ? tl('runOf', { workflow: run.workflowName, task }) : run.workflowName;
   return (
-    <li data-list-row className="group/row relative flex min-h-[60px] items-center gap-3.5 rounded-sm border-b border-line px-2 py-2 transition-colors hover:bg-selected motion-reduce:transition-none">
-      <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-md bg-raised text-muted max-sm:hidden">
-        <Workflow className="size-[15px]" />
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="flex min-w-0 items-center gap-2">
-          <Link
-            to="/workflows/runs/$runId"
-            params={{ runId: run.id }}
-            aria-label={showWorkflow ? `${run.workflowName} ${runShortId(run.id)}` : `${when} · ${RUN_STATUS_META[run.status].label}`}
-            className='min-w-0 truncate text-sm font-medium text-ink outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset'
-          >
-            {showWorkflow ? run.workflowName : <span title={formatDateTime(run.startedAt)}>{when}</span>}
-          </Link>
-          <span className="shrink-0 font-mono text-xs text-subtle">{runShortId(run.id)}</span>
-          <span className="relative z-1 flex shrink-0 items-center gap-1.5">
-            <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
-            {run.restricted && <PrivateRunChip />}
-          </span>
-        </span>
-        <span className="mt-1 block truncate text-small text-muted">
-          {task && <>{task} · </>}
-          {details.join(' · ')}
-        </span>
-        {run.error && <span className="mt-0.5 block truncate text-small text-danger">{run.error}</span>}
-      </span>
-      {showWorkflow && (
-        <span className="shrink-0 font-mono text-xs text-muted max-sm:hidden" title={formatDateTime(run.startedAt)}>
-          {when}
-        </span>
-      )}
-      <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
-    </li>
+    <ListRow
+      to="/workflows/runs/$runId"
+      params={{ runId: run.id }}
+      label={showWorkflow ? `${name} ${runShortId(run.id)}` : `${when} · ${RUN_STATUS_META[run.status].label}`}
+      leading={<Workflow aria-hidden />}
+      title={showWorkflow ? name : task || when}
+      description={<span title={`${runShortId(run.id)} · v${run.workflowVersion} · ${sentence}`}>{run.error ? <span className="text-danger">{run.error}</span> : sentence}</span>}
+      meta={
+        <>
+          {run.provenance && !run.provenance.onBehalfOfOwner && <Badge tone="warning">{t('withoutOwnerPermissions')}</Badge>}
+          {run.restricted && <PrivateRunChip />}
+          <RunStatusBadge status={run.status} deviceHold={run.deviceHold} />
+          {(showWorkflow || task) && <span title={formatDateTime(run.startedAt)}>{when}</span>}
+        </>
+      }
+      metaBelowOnPhone
+    />
   );
 }

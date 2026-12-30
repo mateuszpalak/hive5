@@ -9,28 +9,36 @@ import {
   Eye,
   FileDiff,
   Gauge,
+  GitCompare,
+  GitFork,
+  GitPullRequest,
   Handshake,
   KeyRound,
   ListChecks,
   MessageSquare,
   MoreHorizontal,
+  OctagonPause,
   PauseCircle,
   ShieldCheck,
+  TrendingUp,
   Waypoints,
   XCircle,
 } from 'lucide-react';
-import { riskFromRef, type ApprovalRisk, type DashboardActivityItem, type DashboardDecision, errorMessage } from '@hive/contracts';
-import { api, ModuleSlot } from '@/shell';
-import { Badge, Button, cn, HoldButton, Menu, RiskChips, toast, type MenuItem } from '@/ui';
+import { blockedWork, riskFromRef, type ApprovalRisk, type DashboardActivityItem, type DashboardDecision, errorMessage } from '@hive/contracts';
+import { api, ModuleSlot, useAgentList } from '@/shell';
+import { Avatar, Badge, Button, cn, HoldButton, Menu, RiskChips, toast, type MenuItem } from '@/ui';
 import { homeMessages } from './home.messages';
-import { HomeEmpty, HomeSection } from './HomeSection';
+import { HOME_LIST, HomeEmpty, HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
-import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+import { hasActionsInSlot, actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, inlineDecisionLabel, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 import { dashboardMessages } from './messages';
+import { needsMessages } from './needs/messages';
 
-const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
+export const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   workflow_gate: <ShieldCheck />,
   workflow_review: <Eye />,
+  workflow_blocked: <OctagonPause />,
+  deploy_regression: <TrendingUp />,
   human_task: <ClipboardCheck />,
   tool_approval: <KeyRound />,
   handoff: <Handshake />,
@@ -42,30 +50,48 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   flow_budget: <Gauge />,
   choice: <ListChecks />,
   plan: <ClipboardList />,
+  pr_fix: <GitPullRequest />,
+  work_stream: <GitFork />,
+  result_review: <GitCompare />,
 };
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'workflow_blocked', 'deploy_regression', 'limit_pause', 'chain_brake', 'plan', 'flow_budget'];
 
-const ROW = 'flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2.5';
-const ICON = 'grid size-4 shrink-0 place-items-center text-muted [&>svg]:size-4';
+const ROW = 'flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-2.5 px-4 py-3';
+const ICON = 'grid size-10 shrink-0 place-items-center rounded-lg bg-fill text-muted [&>svg]:size-5';
+const MESSAGES_SHOWN = 4;
 const ACTIONS = 'ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5';
 
-export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; onOpenInbox?: () => void }) {
+export function DecisionsWidget({ decisions, activity }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[] }) {
   const { decide, read } = splitDecisions(decisions);
   const failed = failedRuns(activity);
-  return (
-    <div className="flex flex-col gap-7">
-      <NeedsYou decide={decide} failed={failed} />
-      {read.length > 0 && <ToRead items={read} onOpenInbox={onOpenInbox} />}
-    </div>
-  );
+  return <NeedsYou decide={decide} failed={failed} messages={read} />;
 }
 
-function NeedsYou({ decide, failed }: { decide: DashboardDecision[]; failed: FailedRun[] }) {
+export function needsSummary(waiting: number, failed: number): string {
+  const { t } = homeMessages;
+  return [waiting > 0 ? t('needs.count', { count: waiting }) : null, failed > 0 ? t('needs.failed', { count: failed }) : null].filter(Boolean).join(', ');
+}
+
+function NeedsYou({ decide, failed, messages }: { decide: DashboardDecision[]; failed: FailedRun[]; messages: DashboardDecision[] }) {
   const { t } = homeMessages.useT();
   const n = decide.length;
   const f = failed.length;
-  const summary = [n > 0 ? t('needs.count', { count: n }) : null, f > 0 ? t('needs.failed', { count: f }) : null].filter(Boolean).join(', ');
+  const summary = needsSummary(n, f);
+  const list =
+    n + f + messages.length === 0 ? (
+      <HomeEmpty>{t('needs.nothing')}</HomeEmpty>
+    ) : (
+      <ul className={HOME_LIST}>
+        {decide.map((d) => (
+          <DecisionRow key={d.key} d={d} />
+        ))}
+        {failed.map((r) => (
+          <FailedRunRow key={r.key} r={r} />
+        ))}
+        <MessageRows items={messages} />
+      </ul>
+    );
   return (
     <HomeSection
       title={t('needs.title')}
@@ -85,18 +111,7 @@ function NeedsYou({ decide, failed }: { decide: DashboardDecision[]; failed: Fai
         </>
       }
     >
-      {n === 0 && f === 0 ? (
-        <HomeEmpty>{t('needs.nothing')}</HomeEmpty>
-      ) : (
-        <ul>
-          {decide.map((d) => (
-            <DecisionRow key={d.key} d={d} />
-          ))}
-          {failed.map((r) => (
-            <FailedRunRow key={r.key} r={r} />
-          ))}
-        </ul>
-      )}
+      {list}
     </HomeSection>
   );
 }
@@ -149,19 +164,43 @@ function PrimaryAction({ action, risk, pending, disabled, onAct }: { action: Dec
   );
 }
 
+export function blockedWorkLabel(d: Pick<DashboardDecision, 'kind' | 'blocks'>): string | null {
+  const stepsBehind = blockedWork(d) - 1;
+  return stepsBehind > 0 ? needsMessages.t('stepsBehind', { count: stepsBehind }) : null;
+}
+
 function DecisionMeta({ d }: { d: DashboardDecision }) {
   const urgent = URGENT_KINDS.includes(d.kind);
   return (
     <p className="mt-0.5 truncate text-small text-muted">
       <span className={cn('font-medium', urgent ? 'text-on-waiting' : 'text-ink/80')}>{DECISION_LABEL[d.kind]}</span>
-      {[d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
+      {[blockedWorkLabel(d), d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
         <span key={i}> · {part}</span>
       ))}
     </p>
   );
 }
 
-function DecisionRow({ d }: { d: DashboardDecision }) {
+const FROM_A_PERSON: ReadonlySet<DashboardDecision['kind']> = new Set(['mention', 'dm', 'handoff']);
+
+function DecisionFace({ d }: { d: DashboardDecision }) {
+  const agents = useAgentList().data;
+  const agent = FROM_A_PERSON.has(d.kind) ? undefined : agents?.find((a) => a.name === d.from);
+  if (agent) return <Avatar kind="agent" name="" src={agent.avatar} slug={agent.slug} size="lg" />;
+  return (
+    <span className={ICON} aria-hidden>
+      {DECISION_ICON[d.kind]}
+    </span>
+  );
+}
+
+export interface DecisionRowChoice {
+  selected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+}
+
+export function DecisionRow({ d, choice }: { d: DashboardDecision; choice?: DecisionRowChoice }) {
   const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
   const router = useRouter();
@@ -169,20 +208,36 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const [first, ...rest] = decisionActions(d);
   const gateLink = gateDecisionLink(d);
   const inline = inlineDecisionLabel(d.kind);
+  const actionsInSlot = hasActionsInSlot(d);
+  const onDecided = () => void qc.invalidateQueries({ queryKey: ['dashboard'] });
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
-  const go = () => router.history.push(gateLink ?? d.link);
+  const go = choice?.onOpen ?? (() => router.history.push(gateLink ?? d.link));
+  const opensFromDetails = choice !== undefined && !first && !actionsInSlot && !inline;
   const openLabel = gateLink ? t('openAndDecide') : t('open');
-  const menu: MenuItem[] = [...rest.map((a) => ({ label: a.label, disabled: act.isPending, onSelect: () => act.mutate(a.id) })), ...(first || inline ? [{ label: openLabel, onSelect: go }] : [])];
+  const menu: MenuItem[] = [
+    ...rest.map((a) => ({ label: a.label, disabled: act.isPending, onSelect: () => act.mutate(a.id) })),
+    ...(first || inline || actionsInSlot ? [{ label: openLabel, onSelect: go }] : []),
+  ];
   return (
-    <li className={ROW}>
-      <span className={ICON} aria-hidden>
-        {DECISION_ICON[d.kind]}
-      </span>
+    <li className={cn(ROW, choice && 'relative', choice?.selected && 'bg-selected')}>
+      <DecisionFace d={d} />
       <div className="min-w-0 flex-1 basis-48">
         <p className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm">{d.title}</span>
+          {choice ? (
+            <button
+              type="button"
+              data-needs-row={d.key}
+              aria-current={choice.selected || undefined}
+              onClick={choice.onSelect}
+              className="line-clamp-2 min-w-0 text-left text-base font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-honey"
+            >
+              {d.title}
+            </button>
+          ) : (
+            <span className="line-clamp-2 min-w-0 text-base font-medium">{d.title}</span>
+          )}
           {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
             <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title={t('decisions.gateRules')}>
               {t('decisions.rules', { met: d.ref['rulesMet'] ?? '', total: d.ref['rulesTotal'] })}
@@ -192,9 +247,11 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
         <RiskChips risk={risk} className="mt-1" />
         <DecisionMeta d={d} />
       </div>
-      <div className={ACTIONS}>
-        {first ? (
+      <div className={cn(ACTIONS, actionsInSlot && 'flex-nowrap', choice && 'relative', opensFromDetails && 'hidden')}>
+        {opensFromDetails ? null : first ? (
           <PrimaryAction action={first} risk={risk} pending={act.isPending && act.variables === first.id} disabled={act.isPending} onAct={() => act.mutate(first.id)} />
+        ) : actionsInSlot ? (
+          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
         ) : inline ? (
           <Button
             size="sm"
@@ -214,15 +271,15 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
         <MoreActions title={d.title} items={menu} />
       </div>
       {inline && open && (
-        <div id={panelId} className="w-full min-w-0 pb-1">
-          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard'] }) }} />
+        <div id={panelId} className={cn('w-full min-w-0 pb-1', choice && 'relative')}>
+          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
         </div>
       )}
     </li>
   );
 }
 
-function FailedRunRow({ r }: { r: FailedRun }) {
+export function FailedRunRow({ r }: { r: FailedRun }) {
   const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
   const router = useRouter();
@@ -245,7 +302,7 @@ function FailedRunRow({ r }: { r: FailedRun }) {
         <XCircle className="text-danger" />
       </span>
       <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate text-sm">{r.workflow}</p>
+        <p className="truncate text-base font-medium">{r.workflow}</p>
         <p className="mt-0.5 truncate text-small text-muted" title={r.error ?? undefined}>
           <span className="font-medium text-danger">{t('decisions.failedRun')}</span>
           {[r.error, relativeTime(r.at)].filter(Boolean).map((part, i) => (
@@ -269,44 +326,54 @@ function FailedRunRow({ r }: { r: FailedRun }) {
   );
 }
 
-function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbox: (() => void) | undefined }) {
+function MessageRow({ d }: { d: DashboardDecision }) {
+  const router = useRouter();
+  return (
+    <li className={ROW}>
+      <DecisionFace d={d} />
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="truncate text-base font-medium">{d.title}</p>
+        <p className="mt-0.5 truncate text-small text-muted">{[d.detail, relativeTime(d.createdAt)].filter(Boolean).join(' · ')}</p>
+      </div>
+      <div className={ACTIONS}>
+        <Button size="sm" variant="secondary" onClick={() => router.history.push(d.link)}>
+          {homeMessages.t('needs.reply')}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function MessageRows({ items }: { items: DashboardDecision[] }) {
   const { t } = dashboardMessages.useT();
   const router = useRouter();
-  const shown = items.slice(0, 4);
-  const rest = items.length - shown.length;
+  const rest = items.length - MESSAGES_SHOWN;
   return (
-    <HomeSection
-      title={t('decisions.toRead')}
-      extra={<span className="font-mono text-xs text-muted">{items.length}</span>}
-      actions={
-        <button
-          type="button"
-          onClick={() => (onOpenInbox ? onOpenInbox() : router.history.push('/chat'))}
-          className="rounded-xs text-xs font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
-        >
-          {rest > 0 ? t(onOpenInbox ? 'decisions.moreInInbox' : 'decisions.moreInChat', { count: rest }) : onOpenInbox ? t('decisions.openInbox') : t('decisions.openChat')}
-        </button>
-      }
-    >
-      <ul>
-        {shown.map((d) => (
-          <li key={d.key} className="border-b border-line">
-            <button
-              type="button"
-              onClick={() => router.history.push(d.link)}
-              className="flex min-h-9 w-full items-center gap-3 rounded-xs py-1.5 text-left text-sm hover:bg-selected pointer-coarse:min-h-11"
-            >
-              <span className="text-subtle [&>svg]:size-4" aria-hidden>
-                {DECISION_ICON[d.kind]}
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                <span>{d.title}</span>
-                {d.detail && <span className="text-muted">: {d.detail}</span>}
-              </span>
-              <span className="shrink-0 font-mono text-xs text-subtle">{relativeTime(d.createdAt)}</span>
-            </button>
-          </li>
-        ))}
+    <>
+      {items.slice(0, MESSAGES_SHOWN).map((d) => (
+        <MessageRow key={d.key} d={d} />
+      ))}
+      {rest > 0 && (
+        <li>
+          <button
+            type="button"
+            onClick={() => router.history.push('/chat')}
+            className="flex min-h-control-lg w-full items-center px-4 text-left text-small font-medium text-muted hover:bg-selected hover:text-ink pointer-coarse:min-h-11"
+          >
+            {t('decisions.moreInChat', { count: rest })}
+          </button>
+        </li>
+      )}
+    </>
+  );
+}
+
+export function ToRead({ items }: { items: DashboardDecision[] }) {
+  const { t } = dashboardMessages.useT();
+  return (
+    <HomeSection title={t('decisions.toRead')} extra={<span className="text-sm text-muted">{items.length}</span>}>
+      <ul className={HOME_LIST}>
+        <MessageRows items={items} />
       </ul>
     </HomeSection>
   );

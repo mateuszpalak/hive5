@@ -11,7 +11,7 @@ describe('dashboard in English', () => {
     setLocalePreference('en');
     expect(resolveWidgets(undefined).map((w) => w.label)).toContain('Agents working now');
     expect(tabLabel('needs_action')).toBe('Needs a decision');
-    expect(onboardingSteps({ claudeConnected: false, agents: 0, wroteToAgent: false, members: 1, repoProjects: 0 })[0]!.label).toBe('Connect a Claude account');
+    expect(onboardingSteps({ hasDevice: null, claudeConnected: false, agents: 0, wroteToAgent: false, members: 1, repoProjects: 0 })[0]!.label).toBe('Connect a Claude account');
     expect(countersHealth({ errors: { open: 1, perDay: [] } }).issues[0]!.label).toBe('1 error to fix');
     expect(countersHealth({ errors: { open: 5, perDay: [] } }).issues[0]!.label).toBe('5 errors to fix');
   });

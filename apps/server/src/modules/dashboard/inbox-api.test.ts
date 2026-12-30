@@ -268,7 +268,7 @@ describe('agent activity and usage', () => {
     await t.db`
       INSERT INTO agent_runs (agent_id, org_id, acting_user_id, status, prompt, provider, result, usage, started_at, finished_at, context) VALUES
         (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Review the PR', 'claude', 'All good', ${usage(0.25)}, now(), now(), ${t.db.json({ channelId })}),
-        (${agentId}, ${orgId}, ${ala.id}, 'blocked', 'Deploy', 'claude', null, null, now(), null, '{}'::jsonb),
+        (${agentId}, ${orgId}, ${ala.id}, 'blocked', ${'You were assigned the task OPS-3: Deploy\n\n- Status: To do'}, 'claude', null, null, now(), null, ${t.db.json({ taskId: agentId })}),
         (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Stare', 'claude', 'ok', ${usage(1)}, now() - interval '3 days', now() - interval '3 days', '{}'::jsonb),
         (${agentId}, ${orgId}, ${bob.id}, 'failed', 'Bob', 'claude', null, ${usage(null)}, now(), now(), '{}'::jsonb),
         (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Chat reply', 'claude', 'Hi', null, now(), now(), ${t.db.json({ channelId, chatMessageId: agentId })}),
@@ -445,7 +445,7 @@ describe('contributors', () => {
   });
 
   it('the Inbox decisions are the dashboard decisions without chat messages', async () => {
-    const [run] = await t.db<{ id: Id; agentId: Id }[]>`SELECT id, agent_id FROM agent_runs WHERE prompt = 'Deploy'`;
+    const [run] = await t.db<{ id: Id; agentId: Id }[]>`SELECT id, agent_id FROM agent_runs WHERE prompt LIKE '%: Deploy%'`;
     await t.db`
       INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail)
       VALUES (${run!.id}, ${run!.agentId}, ${orgId}, ${ala.id}, 'request', 'Deploy to production?', ${`Asked by ${mention(bob, 'Bob')}`})`;

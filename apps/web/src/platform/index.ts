@@ -1,6 +1,6 @@
 import { findInviteToken, isOpenableExternalUrl, SETUP_TOKEN_PREFIX } from '@hive/contracts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import type { HostMetrics_Serialize, SecureKey } from './bindings';
+import type { AppUpdateMethod, HostMetrics_Serialize, SecureKey } from './bindings';
 import { getLocale, subscribeLocale, type Locale } from '@/lib/i18n';
 import { desktopCommands, run } from './commands';
 import { GUIDE_OPEN_IN_APP_EVENT, PlatformCompanion } from './companion';
@@ -231,6 +231,7 @@ class Platform {
   readonly localServer = new PlatformLocalServer(this.kind === 'desktop');
   readonly vps = new PlatformVps(this.kind === 'desktop');
   readonly companion = new PlatformCompanion(this.kind === 'desktop');
+  #updateMethod: AppUpdateMethod = 'inApp';
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;
@@ -249,12 +250,17 @@ class Platform {
     return this.kind !== 'web';
   }
 
+  get updateMethod(): AppUpdateMethod {
+    return this.#updateMethod;
+  }
+
   init(): Promise<void> {
     this.#ready ??= (async () => {
       if (!this.isNative) return;
       const main = this.windowRole === 'main';
       if (main && this.kind === 'desktop' && isMacUserAgent()) installMacWindowChrome();
       if (main && this.kind === 'desktop') followAppLocale(async (locale) => run((await native()).setLocale(locale)));
+      if (this.kind === 'desktop') this.#updateMethod = await this.#readUpdateMethod();
       const store = await nativeStore();
       this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
       this.#token = await this.#secureGet();
@@ -262,6 +268,14 @@ class Platform {
       if (main && this.kind === 'desktop') await this.#watchGuideLinks();
     })();
     return this.#ready;
+  }
+
+  async #readUpdateMethod(): Promise<AppUpdateMethod> {
+    try {
+      return await run((await native()).appUpdateMethod());
+    } catch {
+      return 'inApp';
+    }
   }
 
   async #watchGuideLinks(): Promise<void> {

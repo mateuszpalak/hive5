@@ -172,7 +172,7 @@ State on 2026-11-26: items 1–13 are built and tested (unit tests and e2e smoke
    - "Also send to channel" on a thread reply.
    - Automatic workflow mentions of the owner are not mentions.
    - Native notifications are held back when the user is active in the app on another device.
-7. ✅ **Preview features**: `preview-features.json` (id, name, description, platforms, default). Toggles in Settings → Experimental, server-side flags per organization.
+7. ✅ **Preview features**: `preview-features.json` (id, name, description, platforms, default). Toggles in Settings → Features, server-side flags per organization.
 8. ✅ **Cost and tokens per agent turn**: usage and cost of every turn are recorded. A view per agent and per run for the owner and admins, a total on the dashboard.
 9. ✅ **Inbox**: a dashboard tab with filters (everything, mentions, threads, needs decision, agent activity, reminders, drafts, project). Items have a stable `conversationId` and you reply in place, in the details panel.
 10. ✅ **Channel templates**: type, visibility, starter document (canvas with variables), agents added automatically, pinned workflows and automations, TTL.
@@ -202,7 +202,7 @@ Migration number reservations (files `NNN_<module>_<description>.sql`, every mod
 Foundations already in the repo:
 - Shared v3 types in `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` and optional v3 fields in the domain files (`agents.ts`, `runs.ts`, `chat.ts`) (e.g. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). The `channel-template` kind is in `MARKETPLACE_KINDS_V3`. It goes into `MARKETPLACE_KINDS` together with marketplace migration 301.
 - Skeletons of the `canvas` modules (server `/api/canvas` and web), discovered automatically.
-- Preview features: `preview-features.json` (Inbox `inbox`, Channel document `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), the `features` service on the server, in the web app `useFeature(id)`, the Settings → Experimental card. The other 15.1 items are stable, without a flag.
+- Preview features: `preview-features.json` (Inbox `inbox`, Channel document `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), the `features` service on the server, in the web app `useFeature(id)`, the Settings → Features card. The other 15.1 items are stable, without a flag.
 - Dependencies: `cmdk` (MIT, the ⌘K palette) and `diff` (BSD-3-Clause, comparing document versions and the +/− stats in agent activity).
 
 ### 15.2 Later

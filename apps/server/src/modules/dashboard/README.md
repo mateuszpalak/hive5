@@ -6,7 +6,7 @@
 | module | contributes |
 |---|---|
 | agents | tool approvals waiting for the person, agents working/blocked, finished runs |
-| workflows | gates (approver), "Review manually" steps, human_task steps assigned to the person, run counters, finished runs, artifacts |
+| workflows | gates (approver), "Review manually" steps, steps blocked on the person as the payer, human_task steps assigned to the person, run counters, finished runs, artifacts |
 | tasks | tasks per status (mine / team), Sentry errors + 7-day trend, tasks in review, finished tasks |
 | automations | failing automations, PRs awaiting review (GitHub deliveries) |
 | runners | devices online |

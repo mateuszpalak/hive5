@@ -7,6 +7,8 @@ export const PLAN_READ_ONLY_REFUSAL =
 
 export const READ_ONLY_AGENT_REFUSAL = 'This agent works read-only, so this operation is blocked. Describe what you would change instead.';
 
+export const READ_ONLY_RUN_REFUSAL = 'This run only answers a question, so it works read-only and this operation is blocked. Answer from what you can read.';
+
 export const PLAN_SUBMITTED_MESSAGE =
   'The plan was handed to a person for approval. End the turn now with one short sentence (e.g. that you are waiting for approval) and do not take any further steps; after the decision you get another message in the same session.';
 

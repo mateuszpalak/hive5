@@ -32,6 +32,7 @@ import type { CanvasDocument } from './canvas.ts';
 import type { ChannelPinView } from './channel-templates.ts';
 import type { GateRulesCard } from './gates.ts';
 import { modulesOffSchema, type ModuleState } from './org-modules.ts';
+import type { WorkStreamChanged } from './work-streams.ts';
 import { isRecord } from './json.ts';
 
 export interface HiveEventMap {
@@ -97,6 +98,7 @@ export interface HiveEventMap {
   'runner.local_live.output': { attachId: string; seq: number; dataBase64: string };
   'runner.local_live.resized': { attachId: string; cols: number; rows: number };
   'runner.local_live.detached': { attachId: string; reason: LocalLiveEndReason };
+  'runner.preview.changed': { runId: Id; deviceId: Id };
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
 
   'marketplace.installed': { installation: Installation };
@@ -126,11 +128,14 @@ export interface HiveEventMap {
   'workflow.review.requested': { runId: Id; nodeId: string; reviewerIds: Id[]; title: string; reason: string };
   'workflow.review.decided': { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; userId: Id; comment?: string };
 
+  'workflow.stream.changed': WorkStreamChanged;
+
   'automation.updated': { automation: Automation };
   'automation.deleted': { automationId: Id; orgId: Id };
   'automation.run.started': { run: AutomationRun };
   'automation.run.finished': { run: AutomationRun };
   'automation.poll.updated': { orgId: Id; state: AutomationPollState };
+  'automation.pr_fix.changed': { orgId: Id; fixId: Id; projectId: Id; taskId: Id | null };
 
   'knowledge.doc.changed': { doc: KnowledgeDoc; change: 'created' | 'updated' | 'deleted' };
   'knowledge.memory.changed': { memory: MemoryItem; change: 'created' | 'updated' | 'deleted' };
@@ -153,6 +158,9 @@ export interface HiveEventMap {
   'agent.usage.recorded': { usage: AgentTurnUsage };
   'canvas.updated': { canvas: CanvasDocument };
   'marketplace.channel.pins.changed': { channelId: Id; pins: ChannelPinView[] };
+  'workflow.evidence.changed': { runId: Id };
+  'workflow.pull_request.changed': { runId: Id };
+  'workflow.deploy_check.changed': { checkId: Id };
   'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
   'inbox.changed': { userId: Id; conversationId?: string };
   'features.changed': { orgId: Id; featureId: string; enabled: boolean };

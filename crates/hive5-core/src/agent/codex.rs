@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::codex_events::{file_changes, tool_call, CodexMapper};
+use super::codex_reads::{self, ReadLimits};
 use super::driver::{Actor, Driver, Launch, ProcMsg, Turn};
 use super::{AgentHandle, TurnStatus};
 use crate::agent_config::{Cli, ConfigFolder};
@@ -17,6 +18,7 @@ use crate::signal::ProcSignal;
 use crate::types::{PermissionMode, SessionKind, TokenUsage, VERSION};
 
 const PROFILE: crate::seccomp::Profile = crate::seccomp::Profile::Nested;
+const PROJECT_DOC: &str = "AGENTS.md";
 const FEATURES_OFF: &[&str] = &["hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation", "in_app_browser"];
 
 pub fn codex_model(model: Option<&str>) -> Option<String> {
@@ -84,6 +86,8 @@ pub(super) struct Codex {
     resuming: bool,
     thread_id: Option<String>,
     mapper: CodexMapper,
+    read_limits: Option<ReadLimits>,
+    without_project_doc: bool,
 }
 
 pub(super) struct CodexTurn {
@@ -93,7 +97,16 @@ pub(super) struct CodexTurn {
 
 pub fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
     let thread_id = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
-    let drv = Codex { next_id: 1, pending: HashMap::new(), ready: false, resuming: false, thread_id, mapper: CodexMapper::default() };
+    let drv = Codex {
+        next_id: 1,
+        pending: HashMap::new(),
+        ready: false,
+        resuming: false,
+        thread_id,
+        mapper: CodexMapper::default(),
+        read_limits: None,
+        without_project_doc: false,
+    };
     let (mut actor, handle) = Actor::new(d, s, drv);
     if spawn_now {
         actor.spawn(false)?;
@@ -112,10 +125,11 @@ impl Driver for Codex {
     const SAVES_IMAGES: bool = true;
 
     fn launch(a: &mut Actor<Self>) -> RpcResult<Launch> {
-        let (spec, env, plan, cwd) = {
+        let (spec, mut env, plan, cwd, mode) = {
             let st = a.s.lock();
             let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("missing agent spec"))?;
-            (spec, st.private.env.clone(), st.private.plan.clone(), PathBuf::from(&st.info.cwd))
+            let mode = st.info.agent.as_ref().map(|a| a.permission_mode).unwrap_or_default();
+            (spec, st.private.env.clone(), st.private.plan.clone(), PathBuf::from(&st.info.cwd), mode)
         };
         isolation::require_dropped_uid(&a.d.caps, &plan, SessionKind::Agent)?;
         let program = a.d.cfg.codex_program();
@@ -131,6 +145,14 @@ impl Driver for Codex {
         let config = match &spec.codex_home {
             Some(h) => Some(ConfigFolder::explicit(Cli::Codex, PathBuf::from(h))),
             None => env.get("HOME").map(|home| ConfigFolder::in_home(Cli::Codex, Path::new(home))),
+        };
+        a.drv.without_project_doc = false;
+        a.drv.read_limits = if codex_reads::needed(&plan, mode) {
+            let tmp = if mode == PermissionMode::ReadOnly { None } else { Some(a.d.private_tmp(&a.s, &plan, &mut env)?) };
+            a.d.prepare_attachment_dir(&a.s, None).map_err(|e| RpcError::internal(format!("Cannot prepare the attachment folder: {e}")))?;
+            Some(codex_reads::of_session(&a.d, &a.s, &resolved, tmp.as_deref()))
+        } else {
+            None
         };
         let helpers = a.d.sandbox_helpers(&a.s.id, PROFILE);
         Ok(Launch { argv, read_only: vec![dir.clone()], daemon_binds: Vec::new(), config, helpers, plan, env, cwd, dir })
@@ -214,7 +236,10 @@ impl Actor<Codex> {
             (st.info.cwd.clone(), a.as_ref().map(|a| a.permission_mode).unwrap_or_default(), a.and_then(|a| a.model))
         };
         let (approval, _, sandbox_policy) = permission_policy(mode, &cwd);
-        let mut params = json!({"threadId": self.drv.thread_id, "input": input, "cwd": cwd, "approvalPolicy": approval, "approvalsReviewer": "user", "sandboxPolicy": sandbox_policy});
+        let mut params = json!({"threadId": self.drv.thread_id, "input": input, "cwd": cwd, "approvalPolicy": approval, "approvalsReviewer": "user"});
+        if self.drv.read_limits.is_none() {
+            params["sandboxPolicy"] = sandbox_policy;
+        }
         if let Some(m) = codex_model(model.as_deref()) {
             params["model"] = json!(m);
         }
@@ -260,6 +285,10 @@ impl Actor<Codex> {
                     self.fail_startup("Codex returned no thread id".into());
                     return;
                 };
+                if self.drv.read_limits.as_ref().is_some_and(|limits| !limits.applied_in(result)) {
+                    self.fail_startup(codex_reads::UNCONFINED.into());
+                    return;
+                }
                 self.drv.ready = true;
                 if self.drv.thread_id.as_deref() != Some(id.as_str()) {
                     self.drv.thread_id = Some(id.clone());
@@ -307,9 +336,15 @@ impl Actor<Codex> {
             "cwd": cwd,
             "approvalPolicy": approval,
             "approvalsReviewer": "user",
-            "sandbox": sandbox,
             "config": mcp_config(spec.mcp_servers.as_ref(), mode),
         });
+        match &self.drv.read_limits {
+            Some(limits) => limits.add_to(&mut params["config"]),
+            None => params["sandbox"] = json!(sandbox),
+        }
+        if self.drv.without_project_doc {
+            params["config"]["project_doc_max_bytes"] = json!(0);
+        }
         if let Some(sp) = spec.system_prompt.as_ref().filter(|s| !s.is_empty()) {
             params["developerInstructions"] = json!(sp);
         }
@@ -329,6 +364,12 @@ impl Actor<Codex> {
 
     fn on_error_response(&mut self, kind: Pending, err: &Value) {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("error").to_string();
+        if kind == Pending::Thread && self.drv.read_limits.is_some() && !self.drv.without_project_doc && message.contains(PROJECT_DOC) {
+            self.drv.without_project_doc = true;
+            self.notice(codex_reads::NO_PROJECT_DOC);
+            self.start_thread();
+            return;
+        }
         if kind == Pending::Thread && self.drv.resuming {
             tracing::info!(session = %self.s.id, %message, "codex thread/resume failed, starting a new thread");
             self.drv.thread_id = None;
@@ -340,6 +381,12 @@ impl Actor<Codex> {
             Pending::TurnStart => self.finish_turn(TurnStatus::Failed, None, Some(format!("Codex did not start the turn: {message}"))),
             Pending::Other => tracing::debug!(session = %self.s.id, %message, "codex request failed"),
         }
+    }
+
+    fn notice(&self, text: &str) {
+        let turn = self.turn.as_ref().map_or(0, |t| t.number);
+        let mut st = self.s.lock();
+        self.d.emit(&self.s, &mut st, "agent.event", json!({"turn": turn, "event": {"type": "thinking", "text": text}}));
     }
 
     fn fail_startup(&mut self, message: String) {

@@ -1,6 +1,7 @@
 import { devicesResponseSchema } from '@hive/contracts';
 import { api, type ModuleProvides, type OnboardingFactContext, type OnboardingFactSources } from '@/shell';
-import { AddDeviceCard, NoDeviceHint, ownDevices } from './AddDevice';
+import { NoDeviceHint, ownDevices } from './AddDevice';
+import { useDeviceSetup } from './DeviceSetup';
 import { RunnerField, RunnerSelect, RunWhereField, useRunnerDeviceList } from './RunnerSelect';
 
 export const runnersProvides: Partial<ModuleProvides> = {
@@ -9,7 +10,7 @@ export const runnersProvides: Partial<ModuleProvides> = {
   RunnerField,
   RunWhereField,
   NoDeviceHint,
-  AddDeviceCard,
+  useDeviceSetup,
 };
 
 async function devices({ userId }: OnboardingFactContext): Promise<number | null> {

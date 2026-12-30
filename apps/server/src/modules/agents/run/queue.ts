@@ -29,14 +29,17 @@ async function markQueued(db: Queryable, runId: Id): Promise<boolean> {
   return row?.fresh ?? false;
 }
 
-export async function enterSlotQueue(db: Queryable, live: LiveRun, io: RunIO): Promise<void> {
+export async function enterSlotQueue(db: Queryable, live: LiveRun, io: RunIO): Promise<boolean> {
   let fresh = false;
-  if (live.status === 'waiting_for_runner') fresh = await markQueued(db, live.runId);
-  else
+  if (live.status === 'waiting_for_runner') {
+    fresh = await markQueued(db, live.runId);
+    if (fresh) await io.setStatus('waiting_for_runner');
+  } else
     await io.setStatus('waiting_for_runner', async (tx) => {
       fresh = await markQueued(tx, live.runId);
     });
   if (fresh) io.emit({ type: 'thinking', text: SLOT_QUEUED_NOTE });
+  return fresh;
 }
 
 export async function queuedRunIds(db: Queryable, runner: string): Promise<Id[]> {
@@ -52,18 +55,18 @@ export async function queuedDevices(db: Queryable): Promise<Id[]> {
   return rows.map((r) => r.runner.slice('device:'.length));
 }
 
-export class DeviceSerial {
+export class KeyedSerial {
   readonly #tails = new Map<Id, Promise<void>>();
 
-  run<T>(deviceId: Id, fn: () => Promise<T>): Promise<T> {
-    const result = (this.#tails.get(deviceId) ?? Promise.resolve()).then(fn);
+  run<T>(key: Id, fn: () => Promise<T>): Promise<T> {
+    const result = (this.#tails.get(key) ?? Promise.resolve()).then(fn);
     const tail = result.then(
       () => undefined,
       () => undefined,
     );
-    this.#tails.set(deviceId, tail);
+    this.#tails.set(key, tail);
     void tail.then(() => {
-      if (this.#tails.get(deviceId) === tail) this.#tails.delete(deviceId);
+      if (this.#tails.get(key) === tail) this.#tails.delete(key);
     });
     return result;
   }

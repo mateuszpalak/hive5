@@ -15,6 +15,7 @@ import type { PresenceApi } from './ws.ts';
 import type { Logger } from './logger.ts';
 import type { AuditFn } from './audit.ts';
 import type { Identity } from './identity.ts';
+import type { HostGate } from './host-gate.ts';
 import { moduleGuard, type ModulesServiceImpl } from './org-modules.ts';
 import type { ProjectDeleteHandler, ProjectDeletion } from './project-deletion.ts';
 
@@ -37,6 +38,7 @@ export interface ModuleContext<S = unknown> {
   dataDir: string;
   audit: AuditFn;
   appFetch: typeof fetch;
+  hostGate: Pick<HostGate, 'claim'>;
   onReady(fn: () => void | Promise<void>): void;
   onClose(fn: () => void | Promise<void>): void;
   onProjectDelete(fn: ProjectDeleteHandler): void;

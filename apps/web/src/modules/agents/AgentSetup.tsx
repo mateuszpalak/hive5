@@ -4,11 +4,12 @@ import { ChevronDown, Circle, CircleCheck, ListChecks, Plug, SlidersHorizontal, 
 import type { AgentSetupState, AgentSetupStep } from '@hive/contracts';
 import { matchesMedia, useSession, type AgentDmSlotProps } from '@/shell';
 import { Button, cn, Dialog, ListRow, Spinner, Textarea, toast } from '@/ui';
-import { defaultValues, WhereFields } from './AgentForm';
+import { defaultValues } from './AgentForm';
 import { PermissionsField, Picker } from './form-fields';
 import { useAgent, useAgentOptions, useSaveAgent } from './api';
 import { ackStep, agentSetupOf, agentSetupPatch, setupProgress, setupSteps, type SetupStepView } from './agent-setup';
 import type { AgentDetails, AgentFormValues } from './types';
+import { KnowledgeScopeField, RunsOnNote } from './WhereFields';
 import { formMessages } from './form.messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -151,7 +152,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
         <Textarea
           value={v.instructions}
           onChange={(e) => setV({ ...v, instructions: e.target.value })}
-          className="min-h-64 font-mono text-[13px]"
+          className="min-h-64 font-mono text-sm"
           placeholder={tr('field.instructionsPlaceholder')}
           aria-label={tr('setup.instructions')}
           data-autofocus
@@ -189,7 +190,10 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
     case 'project':
       body = (
         <div className="space-y-3">
-          <WhereFields knowledgeScope={v.knowledgeScope} storedRunner={agent.runnerTarget} onChange={(patch) => setV({ ...v, ...patch })} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <KnowledgeScopeField value={v.knowledgeScope} onChange={(knowledgeScope) => setV({ ...v, knowledgeScope })} />
+            <RunsOnNote storedRunner={agent.runnerTarget} />
+          </div>
           <p className="text-xs text-muted">
             {rich(projects.length === 0 ? (hasRole('admin') ? 'setup.noProjectAdmin' : 'setup.noProject') : 'setup.assignRepo', {
               link: (

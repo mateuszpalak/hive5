@@ -21,7 +21,7 @@ export function DependenciesTab({ item }: { item: CatalogItemDetail }) {
                 key={`${d.kind}:${d.slug}`}
                 to="/marketplace/item/$kind/$slug"
                 params={{ kind: d.kind, slug: d.slug }}
-                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />}
+                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} />}
                 title={d.name ?? d.slug}
                 description={`${KIND_META[d.kind].label} · ${d.range === '*' ? tr('anyVersion') : d.range}`}
                 meta={!d.available ? <Badge tone="danger">{tr('notInTheCatalog')}</Badge> : d.installedVersion ? <Badge tone="success">{d.installedVersion}</Badge> : <Badge>{tr('toInstall')}</Badge>}
@@ -40,7 +40,7 @@ export function DependenciesTab({ item }: { item: CatalogItemDetail }) {
                 key={`${d.kind}:${d.slug}`}
                 to="/marketplace/item/$kind/$slug"
                 params={{ kind: d.kind, slug: d.slug }}
-                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />}
+                leading={<ItemIcon kind={d.kind} icon={null} slug={d.slug} />}
                 title={d.slug}
                 meta={<span className="font-mono">{d.version}</span>}
               />

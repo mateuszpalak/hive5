@@ -82,7 +82,7 @@ function SearchButton() {
       type="button"
       aria-label={shellMessages.t('sidebar.search')}
       onClick={() => openCommandPalette('search')}
-      className="flex h-7 shrink-0 items-center gap-2 rounded-sm border border-line bg-panel px-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:w-[220px]"
+      className="flex h-control-md shrink-0 items-center gap-2 rounded-sm border border-line bg-panel px-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:w-60"
     >
       <Search className="size-3.5 shrink-0" aria-hidden />
       <span className="hidden min-w-0 flex-1 truncate lg:inline">{shellMessages.t('topbar.search')}</span>
@@ -106,6 +106,7 @@ export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | nul
       <div ref={centerRef} data-top-bar-slot="center" className="flex h-full min-w-0 flex-1 items-center gap-1" />
       <div ref={actionsRef} data-top-bar-slot="actions" className="flex shrink-0 items-center gap-1 empty:hidden" />
       <div data-top-bar-cluster="fixed" className="flex shrink-0 items-center gap-2.5">
+        <ModuleSlot name="shell.topbar.before-search" props={{ variant: 'bar' }} />
         <SearchButton />
         <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
       </div>
@@ -120,6 +121,7 @@ export function PhoneTopBar({ item, onOpenPanel }: { item: NavItem | null; onOpe
         <MenuIcon className="size-5" />
       </Button>
       <span className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{item?.label}</span>
+      <ModuleSlot name="shell.topbar.before-search" props={{ variant: 'mobile' }} />
       <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.search')} onClick={() => openCommandPalette('search')}>
         <Search className="size-5" />
       </Button>

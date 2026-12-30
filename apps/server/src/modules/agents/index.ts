@@ -28,6 +28,7 @@ import { ResultReviews, type ReviseRequest } from './reviews.ts';
 import { DiffComments } from './diff-comments.ts';
 import { DecisionChanges, registerDecisionChangeRoutes } from './decision-changes.ts';
 import { registerRoutes } from './routes.ts';
+import { registerWorkRoutes } from './work.ts';
 import { createRunContinuation, registerContinueRunRoutes } from './continue-run.ts';
 import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
@@ -112,12 +113,11 @@ export async function register(ctx: AgentsContext): Promise<void> {
     if (!item) return;
     await service.installFromManifest({ orgId, manifest: item.manifest, dir: item.dir, actingUserId });
   };
-  ctx.bus.on('marketplace.installed', async ({ installation }) => {
-    if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
-  });
-  ctx.bus.on('marketplace.updated', async ({ installation }) => {
-    if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
-  });
+  for (const event of ['marketplace.installed', 'marketplace.updated'] as const) {
+    ctx.bus.on(event, async ({ installation }) => {
+      if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
+    });
+  }
   ctx.bus.on('marketplace.uninstalled', async ({ orgId, kind, slug }) => {
     if (kind === 'agent') await service.archiveMarketplaceAgents(orgId, slug);
   });
@@ -126,6 +126,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
 
   const decisionReport = createDecisionReport(ctx);
   decisionReport.listen();
+  registerWorkRoutes(ctx);
   registerRoutes(ctx, { service, runs, approvals, providers, rules, comments, decisionReport });
   registerPermissionRuleRoutes(ctx, rules);
   registerStopRuleRoutes(ctx, stopRules);
@@ -134,10 +135,8 @@ export async function register(ctx: AgentsContext): Promise<void> {
   registerLimitRoutes(ctx, { runs, chains, flows: flowBudgets });
   registerPlanRoutes(ctx, { runs });
   registerContextOnlyRoutes(ctx);
-  registerToolRefusalRoutes(ctx, {
-    start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }),
-  });
-  registerReviewRoutes(ctx, reviews, comments);
+  registerToolRefusalRoutes(ctx, { start: async (agentId, o) => ({ runId: (await runs.start(agentId, o)).runId }) });
+  const resultDecisions = registerReviewRoutes(ctx, reviews, comments, startTurn);
   registerDecisionChangeRoutes(ctx, decisionChanges);
   registerContinueRunRoutes(ctx, createRunContinuation(ctx, { start: startTurn, reviews }));
 
@@ -157,6 +156,7 @@ export async function register(ctx: AgentsContext): Promise<void> {
         chainBrakes: (orgId, userId, locale) => chains.decisionsFor(orgId, userId, locale),
         flowBudgets: (orgId, userId, locale) => flowBudgets.decisionsFor(orgId, userId, locale),
         plans: (orgId, userId, locale) => planDecisions(ctx.db, orgId, userId, locale),
+        results: resultDecisions,
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
         agentDecisions: (orgId, userId) => decisionReport.counter(orgId, userId),
       }),

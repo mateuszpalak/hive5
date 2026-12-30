@@ -1,6 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { LayoutTemplate, Store } from 'lucide-react';
 import { defineWebModule, type CatalogIconSlotProps, type ChannelSlotProps } from '@/shell';
+import { browseMessages } from './browse.messages';
 import { marketplaceMessages } from './messages';
 import { ChannelPins } from './templates/ChannelPins';
 import { useItem, useItems, useUpdatesCount } from './api';
@@ -10,7 +11,7 @@ import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { useMarketplaceViews } from './tabs';
 import { MarketplaceRealtime } from './Realtime';
 import { InstallDialog } from './InstallDialog';
-import { PublishButton } from './PublishButton';
+import { PublishDialog } from './PublishDialog';
 
 function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
@@ -46,8 +47,20 @@ export default defineWebModule({
       component: lazyRouteComponent(() => import('./OrgItemEditor'), 'EditOrgItemPage'),
     }),
   ],
-  navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, badgeTone: 'quiet', placement: 'footer', useViews: useMarketplaceViews }],
-  provides: { InstallDialog, PublishButton, useCatalogItems: useItems, useCatalogItem: useItem },
+  navItems: [
+    {
+      to: '/marketplace',
+      label: 'Marketplace',
+      icon: Store,
+      order: 60,
+      useBadge: useUpdatesCount,
+      badgeTone: 'quiet',
+      badgeLabel: (count) => browseMessages.t('updatesWaiting', { count }),
+      placement: 'footer',
+      useViews: useMarketplaceViews,
+    },
+  ],
+  provides: { InstallDialog, PublishDialog, useCatalogItems: useItems, useCatalogItem: useItem },
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],

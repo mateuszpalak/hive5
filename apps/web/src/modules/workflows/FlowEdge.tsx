@@ -6,8 +6,8 @@ import { HIVE_EDGE, labelPosition, loopBackPath, type HiveFlowEdge } from './gra
 export const FlowEdge = memo(function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, style, markerEnd, data, selected }: EdgeProps<HiveFlowEdge>) {
   const loop = loopBackPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY });
   const [bezier] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-  const path = loop?.path ?? bezier;
-  const pos = loop?.label ?? labelPosition({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, data?.labelPlacement ?? { t: 0.5, shift: 0 });
+  const path = data?.route?.path ?? loop?.path ?? bezier;
+  const pos = data?.route?.label ?? loop?.label ?? labelPosition({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, data?.labelPlacement ?? { t: 0.5, shift: 0 });
   const color = typeof style?.stroke === 'string' ? style.stroke : undefined;
   return (
     <>

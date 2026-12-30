@@ -42,7 +42,7 @@ export function SlashMenu({ options, activeIdx, onHover, onChoose }: { options: 
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2">
-                <span className="font-mono text-[13px] font-medium text-fg">/{c.name}</span>
+                <span className="font-mono text-sm font-medium text-fg">/{c.name}</span>
                 <span className="truncate text-xs text-muted">{c.title}</span>
               </span>
               <span className="block truncate text-xs text-subtle">{c.description}</span>

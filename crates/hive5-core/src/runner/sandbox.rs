@@ -97,7 +97,7 @@ pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> Result<(IsolationOption
     let settings = settings.cloned().unwrap_or_default();
     if !settings.enabled {
         return Ok((
-            IsolationOptions { sandbox: Some(SandboxMode::None), ..Default::default() },
+            IsolationOptions { sandbox: Some(SandboxMode::None), readable_paths: codex_read_paths(&settings, env), ..Default::default() },
             vec![
                 "Sandbox off: the owner switched it off for this device (Settings → Devices). The agent can read and change every file your user account can."
                     .into(),
@@ -116,7 +116,8 @@ pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> Result<(IsolationOption
             let why = status(env.configured, env.caps).reason.unwrap_or_default();
             format!("Sandbox unavailable: {why}. The agent runs without a sandbox and can read and change every file your user account can.{}", install_hint())
         };
-        return Ok((IsolationOptions { sandbox: Some(mode), required: Some(false), ..Default::default() }, vec![text]));
+        let readable_paths = codex_read_paths(&settings, env);
+        return Ok((IsolationOptions { sandbox: Some(mode), required: Some(false), readable_paths, ..Default::default() }, vec![text]));
     }
 
     let mut readable = Vec::new();
@@ -158,6 +159,12 @@ pub fn plan(settings: Option<&JobSandbox>, env: &Env) -> Result<(IsolationOption
         ..Default::default()
     };
     Ok((options, notices))
+}
+
+fn codex_read_paths(settings: &JobSandbox, env: &Env) -> Option<Vec<String>> {
+    let listed = settings.read_paths.iter().chain(&settings.write_paths).filter(|_| env.codex);
+    let paths: Vec<String> = listed.filter_map(|raw| check_path(raw, false, env).ok()).map(|p| p.to_string_lossy().into_owned()).collect();
+    (!paths.is_empty()).then_some(paths)
 }
 
 fn install_hint() -> &'static str {
@@ -368,5 +375,22 @@ mod tests {
         let (o, n) = plan(None, &env).unwrap();
         assert_eq!(o.sandbox, Some(SandboxMode::Seatbelt));
         assert!(n.is_empty());
+    }
+
+    #[test]
+    fn codex_without_a_sandbox_may_read_the_extra_paths_of_the_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let (data, state) = (root.join("data"), root.join("state"));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&state).unwrap();
+        let c = caps(false, false);
+        let listed = |enabled| JobSandbox { enabled, read_paths: vec!["~/data".into(), "~/state".into()], write_paths: vec!["~/missing".into()] };
+        for (enabled, codex, expected) in [(false, true, true), (true, true, true), (false, false, false)] {
+            let env = Env { configured: None, required: Some(false), caps: &c, home: Some(&root), roots: &[], state: &state, codex };
+            let (o, _) = plan(Some(&listed(enabled)), &env).unwrap();
+            assert_eq!(o.readable_paths, expected.then(|| vec![data.to_string_lossy().into_owned()]), "enabled {enabled}, codex {codex}");
+            assert_eq!(o.writable_paths, None);
+        }
     }
 }

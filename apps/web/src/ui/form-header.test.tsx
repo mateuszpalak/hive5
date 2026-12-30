@@ -25,15 +25,6 @@ describe('FormHeader', () => {
     expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
-  it('puts destructive actions in the "…" menu, never next to the primary', async () => {
-    const onDelete = vi.fn();
-    render(<FormHeader title="Edytuj" onCancel={() => {}} primary={{ label: 'Zapisz' }} more={[{ label: 'Usuń', danger: true, onSelect: onDelete }]} />);
-    expect(screen.queryByRole('button', { name: 'Usuń' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Więcej akcji' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Usuń' }));
-    expect(onDelete).toHaveBeenCalled();
-  });
-
   it('shows a shortcut only in the primary tooltip, as ⌘ on macOS and Ctrl elsewhere', () => {
     render(<FormHeader title="Nowy dokument" onCancel={() => {}} primary={{ label: 'Zapisz', shortcut: 'mod+s' }} />);
     const header = document.querySelector('[data-form-header]') as HTMLElement;

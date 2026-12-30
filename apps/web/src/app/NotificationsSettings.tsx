@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BellRing, MonitorSmartphone, Play, Volume1, Volume2, VolumeX } from 'lucide-react';
-import type { NotificationSoundSettings, UserSettings } from '@hive/contracts';
-import { MIN_GAP_MS, SOUND_TOGGLE, soundPrefs } from '@/lib/notification-sound';
+import { NOTIFICATION_SOUND_DEFAULTS, type NotificationSoundSettings, type UserSettings } from '@hive/contracts';
+import { MIN_GAP_MS, SOUND_TOGGLE, soundPrefs, type SoundPrefs } from '@/lib/notification-sound';
 import { previewSound, type SoundEvent } from '@/lib/sounds';
 import { useSplashSound } from '@/lib/splash-sound';
 import { platform } from '@/platform';
-import { Badge, Button, ListGroup, ListSection, SettingRow, Switch, toast } from '@/ui';
+import { Badge, Button, Disclosure, ListGroup, ListSection, SettingRow, Switch, toast } from '@/ui';
 import { useSession } from './session';
 import { settingsMessages } from './settings.messages';
 
@@ -27,7 +27,7 @@ const PERMISSION_TONE: Record<Permission, 'success' | 'warning' | 'danger' | 'ne
 
 type NotificationPrefs = NonNullable<UserSettings['notifications']>;
 
-const KINDS: (keyof NotificationPrefs)[] = ['mentions', 'dms', 'approvals'];
+export const NOTIFICATION_KINDS: readonly (keyof NotificationPrefs)[] = ['mentions', 'dms', 'approvals'];
 
 export function NotificationKindsCard() {
   const { settings, updateSettings } = useSession();
@@ -38,9 +38,10 @@ export function NotificationKindsCard() {
   return (
     <ListSection title={t('notif.kinds.title')} description={t('notif.kinds.description')}>
       <ListGroup aria-label={t('notif.kinds.title')}>
-        {KINDS.map((k) => (
+        {NOTIFICATION_KINDS.map((k) => (
           <SettingRow
             key={k}
+            inline
             title={t(`notif.kind.${k}`)}
             description={t(`notif.kind.${k}.description`)}
             control={
@@ -54,6 +55,16 @@ export function NotificationKindsCard() {
 }
 
 const SOUND_ROWS = ['mention', 'dm', 'decision', 'approved', 'runDone', 'error', 'handoff', 'sent'] as const satisfies readonly SoundEvent[];
+
+function soundChanges(prefs: SoundPrefs): string {
+  const { t } = settingsMessages;
+  const changed = SOUND_ROWS.filter((event) => prefs[SOUND_TOGGLE[event]] !== NOTIFICATION_SOUND_DEFAULTS[SOUND_TOGGLE[event]]);
+  const labels = (on: boolean) => changed.filter((event) => prefs[SOUND_TOGGLE[event]] === on).map((event) => t(`sound.${event}.label`));
+  const on = labels(true);
+  const off = labels(false);
+  const parts = [off.length ? t('sound.changedOff', { list: off.join(', ') }) : null, on.length ? t('sound.changedOn', { list: on.join(', ') }) : null].filter((part) => part !== null);
+  return parts.length ? parts.join(' · ') : t('sound.asDefault');
+}
 
 const VOLUME_SAVE_DELAY_MS = 400;
 
@@ -123,43 +134,47 @@ export function NotificationSoundCard() {
           {blocked && <p className="basis-full text-xs text-muted">{t('sound.blocked')}</p>}
         </li>
       </ListGroup>
-      <ListGroup label={t('sound.when')} aria-label={t('sound.when')}>
-        {SOUND_ROWS.map((event) => {
-          const key = SOUND_TOGGLE[event];
-          const row = { label: t(`sound.${event}.label`), sound: t(`sound.${event}.sound`), description: t(`sound.${event}.description`) };
-          return (
-            <SettingRow
-              key={event}
-              dimmed={off}
-              leading={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t('sound.previewLabel', { label: row.label, sound: row.sound })}
-                  title={t('sound.previewTitle', { sound: row.sound })}
-                  disabled={volume === 0}
-                  loading={playing === event}
-                  onClick={() => void preview(event)}
-                >
-                  <Play className="size-3.5" />
-                </Button>
-              }
-              title={
-                <>
-                  {row.label} <span className="font-normal text-muted">· {row.sound}</span>
-                </>
-              }
-              description={row.description}
-              control={
-                <Switch checked={prefs[key]} disabled={off} label={t('sound.toggle', { label: row.label, action: prefs[key] ? t('turnOff') : t('turnOn') })} onChange={(on) => save({ [key]: on })} />
-              }
-            />
-          );
-        })}
-      </ListGroup>
+      <Disclosure title={t('sound.customize')} summary={<span className="block first-letter:uppercase">{soundChanges(prefs)}</span>}>
+        <ListGroup aria-label={t('sound.when')}>
+          {SOUND_ROWS.map((event) => {
+            const key = SOUND_TOGGLE[event];
+            const row = { label: t(`sound.${event}.label`), sound: t(`sound.${event}.sound`), description: t(`sound.${event}.description`) };
+            return (
+              <SettingRow
+                key={event}
+                inline
+                dimmed={off}
+                leading={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('sound.previewLabel', { label: row.label, sound: row.sound })}
+                    title={t('sound.previewTitle', { sound: row.sound })}
+                    disabled={volume === 0}
+                    loading={playing === event}
+                    onClick={() => void preview(event)}
+                  >
+                    <Play className="size-3.5" />
+                  </Button>
+                }
+                title={
+                  <>
+                    {row.label} <span className="font-normal text-muted">· {row.sound}</span>
+                  </>
+                }
+                description={row.description}
+                control={
+                  <Switch checked={prefs[key]} disabled={off} label={t('sound.toggle', { label: row.label, action: prefs[key] ? t('turnOff') : t('turnOn') })} onChange={(on) => save({ [key]: on })} />
+                }
+              />
+            );
+          })}
+        </ListGroup>
+      </Disclosure>
       {platform.kind === 'desktop' && (
         <ListGroup>
           <SettingRow
+            inline
             title={t('sound.splash')}
             description={t('sound.splashBody')}
             control={<Switch checked={splashSound} label={t('sound.splashToggle', { action: splashSound ? t('turnOff') : t('turnOn') })} onChange={setSplashSound} />}

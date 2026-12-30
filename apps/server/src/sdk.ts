@@ -10,6 +10,7 @@ export type { HiveConfig } from './core/config.ts';
 export { envCsv, envMsAtLeast, envOffWhenZero, envPositiveMs, envString } from './core/settings.ts';
 export type { Logger } from './core/logger.ts';
 export type { AuditInput } from './core/audit.ts';
+export { hostName, type HostClaim } from './core/host-gate.ts';
 export type { Identity } from './core/identity.ts';
 export {
   HttpError,
@@ -52,6 +53,7 @@ export { regexSandbox } from './core/regex-sandbox.ts';
 export type { RegexMatcher, RegexOutcome } from './core/regex-sandbox.ts';
 export { createKeyedLock } from './core/keyed-lock.ts';
 export type { KeyedLock } from './core/keyed-lock.ts';
+export { contentDisposition, parseRange, SANDBOXED_FILE_CSP } from './core/file-response.ts';
 export { routeParams } from './core/route-params.ts';
 export { decodeJsonArray, decodeJsonColumn } from './core/json-column.ts';
 export type { JsonColumnLog, JsonColumnRef } from './core/json-column.ts';

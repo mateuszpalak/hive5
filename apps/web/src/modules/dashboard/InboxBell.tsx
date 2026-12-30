@@ -14,18 +14,23 @@ export const bellMessages = defineMessages(
   'dashboard.bell',
   {
     label: 'Notifications',
-    labelCount: { one: 'Notifications, {count} new', other: 'Notifications, {count} new' },
+    labelCount: { one: 'Notifications: {count} unread or waiting for a decision', other: 'Notifications: {count} unread or waiting for a decision' },
     title: 'Notifications',
     markAllRead: 'Mark all as read',
     empty: 'Nothing new. Everything is handled.',
     more: 'Load more',
     openInbox: 'Open Inbox',
-    needsAction: 'Needs you',
+    needsAction: 'Waiting for you',
     failed: 'Could not load notifications',
   },
   {
     label: 'Powiadomienia',
-    labelCount: { one: 'Powiadomienia, {count} nowe', few: 'Powiadomienia, {count} nowe', many: 'Powiadomienia, {count} nowych', other: 'Powiadomienia, {count} nowego' },
+    labelCount: {
+      one: 'Powiadomienia: {count} nieprzeczytane lub czekające na decyzję',
+      few: 'Powiadomienia: {count} nieprzeczytane lub czekające na decyzję',
+      many: 'Powiadomienia: {count} nieprzeczytanych lub czekających na decyzję',
+      other: 'Powiadomienia: {count} nieprzeczytanego lub czekającego na decyzję',
+    },
     title: 'Powiadomienia',
     markAllRead: 'Oznacz wszystko jako przeczytane',
     empty: 'Nic nowego. Wszystko załatwione.',
@@ -68,7 +73,7 @@ function BellButton({ variant }: ShellTopBarSlotProps) {
   const icon = (
     <span className="relative grid place-items-center">
       <Bell className={variant === 'mobile' ? 'size-5' : 'size-4'} />
-      {count > 0 && <CountBadge count={count} className="absolute -top-1.5 -right-2 h-4 min-w-4 px-1 text-[10px]" />}
+      {count > 0 && <CountBadge count={count} className="absolute -top-1.5 -right-2 h-4 min-w-4 px-1 text-2xs" />}
     </span>
   );
   const toggle = () => setOpen((o) => !o);

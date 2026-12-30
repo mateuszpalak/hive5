@@ -42,6 +42,7 @@ export interface RunBackendDeps extends Pick<RunManagerDeps, 'ctx' | 'approvals'
   gates: Pick<RunGates, 'approvalRequester' | 'permissionMode'>;
   tools: Pick<RunTools, 'build'>;
   deviceRuns: Set<Id>;
+  closing(): boolean;
   finalize(live: LiveRun, agent: AgentDetails, io: RunIO, out: FinalizeOut, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): Promise<void>;
   notify(userId: Id, n: { kind: 'approval' | 'agent'; title: Localizable; body: Localizable; link: string }): Promise<void>;
   rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: StoredRun; io: RunIO } | null>;
@@ -50,6 +51,7 @@ export interface RunBackendDeps extends Pick<RunManagerDeps, 'ctx' | 'approvals'
   resumeSession(agent: AgentDetails, options: RunOptions, runner: string): Promise<string | null>;
   guards(agent: AgentDetails, options: { prompt: string; context: AgentRunContext }): Promise<RunGuardSpec>;
   drainQueue(deviceId: Id): void;
+  startIfDeviceOnline(runId: Id): void;
 }
 
 export const EGRESS_DEVICE_TOO_OLD =

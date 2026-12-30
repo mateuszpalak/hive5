@@ -1,5 +1,7 @@
 import type { Id } from '../primitives.ts';
 import type { ProviderDeviceLogin } from '../providers.ts';
+import type { RepoEnvironmentTrial, RunEnvironment } from '../environments.ts';
+import type { BrowserCheckOutcome, BrowserCheckRequest } from '../browser-check.ts';
 import type { Runner } from '../runner-jobs.ts';
 import type { RunnerFeature, RunnerJudgeInput, RunnerJudgeOutcome, RunnerOrphan, RunnerOrphanAdoption } from '../runner-protocol.ts';
 import type { RunRunnerDevice } from '../run-runner.ts';
@@ -18,6 +20,10 @@ export interface RunnersService {
   reviewGit<T extends DeviceReviewOp>(deviceId: Id, request: T & { cwd: string }, timeoutMs?: number): Promise<DeviceReviewResult<T['op']>>;
   releaseRun(deviceId: Id, runId: Id): boolean;
   freeSlots(deviceId: Id): number | null;
+  runEnvironment(runId: Id): Promise<RunEnvironment | null>;
+  offersBrowser(runId: Id): Promise<boolean>;
+  checkInBrowser(runId: Id, request: BrowserCheckRequest): Promise<BrowserCheckOutcome>;
+  environmentTrial(orgId: Id, repoId: Id): Promise<RepoEnvironmentTrial>;
 }
 
 export interface RunOrphansPort {

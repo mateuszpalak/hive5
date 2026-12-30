@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { afterNextPaint, announceAppReady, PAINT_WAIT_CAP_MS } from './boot';
+import { afterNextPaint, announceAppReady, announceConnecting, PAINT_WAIT_CAP_MS } from './boot';
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const INDEX_HTML = read('../../index.html');
@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
   sessionStorage.clear();
+  localStorage.clear();
   document.documentElement.removeAttribute('data-splash');
   document.body.innerHTML = '';
 });
@@ -101,66 +102,120 @@ describe('index.html boot order', () => {
     expect(document.documentElement.hasAttribute('data-splash')).toBe(false);
   });
 
+  it('sends the swarm on the first start and after an update, and the calm mark on every other start (D221)', () => {
+    win.__TAURI_INTERNALS__ = { invoke: vi.fn() };
+    const launch = (version: string) => {
+      sessionStorage.clear();
+      new Function(headScript.replaceAll('__APP_VERSION__', version))();
+      return document.documentElement.getAttribute('data-splash');
+    };
+    expect(['0.1.2', '0.1.2', '0.1.3', '0.1.3'].map(launch)).toEqual(['swarm', '', 'swarm', '']);
+  });
+
   it('shows no splash in a plain browser', () => {
     runHead();
     expect(document.documentElement.hasAttribute('data-splash')).toBe(false);
   });
 });
 
-describe('splash.js window reveal', () => {
-  const splashMarkup = /<div\s+id="hive-splash"[\s\S]*?<\/div>\s*<\/div>/.exec(INDEX_HTML)?.[0] ?? '';
+describe('splash.js', () => {
+  const splashMarkup = /<div id="hive-splash"[^>]*><\/div>/.exec(INDEX_HTML)?.[0] ?? '';
+  const splash = () => document.getElementById('hive-splash');
 
-  function boot(withSplash: boolean) {
+  function boot(kind: '' | 'swarm' | null) {
     const calls: { cmd: string; args: unknown; splashOnScreen: boolean }[] = [];
     win.__TAURI_INTERNALS__ = {
       invoke: vi.fn((cmd: string, args: unknown) => {
-        calls.push({ cmd, args, splashOnScreen: !!document.getElementById('hive-splash') && document.documentElement.hasAttribute('data-splash') });
+        calls.push({ cmd, args, splashOnScreen: !!splash() && document.documentElement.hasAttribute('data-splash') });
         return Promise.resolve(null);
       }),
     };
-    vi.stubGlobal(
-      'Image',
-      class {
-        onload: unknown = null;
-        onerror: unknown = null;
-        src = '';
-        decode = () => new Promise(() => {});
-      },
-    );
-    if (withSplash) document.documentElement.setAttribute('data-splash', '');
+    localStorage.setItem('hive.splash.sound', 'off');
+    Element.prototype.animate = vi.fn() as never;
+    if (kind !== null) document.documentElement.setAttribute('data-splash', kind);
     document.body.innerHTML = `${splashMarkup}<div id="root"></div>`;
     new Function(SPLASH_JS)();
     return calls;
   }
 
+  async function runFrames(ms: number) {
+    for (let t = 0; t < ms; t += 50) {
+      nextFrame();
+      await vi.advanceTimersByTimeAsync(50);
+    }
+  }
+
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).animate;
+  });
+
   it('reveals the window only after a frame with the splash was painted', async () => {
-    const calls = boot(true);
-    expect(document.querySelector('#hive-splash .hive')).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(500);
+    const calls = boot('');
+    expect(splash()!.querySelectorAll('.side')).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(0);
+    nextFrame();
+    await vi.advanceTimersByTimeAsync(0);
     expect(calls).toHaveLength(0);
     nextFrame();
-    expect(calls).toHaveLength(0);
-    nextFrame();
+    await vi.advanceTimersByTimeAsync(0);
     expect(calls).toEqual([{ cmd: 'app_window_reveal', args: { source: 'splash' }, splashOnScreen: true }]);
   });
 
-  it('starts the animation only once the window is revealed', async () => {
-    const calls = boot(true);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(frames).toHaveLength(1);
-    nextFrame();
-    nextFrame();
-    expect(calls).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(frames).toHaveLength(1);
+  it('shows bees only in the swarm', () => {
+    boot('');
+    expect(splash()!.querySelectorAll('.bee')).toHaveLength(0);
+    boot('swarm');
+    expect(splash()!.querySelectorAll('.bee').length).toBeGreaterThan(60);
+  });
+
+  it('puts the mark together in the swarm too, once the bees have left the middle (PLQ-969)', async () => {
+    const delays = async (kind: '' | 'swarm') => {
+      boot(kind);
+      await runFrames(1000);
+      const animate = vi.mocked(Element.prototype.animate);
+      return animate.mock.calls.filter((_, i) => (animate.mock.contexts[i] as Element).matches('.side, .word')).map(([, options]) => (options as KeyframeAnimationOptions).delay);
+    };
+    const calm = await delays('');
+    expect(calm).toHaveLength(6);
+    expect(await delays('swarm')).toEqual(calm.map((delay) => Number(delay) + 680));
+  });
+
+  it('leaves within a second and a half once the app is ready', async () => {
+    boot('');
+    document.dispatchEvent(new Event('hive:app-ready'));
+    await runFrames(300);
+    expect(splash()).not.toBeNull();
+    await runFrames(1200);
+    expect(splash()).toBeNull();
+    expect(document.documentElement.hasAttribute('data-splash')).toBe(false);
+  });
+
+  it('stays while the app connects, says so after a moment, and leaves when it is connected', async () => {
+    boot('');
+    const connected = announceConnecting('Connecting to Hive5…');
+    document.dispatchEvent(new Event('hive:app-ready'));
+    await runFrames(500);
+    const status = splash()!.querySelector('.status')!;
+    expect(status.textContent).toBe('Connecting to Hive5…');
+    expect(status.classList.contains('in')).toBe(false);
+    await runFrames(1500);
+    expect(status.classList.contains('in')).toBe(true);
+    connected();
+    await runFrames(600);
+    expect(splash()).toBeNull();
+  });
+
+  it('gives up waiting for the connection, so the app can say what is wrong', async () => {
+    boot('');
+    announceConnecting('Connecting to Hive5…');
+    await runFrames(9500);
+    expect(splash()).toBeNull();
   });
 
   it('without a splash: removes its markup and leaves the reveal to the app', async () => {
-    const calls = boot(false);
-    expect(document.getElementById('hive-splash')).toBeNull();
-    await vi.advanceTimersByTimeAsync(2000);
-    nextFrame();
-    nextFrame();
+    const calls = boot(null);
+    expect(splash()).toBeNull();
+    await runFrames(2000);
     expect(calls).toHaveLength(0);
   });
 });

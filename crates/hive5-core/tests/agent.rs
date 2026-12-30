@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use hive5_core::client::Client;
 use hive5_core::error::ErrorReason;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -273,6 +274,71 @@ async fn resume_of_a_missing_session_starts_a_new_one() {
     assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
     let s = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
     assert_eq!(s["session"]["agent"]["claudeSessionId"], fresh.as_str());
+}
+
+async fn start_agent_and_wait_for_early_exit(c: &mut Client, d: &TestDaemon, resume: &str) -> String {
+    let sid = start_agent(c, d, json!({"permissionMode": "full", "resume": resume})).await;
+    let st = wait_event(c, T, |e| is(e, "session.status", &sid) && e["data"]["status"] == "error").await;
+    assert_eq!(st["data"]["lifecycle"], "suspended");
+    assert_eq!(d.fake_invocations().len(), 1, "the CLI exited before the first turn");
+    sid
+}
+
+fn resume_args(d: &TestDaemon) -> Vec<Option<String>> {
+    let argvs = d.fake_invocations().into_iter().map(|i| serde_json::from_value::<Vec<String>>(i["argv"].clone()).unwrap());
+    argvs.map(|argv| argv.windows(2).find(|w| w[0] == "--resume").map(|w| w[1].clone())).collect()
+}
+
+fn new_conversation_notices(events: &[Value]) -> usize {
+    events
+        .iter()
+        .filter(|e| e["type"] == "agent.event" && e["data"]["event"]["text"].as_str().is_some_and(|t| t.contains("continuing in a new session")))
+        .count()
+}
+
+#[tokio::test]
+async fn resume_of_a_missing_session_that_exits_before_the_first_turn_starts_one_new_cli() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let sid = start_agent_and_wait_for_early_exit(&mut c, &d, "missing-1").await;
+
+    c.call("session.send", json!({"sessionId": sid, "text": "hello"})).await.unwrap();
+    let mut events = collect_until(&mut c, T, finished(&sid)).await;
+    let fin = events.last().unwrap().clone();
+    assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
+    assert_eq!(fin["data"]["result"], "Echo: hello");
+    assert_eq!(fin["data"]["turn"], 1);
+    let fresh = fin["data"]["claudeSessionId"].as_str().unwrap().to_string();
+    assert!(!fresh.is_empty() && fresh != "missing-1", "{fresh}");
+    assert_eq!(resume_args(&d), [Some("missing-1".to_string()), None], "one failed resume, one fresh start");
+    let started = events.iter().position(|e| is(e, "agent.turn.started", &sid)).unwrap();
+    assert_eq!(new_conversation_notices(&events[..started]), 0, "the notice belongs to the turn");
+
+    c.call("session.send", json!({"sessionId": sid, "text": "again"})).await.unwrap();
+    events.extend(collect_until(&mut c, T, finished(&sid)).await);
+    let fin = events.last().unwrap();
+    assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
+    assert_eq!(fin["data"]["claudeSessionId"], fresh.as_str());
+    assert_eq!(d.fake_invocations().len(), 2, "the new conversation keeps its CLI");
+    assert_eq!(new_conversation_notices(&events), 1);
+}
+
+#[tokio::test]
+async fn another_early_exit_keeps_the_conversation_and_fails_the_turn() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({})).await;
+    let sid = start_agent_and_wait_for_early_exit(&mut c, &d, "logged-out-1").await;
+
+    c.call("session.send", json!({"sessionId": sid, "text": "hello"})).await.unwrap();
+    let events = collect_until(&mut c, T, finished(&sid)).await;
+    let fin = events.last().unwrap();
+    assert_eq!(fin["data"]["status"], "failed", "{fin}");
+    assert!(fin["data"]["error"].as_str().unwrap().contains("Please run /login"), "{fin}");
+    assert_eq!(fin["data"]["claudeSessionId"], "logged-out-1");
+    assert_eq!(resume_args(&d), vec![Some("logged-out-1".to_string()); 2]);
+    assert_eq!(new_conversation_notices(&events), 0);
 }
 
 #[tokio::test]
@@ -675,4 +741,174 @@ async fn real_claude_trivial_prompt() {
     assert!(asked, "the real CLI should ask for Bash in ask_first");
     assert_eq!(fin["data"]["status"], "succeeded", "{fin}");
     assert_eq!(std::fs::read_to_string(d.path("hive-ok.txt")).unwrap().trim(), "hive5-core-ok");
+}
+
+struct OutsideFiles {
+    folder: tempfile::TempDir,
+    file: std::path::PathBuf,
+}
+
+fn outside_files(d: &TestDaemon) -> OutsideFiles {
+    let folder = tempfile::tempdir().unwrap();
+    let file = std::fs::canonicalize(folder.path()).unwrap().join("private.txt");
+    std::fs::write(&file, "private").unwrap();
+    std::os::unix::fs::symlink(&file, d.path("link.txt")).unwrap();
+    std::os::unix::fs::symlink(folder.path(), d.path("linked")).unwrap();
+    std::fs::write(d.path("inside.txt"), "x").unwrap();
+    OutsideFiles { folder, file }
+}
+
+#[tokio::test]
+async fn without_a_sandbox_reading_outside_the_working_directory_asks() {
+    let d = TestDaemon::start().await;
+    let outside = outside_files(&d);
+    let folder = outside.file.parent().unwrap().to_path_buf();
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished", "approval.requested"]})).await;
+    let sid = start_agent(&mut c, &d, json!({"prompt": format!("tool:Read:{}", d.path("inside.txt").display()), "permissionMode": "ask_first"})).await;
+    let first = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
+    assert_eq!((&first["type"], &first["data"]["result"]), (&json!("agent.turn.finished"), &json!("allowed")), "inside there is no question");
+
+    let climbing = format!("{}/../../../../../..{}", d.workspace.display(), outside.file.display());
+    let cases = [
+        ("Read", outside.file.display().to_string(), "file_path", &outside.file),
+        ("Read", climbing, "file_path", &outside.file),
+        ("Read", d.path("link.txt").display().to_string(), "file_path", &outside.file),
+        ("Read", d.path("linked/private.txt").display().to_string(), "file_path", &outside.file),
+        ("Grep", folder.display().to_string(), "path", &folder),
+        ("Grep", d.path("linked").display().to_string(), "path", &folder),
+        ("Glob", folder.display().to_string(), "path", &folder),
+    ];
+    for (tool, path, key, real) in cases {
+        c.call("session.send", json!({"sessionId": sid, "text": format!("tool:{tool}:{path}")})).await.unwrap();
+        let asked = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
+        assert_eq!(asked["type"], "approval.requested", "{tool} {path}");
+        let approval = &asked["data"]["approval"];
+        assert_eq!((&approval["tool"], &approval["input"][key]), (&json!(tool), &json!(real)), "the person sees where {path} leads");
+        c.call("session.approve", json!({"sessionId": sid, "requestId": approval["requestId"], "decision": "deny", "message": "No"})).await.unwrap();
+        let fin = wait_event(&mut c, T, finished(&sid)).await;
+        assert_eq!(fin["data"]["result"], "denied: No");
+    }
+
+    for (mode, answer) in [("read_only", "denied: Read-only mode: this path is outside the working directory of the run"), ("full", "allowed")] {
+        let sid = start_agent(&mut c, &d, json!({"prompt": format!("tool:Read:{}", outside.file.display()), "permissionMode": mode})).await;
+        let next = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
+        assert_eq!((&next["type"], &next["data"]["result"]), (&json!("agent.turn.finished"), &json!(answer)), "{mode}");
+    }
+    drop(outside.folder);
+}
+
+#[tokio::test]
+async fn without_a_sandbox_an_agent_reads_its_own_folders_without_a_question() {
+    use base64::Engine;
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished", "approval.requested"]})).await;
+    let own_skill = d.home().join(".claude/skills/mine/ref.md");
+    std::fs::create_dir_all(own_skill.parent().unwrap()).unwrap();
+    std::fs::write(&own_skill, "x").unwrap();
+    let notes = base64::engine::general_purpose::STANDARD.encode("notes");
+    let sid = start_agent(
+        &mut c,
+        &d,
+        json!({"prompt": "Hi", "permissionMode": "ask_first", "attachments": [{"name": "notes.txt", "mimeType": "text/plain", "dataBase64": notes}]}),
+    )
+    .await;
+    wait_event(&mut c, T, finished(&sid)).await;
+    let attachment = d.state.join("srun").join(&sid).join("attachments/1/notes.txt");
+    assert!(attachment.is_file());
+    for path in [&attachment, &own_skill] {
+        c.call("session.send", json!({"sessionId": sid, "text": format!("tool:Read:{}", path.display())})).await.unwrap();
+        let next = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
+        assert_eq!((&next["type"], &next["data"]["result"]), (&json!("agent.turn.finished"), &json!("allowed")), "{}", path.display());
+    }
+
+    let conversation = c.call("session.get", json!({"sessionId": sid})).await.unwrap()["session"]["agent"]["claudeSessionId"].clone();
+    let read_attachment = format!("tool:Read:{}", attachment.display());
+    let continued = start_agent(&mut c, &d, json!({"prompt": read_attachment, "permissionMode": "ask_first", "resume": conversation})).await;
+    let next = wait_event(&mut c, T, |e| e["sessionId"] == continued.as_str()).await;
+    assert_eq!(next["data"]["result"], "allowed", "a continued conversation still has its attachments");
+
+    let stranger = start_agent(&mut c, &d, json!({"prompt": read_attachment, "permissionMode": "ask_first"})).await;
+    let next = wait_event(&mut c, T, |e| e["sessionId"] == stranger.as_str()).await;
+    assert_eq!(next["type"], "approval.requested", "another conversation's attachments are not its own");
+    let run_token = d.state.join("srun").join(&sid).join("mcp.json");
+    c.call("session.send", json!({"sessionId": sid, "text": format!("tool:Read:{}", run_token.display())})).await.unwrap();
+    let next = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
+    assert_eq!(next["type"], "approval.requested", "the rest of the exchange folder is not");
+}
+
+#[tokio::test]
+async fn with_a_sandbox_reading_tools_ask_nothing_new() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    if c.call("server.status", json!({})).await.unwrap()["isolation"]["sandbox"] != "bwrap" {
+        eprintln!("skipped: bwrap unavailable");
+        return;
+    }
+    subscribe(&mut c, json!({"types": ["agent.turn.finished", "approval.requested"]})).await;
+    let agent = json!({"permissionMode": "ask_first", "prompt": "tool:Read:/usr/lib/os-release"});
+    let r = c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "isolation": {"sandbox": "bwrap", "required": true}, "agent": agent})).await;
+    let sid = r.unwrap()["session"]["id"].as_str().unwrap().to_string();
+    let next = wait_event(&mut c, T, |e| e["sessionId"] == sid.as_str()).await;
+    assert_eq!((&next["type"], &next["data"]["result"]), (&json!("agent.turn.finished"), &json!("allowed")));
+}
+
+#[tokio::test]
+async fn a_file_named_with_an_at_sign_in_a_message_is_not_read_by_the_cli() {
+    let d = TestDaemon::start().await;
+    let outside = outside_files(&d);
+    std::fs::write(d.path("with space.txt"), "x").unwrap();
+    std::fs::write(d.path("alice"), "x").unwrap();
+    std::fs::write(d.home().join("note.txt"), "x").unwrap();
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let texts = [
+        "see @inside.txt".to_string(),
+        "see @\"with space.txt\"".to_string(),
+        format!("see @{}", outside.file.display()),
+        "see @link.txt".to_string(),
+        "see @linked/private.txt".to_string(),
+        "see @~/note.txt".to_string(),
+        format!("<task_description>\n@{}\n</task_description>", outside.file.display()),
+        "mail bob@example.com, thanks @alice, `@inside.txt`, @types/node".to_string(),
+    ];
+    let request_env = json!({"CLAUDE_CODE_DISABLE_FILE_MENTIONS": "0"});
+    let started = c
+        .call("session.start", json!({"kind": "agent", "cwd": d.workspace, "env": request_env, "agent": {"permissionMode": "ask_first", "prompt": "Hi"}}))
+        .await
+        .unwrap();
+    let sid = started["session"]["id"].as_str().unwrap().to_string();
+    wait_event(&mut c, T, finished(&sid)).await;
+    for text in texts {
+        c.call("session.send", json!({"sessionId": sid, "text": text})).await.unwrap();
+        let fin = wait_event(&mut c, T, finished(&sid)).await;
+        assert_eq!(fin["data"]["result"], format!("Echo: {text}"), "the text reaches the CLI unchanged and nothing is added");
+    }
+}
+
+#[tokio::test]
+async fn a_session_from_before_the_update_does_not_read_named_files_either() {
+    let mut d = TestDaemon::start().await;
+    let outside = outside_files(&d);
+    let sid = {
+        let mut c = d.client().await;
+        subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+        let sid = start_agent(&mut c, &d, json!({"prompt": "Hi", "permissionMode": "ask_first"})).await;
+        wait_event(&mut c, T, finished(&sid)).await;
+        sid
+    };
+    d.crash();
+    let saved = d.state.join("sessions").join(&sid).join("session.json");
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&saved).unwrap()).unwrap();
+    assert!(file["private"]["env"].as_object_mut().unwrap().remove("CLAUDE_CODE_DISABLE_FILE_MENTIONS").is_some());
+    std::fs::write(&saved, serde_json::to_vec(&file).unwrap()).unwrap();
+    d.spawn().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.finished"]})).await;
+    let text = format!("see @{}", outside.file.display());
+    c.call("session.send", json!({"sessionId": sid, "text": text})).await.unwrap();
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    let result = fin["data"]["result"].as_str().unwrap();
+    assert!(result.starts_with(&format!("Echo: {text}")) && !result.contains("[file "), "{result}");
 }

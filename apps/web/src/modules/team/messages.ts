@@ -3,6 +3,11 @@ import { defineMessages } from '@/shell';
 export const teamMessages = defineMessages(
   'team',
   {
+    'value.nobody': 'nobody sees your limits',
+    'value.selected': 'selected people see your limits',
+    'value.org': 'the organization sees your limits',
+    'value.accepts': 'you accept work',
+    'value.acceptsNot': 'you do not accept work',
     teamLimits: 'Team limits',
     teamLimitsHint: 'Who sees your limits and whether you accept work from others',
     'link.pending': { one: '{count} request waits for your decision', other: '{count} requests wait for your decision' },
@@ -85,7 +90,6 @@ export const teamMessages = defineMessages(
     'member.notAccepts': 'does not accept requests',
     'member.stale': 'last reading {when}, it updates when their agent runs',
     'member.readAt': 'read {when}',
-    'member.noReading': 'no limit reading',
     'member.ask': 'Hand off…',
     'usage.in': '{count} in',
     'usage.out': '{count} out',
@@ -111,6 +115,11 @@ export const teamMessages = defineMessages(
     'detail.rejectComment': 'Comment when declining',
   },
   {
+    'value.nobody': 'nikt nie widzi Twoich limitów',
+    'value.selected': 'Twoje limity widzą wybrane osoby',
+    'value.org': 'Twoje limity widzi organizacja',
+    'value.accepts': 'przyjmujesz pracę',
+    'value.acceptsNot': 'nie przyjmujesz pracy',
     teamLimits: 'Limity zespołu',
     teamLimitsHint: 'Kto widzi Twoje limity i czy przyjmujesz pracę od innych',
     'link.pending': {
@@ -198,7 +207,6 @@ export const teamMessages = defineMessages(
     'member.notAccepts': 'nie przyjmuje zleceń',
     'member.stale': 'ostatni odczyt {when}, odświeży się, gdy uruchomi się ich agent',
     'member.readAt': 'odczyt {when}',
-    'member.noReading': 'brak odczytu limitów',
     'member.ask': 'Zleć…',
     'usage.in': '{count} wej.',
     'usage.out': '{count} wyj.',

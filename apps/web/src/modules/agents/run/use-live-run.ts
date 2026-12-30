@@ -52,16 +52,19 @@ export function useLiveRun(runId: string, query: ReturnType<typeof useRun>) {
   return { participant, activity, rows, transcript };
 }
 
-export function useStickToBottom(content: unknown) {
+export function useStickToBottom(content: unknown, shown = true) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   useEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [content]);
+  }, [content, shown]);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   };
-  return { scroller, onScroll };
+  const letGo = () => {
+    stick.current = false;
+  };
+  return { scroller, onScroll, letGo };
 }

@@ -9,7 +9,8 @@ server configured in `--mcp-config` (it really spawns `hive5-core mcp-permission
 Behaviour is chosen by the user text:
   <anything>          → streams "Echo: <text>" and succeeds
   slow:<sec>          → works for <sec> seconds (interruptible, absorbs steered messages)
-  tool:<Tool>:<arg>   → asks the permission tool, then reports allowed/denied
+  tool:<Tool>:<arg>   → asks the permission tool, then reports allowed/denied; Read, Grep and Glob ask only
+                        for a path outside the working directory, unless --allowedTools names them bare
   fail                → result error_during_execution
   crash               → exits with code 3 in the middle of the turn
   fixture             → replays tests/fixtures/simple.ndjson (recorded real output)
@@ -17,11 +18,14 @@ Behaviour is chosen by the user text:
   todo:never          → TodoWrite with an open item that is never finished (Stop hooks object)
   todo:fix            → TodoWrite with an open item, finished after the first Stop objection
   skill:<slug>        → opens the skill the system prompt lists and answers what it could read and write
+  app                 → waits for the project environment named in the system prompt and answers what it returns
   silent              → ends the turn without text (reply guard), then answers when told to
   compact             → runs the SessionStart(compact) hooks and echoes the injected context
   hive:<tool>:<json>  → calls a Hive5 tool through the run-scoped MCP server `hive` of
                         `--mcp-config` (streamable HTTP), one call per line; an optional last
                         line `wait:<sec>` then works like slow:<sec> (interruptible)
+  ... @<path> ...     → like the real CLI, puts the content of an existing file into the prompt before the
+                        turn starts, unless CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 (PLQ-933)
   ...reply:<text>...  → a line `reply:<text>` anywhere in the text: answers <text> (`\\n` = newline)
 
 `auth status --json` answers a signed-in account (PLQ-576). `auth login --claudeai` prints the
@@ -97,12 +101,18 @@ if _prompt_file:
         f.read()
 
 if LOG:
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
     with open(LOG, "a") as f:
         f.write(json.dumps({"argv": ARGS, "pid": os.getpid(), "uid": os.getuid(), "cwd": os.getcwd(), "env": sorted(os.environ.keys())}) + "\n")
 
 # like the real CLI (PLQ-622): a session this device does not have ends the process at once
 if RESUME and RESUME.startswith("missing-"):
     sys.stderr.write("No conversation found with session ID: {}\n".format(RESUME))
+    sys.stderr.flush()
+    sys.exit(1)
+
+if RESUME and RESUME.startswith("logged-out-"):
+    sys.stderr.write("Invalid API key. Please run /login\n")
     sys.stderr.flush()
     sys.exit(1)
 
@@ -198,6 +208,17 @@ def text_of(msg):
     return "".join(b.get("text", "") for b in content if b.get("type") == "text")
 
 
+def expand_file_mentions(text):
+    if os.environ.get("CLAUDE_CODE_DISABLE_FILE_MENTIONS") == "1":
+        return text
+    for quoted, plain in re.findall(r'(?:^|\s)@(?:"([^"]+)"|(\S+))', text):
+        path = os.path.expanduser(quoted or plain)
+        if os.path.isfile(path):
+            with open(path) as f:
+                text += "\n[file {}: {}]".format(path, f.read())
+    return text
+
+
 def ack(msg):
     if REPLAY:
         emit({"type": "user", "message": msg.get("message"), "session_id": SESSION, "parent_tool_use_id": None,
@@ -273,6 +294,18 @@ def permission(tool, tool_input, tool_use_id):
     return json.loads(res["content"][0]["text"])
 
 
+def reads_without_asking(tool, path):
+    """Checked with Claude Code 2.1.358: links and `..` are resolved before the comparison."""
+    if tool not in ("Read", "Grep", "Glob"):
+        return False
+    allowed = (arg("--allowedTools") or "").split(",")
+    if tool in allowed:
+        return True
+    cwd = os.path.realpath(os.getcwd())
+    inside = os.path.commonpath([cwd, os.path.realpath(path)]) == cwd
+    return inside and (tool == "Read" or tool + "(./**)" in allowed)
+
+
 def interrupted():
     emit({"type": "user", "session_id": SESSION, "parent_tool_use_id": None,
           "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}})
@@ -331,7 +364,7 @@ pending = []
 
 
 def run_turn(msg):
-    text = text_of(msg)
+    text = expand_file_mentions(text_of(msg))
     ack(msg)
     init()
     run_hooks("UserPromptSubmit", {"prompt": text})
@@ -427,11 +460,11 @@ def run_turn(msg):
         return
     if text.startswith("tool:"):
         _, tool, rest = text.split(":", 2)
-        tool_input = {"command": rest} if tool == "Bash" else {"file_path": rest}
+        tool_input = {"command": rest} if tool == "Bash" else {"pattern": "x", "path": rest} if tool in ("Grep", "Glob") else {"file_path": rest}
         tid = "toolu_" + uuid.uuid4().hex[:8]
         emit({"type": "assistant", "session_id": SESSION, "parent_tool_use_id": None,
               "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": tool, "input": tool_input}]}})
-        decision = permission(tool, tool_input, tid)
+        decision = {"behavior": "allow"} if reads_without_asking(tool, rest) else permission(tool, tool_input, tid)
         if decision.get("behavior") == "allow":
             emit({"type": "user", "session_id": SESSION, "parent_tool_use_id": None,
                   "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ran " + json.dumps(decision.get("updatedInput"))}]}})
@@ -527,6 +560,23 @@ def run_turn(msg):
         except OSError:
             reply = "refused"
         say(reply)
+        result(reply)
+        return
+    if text == "app":
+        instructions = open(_prompt_file).read() if _prompt_file else (arg("--append-system-prompt") or "")
+        url = re.search(r"answers on (http://127\.0\.0\.1:\d+\S*)", instructions).group(1)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        reply = "no answer"
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            try:
+                reply = opener.open(url, timeout=2).read().decode()
+                break
+            except OSError:
+                time.sleep(0.2)
+        say(reply)
+        if work(3):
+            return
         result(reply)
         return
     if text.startswith("env:"):

@@ -1,13 +1,18 @@
 import {
   DASHBOARD_WIDGETS,
   dashboardSettingsSchema,
+  isWaitingDecision,
+  waitingInOrder,
   type DashboardActivityItem,
   type DashboardCounters,
+  type DashboardData,
   type DashboardDecision,
   type DashboardSettings,
   type DashboardWidgetId,
 } from '@hive/contracts';
 import { lazyRecord } from '@/shell';
+import { decisionKindMessages } from './decision-kinds.messages';
+import { homeMessages } from './home.messages';
 import { dashboardMessages } from './messages';
 
 const { t } = dashboardMessages;
@@ -122,6 +127,10 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
 
 export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['choice', 'plan']);
 
+export const hasActionsInSlot = (d: Pick<DashboardDecision, 'kind' | 'ref'>): boolean => d.kind === 'workflow_blocked' && Boolean(d.ref['fix']);
+
+export const decidedAtSource = (d: Pick<DashboardDecision, 'kind' | 'ref'>): boolean => decisionActions(d).length === 0 && !DECIDED_IN_SLOT.has(d.kind) && !hasActionsInSlot(d);
+
 export function inlineDecisionLabel(kind: DashboardDecision['kind']): string | null {
   if (!DECIDED_IN_SLOT.has(kind)) return null;
   return kind === 'plan' ? t('decision.reviewPlan') : t('decision.answer');
@@ -165,6 +174,8 @@ export function actionRequest(d: Pick<DashboardDecision, 'kind' | 'ref'>, action
 const DECISION_KINDS = [
   'workflow_gate',
   'workflow_review',
+  'workflow_blocked',
+  'deploy_regression',
   'human_task',
   'tool_approval',
   'handoff',
@@ -176,9 +187,12 @@ const DECISION_KINDS = [
   'flow_budget',
   'choice',
   'plan',
+  'pr_fix',
+  'work_stream',
+  'result_review',
 ] as const satisfies readonly DashboardDecision['kind'][];
 
-export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => t(`decision.kind.${k}`));
+export const DECISION_LABEL: Readonly<Record<DashboardDecision['kind'], string>> = lazyRecord(DECISION_KINDS, (k) => decisionKindMessages.t(k));
 
 export const DASHBOARD_EVENTS = [
   'agent.approval.requested',
@@ -188,18 +202,22 @@ export const DASHBOARD_EVENTS = [
   'agent.chain_brake.changed',
   'agent.flow_budget.changed',
   'agent.plan.changed',
+  'agent.review.changed',
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',
+  'workflow.stream.changed',
   'workflow.approval.requested',
   'workflow.approval.decided',
   'workflow.review.requested',
   'workflow.review.decided',
+  'workflow.deploy_check.changed',
   'task.created',
   'task.updated',
   'task.deleted',
   'team.handoff.changed',
   'automation.run.finished',
+  'automation.pr_fix.changed',
   'runner.device.changed',
   'chat.message.created',
   'chat.decision.changed',
@@ -213,32 +231,53 @@ export const DASHBOARD_EVENTS = [
 export type HealthTone = 'ok' | 'warning' | 'danger';
 export type HealthIssue = { key: string; label: string; to: string; tone: Exclude<HealthTone, 'ok'> };
 
-export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { failedRuns?: boolean; workflowDecisions?: boolean } = {}): { tone: HealthTone; issues: HealthIssue[] } {
+export interface ShownElsewhere {
+  failedRuns?: boolean;
+  workflowRuns?: number;
+  waiting?: boolean;
+}
+
+export function listedInNeedsYou(data: Pick<DashboardData, 'decisions' | 'activity'>): ShownElsewhere {
+  const waiting = data.decisions.filter(isWaitingDecision);
+  const failed = failedRuns(data.activity, Number.POSITIVE_INFINITY).length;
+  return {
+    failedRuns: failed > 0 && failed <= FAILED_RUNS_LISTED,
+    workflowRuns: new Set(waiting.filter((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)).map((d) => d.ref['runId'])).size,
+    waiting: waiting.length > 0,
+  };
+}
+
+export function blockedElsewhere(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere): number {
+  const blocked = c.workflows?.blocked ?? 0;
+  return blocked > (shownElsewhere.workflowRuns ?? 0) ? blocked : 0;
+}
+
+export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: ShownElsewhere = {}, waitingUnlisted = 0): { tone: HealthTone; issues: HealthIssue[] } {
   const issues: HealthIssue[] = [];
+  const blocked = blockedElsewhere(c, shownElsewhere);
+  if (waitingUnlisted) issues.push({ key: 'waiting', label: homeMessages.t('needs.count', { count: waitingUnlisted }), to: '/dashboard?tab=needs', tone: 'warning' });
   if (c.errors?.open) issues.push({ key: 'errors', label: t('health.errors', { count: c.errors.open }), to: '/tasks', tone: 'danger' });
   if (c.automations?.failing) issues.push({ key: 'automations', label: t('health.automations', { count: c.automations.failing }), to: '/automations', tone: 'danger' });
-  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions) issues.push({ key: 'wf-blocked', label: t('health.wfBlocked', { count: c.workflows.blocked }), to: '/workflows', tone: 'warning' });
+  if (blocked) issues.push({ key: 'wf-blocked', label: t('health.wfBlocked', { count: blocked }), to: '/workflows', tone: 'warning' });
   if (c.workflows?.failed && !shownElsewhere.failedRuns) issues.push({ key: 'wf-failed', label: t('health.wfFailed', { count: c.workflows.failed }), to: '/workflows', tone: 'warning' });
   if (c.agents?.blocked) issues.push({ key: 'agents', label: t('health.agents', { count: c.agents.blocked }), to: '/agents', tone: 'warning' });
   const tone: HealthTone = issues.some((i) => i.tone === 'danger') ? 'danger' : issues.length ? 'warning' : 'ok';
   return { tone, issues };
 }
 
-export const MESSAGE_KINDS: readonly DashboardDecision['kind'][] = ['mention', 'dm'];
-export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'human_task'];
+export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'workflow_blocked', 'human_task'];
 
 export function splitDecisions(decisions: DashboardDecision[]): { decide: DashboardDecision[]; read: DashboardDecision[] } {
-  const decide: DashboardDecision[] = [];
-  const read: DashboardDecision[] = [];
-  for (const d of decisions) (MESSAGE_KINDS.includes(d.kind) ? read : decide).push(d);
-  return { decide, read };
+  return { decide: waitingInOrder(decisions), read: decisions.filter((d) => !isWaitingDecision(d)) };
 }
+
+export const FAILED_RUNS_LISTED = 3;
 
 export type FailedRun = { key: string; runId: string; workflow: string; error: string | null; link: string; at: string; next: 'connect-claude' | 'retry' };
 
 const runName = (a: DashboardActivityItem) => a.title.replace(/:\s*[^:]*$/, '').trim() || a.title;
 
-export function failedRuns(activity: DashboardActivityItem[], limit = 3): FailedRun[] {
+export function failedRuns(activity: DashboardActivityItem[], limit = FAILED_RUNS_LISTED): FailedRun[] {
   const latest = new Map<string, DashboardActivityItem>();
   for (const a of activity) {
     if (a.kind !== 'workflow_finished' && a.kind !== 'deploy') continue;

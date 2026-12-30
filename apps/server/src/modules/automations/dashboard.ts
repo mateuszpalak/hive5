@@ -1,12 +1,13 @@
 import type { DashboardContributor, Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
+import type { PrFixViews } from './pr-fix/view.ts';
 
 const AWAITING = ['opened', 'reopened', 'ready_for_review', 'synchronize', 'review_requested'];
 
-export function automationsDashboard(db: Queryable): DashboardContributor {
+export function automationsDashboard(db: Queryable, prFixes: Pick<PrFixViews, 'decisions'>): DashboardContributor {
   return {
     id: 'automations',
-    decisions: null,
+    decisions: prFixes.decisions,
     async overview(q) {
       const failing = await db<{ id: Id; name: string; error: string | null; at: string | null }[]>`
         SELECT a.id, a.name, r.error, coalesce(r.finished_at, r.started_at) AS at

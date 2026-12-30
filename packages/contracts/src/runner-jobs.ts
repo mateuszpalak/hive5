@@ -3,6 +3,7 @@ import type { AgentPermissionMode } from './agents.ts';
 import type { AgentRunEvent } from './runs.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import type { EgressNetworkPolicy } from './egress.ts';
+import type { RunnerJobEnvironment } from './environments.ts';
 import type { RunSnapshot } from './device-review.ts';
 import type { AgentRunSandbox } from './modules.ts';
 import type { AgentRunResult } from './services/agents.ts';
@@ -50,6 +51,7 @@ export interface RunnerJob {
   privateConversation?: { channelId: Id } | null;
   allowedTools?: string[];
   skills?: RunnerJobSkill[];
+  environment?: RunnerJobEnvironment;
 }
 
 export interface RunnerJobSkill {

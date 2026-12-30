@@ -59,6 +59,7 @@ export function ApprovalCard({
   compact = false,
   inChat = false,
   bare = false,
+  stateShown = false,
   onDecided,
 }: {
   approval: AgentApproval;
@@ -66,6 +67,7 @@ export function ApprovalCard({
   compact?: boolean;
   inChat?: boolean;
   bare?: boolean;
+  stateShown?: boolean;
   onDecided?: (decision: 'approve' | 'reject') => void;
 }) {
   const { user } = useSession();
@@ -116,7 +118,7 @@ export function ApprovalCard({
       <div className="flex items-start gap-3">
         {!bare && showAgent && agent && <AgentAvatar agent={agent} size="sm" />}
         <div className="min-w-0 flex-1 space-y-2.5">
-          <ApprovalHead approval={approval} agentName={showAgent ? agent?.name : undefined} label={label} canDecide={canDecide} high={high} command={command} />
+          <ApprovalHead approval={approval} agentName={showAgent ? agent?.name : undefined} label={label} canDecide={canDecide} high={high} command={command} stateShown={stateShown} />
           <RiskChips risk={risk} />
           {detailInline && (
             <div className="max-h-64 overflow-y-auto rounded-lg bg-fill p-3 text-sm scrollbar-thin">
@@ -232,6 +234,7 @@ function ApprovalHead({
   canDecide,
   high,
   command,
+  stateShown,
 }: {
   approval: AgentApproval;
   agentName: string | undefined;
@@ -239,13 +242,14 @@ function ApprovalHead({
   canDecide: boolean;
   high: boolean;
   command: string | null;
+  stateShown: boolean;
 }) {
   const stop = approval.stopRule ?? null;
   return (
     <>
       <div>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <Badge tone="waiting">{canDecide ? t('approval.waitingForYou') : t('approval.waiting')}</Badge>
+          {!stateShown && <Badge tone="waiting">{canDecide ? t('approval.waitingForYou') : t('approval.waiting')}</Badge>}
           <p className="min-w-32 flex-1 font-medium break-words text-ink">
             <span className="sr-only">{approval.kind === 'tool' ? t('approval.asksTool') : t('approval.asksDecision')}: </span>
             {approvalTitle(approval)}

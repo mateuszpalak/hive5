@@ -61,7 +61,7 @@ export function repoDraftErrors(d: RepoDraft): Partial<Record<keyof RepoDraft, s
   if (d.slug.trim() && !PROJECT_REPO_SLUG_RE.test(d.slug.trim())) errors.slug = t('repo.err.slug');
   const source = projectRepoSourceError(d.sourceKind, d.source.trim());
   if (!d.source.trim()) errors.source = t('repo.err.source');
-  else if (source) errors.source = source;
+  else if (source) errors.source = t(`repo.err.source.${d.sourceKind}`);
   if (d.sourceKind !== 'github' && d.githubRepo.trim() && !GITHUB_REPO_RE.test(d.githubRepo.trim())) errors.githubRepo = t('repo.err.github');
   if (d.sentryProject.trim() && !SENTRY_PROJECT_RE.test(d.sentryProject.trim())) errors.sentryProject = t('repo.err.sentry');
   return errors;

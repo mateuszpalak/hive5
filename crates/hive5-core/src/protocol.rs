@@ -39,6 +39,9 @@ pub const CAPABILITIES: &[&str] = &[
     "runner-allowed-tools",
     "repo-clone",
     "runner-max-runs",
+    "environments",
+    "browser",
+    "preview",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;
@@ -203,6 +206,11 @@ pub struct TerminalControlData {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunEnvironmentData {
+    pub environment: crate::environment::EnvironmentReport,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ServerStoppingData {
     pub reason: Option<String>,
 }
@@ -237,6 +245,8 @@ pub enum EventBody {
     TerminalTitle(TerminalTitleData),
     #[serde(rename = "terminal.control")]
     TerminalControl(TerminalControlData),
+    #[serde(rename = "run.environment")]
+    RunEnvironment(RunEnvironmentData),
     #[serde(rename = "server.stopping")]
     ServerStopping(ServerStoppingData),
 }
@@ -594,6 +604,7 @@ fn events(g: &mut SchemaGenerator) -> Map<String, Value> {
     m.insert("approval.resolved".into(), g.subschema_for::<ApprovalResolvedData>().to_value());
     m.insert("terminal.title".into(), g.subschema_for::<TerminalTitleData>().to_value());
     m.insert("terminal.control".into(), g.subschema_for::<TerminalControlData>().to_value());
+    m.insert("run.environment".into(), g.subschema_for::<RunEnvironmentData>().to_value());
     m.insert("server.stopping".into(), g.subschema_for::<ServerStoppingData>().to_value());
     m
 }
@@ -978,7 +989,18 @@ pub fn sample_frames() -> Vec<Value> {
     out.push(json!({"name": "notification terminal.output", "frame": notification("terminal.output", to(&TerminalOutputNotification { attachment_id: "a_1".into(), session_id: "s_term".into(), output_seq: 4, data_base64: "aGl2ZS00Mg0K".into() }))}));
     out.push(json!({"name": "notification session.detached", "frame": notification("session.detached", to(&SessionDetachedNotification { attachment_id: "a_1".into(), session_id: "s_term".into(), reason: DetachReason::TakenOver }))}));
     out.push(json!({"name": "notification session.detached (herdr)", "frame": notification("session.detached", to(&SessionDetachedNotification { attachment_id: "ha_1".into(), session_id: "herdr:hc:t7".into(), reason: DetachReason::Lost }))}));
-    out.into_iter().chain(repo_clone_samples()).collect()
+    out.into_iter().chain(repo_clone_samples()).chain([run_environment_sample()]).collect()
+}
+
+fn run_environment_sample() -> Value {
+    use crate::environment::{EnvironmentReason, EnvironmentReport, EnvironmentState, EnvironmentStep};
+    let environment = EnvironmentReport {
+        exit_code: Some(1),
+        output: Some("npm error code 1".into()),
+        ..EnvironmentReport::new(EnvironmentState::Failed, Some(EnvironmentStep::Setup)).because(EnvironmentReason::Exited)
+    };
+    let event = sample_event(21, Some("s_agent"), EventBody::RunEnvironment(RunEnvironmentData { environment }));
+    json!({"name": "event run.environment", "frame": notification("event", json!({"subscriptionId": "sub_1", "event": event}))})
 }
 
 fn repo_clone_samples() -> Vec<Value> {
@@ -1082,7 +1104,7 @@ mod tests {
             }
         }
         let events = doc["x-events"].as_object().unwrap();
-        assert_eq!(events.len(), 14);
+        assert_eq!(events.len(), 15);
     }
 
     #[test]

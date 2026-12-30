@@ -1,9 +1,10 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import WebSocket from 'ws';
-import type { AgentApproval, AgentDetails, AgentRunDetails, AuthTokenResponse, PersistedRunEvent, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
+import type { AgentApproval, AgentDetails, AgentRunDetails, AuthTokenResponse, PersistedRunEvent, RegisterDeviceResponse, RunnerServerMessage, RunnersService } from '@hive/contracts';
 import { buildApp, type HiveApp } from '../../../app.ts';
 import { loadConfig, type HiveConfig } from '../../../core/config.ts';
 import { createLogger } from '../../../core/logger.ts';
@@ -121,4 +122,168 @@ describe('device runs across a server restart', () => {
     expect(done.events.filter((e) => e.type === 'message').map((e) => (e.data as { text: string }).text)).toEqual(['one', 'two']);
     dev.ws.close();
   });
+});
+
+type StopPoint = 'before the job is sent' | 'after the job is sent';
+
+function holdRunnerStart(point: StopPoint) {
+  const service = hive.services.get('runners') as RunnersService;
+  const deviceRunner = service.deviceRunner.bind(service);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  service.deviceRunner = (deviceId) => {
+    const runner = deviceRunner(deviceId)!;
+    return {
+      ...runner,
+      start: async (job, sink) => {
+        const sent = point === 'after the job is sent' ? await runner.start(job, sink) : null;
+        reached.resolve();
+        await release.promise;
+        return sent ?? runner.start(job, sink);
+      },
+    };
+  };
+  return { reached: reached.promise, release: release.resolve };
+}
+
+describe('a server stop between "running" and the end of the hand-over to the device (PLQ-937)', () => {
+  type Dev = Awaited<ReturnType<typeof connect>>;
+  let token: string;
+  let agentId: string;
+  let dev: Dev;
+
+  beforeEach(async () => {
+    const device = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', { name: 'Fresh', os: 'linux' })).body;
+    token = device.token;
+    agentId = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Fresh', runnerTarget: `device:${device.device.id}`, permissions: 'full' })).body.agent.id;
+    dev = await connect(token, []);
+    await dev.next('hello');
+  });
+
+  afterEach(() => dev.ws.terminate());
+
+  const jobsOf = (d: Dev, runId: string) => d.messages.filter((m) => m.t === 'run.start' && m.job.runId === runId);
+  const cancel = async (runId: string) => expect((await api('POST', `/api/agents/runs/${runId}/cancel`, {})).status).toBe(200);
+  const validTokens = async (runId: string) => (await hive.db`SELECT 1 FROM agent_run_tokens WHERE run_id = ${runId} AND expires_at > now()`).length;
+
+  async function startHeld(point: StopPoint) {
+    const start = holdRunnerStart(point);
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, { prompt: 'Fresh' })).body.run.id;
+    await start.reached;
+    expect((await runOf(runId)).run.status).toBe('running');
+    return { runId, release: start.release };
+  }
+
+  async function stopServer(release: () => void, whileStopping: () => Promise<void> = async () => {}) {
+    const disconnected = new Promise((resolve) => dev.ws.once('close', resolve));
+    const closed = hive.close();
+    await disconnected;
+    await whileStopping();
+    release();
+    await closed;
+  }
+
+  async function finish(runId: string) {
+    dev.send({ t: 'run.done', runId, seq: 1, status: 'succeeded', result: 'ok', error: null });
+    await waitFor(async () => (await runOf(runId)).run.status === 'succeeded');
+  }
+
+  it('starts the run again exactly once when the device never got the job', async () => {
+    const { runId, release } = await startHeld('before the job is sent');
+    await stopServer(release);
+    expect(jobsOf(dev, runId)).toHaveLength(0);
+
+    await start();
+    expect((await runOf(runId)).run.status).toBe('waiting_for_runner');
+    expect(await validTokens(runId)).toBe(0);
+    dev = await connect(token, []);
+    await dev.next('run.start', (m) => m.job.runId === runId);
+    expect(await validTokens(runId)).toBe(1);
+    await finish(runId);
+    expect(jobsOf(dev, runId)).toHaveLength(1);
+  });
+
+  it('keeps the run on the device when the job was sent', async () => {
+    const { runId, release } = await startHeld('after the job is sent');
+    await dev.next('run.start', (m) => m.job.runId === runId);
+    await stopServer(release);
+
+    await start();
+    expect((await runOf(runId)).run.status).toBe('running');
+    dev = await connect(token, [{ runId, lastSeq: 0 }]);
+    expect((await dev.next('run.resume', (m) => m.runId === runId)).action).toBe('resume');
+    await finish(runId);
+    expect(jobsOf(dev, runId)).toHaveLength(0);
+  });
+
+  it('fails a run whose job was sent but never reached the device', async () => {
+    const { runId, release } = await startHeld('after the job is sent');
+    await stopServer(release);
+
+    const realSetTimeout = globalThis.setTimeout;
+    const graceEnds: (() => void)[] = [];
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === RUNNER_RESUME_GRACE_MS) graceEnds.push(fn);
+      return realSetTimeout(fn, ms);
+    }) as typeof setTimeout);
+    await start();
+    timers.mockRestore();
+    dev = await connect(token, []);
+    await dev.next('hello');
+    expect((await runOf(runId)).run.status).toBe('running');
+    for (const end of graceEnds) end();
+    await waitFor(async () => (await runOf(runId)).run.status === 'failed');
+    expect(jobsOf(dev, runId)).toHaveLength(0);
+  });
+
+  it.each(['before the server stops', 'while the server stops'] as const)('ends an unsent run as cancelled when a person cancels it %s', async (moment) => {
+    const { runId, release } = await startHeld('before the job is sent');
+    if (moment === 'before the server stops') await cancel(runId);
+    await stopServer(release, async () => {
+      if (moment === 'while the server stops') await cancel(runId);
+    });
+
+    await start();
+    expect((await runOf(runId)).run).toMatchObject({ status: 'cancelled', error: expect.stringMatching(/Cancelled by/) as string });
+    dev = await connect(token, []);
+    const next = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, { prompt: 'Next' })).body.run.id;
+    await dev.next('run.start', (m) => m.job.runId === next);
+    expect(jobsOf(dev, runId)).toHaveLength(0);
+  });
+
+  it.each(['before the server stops', 'while the server stops'] as const)('ends a sent run as cancelled and stops it on the device when a person cancels it %s', async (moment) => {
+    const { runId, release } = await startHeld('after the job is sent');
+    if (moment === 'before the server stops') await cancel(runId);
+    await stopServer(release, async () => {
+      if (moment === 'while the server stops') await cancel(runId);
+    });
+
+    await start();
+    expect((await runOf(runId)).run).toMatchObject({ status: 'cancelled', error: expect.stringMatching(/Cancelled by/) as string });
+    dev = await connect(token, [{ runId, lastSeq: 0 }]);
+    expect((await dev.next('run.resume', (m) => m.runId === runId)).action).toBe('abandon');
+  });
+
+  it('refuses a device that connects while the server stops', async () => {
+    const { runId, release } = await startHeld('before the job is sent');
+    await stopServer(release, async () => {
+      const early = new WebSocket(`${url.replace('http', 'ws')}/ws/runner`, { headers: { authorization: `Bearer ${token}` } });
+      expect(await new Promise((resolve) => early.once('close', resolve))).toBe(1001);
+    });
+
+    await start();
+    expect((await runOf(runId)).run.status).toBe('waiting_for_runner');
+  });
+
+  it('keeps a run that waits for its offline device', async () => {
+    dev.ws.terminate();
+    await waitFor(async () => !(await hive.services.get('runners').devicesOf(user.user.id, await agentOrg())).some((d) => d.online));
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, { prompt: 'Later' })).body.run.id;
+    await waitFor(async () => (await runOf(runId)).run.status === 'waiting_for_runner');
+    await hive.close();
+    await start();
+    expect((await runOf(runId)).run.status).toBe('waiting_for_runner');
+  });
+
+  const agentOrg = async () => (await api<{ agent: AgentDetails }>('GET', `/api/agents/${agentId}`)).body.agent.orgId;
 });

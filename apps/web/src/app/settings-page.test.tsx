@@ -1,14 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Bell } from 'lucide-react';
+import { SettingsPageAction } from './settings/header-actions';
 import type { WebModule } from '@/module-api';
 
 const nav = vi.hoisted(() => ({ search: {} as Record<string, unknown> }));
 const session = vi.hoisted(() => ({ updateSettings: vi.fn(async () => {}), settings: {} as Record<string, unknown>, role: 'member' }));
 
+const values = vi.hoisted(() => ({
+  autonomy: (): string | null => 'pytaj · domyślnie',
+  rules: (): string | null => null,
+  stopRulesBroken: false,
+}));
+
 vi.mock('@tanstack/react-router', () => ({
-  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/settings', search: nav.search } }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/settings', search: nav.search, href: `/settings?${JSON.stringify(nav.search)}`, state: {} } }),
   useNavigate: () => (opts: { search: Record<string, unknown> }) => {
     nav.search = opts.search;
   },
@@ -30,7 +36,7 @@ vi.mock('./session', () => ({
     projects: [],
     project: null,
     settings: session.settings,
-    hasRole: (r: string) => r === 'member' || session.role === 'admin',
+    hasRole: (r: string) => r === 'member' || session.role === 'owner' || r === session.role,
     setOrg: vi.fn(),
     setProject: vi.fn(),
     updateSettings: session.updateSettings,
@@ -61,9 +67,58 @@ vi.mock('./modules', () => {
     navItems: [],
     sectionRoutes: [],
     sidebarSections: [],
-    settingsPanels: [
-      { id: 'integrations', label: 'Integracje', hint: 'GitHub i webhooki', group: 'connections', scope: 'org', icon: Bell, order: 10, component: () => <p>Panel integracji</p> },
-      { id: 'agents-autonomy', label: 'Autonomia i hamulec', hint: 'Co agenty mogą robić same', group: 'safety', scope: 'org', icon: Bell, order: 15, component: () => <p>Panel autonomii</p> },
+    settingsSections: [
+      {
+        id: 'agents-autonomy',
+        panel: 'agent-safety',
+        label: 'Autonomia i hamulec',
+        hint: 'Co agenty mogą robić same',
+        scope: 'org',
+        minRole: 'admin',
+        order: 15,
+        component: () => <p>Panel autonomii</p>,
+        useValue: () => values.autonomy(),
+      },
+      {
+        id: 'agents-permission-rules',
+        panel: 'agent-safety',
+        label: 'Reguły zgód',
+        hint: 'Na co agenty mają stałą zgodę',
+        scope: 'mixed',
+        order: 20,
+        component: () => (
+          <>
+            <SettingsPageAction>
+              <button type="button">Dodaj zgodę</button>
+            </SettingsPageAction>
+            <p>Panel zgód</p>
+          </>
+        ),
+        useValue: () => values.rules(),
+      },
+      {
+        id: 'agents-stop-rules',
+        panel: 'agent-safety',
+        label: 'Reguły zatrzymania',
+        hint: 'O co agenty zawsze pytają',
+        scope: 'org',
+        order: 25,
+        component: () => {
+          if (values.stopRulesBroken) throw new Error('boom');
+          return <p>Panel zatrzymań</p>;
+        },
+      },
+      {
+        id: 'automations-integrations',
+        panel: 'integrations',
+        label: 'Integracje',
+        hint: 'GitHub i webhooki',
+        scope: 'org',
+        order: 30,
+        component: () => <p>Lista integracji</p>,
+        subview: { param: 'integration', component: ({ id }: { id: string }) => <p>Formularz {id}</p> },
+      },
+      { id: 'a2a', panel: 'integrations', label: 'Agenty A2A', hint: 'Agenty z innych serwerów', scope: 'org', order: 35, component: () => <p>Panel A2A</p> },
     ],
     moduleProviders: [],
     moduleBackgrounds: [],
@@ -71,7 +126,6 @@ vi.mock('./modules', () => {
 });
 
 import { SettingsPage } from './SettingsPage';
-import { settingsPanelInfos } from './settings/panels';
 import { collectSettingsCards } from './settings-cards';
 import { setLocalePreference } from '@/lib/i18n';
 import { api } from '@/lib/api';
@@ -81,7 +135,18 @@ afterEach(() => {
   nav.search = {};
   session.role = 'member';
   session.updateSettings.mockClear();
+  values.autonomy = () => 'pytaj · domyślnie';
+  values.rules = () => null;
+  values.stopRulesBroken = false;
 });
+
+const pageTree = () => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <SettingsPage />
+  </QueryClientProvider>
+);
+const section = (id: string) => document.querySelector(`[data-settings-section="${id}"]`);
+const row = (title: string) => screen.getAllByRole('link').find((el) => el.textContent?.includes(title))!;
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -120,31 +185,9 @@ describe('settings page', () => {
     session.settings = {};
   });
 
-  it('switches sections through the tabs (D59): a group tab opens its first panel through ?tab=', () => {
-    const { rerender } = renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Połączenia' }));
-    expect(nav.search).toEqual({ tab: 'integrations' });
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <SettingsPage />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByText('Panel integracji')).toBeTruthy();
-  });
-
-  it('shows the groups as the tab bar and the open group panels as a second row, marking the open ones', () => {
-    nav.search = { tab: 'notifications' };
-    renderPage();
-    const [groups, panels] = screen.getAllByRole('tablist');
-    expect(within(groups!).getByRole('tab', { name: 'Twoje konto' }).getAttribute('aria-selected')).toBe('true');
-    expect(within(groups!).getByRole('tab', { name: 'Połączenia' }).getAttribute('aria-selected')).toBe('false');
-    expect(within(panels!).getByRole('tab', { name: 'Powiadomienia' }).getAttribute('aria-selected')).toBe('true');
-    expect(within(panels!).getByRole('tab', { name: 'Wygląd' }).getAttribute('aria-selected')).toBe('false');
-    expect(within(panels!).queryByRole('tab', { name: 'Integracje' })).toBeNull();
-  });
-
   it('shows the role as a neutral chip in the „Twój profil” header (PLQ-468)', () => {
     session.role = 'owner';
+    nav.search = { tab: 'profile' };
     renderPage();
     const chip = screen.getByText(/Właściciel · Acme/);
     expect(chip.getAttribute('data-tone')).toBe('neutral');
@@ -159,15 +202,10 @@ describe('settings page', () => {
   it('keeps the theme picker only in Appearance; the overview shows the choice and links there', () => {
     const { rerender } = renderPage();
     expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();
-    const link = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Wygląd'))!;
-    expect(link.closest('li')!.textContent).toContain('Motyw: systemowy');
-    fireEvent.click(link);
+    expect(row('Wygląd').closest('li')!.textContent).toContain('Systemowy, English');
+    fireEvent.click(row('Wygląd'));
     expect(nav.search).toEqual({ tab: 'appearance' });
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <SettingsPage />
-      </QueryClientProvider>,
-    );
+    rerender(pageTree());
     fireEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
     expect(session.updateSettings).toHaveBeenCalledWith({ theme: 'dark' });
     expect(screen.getAllByRole('radiogroup', { name: 'Motyw' })).toHaveLength(1);
@@ -198,12 +236,12 @@ describe('API tokens (D63, D69)', () => {
 
 describe('changing the password (D161)', () => {
   it('is hidden without a password and otherwise sends both passwords, with the length checked first', async () => {
+    nav.search = { tab: 'profile' };
     renderPage();
     expect(screen.queryByRole('button', { name: /^Zmień hasło/ })).toBeNull();
     cleanup();
     vi.mocked(api.get).mockImplementation((async (url: string) => (url === '/api/me/password' ? { changeable: true } : { features: [], tokens: [], members: [], projects: [] })) as never);
     vi.mocked(api.post).mockReset().mockResolvedValueOnce({ revokedSessions: 1 });
-    nav.search = {};
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /^Zmień hasło/ }));
     const dialog = screen.getByRole('dialog', { name: 'Zmień hasło' });
@@ -267,51 +305,150 @@ describe('language picker (PLQ-478)', () => {
   });
 });
 
-describe('settings groups and scope (PLQ-682)', () => {
-  it('lists every section on the overview, grouped, with its hint', () => {
+describe('settings overview (PLQ-948)', () => {
+  it('is what Settings opens with: every panel by group with its value now, and the setup at the end', () => {
+    session.role = 'admin';
     renderPage();
-    for (const title of ['Twoje konto', 'Bezpieczeństwo', 'Zespół', 'Połączenia', 'Aplikacja']) expect(screen.getByRole('heading', { name: title })).toBeTruthy();
-    const row = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Autonomia i hamulec'))!;
-    expect(row.closest('li')!.textContent).toContain('Co agenty mogą robić same');
-    expect(screen.getAllByRole('button').some((el) => !el.closest('nav') && el.textContent?.includes('Tokeny API'))).toBe(true);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Twoje konto', 'Agenty', 'Zespół', 'Połączenia', 'Aplikacja', 'Konfiguracja']);
+    expect(row('Autonomia i zgody').closest('li')!.textContent).toContain('Autonomia i hamulec: pytaj · domyślnie');
+    expect(row('Integracje').closest('li')!.textContent).toContain('GitHub, Sentry, agenty na innych serwerach');
+    expect(screen.queryByRole('heading', { name: 'Twój profil' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Uruchom konfigurację ponownie/ }));
+    expect(session.updateSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('shows whom a panel changes as a chip', () => {
+  it('shows nothing while a value is unknown or broken, never a spinner or a guess', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    session.role = 'admin';
+    values.autonomy = () => {
+      throw new Error('boom');
+    };
+    renderPage();
+    const shown = document.querySelector('[data-settings-values="agent-safety"]')!;
+    expect(shown.textContent).toBe('');
+    expect(shown.className).toContain('min-h-4');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(row('Autonomia i zgody')).toBeTruthy();
+  });
+
+  it('an unknown tab opens the overview', () => {
+    nav.search = { tab: 'nope' };
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1, name: 'Ustawienia' })).toBeTruthy();
+  });
+
+  it('a panel has a way back to the overview for phones, which have no list of panels next to it', () => {
     nav.search = { tab: 'appearance' };
     renderPage();
-    expect(screen.getByText('Tylko Ty').closest('[data-settings-scope]')?.getAttribute('data-settings-scope')).toBe('personal');
+    const back = screen.getByRole('link', { name: 'Wszystkie ustawienia' });
+    expect(back.className).toContain('md:hidden');
+    expect(back.className).toContain('pointer-coarse:min-h-touch');
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+});
+
+describe('a panel made of sections (PLQ-948)', () => {
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    scrolled.mockReset();
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      scrolled(this.getAttribute('data-settings-section'));
+    };
+    session.role = 'admin';
+  });
+
+  it('opens the first section and folds the rest, which show their value', () => {
+    values.rules = () => '2 reguły';
+    nav.search = { tab: 'agent-safety' };
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1, name: 'Autonomia i zgody' })).toBeTruthy();
+    expect(screen.getByText('Panel autonomii')).toBeTruthy();
+    expect(screen.queryByText('Panel zgód')).toBeNull();
+    expect(section('agents-permission-rules')!.textContent).toContain('2 reguły');
+    expect(scrolled).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Reguły zgód/ }));
+    expect(screen.getByText('Panel zgód')).toBeTruthy();
+    expect(screen.getByText('Panel autonomii')).toBeTruthy();
+    expect(
+      within(section('agents-permission-rules') as HTMLElement)
+        .getByRole('button', { name: 'Dodaj zgodę' })
+        .closest('[data-settings-header-actions]'),
+    ).toBeTruthy();
+  });
+
+  it('a link to a section opens and scrolls to it, also when the panel is already open', () => {
+    nav.search = { tab: 'agents-stop-rules' };
+    const { rerender } = renderPage();
+    expect(screen.getByText('Panel zatrzymań')).toBeTruthy();
+    expect(screen.queryByText('Panel autonomii')).toBeNull();
+    expect(scrolled).toHaveBeenLastCalledWith('agents-stop-rules');
+    nav.search = { tab: 'agents-permission-rules' };
+    rerender(pageTree());
+    expect(screen.getByText('Panel zgód')).toBeTruthy();
+    expect(scrolled).toHaveBeenLastCalledWith('agents-permission-rules');
+  });
+
+  it('opens the autonomy section from the old chain brake link', () => {
+    nav.search = { tab: 'agents-chain-brake' };
+    renderPage();
+    expect(section('agents-autonomy')!.getAttribute('data-open')).toBe('true');
+    expect(screen.getByText('Panel autonomii')).toBeTruthy();
+  });
+
+  it('a member gets the rules without the autonomy section, and its link opens the same panel', () => {
+    session.role = 'member';
+    nav.search = { tab: 'agents-autonomy' };
+    renderPage();
+    expect(section('agents-autonomy')).toBeNull();
+    expect(section('agents-stop-rules')).toBeTruthy();
+    expect(screen.getByText('Panel zgód')).toBeTruthy();
+  });
+
+  it('says whom it changes per section when they differ, and once when they do not', () => {
+    const scopes = () => [...document.querySelectorAll('[data-settings-scope]')].map((el) => el.getAttribute('data-settings-scope'));
+    nav.search = { tab: 'agent-safety' };
+    renderPage();
+    expect(scopes()).toEqual(['org', 'mixed', 'org']);
     cleanup();
     nav.search = { tab: 'integrations' };
     renderPage();
-    expect(screen.getByText('Cała organizacja')).toBeTruthy();
+    expect(scopes()).toEqual(['org']);
+    cleanup();
+    nav.search = { tab: 'appearance' };
+    renderPage();
+    expect(scopes()).toEqual(['personal']);
   });
 
-  it('titles the page with the panel, its hint and scope, and boxes its sections (D113)', () => {
+  it('a broken section does not take the others with it', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    values.stopRulesBroken = true;
+    nav.search = { tab: 'agents-stop-rules' };
+    renderPage();
+    expect(screen.getByText('Nie udało się wyświetlić tej sekcji ustawień.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Reguły zgód/ }));
+    expect(screen.getByText('Panel zgód')).toBeTruthy();
+  });
+
+  it('opens a view of its own inside a section from the address, with a way back to the section', () => {
+    nav.search = { tab: 'automations-integrations', integration: 'github' };
+    renderPage();
+    expect(screen.getByText('Formularz github')).toBeTruthy();
+    expect(screen.queryByText('Lista integracji')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Integracje' }));
+    expect(nav.search).toEqual({ tab: 'automations-integrations' });
+  });
+
+  it('says the name of a panel once, and boxes its content (D113, D220)', () => {
     nav.search = { tab: 'tokens' };
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Tokeny API' })).toBeTruthy();
     expect(screen.getByText('Dostęp dla Claude Code i własnych skryptów')).toBeTruthy();
-    const section = screen.getByRole('heading', { level: 2, name: 'Tokeny API' }).closest('section');
-    expect(section?.getAttribute('data-list-section')).toBe('boxed');
-  });
-
-  it('opens the merged autonomy tab from the old chain brake link', () => {
-    nav.search = { tab: 'agents-chain-brake' };
-    renderPage();
-    expect(screen.getByText('Panel autonomii')).toBeTruthy();
-  });
-
-  it('sorts the panels by group, then by order', () => {
-    const ids = settingsPanelInfos(() => true).map((p) => p.id);
-    expect(ids).toEqual(['profile', 'appearance', 'notifications', 'tokens', 'agents-autonomy', 'org', 'projects', 'modules', 'integrations', 'app', 'experimental']);
-  });
-});
-
-describe('Settings → Modules tab (PLQ-639, D86)', () => {
-  const ids = (role: 'admin' | 'member') => settingsPanelInfos((r) => r === 'member' || role === 'admin').map((p) => p.id);
-
-  it('is shown only to admins and owners', () => {
-    expect(ids('admin')).toContain('modules');
-    expect(ids('member')).not.toContain('modules');
+    expect(screen.queryByRole('heading', { level: 2, name: 'Tokeny API' })).toBeNull();
+    expect(
+      screen
+        .getByText(/^Osobiste tokeny/)
+        .closest('section')
+        ?.getAttribute('data-list-section'),
+    ).toBe('boxed');
   });
 });

@@ -25,11 +25,11 @@ describe('dashboard widgets', () => {
         { id: 'nope' as never, visible: true },
       ],
     });
-    expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits']);
+    expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'usage', 'limits', 'decisions', 'agents', 'reminders', 'recap', 'counters']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
     const before = ['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'].map((id) => ({ id: id as never, visible: true }));
-    expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'recap', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage']);
-    expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'recap', 'agents', 'usage', 'counters', 'limits', 'activity', 'reminders']);
+    expect(resolveWidgets({ widgets: before }).map((x) => x.id)).toEqual(['ask', 'decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'recap', 'usage']);
+    expect(resolveWidgets(undefined).map((x) => x.id)).toEqual(['ask', 'decisions', 'agents', 'reminders', 'recap', 'counters', 'activity', 'usage', 'limits']);
     expect(resolveWidgets(undefined).every((x) => x.visible)).toBe(true);
     expect(moveWidget(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);
     expect(moveWidget(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
@@ -71,6 +71,7 @@ describe('dashboard widgets', () => {
     expect(inlineDecisionLabel('tool_approval')).toBeNull();
     expect(DECISION_LABEL.plan).toBe('Plan do akceptacji');
     expect(DASHBOARD_EVENTS).toContain('agent.plan.changed');
+    expect(DASHBOARD_EVENTS).toContain('workflow.deploy_check.changed');
   });
 
   it('pluralizes in Polish (1 błąd, 2 błędy, 5 błędów, 12 błędów, 22 błędy)', () => {
@@ -98,13 +99,13 @@ describe('dashboard widgets', () => {
   it('drops from the counters what the decision hero already lists', () => {
     const c = { workflows: { running: 0, blocked: 2, failed: 1 } };
     expect(countersHealth(c).issues.map((i) => i.key)).toEqual(['wf-blocked', 'wf-failed']);
-    expect(countersHealth(c, { failedRuns: true, workflowDecisions: true })).toEqual({ tone: 'ok', issues: [] });
+    expect(countersHealth(c, { failedRuns: true, workflowRuns: 2 })).toEqual({ tone: 'ok', issues: [] });
   });
 
   it('keeps messages out of the decision hero', () => {
     const d = (kind: DashboardDecision['kind']): DashboardDecision => ({ key: kind, kind, title: kind, link: '/', createdAt: '2026-11-27T10:00:00Z', ref: {} });
     const { decide, read } = splitDecisions([d('mention'), d('workflow_gate'), d('dm'), d('tool_approval'), d('handoff')]);
-    expect(decide.map((x) => x.kind)).toEqual(['workflow_gate', 'tool_approval', 'handoff']);
+    expect(decide.map((x) => x.kind)).toEqual(['handoff', 'tool_approval', 'workflow_gate']);
     expect(read.map((x) => x.kind)).toEqual(['mention', 'dm']);
   });
 

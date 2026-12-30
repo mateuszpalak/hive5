@@ -16,7 +16,7 @@ impl Daemon {
         let (allow, uid, sandboxed, mcp_origins, bridge_port) = {
             let st = s.lock();
             let plan = &st.private.plan;
-            let fields = (plan.egress.clone(), plan.uid, plan.bwrap.is_some(), plan.mcp_origins.clone(), isolation::sandbox_proxy_port(plan));
+            let fields = (plan.egress.clone(), plan.uid, plan.bwrap.is_some(), plan.local_origins(), isolation::sandbox_proxy_port(plan));
             drop(st);
             fields
         };
@@ -62,6 +62,21 @@ impl Daemon {
         Ok(())
     }
 
+    pub(super) fn start_ingress(&self, s: &Arc<Session>, feed: Option<crate::environment::ingress::IngressFeed>) -> RpcResult<()> {
+        let Some(feed) = feed else { return Ok(()) };
+        let failed = |e: std::io::Error| RpcError::spawn_failed(ErrorReason::IsolationUnavailable, format!("Cannot open the environment tunnel: {e}"));
+        #[cfg(unix)]
+        let path = {
+            self.ready_exchange_dir(s).map_err(failed)?;
+            crate::permission::session_socket_path(self, s, "ingress.sock", "ingress.sock")
+        };
+        #[cfg(not(unix))]
+        let path = self.exchange_dir(s).join("ingress.sock");
+        let socket = feed.listen(path).map_err(failed)?;
+        self.ingress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(s.id.clone(), socket);
+        Ok(())
+    }
+
     pub fn sandbox_helpers(&self, id: &str, profile: crate::seccomp::Profile) -> crate::sandbox::Helpers {
         let (egress_socket, egress_port) = match self.egress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id) {
             Some(p) => (p.socket_path().map(Path::to_path_buf), p.tcp_addr().map(|a| a.port())),
@@ -70,6 +85,7 @@ impl Daemon {
         crate::sandbox::Helpers {
             exe: Some(self.self_exe.clone()),
             egress_socket,
+            ingress_socket: self.ingress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).map(|i| i.path.clone()),
             seccomp: self.caps.seccomp.then_some(profile),
             egress_port,
             state_dir: Some(self.paths.state.clone()),
@@ -87,5 +103,7 @@ impl Daemon {
     pub(super) fn stop_egress(&self, id: &str) {
         let proxy = self.egress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
         drop(proxy);
+        let ingress = self.ingress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+        drop(ingress);
     }
 }

@@ -22,3 +22,10 @@ export function announceAppReady(reveal: () => void, doc: Document = document): 
     if (!splashActive(doc)) reveal();
   });
 }
+
+export function announceConnecting(label: string, doc: Document = document): () => void {
+  doc.dispatchEvent(new CustomEvent('hive:app-connecting', { detail: label }));
+  return () => {
+    doc.dispatchEvent(new Event('hive:app-connected'));
+  };
+}

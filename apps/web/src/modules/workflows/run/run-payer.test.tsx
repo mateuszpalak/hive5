@@ -48,9 +48,9 @@ describe('the Pays fact on the run page (D9, PLQ-717)', () => {
     expect(screen.getByText('Ada Lovelace').getAttribute('title')).toBe(rt('paysTitle'));
   });
 
-  it('says "you" when the viewer pays', () => {
+  it('says nothing when the viewer pays (PLQ-981)', () => {
     render(<RunFacts detail={detail({ userId: 'me', rule: 'workflow' })} catalog={catalog} />);
-    expect(paysFact()?.textContent).toContain(rt('paysYou'));
+    expect(screen.queryByText(rt('pays'))).toBeNull();
   });
 
   it('says nobody pays when the run has no payer', () => {

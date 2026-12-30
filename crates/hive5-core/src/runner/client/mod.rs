@@ -1,9 +1,12 @@
 mod attachments;
+mod browser;
 mod cleanup;
 mod control;
+mod environment;
 mod events;
 mod jobs;
 mod live;
+mod preview;
 mod replay;
 mod server;
 mod session;
@@ -114,6 +117,7 @@ struct Job {
     private_conversation: Option<JobPrivateConversation>,
     allowed_tools: Option<Vec<String>>,
     skills: Option<Vec<crate::session_skills::SessionSkill>>,
+    environment: Option<crate::environment::EnvironmentSpec>,
 }
 
 impl std::fmt::Debug for Job {
@@ -191,6 +195,7 @@ struct Runner {
     private_retention: bool,
     logins: Arc<crate::provider_login::Logins>,
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
+    previews: preview::Previews,
 }
 
 const LIVE_OWNER: &str = "runner";
@@ -264,6 +269,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         private_retention: false,
         logins: Arc::default(),
         live: Arc::default(),
+        previews: preview::Previews::default(),
     };
     r.update_active();
     r.sweep_kept();
@@ -368,10 +374,17 @@ enum ConnectError {
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn connect(c: &Connection) -> Result<Ws, ConnectError> {
+    connect_with(c, &[]).await
+}
+
+async fn connect_with(c: &Connection, headers: &[(&'static str, &str)]) -> Result<Ws, ConnectError> {
     let mut req = c.url.as_str().into_client_request().map_err(|e| ConnectError::Other(e.to_string()))?;
     let auth = HeaderValue::from_str(&format!("Bearer {}", c.token)).map_err(|_| ConnectError::Other("invalid token".into()))?;
     req.headers_mut().insert("Authorization", auth);
     req.headers_mut().insert("User-Agent", HeaderValue::from_static(concat!("hive5-core/", env!("CARGO_PKG_VERSION"))));
+    for (name, value) in headers {
+        req.headers_mut().insert(*name, HeaderValue::from_str(value).map_err(|_| ConnectError::Other("invalid header".into()))?);
+    }
     match tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::connect_async(req)).await {
         Err(_) => Err(ConnectError::Other("Timed out connecting to the server".into())),
         Ok(Err(tokio_tungstenite::tungstenite::Error::Http(resp))) if resp.status() == 401 || resp.status() == 403 => Err(ConnectError::Unauthorized),

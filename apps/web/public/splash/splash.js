@@ -8,26 +8,38 @@
   }
   mark('hive:splash-mounted');
 
+  var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  var EASE_IN = 'cubic-bezier(0.5, 0, 0.9, 0.55)';
+  var SAFETY_MS = 9000;
+  var OUT_MS = 260;
+  var CONNECTING_TEXT_MS = 700;
+  var STILL_MS = 450;
+  var MARK_MS = 640;
+  var CROWD_MS = 420;
+  var FLIGHT_MS = 620;
+  var FLIGHT_SPREAD_MS = 320;
+  var MIDDLE_CLEAR_MS = CROWD_MS + 260;
+  var SWARM_MS = CROWD_MS + FLIGHT_SPREAD_MS + FLIGHT_MS;
+  var BUZZING_BEES = 4;
+  var NAME_IN_INTER =
+    'M117 0L117 -1490L404 -1490L404 -884L1063 -884L1063 -1490L1350 -1490L1350 0L1063 0L1063 -637L404 -637L404 0ZM1534 0L1534 -1056L1808 -1056L1808 0ZM1670 -1201Q1601 -1201 1556 -1244Q1511 -1287 1511 -1351Q1511 -1416 1556 -1458Q1601 -1501 1670 -1501Q1739 -1501 1785 -1458Q1830 -1416 1830 -1351Q1830 -1287 1785 -1244Q1739 -1201 1670 -1201ZM2284 0L1890 -1056L2178 -1056L2362 -520Q2391 -430 2419 -339Q2446 -249 2472 -158L2407 -158Q2433 -249 2460 -339Q2486 -430 2515 -520L2695 -1056L2980 -1056L2586 0ZM3536 24Q3377 24 3260 -47Q3142 -118 3078 -242Q3014 -367 3014 -527Q3014 -688 3080 -813Q3145 -938 3261 -1009Q3376 -1080 3526 -1080Q3641 -1080 3736 -1040Q3830 -1000 3898 -927Q3966 -854 4003 -753Q4039 -653 4039 -532L4039 -458L3117 -458L3117 -639L3905 -639L3782 -593Q3782 -678 3752 -739Q3721 -801 3665 -834Q3608 -868 3531 -868Q3455 -868 3399 -834Q3343 -801 3312 -739Q3281 -678 3281 -593L3281 -474Q3281 -388 3312 -323Q3343 -258 3402 -222Q3460 -186 3543 -186Q3604 -186 3651 -204Q3698 -222 3730 -254Q3761 -286 3774 -329L4027 -329Q4008 -225 3939 -145Q3870 -66 3766 -21Q3662 24 3536 24ZM4665 22Q4509 22 4388 -38Q4267 -98 4196 -205Q4124 -312 4116 -454L4388 -454Q4393 -382 4430 -325Q4466 -269 4528 -236Q4589 -204 4666 -204Q4747 -204 4808 -241Q4868 -278 4902 -343Q4936 -409 4936 -493Q4936 -579 4903 -644Q4870 -710 4811 -747Q4751 -784 4673 -784Q4571 -784 4499 -741Q4426 -699 4399 -622L4136 -622L4183 -1490L5121 -1490L5121 -1256L4436 -1256L4408 -882L4410 -882Q4470 -944 4549 -974Q4627 -1005 4721 -1005Q4822 -1005 4911 -967Q4999 -930 5066 -861Q5132 -793 5170 -701Q5208 -609 5208 -500Q5208 -347 5140 -229Q5072 -112 4950 -45Q4828 22 4665 22Z';
+
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var dark = html.classList.contains('dark');
+  var moving = !reduce && !!root.animate;
+  var swarming = moving && html.getAttribute('data-splash') === 'swarm';
   var soundOn = true;
   try {
     soundOn = localStorage.getItem('hive.splash.sound') !== 'off';
   } catch (e) {}
   var appReady = false,
     animDone = false,
+    connecting = false,
     leaving = false;
-  var MOTION_MS = 1600;
-  var MIN_MS = 1250;
-  var SAFETY_MS = 9000;
-  var OUT_MS = 480;
-  var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
   var buzz = null;
 
   function leave() {
     if (leaving) return;
     leaving = true;
-    animDone = true;
     if (buzz) buzz.stop(0.25);
     root.classList.add('out');
     setTimeout(function () {
@@ -36,360 +48,208 @@
     }, OUT_MS + 20);
   }
   function maybeLeave() {
-    if (appReady && animDone) leave();
+    if (appReady && animDone && !connecting) leave();
   }
+  function finishAfter(ms) {
+    setTimeout(function () {
+      animDone = true;
+      maybeLeave();
+    }, ms);
+  }
+
+  var brand = markAndName();
+  var status = el('p', 'status');
+  brand.appendChild(status);
+  root.appendChild(brand);
+
   document.addEventListener('hive:app-ready', function () {
     appReady = true;
     maybeLeave();
   });
-  root.addEventListener('click', function () {
-    appReady = true;
-    leave();
+  document.addEventListener('hive:app-connecting', function (e) {
+    connecting = true;
+    status.textContent = e.detail;
+    setTimeout(function () {
+      if (connecting) status.classList.add('in');
+    }, CONNECTING_TEXT_MS);
   });
+  document.addEventListener('hive:app-connected', function () {
+    connecting = false;
+    afterNextPaint(maybeLeave);
+  });
+  root.addEventListener('click', leave);
   setTimeout(leave, SAFETY_MS);
 
-  var PENT = { w: 520, h: 508 };
-  var BEES = [
-    { src: root.dataset.beeA, w: 280, h: 249, paw: [0.9, 0.33], wing: [0.155, -0.083, 0.75] },
-    { src: root.dataset.beeB, w: 280, h: 261, paw: [0.89, 0.37], wing: [0.165, -0.048, 0.75], flip: true },
-  ];
-
-  var W = window.innerWidth,
-    H = window.innerHeight;
-  var P = Math.round(Math.max(120, Math.min(250, W * 0.44, H * 0.3)));
-  var PH = (P * PENT.h) / PENT.w;
-  var cx = W / 2;
-  var pTop = Math.round(H * 0.47 - PH / 2);
-  var beeW = Math.round(P * 0.56);
-
-  for (var d = 0; d < 7; d++) {
-    var s = 3 + Math.random() * 4;
-    var mote = el('div', 'mote');
-    mote.style.cssText = 'width:' + s + 'px;height:' + s + 'px;left:' + (6 + Math.random() * 88) + '%;top:' + (14 + Math.random() * 66) + '%;animation-delay:-' + (Math.random() * 8).toFixed(2) + 's';
-    root.appendChild(mote);
-  }
-
-  var stage = el('div', 'stage');
-  root.appendChild(stage);
-
-  var hive = el('div', 'hive');
-  hive.style.cssText = 'width:' + P + 'px;height:' + PH + 'px;left:' + (cx - P / 2) + 'px;top:' + pTop + 'px';
-  var glow = el('div', 'glow');
-  hive.appendChild(glow);
-  var whole = img(root.dataset.pentagon);
-  whole.className = 'whole';
-  hive.appendChild(whole);
-  stage.appendChild(hive);
-
-  var word = wordmark();
-  var wordW = Math.round(P * 0.92);
-  word.style.cssText = 'width:' + wordW + 'px;left:' + (cx - wordW / 2) + 'px;top:' + Math.round(pTop + PH + P * 0.16) + 'px';
-  stage.appendChild(word);
-
-  var beeEls = BEES.map(function (b, i) {
-    var bh = (beeW * b.h) / b.w;
-    var outer = el('div', 'bee');
-    outer.style.width = beeW + 'px';
-    outer.style.height = bh + 'px';
-    var bob = el('div', 'bob');
-    bob.style.animationDelay = (-i * 1.3).toFixed(2) + 's';
-    var flip = el('div', 'flip' + (b.flip ? ' mirrored' : ''));
-    var wings = img(root.dataset.wings);
-    wings.className = 'wings';
-    wings.style.cssText = 'left:' + b.wing[0] * 100 + '%;top:' + b.wing[1] * 100 + '%;width:' + b.wing[2] * 100 + '%;animation-delay:' + (i * 0.021).toFixed(3) + 's';
-    var body = img(b.src);
-    body.className = 'body';
-    flip.appendChild(wings);
-    flip.appendChild(body);
-    bob.appendChild(flip);
-    outer.appendChild(bob);
-    stage.appendChild(outer);
-    return { el: outer, h: bh, b: b };
+  var bees = swarming ? crowd() : [];
+  var decoded = bees.map(function (bee) {
+    return bee.img.decode ? bee.img.decode().catch(function () {}) : null;
   });
+  if (moving) root.classList.add('waiting');
 
-  var contact = { x: cx, y: pTop - P * 0.24 };
-  function at(bee, px, py) {
-    var fx = bee.b.flip ? 1 - bee.b.paw[0] : bee.b.paw[0];
-    return [px - fx * beeW, py - bee.b.paw[1] * bee.h];
-  }
-  var plan = beeEls.map(function (bee, i) {
-    var side = i === 0 ? -1 : 1;
-    var hit = at(bee, contact.x, contact.y);
-    var idle = [cx + side * (P * 0.7) - beeW / 2, pTop - bee.h * 0.08 + (i === 0 ? 0 : P * 0.04)];
-    return {
-      side: side,
-      start: [side < 0 ? -beeW * 1.6 : W + beeW * 0.6, H * (i === 0 ? 0.66 : 0.3)],
-      mid: [cx + side * P * 0.95 - beeW / 2, pTop - P * (i === 0 ? 0.05 : 0.32)],
-      hit: hit,
-      recoil: [hit[0] + side * beeW * 0.22, hit[1] - bee.h * 0.06],
-      idle: idle,
-    };
-  });
-
-  function place(bee, xy, rot) {
-    bee.el.style.transform = 'translate(' + xy[0] + 'px,' + xy[1] + 'px) rotate(' + (rot || 0) + 'deg)';
-  }
-
-  var bgSrc = dark ? root.dataset.bgDark : root.dataset.bgLight;
-  var bgReady = new Promise(function (resolve) {
-    var probe = new Image();
-    probe.onload = probe.onerror = function () {
-      resolve();
-    };
-    probe.src = bgSrc;
-    if (probe.decode) probe.decode().then(resolve, resolve);
-  });
-  var capped = function (p, ms) {
-    return Promise.race([
-      p,
-      new Promise(function (r) {
-        setTimeout(r, ms);
-      }),
-    ]);
-  };
-  var revealed = capped(bgReady, 500).then(function () {
-    return new Promise(function (resolve) {
-      afterNextPaint(function () {
-        mark('hive:splash-painted');
-        capped(revealWindow(), 300).then(resolve);
-      });
+  capped(Promise.all(decoded), 500)
+    .then(function () {
+      return new Promise(afterNextPaint);
+    })
+    .then(function () {
+      mark('hive:splash-painted');
+      return capped(revealWindow(), 300);
+    })
+    .then(function () {
+      requestAnimationFrame(start);
     });
-  });
-
-  function still() {
-    root.classList.add('run', 'still');
-    beeEls.forEach(function (bee, i) {
-      place(bee, plan[i].idle);
-    });
-    word.classList.add('in');
-  }
-
-  if (reduce) {
-    still();
-    revealed.then(function () {
-      setTimeout(function () {
-        animDone = true;
-        maybeLeave();
-      }, MIN_MS);
-    });
-    return;
-  }
-
-  hive.classList.add('building');
-  beeEls.forEach(function (bee, i) {
-    place(bee, plan[i].start);
-  });
-  var cells = honeycomb();
-
-  var imgs = Array.prototype.slice.call(root.querySelectorAll('img'));
-  var decoded = imgs.map(function (i) {
-    return i.decode ? i.decode().catch(function () {}) : null;
-  });
-  Promise.all([capped(Promise.all(decoded.concat([bgReady])), 500), revealed]).then(function () {
-    requestAnimationFrame(start);
-  });
 
   function start() {
     if (leaving) return;
-    setTimeout(function () {
-      animDone = true;
-      maybeLeave();
-    }, MIN_MS);
-    if (!root.animate) {
-      cells.forEach(function (c) {
-        c.el.remove();
-      });
-      hive.classList.remove('building');
-      still();
-      return;
+    root.classList.remove('waiting');
+    if (!moving) finishAfter(STILL_MS);
+    else if (swarming) scatter();
+    else {
+      finishAfter(MARK_MS);
+      assemble(0);
     }
-    root.classList.add('run');
+  }
 
-    cells.forEach(function (c) {
-      c.el.animate(
+  function assemble(wait) {
+    Array.prototype.forEach.call(root.querySelectorAll('.side'), function (side, i) {
+      var angle = ((-54 + i * 72) * Math.PI) / 180;
+      side.animate(
         [
-          { opacity: 0, transform: 'translate(' + c.dx + 'px,' + c.dy + 'px) rotate(' + c.rot + 'deg) scale(0.35)' },
-          { opacity: 1, offset: 0.45 },
+          { opacity: 0, transform: 'translate(' + Math.cos(angle) * 9 + 'px,' + Math.sin(angle) * 9 + 'px)' },
           { opacity: 1, transform: 'none' },
         ],
-        { duration: 560, delay: c.delay, easing: EASE, fill: 'both' },
+        { duration: 380, delay: wait + i * 45, easing: EASE, fill: 'backwards' },
       );
     });
-    whole.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 960, easing: EASE, fill: 'both' }).onfinish = function () {
-      hive.classList.remove('building');
-      cells.forEach(function (c) {
-        c.el.remove();
-      });
-    };
-    hive.animate([{ transform: 'none' }, { transform: 'scale(1.045, 0.965)', offset: 0.35 }, { transform: 'scale(0.985, 1.02)', offset: 0.7 }, { transform: 'none' }], {
-      duration: 460,
-      delay: 960,
-      easing: EASE,
-    });
-    glow.animate(
+    root.querySelector('.word').animate(
       [
-        { opacity: 0, transform: 'scale(0.6)' },
+        { opacity: 0, transform: 'translateY(6px)' },
         { opacity: 1, transform: 'none' },
       ],
-      { duration: 640, delay: 900, easing: EASE, fill: 'both' },
+      { duration: 380, delay: wait + 220, easing: EASE, fill: 'backwards' },
     );
+  }
 
-    beeEls.forEach(function (bee, i) {
-      var p = plan[i],
-        lean = p.side * -1;
-      var kf = function (xy, rot, offset, easing) {
-        var k = { transform: 'translate(' + xy[0] + 'px,' + xy[1] + 'px) rotate(' + rot + 'deg)', offset: offset };
-        if (easing) k.easing = easing;
-        return k;
+  function crowd() {
+    var W = window.innerWidth,
+      H = window.innerHeight;
+    var pitch = Math.max(64, Math.sqrt((W * H) / 90));
+    var row = pitch * 0.82;
+    var size = pitch * 2;
+    var swarm = el('div', 'swarm');
+    var out = [];
+    for (var y = 0, r = 0; y < H + row; y += row, r++) {
+      for (var x = r % 2 ? pitch / 2 : 0; x < W + pitch; x += pitch) {
+        var cx = x + (Math.random() - 0.5) * pitch * 0.3;
+        var cy = y + (Math.random() - 0.5) * row * 0.3;
+        var bee = el('div', 'bee');
+        var flip = Math.random() < 0.5 ? -1 : 1;
+        bee.style.cssText = 'left:' + (cx - size / 2) + 'px;top:' + (cy - size * 0.45) + 'px;width:' + size + 'px';
+        var body = img(Math.random() < 0.5 ? root.dataset.beeA : root.dataset.beeB);
+        body.style.transform = 'scaleX(' + flip + ')';
+        bee.appendChild(body);
+        out.push({ el: bee, img: body, x: cx, y: cy, rot: (Math.random() - 0.5) * 70 });
+      }
+    }
+    out
+      .slice()
+      .sort(function () {
+        return Math.random() - 0.5;
+      })
+      .forEach(function (bee) {
+        bee.el.style.transform = 'rotate(' + bee.rot + 'deg)';
+        swarm.appendChild(bee.el);
+      });
+    root.appendChild(swarm);
+    return out;
+  }
+
+  function scatter() {
+    var midX = window.innerWidth / 2,
+      midY = window.innerHeight / 2;
+    var reach = Math.hypot(midX, midY);
+    finishAfter(SWARM_MS);
+    assemble(MIDDLE_CLEAR_MS);
+    bees.forEach(function (bee) {
+      var dx = bee.x - midX,
+        dy = bee.y - midY;
+      var near = Math.min(1, Math.hypot(dx, dy) / reach);
+      var angle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.5;
+      var far = reach * 1.45;
+      var at = function (x, y, rot, scale) {
+        return 'translate(' + x + 'px,' + y + 'px) rotate(' + rot + 'deg) scale(' + scale + ')';
       };
+      var wiggle = Math.random() < 0.5 ? -9 : 9;
       bee.el.animate(
         [
-          kf(p.start, lean * 6, 0, 'cubic-bezier(0.3, 0, 0.4, 1)'),
-          kf(p.mid, lean * -4, 0.38, 'cubic-bezier(0.5, 0, 0.75, 0.6)'),
-          kf(p.hit, lean * 12, 0.625, EASE),
-          kf(p.recoil, lean * -8, 0.74, EASE),
-          kf(p.idle, 0, 1),
+          { transform: at(0, 0, bee.rot, 1) },
+          { transform: at(0, -3, bee.rot + wiggle, 1.03), offset: 0.35 },
+          { transform: at(0, 2, bee.rot - wiggle, 1), offset: 0.7 },
+          { transform: at(0, 0, bee.rot, 1) },
         ],
-        { duration: MOTION_MS, fill: 'both' },
+        { duration: CROWD_MS, easing: 'ease-in-out' },
       );
+      bee.el.animate([{ transform: at(0, 0, bee.rot, 1) }, { transform: at(Math.cos(angle) * far, Math.sin(angle) * far, bee.rot + wiggle * 4, 1.25) }], {
+        duration: FLIGHT_MS,
+        delay: CROWD_MS + near * FLIGHT_SPREAD_MS,
+        easing: EASE_IN,
+        fill: 'forwards',
+      });
     });
-    burst(contact.x, contact.y, 1000);
-
-    word.animate(
-      [
-        { opacity: 0, transform: 'translateY(10px)', clipPath: 'inset(0 100% 0 0)' },
-        { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0)' },
-      ],
-      { duration: 600, delay: 900, easing: EASE, fill: 'both' },
-    );
-
     if (soundOn) {
-      buzz = beeBuzz(beeEls.length);
+      buzz = beeBuzz(BUZZING_BEES);
       if (buzz) follow(performance.now());
     }
   }
 
-  function burst(x, y, delay) {
-    var ring = el('div', 'ring');
-    ring.style.left = x + 'px';
-    ring.style.top = y + 'px';
-    stage.appendChild(ring);
-    ring.animate(
-      [
-        { opacity: 0.9, transform: 'translate(-50%,-50%) scale(0.2)' },
-        { opacity: 0, transform: 'translate(-50%,-50%) scale(1)' },
-      ],
-      {
-        duration: 520,
-        delay: delay,
-        easing: EASE,
-        fill: 'forwards',
-      },
-    );
-    for (var k = 0; k < 9; k++) {
-      var a = -Math.PI / 2 + ((k - 4) / 4) * Math.PI * 0.62 + (Math.random() - 0.5) * 0.25;
-      var r = P * (0.2 + Math.random() * 0.14);
-      var sp = el('div', 'spark');
-      sp.style.left = x + 'px';
-      sp.style.top = y + 'px';
-      stage.appendChild(sp);
-      sp.animate(
-        [
-          { opacity: 0, transform: 'translate(-50%,-50%) scale(0.4)' },
-          { opacity: 1, offset: 0.15 },
-          { opacity: 0, transform: 'translate(' + (Math.cos(a) * r - 3) + 'px,' + (Math.sin(a) * r - 3) + 'px) scale(0.3)' },
-        ],
-        { duration: 560 + Math.random() * 160, delay: delay, easing: EASE, fill: 'both' },
-      );
-    }
-  }
-
-  function honeycomb() {
-    var r = P / 9.5;
-    var cw = Math.sqrt(3) * r;
-    var poly = [
-      [0.5, -0.03],
-      [1.03, 0.375],
-      [0.83, 1.03],
-      [0.17, 1.03],
-      [-0.03, 0.375],
-    ].map(function (v) {
-      return [v[0] * P, v[1] * PH];
-    });
-    var out = [];
-    var maxD = Math.hypot(P / 2, PH / 2);
-    for (var row = 0, y = r * 0.6; y < PH + r; row++, y += r * 1.5) {
-      for (var x = row % 2 ? cw / 2 : 0; x < P + cw; x += cw) {
-        if (!touches(x, y, r * 0.85, poly)) continue;
-        var c = el('div', 'cell');
-        var w = cw * 1.03,
-          h = 2 * r * 1.03;
-        var left = x - w / 2,
-          top = y - h / 2;
-        c.style.cssText = 'left:' + left + 'px;top:' + top + 'px;width:' + w + 'px;height:' + h + 'px;background-size:' + P + 'px ' + PH + 'px;background-position:' + -left + 'px ' + -top + 'px';
-        var vx = x - P / 2,
-          vy = y - PH * 0.55;
-        var dist = Math.hypot(vx, vy);
-        var ang = Math.atan2(vy, vx) + (Math.random() - 0.5) * 0.6;
-        var fly = P * (0.45 + Math.random() * 0.35);
-        hive.appendChild(c);
-        out.push({
-          el: c,
-          dx: Math.cos(ang) * fly,
-          dy: Math.sin(ang) * fly,
-          rot: (Math.random() - 0.5) * 120,
-          delay: Math.round(40 + (dist / maxD) * 340 + Math.random() * 60),
-        });
-      }
-    }
-    return out;
-  }
-  function touches(x, y, r, poly) {
-    if (inside(x, y, poly)) return true;
-    for (var k = 0; k < 6; k++) {
-      var a = Math.PI / 6 + (k * Math.PI) / 3;
-      if (inside(x + Math.cos(a) * r, y + Math.sin(a) * r, poly)) return true;
-    }
-    return false;
-  }
-  function inside(x, y, poly) {
-    var hit = false;
-    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      var a = poly[i],
-        b = poly[j];
-      if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-    }
-    return hit;
-  }
-
   function follow(t0) {
+    var W = window.innerWidth,
+      H = window.innerHeight;
+    var step = Math.floor(bees.length / BUZZING_BEES);
     requestAnimationFrame(function tick(now) {
       if (leaving) return;
-      var t = now - t0;
-      beeEls.forEach(function (bee, i) {
-        var r = bee.el.getBoundingClientRect();
+      for (var i = 0; i < BUZZING_BEES; i++) {
+        var r = bees[i * step].el.getBoundingClientRect();
         buzz.move(i, (r.left + r.width / 2) / W, (r.top + r.height / 2) / H, 1, now);
-      });
-      if (t < MOTION_MS) requestAnimationFrame(tick);
-      else buzz.stop(0.9);
+      }
+      if (now - t0 < SWARM_MS - 300) requestAnimationFrame(tick);
+      else buzz.stop(0.3);
     });
   }
 
-  // ---- "Hive5": outlines of Fredoka Bold (© The Fredoka Project Authors, SIL OFL 1.1) ----
-  function wordmark() {
-    var NS = 'http://www.w3.org/2000/svg';
-    var GLYPHS =
-      'M530 8Q485 8 466 -5.5Q447 -19 443 -40.5Q439 -62 439 -84V-600Q439 -622 443 -643Q447 -664 466 -677.5Q485 -691 531 -691Q577 -691 595.5 -677.5Q614 -664 618 -643Q622 -622 622 -599V-83Q622 -61 618 -40Q614 -19 595 -5.5Q576 8 530 8ZM119 8Q74 8 55 -5.5Q36 -19 32 -40.5Q28 -62 28 -84V-600Q28 -622 32 -643Q36 -664 55 -677.5Q74 -691 120 -691Q166 -691 184.5 -677.5Q203 -664 207 -643Q211 -622 211 -599V-83Q211 -61 207 -40Q203 -19 184 -5.5Q165 8 119 8ZM195 -263V-419H455V-263ZM795 9Q750 9 731 -4.5Q712 -18 708.5 -39Q705 -60 705 -82V-408Q705 -430 709 -450.5Q713 -471 732 -484.5Q751 -498 796 -498Q841 -498 859.5 -484.5Q878 -471 882 -450Q886 -429 886 -406V-81Q886 -59 882 -38Q878 -17 859.5 -4Q841 9 795 9ZM795 -547Q750 -547 731 -560.5Q712 -574 708.5 -595Q705 -616 705 -638Q705 -661 709 -681.5Q713 -702 732 -715Q751 -728 796 -728Q841 -728 859.5 -714.5Q878 -701 882 -680Q886 -659 886 -637Q886 -615 882 -594Q878 -573 859.5 -560Q841 -547 795 -547ZM1229 14Q1201 14 1180.5 3Q1160 -8 1149 -30L972 -367Q950 -410 958 -439Q966 -468 1012 -490Q1059 -513 1086 -506Q1113 -499 1135 -449L1229 -235L1323 -449Q1346 -501 1373 -507Q1400 -513 1446 -490Q1493 -467 1500 -437.5Q1507 -408 1486 -367L1309 -30Q1298 -8 1278 3Q1258 14 1229 14ZM1826 20Q1751 20 1699 -4.5Q1647 -29 1615 -68.5Q1583 -108 1568 -154Q1553 -200 1553 -243Q1553 -322 1588 -382Q1623 -442 1685 -476Q1747 -510 1827 -510Q1889 -510 1933 -490Q1977 -470 2004.5 -439Q2032 -408 2045 -373Q2058 -338 2058 -308Q2058 -251 2030 -221Q2002 -191 1958 -191H1745Q1749 -175 1761.5 -163.5Q1774 -152 1793 -145.5Q1812 -139 1834 -139Q1856 -139 1873 -141.5Q1890 -144 1902.5 -148Q1915 -152 1925.5 -156Q1936 -160 1944.5 -162.5Q1953 -165 1961 -165Q1979 -165 1994 -153Q2009 -141 2021 -117Q2028 -104 2031 -92.5Q2034 -81 2034 -71Q2034 -41 2009.5 -21Q1985 -1 1939 9.5Q1893 20 1826 20ZM1745 -285H1857Q1871 -285 1877.5 -291Q1884 -297 1884 -309Q1884 -322 1876.5 -331Q1869 -340 1856 -344.5Q1843 -349 1825 -349Q1801 -349 1783 -339.5Q1765 -330 1755.5 -315.5Q1746 -301 1745 -285ZM2329 22Q2282 22 2246 11.5Q2210 1 2185.5 -13Q2161 -27 2148.5 -37.5Q2136 -48 2136 -48Q2121 -61 2109.5 -75.5Q2098 -90 2098 -109Q2098 -125 2107 -141.5Q2116 -158 2135 -177Q2150 -194 2165.5 -202.5Q2181 -211 2197 -211Q2212 -211 2227.5 -203.5Q2243 -196 2265 -178Q2265 -178 2270.5 -174Q2276 -170 2288.5 -166Q2301 -162 2323 -162Q2344 -162 2358.5 -169Q2373 -176 2380.5 -188.5Q2388 -201 2388 -219Q2388 -236 2380 -249Q2372 -262 2358 -269.5Q2344 -277 2326 -277Q2314 -277 2305.5 -274Q2297 -271 2292.5 -267.5Q2288 -264 2287 -263Q2277 -254 2264 -246.5Q2251 -239 2231 -239Q2216 -239 2200 -244Q2184 -249 2166 -259Q2134 -276 2121.5 -289Q2109 -302 2109 -318L2146 -602Q2148 -617 2154 -638.5Q2160 -660 2179 -676.5Q2198 -693 2238 -693L2467 -692Q2490 -692 2510.5 -688Q2531 -684 2544.5 -664.5Q2558 -645 2558 -598Q2558 -555 2545.5 -536.5Q2533 -518 2513 -514.5Q2493 -511 2472 -511H2318L2311 -458Q2314 -459 2317 -459Q2320 -459 2322.5 -459.5Q2325 -460 2328 -460H2333Q2380 -460 2423 -441.5Q2466 -423 2499.5 -390Q2533 -357 2552.5 -315Q2572 -273 2572 -226Q2572 -156 2540 -100Q2508 -44 2453 -11Q2398 22 2329 22Z';
-    var wrap = el('div', 'word');
-    var svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 -740 2600 780');
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'Hive5');
-    var path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', GLYPHS);
-    svg.appendChild(path);
-    wrap.appendChild(svg);
-    return wrap;
+  function markAndName() {
+    var OUTER = pentagon(50);
+    var INNER = pentagon(23.5);
+    var box = el('div', 'brand');
+    var pent = svg('0 0 100 96', 'mark');
+    OUTER.forEach(function (point, i) {
+      var next = (i + 1) % 5;
+      var side = svgNode('path');
+      side.setAttribute('class', 'side');
+      side.setAttribute('d', 'M' + [point, OUTER[next], INNER[next], INNER[i]].join('L') + 'Z');
+      pent.appendChild(side);
+    });
+    box.appendChild(pent);
+    var word = svg('117 -1501 5091 1525', 'word');
+    var path = svgNode('path');
+    path.setAttribute('d', NAME_IN_INTER);
+    word.appendChild(path);
+    box.appendChild(word);
+    return box;
+  }
+  function pentagon(radius) {
+    return [0, 1, 2, 3, 4].map(function (i) {
+      var a = ((-90 + i * 72) * Math.PI) / 180;
+      return (50 + Math.cos(a) * radius).toFixed(2) + ' ' + (51 + Math.sin(a) * radius).toFixed(2);
+    });
+  }
+  function svgNode(tag) {
+    return document.createElementNS('http://www.w3.org/2000/svg', tag);
+  }
+  function svg(viewBox, cls) {
+    var node = svgNode('svg');
+    node.setAttribute('viewBox', viewBox);
+    node.setAttribute('class', cls);
+    return node;
   }
 
   function beeBuzz(n) {
@@ -561,6 +421,15 @@
     i.alt = '';
     i.draggable = false;
     return i;
+  }
+
+  function capped(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise(function (resolve) {
+        setTimeout(resolve, ms);
+      }),
+    ]);
   }
 
   function afterNextPaint(fn) {

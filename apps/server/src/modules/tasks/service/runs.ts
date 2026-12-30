@@ -7,6 +7,7 @@ import { findAgentRun, storedAgentRuns } from '../stored-json.ts';
 import type { TaskActivityLog } from './activity.ts';
 import type { TaskBoardStore } from './boards.ts';
 import type { TaskComments } from './comments.ts';
+import type { TaskConversations } from './conversation.ts';
 import type { TasksDeps } from './deps.ts';
 import type { TaskMoves, TaskUpdates } from './tasks.ts';
 
@@ -18,6 +19,7 @@ export interface TaskAgentRunParts {
   comments: Pick<TaskComments, 'addComment' | 'listComments'>;
   updates: Pick<TaskUpdates, 'updateTask'>;
   moves: Pick<TaskMoves, 'moveTask'>;
+  conversations: Pick<TaskConversations, 'readConversation'>;
 }
 
 export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
@@ -27,6 +29,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
   const { addComment, listComments } = parts.comments;
   const { updateTask } = parts.updates;
   const { moveTask } = parts.moves;
+  const { readConversation } = parts.conversations;
 
   async function assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }> {
     const agents = ctx.services.agents;
@@ -39,8 +42,10 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
     if (input.run === false) return { task, runId: null };
 
     const columns = await columnsOf(task.projectId, task.boardId);
+    const conversation = await readConversation(taskId, { kind: 'person', userId: input.actingUserId });
     const prompt = buildAgentPrompt({
       task,
+      conversation,
       key: await taskKey(task),
       columns,
       comments: await listComments(taskId),
@@ -54,8 +59,9 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       context: {
         projectId: task.projectId,
         taskId: task.id,
+        runTitle: task.title,
         ...(input.repoId ? { repoId: input.repoId } : {}),
-        ...(task.context.conversation ? { transcript: neutralizeDelimiters(task.context.conversation.transcript), channelId: task.context.conversation.channelId } : {}),
+        ...(conversation?.readable ? { transcript: neutralizeDelimiters(conversation.transcript), channelId: task.context.conversation!.channelId } : {}),
       },
     });
 
@@ -90,7 +96,7 @@ export function createTaskAgentRuns(deps: TasksDeps, parts: TaskAgentRunParts) {
       if (!found || isRunTerminal(found.run.status)) return null;
       const run = { ...found.run, status: result.status, finishedAt: new Date().toISOString() };
       runs[found.index] = run;
-      await tx`UPDATE tasks SET context = ${tx.json({ ...task.context, agentRuns: runs } as never)} WHERE id = ${task.id}`;
+      await tx`UPDATE tasks SET context = context || ${tx.json({ agentRuns: runs } as never)} WHERE id = ${task.id}`;
       return { task, run };
     });
     if (!outcome) return;
@@ -159,7 +165,6 @@ export function createTaskWorkflowRuns(deps: Pick<TasksDeps, 'ctx' | 'db' | 'get
           sourceUrl: task.source.url ?? null,
           externalId: task.source.externalId ?? null,
         },
-        ...(task.context.conversation ? { transcript: task.context.conversation.transcript } : {}),
       },
     });
     const links: TaskLink[] = [...task.links.filter((l) => !(l.kind === 'workflow_run' && l.runId === run.id)), { kind: 'workflow_run', runId: run.id }];

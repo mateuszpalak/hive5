@@ -2,12 +2,14 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { CircleAlert, ListChecks, Plus, Power, Settings2, Zap } from 'lucide-react';
 import { useMediaQuery, useProjectScope, useSession } from '@/shell';
-import { Button, Disclosure, ListEmpty, NavTabs, PageHeader, SectionToolbar, Spinner, usePresence } from '@/ui';
+import { Button, Disclosure, ListEmpty, ListGroup, NavTabs, PageHeader, SectionToolbar, Spinner, usePresence } from '@/ui';
 import { useAutomations, useOptions } from './api';
-import { AutomationListHeader, AutomationRow } from './AutomationList';
+import { AutomationRow } from './AutomationList';
 import { AutomationInspector, InspectorFrame } from './AutomationInspector';
 import { TemplateCards } from './Templates';
 import { describeAction, describeTrigger } from './logic';
+import { flowSentence } from './flow-sentence';
+import { openNewAutomation } from './new-automation';
 import { matchesFilter, type AutomationsFilter, type AutomationsSearch } from './views';
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
@@ -30,9 +32,11 @@ function useFlow() {
         channel: (id: string) => options.data?.channels?.find((x) => x.id === id)?.name,
         project: (id: string) => projects.find((p) => p.id === id)?.name,
       };
-      const trigger = describeTrigger(a.trigger, options.data);
-      const steps = a.actions.map((action) => describeAction(action, lookup)).join(' · ');
-      return steps ? `${trigger}  →  ${steps}` : trigger;
+      return flowSentence(
+        a.trigger.kind,
+        describeTrigger(a.trigger, options.data),
+        a.actions.map((action) => describeAction(action, lookup)),
+      );
     },
     [options.data, projects],
   );
@@ -72,7 +76,7 @@ export function AutomationsPage() {
   const [overlayItem, setOverlayItem] = useState<AutomationDef | undefined>(inspected);
   if (!wide && inspected && inspected !== overlayItem) setOverlayItem(inspected);
 
-  const newAutomation = () => void navigate({ to: '/automations/new' });
+  const newAutomation = () => openNewAutomation();
 
   return (
     <div className="flex h-full min-h-0">
@@ -108,7 +112,7 @@ export function AutomationsPage() {
         {all.length > 0 && <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchAutomations'), label: tr('search') }} />}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="@container mx-auto w-full max-w-6xl px-4 pt-1 pb-6 sm:px-6">
+          <div className="mx-auto w-full max-w-6xl px-4 pt-1 pb-6 sm:px-6">
             {automations.isLoading ? (
               <div className="flex justify-center py-16">
                 <Spinner />
@@ -135,8 +139,7 @@ export function AutomationsPage() {
               <ListEmpty>{tr('nothingMatchesTheFilters')}</ListEmpty>
             ) : (
               <>
-                <AutomationListHeader />
-                <ul aria-label={tr('automations')}>
+                <ListGroup aria-label={tr('automations')}>
                   {visible.map((a) => (
                     <AutomationRow
                       key={a.id}
@@ -150,7 +153,7 @@ export function AutomationsPage() {
                       onSelect={() => select(a.id)}
                     />
                   ))}
-                </ul>
+                </ListGroup>
                 <Disclosure title={t('templatesHint')} className="mt-6 md:hidden">
                   <TemplateCards />
                 </Disclosure>

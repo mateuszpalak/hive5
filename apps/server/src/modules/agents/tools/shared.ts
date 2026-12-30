@@ -1,4 +1,17 @@
-import type { ActionProposal, Actor, OrgSetup, ProposedAction, AgentDecision, AgentDecisionInput, AgentRunContext, AgentStatusLine, DecisionMode, Id, OpenQuestion } from '@hive/contracts';
+import type {
+  ActionProposal,
+  Actor,
+  OrgSetup,
+  ProposedAction,
+  AgentDecision,
+  AgentDecisionInput,
+  AgentRunContext,
+  AgentStatusLine,
+  DecisionMode,
+  DescribedFlow,
+  Id,
+  OpenQuestion,
+} from '@hive/contracts';
 import type { ToolDefinition, ToolResult } from '@hive/plugin-sdk';
 import { toolErrorText, type Logger, type ServiceRegistry } from '../../../sdk.ts';
 import type { ApprovalOutcome } from '../approvals.ts';
@@ -24,6 +37,8 @@ export interface HiveToolsContext {
   recordDecision?(decision: AgentDecisionInput): Promise<AgentDecision>;
   runProject?(): Promise<RunProjectRef | null>;
   modulesOff?: readonly string[];
+  offersBrowser?: boolean;
+  recordFlow?(flows: DescribedFlow[]): Promise<void>;
 }
 
 export interface ToolScope {

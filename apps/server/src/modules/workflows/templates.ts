@@ -46,7 +46,8 @@ const featureDelivery = chain(
       label: 'Technical plan',
       config: {
         agentSlug: 'tech-planner',
-        instruction: 'Based on the PRD prepare a technical plan (architecture, steps, risks).\n\nPRD:\n{{steps.requirements.result}}',
+        instruction:
+          'Based on the PRD prepare a technical plan (architecture, steps, risks).\n\nPRD:\n{{steps.requirements.result}}\n\nComment from the approval of the PRD, with the answers to its open questions: {{approvals.gate-requirements.comment}}',
         artifact: { name: 'plan', title: 'Plan: {{task.title}}' },
       },
     },
@@ -80,13 +81,20 @@ const featureDelivery = chain(
         agentSlug: 'qa-tester',
         instruction: 'Test the change and describe the test results.\n\n{{steps.implement.result}}',
         artifact: { name: 'test-report', title: 'Test report: {{task.title}}' },
+        evidence: { criteria: 'prd' },
       },
     },
     {
       id: 'gate-release',
       kind: 'approval',
       label: 'Release approval',
-      config: { approvers: 'project_admins', criteria: 'Review and tests finished without blocking notes.', requiredArtifacts: ['review', 'test-report'], onReject: 'route' },
+      config: {
+        approvers: 'project_admins',
+        criteria: 'Review and tests finished without blocking notes.',
+        requiredArtifacts: ['review', 'test-report'],
+        onReject: 'route',
+        evidence: { criteria: 'prd' },
+      },
     },
     { id: 'deploy', kind: 'human_task', label: 'Deployment', config: { title: 'Deploy: {{task.title}}', instruction: 'Deploy the change to production and confirm it works.', assignee: 'starter' } },
     { id: 'end', kind: 'end', label: 'End', config: {} },

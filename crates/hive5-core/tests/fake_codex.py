@@ -4,7 +4,11 @@
 The scenario comes from the turn's text: "approve …" asks for a command approval, "interrupt …"
 waits for turn/interrupt, "crash …" exits mid-turn, "fail …" ends the turn with a usage-limit
 error; anything else is echoed as "Codex: <text>". Every invocation (argv, env keys) and every
-received message is appended to $FAKE_CLAUDE_LOG (one JSON per line)."""
+received message is appended to $FAKE_CLAUDE_LOG (one JSON per line).
+
+"read <path>" answers with the file when the permission profile of the thread opens it (the most
+specific rule wins, links are followed) or with "not found". A file `old-codex` in the cwd makes it
+ignore profiles, `no-own-sandbox` makes a thread that loads AGENTS.md fail, as Codex 0.180.0 does."""
 import json
 import os
 import sys
@@ -33,7 +37,7 @@ def notify(method, params):
 log({"argv": sys.argv[1:], "env": sorted(os.environ.keys()), "codexHome": os.environ.get("CODEX_HOME")})
 
 THREAD = "thr_fake"
-state = {"turn": 0, "server_id": 1000, "waiting": {}, "interrupt": None, "resumed": None}
+state = {"turn": 0, "server_id": 1000, "waiting": {}, "interrupt": None, "resumed": None, "rules": None}
 
 
 def usage(turn, inp, out):
@@ -48,6 +52,29 @@ def message(turn, text):
 
 def done(turn, status, error=None):
     notify("turn/completed", {"threadId": THREAD, "turn": {"id": turn, "status": status, "items": [], "error": error}})
+
+
+def opened(path):
+    rules = state["rules"]
+    if rules is None:
+        return True
+    real = os.path.realpath(path)
+    matching = [r for r in rules if r.startswith("/") and (real == r or real.startswith(r + "/"))]
+    return bool(matching) and rules[max(matching, key=len)] in ("read", "write")
+
+
+def read_file(path):
+    if not opened(path) or not os.path.isfile(path):
+        return "not found"
+    with open(path) as f:
+        return f.read()
+
+
+def select_profile(params):
+    config = params.get("config") or {}
+    name = None if os.path.exists("old-codex") else config.get("default_permissions")
+    state["rules"] = config.get("permissions.%s.filesystem" % name) if name else None
+    return {"id": name, "extends": None} if name else None
 
 
 def run_turn(turn, text):
@@ -66,6 +93,9 @@ def run_turn(turn, text):
         notify("item/completed", {"threadId": THREAD, "turnId": turn, "item": {**item, "status": "completed" if ok else "declined", "aggregatedOutput": "removed" if ok else None, "exitCode": 0 if ok else None}})
         message(turn, "Done." if ok else "I did not get approval.")
         usage(turn, 100, 10)
+        done(turn, "completed")
+    elif text.startswith("read "):
+        message(turn, read_file(text[len("read "):]))
         done(turn, "completed")
     elif text.startswith("interrupt"):
         message(turn, "Working…")
@@ -103,7 +133,11 @@ def handle(m):
         if method == "thread/resume" and params.get("threadId") == "thr_gone":
             send({"id": mid, "error": {"code": -32600, "message": "thread not found"}})
             return
-        reply({"thread": {"id": params.get("threadId") or THREAD}, "model": "gpt-fake"})
+        profile = select_profile(params)
+        if profile and os.path.exists("no-own-sandbox") and (params.get("config") or {}).get("project_doc_max_bytes") != 0:
+            send({"id": mid, "error": {"code": -32603, "message": "error creating thread: failed to load AGENTS.md instructions for environment `local`: fs sandbox helper failed"}})
+            return
+        reply({"thread": {"id": params.get("threadId") or THREAD}, "model": "gpt-fake", "activePermissionProfile": profile})
     elif method == "turn/start":
         state["turn"] += 1
         turn = "turn_%d" % state["turn"]

@@ -9,28 +9,36 @@ import { UserMenu } from '../UserMenu';
 import { shellMessages } from '../messages';
 import { footerNavItems, mainNavItems, useNavItems } from './nav';
 
-export function railLabel(item: Pick<NavItem, 'label'>, count: number): string {
-  return count > 0 ? `${item.label} (${count})` : item.label;
+export function railLabel(item: Pick<NavItem, 'label' | 'badgeLabel'>, count: number): string {
+  if (count <= 0) return item.label;
+  return item.badgeLabel ? `${item.label}: ${item.badgeLabel(count)}` : `${item.label} (${count})`;
 }
+
+const MAX_SHOWN_COUNT = 99;
 
 function RailLink({ item, active, count }: { item: NavItem; active: boolean; count: number }) {
   const Icon = item.icon;
   const label = railLabel(item, count);
   return (
-    <NavTip tip={label}>
+    <NavTip tip={count > 0 ? label : null} className="w-full">
       <Link
         to={item.to}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         data-nav-item
         className={cn(
-          'relative isolate grid size-9 shrink-0 place-items-center rounded-md transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:size-touch',
+          'relative isolate flex w-full shrink-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1.5 text-2xs font-medium transition-colors duration-(--motion-exit) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
           active ? 'text-ink' : 'text-muted hover:bg-selected hover:text-ink',
         )}
       >
         {active && <SelectionMark group="rail-active" />}
-        <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden />
-        {count > 0 && <span aria-hidden data-rail-dot className="absolute top-[7px] right-[7px] size-1.5 rounded-full bg-honey" />}
+        <Icon className="size-5" strokeWidth={1.7} aria-hidden />
+        <span className="max-w-full truncate">{item.label}</span>
+        {count > 0 && (
+          <span aria-hidden data-rail-count className="absolute top-0.5 left-1/2 ml-1 min-w-4 rounded-full bg-honey px-1 text-center text-2xs leading-4 font-semibold text-on-honey tabular-nums">
+            {count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : count}
+          </span>
+        )}
       </Link>
     </NavTip>
   );
@@ -73,9 +81,9 @@ export function Rail({ active }: { active: NavItem | null }) {
   return (
     <nav aria-label={shellMessages.t('sidebar.sections')} onKeyDown={onNavKeyDown} className="rail-divider flex h-full w-rail shrink-0 flex-col items-center border-r border-line bg-bg py-3">
       <div className="titlebar-inset w-full" data-tauri-drag-region />
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none]">
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-x-hidden px-1 overflow-y-auto [scrollbar-width:none]">
         {mainNavItems(items).map(entry)}
-        <div className="mt-auto flex flex-col items-center gap-1 pt-3">{footerNavItems(items).map(entry)}</div>
+        <div className="mt-auto flex w-full flex-col items-center gap-0.5 pt-3">{footerNavItems(items).map(entry)}</div>
       </div>
       <div className="mt-1.5 flex flex-col items-center gap-1">
         <ConnectionWarning />

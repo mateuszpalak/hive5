@@ -27,7 +27,8 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - Files: `engine.ts` (matching, dedupe, action pipeline; action handlers in `engine/actions.ts`, "no changes" in `engine/shared.ts`), `schedule.ts` (croner, presets, slot claim),
   `filter.ts` (`$regex` runs in the shared regex worker, never on the event loop: 100 ms per match, 250 ms per filter, then it does not match) / `template.ts` (`{{path | default}}`), `integrations.ts` (the Settings → Integrations summaries: the
   `apps` summary plus the delivery part, webhook activity and pollers; `setPolling`),
-  `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
+  `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `catalog-file.ts` (reads and fills in such a file;
+  `settingsStillMissing` shortens `configMissing` when the automation itself is saved, PLQ-953), `routes.ts`, `service.ts`.
 - Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
   `runNow`.
 - **Apps runtime (D100):** app plugins (settings, secrets, tools, actions, project mapping, the webhook route
@@ -86,6 +87,10 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 - **Marketplace updates (D153)**: when someone who is neither the automation's owner nor an admin updates its installation or
   its settings and that changes the trigger, project or actions, the automation is turned off until its owner turns it on
   (`catalog-bridge.ts`).
+- **Marketplace updates keep edits (D215)**: `automations.catalog_base` is what the catalog gave last (migration 640). An
+  update or saved settings compare it with the automation field by field (`catalog-merge.ts`): an edited field stays, an
+  untouched one follows. A setting somebody just chose replaces the edited value of its field, never an edited text. Rows
+  from before get their base at server start, from the installed version and its settings.
 - **create_task reuse**: a create_task `dedupeKey` is task-level now (no longer the run dedupe key):
   `tasks.createTaskDeduped` returns the open task with that key → a comment "The event occurred
   again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second
@@ -128,6 +133,33 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   plugin-given `repoId` and hands the payload to the registered mapping. GitHub and Sentry are
   mapped by `integrations-github` and `integrations-sentry`; CI checks and GitHub access moved there
   too. `run_agent` and `create_task` use the payload's `repoId` when it belongs to their project.
+
+## GitHub feedback triggers and the loop guard (PLQ-907, D180)
+
+- An app event can carry `deliverOnce: true` (its `dedupeKey` starts runs once per org, also after a run that failed or
+  found nothing to do) and `feedback: { subject, kind: 'commit' | 'comment', at, byAgentAccount }`. The app sets both, never the sender.
+- `loop-guard.ts` runs before an automatic start: an automation that can change code does not start on a commit (or on a
+  comment by an account an agent may use) from the time in which work started by feedback on the same `subject` was going on,
+  and starts at most 5 times per subject in 24 hours. The skipped start is a `no_changes` run with `output.reason`
+  `own_effect` or `feedback_limit`. A start by hand is not guarded.
+- `delivery.problems` in the integration summary: webhook events, permissions (`webhook.problems` of the app) and a newer app
+  version that the triggers need.
+- Events an app emits later (`ctx.emit`) get the project mapping and reach `integration.event` like webhook deliveries.
+
+## Automatic pull request fixes (PLQ-908, D184)
+
+- `pr-fix/loop.ts` listens to `integration.event` (not to the triggers: the guard above skips an agent's own push) and to
+  `agent.run.finished`. A sweep every 15 s wakes the rows whose `wake_at` has passed, so everything survives a restart.
+- States: `waiting` (15 s, to collect feedback) → `fixing` → `checking` → `green`, or `needs_person`, `stopped`, `closed`.
+  `store.claimAttempt` is the only place that starts an attempt: one conditional update plus a unique index.
+- `adopt.ts` decides whether a pull request is an agent's and whether its payer switched the fixes on. `agents.workAtCommit`
+  answers from commits Hive5 recorded, never from text on GitHub.
+- `pr-fix/prompt.ts` quotes the feedback as data and reads the `HIVE5_FIX F<n> ...` lines of the answer.
+- Routes: `GET /pr-fixes?taskId|runId|workflowRunId`, `GET|PUT /pr-fixes/switch`, `POST /pr-fixes/:id/close` (payer or admin).
+- `output.reason` `pr_fix`: an automation that can change code was skipped because the fixes handle the feedback.
+- Known gaps: reviews are found by event only (a delivery lost by GitHub is not looked up), and a pull request whose fixes
+  were stopped or closed is not taken up again. If the agent pulls a commit that a person pushed during the attempt and ends
+  on it without a commit of its own, the attempt counts as its push (the prompt forbids pulling; the attempt limit still holds).
 
 ## Turned off in an org (PLQ-641, D86)
 

@@ -9,6 +9,7 @@ use super::driver::{Actor, Driver, Launch, Turn};
 use super::input;
 use super::mapper::{CliResult, Mapper};
 use super::policy;
+use super::read_scope;
 use super::AgentHandle;
 use super::TurnStatus;
 use crate::agent_config::{Cli, ConfigFolder};
@@ -34,6 +35,7 @@ pub(super) struct Claude {
     permission_socket: PathBuf,
     permission_task: Option<tokio::task::JoinHandle<()>>,
     resumed: bool,
+    lost_before_turn: bool,
 }
 
 pub(super) struct ClaudeTurn {
@@ -50,7 +52,8 @@ pub(super) fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcRes
     let (sock_path, task) = permission::serve_session(d.clone(), &s, uid)
         .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot create the approval socket: {e}")))?;
     let claude_session = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
-    let drv = Claude { mapper: Mapper::new(claude_session), permission_socket: sock_path, permission_task: Some(task), resumed: false };
+    let drv =
+        Claude { mapper: Mapper::new(claude_session), permission_socket: sock_path, permission_task: Some(task), resumed: false, lost_before_turn: false };
     let (mut actor, handle) = Actor::new(d, s, drv);
     if spawn_now {
         if let Err(e) = actor.spawn(false) {
@@ -88,6 +91,9 @@ impl Driver for Claude {
     }
 
     async fn send_turn(a: &mut Actor<Self>, _spawned: bool) {
+        if std::mem::replace(&mut a.drv.lost_before_turn, false) {
+            a.forget_missing_conversation();
+        }
         let Some(t) = a.turn.as_ref() else { return };
         let line = input::user_message_line(&t.state.content, &t.state.initial_uuid, a.drv.mapper.claude_session_id.as_deref());
         a.write_line(&line);
@@ -174,6 +180,7 @@ impl Actor<Claude> {
         let interrupted = t.interrupt_at.is_some();
         let pending_steers = !t.state.unacked.is_empty();
         t.state.last = Some(res.clone());
+        self.drv.resumed = false;
         self.drv.mapper.reset_turn();
         if interrupted {
             self.finish_turn(TurnStatus::Cancelled, None, Some("Cancelled".into()));
@@ -187,7 +194,13 @@ impl Actor<Claude> {
 
     fn start_fresh_after_missing_resume(&mut self) -> bool {
         let resumed = std::mem::replace(&mut self.drv.resumed, false);
-        let Some(t) = self.turn.as_ref() else { return false };
+        let Some(t) = self.turn.as_ref() else {
+            if resumed && resume_missing(&self.stderr_tail()) {
+                self.drv.lost_before_turn = true;
+                self.clear_stderr();
+            }
+            return false;
+        };
         if !resumed || t.state.fresh_retry || t.interrupt_at.is_some() || t.state.last.is_some() {
             return false;
         }
@@ -196,20 +209,9 @@ impl Actor<Claude> {
         }
         let Some(t) = self.turn.as_mut() else { return false };
         t.state.fresh_retry = true;
-        let (number, uuid, content) = (t.number, t.state.initial_uuid.clone(), t.state.content.clone());
-        tracing::info!(session = %self.s.id, "claude could not resume the session, starting a new one");
+        let (uuid, content) = (t.state.initial_uuid.clone(), t.state.content.clone());
         self.clear_stderr();
-        self.drv.mapper = Mapper::new(None);
-        {
-            let mut st = self.s.lock();
-            if let Some(a) = st.info.agent.as_mut() {
-                a.claude_session_id = None;
-            }
-            let notice = AgentEvent::Thinking { text: "The earlier Claude conversation is not available on this device; continuing in a new session.".into() };
-            self.d.emit(&self.s, &mut st, "agent.event", json!({"turn": number, "event": notice}));
-            self.s.persist_locked(&st);
-            drop(st);
-        }
+        self.forget_missing_conversation();
         if let Err(e) = self.spawn(true) {
             self.finish_turn(TurnStatus::Failed, None, Some(e.message));
             return true;
@@ -217,6 +219,20 @@ impl Actor<Claude> {
         let line = input::user_message_line(&content, &uuid, None);
         self.write_line(&line);
         true
+    }
+
+    fn forget_missing_conversation(&mut self) {
+        let Some(number) = self.turn.as_ref().map(|t| t.number) else { return };
+        tracing::info!(session = %self.s.id, "claude could not resume the session, starting a new one");
+        self.drv.mapper = Mapper::new(None);
+        let mut st = self.s.lock();
+        if let Some(a) = st.info.agent.as_mut() {
+            a.claude_session_id = None;
+        }
+        let notice = AgentEvent::Thinking { text: "The earlier Claude conversation is not available on this device; continuing in a new session.".into() };
+        self.d.emit(&self.s, &mut st, "agent.event", json!({"turn": number, "event": notice}));
+        self.s.persist_locked(&st);
+        drop(st);
     }
 
     fn launch_claude(&mut self) -> RpcResult<Launch> {
@@ -247,7 +263,7 @@ impl Actor<Claude> {
         let mcp_path = self.write_mcp_config(&spec, &plan, &dir)?;
         let mut args = base_args(model, &spec, &plan, &dir)?;
         self.drv.resumed = false;
-        if let Some(r) = resume.filter(|r| !r.is_empty()) {
+        if let Some(r) = resume.filter(|r| !r.is_empty() && !self.drv.lost_before_turn) {
             args.extend(["--resume".into(), r]);
             self.drv.resumed = true;
         }
@@ -262,7 +278,7 @@ impl Actor<Claude> {
         self.guard_args(&spec, &plan, &dir, &mut args)?;
         args.extend(["--mcp-config".into(), mcp_path.to_string_lossy().into_owned(), "--strict-mcp-config".into()]);
         args.extend(["--permission-prompt-tool".into(), policy::PERMISSION_TOOL.into()]);
-        let allowed = policy::allowed_tools(spec.allowed_tools.as_deref().unwrap_or(&[]));
+        let allowed = policy::allowed_tools(spec.allowed_tools.as_deref().unwrap_or(&[]), read_scope::asks_outside(&plan, permission_mode));
         let disallowed = policy::disallowed_tools(permission_mode, spec.disallowed_tools.as_deref().unwrap_or(&[]));
         args.extend(["--allowedTools".into(), allowed.join(",")]);
         args.extend(["--disallowedTools".into(), disallowed.join(",")]);

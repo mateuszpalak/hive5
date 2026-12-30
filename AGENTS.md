@@ -102,7 +102,7 @@ Where the details live:
   `apps/server/src/core/migrations/`). `NNN` must be inside the module's range: core 000–099,
   chat 100–199, agents 200–299, marketplace 300–399, tasks 400–499, workflows 500–599,
   automations 600–699, knowledge 700–799, other modules 800–999 (runners 800–849, a2a 850–869,
-  team 870–879, dashboard 880–889, canvas 890–899). Ranges and the name pattern are enforced at
+  team 870–879, dashboard 880–889, canvas 890–899, readiness 900–909). Ranges and the name pattern are enforced at
   startup (`apps/server/src/core/migrate.ts`).
 - Numbers are **globally unique**; a duplicate aborts startup. Parallel branches pick a free
   number with a gap (e.g. 117, 209, 215) and say in the PR which number they took. Before opening
@@ -148,7 +148,8 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 
 - Every route has an auth guard (`requireUser` / `requireOrgRole`); entities with `org_id` are
   checked with `ctx.auth.assertOrgRole`. Validate every input with zod. Public on purpose: sign-in and
-  setup, `/api/health`, signed webhooks, device pairing, routes that check their own token (devices, MCP, A2A), published A2A cards and
+  setup, `/api/health`, signed webhooks, device pairing, routes that check their own token (devices, MCP, A2A), published A2A cards, live previews
+  (only on their own origin, never on Hive5's; the gateway checks its own cookie, D194) and
   `GET /api/desktop/updates/…` (the updater has no session; it returns only the operator's manifest). A new
   public route needs a rate limit and a line here.
 - Agent tool calls stay inside the run's workspace (`SandboxGuard`, `agentSandbox()`); never pass
@@ -183,8 +184,8 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   rings; never a state.
 - Agents are the plush felt bee at every size (`<Avatar kind="agent">`, D122), people round
   initials. No emoji in the UI (D113).
-- **Three control heights** (D68, D113): with a mouse `h-control-sm` 24 px, `h-control-md` 28 px
-  (default), `h-control-lg` 32 px; on touch screens 44 px, so nothing tappable is under 44 px.
+- **Three control heights** (D68, D113, D224): with a mouse `h-control-sm` 28 px, `h-control-md` 32 px
+  (default), `h-control-lg` 36 px; on touch screens 44 px, so nothing tappable is under 44 px.
   Brand forms (sign-in, first run) alone use `xl` 40 px. Use the `Button` / `Input` / `Select` /
   `Tabs` sizes; no `h-7/h-8/h-9`.
 - Use `@/ui` components and Tailwind tokens from `styles.css`; no hard-coded hex colours. Light and
@@ -274,7 +275,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
     production TS, TSX, JS and Rust (tests, i18n catalogs, generated files and older plugin versions
     are ignored). List the clones with `npm run check:dup -- --reporters console`.
 - CI (`.github/workflows/ci.yml`) runs lint + format check + em dash check + comment check + name check + Rust function size + duplication, typecheck, build, `npm test` in 4 parallel shards on pgvector
-  Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
+  Postgres, the server image build with the check that it has no Claude Code CLI and no Claude Agent SDK (D178), `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
   Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a
   per-run template DB, so parallel runs don't interfere.

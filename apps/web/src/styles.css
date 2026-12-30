@@ -72,9 +72,9 @@
   --color-waiting-soft: var(--color-waiting);
   --color-waiting-ink: var(--color-on-waiting);
 
-  --control-sm: 1.5rem;
-  --control-md: 1.75rem;
-  --control-lg: 2rem;
+  --control-sm: 1.75rem;
+  --control-md: 2rem;
+  --control-lg: 2.25rem;
   --control-xl: 2.5rem;
   --control-field: 2.75rem;
   --control-touch: 2.75rem;
@@ -84,24 +84,24 @@
   --spacing-control-xl: var(--control-xl);
   --spacing-control-field: var(--control-field);
   --spacing-touch: var(--control-touch);
-  --spacing-rail: 3.25rem;
-  --spacing-section-panel: 15rem;
-  --spacing-topbar: 2.75rem;
-  --spacing-statusbar: 1.625rem;
+  --spacing-rail: 5.75rem;
+  --spacing-section-panel: 16.5rem;
+  --spacing-topbar: 3rem;
+  --spacing-statusbar: 2rem;
 
-  --text-2xs: 0.625rem;
-  --text-2xs--line-height: 0.75rem;
-  --text-xs: 0.6875rem;
-  --text-xs--line-height: 0.875rem;
-  --text-small: 0.75rem;
-  --text-small--line-height: 1.0625rem;
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: 1.1875rem;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.875rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.1875rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.3125rem;
   --text-sm--letter-spacing: -0.005em;
-  --text-base: 0.875rem;
-  --text-base--line-height: 1.3125rem;
-  --text-lg: 1.0625rem;
-  --text-lg--line-height: 1.5rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
   --text-lg--letter-spacing: -0.01em;
   --text-xl: 1.25rem;
   --text-xl--line-height: 1.75rem;
@@ -113,13 +113,13 @@
   --text-3xl--line-height: 2.375rem;
   --text-3xl--letter-spacing: -0.03em;
 
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 0.875rem;
-  --radius-3xl: 1rem;
+  --radius-xs: 0.3125rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.125rem;
   --radius-4xl: 1.25rem;
 
   --shadow-raised: none;
@@ -209,6 +209,7 @@
 }
 
 :root {
+  --loading-delay: 300ms;
   --motion-instant: 50ms;
   --motion-fast: 100ms;
   --motion-normal: 150ms;
@@ -220,17 +221,10 @@
   --motion-layout: var(--motion-slow);
   --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45.033' height='78' viewBox='0 0 45.033 78'%3E%3Cpath d='M22.517 0 45.033 13v26L22.517 52 0 39V13zM22.517 52v26' fill='none' stroke='rgba(0,0,0,0.06)' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E");
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%23707078' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --honey-felt: #e9a032;
-  --honey-felt-hover: #f2ab3c;
-  --honey-felt-stitch: rgb(110 60 0 / 0.24);
-  --shadow-honey-felt: inset 0 -1.5px 0 rgb(60 30 0 / 0.35), inset 0 1px 0 rgb(255 236 190 / 0.28), 0 1px 2px rgb(0 0 0 / 0.18);
-  --shadow-honey-felt-pressed: inset 0 1.5px 3px rgb(50 24 0 / 0.45), inset 0 -1px 0 rgb(255 236 190 / 0.12);
-  --felt-nap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.2 0 0 0 0 0 0.16 0 0 0 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .dark {
   --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='45.033' height='78' viewBox='0 0 45.033 78'%3E%3Cpath d='M22.517 0 45.033 13v26L22.517 52 0 39V13zM22.517 52v26' fill='none' stroke='rgba(255,255,255,0.05)' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E");
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%23808088' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --shadow-honey-felt: inset 0 -1.5px 0 rgb(60 30 0 / 0.35), inset 0 1px 0 rgb(255 236 190 / 0.28), 0 1px 2px rgb(0 0 0 / 0.5);
 }
 
 @layer base {
@@ -369,32 +363,13 @@
 }
 
 @utility btn-primary {
-  position: relative;
-  isolation: isolate;
-  background-color: var(--honey-felt);
-  background-image: var(--felt-nap);
-  background-size: 140px 140px;
+  background-color: var(--color-honey);
   color: var(--color-on-honey);
-  box-shadow: var(--shadow-honey-felt);
-  &::after {
-    content: '';
-    pointer-events: none;
-    position: absolute;
-    inset: 2.5px;
-    border-radius: inherit;
-    border: 1px dashed var(--honey-felt-stitch);
-  }
   &:hover {
-    background-color: var(--honey-felt-hover);
+    background-color: color-mix(in oklab, var(--color-honey) 88%, white);
   }
   &:active {
-    box-shadow: var(--shadow-honey-felt-pressed);
-    translate: 0 0.5px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    &:active {
-      translate: 0 0;
-    }
+    background-color: color-mix(in oklab, var(--color-honey) 92%, black);
   }
 }
 
@@ -639,6 +614,7 @@
     grid-template-rows var(--motion-layout) var(--ease-layout),
     opacity var(--motion-layout) var(--ease-layout);
   & > * {
+    min-width: 0;
     min-height: 0;
   }
   &[data-state='closed'] {
@@ -669,29 +645,13 @@ details[open] > :not(summary) {
   }
 }
 
-:root:active-view-transition #main {
-  view-transition-name: hive-page;
+@utility loading-late {
+  animation: fade-in var(--motion-normal) var(--ease-enter) var(--loading-delay) backwards;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-old(hive-page) {
-  animation: var(--motion-fast) ease-out both vt-fade-out;
-}
-::view-transition-new(hive-page) {
-  animation: var(--motion-slow) var(--ease-sharp) 40ms both vt-rise-in;
-}
-@keyframes vt-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-rise-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
+@utility spinner-late {
+  animation:
+    spin 1s linear infinite,
+    fade-in var(--motion-normal) var(--ease-enter) var(--loading-delay) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -703,11 +663,6 @@ details[open] > :not(summary) {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
-  }
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
   }
   :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):active {
     scale: none;
@@ -726,6 +681,9 @@ details[open] > :not(summary) {
   height: calc(var(--titlebar-height) - 0.5rem);
   flex-shrink: 0;
 }
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider .titlebar-inset {
+  height: calc(var(--spacing-topbar) - 0.25rem);
+}
 :root[data-platform='macos'][data-fullscreen] .titlebar-inset {
   display: none;
 }
@@ -733,7 +691,7 @@ details[open] > :not(summary) {
   padding-left: var(--titlebar-pad-left);
 }
 :root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad-rail {
-  padding-left: calc(var(--titlebar-pad-left) - var(--spacing-rail));
+  padding-left: max(0.5rem, calc(var(--titlebar-pad-left) - var(--spacing-rail)));
 }
 :root[data-platform='macos']:not([data-fullscreen]) .rail-divider {
   position: relative;

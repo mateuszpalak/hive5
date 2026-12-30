@@ -84,6 +84,10 @@ impl Runner {
                 }
                 self.emit_run(&run_id, msg);
             }
+            "run.environment" => {
+                let environment = ev.data.get("environment").cloned().unwrap_or(Value::Null);
+                self.emit_run(&run_id, json!({"t": "run.environment", "runId": run_id, "environment": environment}));
+            }
             "agent.turn.finished" => {
                 self.flush_text(&run_id);
                 let status = ev.data.get("status").and_then(Value::as_str).unwrap_or("failed");
