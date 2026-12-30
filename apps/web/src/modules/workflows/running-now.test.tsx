@@ -64,12 +64,12 @@ afterEach(() => {
 });
 
 describe('Running now on the workflows list (D227)', () => {
-  it('asks for active runs and names the workflow, the task, who started it and whose limit it uses (D9)', () => {
+  it('asks for active runs and names the workflow, the task, who started it and whose limit it uses when it is not mine (D9, PLQ-981)', () => {
     state.runs = [run({}), run({ id: 'bbbbbbbb-0000', payer: { userId: 'bartek', rule: 'handoff' } })];
     render(<RunningNow projectId="p1" />);
     expect(state.filter).toEqual({ status: 'active', projectId: 'p1' });
     expect(screen.getAllByText('Feature delivery: Offline mode')).toHaveLength(2);
-    expect(screen.getByText(/Started by Ala · uses your limit/)).toBeTruthy();
+    expect(screen.getByText(/Started by Ala · (?!uses)/)).toBeTruthy();
     expect(screen.getByText(/Started by Ala · uses the limit of Bartek/)).toBeTruthy();
     expect(document.querySelectorAll('[data-tone="waiting"]')).toHaveLength(2);
   });

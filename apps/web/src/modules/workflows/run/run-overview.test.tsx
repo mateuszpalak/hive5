@@ -219,9 +219,9 @@ describe('technical details and time of a step (D209)', () => {
 });
 
 describe('the step list (PLQ-906)', () => {
-  it('names who pays for each agent step, the person who accepted a handoff included', () => {
+  it('names who else pays for an agent step, the person who accepted a handoff included', () => {
     show(detailOf('running', [planned, step('build', 'running')], { run: { stepPayers: { build: 'bea' } } }));
-    expect(screen.getByTestId('step-row-plan').textContent).toContain('płaci: Ty');
+    expect(screen.getByTestId('step-row-plan').textContent).not.toContain('płaci');
     expect(screen.getByTestId('step-row-build').textContent).toContain('płaci: Bea');
     expect(screen.getByTestId('step-row-gateA').textContent).not.toContain('płaci');
   });

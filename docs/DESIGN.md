@@ -9,7 +9,7 @@ Principles (from the design system):
 
 1. **People decide, agents do the work.** Anything that waits for a person looks the same everywhere:
    the waiting chip (`waiting` / `on-waiting`).
-2. **Who pays is always shown.** Limits are meters, never hidden (D9).
+2. **Who pays is shown when it is somebody else**, and always before something starts and in a decision (D9, D231). Limits are meters.
 3. **State is a word.** A chip with a dot or an icon and a word, never a coloured card or row.
 4. **Honey is the brand, not a state.** It marks the primary action, focus, unread dots, the logo and
    a selected card. It never fills a chat bubble or signals an error.
@@ -141,8 +141,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
 - **Status bar** 32 px, desktop only, 13 px `muted` on `panel` with a hairline above (D223): limits and
-  device load as small meters, the decisions waiting for you (`on-waiting`; the same
-  number as "Waiting for you" on Home, D177; when there are none, the agents working), and at the right connection and sync.
+  device load as one small meter each (the fullest value, or every value with a warning, D231), the decisions waiting for you
+  (`on-waiting`; the same number as "Waiting for you" on Home, D177; when there are none, the agents working, if any), and at
+  the right connection and sync. The other values, the battery, the other machines and the devices online are in the tooltips.
   Agents at work, automatic decisions today, the response time and versions are in the tooltips. A warning colours its number and meter.
   Every number names what it counts. Right-click
   chooses the items (Settings → App).
@@ -671,7 +672,7 @@ project step alone when their org has no project left.
 - The workflow and agent run pages follow "Page header": a flat header. A workflow run has the status
   in its bar and the rest as one text line (D174). No tinted band under the header: not for an error, not for a waiting decision.
 - **Agent run (D200)**, from top to bottom, all on one left edge at full width:
-  1. Header: the title (the task's title) with the status chip, who pays, "Stop" while it works and a "..." menu; below it one
+  1. Header: the title (the task's title) with the status chip, who pays when it is somebody else, "Stop" while it works and a "..." menu; below it one
      muted line with the live avatar, the agent, the time and the cost. No other chips.
   2. `Tabs` (`underline`) "Work" and "Changes", only when the run has changes to show. Right under the header, so they never move
      when a person switches or a next step comes and goes (D206). Each is one scroll area; nothing inside it

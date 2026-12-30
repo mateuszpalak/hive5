@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { Button } from './Button';
 import { cn } from './cn';
-import { Menu, type MenuItem } from './Menu';
 import { uiMessages } from './messages';
 
 export interface FormPrimaryAction {
@@ -26,29 +25,19 @@ export interface FormHeaderProps {
   secondary?: ReactNode;
   primary?: FormPrimaryAction;
   actionsSlot?: (el: HTMLDivElement | null) => void;
-  more?: MenuItem[];
+  menu?: ReactNode;
 }
 
 export function shortcutTooltip(label: string, keys: string | undefined, isMac = detectMac()): string | undefined {
   return keys ? uiMessages.t('form.shortcut', { label, keys: formatShortcut(keys, isMac) }) : undefined;
 }
 
-export type FormHeaderActionsProps = Pick<FormHeaderProps, 'onCancel' | 'cancelLabel' | 'secondary' | 'primary' | 'actionsSlot' | 'more'>;
+export type FormHeaderActionsProps = Pick<FormHeaderProps, 'onCancel' | 'cancelLabel' | 'secondary' | 'primary' | 'actionsSlot' | 'menu'>;
 
-export function FormHeaderActions({ onCancel, cancelLabel, secondary, primary, actionsSlot, more, className }: FormHeaderActionsProps & { className?: string }) {
+export function FormHeaderActions({ onCancel, cancelLabel, secondary, primary, actionsSlot, menu, className }: FormHeaderActionsProps & { className?: string }) {
   return (
     <div className={cn('ml-auto flex items-center gap-2', className)}>
-      {more && more.length > 0 && (
-        <Menu
-          align="end"
-          items={more}
-          trigger={(p) => (
-            <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={uiMessages.t('form.more')} title={uiMessages.t('form.more')}>
-              <MoreHorizontal className="size-4" />
-            </Button>
-          )}
-        />
-      )}
+      {menu}
       {actionsSlot ? (
         <div ref={actionsSlot} className="contents" />
       ) : (

@@ -2,7 +2,7 @@ import type { DeviceLoad } from '@hive/contracts';
 import type { HostMetrics } from '@/platform';
 import { cn } from '@/ui';
 import { BarItem, BarMeter, BarTitle, LOAD_FILL, LOAD_INK } from './BarItem';
-import { batteryText, batteryTone, formatGb, loadTone, machinesSummary, memoryPercent, type LoadTone, type MachineLine } from './format';
+import { batteryText, batteryTone, formatGb, loadTone, machinesSummary, memoryPercent, worthShowing, type LoadTone, type MachineLine } from './format';
 import { statusBarMessages } from './messages';
 
 const DEVICES_LINK = '/settings?tab=devices';
@@ -57,6 +57,21 @@ function LoadCard({ rows }: { rows: CardRow[] }) {
   );
 }
 
+interface Reading {
+  label: string;
+  percent: number;
+  tone: LoadTone;
+}
+
+const loadReadings = (cpu: number, ram: number): Reading[] => [
+  { label: statusBarMessages.t('load.cpu'), percent: cpu, tone: loadTone(cpu) },
+  { label: statusBarMessages.t('load.memory'), percent: ram, tone: loadTone(ram) },
+];
+
+function Readings({ readings }: { readings: Reading[] }) {
+  return worthShowing(readings).map((r) => <BarMeter key={r.label} {...r} />);
+}
+
 const machineRow = (l: MachineLine): CardRow => ({ key: l.deviceId, name: l.name, cpu: l.cpu, ram: l.ram, note: l.text });
 
 function HostLoad({ metrics, others, localName }: { metrics: HostMetrics; others: DeviceLoad[]; localName: string | null }) {
@@ -64,6 +79,7 @@ function HostLoad({ metrics, others, localName }: { metrics: HostMetrics; others
   const cpu = Math.round(metrics.cpuPercent);
   const ram = memoryPercent(metrics);
   const b = metrics.battery;
+  const battery = b ? batteryTone(b) : 'ok';
   const summary = machinesSummary(others);
   const lines = [
     t('host.cpu', { percent: cpu, count: metrics.cpuCount }),
@@ -72,17 +88,15 @@ function HostLoad({ metrics, others, localName }: { metrics: HostMetrics; others
     ...summary.lines.map((l) => l.text),
   ].filter(Boolean) as string[];
   const rows: CardRow[] = [
-    { key: 'local', name: localName ?? t('load.thisComputer'), local: localName !== null, cpu, ram, ...(b ? { battery: { percent: b.percent, tone: batteryTone(b) } } : {}) },
+    { key: 'local', name: localName ?? t('load.thisComputer'), local: localName !== null, cpu, ram, ...(b ? { battery: { percent: b.percent, tone: battery } } : {}) },
     ...summary.lines.map(machineRow),
   ];
   const moreTone = summary.busiest ? loadTone(peak(summary.busiest)) : 'ok';
   return (
     <BarItem item="host" label={t('host.label', { lines: lines.join('. ') })} tip={<LoadCard rows={rows} />} to={DEVICES_LINK}>
       <BarTitle>{t('host.short')}</BarTitle>
-      <BarMeter label={t('load.cpu')} percent={cpu} tone={loadTone(cpu)} />
-      <BarMeter label={t('load.memory')} percent={ram} tone={loadTone(ram)} />
-      {b && <BarMeter label={t('host.batteryShort')} percent={b.percent} tone={batteryTone(b)} />}
-      {summary.online > 0 && <span className={cn('tabular-nums @max-3xl:hidden', moreTone === 'ok' ? 'text-muted' : LOAD_INK[moreTone])}>{t('load.more', { count: summary.online })}</span>}
+      <Readings readings={[...loadReadings(cpu, ram), ...(b && battery !== 'ok' ? [{ label: t('host.batteryShort'), percent: b.percent, tone: battery }] : [])]} />
+      {moreTone !== 'ok' && <span className={cn('max-w-40 truncate @max-3xl:hidden', LOAD_INK[moreTone])}>{t('load.busy', { name: summary.busiest?.name ?? '' })}</span>}
     </BarItem>
   );
 }
@@ -91,18 +105,15 @@ function MachinesLoad({ machines }: { machines: DeviceLoad[] }) {
   const { t } = statusBarMessages;
   const { online, busiest, lines } = machinesSummary(machines);
   const summary = [t('machines.summary', { count: online }), ...lines.map((l) => l.text)];
-  const first = lines[0];
   return (
     <BarItem item="machines" label={t('machines.label', { lines: summary.join('. ') })} tip={<LoadCard rows={lines.map(machineRow)} />} to={DEVICES_LINK}>
-      <span className="tabular-nums">{t('machines.short', { count: online })}</span>
       {busiest ? (
-        <span className="inline-flex min-w-0 items-center gap-3 @max-3xl:hidden">
-          <span className="max-w-32 truncate">{busiest.name}</span>
-          <BarMeter label={t('load.cpu')} percent={busiest.cpu ?? 0} tone={loadTone(busiest.cpu ?? 0)} />
-          <BarMeter label={t('load.memory')} percent={busiest.ram ?? 0} tone={loadTone(busiest.ram ?? 0)} />
-        </span>
+        <>
+          <span className="max-w-32 truncate @max-3xl:hidden">{busiest.name}</span>
+          <Readings readings={loadReadings(busiest.cpu ?? 0, busiest.ram ?? 0)} />
+        </>
       ) : (
-        first && <span className="max-w-72 min-w-0 truncate text-muted @max-3xl:hidden">{first.text}</span>
+        <span className="tabular-nums">{t('machines.short', { count: online })}</span>
       )}
     </BarItem>
   );
