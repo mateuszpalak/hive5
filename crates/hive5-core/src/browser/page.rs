@@ -198,12 +198,19 @@ impl<'a> Page<'a> {
         match step {
             Step::Open { path } => self.navigate(path).await?,
             Step::Click { target } => {
+                let _no_picture_meanwhile = self.camera.lock().await;
                 let answer = self.script(json!({"name": "locate", "target": target})).await?;
                 found(&answer, target)?;
                 self.click(point(&answer).ok_or("the page could not be read")?).await?;
             }
-            Step::Type { target, text } => self.fill(target, text).await?,
-            Step::Press { key } => self.press(*key).await?,
+            Step::Type { target, text } => {
+                let _no_picture_meanwhile = self.camera.lock().await;
+                self.fill(target, text).await?;
+            }
+            Step::Press { key } => {
+                let _no_picture_meanwhile = self.camera.lock().await;
+                self.press(*key).await?;
+            }
             Step::Wait { ms, text } => self.wait(*ms, text.as_deref()).await?,
             Step::Screenshot { name, full_page } => return self.screenshot(name.as_deref().unwrap_or("screenshot"), *full_page).await,
         }
