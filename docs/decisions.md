@@ -4490,6 +4490,8 @@ Consequences: the exception is removed as soon as the three plugins depend on zb
 
 PRs: PLQ-901.
 
+Ended 2026-12-30: zbus 5.19.2 has the fix, so the exception is removed (PLQ-982).
+
 <a id="d176"></a>
 ## D176 (2026-12-28) A step blocked on the payer waits in "Needs you" for the payer, who alone tries it again
 
