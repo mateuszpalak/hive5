@@ -1,7 +1,8 @@
-import { automationIntegrationsResponseSchema, type AutomationIntegrationSummary } from '@hive/contracts';
+import { automationIntegrationsResponseSchema, type AutomationIntegrationSummary, type CatalogItemView } from '@hive/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useModulesOff } from '@/lib/org-modules';
+import { useCatalogItems } from './module-provided';
 import { useSession } from './session';
 
 export type IntegrationSlug = 'github' | 'linear' | 'sentry';
@@ -32,12 +33,18 @@ export interface IntegrationApp {
   connected: boolean;
 }
 
-export function useIntegrationApps(): IntegrationApp[] {
-  const { data, off } = useIntegrations(true);
-  return (data ?? [])
-    .filter((app) => !off.has(`integrations-${app.slug}`))
-    .map((app) => ({ slug: app.slug, name: app.name, icon: app.icon, connected: isConnected(app) }))
-    .sort((a, b) => Number(b.connected) - Number(a.connected));
+function catalogApp(item: CatalogItemView, configured: readonly AutomationIntegrationSummary[]): IntegrationApp {
+  const integration = configured.find((app) => app.slug === item.slug);
+  return { slug: item.slug, name: item.name, icon: item.icon, connected: integration ? isConnected(integration) : item.installed?.enabled === true };
+}
+
+export function useIntegrationApps(): { apps: IntegrationApp[]; anyToSetUp: boolean } {
+  const { data: configured = [], off } = useIntegrations(true);
+  const catalog = useCatalogItems('app').data ?? [];
+  const offered = catalog.filter((item) => item.installable).map((item) => catalogApp(item, configured));
+  const others = configured.filter((app) => !offered.some((o) => o.slug === app.slug)).map((app) => ({ slug: app.slug, name: app.name, icon: app.icon, connected: isConnected(app) }));
+  const apps = [...offered, ...others].filter((app) => !off.has(`integrations-${app.slug}`)).sort((a, b) => Number(b.connected) - Number(a.connected));
+  return { apps, anyToSetUp: configured.length > 0 };
 }
 
 export function useIntegrationStates(enabled = true): (slug: IntegrationSlug) => IntegrationState {

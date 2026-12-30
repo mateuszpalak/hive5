@@ -14,10 +14,11 @@ const MAX_LOGOS = 5;
 function AppLogos({ apps }: { apps: readonly IntegrationApp[] }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;
   if (!Logo) return <Plug className="size-4 shrink-0 text-subtle" aria-hidden />;
+  const anyConnected = apps.some((app) => app.connected);
   return (
-    <span aria-hidden className="flex shrink-0 -space-x-1.5">
+    <span aria-hidden className="flex shrink-0 -space-x-1">
       {apps.slice(0, MAX_LOGOS).map((app) => (
-        <span key={app.slug} data-app-logo={app.slug} className={cn('grid rounded-sm bg-panel ring-2 ring-panel', !app.connected && 'grayscale [&>*]:opacity-50')}>
+        <span key={app.slug} data-app-logo={app.slug} className={cn('grid rounded-sm bg-panel ring-2 ring-panel', anyConnected && !app.connected && 'grayscale [&>*]:opacity-50')}>
           <Logo kind="app" slug={app.slug} icon={app.icon} size="xs" />
         </span>
       ))}
@@ -37,11 +38,11 @@ function useAppsRefresh() {
 export function HomeApps({ className }: { className?: string }) {
   const { t } = shellMessages.useT();
   const { hasRole } = useSession();
-  const apps = useIntegrationApps();
+  const { apps, anyToSetUp } = useIntegrationApps();
   useAppsRefresh();
   if (!apps.length) return null;
   const connected = apps.filter((app) => app.connected);
-  const target = hasRole('admin') ? { to: '/settings', search: { tab: INTEGRATIONS_TAB } } : { to: '/marketplace', search: { tab: 'app' } };
+  const target = anyToSetUp && hasRole('admin') ? { to: '/settings', search: { tab: INTEGRATIONS_TAB } } : { to: '/marketplace', search: { tab: 'app' } };
   const title = apps.map((app) => t(app.connected ? 'apps.on' : 'apps.off', { name: app.name })).join('\n');
   return (
     <Link

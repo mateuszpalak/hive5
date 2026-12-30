@@ -5599,8 +5599,9 @@ Decision of the owner (2026-12-30), with a screenshot of another application:
 
 Engineering choices for the owner to review in the pull request, not owner decisions:
 
-- **Connected apps come first**, the others are grey. With none connected the row says "Connect your apps".
-- **A click** opens the integrations in Settings for admins and the apps in the Marketplace for everybody else, because only admins connect apps.
+- **Connected apps come first**, the others are grey. With none connected all are in colour and the row says "Connect apps".
+- **All apps of the Marketplace** are shown, installed or not, so a new organization sees what it can connect.
+- **A click** opens the integrations in Settings for admins. It opens the apps in the Marketplace for everybody else, and for admins while no app is installed.
 - **An app the organization turned off** is not shown.
 
 Consequences: web only. The `catalog.icon` slot has a 24 px size (`xs`).
