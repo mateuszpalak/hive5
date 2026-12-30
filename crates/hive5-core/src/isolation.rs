@@ -3125,7 +3125,6 @@ mod tests {
         assert!(e.message.contains("is a link"), "{}", e.message);
     }
 
-    #[cfg(unix)]
     #[test]
     fn claude_code_and_other_tools_use_the_temp_folder_of_the_session() {
         let mut env: BTreeMap<String, String> = [("CLAUDE_CODE_TMPDIR", "/tmp"), ("TMPDIR", "/tmp")].map(|(k, v)| (k.into(), v.into())).into();
@@ -3136,6 +3135,7 @@ mod tests {
         assert!(env.values().all(|v| v.starts_with("/tmp/hive5-core-501/t/abc")), "{env:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn seatbelt_spec_mirrors_the_bwrap_binds() {
         use crate::seatbelt::{canonical, Network};
