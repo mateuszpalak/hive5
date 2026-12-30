@@ -53,7 +53,7 @@ function StepRow({ detail, node, step, who, catalog, open, shownAbove, waitingFo
   const label = node.label || NODE_KIND_META[node.kind].label;
   const facts = [
     { text: who, title: undefined },
-    ...(payer ? [{ text: rt('paysInline', { name: payer.text }), title: payer.title }] : []),
+    ...(payer && !payer.mine ? [{ text: rt('paysInline', { name: payer.text }), title: payer.title }] : []),
     ...(step?.startedAt && step.status !== 'skipped' ? [{ text: formatDuration(step.startedAt, step.finishedAt), title: undefined }] : []),
     ...(step && step.attempt > 1 ? [{ text: t('attemptN', { n: step.attempt }), title: undefined }] : []),
   ];

@@ -67,6 +67,13 @@ export function loadTone(percent: number): LoadTone {
   return 'ok';
 }
 
+export function worthShowing<T extends { percent: number; tone: LoadTone }>(readings: readonly T[]): T[] {
+  const warnings = readings.filter((r) => r.tone !== 'ok');
+  if (warnings.length > 0) return warnings;
+  const fullest = readings.reduce<T | null>((top, r) => (!top || r.percent > top.percent ? r : top), null);
+  return fullest ? [fullest] : [];
+}
+
 export function batteryTone(b: NonNullable<HostMetrics['battery']>): LoadTone {
   if (b.plugged) return 'ok';
   if (b.percent <= 10) return 'critical';

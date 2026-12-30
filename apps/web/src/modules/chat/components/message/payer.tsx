@@ -10,10 +10,10 @@ const { t: tr } = chatComponentMessages;
 
 export { messagePayerId } from '../../format';
 
-export function PayerLabel({ payerId, me, lookup }: { payerId: Id; me: Id; lookup: NameLookup }) {
+export function PayerLabel({ payerId, lookup }: { payerId: Id; lookup: NameLookup }) {
   return (
     <span className="min-w-0 truncate" title={tr('message.payerTitle')}>
-      {payerId === me ? tr('message.payerMine') : tr('message.payerOther', { name: lookup.userName(payerId) })}
+      {tr('message.payerOther', { name: lookup.userName(payerId) })}
     </span>
   );
 }

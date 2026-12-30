@@ -58,7 +58,7 @@ export function RestrictedRunView({ detail, catalog }: { detail: RunDetail; cata
               </span>
               <span>{t('start', { dateTime: formatDateTime(run.startedAt) })}</span>
               <span>{t('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
-              {pays && <span title={pays.title}>{runMessages.t('paysInline', { name: pays.text })}</span>}
+              {pays && !pays.mine && <span title={pays.title}>{runMessages.t('paysInline', { name: pays.text })}</span>}
               {task?.title && <span className="truncate">{t('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
             </div>
             {run.error && (

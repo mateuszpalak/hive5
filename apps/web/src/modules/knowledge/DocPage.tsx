@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
-import { ApiError, PageBar, platform, useMediaQuery, useBreadcrumbTail } from '@/shell';
-import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast, copyWithToast } from '@/ui';
+import { Bot, Copy, FileText, History, Link2, Pencil, Store, Trash2 } from 'lucide-react';
+import { ApiError, PageBar, PageMenu, platform, useMediaQuery, useBreadcrumbTail } from '@/shell';
+import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Tabs, toast, copyWithToast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
 import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler, useScopeLabel } from './components';
 import { DocInspector } from './DocInspector';
@@ -49,13 +49,8 @@ function DocBar({ detail, tab, onTab, onDelete }: { detail: DocDetail; tab: Tab;
               <span className="max-sm:hidden">{t('edit2')}</span>
             </Button>
           )}
-          <Menu
-            align="end"
-            trigger={(p) => (
-              <Button {...p} variant="ghost" size="icon" aria-label={t('more')} title={t('more')}>
-                <MoreHorizontal className="size-4" />
-              </Button>
-            )}
+          <PageMenu
+            label={t('more')}
             items={[
               { label: t('copyLink'), icon: <Copy />, onSelect: () => void copyLink() },
               { label: t('copyALinkToConnect'), icon: <Link2 />, onSelect: () => void copyMarkdownLink() },

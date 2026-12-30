@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, type DashboardData, type DeviceLoad, type ProviderLimits } from '@hive/contracts';
-import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, machinesSummary, memoryPercent, syncingRepos } from './format';
+import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, machinesSummary, memoryPercent, syncingRepos, worthShowing } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible } from './settings';
 
 const NOW = Date.parse('2026-11-27T10:00:00Z');
@@ -102,6 +102,15 @@ describe('status bar formatting', () => {
     expect(formatGb(12.4 * 1024 ** 3)).toBe('12,4 GB');
   });
 
+  it('the bar shows every warning, or only the fullest value when there is none (PLQ-981)', () => {
+    const calm = { percent: 4, tone: 'ok' as const };
+    const fuller = { percent: 31, tone: 'ok' as const };
+    const low = { percent: 9, tone: 'critical' as const };
+    expect(worthShowing([calm, fuller])).toEqual([fuller]);
+    expect(worthShowing([calm, low, fuller])).toEqual([low]);
+    expect(worthShowing([])).toEqual([]);
+  });
+
   it('connection and code sync', () => {
     expect(connectionState('open')).toBe('online');
     expect(connectionState('open', false)).toBe('offline');
@@ -186,6 +195,12 @@ const dashboard = (): DashboardData =>
     generatedAt: '2026-11-27T10:00:00Z',
   }) as unknown as DashboardData;
 
+function onBar(item: HTMLElement): string {
+  const shown = item.cloneNode(true) as HTMLElement;
+  shown.querySelector('[role="tooltip"]')?.remove();
+  return shown.textContent ?? '';
+}
+
 describe('<StatusBar>', () => {
   beforeEach(() => {
     h.settings = {};
@@ -207,8 +222,7 @@ describe('<StatusBar>', () => {
     renderWith(<StatusBar />);
     const item = await screen.findByRole('link', { name: /^Obciążenie maszyn\. 2 maszyny online\. VPS: procesor 91%/ });
     expect(item.getAttribute('href')).toBe('/settings?tab=devices');
-    expect(item.textContent).toContain('2 maszyny');
-    expect(item.textContent).toContain('Procesor91%');
+    expect(onBar(item)).toBe('VPSProcesor91%');
     cleanup();
     h.machines = [];
     renderWith(<StatusBar />);
@@ -219,8 +233,8 @@ describe('<StatusBar>', () => {
     h.machines = [machine('minipc', null, false)];
     renderWith(<StatusBar />);
     const item = await screen.findByRole('link', { name: /^Obciążenie maszyn\. 1 maszyna online\. minipc: obciążenie nieznane \(zaktualizuj Hive5 Core/ });
-    expect(item.textContent).toContain('1 maszyna');
-    expect(item.textContent).toContain('minipc: obciążenie nieznane');
+    expect(onBar(item)).toBe('1 maszyna');
+    expect(within(item).getByTestId('load-card').textContent).toContain('minipc: obciążenie nieznane');
   });
 
   it('machines: says the load is unavailable when the server does not answer (PLQ-791)', async () => {
@@ -246,7 +260,8 @@ describe('<StatusBar>', () => {
     expect(decisions.textContent).toMatch(/^1 decyzja czeka na Ciebie/);
     expect(within(decisions).getByRole('tooltip').textContent).toContain('3 agenty pracują, 1 agent czeka na człowieka');
     const connection = await within(bar).findByRole('link', { name: /Połączenie\. Serwer: połączono, odpowiedź w \d+ ms.*Wersja serwera: 1\.4\.0/ });
-    expect(connection.textContent).toMatch(/^Połączonourządzenia 1\/2Serwer do aktualizacjiSerwer: /);
+    expect(connection.textContent).toMatch(/^PołączonoSerwer do aktualizacjiSerwer: /);
+    expect(within(connection).getByRole('tooltip').textContent).toContain('Urządzenia');
     expect(bar.querySelector('[data-status-item="host"]')).toBeNull();
     expect(h.hostMetrics).not.toHaveBeenCalled();
 
@@ -296,9 +311,7 @@ describe('<StatusBar>', () => {
     h.hostMetrics.mockResolvedValue({ cpuPercent: 23.4, cpuCount: 10, memoryUsed: 12 * 1024 ** 3, memoryTotal: 16 * 1024 ** 3, battery: { percent: 15, plugged: false, charging: false } });
     renderWith(<StatusBar />);
     const host = await screen.findByRole('link', { name: /^Obciążenie komputera\. Procesor: 23% \(10 rdzeni\)\. Pamięć: 12,0 GB z 16,0 GB \(75%\)\. Bateria 15%, praca na baterii/ });
-    expect(host.textContent).toContain('23%');
-    expect(host.textContent).toContain('75%');
-    expect(host.textContent).toContain('15%');
+    expect(onBar(host)).toBe('Ten komputerPamięć75%Bateria15%');
   });
 
   it('desktop: one load item for this computer and the other machines, with a card on hover (PLQ-806)', async () => {
@@ -311,13 +324,25 @@ describe('<StatusBar>', () => {
     renderWith(<StatusBar />);
     const item = await screen.findByRole('link', { name: /^Obciążenie komputera\..*VPS: procesor 91%/ });
     expect(item.getAttribute('aria-label')).not.toContain('MacBook: procesor');
-    expect(item.textContent).toContain('+1 maszyna');
+    expect(onBar(item)).toBe('Ten komputerPamięć50%VPS: duże obciążenie');
     const bar = screen.getByRole('contentinfo');
     expect(bar.querySelector('[data-status-item="machines"]')).toBeNull();
     const card = within(item).getByTestId('load-card');
     expect(card.textContent).toContain('MacBook');
     expect(card.textContent).toContain('ten komputer');
     expect(card.textContent).toContain('VPS');
+  });
+
+  it('desktop: a calm computer shows one value, and nothing says that no agent works (PLQ-981)', async () => {
+    h.desktop = true;
+    h.hostMetrics.mockResolvedValue({ cpuPercent: 12, cpuCount: 10, memoryUsed: 5 * GB, memoryTotal: 16 * GB, battery: { percent: 89, plugged: false, charging: false } });
+    h.machines = [machine('VPS', { cpuPercent: 3, cpuCount: 2, memoryUsed: 1 * GB, memoryTotal: 4 * GB })];
+    h.dashboard = { ...dashboard(), counters: { ...dashboard().counters, agents: { working: 0, blocked: 1 } }, decisions: [] };
+    renderWith(<StatusBar />);
+    const item = await screen.findByRole('link', { name: /^Obciążenie komputera\..*Bateria 89%.*VPS/ });
+    expect(onBar(item)).toBe('Ten komputerPamięć31%');
+    await screen.findByRole('link', { name: /^Limity Claude\. Sesja/ });
+    expect(screen.getByRole('contentinfo').querySelector('[data-status-item="agents"]')).toBeNull();
   });
 
   it('hides switched-off items and the whole bar', async () => {
