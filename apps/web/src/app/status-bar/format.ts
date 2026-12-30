@@ -19,6 +19,9 @@ export interface BarLimit {
   left: number | null;
   used: number | null;
   level: LimitLevel;
+  renewsIn: string;
+  renewsAt: string;
+  updated: string;
   description: string;
 }
 
@@ -36,8 +39,19 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
     const value = left === null ? statusBarMessages.t('limit.unknown') : statusBarMessages.t('limit.used', { percent: 100 - left, level: LIMIT_LEVEL_LABEL[level].toLowerCase() });
     const renew = renewsIn ? `, ${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}` : '';
     const fetched = limits?.fetchedAt ? new Date(limits.fetchedAt) : null;
-    const updated = fetched && Number.isFinite(fetched.getTime()) ? `. ${statusBarMessages.t('limit.updated', { time: formatTime(fetched) })}` : '';
-    return { id: w.id, short: shortLabel(w.id) ?? w.label, label: w.label, left, used: left === null ? null : 100 - left, level, description: `${w.label}: ${value}${renew}${updated}` };
+    const updated = fetched && Number.isFinite(fetched.getTime()) ? statusBarMessages.t('limit.updated', { time: formatTime(fetched) }) : '';
+    return {
+      id: w.id,
+      short: shortLabel(w.id) ?? w.label,
+      label: w.label,
+      left,
+      used: left === null ? null : 100 - left,
+      level,
+      renewsIn,
+      renewsAt,
+      updated,
+      description: `${w.label}: ${value}${renew}${updated ? `. ${updated}` : ''}`,
+    };
   });
 }
 
@@ -61,10 +75,19 @@ export function agentsSummary(data: Pick<DashboardData, 'counters' | 'decisions'
 
 export type LoadTone = 'ok' | 'high' | 'critical';
 
+export const LIMIT_TONE: Record<LimitLevel, LoadTone> = { plenty: 'ok', low: 'high', critical: 'critical', unknown: 'ok' };
+
 export function loadTone(percent: number): LoadTone {
   if (percent >= 90) return 'critical';
   if (percent >= 75) return 'high';
   return 'ok';
+}
+
+export function worthShowing<T extends { percent: number; tone: LoadTone }>(readings: readonly T[]): T[] {
+  const warnings = readings.filter((r) => r.tone !== 'ok');
+  if (warnings.length > 0) return warnings;
+  const fullest = readings.reduce<T | null>((top, r) => (!top || r.percent > top.percent ? r : top), null);
+  return fullest ? [fullest] : [];
 }
 
 export function batteryTone(b: NonNullable<HostMetrics['battery']>): LoadTone {
@@ -137,7 +160,6 @@ export function contractSummary(state: ContractState | null): { lines: string[];
   const lines: string[] = [];
   const { t } = statusBarMessages;
   if (title) lines.push(title);
-  else lines.push(t('contract.revision', { revision: contract.revision }));
   if (missing.length) lines.push(t('contract.missing', { list: missingLabels(missing).join(', ') }));
   else if (!contract.capabilities && compatibility.status !== 'ok') lines.push(t('contract.noCapabilities'));
   const short = compatibility.status === 'server-outdated' ? t('contract.serverOutdated') : compatibility.status === 'client-outdated' ? t('contract.clientOutdated') : null;

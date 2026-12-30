@@ -55,7 +55,7 @@ export function RunFacts({ detail, catalog }: { detail: RunDetail; catalog: Cata
       <Fact label={rt('startedBy')}>
         <span title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>{starter}</span>
       </Fact>
-      {pays && (
+      {pays && !pays.mine && (
         <Fact label={rt('pays')}>
           <span className="text-ink" title={pays.title}>
             {pays.text}

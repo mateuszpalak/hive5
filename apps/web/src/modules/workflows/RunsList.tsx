@@ -86,9 +86,8 @@ function taskTitle(run: RunView): string {
 
 function limitText(run: RunView, catalog: Catalog | undefined, me: Id): string | null {
   const payer = runPayerFact(run, catalog, me);
-  if (!payer) return null;
-  if (!run.payer) return tl('usesNoLimit');
-  return run.payer.userId === me ? tl('usesYourLimit') : tl('usesLimitOf', { name: payer.text });
+  if (!payer || payer.mine) return null;
+  return run.payer === null ? tl('usesNoLimit') : tl('usesLimitOf', { name: payer.text });
 }
 
 function runSentence(run: RunView, catalog: Catalog | undefined, me: Id): string {

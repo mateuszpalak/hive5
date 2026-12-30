@@ -1570,3 +1570,8 @@ a decision, add or move the path here.
 - `packages/contracts/src/`: `review-flow.ts`, `browser-check.ts`
 - `apps/web/src/modules/`: `agents/review/page/FlowChanges.tsx`, `workflows/evidence/BrowserChecks.tsx`
 - `catalog/agents/qa-tester/0.1.3/`, `catalog/agents/implementer/0.1.1/`
+
+## D231: The status bar shows one value per item, "Pays you" is gone, and edit pages follow D216
+
+- `apps/web/src/app/`: `status-bar/format.ts` (`worthShowing`), `status-bar/StatusBar.tsx`, `status-bar/LoadItem.tsx`, `shell/PageBar.tsx` (`FormBar`)
+- `apps/web/src/modules/`: `workflows/run/run-payer.ts` (`mine`), `agents/run/RunHeaderParts.tsx`, `workflows/RunPage.tsx`

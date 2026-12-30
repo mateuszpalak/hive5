@@ -99,7 +99,7 @@ describe('Agents page: work first, then the catalog (PLQ-916)', () => {
     const [row] = screen.getAllByRole('listitem').filter((li) => li.textContent?.includes('Fix the cart'));
     expect(row!.textContent).toBe('CoderWorkingFix the cartFor 12 min · Bob pays');
     expect(within(row!).getByRole('link').getAttribute('href')).toBe('/agents/runs/r9');
-    expect(screen.getByText('For 12 min · You pay')).toBeTruthy();
+    expect(screen.getByText('For 12 min')).toBeTruthy();
   });
 
   it('a failure says after how long it stopped', () => {
