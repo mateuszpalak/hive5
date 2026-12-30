@@ -1,4 +1,5 @@
 import { Columns3, Layers, ListFilter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import type { TaskSourceKind } from '@hive/contracts';
 import { TopBarActions, useMediaQuery, usePanelCollapsed, useSession } from '@/shell';
 import { Button, Field, Menu, Popover, SectionToolbar, Select, cn, type MenuItem } from '@/ui';
@@ -248,9 +249,24 @@ function FilterPopover({
 
 function useLinearMenuItem(): MenuItem | null {
   const { hasRole } = useSession();
+  const navigate = useNavigate();
   const { data } = useLinearStatus();
   const sync = useLinearSync();
   if (!data?.installed) return null;
+  if (data.setupNeeded) {
+    const admin = hasRole('admin');
+    return {
+      label: (
+        <span className="flex min-w-0 flex-col">
+          <span>{linearProjectMessages.t('finishSetup')}</span>
+          <span className="text-xs text-subtle">{linearProjectMessages.t(admin ? 'setupNeeded' : 'setupByAdmin')}</span>
+        </span>
+      ),
+      icon: <LinearGlyph className="size-3.5" />,
+      disabled: !admin,
+      onSelect: () => void navigate({ to: '/settings', search: { tab: 'automations-integrations', integration: 'linear' } } as never),
+    };
+  }
   const problem = data.error ?? data.lastError;
   const status = problem
     ? `Linear: ${problem}`

@@ -1,6 +1,6 @@
 import type { Id, TaskColumn } from '@hive/contracts';
 import type { AppPlugin } from '@hive/plugin-sdk';
-import { createPluginKv, type ModuleContext } from '../../sdk.ts';
+import { createPluginKv, settingLabels, type ModuleContext } from '../../sdk.ts';
 import { isSyncPlugin, type Ctx, type LinearTaskFieldsLike, type Resolved } from './types.ts';
 import { errorMessage } from '@hive/contracts';
 
@@ -39,7 +39,7 @@ export async function resolveLinear(ctx: ModuleContext, orgId: Id): Promise<Reso
   const raw = (await marketplace.getAppSettings({ orgId, slug: 'linear' }).catch(() => null)) ?? installed.installation.settings;
   const parsed = plugin.settingsSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, reason: 'misconfigured', error: `Complete the Linear settings: ${parsed.error.issues.map((i) => i.message).join(', ')}` };
+    return { ok: false, reason: 'incomplete', error: `Complete the Linear settings: ${settingLabels(plugin, parsed.error)}` };
   }
   const settings = parsed.data;
   const appCtx: Ctx = {

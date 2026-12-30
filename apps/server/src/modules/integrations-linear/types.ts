@@ -89,6 +89,7 @@ export interface LinearTaskContext {
 export interface LinearSyncStatus {
   installed: boolean;
   configured: boolean;
+  setupNeeded: boolean;
   error: string | null;
   lastSyncAt: string | null;
   lastError: string | null;
@@ -108,7 +109,7 @@ export interface SyncResult {
   error: string | null;
 }
 
-export type Resolved = { ok: true; plugin: SyncPlugin; appCtx: Ctx; settings: LinearSettingsShape } | { ok: false; reason: 'misconfigured'; error: string };
+export type Resolved = { ok: true; plugin: SyncPlugin; appCtx: Ctx; settings: LinearSettingsShape } | { ok: false; reason: 'misconfigured' | 'incomplete'; error: string };
 export type Ready = Extract<Resolved, { ok: true }>;
 
 export const SYSTEM: Actor = { kind: 'system' };

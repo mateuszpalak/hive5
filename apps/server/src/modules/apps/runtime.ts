@@ -1,6 +1,6 @@
 import type { AppActionCheckResult, Id, JsonObject } from '@hive/contracts';
 import type { AppContext, AppPlugin, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
-import { badRequest, connectionTestFailed, createPluginKv, DUPLICATE_DELIVERY, isJsonObject, notFound, oncePerDelivery, readWebhookEvents, type ModuleContext, sm } from '../../sdk.ts';
+import { badRequest, connectionTestFailed, createPluginKv, DUPLICATE_DELIVERY, isJsonObject, notFound, oncePerDelivery, readWebhookEvents, settingLabels, type ModuleContext, sm } from '../../sdk.ts';
 import type { ProjectMapping } from './mapping.ts';
 import { fieldsOf, isSet, zodIssues, type IntegrationEmit, type IntegrationStore, type LoadedIntegration } from './store.ts';
 import { errorMessage, isUuid } from '@hive/contracts';
@@ -44,9 +44,7 @@ export function createIntegrationRuntime(ctx: ModuleContext, store: IntegrationS
     if (!parsed.success)
       return {
         ok: false,
-        message: `Complete the settings: ${zodIssues(parsed.error)
-          .map((i) => i.path || i.message)
-          .join(', ')}`,
+        message: `Complete the settings: ${settingLabels(plugin, parsed.error)}`,
       };
     if (!plugin.testConnection) return { ok: true, message: 'The settings are valid (the integration has no connection test)' };
     try {
