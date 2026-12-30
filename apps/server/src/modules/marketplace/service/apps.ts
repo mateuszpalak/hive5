@@ -1,6 +1,6 @@
 import type { Id, JsonObject } from '@hive/contracts';
 import type { AppContext, ToolDefinition } from '@hive/plugin-sdk';
-import { connectionTestFailed, createPluginKv, HttpError, notFound, sm } from '../../../sdk.ts';
+import { connectionTestFailed, createPluginKv, HttpError, notFound, settingLabels, sm } from '../../../sdk.ts';
 import { revealSettings } from '../secrets.ts';
 import type { AppHandle } from '../types.ts';
 import type { MarketplaceDeps } from './deps.ts';
@@ -19,7 +19,7 @@ export function createAppRuntime(deps: Pick<MarketplaceDeps, 'ctx' | 'db' | 'bus
     const raw = revealSettings(box, row.settings, (key, err) => log.warn({ err, slug, key }, 'cannot decrypt setting'));
     const parsed = plugin.settingsSchema.safeParse(raw);
     if (!parsed.success) {
-      throw new HttpError(409, 'settings_invalid', sm('completeAppSettings', { name: plugin.name, fields: parsed.error.issues.map((i) => i.path.join('.') || i.message).join(', ') }));
+      throw new HttpError(409, 'settings_invalid', sm('completeAppSettings', { name: plugin.name, fields: settingLabels(plugin, parsed.error) }));
     }
     const pluginLog = log.child({ app: slug, orgId });
     const context: AppContext = {

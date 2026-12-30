@@ -197,6 +197,15 @@ describe('linear sync', () => {
     expect(s).toMatchObject({ installed: true, configured: true, webhookConfigured: true });
   });
 
+  it('an app without settings needs a setup and names the missing fields as the form does', async () => {
+    const saved = settings;
+    settings = {};
+    const { status } = (await api('GET', '/linear/status')).json() as { status: Record<string, unknown> };
+    expect(status).toMatchObject({ installed: true, configured: false, setupNeeded: true, error: 'Complete the Linear settings: Linear API key, Team' });
+    settings = saved;
+    expect((await api('GET', '/linear/status')).json()).toMatchObject({ status: { setupNeeded: false, error: null, lastError: null } });
+  });
+
   it('pulls issues into mapped projects', async () => {
     const a = makeIssue(1, {
       project: { id: 'lp-1', name: 'Website' },

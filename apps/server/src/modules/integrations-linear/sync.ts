@@ -68,10 +68,7 @@ async function pullPages(d: LinearDeps, r: Ready, result: SyncResult, full: bool
 export async function syncOnce(d: LinearDeps, orgId: Id): Promise<SyncResult> {
   const r = await d.resolve(orgId);
   if (!r) return { created: 0, updated: 0, skipped: 0, error: 'The Linear app is not installed' };
-  if (!r.ok) {
-    await writeStatus(d, orgId, { lastError: r.error, lastSyncAt: new Date().toISOString() });
-    return { created: 0, updated: 0, skipped: 0, error: r.error };
-  }
+  if (!r.ok) return { created: 0, updated: 0, skipped: 0, error: r.error };
   const startedAt = new Date().toISOString();
   const result: SyncResult = { created: 0, updated: 0, skipped: 0, error: null };
   try {
@@ -112,6 +109,7 @@ export async function syncStatus(d: LinearDeps, orgId: Id): Promise<LinearSyncSt
   return {
     installed: r !== null,
     configured: r?.ok === true,
+    setupNeeded: r?.ok === false && r.reason === 'incomplete',
     error: r && !r.ok ? r.error : null,
     lastSyncAt: saved.lastSyncAt ?? null,
     lastError: saved.lastError ?? null,

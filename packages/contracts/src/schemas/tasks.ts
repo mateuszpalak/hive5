@@ -72,6 +72,7 @@ export interface TaskWorkflowFallbackItem {
 export interface TaskLinearStatus {
   installed: boolean;
   configured: boolean;
+  setupNeeded?: boolean;
   error: string | null;
   lastSyncAt: IsoDate | null;
   lastError: string | null;
@@ -246,6 +247,7 @@ const linearStatusSchema = conforms<TaskLinearStatus>()(
   z.looseObject({
     installed: z.boolean(),
     configured: z.boolean(),
+    setupNeeded: z.boolean().optional(),
     error: z.string().nullable(),
     lastSyncAt: nullableDate,
     lastError: z.string().nullable(),

@@ -39,6 +39,7 @@ export type { ProjectDeleteHandler } from './core/project-deletion.ts';
 export { sm, renderServerMessage, renderLocalizable, serverLocaleOf } from '@hive/contracts';
 export type { ServerMessage, ServerLocale, Localizable } from '@hive/contracts';
 export type { ModuleManifestInput } from '@hive/contracts';
+export { settingLabels } from './core/setting-labels.ts';
 export { createPluginKv } from './core/plugin-kv.ts';
 export { resolveItemFile } from './core/item-path.ts';
 export type { ItemFileResult } from './core/item-path.ts';
