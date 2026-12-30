@@ -1,12 +1,12 @@
 import { toJsonObject, type Id, type JsonObject, type ProjectSettings, type Task, type UpdateTaskInput } from '@hive/contracts';
 import { resolveStatus } from './plugin.ts';
 import { storedLinearContext, storedLinearObject } from './stored-json.ts';
-import { repoForRefs, routeIssue, teamMatches, type IssueTarget, type RoutingBoard } from './routing.ts';
+import { hiddenInProject, repoForRefs, routeIssue, teamMatches, type IssueTarget, type RoutingBoard, type RoutingProject } from './routing.ts';
 import { LINEAR, SYSTEM, type LinearDeps, type LinearIssueLike, type LinearTaskContext, type LinearTaskFieldsLike, type ParsedWebhookLike, type Ready } from './types.ts';
 
 type Applied = 'created' | 'updated' | 'skipped';
 
-async function orgProjects(d: LinearDeps, orgId: Id): Promise<{ id: Id; slug: string; settings: ProjectSettings }[]> {
+export async function orgProjects(d: LinearDeps, orgId: Id): Promise<RoutingProject[]> {
   return d.ctx.db<{ id: Id; slug: string; settings: ProjectSettings }[]>`
     SELECT id, slug, settings FROM projects WHERE org_id = ${orgId} AND archived_at IS NULL ORDER BY created_at`;
 }
@@ -51,6 +51,7 @@ async function userIdByEmail(d: LinearDeps, orgId: Id, email: string | null): Pr
 
 function linearContext(fields: LinearTaskFieldsLike, issue: LinearIssueLike): LinearTaskContext {
   const state = issue['state'] as { id?: string } | null | undefined;
+  const project = issue['project'] as { name?: string } | null | undefined;
   return {
     identifier: fields.identifier,
     url: fields.url,
@@ -59,13 +60,15 @@ function linearContext(fields: LinearTaskFieldsLike, issue: LinearIssueLike): Li
     teamId: fields.teamId,
     teamKey: fields.teamKey,
     assigneeEmail: fields.assigneeEmail,
+    projectId: fields.linearProjectId,
+    projectName: project?.name ?? null,
     updatedAt: fields.updatedAt,
   };
 }
 
 async function updateExisting(d: LinearDeps, r: Ready, existing: Task, fields: LinearTaskFieldsLike, lin: LinearTaskContext): Promise<Applied> {
   const prev = storedLinearContext(existing.context, d.ctx.log, existing.id);
-  if (prev?.updatedAt && fields.updatedAt && prev.updatedAt >= fields.updatedAt && prev.stateId === lin.stateId) return 'skipped';
+  if (prev?.projectId !== undefined && prev.updatedAt && fields.updatedAt && prev.updatedAt >= fields.updatedAt && prev.stateId === lin.stateId) return 'skipped';
   const patch: UpdateTaskInput = {
     title: fields.title,
     description: fields.description,
@@ -96,6 +99,8 @@ async function updateExisting(d: LinearDeps, r: Ready, existing: Task, fields: L
     if (uid) patch.assignee = { kind: 'user', id: uid };
     else if (!fields.assigneeEmail && existing.assignee?.kind === 'user') patch.assignee = null;
   }
+  const hidden = hiddenInProject(existing.projectId, lin.projectId, await orgProjects(d, existing.orgId));
+  if (hidden !== (existing.hidden ?? false)) await d.sync().setHidden([existing.id], hidden);
   await d.sync().updateTask(existing.id, patch, SYSTEM, LINEAR);
   return 'updated';
 }

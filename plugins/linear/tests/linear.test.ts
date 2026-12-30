@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, PluginHost, WebhookRequest } from '@hive/plugin-sdk';
-import pluginModule from '../0.1.0/index.ts';
-import { LinearClient, LinearError } from '../0.1.0/client.ts';
-import { priorityFromLinear, priorityToLinear, projectRefsFor, stateForStatus, statusFromLinear, toTaskFields } from '../0.1.0/mapping.ts';
-import { linearSettingsSchema, parsePairs, parseTeams, type LinearSettings } from '../0.1.0/settings.ts';
-import type { LinearAppPlugin, LinearIssueSnapshot, LinearState } from '../0.1.0/types.ts';
-import { issueFromWebhook, parseLinearWebhook, signBody, verifyLinearSignature } from '../0.1.0/webhook.ts';
+import pluginModule from '../0.1.1/index.ts';
+import { LinearClient, LinearError } from '../0.1.1/client.ts';
+import { priorityFromLinear, priorityToLinear, projectRefsFor, stateForStatus, statusFromLinear, toTaskFields } from '../0.1.1/mapping.ts';
+import { linearSettingsSchema, parsePairs, parseTeams, type LinearSettings } from '../0.1.1/settings.ts';
+import type { LinearAppPlugin, LinearIssueSnapshot, LinearState } from '../0.1.1/types.ts';
+import { issueFromWebhook, parseLinearWebhook, signBody, verifyLinearSignature } from '../0.1.1/webhook.ts';
 
 const STATES: LinearState[] = [
   { id: 's-triage', name: 'Triage', type: 'triage', position: 0 },
@@ -228,6 +228,24 @@ describe('plugin', () => {
     expect(bodies.filter((b) => b.query.includes('HiveTeamStates'))).toHaveLength(1);
     expect(bodies.filter((b) => b.query.includes('HiveIssueUpdate')).map((b) => b.variables['input'])).toEqual([{ stateId: 's-review' }, { stateId: 's-done' }]);
     expect(await p.taskSync.setIssueStatus(ctx, { issueId: 'i1', teamId, status: 'custom', columnName: 'Coś' })).toBeNull();
+  });
+
+  it('lists the projects of the configured teams, page by page', async () => {
+    const p = await create();
+    const seen: Record<string, unknown>[] = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const b = JSON.parse(init!.body as string) as { variables: Record<string, unknown> };
+      seen.push(b.variables);
+      const first = b.variables['after'] === null;
+      const nodes = first ? [{ id: 'a', name: 'App', status: { type: 'started' } }] : [{ id: 'b', name: 'Web', status: null }];
+      return jsonResponse({ data: { projects: { nodes, pageInfo: { hasNextPage: first, endCursor: first ? 'c1' : null } } } });
+    }) as unknown as typeof fetch;
+    expect(await p.taskSync.listProjects(ctxWith(fetchImpl))).toEqual([
+      { id: 'a', name: 'App', status: 'started' },
+      { id: 'b', name: 'Web', status: null },
+    ]);
+    expect(seen.map((v) => v['after'])).toEqual([null, 'c1']);
+    expect(seen[0]!['filter']).toEqual({ accessibleTeams: { some: { or: [{ key: { in: ['ENG'] } }] } } });
   });
 
   it('linear_update_issue resolves the state by name and reports errors as tool errors', async () => {

@@ -5,9 +5,12 @@ export interface ProjectSettings {
   defaultBranch?: string;
   linearTeamId?: string;
   linearProjectId?: string;
+  linearProjectIds?: string[];
   sentryProject?: string;
   [key: string]: unknown;
 }
+
+export const LINEAR_NO_PROJECT = 'none';
 
 export interface Project {
   id: Id;

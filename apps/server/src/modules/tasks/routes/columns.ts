@@ -44,7 +44,7 @@ export function registerColumnRoutes(rt: TaskRoutes): void {
   app.get('/projects/:projectId/labels', member, async (req) => {
     const project = await projectFor(req, routeParams(req, projectParams).projectId);
     const rows = await ctx.db<{ label: string; count: number }[]>`
-      SELECT label, count(*)::int AS count FROM tasks, unnest(labels) AS label WHERE project_id = ${project.id} GROUP BY label ORDER BY count DESC, label LIMIT 200`;
+      SELECT label, count(*)::int AS count FROM tasks, unnest(labels) AS label WHERE project_id = ${project.id} AND NOT source_hidden GROUP BY label ORDER BY count DESC, label LIMIT 200`;
     return { labels: rows };
   });
 }

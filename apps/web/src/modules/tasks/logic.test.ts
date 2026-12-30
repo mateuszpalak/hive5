@@ -3,6 +3,7 @@ import type { Task } from '@hive/contracts';
 import { activityText, dateFromInput, dateInputValue, isOverdue, linkView, relativeTime } from './format';
 import {
   boardSwitcherKind,
+  collectLinearProjects,
   collectLabels,
   EMPTY_FILTERS,
   groupByColumn,
@@ -167,6 +168,7 @@ describe('boards (D36)', () => {
     expect(inView({ board: b('a') }, { boardId: 'c' })).toBe(false);
     expect(inView({ board: null }, { boardId: 'c' })).toBe(true);
     expect(inView({}, { boardId: 'c' })).toBe(true);
+    expect(inView({ board: null }, { boardId: 'c', hidden: true })).toBe(false);
   });
 
   it('opens the remembered board while it exists, else the default one', () => {
@@ -192,5 +194,25 @@ describe('boards (D36)', () => {
     expect(statusFor(COLUMNS, 'todo')).toBe('todo');
     expect(statusFor(COLUMNS, 'qa')).toBe('backlog');
     expect(statusFor(COLUMNS, undefined)).toBe('backlog');
+  });
+});
+
+describe('Linear projects on the board (PLQ-989, D234)', () => {
+  const linear = (projectId: string | null | undefined, projectName: string | null = null) =>
+    task({ source: { kind: 'linear' }, context: { linear: { ...(projectId === undefined ? {} : { projectId }), projectName } } });
+
+  it('lists each Linear project once, the issues without one last', () => {
+    const tasks = [linear(null), linear('w', 'Website'), linear('a', 'App'), linear('w', 'Website'), linear(undefined), task()];
+    expect(collectLinearProjects(tasks)).toEqual([
+      { id: 'a', name: 'App' },
+      { id: 'w', name: 'Website' },
+      { id: 'none', name: null },
+    ]);
+  });
+
+  it('filters by one of them', () => {
+    const only = (linearProject: string) => (t: Task) => matchesFilters(t, { ...EMPTY_FILTERS, linearProject }, ME);
+    expect([linear('w'), linear('a'), linear(null), task()].map(only('w'))).toEqual([true, false, false, false]);
+    expect([linear('w'), linear(null), task()].map(only('none'))).toEqual([false, true, false]);
   });
 });

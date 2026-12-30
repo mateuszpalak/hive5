@@ -19,14 +19,14 @@ export function DoneStep({ project, repos, admin, onLeave }: { project: Project;
   const { t } = projectSetupMessages.useT();
   const tasksOn = useModuleEnabled('tasks');
   const agentsOn = useModuleEnabled('agents');
-  const { linearProjectId, sentryProject } = draftOf(project);
+  const { linearProjects, sentryProject } = draftOf(project);
   const missing = <span className="text-subtle">{t('done.notSet')}</span>;
   return (
     <div className="space-y-5">
       {admin && (
         <dl className="space-y-1 text-sm">
           <Fact label={t('step.repository')}>{repos.length ? repos.map((r) => r.source).join(', ') : missing}</Fact>
-          <Fact label="Linear">{linearProjectId || missing}</Fact>
+          <Fact label="Linear">{linearProjects.length > 0 ? t('linear.count', { count: linearProjects.length }) : missing}</Fact>
           <Fact label="Sentry">{sentryProject || missing}</Fact>
         </dl>
       )}

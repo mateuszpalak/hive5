@@ -35,6 +35,8 @@ export interface TasksServiceImpl extends TasksService {
   finishAgentRun(runId: Id, result: { status: RunStatus; result: string | null; error: string | null }): Promise<void>;
   onWorkflowRunUpdated(run: WorkflowRun): Promise<void>;
   findBySource(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<Task | null>;
+  listBySource(projectId: Id, kind: Task['source']['kind']): Promise<Task[]>;
+  setHidden(taskIds: readonly Id[], hidden: boolean): Promise<void>;
   createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor, options?: CreateOptions): Promise<{ task: Task; reused: boolean }>;
   findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
   isTombstoned(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<boolean>;
@@ -89,6 +91,8 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     recordActivity: activity.recordActivity,
     taskKey: deps.taskKey,
     findBySource: queries.findBySource,
+    listBySource: queries.listBySource,
+    setHidden: queries.setHidden,
     createTaskDeduped: creation.createTaskDeduped,
     findTaskByDedupeKey: queries.findTaskByDedupeKey,
     isTombstoned: queries.isTombstoned,

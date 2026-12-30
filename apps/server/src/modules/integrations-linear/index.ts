@@ -17,6 +17,10 @@ export async function register(ctx: LinearContext): Promise<void> {
     await linear.pushStatus(ev);
   });
 
+  ctx.bus.on('project.updated', ({ project }) => {
+    void linear.projectChanged(project.orgId).catch((err: unknown) => ctx.log.warn({ err, orgId: project.orgId }, 'tasks/linear: could not apply the chosen projects'));
+  });
+
   ctx.onReady(() => {
     if (ctx.settings.linearScheduler) linear.start();
   });

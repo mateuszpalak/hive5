@@ -5607,3 +5607,23 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: web only. The `catalog.icon` slot has a 24 px size (`xs`).
 
 PRs: `feat/home-connected-apps` (PLQ-988).
+
+<a id="d234"></a>
+## D234 (2026-12-30) A project shows only the Linear projects chosen in its settings
+
+Context: PLQ-989. The owner has several projects in Linear and wants to choose which of them one Hive5 project shows. Until now a project named one Linear project by its ID, and that did not filter: with one Hive5 project every issue of the team came in.
+
+Decision of the owner (2026-12-30): in one Hive5 project a person chooses which Linear projects are shown. Extends D36 (a Linear project = a Hive5 project) and replaces the text field of D210.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **A list with many choices** in the project settings and in the wizard of a new project, read from Linear. "Issues without a project" is one of the choices. Nothing chosen means everything, as before.
+- **The choice wins over the mapping.** An issue of another Linear project does not enter the project by its team, a mapping, the default project or as the only project.
+- **Nothing is deleted.** Tasks of a project that is no longer chosen are hidden from boards, lists, search and counters, and come back with their comments and runs when it is chosen again. A link to such a task still opens it and says why it is not on the board.
+- **A change syncs at once** and reads the issues again as far back as "First sync: days back".
+- **A task still never moves to another Hive5 project** (D36). When another Hive5 project has chosen its Linear project, the task stays visible where it is, so it is not lost.
+- **The Linear project is in the details of a task and in the filter of the board**, not on the card.
+
+Consequences: migration 417 (`tasks.source_hidden`), `projects.settings.linearProjectIds`, `GET /api/tasks/linear/projects` (admins), `linear` app 0.1.1, which lists the projects; an older installed version has to be updated in the Marketplace first. The older `linearProjectId` still routes, but does not filter until the choice is saved.
+
+PRs: `feat/linear-project-choice` (PLQ-989).

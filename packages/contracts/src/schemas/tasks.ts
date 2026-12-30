@@ -127,6 +127,7 @@ export const taskSchema = conforms<Task>()(
     createdAt: isoDateSchema,
     updatedAt: isoDateSchema,
     dueAt: nullableDate,
+    hidden: z.boolean().optional(),
   }),
 );
 
@@ -262,6 +263,28 @@ export const taskLinearStatusResponseSchema = conforms<{ status: TaskLinearStatu
 
 export const taskLinearSyncResponseSchema = conforms<{ result: TaskLinearSyncResult; status: TaskLinearStatus }>()(
   z.looseObject({ result: z.looseObject({ created: count, updated: count, skipped: count, error: z.string().nullable() }), status: linearStatusSchema }),
+);
+
+export type TaskLinearProjectsProblem = 'not_connected' | 'outdated' | 'failed';
+
+export interface TaskLinearProject {
+  id: string;
+  name: string;
+  closed: boolean;
+}
+
+export interface TaskLinearProjects {
+  projects: TaskLinearProject[];
+  problem: TaskLinearProjectsProblem | null;
+  message: string | null;
+}
+
+export const taskLinearProjectsResponseSchema = conforms<TaskLinearProjects>()(
+  z.looseObject({
+    projects: z.array(z.looseObject({ id: z.string(), name: text, closed: z.boolean() })),
+    problem: tolerantEnum(['not_connected', 'outdated', 'failed'], 'failed').nullable(),
+    message: z.string().nullable(),
+  }),
 );
 
 export const taskAssignAgentResponseSchema = conforms<{ task: Task; runId: Id | null }>()(z.looseObject({ task: taskSchema, runId: nullableId }));

@@ -33,6 +33,8 @@ export interface HivePorts {
 
 export interface TaskSyncPort {
   findBySource(orgId: Id, kind: TaskSourceKind, externalId: string): Promise<Task | null>;
+  listBySource(projectId: Id, kind: TaskSourceKind): Promise<Task[]>;
+  setHidden(taskIds: readonly Id[], hidden: boolean): Promise<void>;
   isTombstoned(orgId: Id, kind: TaskSourceKind, externalId: string): Promise<boolean>;
   createTask(input: CreateTaskInput, actor: Actor, options: { origin: TaskUpdateOrigin }): Promise<Task>;
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options: { origin: TaskUpdateOrigin; silent?: boolean }): Promise<Task>;

@@ -17,7 +17,7 @@ type StepId = 'project' | 'repository' | 'integrations' | 'autonomy' | 'done';
 
 function wizardSteps(setup: ProjectSetup, admin: boolean, autonomy: boolean): WizardStep<StepId>[] {
   const { t } = projectSetupMessages;
-  const integrationsTyped = setup.draft.linearProjectId.trim() !== '' || setup.draft.sentryProject.trim() !== '';
+  const integrationsTyped = setup.draft.linearProjects.length > 0 || setup.draft.sentryProject.trim() !== '';
   const hasRepo = setup.repos.length > 0;
   return [
     {

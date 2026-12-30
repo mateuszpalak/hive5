@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readVerifiedManifest } from '@hive/plugin-sdk/node';
-import { parseMapping, projectRefsFor, projectRefsSplit, repoRefsFor, toTaskFields } from '../0.1.0/mapping.ts';
-import { linearSettingsFields, linearSettingsSchema } from '../0.1.0/settings.ts';
-import type { LinearIssueSnapshot } from '../0.1.0/types.ts';
+import { parseMapping, projectRefsFor, projectRefsSplit, repoRefsFor, toTaskFields } from '../0.1.1/mapping.ts';
+import { linearSettingsFields, linearSettingsSchema } from '../0.1.1/settings.ts';
+import type { LinearIssueSnapshot } from '../0.1.1/types.ts';
 
 const issue = (over: Partial<LinearIssueSnapshot> = {}): LinearIssueSnapshot => ({
   id: 'i1',
@@ -26,8 +26,8 @@ const issue = (over: Partial<LinearIssueSnapshot> = {}): LinearIssueSnapshot => 
 
 describe('linear mapping (PLQ-456, D36)', () => {
   it('ships a valid manifest with the repository mapping setting', async () => {
-    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.0'));
-    expect(manifest).toMatchObject({ kind: 'app', slug: 'linear', version: '0.1.0' });
+    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.1'));
+    expect(manifest).toMatchObject({ kind: 'app', slug: 'linear', version: '0.1.1' });
     expect(linearSettingsFields.map((f) => f.key)).toContain('repoMapping');
     expect(linearSettingsSchema.parse({ apiKey: 'k', team: 'ENG' }).repoMapping).toBe('');
   });

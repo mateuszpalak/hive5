@@ -1,4 +1,4 @@
-import type { Id, ProjectRepo, ProjectSettings } from '@hive/contracts';
+import { LINEAR_NO_PROJECT, type Id, type ProjectRepo, type ProjectSettings } from '@hive/contracts';
 
 export interface RoutingProject {
   id: Id;
@@ -54,7 +54,24 @@ export function teamMatches(linearTeam: string | null, fields: Pick<RoutingField
   return (!!fields.teamId && norm(fields.teamId) === t) || (!!fields.teamKey && norm(fields.teamKey) === t);
 }
 
-export function routeIssue(fields: RoutingFields, settings: RoutingSettings, projects: RoutingProject[], boards: RoutingBoard[]): IssueTarget | null {
+export function chosenLinearProjects(settings: ProjectSettings): string[] {
+  const ids: unknown = settings.linearProjectIds;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id !== '') : [];
+}
+
+const choosesProject = (settings: ProjectSettings, linearProjectId: string | null) => chosenLinearProjects(settings).includes(linearProjectId ?? LINEAR_NO_PROJECT);
+
+const showsProject = (settings: ProjectSettings, linearProjectId: string | null) => chosenLinearProjects(settings).length === 0 || choosesProject(settings, linearProjectId);
+
+export function hiddenInProject(projectId: Id, linearProjectId: string | null | undefined, projects: readonly RoutingProject[]): boolean {
+  if (linearProjectId === undefined) return false;
+  const own = projects.find((p) => p.id === projectId);
+  if (!own || showsProject(own.settings, linearProjectId)) return false;
+  return !projects.some((p) => p.id !== projectId && choosesProject(p.settings, linearProjectId));
+}
+
+export function routeIssue(fields: RoutingFields, settings: RoutingSettings, allProjects: RoutingProject[], boards: RoutingBoard[]): IssueTarget | null {
+  const projects = allProjects.filter((p) => showsProject(p.settings ?? {}, fields.linearProjectId));
   const live = new Set(projects.map((p) => p.id));
   const teamBoards = boards.filter((b) => live.has(b.projectId) && teamMatches(b.linearTeam, fields));
   const teamBoardOf = (projectId: Id) => teamBoards.find((b) => b.projectId === projectId)?.id ?? null;
@@ -75,6 +92,9 @@ export function routeIssue(fields: RoutingFields, settings: RoutingSettings, pro
     const hit = byRef(ref, 'mapping');
     if (hit) return hit;
   }
+
+  const chosenBy = projects.find((p) => choosesProject(p.settings ?? {}, fields.linearProjectId));
+  if (chosenBy) return { projectId: chosenBy.id, boardId: teamBoardOf(chosenBy.id), via: 'linear_project' };
 
   if (fields.linearProjectId) {
     const p = projects.find((x) => x.settings?.linearProjectId === fields.linearProjectId);
@@ -98,7 +118,7 @@ export function routeIssue(fields: RoutingFields, settings: RoutingSettings, pro
   }
 
   if (teamProjects.length > 1) return null;
-  return projects.length === 1 ? { projectId: projects[0]!.id, boardId: teamBoardOf(projects[0]!.id), via: 'only_project' } : null;
+  return allProjects.length === 1 && projects.length === 1 ? { projectId: projects[0]!.id, boardId: teamBoardOf(projects[0]!.id), via: 'only_project' } : null;
 }
 
 export function repoForRefs(refs: readonly string[] | undefined, repos: readonly Pick<ProjectRepo, 'id' | 'slug' | 'name' | 'githubRepo'>[]): Id | null {

@@ -13,7 +13,7 @@ import {
 import type { TaskActivity, TaskActivityKind, TaskBoard, TaskColumn, TaskComment } from './types.ts';
 
 export const TASK_COLS =
-  'id, org_id, project_id, board_id, repo_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at';
+  'id, org_id, project_id, board_id, repo_id, number, title, description, status, priority, assignee_kind, assignee_id, labels, source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at, created_at, updated_at, source_hidden';
 
 export interface TaskRow {
   id: Id;
@@ -40,6 +40,7 @@ export interface TaskRow {
   dueAt: string | null;
   createdAt: string;
   updatedAt: string;
+  sourceHidden: boolean;
 }
 
 export function actorFrom(kind: Actor['kind'], id: Id | null): Actor {
@@ -84,6 +85,7 @@ export function rowToTask(r: TaskRow): Task {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     dueAt: r.dueAt,
+    ...(r.sourceHidden ? { hidden: true } : {}),
   };
 }
 

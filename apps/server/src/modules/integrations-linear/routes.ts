@@ -7,6 +7,7 @@ import { MODULE_ID } from './types.ts';
 
 export const LINEAR_WEBHOOK_PATH = '/api/plugins/linear/webhook';
 const STATUS_PATH = '/api/tasks/linear/status';
+const PROJECTS_PATH = '/api/tasks/linear/projects';
 const SYNC_PATH = '/api/tasks/linear/sync';
 
 type RawRequest = FastifyRequest & { rawBody?: string };
@@ -20,6 +21,8 @@ export function registerLinearRoutes(ctx: ModuleContext, linear: LinearBridge): 
   };
 
   rootApp.get(STATUS_PATH, { preHandler: auth.requireOrgRole('member') }, async (req) => ({ status: await linear.status(await orgOf(req)) }));
+
+  rootApp.get(PROJECTS_PATH, { preHandler: auth.requireOrgRole('admin') }, async (req) => linear.projects(await orgOf(req)));
 
   rootApp.post(SYNC_PATH, { preHandler: auth.requireOrgRole('admin') }, async (req) => {
     const orgId = await orgOf(req);

@@ -1,3 +1,4 @@
+import { LINEAR_NO_PROJECT } from '@hive/contracts';
 import type { Actor, Id, Task, TaskSourceKind } from '@hive/contracts';
 import { compareText } from '@/shell';
 import type { BoardResponse, BoardView, TaskBoard, TaskColumn } from './types';
@@ -6,13 +7,35 @@ export interface TaskFilters {
   assignee: string;
   label: string;
   source: 'all' | TaskSourceKind;
+  linearProject: string;
   q: string;
 }
 
-export const EMPTY_FILTERS: TaskFilters = { assignee: 'all', label: 'all', source: 'all', q: '' };
+export const EMPTY_FILTERS: TaskFilters = { assignee: 'all', label: 'all', source: 'all', linearProject: 'all', q: '' };
+
+export interface LinearProjectOption {
+  id: string;
+  name: string | null;
+}
+
+export function linearProjectOf(task: Pick<Task, 'context' | 'source'>): LinearProjectOption | null {
+  if (task.source.kind !== 'linear') return null;
+  const linear = task.context['linear'] as { projectId?: string | null; projectName?: string | null } | undefined;
+  if (linear?.projectId === undefined) return null;
+  return { id: linear.projectId ?? LINEAR_NO_PROJECT, name: linear.projectName ?? null };
+}
+
+export function collectLinearProjects(tasks: readonly Task[]): LinearProjectOption[] {
+  const found = new Map<string, LinearProjectOption>();
+  for (const task of tasks) {
+    const project = linearProjectOf(task);
+    if (project && !found.has(project.id)) found.set(project.id, project);
+  }
+  return [...found.values()].sort((a, b) => Number(a.id === LINEAR_NO_PROJECT) - Number(b.id === LINEAR_NO_PROJECT) || compareText(a.name ?? '', b.name ?? ''));
+}
 
 export function hasActiveFilters(f: TaskFilters): boolean {
-  return f.assignee !== 'all' || f.label !== 'all' || f.source !== 'all' || f.q.trim() !== '';
+  return f.assignee !== 'all' || f.label !== 'all' || f.source !== 'all' || f.linearProject !== 'all' || f.q.trim() !== '';
 }
 
 export function actorKey(a: Actor | null): string {
@@ -29,6 +52,7 @@ export function matchesFilters(task: Task, f: TaskFilters, meId: Id, keyPrefix =
   }
   if (f.label !== 'all' && !task.labels.some((l) => l.toLowerCase() === f.label.toLowerCase())) return false;
   if (f.source !== 'all' && task.source.kind !== f.source) return false;
+  if (f.linearProject !== 'all' && linearProjectOf(task)?.id !== f.linearProject) return false;
   const q = fold(f.q.trim());
   if (q) {
     const key = keyPrefix ? `${keyPrefix}-${task.number}`.toLowerCase() : '';
@@ -115,7 +139,8 @@ export function collectLabels(tasks: Task[]): string[] {
   return [...counts.values()].sort((a, b) => b.n - a.n || compareText(a.label, b.label)).map((e) => e.label);
 }
 
-export function inView(view: Pick<BoardResponse, 'board'>, task: Pick<Task, 'boardId'>): boolean {
+export function inView(view: Pick<BoardResponse, 'board'>, task: Pick<Task, 'boardId' | 'hidden'>): boolean {
+  if (task.hidden) return false;
   if (!view.board) return true;
   return task.boardId === view.board.id;
 }

@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readVerifiedManifest } from '@hive/plugin-sdk/node';
-import { parseMapping } from '../0.1.0/mapping.ts';
-import { linearSettingsFields } from '../0.1.0/settings.ts';
+import { parseMapping } from '../0.1.1/mapping.ts';
+import { linearSettingsFields } from '../0.1.1/settings.ts';
 
 describe('linear manifest and texts', () => {
   it('ships a valid manifest whose settings match the plugin fields', async () => {
-    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.0'));
-    expect(manifest).toMatchObject({ kind: 'app', slug: 'linear', version: '0.1.0' });
+    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../0.1.1'));
+    expect(manifest).toMatchObject({ kind: 'app', slug: 'linear', version: '0.1.1' });
     const labels = (manifest as { app?: { settings?: { label: string }[] } }).app?.settings?.map((s) => s.label);
     expect(labels).toEqual(linearSettingsFields.map((f) => f.label));
     expect(labels).toContain('Default Hive5 project');

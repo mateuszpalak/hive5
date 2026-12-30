@@ -20,7 +20,6 @@ export const projectMessages = defineMessages(
     'edit.archive': 'Archive',
     'edit.linearTeam': 'Linear: team (ID)',
     'edit.linearTeamHelp': 'A legacy setting. You now assign a Linear team to a board (Tasks → Boards); this field only works when no board has this team.',
-    'edit.linearProject': 'Linear: project (ID)',
     'edit.sentryProject': 'Sentry: project (slug)',
     'edit.sentryHelpRepos':
       'For the whole project. Order for a Sentry project: a repository with that Sentry project (Repositories tab) first, then this setting. An older mapping left in Settings → Integrations goes before both until it is removed.',
@@ -117,7 +116,6 @@ export const projectMessages = defineMessages(
     'edit.archive': 'Archiwizuj',
     'edit.linearTeam': 'Linear: zespół (ID)',
     'edit.linearTeamHelp': 'Dawne ustawienie. Zespół Linear przypisujesz teraz do tablicy (Zadania → Tablice); to pole działa tylko, gdy żadna tablica nie ma tego zespołu.',
-    'edit.linearProject': 'Linear: projekt (ID)',
     'edit.sentryProject': 'Sentry: projekt (slug)',
     'edit.sentryHelpRepos':
       'Dla całego projektu. Kolejność dla projektu Sentry: najpierw repozytorium z tym projektem Sentry (karta Repozytoria), potem to ustawienie. Starsze powiązanie pozostawione w Ustawienia → Integracje ma pierwszeństwo przed oboma, dopóki go nie usuniesz.',

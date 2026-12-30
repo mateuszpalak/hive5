@@ -2,9 +2,10 @@ import { Columns3, Layers, ListFilter, MoreHorizontal, Plus, RefreshCw, X } from
 import type { TaskSourceKind } from '@hive/contracts';
 import { TopBarActions, useMediaQuery, usePanelCollapsed, useSession } from '@/shell';
 import { Button, Field, Menu, Popover, SectionToolbar, Select, cn, type MenuItem } from '@/ui';
+import { linearProjectMessages } from './linear-projects.messages';
 import { useLinearStatus, useLinearSync } from './api';
 import { relativeTime, SOURCE_LABEL } from './format';
-import { EMPTY_FILTERS, hasActiveFilters, type TaskFilters } from './logic';
+import { EMPTY_FILTERS, hasActiveFilters, type LinearProjectOption, type TaskFilters } from './logic';
 import { LinearGlyph, useActorLookup } from './parts';
 import { parseActorKey } from './pickers';
 import { tasksMessages } from './messages';
@@ -69,6 +70,7 @@ export interface FilterBarProps {
   source: 'all' | TaskSourceKind;
   onSource: (source: 'all' | TaskSourceKind) => void;
   labels: string[];
+  linearProjects: LinearProjectOption[];
   shown: number;
   total: number;
 }
@@ -81,7 +83,9 @@ interface FilterChip {
   remove: () => void;
 }
 
-function useFilterChips({ filters, onChange, source, onSource }: Pick<FilterBarProps, 'filters' | 'onChange' | 'source' | 'onSource'>): FilterChip[] {
+const linearProjectName = (project: LinearProjectOption | undefined) => project?.name ?? linearProjectMessages.t('noLinearProject');
+
+function useFilterChips({ filters, onChange, source, onSource, linearProjects }: Pick<FilterBarProps, 'filters' | 'onChange' | 'source' | 'onSource' | 'linearProjects'>): FilterChip[] {
   const { name } = useActorLookup();
   const assigneeLabel = () => {
     if (filters.assignee === 'me') return tr('assignedToMe');
@@ -91,15 +95,20 @@ function useFilterChips({ filters, onChange, source, onSource }: Pick<FilterBarP
   return [
     ...(filters.assignee !== 'all' ? [{ key: 'assignee', label: assigneeLabel(), remove: () => onChange({ ...filters, assignee: 'all' }) }] : []),
     ...(filters.label !== 'all' ? [{ key: 'label', label: filters.label, remove: () => onChange({ ...filters, label: 'all' }) }] : []),
+    ...(filters.linearProject !== 'all'
+      ? [{ key: 'linearProject', label: linearProjectName(linearProjects.find((p) => p.id === filters.linearProject)), remove: () => onChange({ ...filters, linearProject: 'all' }) }]
+      : []),
     ...(source !== 'all' ? [{ key: 'source', label: SOURCE_LABEL[source], remove: () => onSource('all') }] : []),
   ];
 }
 
-export function FilterBar({ filters, onChange, source, onSource, labels, shown, total }: FilterBarProps) {
+export function FilterBar({ filters, onChange, source, onSource, labels, linearProjects, shown, total }: FilterBarProps) {
   const phone = useMediaQuery(PHONE_QUERY);
-  const chips = useFilterChips({ filters, onChange, source, onSource });
+  const chips = useFilterChips({ filters, onChange, source, onSource, linearProjects });
   const count = hasActiveFilters({ ...filters, source }) && <span className="shrink-0 font-mono text-xs text-muted tabular-nums">{tr('of', { shown, total })}</span>;
-  const button = <FilterPopover filters={filters} onChange={onChange} source={source} onSource={onSource} labels={labels} active={chips.length} align={phone ? 'end' : 'start'} />;
+  const button = (
+    <FilterPopover filters={filters} onChange={onChange} source={source} onSource={onSource} labels={labels} linearProjects={linearProjects} active={chips.length} align={phone ? 'end' : 'start'} />
+  );
   return (
     <SectionToolbar
       width="full"
@@ -148,9 +157,10 @@ function FilterPopover({
   source,
   onSource,
   labels,
+  linearProjects,
   active,
   align,
-}: Pick<FilterBarProps, 'filters' | 'onChange' | 'source' | 'onSource' | 'labels'> & { active: number; align: 'start' | 'end' }) {
+}: Pick<FilterBarProps, 'filters' | 'onChange' | 'source' | 'onSource' | 'labels' | 'linearProjects'> & { active: number; align: 'start' | 'end' }) {
   const { options } = useActorLookup();
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
   return (
@@ -205,6 +215,20 @@ function FilterPopover({
             </Select>
           )}
         </Field>
+        {(linearProjects.length > 1 || filters.linearProject !== 'all') && (
+          <Field label={linearProjectMessages.t('linearProject')}>
+            {(p) => (
+              <Select {...p} value={filters.linearProject} onChange={(e) => set({ linearProject: e.target.value })}>
+                <option value="all">{linearProjectMessages.t('allLinearProjects')}</option>
+                {linearProjects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {linearProjectName(project)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <Field label={tr('filterSource')}>
           {(p) => (
             <Select {...p} value={source} onChange={(e) => onSource(e.target.value as 'all' | TaskSourceKind)}>

@@ -69,6 +69,7 @@ export interface Task {
   createdAt: IsoDate;
   updatedAt: IsoDate;
   dueAt: IsoDate | null;
+  hidden?: boolean;
 }
 
 export interface CreateTaskInput {

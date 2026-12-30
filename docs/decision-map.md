@@ -1583,3 +1583,10 @@ a decision, add or move the path here.
 ## D233: Home shows the apps that can be connected
 
 - `apps/web/src/app/`: `shell/HomeApps.tsx`, `use-integration-states.ts` (`useIntegrationApps`)
+
+## D234: A project shows only the Linear projects chosen in its settings
+
+- `apps/server/src/modules/integrations-linear/`: `routing.ts` (`chosenLinearProjects`, `hiddenInProject`), `sync.ts`, `apply.ts`, `bridge.ts` (`projectChanged`)
+- `apps/server/src/modules/tasks/`: `migrations/417_tasks_source_hidden.sql`, `service/tasks.ts` (`setHidden`)
+- `apps/web/src/`: `app/LinearProjectsField.tsx`, `app/project-draft.ts`, `modules/tasks/logic.ts`, `modules/tasks/TasksToolbar.tsx`
+- `plugins/linear/0.1.1/`: `client.ts` (`listProjects`)

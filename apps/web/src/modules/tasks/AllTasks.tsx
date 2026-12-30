@@ -8,7 +8,7 @@ import { useAllBoards, useTasksRealtime } from './api';
 import { columnColor } from './Board';
 import { CreateTaskDialog } from './dialogs';
 import { SOURCE_LABEL } from './format';
-import { collectLabels, EMPTY_FILTERS, groupByColumn, matchesFilters, taskKeyPrefix, type TaskFilters } from './logic';
+import { collectLabels, collectLinearProjects, EMPTY_FILTERS, groupByColumn, matchesFilters, taskKeyPrefix, type TaskFilters } from './logic';
 import { allTasksMessages } from './all-tasks.messages';
 import { tasksMessages } from './messages';
 import { clearNewTaskRequest, useNewTaskRequest } from './new-task';
@@ -43,6 +43,7 @@ export function AllTasks() {
   const loaded = useMemo(() => boards.flatMap(({ project, query }) => (query.data ? [{ project, board: query.data }] : [])), [boards]);
   const tasks = useMemo(() => loaded.flatMap((g) => g.board.tasks), [loaded]);
   const labels = useMemo(() => collectLabels(tasks), [tasks]);
+  const linearProjects = useMemo(() => collectLinearProjects(tasks), [tasks]);
   const groups: ProjectTasks[] = useMemo(
     () =>
       loaded.map(({ project, board }) => ({
@@ -84,7 +85,7 @@ export function AllTasks() {
     <div className="relative flex h-full min-h-0 w-full">
       <div className="flex min-w-0 flex-1 flex-col">
         <PageHeader title={title} actions={newTask} />
-        <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} shown={shownTotal} total={tasks.length} />
+        <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} linearProjects={linearProjects} shown={shownTotal} total={tasks.length} />
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-10 sm:px-6">
           {loading && loaded.length === 0 ? (
             <div className="flex justify-center p-10">

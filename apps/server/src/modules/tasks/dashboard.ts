@@ -21,7 +21,7 @@ export function tasksDashboard(db: Queryable): DashboardContributor {
       const t = (m: ServerMessage) => renderServerMessage(q.locale ?? 'en', m);
       const byStatus = await db.unsafe<{ status: string; mine: number; team: number }[]>(
         `SELECT t.status, count(*) FILTER (WHERE t.assignee_kind = 'user' AND t.assignee_id = $2)::int AS mine, count(*)::int AS team
-         FROM tasks t WHERE t.org_id = $1 AND ($3::uuid IS NULL OR t.project_id = $3) GROUP BY t.status`,
+         FROM tasks t WHERE t.org_id = $1 AND NOT t.source_hidden AND ($3::uuid IS NULL OR t.project_id = $3) GROUP BY t.status`,
         [q.orgId, q.userId, pid] as never[],
       );
       const columns = await db.unsafe<{ key: string; name: string }[]>(
@@ -41,26 +41,26 @@ export function tasksDashboard(db: Queryable): DashboardContributor {
         team[s.status] = s.team;
       }
 
-      const [errors] = await db.unsafe<{ open: number }[]>(`SELECT count(*)::int AS open FROM tasks t WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND ${OPEN}`, [
-        q.orgId,
-        pid,
-      ] as never[]);
+      const [errors] = await db.unsafe<{ open: number }[]>(
+        `SELECT count(*)::int AS open FROM tasks t WHERE t.org_id = $1 AND NOT t.source_hidden AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND ${OPEN}`,
+        [q.orgId, pid] as never[],
+      );
       const perDayRows = await db.unsafe<{ day: number; n: number }[]>(
         `SELECT (current_date - t.created_at::date)::int AS day, count(*)::int AS n FROM tasks t
-         WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND t.created_at > current_date - 6
+         WHERE t.org_id = $1 AND NOT t.source_hidden AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND t.created_at > current_date - 6
          GROUP BY 1`,
         [q.orgId, pid] as never[],
       );
       const perDay = Array.from({ length: 7 }, (_, i) => perDayRows.find((r) => r.day === 6 - i)?.n ?? 0);
 
-      const [review] = await db.unsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM tasks t WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND t.status = 'in_review'`, [
-        q.orgId,
-        pid,
-      ] as never[]);
+      const [review] = await db.unsafe<{ n: number }[]>(
+        `SELECT count(*)::int AS n FROM tasks t WHERE t.org_id = $1 AND NOT t.source_hidden AND ($2::uuid IS NULL OR t.project_id = $2) AND t.status = 'in_review'`,
+        [q.orgId, pid] as never[],
+      );
 
       const done = await db.unsafe<{ id: Id; number: number; title: string; projectId: Id; updatedAt: string }[]>(
         `SELECT t.id, t.number, t.title, t.project_id, t.updated_at FROM tasks t
-         WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND t.updated_at > now() - interval '3 days' AND NOT (${OPEN})
+         WHERE t.org_id = $1 AND NOT t.source_hidden AND ($2::uuid IS NULL OR t.project_id = $2) AND t.updated_at > now() - interval '3 days' AND NOT (${OPEN})
          ORDER BY t.updated_at DESC LIMIT 15`,
         [q.orgId, pid] as never[],
       );

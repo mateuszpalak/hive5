@@ -19,7 +19,7 @@ afterEach(cleanup);
 function Harness({ initial = EMPTY_FILTERS }: { initial?: TaskFilters }) {
   const [filters, setFilters] = useState(initial);
   const [source, setSource] = useState<'all' | TaskSourceKind>('all');
-  return <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={['bug']} shown={1} total={3} />;
+  return <FilterBar linearProjects={[]} filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={['bug']} shown={1} total={3} />;
 }
 
 describe('FilterBar', () => {

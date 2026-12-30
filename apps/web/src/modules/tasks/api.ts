@@ -327,7 +327,9 @@ export function useTasksRealtime(projectId: Id | null, taskId: Id | null) {
     if (taskId && run.taskId === taskId) void qc.invalidateQueries({ queryKey: tasksKeys.detail(taskId) });
   });
   useWsEvent('task.linear.synced', ({ orgId }) => {
-    if (orgId === org.id) void qc.invalidateQueries({ queryKey: tasksKeys.linear(orgId) });
+    if (orgId !== org.id) return;
+    void qc.invalidateQueries({ queryKey: tasksKeys.linear(orgId) });
+    void qc.invalidateQueries({ queryKey: ['tasks', 'board'] });
   });
   useWsEvent('agent.status.changed', () => void qc.invalidateQueries({ queryKey: tasksKeys.assignees(org.id) }));
 }
